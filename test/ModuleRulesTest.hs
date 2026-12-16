@@ -4,20 +4,24 @@ over the source tree: every @X.Internal@ module is fenced in @.hlint.yaml@
 dispatch table (short, importing only the wiring modules, the finish, the
 exit and the command line); every @src@ module has its line in the module map
 and every map line names a module; the wiring modules stay short; no module
-passes the size limit; a module many others import is printed for review.
+passes the size limit; a module many others import is printed for review; no
+line passes the line-length limit, string literals included; the command
+words and flags, counted from the command line's shape, stay within their
+budgets.
 
-The limits are named constants below, each with its reason. A number is a
-signal for a reader, never a target: a module reshaped to pass a limit is a
-miss of its own class.
+The limits are named constants below, each with its reason and the
+measurement it was set from. A number is a signal for a reader, never a
+target: a module reshaped to pass a limit is a miss of its own class.
 -}
 module ModuleRulesTest
     ( tests
     ) where
 
 import Control.Monad (filterM)
-import Data.List (intercalate, sort)
+import Data.List (intercalate, nub, sort)
 import Data.Maybe (mapMaybe)
 import Data.Text (Text)
+import System.Console.CmdArgs.Explicit (Mode (..), flagNames, fromGroup)
 import System.Directory (doesDirectoryExist, doesFileExist, listDirectory)
 import System.FilePath (dropExtension, splitDirectories, takeExtension, (</>))
 import Test.Tasty (TestTree, testGroup)
@@ -26,6 +30,8 @@ import Test.Tasty.HUnit (assertFailure, testCase, testCaseInfo, (@?=))
 import Data.Char qualified as Char
 import Data.Text qualified as T
 import Data.Text.IO qualified as T
+
+import AgentSessionTools.Cli (programMode)
 
 
 -- | The checks, on the real tree and on decoys.
@@ -50,6 +56,14 @@ tests =
         , testCaseInfo "modules imported widely (printed for review, never failed)" $ do
             modules <- sourceModules sourceRoot
             pure $ fanInReport modules
+        , testCase "no line passes the line-length limit, literals included; a file known to break it still does" $ do
+            files <- concat <$> mapM sourceFiles checkedRoots
+            longLineProblems files @?= []
+        , testCase "the command words and flags, counted from the Cli specs, stay within their budgets" $
+            budgetProblems (commandWordsOf programMode) (flagsOf programMode) @?= []
+        , testCaseInfo "the command words and flags as counted" $
+            pure $
+                budgetReport (commandWordsOf programMode) (flagsOf programMode)
         , testCase "a long Main, or one importing a command, is found; a dispatch table passes" $ do
             let table =
                     T.unlines
@@ -128,44 +142,112 @@ tests =
             fanIn (exit : importers "AgentSessionTools.Other" fanInLimit) @?= []
             fanIn (exit : importers "AgentSessionTools.Other" (fanInLimit + 1))
                 @?= [("AgentSessionTools.Exit", fanInLimit + 1)]
+        , testCase "a line past the limit is found with its length; a known file passes while it breaks, else not" $ do
+            let long = T.replicate (lineLengthLimit + 1) "x" <> "\n"
+                known = case knownLongLines of
+                    path : _ -> path
+                    [] -> "test/Known.hs"
+            longLineProblems [("src/A.hs", "short\n" <> long)]
+                @?= ["src/A.hs:2 is " <> showT (lineLengthLimit + 1) <> " characters, over " <> showT lineLengthLimit]
+            longLineProblems [("src/A.hs", T.replicate lineLengthLimit "x" <> "\n")] @?= []
+            longLineProblems [(known, long)] @?= []
+            longLineProblems [(known, "clean\n")]
+                @?= [T.pack known <> " has no line over the limit any more: remove it from knownLongLines"]
+        , testCase "command words and flags past their budgets are found; within them passes" $ do
+            budgetProblems (replicate commandWordBudget "w") (replicate flagBudget "f") @?= []
+            budgetProblems (replicate (commandWordBudget + 1) "w") (replicate (flagBudget + 1) "f")
+                @?= [ showT (commandWordBudget + 1)
+                        <> " command words, more than the budget "
+                        <> showT commandWordBudget
+                        <> overBudget
+                    , showT (flagBudget + 1) <> " flags, more than the budget " <> showT flagBudget <> overBudget
+                    ]
         ]
 
 
--- | The most lines Main and a wiring module may have. Estimated from the tree
--- this repository's shape was measured against (a personal GitHub client, read
--- before the first module here was written): its Main is about 70 lines and
--- its wiring modules are under 150. A wiring module past this holds a decision
--- that belongs in a command module. Re-set from the first measurement of this
--- tree.
+-- | The most lines Main and a wiring module may have. Measured at the first
+-- command line: Main is 31 lines and the one wiring module 76; the tree this
+-- repository's shape was measured against has its Main at about 70 and its
+-- wiring modules under 150. A wiring module past this holds a decision that
+-- belongs in a command module.
 wiringLimit :: Int
 wiringLimit = 150
 
 
--- | The most lines any module may have. Estimated from the same tree: its
--- largest module is about 830 lines and its median about 110. A module past
--- this holds more than one topic and is split by topic. Re-set from the first
--- measurement of this tree.
+-- | The most lines any module may have. Measured at the first command line:
+-- the largest module is the request path at 453 lines and the median module
+-- about 115. A module past this holds more than one topic and is split by
+-- topic.
 sizeLimit :: Int
 sizeLimit = 500
 
 
 -- | The fan-in past which a module is printed for review: more importers
 -- outside its own tree than this, and a change to it reaches most of the
--- program. Printed, never failed: a shared type or the exit sum is meant to be
--- imported widely. Estimated from the same tree; re-set from the first
--- measurement of this tree.
+-- program. Measured at the first command line: the widest module is the
+-- shared types at 16 importers outside its tree, so the one line this
+-- prints is that module's, for review. Printed, never failed: a shared type
+-- or the exit sum is meant to be imported widely.
 fanInLimit :: Int
 fanInLimit = 10
 
 
--- The command words and flags budget goes here, beside the module limits: a
--- count over the command line's specs (AgentSessionTools.Cli.*) against a
--- limit set from the first measurement, with its reason, once the command
--- line exists.
+-- | The most characters a line may have, string literals included (the
+-- formatter's column limit is the same number, but it does not wrap a
+-- literal). The writing law's forced maximum.
+lineLengthLimit :: Int
+lineLengthLimit = 120
+
+
+-- | The files that broke the line-length limit when the rule was first
+-- measured (62 lines, written before the rule existed); each passes while
+-- it still breaks the limit and fails once it is clean, so the entry comes
+-- off with the fix.
+knownLongLines :: [FilePath]
+knownLongLines =
+    [ "src/AgentSessionTools/GitHub/Internal/Http.hs"
+    , "src/AgentSessionTools/GitHub/Types.hs"
+    , "src/AgentSessionTools/State.hs"
+    , "test/AgentSessionTools/FilesTest.hs"
+    , "test/AgentSessionTools/GitHub/EffectsTest.hs"
+    , "test/AgentSessionTools/GitHub/Http/PagingTest.hs"
+    , "test/AgentSessionTools/GitHub/Http/RetryTest.hs"
+    , "test/AgentSessionTools/GitHub/Http/StatusTest.hs"
+    , "test/AgentSessionTools/GitHub/Http/TransportTest.hs"
+    , "test/AgentSessionTools/GitHub/HttpTest.hs"
+    , "test/AgentSessionTools/GitHub/WireTest.hs"
+    , "test/AgentSessionTools/PrivateTest.hs"
+    , "test/AgentSessionTools/StateTest.hs"
+    , "test/AgentSessionTools/TokenTest.hs"
+    ]
+
+
+-- | The most command words (every group's and command's word) the command
+-- line may have. Measured at the first command line: 2 (doctor, scan); the
+-- design's map plans 24 commands under 7 groups, 31 words. Past this, a new
+-- command retires or merges one: commands grow by field within a subject,
+-- never by shape.
+commandWordBudget :: Int
+commandWordBudget = 31
+
+
+-- | The most distinct flags the command line may have, cmdargs' own
+-- (@--help@, @--version@, @--numeric-version@) left out. Measured at the
+-- first command line: 2 (@--profile@, @--json@); the design's usage lines
+-- carry 14 more. Past this, a new flag retires or merges one: a question
+-- answered by a report is never answered by a flag.
+flagBudget :: Int
+flagBudget = 16
+
 
 -- | The library's source folder.
 sourceRoot :: FilePath
 sourceRoot = "src"
+
+
+-- | The folders the line-length rule reads.
+checkedRoots :: [FilePath]
+checkedRoots = ["app", "src", "test"]
 
 
 -- | The module map, read by 'mapModules'.
@@ -358,6 +440,75 @@ fanInReport modules = case fanIn modules of
     one (m, n) = T.unpack m <> " is imported by " <> show n <> " modules outside its tree"
 
 
+-- | Each line over the line-length limit, by file and line, except in a file
+-- known to break it; a known file that is clean is reported so its entry
+-- comes off.
+longLineProblems :: [(FilePath, Text)] -> [Text]
+longLineProblems files =
+    concat
+        [ if path `elem` knownLongLines
+            then [T.pack path <> " has no line over the limit any more: remove it from knownLongLines" | null long]
+            else
+                [ T.pack path <> ":" <> showT n <> " is " <> showT len <> " characters, over " <> showT lineLengthLimit
+                | (n, len) <- long
+                ]
+        | (path, text) <- files
+        , let long = [(n, T.length l) | (n, l) <- zip [1 :: Int ..] (T.lines text), T.length l > lineLengthLimit]
+        ]
+
+
+-- | Every mode name below the program's: the groups' words and the commands'.
+commandWordsOf :: Mode a -> [String]
+commandWordsOf mode = concat [lastWord m : commandWordsOf m | m <- fromGroup mode.modeGroupModes]
+  where
+    lastWord m = case reverse $ concatMap words $ take 1 m.modeNames of
+        w : _ -> w
+        [] -> ""
+
+
+-- | Every distinct long flag name of every mode below the program's, cmdargs'
+-- own help and version flags left out.
+flagsOf :: Mode a -> [String]
+flagsOf mode = nub $ concatMap longNames $ modesBelow mode
+  where
+    longNames m = [n | f <- fromGroup m.modeGroupFlags, n <- flagNames f, length n > 1, n `notElem` cmdargsOwn]
+    cmdargsOwn = ["help", "version", "numeric-version"]
+    modesBelow m = m : concatMap modesBelow (fromGroup m.modeGroupModes)
+
+
+-- | The counts past their budgets.
+budgetProblems :: [String] -> [String] -> [Text]
+budgetProblems commandWords flags =
+    [ showT (length commandWords) <> " command words, more than the budget " <> showT commandWordBudget <> overBudget
+    | length commandWords > commandWordBudget
+    ]
+        <> [ showT (length flags) <> " flags, more than the budget " <> showT flagBudget <> overBudget
+           | length flags > flagBudget
+           ]
+
+
+-- | What a count past its budget asks for.
+overBudget :: Text
+overBudget = ": retire or merge one"
+
+
+-- | The counts as one line, for the test's output.
+budgetReport :: [String] -> [String] -> String
+budgetReport commandWords flags =
+    show (length commandWords)
+        <> " of "
+        <> show commandWordBudget
+        <> " command words ("
+        <> unwords commandWords
+        <> "); "
+        <> show (length flags)
+        <> " of "
+        <> show flagBudget
+        <> " flags ("
+        <> unwords (map ("--" <>) flags)
+        <> ")"
+
+
 -- | The modules a text imports, from its import lines.
 imports :: Text -> [Text]
 imports text =
@@ -371,7 +522,14 @@ imports text =
 
 -- | The modules under a source folder, by name and text.
 sourceModules :: FilePath -> IO [Module]
-sourceModules root = go root >>= mapM (\path -> Module (toName path) <$> T.readFile path)
+sourceModules root = map (\(path, text) -> Module (toName path) text) <$> sourceFiles root
+  where
+    toName path = T.intercalate "." $ map T.pack $ drop 1 $ splitDirectories $ dropExtension path
+
+
+-- | Every Haskell file under a folder, by path and text.
+sourceFiles :: FilePath -> IO [(FilePath, Text)]
+sourceFiles root = go root >>= mapM (\path -> (path,) <$> T.readFile path)
   where
     go dir = do
         entries <- listDirectory dir
@@ -387,7 +545,6 @@ sourceModules root = go root >>= mapM (\path -> Module (toName path) <$> T.readF
         | isDir = go path
         | takeExtension path == ".hs" = pure [path]
         | otherwise = pure []
-    toName path = T.intercalate "." $ map T.pack $ drop 1 $ splitDirectories $ dropExtension path
 
 
 -- | A map document for the decoys: the heading, then the lines in one block.

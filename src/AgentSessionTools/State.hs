@@ -38,6 +38,7 @@ import Data.Text qualified as T
 
 import AgentSessionTools.Files (FileFailure (..), FileProblem (..), Files, describeFileProblem, readBytes, writeBytes)
 import AgentSessionTools.Log (Log, LogEvent (StateWritten), logEvent)
+import AgentSessionTools.Profile (ProfileName (..))
 
 
 -- | The folder a checkout's state files live under.
@@ -47,11 +48,12 @@ newtype StateDir = StateDir {unStateDir :: FilePath}
 
 -- | @$XDG_STATE_HOME/agent-session-tools/<profile>/<checkout key>/@, with
 -- @$XDG_STATE_HOME@ falling back to @~/.local/state@ (the XDG base
--- directory rule, as @directory@'s 'getXdgDirectory' applies it). The
--- profile is named as its file is.
-stateDirectory :: Text -> FilePath -> IO StateDir
+-- directory rule, as @directory@'s 'getXdgDirectory' applies it).
+stateDirectory :: ProfileName -> FilePath -> IO StateDir
 stateDirectory profile checkoutRoot =
-    StateDir <$> getXdgDirectory XdgState ("agent-session-tools" </> T.unpack profile </> checkoutKey checkoutRoot)
+    StateDir <$> getXdgDirectory XdgState ("agent-session-tools" </> T.unpack profile.unProfileName </> key)
+  where
+    key = checkoutKey checkoutRoot
 
 
 -- | A checkout root's path with every @/@ as @-@: one folder name per

@@ -26,6 +26,7 @@ import AgentSessionTools.Assert (assertContains, assertLeft, assertPlainAscii)
 import AgentSessionTools.Fake (World (..), emptyWorld, runFake, runFilesFake, runLogCollect)
 import AgentSessionTools.Files (FileProblem (..), runFilesIO)
 import AgentSessionTools.Log (LogEvent (..))
+import AgentSessionTools.Profile (ProfileName (..))
 import AgentSessionTools.State
     ( StateCodec (..)
     , StateDir (..)
@@ -118,7 +119,7 @@ tests =
         , testCase "the checkout key is the root with every slash as a dash; the state dir is under XDG_STATE_HOME" $
             withSystemTempDirectory "xdg" $ \dir -> do
                 checkoutKey "/srv/checkouts/example-repo" @?= "-srv-checkouts-example-repo"
-                got <- withStateHome dir $ stateDirectory "example" "/srv/checkouts/example-repo"
+                got <- withStateHome dir $ stateDirectory (ProfileName "example") "/srv/checkouts/example-repo"
                 got @?= StateDir (dir </> "agent-session-tools" </> "example" </> "-srv-checkouts-example-repo")
                 stateFilePath got "watch/12.json" @?= got.unStateDir </> "watch/12.json"
         , testCase "each failure's line names the file and the next step, in ASCII" $

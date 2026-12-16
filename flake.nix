@@ -31,6 +31,8 @@
       };
       agent-session-tools = lib.pipe (hsPkgs.callCabal2nix "agent-session-tools" hsSrc { }) [
         (pkgs.haskell.lib.compose.appendConfigureFlag "--ghc-option=-Werror")
+        # The suite's git tests run the real git on scratch repositories.
+        (pkgs.haskell.lib.compose.addTestToolDepends [ pkgs.git ])
         withHaddockCoverage
       ];
       # Haddock coverage at 100% over the library, in the package's own haddock

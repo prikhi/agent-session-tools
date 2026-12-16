@@ -1,0 +1,26 @@
+{
+  "binariesSkipped": 1,
+  "commitsScanned": 1,
+  "filesScanned": 1,
+  "hits": [
+    {
+      "site": {"contents": {"file": "a.txt", "lineNumber": 2}, "tag": "InFile"},
+      "term": "Private/"
+    },
+    {
+      "site": {"contents": {"file": "a.txt", "lineNumber": 3}, "tag": "InFile"},
+      "term": "secret-host"
+    },
+    {
+      "site": {"contents": {"file": "a.txt", "lineNumber": 3}, "tag": "InFile"},
+      "term": "Private/"
+    },
+    {
+      "site": {
+        "contents": {"commit": "2000000000000000000000000000000000000001", "lineNumber": 3},
+        "tag": "InCommit"
+      },
+      "term": "secret-host"
+    }
+  ]
+}

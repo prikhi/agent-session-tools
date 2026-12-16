@@ -1,14 +1,16 @@
 # An example profile. One file per project, under
 # ~/.config/agent-session-tools/profiles/<name>.toml; the profile is picked by
 # the checkout's origin URL, and --profile NAME overrides. Unknown keys are
-# errors; a private term matches any case. This file is the suite's fixture,
-# and the profile CI runs with (`scan --profile example`).
+# errors; [repo] is required and every other table is read when present; a
+# private term matches any case. This file is the suite's fixture, and the
+# profile CI runs with (`scan --profile example`).
 
 [repo]
 # Matched against the checkout's origin URL, ssh or https spelling; read by
 # Setup and doctor.
 origin = "example-org/example-repo"
-# The default for `pr open --base`.
+# The default for `pr open --base`, and the branch the merge base is taken
+# against; without it, origin/HEAD.
 default-base = "master"
 
 [watch]

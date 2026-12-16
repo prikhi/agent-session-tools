@@ -1,0 +1,225 @@
+{- | The profile file: the example parses to every key's typed value, the
+smallest profile parses, and each rule refuses what it should with the
+file otherwise valid (the positive control); the origin match in the
+three spellings; the profiles folder read through the fake disk.
+-}
+module AgentSessionTools.ProfileTest
+    ( tests
+    ) where
+
+import Data.Text (Text)
+import Effectful (runPureEff)
+import Test.Tasty (TestTree, testGroup)
+import Test.Tasty.HUnit (assertFailure, testCase, (@?=))
+
+import Data.Map.Strict qualified as Map
+import Data.Text qualified as T
+import Data.Text.Encoding qualified as TE
+import Data.Text.IO qualified as T
+
+import AgentSessionTools.Assert (assertContains, assertLeft, assertPlainAscii, assertRight)
+import AgentSessionTools.Fake (World (..), emptyWorld, runFake, runFilesFake)
+import AgentSessionTools.Files (FileProblem (..))
+import AgentSessionTools.GitHub.Types (Branch (..), Login (..), Owner (..), RepoName (..), RepoRef (..), Seconds (..))
+import AgentSessionTools.Private (renderTerm)
+import AgentSessionTools.Process (Argv (..))
+import AgentSessionTools.Profile
+    ( CensusProfile (..)
+    , ChecksProfile (..)
+    , DiagramProfile (..)
+    , EvalProfile (..)
+    , GateProfile (..)
+    , ModelName (..)
+    , ModelPrices (..)
+    , Price (unPrice)
+    , PrivateProfile (..)
+    , Procedure (..)
+    , ProcedureName (..)
+    , Profile (..)
+    , ProfileEntry (..)
+    , ProfileError (..)
+    , ProfileName (..)
+    , Puppeteer (..)
+    , RepoProfile (..)
+    , TranscriptProfile (..)
+    , WatchProfile (..)
+    , describeProfileError
+    , mkPattern
+    , mkPrice
+    , originRepo
+    , parseProfile
+    , patternMatches
+    , patternSource
+    , profileForOrigin
+    , profileNamed
+    , readProfiles
+    )
+
+
+-- | The checks.
+tests :: TestTree
+tests =
+    testGroup
+        "Profile"
+        [ testCase "the example profile parses to every key's value" $ do
+            profile <- assertRight . parseProfile =<< T.readFile "profiles/example.toml"
+            profile.repo @?= RepoProfile {origin = exampleRepo, defaultBase = Just $ Branch "master"}
+            profile.watch
+                @?= Just
+                    WatchProfile
+                        { bots = [Login "example-bot[bot]"]
+                        , pollSeconds = Seconds 60
+                        , boundSeconds = Seconds 540
+                        }
+            fmap (.recentRuns) profile.checks @?= Just 5
+            fmap (.setupSteps) profile.checks @?= Just []
+            profile.gate @?= Just GateProfile {logDir = "/tmp", pollSeconds = Seconds 15, boundSeconds = Seconds 540}
+            fmap (.projectsDir) profile.transcript @?= Just "~/.claude/projects"
+            fmap (Map.toList . (.prices)) profile.transcript
+                @?= Just [(ModelName "claude-fable-5-1", ModelPrices zero zero zero zero)]
+            fmap (.notesRoot) profile.census @?= Just "~/notes"
+            fmap (map (\(k, p) -> (k, patternSource p.regex, p.logic)) . Map.toList . (.procedures)) profile.census
+                @?= Just [(ProcedureName "make-check", "(^|[;&| ])make check", "Makefile")]
+            fmap (.marker) profile.eval @?= Just "-- $> hspec spec"
+            fmap (.wait) profile.eval @?= Just (Argv "cabal" ["test"])
+            fmap (.firstPath) profile.eval @?= Just "cabal test"
+            fmap (.renderer) profile.diagram @?= Just (Argv "nix" ["shell", "nixpkgs#mermaid-cli", "-c", "mmdc"])
+            fmap (.initLine) profile.diagram @?= Just "%%{init: {\"theme\": \"neutral\"}}%%"
+            fmap (.puppeteer) profile.diagram
+                @?= Just Puppeteer {headless = "new", args = ["--no-sandbox", "--password-store=basic"]}
+            fmap (map renderTerm . (.terms)) profile.private @?= Just []
+        , testCase "the smallest profile is [repo] with origin; every other table is absent, the default base too" $ do
+            profile <- assertRight $ parseProfile minimal
+            profile.repo @?= RepoProfile {origin = exampleRepo, defaultBase = Nothing}
+            (profile.watch, profile.checks, profile.gate, profile.transcript) @?= (Nothing, Nothing, Nothing, Nothing)
+            (profile.census, profile.eval, profile.diagram, profile.private) @?= (Nothing, Nothing, Nothing, Nothing)
+        , testCase "a wrong type, an unknown key, an unknown table and a missing required key are refused by name" $ do
+            refusedWith "poll-seconds" $ withTable "[watch]\nbots = []\npoll-seconds = \"60\"\nbound-seconds = 540\n"
+            refusedWith "typo" $ minimal <> "typo = 1\n"
+            refusedWith "extra" $ minimal <> "[extra]\nkey = 1\n"
+            refusedWith "bots" $ withTable "[watch]\npoll-seconds = 60\nbound-seconds = 540\n"
+            refusedWith "origin" "[repo]\ndefault-base = \"main\"\n"
+            refusedWith "repo" "[watch]\nbots = []\npoll-seconds = 60\nbound-seconds = 540\n"
+        , testCase
+            "each rule refuses its value by key: origin, branch, login, seconds, bound, count, price, regex, term, argv"
+            $ do
+                refusedWith "origin" "[repo]\norigin = \"nope\"\n"
+                refusedWith "default-base" $ minimal <> "default-base = \"two words\"\n"
+                refusedWith "bots" $ withTable "[watch]\nbots = [\"a b\"]\npoll-seconds = 60\nbound-seconds = 540\n"
+                refusedWith "poll-seconds" $ withTable "[watch]\nbots = []\npoll-seconds = 0\nbound-seconds = 540\n"
+                refusedWith "bound-seconds" $ withTable "[watch]\nbots = []\npoll-seconds = 60\nbound-seconds = 600\n"
+                refusedWith "recent-runs" $ withTable "[checks]\nrecent-runs = -1\n"
+                refusedWith "input" $
+                    withTable
+                        (transcriptWith "m = { input = -1, cache-write = 0, cache-read = 0, output = 0 }\n")
+                refusedWith "setup-steps" $ withTable "[checks]\nrecent-runs = 1\nsetup-steps = [\"(\"]\n"
+                refusedWith "terms" $ withTable "[private]\nterms = [\"\"]\n"
+                refusedWith "wait" $ withTable "[eval]\nmarker = \"m\"\nwait = []\nfirst-path = \"f\"\n"
+                refusedWith "log-dir" $ withTable "[gate]\nlog-dir = \"\"\npoll-seconds = 15\nbound-seconds = 540\n"
+        , testCase "a price may be whole or decimal; a pattern compiles once and matches; a term keeps its text" $ do
+            profile <-
+                assertRight $
+                    parseProfile $
+                        withTable
+                            ( transcriptWith "m = { input = 3, cache-write = 3.75, cache-read = 0.3, output = 15 }\n"
+                                <> "[checks]\nrecent-runs = 2\nsetup-steps = [\"^Checkout\"]\n"
+                                <> "[private]\nterms = [\"Secret\\\\b\"]\n"
+                            )
+            fmap
+                (map prices . Map.elems . (.prices))
+                profile.transcript
+                @?= Just [(3, 3.75, 0.3, 15)]
+            case fmap (.setupSteps) profile.checks of
+                Just [step] -> do
+                    patternMatches step "Checkout the code" @?= True
+                    patternMatches step "Run Checkout" @?= False
+                other -> assertFailure $ "expected one setup step, got " <> show other
+            fmap (map renderTerm . (.terms)) profile.private @?= Just ["Secret\\b"]
+            fmap patternSource (mkPattern "a+") @?= Right "a+"
+        , testCase
+            "the origin match: ssh, https with and without .git, and ssh:// spellings name the repository; others not"
+            $ do
+                mapM_
+                    (\url -> originRepo url @?= Just exampleRepo)
+                    [ "git@github.com:example-org/example-repo.git"
+                    , "https://github.com/example-org/example-repo"
+                    , "https://github.com/example-org/example-repo.git"
+                    , "https://github.com/example-org/example-repo/"
+                    , "ssh://git@github.com/example-org/example-repo.git"
+                    ]
+                originRepo "https://example.com/example-org/example-repo.git" @?= Nothing
+                originRepo "git@github.com:example-repo.git" @?= Nothing
+        , testCase "the profile for an origin is the one naming its repository; a named profile by its file's stem" $ do
+            example <- assertRight $ parseProfile minimal
+            other <- assertRight $ parseProfile $ T.replace "example-repo" "other-repo" minimal
+            let entries = [ProfileEntry (ProfileName "other") other, ProfileEntry (ProfileName "example") example]
+            fmap (.name) (profileForOrigin "git@github.com:example-org/example-repo.git" entries)
+                @?= Just (ProfileName "example")
+            fmap (.name) (profileForOrigin "git@github.com:example-org/third-repo.git" entries) @?= Nothing
+            fmap (.name) (profileNamed (ProfileName "other") entries) @?= Just (ProfileName "other")
+            fmap (.name) (profileNamed (ProfileName "none") entries) @?= Nothing
+        , testCase "the folder's top-level .toml files are read in name order, named by stem; others ignored" $ do
+            let world =
+                    emptyWorld
+                        { disk =
+                            Map.fromList
+                                [ (dir <> "/other.toml", TE.encodeUtf8 $ T.replace "example-repo" "other-repo" minimal)
+                                , (dir <> "/example.toml", TE.encodeUtf8 minimal)
+                                , (dir <> "/notes.txt", "not a profile")
+                                , (dir <> "/nested/deep.toml", "[repo]\norigin = \"nope\"\n")
+                                ]
+                        }
+            entries <- assertRight $ runProfiles world
+            map (.name) entries @?= [ProfileName "example", ProfileName "other"]
+            map (.profile.repo.origin.name) entries @?= [RepoName "example-repo", RepoName "other-repo"]
+        , testCase "a folder that is not there holds no profiles; a file that does not parse stops the read, named" $ do
+            runProfiles emptyWorld @?= Right []
+            let files = [(dir <> "/bad.toml", "[repo]\n"), (dir <> "/example.toml", TE.encodeUtf8 minimal)]
+            failure <- assertLeft $ runProfiles emptyWorld {disk = Map.fromList files}
+            case failure of
+                ProfileInvalid file problems -> do
+                    file @?= dir <> "/bad.toml"
+                    assertContains "origin" $ T.unlines problems
+                other -> assertFailure $ "expected ProfileInvalid, got " <> show other
+        , testCase "each error's line is ASCII and names the file or folder" $
+            mapM_
+                ( \(failure, about) -> do
+                    let line = describeProfileError failure
+                    assertPlainAscii line
+                    assertContains about line
+                )
+                [ (ProfilesUnlisted dir NoPermission, dir')
+                , (ProfileUnreadable (dir <> "/x.toml") NoPermission, "x.toml")
+                , (ProfileInvalid (dir <> "/x.toml") ["origin: not owner/name: nope"], "origin")
+                , (ProfileNotFound (ProfileName "x") dir, "x.toml")
+                ]
+        ]
+  where
+    dir = "/config/agent-session-tools/profiles"
+    dir' = T.pack dir
+    zero = either (error . T.unpack) id $ mkPrice 0
+    prices p = (p.input.unPrice, p.cacheWrite.unPrice, p.cacheRead.unPrice, p.output.unPrice)
+    transcriptWith row = "[transcript]\nprojects-dir = \"p\"\n[transcript.prices]\n" <> row
+    runProfiles world = let (got, _, _) = runPureEff $ runFake world $ runFilesFake $ readProfiles dir in got
+
+
+-- | The repository the example names.
+exampleRepo :: RepoRef
+exampleRepo = RepoRef (Owner "example-org") (RepoName "example-repo")
+
+
+-- | A valid file with only the required keys.
+minimal :: Text
+minimal = "[repo]\norigin = \"example-org/example-repo\"\n"
+
+
+-- | 'minimal' with a table after it.
+withTable :: Text -> Text
+withTable table = minimal <> table
+
+
+-- | The text is refused, and the refusal names the fragment.
+refusedWith :: Text -> Text -> IO ()
+refusedWith fragment text = do
+    problems <- assertLeft $ parseProfile text
+    assertContains fragment $ T.unlines problems

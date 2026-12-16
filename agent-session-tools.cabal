@@ -34,9 +34,15 @@ extra-doc-files:
 
 library
   exposed-modules:
+      AgentSessionTools.Cli
+      AgentSessionTools.Cli.Doctor
+      AgentSessionTools.Cli.Internal.Spec
+      AgentSessionTools.Cli.Types
       AgentSessionTools.Clock
+      AgentSessionTools.Doctor
       AgentSessionTools.Exit
       AgentSessionTools.Files
+      AgentSessionTools.Git
       AgentSessionTools.GitHub.Client
       AgentSessionTools.GitHub.Effect.Pulls
       AgentSessionTools.GitHub.Failure
@@ -52,9 +58,20 @@ library
       AgentSessionTools.GitHub.Types
       AgentSessionTools.Log
       AgentSessionTools.Private
+      AgentSessionTools.Process
+      AgentSessionTools.Profile
+      AgentSessionTools.Profile.Internal.Toml
+      AgentSessionTools.Profile.Types
+      AgentSessionTools.Render
+      AgentSessionTools.Scan
       AgentSessionTools.State
       AgentSessionTools.Token
+      Console.AgentSessionTools.Command.Doctor
+      Console.AgentSessionTools.Finish
       Console.AgentSessionTools.Main
+      Console.AgentSessionTools.Print
+      Console.AgentSessionTools.Setup
+      Console.AgentSessionTools.Stack
   other-modules:
       Paths_agent_session_tools
   autogen-modules:
@@ -71,6 +88,8 @@ library
       aeson >=2.2 && <3
     , base >=4.20 && <5
     , bytestring <1
+    , cmdargs >=0.10 && <1
+    , containers <1
     , directory <2
     , effectful-core >=2.6 && <3
     , filepath <2
@@ -78,10 +97,12 @@ library
     , http-link-header >=1.2 && <2
     , http-types <1
     , modern-uri ==0.3.*
+    , regex-tdfa >=1.3 && <2
     , req >=3.13 && <4
     , stm <3
     , text ==2.*
     , time <2
+    , toml-parser ==2.*
     , typed-process <1
   default-language: GHC2024
 
@@ -110,7 +131,9 @@ test-suite agent-session-tools-test
   other-modules:
       AgentSessionTools.Assert
       AgentSessionTools.Build
+      AgentSessionTools.CliTest
       AgentSessionTools.ClockTest
+      AgentSessionTools.DoctorTest
       AgentSessionTools.ExitTest
       AgentSessionTools.Fake
       AgentSessionTools.FilesTest
@@ -122,8 +145,15 @@ test-suite agent-session-tools-test
       AgentSessionTools.GitHub.Http.TransportTest
       AgentSessionTools.GitHub.HttpTest
       AgentSessionTools.GitHub.WireTest
+      AgentSessionTools.GitTest
+      AgentSessionTools.Golden
       AgentSessionTools.LogTest
       AgentSessionTools.PrivateTest
+      AgentSessionTools.ProcessTest
+      AgentSessionTools.ProfileTest
+      AgentSessionTools.RenderTest
+      AgentSessionTools.ScanTest
+      AgentSessionTools.Scratch
       AgentSessionTools.StateTest
       AgentSessionTools.TokenTest
       ModuleRulesTest
@@ -143,6 +173,7 @@ test-suite agent-session-tools-test
     , agent-session-tools
     , base >=4.20 && <5
     , bytestring <1
+    , cmdargs >=0.10 && <1
     , containers <1
     , directory <2
     , effectful-core >=2.6 && <3

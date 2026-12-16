@@ -1,19 +1,26 @@
 {- | In-memory interpreters for every effect: a 'World' the test builds,
 answered the way GitHub answers (a missing pull request is 'NotFound'
-at the path the real interpreter would ask), a local disk, and a clock
-that never waits. The world lives in a state effect, so what a program
-writes it can read back, and every GitHub call is logged as a typed
-'FakeCall'. A world with 'blockedBy' set fails every GitHub call with
-that failure, as a refused token does.
+at the path the real interpreter would ask), a local disk, the programs
+the fake machine has with their scripted replies, one checkout the fake
+git knows, and a clock that never waits. The world lives in a state
+effect, so what a program writes it can read back, and every GitHub
+call and every program run is logged as a typed 'FakeCall'. A world
+with 'blockedBy' set fails every GitHub call with that failure, as a
+refused token does.
 -}
 module AgentSessionTools.Fake
     ( World (..)
     , emptyWorld
+    , FakeCheckout (..)
+    , fakeCheckout
+    , exitedWith
     , FakeCall (..)
     , FakeState
     , runFake
     , runPullsFake
     , runFilesFake
+    , runProcessFake
+    , runGitFake
     , runClockFake
     , runLogCollect
     ) where
@@ -22,6 +29,8 @@ import Data.Bifunctor (bimap)
 import Data.ByteString (ByteString)
 import Data.List (isPrefixOf)
 import Data.Map.Strict (Map)
+import Data.Maybe (fromMaybe)
+import Data.Text (Text)
 import Data.Time (NominalDiffTime, UTCTime, addUTCTime)
 import Effectful (Eff, (:>))
 import Effectful.Dispatch.Dynamic (interpret_, reinterpret_)
@@ -31,14 +40,26 @@ import Data.Map.Strict qualified as Map
 
 import AgentSessionTools.Clock (Clock (..))
 import AgentSessionTools.Files (FileFailure (..), FileProblem (..), Files (..))
+import AgentSessionTools.Git (BaseRef, Commit (..), Git (..), GitFailure (..), GitRead (..), Standing (..), StatusRow)
 import AgentSessionTools.GitHub.Effect.Pulls (Pulls (..), pullFilesPath, pullPath)
 import AgentSessionTools.GitHub.Failure (ApiFailure (..))
 import AgentSessionTools.GitHub.Pull (PullFile, PullRequest (..), PullSummary)
-import AgentSessionTools.GitHub.Types (PullNumber, RepoRef)
+import AgentSessionTools.GitHub.Types (Branch, PullNumber, RepoRef, Sha, mkNonZeroExit)
 import AgentSessionTools.Log (Log (..), LogEvent)
+import AgentSessionTools.Process
+    ( Argv (..)
+    , ChildIdentity (..)
+    , Finished (..)
+    , Pid (..)
+    , Process (..)
+    , ProcessFailure (..)
+    , ProgramExit (..)
+    , StartTicks (..)
+    )
 
 
--- | What the fake GitHub and the fake disk hold.
+-- | What the fake GitHub, the fake disk, the fake programs and the fake
+-- git hold.
 data World = World
     { pulls :: Map RepoRef [PullRequest]
     , mine :: Map RepoRef [PullSummary]
@@ -49,6 +70,14 @@ data World = World
     -- ^ The local disk's files, by path.
     , links :: Map FilePath FilePath
     -- ^ The local disk's symbolic links, by path, with their targets.
+    , writeRefused :: FilePath -> Maybe FileProblem
+    -- ^ A path the disk refuses to write, with why.
+    , programs :: Map Argv (Either ProcessFailure Finished)
+    -- ^ What the machine's programs answer, by argv; an argv not here is
+    -- a missing program.
+    , checkout :: Maybe FakeCheckout
+    -- ^ The one checkout the fake git knows; a folder outside it is no
+    -- checkout.
     , blockedBy :: Maybe ApiFailure
     -- ^ Every GitHub call fails so.
     , failOn :: FakeCall -> Maybe ApiFailure
@@ -56,7 +85,7 @@ data World = World
     }
 
 
--- | No pull requests, an empty disk.
+-- | No pull requests, an empty disk, no programs, no checkout.
 emptyWorld :: World
 emptyWorld =
     World
@@ -65,16 +94,63 @@ emptyWorld =
         , pullFiles = Map.empty
         , disk = Map.empty
         , links = Map.empty
+        , writeRefused = const Nothing
+        , programs = Map.empty
+        , checkout = Nothing
         , blockedBy = Nothing
         , failOn = const Nothing
         }
 
 
--- | Which GitHub operation the code under test asked for, in order.
+-- | What the fake git answers about its one checkout.
+data FakeCheckout = FakeCheckout
+    { root :: FilePath
+    , origin :: Text
+    -- ^ The origin URL as the checkout spells it.
+    , headSha :: Sha
+    , remoteBranches :: Map Branch Sha
+    -- ^ The remote-tracking refs @origin/<branch>@ and what they point at.
+    , status :: [StatusRow]
+    , tracked :: [FilePath]
+    , bases :: Map BaseRef Sha
+    -- ^ The merge base per base ref; a ref not here does not exist.
+    , history :: [Commit]
+    -- ^ Every commit @HEAD@ reaches, newest first.
+    }
+
+
+-- | A checkout at the root with the origin and a head, nothing else.
+fakeCheckout :: FilePath -> Text -> Sha -> FakeCheckout
+fakeCheckout root origin headSha =
+    FakeCheckout
+        { root
+        , origin
+        , headSha
+        , remoteBranches = Map.empty
+        , status = []
+        , tracked = []
+        , bases = Map.empty
+        , history = []
+        }
+
+
+-- | A scripted reply: the program exited with the code and wrote these
+-- to stdout and stderr.
+exitedWith :: Int -> ByteString -> ByteString -> Either ProcessFailure Finished
+exitedWith code stdout stderr =
+    Right Finished {exit = either (const ExitedZero) ExitedNonZero $ mkNonZeroExit code, stdout, stderr}
+
+
+-- | Which GitHub operation or program the code under test asked for, in
+-- order.
 data FakeCall
     = GotPull PullNumber
     | ListedMyOpenPulls
     | GotFiles PullNumber
+    | -- | A program run to its end.
+      RanProgram Argv
+    | -- | A program started detached, with its log file.
+      StartedDetached Argv FilePath
     deriving stock (Eq, Show)
 
 
@@ -111,8 +187,12 @@ runFilesFake = interpret_ $ \case
         world :: World <- get
         pure $ maybe (Left $ FileFailure path Missing) Right $ Map.lookup path world.disk
     WriteBytes path bytes -> do
-        modify $ \w -> w {disk = Map.insert path bytes w.disk}
-        pure $ Right ()
+        world :: World <- get
+        case world.writeRefused path of
+            Just problem -> pure $ Left $ FileFailure path problem
+            Nothing -> do
+                modify $ \w -> w {disk = Map.insert path bytes w.disk}
+                pure $ Right ()
     PathExists path -> do
         world :: World <- get
         pure $
@@ -126,6 +206,45 @@ runFilesFake = interpret_ $ \case
         world :: World <- get
         pure $ maybe (Left $ FileFailure path Missing) Right $ Map.lookup path world.links
     RemoveFile path -> modify $ \w -> w {disk = Map.delete path w.disk}
+
+
+-- | The world's programs: each run is logged and answered by its argv; a
+-- detached start is logged and answers a fixed identity.
+runProcessFake :: (FakeState es) => Eff (Process : es) a -> Eff es a
+runProcessFake = interpret_ $ \case
+    RunProgram _ argv -> do
+        modify (RanProgram argv :)
+        world :: World <- get
+        pure $ fromMaybe (Left $ ProgramMissing argv.program) $ Map.lookup argv world.programs
+    StartDetached argv logFile -> do
+        modify (StartedDetached argv logFile :)
+        pure $ Right ChildIdentity {pid = Pid 4242, startTicks = StartTicks 1}
+
+
+-- | The world's one checkout: a folder under its root is answered from
+-- it; any other folder is no repository, as git says it (exit 128).
+runGitFake :: (FakeState es) => Eff (Git : es) a -> Eff es a
+runGitFake = interpret_ $ \case
+    RepoRoot cwd -> inCheckout cwd ReadRoot $ \c -> c.root
+    OriginUrl root -> inCheckout root ReadOrigin $ \c -> c.origin
+    HeadSha root -> inCheckout root ReadHead $ \c -> c.headSha
+    BranchStanding root branch sha -> inCheckout root ReadStanding $ \c -> case Map.lookup branch c.remoteBranches of
+        Nothing -> NotPushed
+        Just remote
+            | remote == sha -> PushedAtCommit
+            | otherwise -> PushedElsewhere remote
+    StatusRows root -> inCheckout root ReadStatus $ \c -> c.status
+    TrackedFiles root -> inCheckout root ReadTracked $ \c -> c.tracked
+    MergeBase root base -> inCheckout root ReadMergeBase $ \c -> Map.lookup base c.bases
+    CommitsSince root base -> inCheckout root ReadCommits $ \c ->
+        maybe c.history (\sha -> takeWhile ((/= sha) . (.sha)) c.history) base
+  where
+    inCheckout dir which reply = do
+        world :: World <- get
+        pure $ case world.checkout of
+            Just c | dir == c.root || (c.root <> "/") `isPrefixOf` dir -> Right $ reply c
+            _ -> Left $ GitExited which code128 "fatal: not a git repository (or any of the parent directories): .git"
+    code128 = either (error . show) id $ mkNonZeroExit 128
 
 
 -- | A clock that never waits: it starts at the time given, a wait moves it

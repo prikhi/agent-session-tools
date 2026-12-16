@@ -1,0 +1,46 @@
+{- | The one place every effect gets its real interpreter. A local command
+runs on 'LocalStack': git over the real programs, the real disk, the
+wall clock and stderr logging. A GitHub command runs on 'GitHubStack':
+the same, with the pull-request reads over the client the wiring built
+with the token. A command asks only for the effects it uses; running it
+here gives it no more than its own constraints allow. A write effect,
+when the first one lands, gets its printing interpreter here under
+@--dry-run@ (the slot: a @runGitHubDry@ beside 'runGitHub' that
+installs the printing interpreter of each write effect and the real
+interpreters of the reads).
+-}
+module Console.AgentSessionTools.Stack
+    ( LocalStack
+    , runLocal
+    , GitHubStack
+    , runGitHub
+    ) where
+
+import Effectful (Eff, IOE, runEff)
+
+import AgentSessionTools.Clock (Clock, runClockIO)
+import AgentSessionTools.Files (Files, runFilesIO)
+import AgentSessionTools.Git (Git, runGitProcess)
+import AgentSessionTools.GitHub.Client (Client)
+import AgentSessionTools.GitHub.Effect.Pulls (Pulls, runPullsGitHub)
+import AgentSessionTools.Log (Log, runLogStderr)
+import AgentSessionTools.Process (Process, runProcessIO)
+
+
+-- | The effects of a command that never calls GitHub.
+type LocalStack = '[Git, Process, Files, Clock, Log, IOE]
+
+
+-- | Run a local command's effects on the real machine.
+runLocal :: Eff LocalStack a -> IO a
+runLocal = runEff . runLogStderr . runClockIO . runFilesIO . runProcessIO . runGitProcess
+
+
+-- | The effects of a command that reads GitHub.
+type GitHubStack = Pulls : LocalStack
+
+
+-- | Run a GitHub command's effects on the real machine, the reads
+-- through the client.
+runGitHub :: Client -> Eff GitHubStack a -> IO a
+runGitHub client = runLocal . runPullsGitHub client
