@@ -1,0 +1,21 @@
+# CI: the flake's checks, then `scan` with the example profile, so master takes
+# no red by these checks.
+name: ci
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: cachix/install-nix-action@v32
+      - run: nix flake check -L
+      - name: scan with the example profile
+        run: |
+          mkdir -p ~/.config/agent-session-tools/profiles
+          cp profiles/example.toml ~/.config/agent-session-tools/profiles/example.toml
+          nix run .#agent-session-tools -- scan --profile example

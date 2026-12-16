@@ -1,0 +1,33 @@
+// markdownlint config for this repository's Markdown (the README, AGENTS.md,
+// docs/agents/), whose readers are agents reading the raw text. Structure and
+// spacing stay strict (one heading style, "-" bullets, blank lines around
+// headings, lists and code), so sections and list items stay predictable
+// anchors for exact-match edits; what only matters once rendered is off.
+{
+  "default": true,
+  "MD003": { "style": "atx" },
+  "MD004": { "style": "dash" },
+  "MD007": { "indent": 2 },
+  // No line-length limit: the module map has one module and its comment per
+  // line by design, and a wrap gives a raw-text reader nothing.
+  "MD013": false,
+  // A wrapped line may start with a number sign and a number (a pull request
+  // or issue reference); that is not a heading, and the fix would make it one.
+  "MD018": false,
+  // A heading may repeat under different parents (one "Exit codes" per
+  // command), never under the same one.
+  "MD024": { "siblings_only": true },
+  // Numbered entries may run across sections, so they can be cited by number.
+  "MD029": false,
+  // Bare URLs read fine as raw text.
+  "MD034": false,
+  // A code span may quote output whose leading space matters (`git status
+  // --short` prints " M file"); the fix strips it.
+  "MD038": false,
+  // Code fences need no language: the module map and quoted output are plain
+  // text.
+  "MD040": false,
+  // Tables need not be column-aligned: alignment is churn when a row is edited
+  // as text.
+  "MD060": false
+}

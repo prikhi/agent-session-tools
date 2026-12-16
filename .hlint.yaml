@@ -1,0 +1,13 @@
+# Module fences (docs/agents/architecture.md, "Module rules"), enforced by the
+# flake's hlint check. The wiring layer (Console.*) is imported only by itself
+# and the executable's Main. An X.Internal tree is imported only by X and X's
+# own modules; ModuleRulesTest checks that every Internal module has its fence
+# here, in exactly this form:
+#     - {name: [X.Internal, X.Internal.**], within: [X, X.**]}
+- modules:
+    - {name: [Console.**], within: [Console.**, Main]}
+
+# Waits end on an event or a bound, never after a fixed sleep: only the clock
+# sleeps, in the Clock effect's real interpreter.
+- functions:
+    - {name: threadDelay, within: [AgentSessionTools.Clock]}

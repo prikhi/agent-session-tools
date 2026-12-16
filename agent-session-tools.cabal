@@ -1,0 +1,89 @@
+cabal-version: 2.2
+
+-- This file has been generated from package.yaml by hpack version 0.39.6.
+--
+-- see: https://github.com/sol/hpack
+
+name:           agent-session-tools
+version:        0.1.0
+synopsis:       One command per question a coding agent keeps asking of a repository.
+description:    @agent-session-tools@ answers, with one command each, the questions a
+                coding agent keeps asking of a GitHub repository, its git checkout and
+                its own session: typed reports, one meaning per exit code, and the
+                token kept out of every output. See AGENTS.md.
+category:       Development
+author:         prikhi
+maintainer:     prikhi
+license:        GPL-3.0-or-later
+license-file:   LICENSE
+build-type:     Simple
+extra-source-files:
+    profiles/example.toml
+extra-doc-files:
+    docs/agents/architecture.md
+
+library
+  exposed-modules:
+      AgentSessionTools.Exit
+      Console.AgentSessionTools.Main
+  other-modules:
+      Paths_agent_session_tools
+  autogen-modules:
+      Paths_agent_session_tools
+  hs-source-dirs:
+      src
+  default-extensions:
+      DuplicateRecordFields
+      OverloadedRecordDot
+      NoFieldSelectors
+      OverloadedStrings
+  ghc-options: -Wall -Wcompat -Wincomplete-record-updates -Wincomplete-uni-patterns -Wredundant-constraints -Wmissing-export-lists -Wunused-packages
+  build-depends:
+      base >=4.20 && <5
+  default-language: GHC2024
+
+executable agent-session-tools
+  main-is: Main.hs
+  other-modules:
+      Paths_agent_session_tools
+  autogen-modules:
+      Paths_agent_session_tools
+  hs-source-dirs:
+      app
+  default-extensions:
+      DuplicateRecordFields
+      OverloadedRecordDot
+      NoFieldSelectors
+      OverloadedStrings
+  ghc-options: -Wall -Wcompat -Wincomplete-record-updates -Wincomplete-uni-patterns -Wredundant-constraints -Wmissing-export-lists -Wunused-packages
+  build-depends:
+      agent-session-tools
+    , base >=4.20 && <5
+  default-language: GHC2024
+
+test-suite agent-session-tools-test
+  type: exitcode-stdio-1.0
+  main-is: Main.hs
+  other-modules:
+      AgentSessionTools.ExitTest
+      ModuleRulesTest
+      Paths_agent_session_tools
+  autogen-modules:
+      Paths_agent_session_tools
+  hs-source-dirs:
+      test
+  default-extensions:
+      DuplicateRecordFields
+      OverloadedRecordDot
+      NoFieldSelectors
+      OverloadedStrings
+  ghc-options: -Wall -Wcompat -Wincomplete-record-updates -Wincomplete-uni-patterns -Wredundant-constraints -Wmissing-export-lists -Wunused-packages
+  build-depends:
+      agent-session-tools
+    , base >=4.20 && <5
+    , directory <2
+    , filepath <2
+    , tasty <2
+    , tasty-hunit <1
+    , text ==2.*
+  default-language: GHC2024

@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# The pre-push hook: run `scan` (the private-terms scan over the tree and the
+# commits about to leave) and refuse the push when it exits nonzero. The dev
+# shell points core.hooksPath here on entry. Through cabal inside the dev
+# shell (a cabal found outside it would build with another GHC), else through
+# the flake; the hook's exit is the command's.
+set -euo pipefail
+cd "$(git rev-parse --show-toplevel)"
+if [ -n "${IN_NIX_SHELL:-}" ] && command -v cabal >/dev/null 2>&1; then
+    exec cabal run -v0 agent-session-tools -- scan
+fi
+exec nix run .#agent-session-tools -- scan

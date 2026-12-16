@@ -1,0 +1,74 @@
+---
+
+name:
+    agent-session-tools
+version:
+    0.1.0
+license:
+    GPL-3.0-or-later
+license-file:
+    LICENSE
+synopsis:
+    One command per question a coding agent keeps asking of a repository.
+description: |
+    @agent-session-tools@ answers, with one command each, the questions a
+    coding agent keeps asking of a GitHub repository, its git checkout and
+    its own session: typed reports, one meaning per exit code, and the
+    token kept out of every output. See AGENTS.md.
+author:
+    prikhi
+category:
+    Development
+extra-doc-files:
+    - docs/agents/*.md
+extra-source-files:
+    - profiles/example.toml
+
+
+language: GHC2024
+
+default-extensions:
+    - DuplicateRecordFields
+    - OverloadedRecordDot
+    - NoFieldSelectors
+    - OverloadedStrings
+
+ghc-options:
+    - -Wall
+    - -Wcompat
+    - -Wincomplete-record-updates
+    - -Wincomplete-uni-patterns
+    - -Wredundant-constraints
+    - -Wmissing-export-lists
+    - -Wunused-packages
+
+
+dependencies:
+    - base >= 4.20 && < 5
+
+
+library:
+    source-dirs:
+        src
+
+executables:
+    agent-session-tools:
+        source-dirs:
+            app
+        main:
+            Main.hs
+        dependencies:
+            - agent-session-tools
+
+tests:
+    agent-session-tools-test:
+        main: Main.hs
+        source-dirs:
+            test
+        dependencies:
+            - agent-session-tools
+            - directory < 2
+            - filepath < 2
+            - tasty < 2
+            - tasty-hunit < 1
+            - text >= 2 && < 3

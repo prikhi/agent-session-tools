@@ -1,0 +1,79 @@
+# An example profile. One file per project, under
+# ~/.config/agent-session-tools/profiles/<name>.toml; the profile is picked by
+# the checkout's origin URL, and --profile NAME overrides. Unknown keys are
+# errors; a private term matches any case. This file is the suite's fixture,
+# and the profile CI runs with (`scan --profile example`).
+
+[repo]
+# Matched against the checkout's origin URL, ssh or https spelling; read by
+# Setup and doctor.
+origin = "example-org/example-repo"
+# The default for `pr open --base`.
+default-base = "master"
+
+[watch]
+# Logins whose edited comments count as news: a review bot edits one comment
+# per push.
+bots = ["example-bot[bot]"]
+# Seconds between polls under --wait, and the default bound; every bound sits
+# under the harness's 600 s ceiling, and the state carries the window across
+# calls.
+poll-seconds = 60
+bound-seconds = 540
+
+[checks]
+# Default-branch runs `checks classify` inspects per job.
+recent-runs = 5
+# Optional: step names (regex) that are setup, not the change's own work;
+# without them no red reads as Setup.
+# setup-steps = ["^Checkout", "^Fetch "]
+
+[gate]
+# Logs live under <log-dir>/agent-session-tools/<profile>/<checkout-key>/.
+log-dir = "/tmp"
+poll-seconds = 15
+bound-seconds = 540
+
+[transcript]
+# Where the harness keeps transcripts; a session id resolves to
+# <projects-dir>/<encoded cwd>/<id>.jsonl and <id>/subagents/, the cwd encoded
+# with every `/` as `-`.
+projects-dir = "~/.claude/projects"
+[transcript.prices]
+# USD per million tokens: input, cache write, cache read, output; the values
+# come from the model vendor's price page (zeros here are placeholders). A
+# model with no row prints WARN with its tokens and no cost.
+"claude-fable-5-1" = { input = 0, cache-write = 0, cache-read = 0, output = 0 }
+
+[census]
+notes-root = "~/notes"
+# Project-specific procedure rows, added to the generic table in code; the
+# regex is regex-tdfa syntax.
+[census.procedures]
+# Each row: the pattern, and the private file or target the procedure's logic
+# lives in; a public tool's feature is generic however a sample spells it.
+make-check = { pattern = "(^|[;&| ])make check", logic = "Makefile" }
+
+[eval]
+# The eval-comment line `eval run` appends and removes, and the program whose
+# exit is the verdict.
+marker = "-- $> hspec spec"
+wait = ["cabal", "test"]
+# Named by `eval run --help` as the path to try first.
+first-path = "cabal test"
+
+[diagram]
+# The renderer as an argv; the default is mmdc on PATH.
+renderer = ["nix", "shell", "nixpkgs#mermaid-cli", "-c", "mmdc"]
+# Prepended when the source has no init line.
+init = '%%{init: {"theme": "neutral"}}%%'
+# Written to a file and passed as -p; the renderer's browser needs these on
+# some machines.
+puppeteer = { headless = "new", args = ["--no-sandbox", "--password-store=basic"] }
+
+[private]
+# Never posted, never in the tree; the scan unions every profile's list. The
+# attribution trailer is refused by code, not by this list. Empty here: a term
+# written in this file would be found in this file by the scan CI runs over
+# the tool's own tree.
+terms = []

@@ -1,0 +1,129 @@
+{
+  description = "agent-session-tools: one command per question a coding agent keeps asking of a repository, its checkout and its session";
+
+  inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixpkgs-unstable";
+
+  outputs =
+    { self, nixpkgs }:
+    let
+      system = "x86_64-linux";
+      pkgs = import nixpkgs { inherit system; };
+      inherit (pkgs) lib;
+
+      # The Haskell package, from the committed .cabal (package.yaml is left out
+      # of the source so cabal2nix cannot regenerate it; checks.hpack keeps the
+      # two in step). -Werror only here, so warnings never block editing.
+      hsPkgs = pkgs.haskellPackages;
+      hsSrc = lib.fileset.toSource {
+        root = ./.;
+        fileset = lib.fileset.unions [
+          ./agent-session-tools.cabal
+          ./LICENSE
+          # ModuleRulesTest reads the module map and the fences.
+          ./docs/agents
+          ./.hlint.yaml
+          ./profiles
+          ./app
+          ./src
+          ./test
+        ];
+      };
+      agent-session-tools = lib.pipe (hsPkgs.callCabal2nix "agent-session-tools" hsSrc { }) [
+        (pkgs.haskell.lib.compose.appendConfigureFlag "--ghc-option=-Werror")
+        withHaddockCoverage
+      ];
+      # Haddock coverage at 100% over the library, in the package's own haddock
+      # phase, so one build serves the suite, -Werror and the coverage: the
+      # phase's output is kept, and a module under 100% fails the build with
+      # its coverage line. No coverage line at all fails too, so a change in
+      # haddock's output cannot pass the check by silence.
+      withHaddockCoverage =
+        drv:
+        drv.overrideAttrs (old: {
+          haddockPhase = ''
+            set -o pipefail
+            haddockAsBuilt() {
+              ${old.haddockPhase}
+            }
+            haddockAsBuilt 2>&1 | tee haddock.log
+            coverage=$(grep -E '^ *[0-9]+% \(' haddock.log || true)
+            if [ -z "$coverage" ]; then
+              echo "haddock printed no coverage line; the coverage check cannot run"
+              exit 1
+            fi
+            if echo "$coverage" | grep -v '^ *100%'; then
+              echo "haddock coverage under 100% in the modules above: document every export"
+              exit 1
+            fi
+          '';
+        });
+      hsDirs = "app src test";
+      # A check that runs a command in a copy of the repository's tracked files.
+      repoCheck =
+        name: inputs: command:
+        pkgs.runCommand name { nativeBuildInputs = inputs; } ''
+          cp -r ${self} src && chmod -R u+w src && cd src
+          ${command}
+          touch $out
+        '';
+    in
+    {
+      packages.${system} = {
+        default = agent-session-tools;
+        inherit agent-session-tools;
+      };
+
+      checks.${system} = {
+        # The test suite, -Werror and the haddock coverage run in the package's
+        # build.
+        inherit (self.packages.${system}) agent-session-tools;
+        hlint = repoCheck "hlint" [ hsPkgs.hlint ] "hlint ${hsDirs}";
+        fourmolu = repoCheck "fourmolu" [ hsPkgs.fourmolu ] "fourmolu --mode check ${hsDirs}";
+        hpack = repoCheck "hpack" [ hsPkgs.hpack pkgs.diffutils ] ''
+          cp agent-session-tools.cabal committed.cabal
+          hpack --force >/dev/null
+          diff -u committed.cabal agent-session-tools.cabal \
+            || { echo "agent-session-tools.cabal is stale: run hpack"; exit 1; }
+        '';
+        nixfmt = repoCheck "nixfmt" [ pkgs.nixfmt ] "nixfmt --check flake.nix";
+        markdownlint = repoCheck "markdownlint" [ pkgs.markdownlint-cli2 ] "markdownlint-cli2";
+      };
+
+      # `nix fmt`: Haskell and Nix, in place.
+      formatter.${system} = pkgs.writeShellApplication {
+        name = "agent-session-tools-fmt";
+        runtimeInputs = [
+          hsPkgs.fourmolu
+          pkgs.nixfmt
+          pkgs.git
+        ];
+        text = ''
+          cd "$(git rev-parse --show-toplevel)"
+          fourmolu --mode inplace ${hsDirs}
+          nixfmt flake.nix
+        '';
+      };
+
+      devShells.${system}.default = hsPkgs.shellFor {
+        packages = _: [ agent-session-tools ];
+        withHoogle = false;
+        nativeBuildInputs = [
+          hsPkgs.cabal-install
+          hsPkgs.haskell-language-server
+          hsPkgs.hlint
+          hsPkgs.fourmolu
+          hsPkgs.hpack
+          pkgs.nixfmt
+          pkgs.markdownlint-cli2
+          pkgs.git
+        ];
+        # The pre-push hook (.githooks/pre-push) runs scan before every push;
+        # the shell points git at it on entry, inside a checkout.
+        shellHook = ''
+          if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+            git config core.hooksPath .githooks
+          fi
+        '';
+      };
+    };
+}

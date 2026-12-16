@@ -1,0 +1,46 @@
+{- | The exit of every command: one meaning each, the same across every
+command. A report, a refusal or an error type carries its own @toExit@
+beside it; the process exits through 'exitCode'.
+-}
+module AgentSessionTools.Exit
+    ( Exit (..)
+    , exitCode
+    ) where
+
+import System.Exit (ExitCode (..))
+
+
+-- | How a run ended.
+data Exit
+    = -- | Done: the report printed, the gate passed, or the write landed as
+      -- planned.
+      Done
+    | -- | The subject failed: a red required check, a gate that exited nonzero
+      -- or vanished, a failed doctor line, or a private term found.
+      SubjectFailed
+    | -- | A usage or profile error; nothing ran.
+      UsageError
+    | -- | Refused before any write, by a pre-check or by the forge's own
+      -- refusal; the message names the next command when one exists.
+      Refused
+    | -- | Not finished: the subject is still running; the state is saved.
+      NotFinished
+    | -- | Written, but the read-back differs from the plan.
+      ReadBackDiffers
+    | -- | The tool could not reach or read: the forge, the network, or a file
+      -- it was told to read.
+      Unreachable
+    deriving stock (Show, Bounded, Enum)
+
+
+-- | The process exit code: 'Done' is success; the others are 1 to 6, in
+-- declaration order.
+exitCode :: Exit -> ExitCode
+exitCode = \case
+    Done -> ExitSuccess
+    SubjectFailed -> ExitFailure 1
+    UsageError -> ExitFailure 2
+    Refused -> ExitFailure 3
+    NotFinished -> ExitFailure 4
+    ReadBackDiffers -> ExitFailure 5
+    Unreachable -> ExitFailure 6

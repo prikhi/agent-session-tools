@@ -1,0 +1,10 @@
+// markdownlint-cli2: which files to lint; the rules are in .markdownlint.jsonc.
+{
+  "globs": ["**/*.md"],
+  "ignores": [
+    // cabal's build folder and nix's result links, present in a checkout
+    "dist-newstyle/**",
+    "result/**",
+    "result-*/**"
+  ]
+}
