@@ -1,0 +1,57 @@
+{
+ "data": {
+  "repository": {
+   "pullRequest": {
+    "title": "A title.",
+    "state": "OPEN",
+    "isDraft": false,
+    "headRefOid": "4717dfbd8086e62289b0009e7bfef97b0649b717",
+    "baseRefName": "main",
+    "mergeable": "MERGEABLE",
+    "url": "https://github.test/example-org/example-repo/pull/71",
+    "comments": {
+     "totalCount": 0,
+     "pageInfo": {
+      "hasNextPage": false,
+      "endCursor": null
+     },
+     "nodes": []
+    },
+    "reviews": {
+     "totalCount": 0,
+     "pageInfo": {
+      "hasNextPage": false,
+      "endCursor": null
+     },
+     "nodes": []
+    },
+    "reviewThreads": {
+     "totalCount": 0,
+     "pageInfo": {
+      "hasNextPage": false,
+      "endCursor": null
+     },
+     "nodes": []
+    },
+    "timelineItems": {
+     "filteredCount": 0,
+     "pageInfo": {
+      "hasNextPage": false,
+      "endCursor": null
+     },
+     "nodes": []
+    },
+    "commits": {
+     "nodes": [
+      {
+       "commit": {
+        "oid": "4717dfbd8086e62289b0009e7bfef97b0649b717",
+        "statusCheckRollup": null
+       }
+      }
+     ]
+    }
+   }
+  }
+ }
+}

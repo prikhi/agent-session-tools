@@ -19,6 +19,10 @@ license-file:   LICENSE
 build-type:     Simple
 extra-source-files:
     profiles/example.toml
+    test/fixtures/github/activity-empty.json
+    test/fixtures/github/activity-full.json
+    test/fixtures/github/activity-paged-1.json
+    test/fixtures/github/activity-paged-2.json
     test/fixtures/github/pull-draft.json
     test/fixtures/github/pull-files.json
     test/fixtures/github/pull-open.json
@@ -43,7 +47,9 @@ library
       AgentSessionTools.Exit
       AgentSessionTools.Files
       AgentSessionTools.Git
+      AgentSessionTools.GitHub.Activity
       AgentSessionTools.GitHub.Client
+      AgentSessionTools.GitHub.Effect.Activity
       AgentSessionTools.GitHub.Effect.Pulls
       AgentSessionTools.GitHub.Failure
       AgentSessionTools.GitHub.Internal.Http
@@ -54,6 +60,7 @@ library
       AgentSessionTools.GitHub.Internal.Http.Transport
       AgentSessionTools.GitHub.Internal.Http.Types
       AgentSessionTools.GitHub.Internal.Wire
+      AgentSessionTools.GitHub.Internal.Wire.Activity
       AgentSessionTools.GitHub.Pull
       AgentSessionTools.GitHub.Types
       AgentSessionTools.Log
@@ -138,6 +145,7 @@ test-suite agent-session-tools-test
       AgentSessionTools.Fake
       AgentSessionTools.FilesTest
       AgentSessionTools.Fixture
+      AgentSessionTools.GitHub.ActivityTest
       AgentSessionTools.GitHub.EffectsTest
       AgentSessionTools.GitHub.Http.PagingTest
       AgentSessionTools.GitHub.Http.RetryTest

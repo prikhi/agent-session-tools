@@ -23,6 +23,7 @@ module AgentSessionTools.GitHub.Internal.Wire
     , decodeLogin
     , decodeSha
     , decodeTime
+    , readinessOf
     ) where
 
 import Control.Monad (when)

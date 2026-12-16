@@ -1,0 +1,318 @@
+{
+ "data": {
+  "repository": {
+   "pullRequest": {
+    "title": "A title.",
+    "state": "OPEN",
+    "isDraft": false,
+    "headRefOid": "6cbf8296992ed26ef20ef962ce12435dc58acaa9",
+    "baseRefName": "main",
+    "mergeable": "MERGEABLE",
+    "url": "https://github.test/example-org/example-repo/pull/110860",
+    "timelineItems": {
+     "filteredCount": 42,
+     "pageInfo": {
+      "hasNextPage": false,
+      "endCursor": "CURSOR_11"
+     },
+     "nodes": [
+      {
+       "__typename": "PullRequestCommit",
+       "commit": {
+        "oid": "720f56ff7da16042cb8bf06c95c9c3b89c92a647",
+        "committedDate": "2026-12-16T17:42:27Z"
+       }
+      },
+      {
+       "__typename": "PullRequestCommit",
+       "commit": {
+        "oid": "227caf4c13cb897054d74fdcf82f78c852f880c9",
+        "committedDate": "2026-12-16T17:57:02Z"
+       }
+      },
+      {
+       "__typename": "PullRequestCommit",
+       "commit": {
+        "oid": "f0b517c67545fed545e9045a50e797965b5c48db",
+        "committedDate": "2026-12-16T17:58:17Z"
+       }
+      },
+      {
+       "__typename": "PullRequestCommit",
+       "commit": {
+        "oid": "ba1e612bbc650d04f54ff758a1faec180cb34538",
+        "committedDate": "2026-12-16T17:58:24Z"
+       }
+      },
+      {
+       "__typename": "PullRequestCommit",
+       "commit": {
+        "oid": "e9ac8d9b49a0b8df647d0f7082b56709fd25547f",
+        "committedDate": "2026-12-16T18:23:02Z"
+       }
+      },
+      {
+       "__typename": "PullRequestCommit",
+       "commit": {
+        "oid": "b6db556eef3842d964b366877916cfccaa9f0780",
+        "committedDate": "2026-12-16T18:23:12Z"
+       }
+      },
+      {
+       "__typename": "PullRequestCommit",
+       "commit": {
+        "oid": "c7c7b469e0cb44db997ccee3141c7bc30647d5b9",
+        "committedDate": "2026-12-16T18:23:36Z"
+       }
+      },
+      {
+       "__typename": "PullRequestCommit",
+       "commit": {
+        "oid": "4b90b3c6115a5846f2f662b0b9efe689d79a8c16",
+        "committedDate": "2026-12-16T18:36:28Z"
+       }
+      },
+      {
+       "__typename": "PullRequestCommit",
+       "commit": {
+        "oid": "071cff2225a1efa3a3b4c85b5513f85350e6b306",
+        "committedDate": "2026-12-16T18:40:55Z"
+       }
+      },
+      {
+       "__typename": "PullRequestCommit",
+       "commit": {
+        "oid": "0b1f9216430da35f8e40269154b3dbbad4777713",
+        "committedDate": "2026-12-16T18:45:07Z"
+       }
+      },
+      {
+       "__typename": "PullRequestCommit",
+       "commit": {
+        "oid": "964ed2e4b21b8a5fe363511a14f3837bfc0df7eb",
+        "committedDate": "2026-12-16T18:45:20Z"
+       }
+      },
+      {
+       "__typename": "PullRequestCommit",
+       "commit": {
+        "oid": "3072fadb3486ec6a2c1249b6fb952ec75a199809",
+        "committedDate": "2026-12-16T18:48:01Z"
+       }
+      },
+      {
+       "__typename": "PullRequestCommit",
+       "commit": {
+        "oid": "45d982702f4c0ab96765a5e982d9f8c578f92641",
+        "committedDate": "2026-12-16T18:53:12Z"
+       }
+      },
+      {
+       "__typename": "PullRequestCommit",
+       "commit": {
+        "oid": "2eb07de913fe71b678398157d93b05b7039b9ed0",
+        "committedDate": "2026-12-16T18:57:22Z"
+       }
+      },
+      {
+       "__typename": "PullRequestCommit",
+       "commit": {
+        "oid": "ce4a0921c7153f0e216a0dc8e2da4d45ae8de5dc",
+        "committedDate": "2026-12-16T19:01:29Z"
+       }
+      },
+      {
+       "__typename": "PullRequestCommit",
+       "commit": {
+        "oid": "29813fd781e3be8f5ee37f421aa732252857b501",
+        "committedDate": "2026-12-16T19:15:56Z"
+       }
+      },
+      {
+       "__typename": "PullRequestCommit",
+       "commit": {
+        "oid": "e1cbac750217fca9e145f1503117fcaa2edadbe2",
+        "committedDate": "2026-12-16T19:17:22Z"
+       }
+      },
+      {
+       "__typename": "PullRequestCommit",
+       "commit": {
+        "oid": "f59215d66e150ec1ccedbc92388b05acccd9b93c",
+        "committedDate": "2026-12-16T19:24:28Z"
+       }
+      },
+      {
+       "__typename": "PullRequestCommit",
+       "commit": {
+        "oid": "cf02e1f60d6c22f0df056176f2a5f48651092cef",
+        "committedDate": "2026-12-16T19:25:14Z"
+       }
+      },
+      {
+       "__typename": "PullRequestCommit",
+       "commit": {
+        "oid": "08c728faa11e2597e4f85b93000a5848ddb73de6",
+        "committedDate": "2026-12-16T19:25:57Z"
+       }
+      },
+      {
+       "__typename": "PullRequestCommit",
+       "commit": {
+        "oid": "0ae598c01d1f9701a60be70bf883621ac19e40e6",
+        "committedDate": "2026-12-16T19:27:19Z"
+       }
+      },
+      {
+       "__typename": "PullRequestCommit",
+       "commit": {
+        "oid": "e58d9545682115a4d50f3a10d287cf301bf60b2f",
+        "committedDate": "2026-12-16T19:30:42Z"
+       }
+      },
+      {
+       "__typename": "PullRequestCommit",
+       "commit": {
+        "oid": "9d8005854e98629e049e8f04fad5b03be955c3a2",
+        "committedDate": "2026-12-16T19:38:18Z"
+       }
+      },
+      {
+       "__typename": "PullRequestCommit",
+       "commit": {
+        "oid": "39a647b901f6bfd9b54a02b04433046534f0b321",
+        "committedDate": "2026-12-16T20:05:00Z"
+       }
+      },
+      {
+       "__typename": "PullRequestCommit",
+       "commit": {
+        "oid": "f74c329bcdc5147eff649a77328c15dc4d7d60b8",
+        "committedDate": "2026-12-16T20:14:23Z"
+       }
+      },
+      {
+       "__typename": "PullRequestCommit",
+       "commit": {
+        "oid": "2c9dc1d215ef1ed912384044b867a7cdfcad3727",
+        "committedDate": "2026-12-16T20:14:37Z"
+       }
+      },
+      {
+       "__typename": "PullRequestCommit",
+       "commit": {
+        "oid": "e26d687041c5f350467a1f544c88c46efdd052d3",
+        "committedDate": "2026-12-16T20:14:46Z"
+       }
+      },
+      {
+       "__typename": "PullRequestCommit",
+       "commit": {
+        "oid": "7157fd4fdebb6a1025888bd7f38f76e95ec041dc",
+        "committedDate": "2026-12-16T20:15:27Z"
+       }
+      },
+      {
+       "__typename": "PullRequestCommit",
+       "commit": {
+        "oid": "ef3c208f9a4a1f69eb9bc6a184c76965630fa749",
+        "committedDate": "2026-12-16T20:15:41Z"
+       }
+      },
+      {
+       "__typename": "PullRequestCommit",
+       "commit": {
+        "oid": "3a943026983e6d1c1bf8f27b03841a4d1e974259",
+        "committedDate": "2026-12-16T20:18:47Z"
+       }
+      },
+      {
+       "__typename": "PullRequestCommit",
+       "commit": {
+        "oid": "b60188c139ad1433fadc67d3c7c2d62d85f3533e",
+        "committedDate": "2026-12-16T20:20:07Z"
+       }
+      },
+      {
+       "__typename": "PullRequestCommit",
+       "commit": {
+        "oid": "ca5e87371d2ba476bc2423175d78a6fca8a8d3b4",
+        "committedDate": "2026-12-16T20:27:19Z"
+       }
+      },
+      {
+       "__typename": "PullRequestCommit",
+       "commit": {
+        "oid": "998c330f1b60553dfc5fdfb3b9dccad15cc9d7c3",
+        "committedDate": "2026-12-16T21:01:48Z"
+       }
+      },
+      {
+       "__typename": "PullRequestCommit",
+       "commit": {
+        "oid": "f9dafedc82fb18409ba89c5b7e188739baed2a18",
+        "committedDate": "2026-12-16T21:21:21Z"
+       }
+      },
+      {
+       "__typename": "PullRequestCommit",
+       "commit": {
+        "oid": "ae51ddae2f0806d33db5c30c3332ecde873bf860",
+        "committedDate": "2026-12-16T21:22:27Z"
+       }
+      },
+      {
+       "__typename": "PullRequestCommit",
+       "commit": {
+        "oid": "e62e4568ba56b72af8c62b1335195896cbf45bc7",
+        "committedDate": "2026-12-16T21:22:43Z"
+       }
+      },
+      {
+       "__typename": "PullRequestCommit",
+       "commit": {
+        "oid": "fa5faa303fb99106fa63bd4f9e119bdbb16d78f6",
+        "committedDate": "2026-12-16T21:46:52Z"
+       }
+      },
+      {
+       "__typename": "PullRequestCommit",
+       "commit": {
+        "oid": "4e863e155364143750a8b4433a924a70dbc50515",
+        "committedDate": "2026-12-16T21:47:03Z"
+       }
+      },
+      {
+       "__typename": "PullRequestCommit",
+       "commit": {
+        "oid": "a3df4e597ded52de8a93265705e149ddc6a3c353",
+        "committedDate": "2026-12-16T21:52:34Z"
+       }
+      },
+      {
+       "__typename": "PullRequestCommit",
+       "commit": {
+        "oid": "c223e7d252fe4570e6f13e155b781fc2557e2f25",
+        "committedDate": "2026-12-16T22:09:37Z"
+       }
+      },
+      {
+       "__typename": "PullRequestCommit",
+       "commit": {
+        "oid": "c19b43cd8fd7a5f1d87a1138cc007c2779371dbe",
+        "committedDate": "2026-12-16T22:10:50Z"
+       }
+      },
+      {
+       "__typename": "PullRequestCommit",
+       "commit": {
+        "oid": "6cbf8296992ed26ef20ef962ce12435dc58acaa9",
+        "committedDate": "2026-12-16T23:03:10Z"
+       }
+      }
+     ]
+    }
+   }
+  }
+ }
+}

@@ -35,12 +35,22 @@ module AgentSessionTools.GitHub.Types
     , LineStanding (..)
     , Readiness (..)
     , ReviewState (..)
+    , reviewStateName
+    , parseReviewState
 
       -- * Checks
     , CheckStatus (..)
+    , checkStatusName
+    , parseCheckStatus
     , CheckConclusion (..)
+    , checkConclusionName
+    , parseCheckConclusion
     , CommitStatus (..)
+    , commitStatusName
+    , parseCommitStatus
     , MergeableState (..)
+    , mergeableStateName
+    , parseMergeableState
     , Bucket (..)
     , CheckRunProgress (..)
     , CheckFacts (..)
@@ -216,6 +226,21 @@ data ReviewState
     deriving stock (Eq, Show, Bounded, Enum)
 
 
+-- | A review state as GitHub spells it (GraphQL's @PullRequestReviewState@).
+reviewStateName :: ReviewState -> Text
+reviewStateName = \case
+    ReviewPending -> "PENDING"
+    ReviewCommented -> "COMMENTED"
+    ReviewApproved -> "APPROVED"
+    ReviewChangesRequested -> "CHANGES_REQUESTED"
+    ReviewDismissed -> "DISMISSED"
+
+
+-- | A review state from GitHub's spelling.
+parseReviewState :: Text -> Maybe ReviewState
+parseReviewState = fromName reviewStateName
+
+
 -- | GitHub's check run status; the wire string is the vendor's value.
 data CheckStatus
     = CheckRequested
@@ -225,6 +250,22 @@ data CheckStatus
     | CheckWaiting
     | CheckPending
     deriving stock (Eq, Show, Bounded, Enum)
+
+
+-- | A check run status as GitHub spells it (GraphQL's @CheckStatusState@).
+checkStatusName :: CheckStatus -> Text
+checkStatusName = \case
+    CheckRequested -> "REQUESTED"
+    CheckQueued -> "QUEUED"
+    CheckInProgress -> "IN_PROGRESS"
+    CheckCompleted -> "COMPLETED"
+    CheckWaiting -> "WAITING"
+    CheckPending -> "PENDING"
+
+
+-- | A check run status from GitHub's spelling.
+parseCheckStatus :: Text -> Maybe CheckStatus
+parseCheckStatus = fromName checkStatusName
 
 
 -- | GitHub's check run conclusion; the wire string is the vendor's value.
@@ -241,6 +282,26 @@ data CheckConclusion
     deriving stock (Eq, Show, Bounded, Enum)
 
 
+-- | A check run conclusion as GitHub spells it (GraphQL's
+-- @CheckConclusionState@).
+checkConclusionName :: CheckConclusion -> Text
+checkConclusionName = \case
+    ConclusionActionRequired -> "ACTION_REQUIRED"
+    ConclusionTimedOut -> "TIMED_OUT"
+    ConclusionCancelled -> "CANCELLED"
+    ConclusionFailure -> "FAILURE"
+    ConclusionSuccess -> "SUCCESS"
+    ConclusionNeutral -> "NEUTRAL"
+    ConclusionSkipped -> "SKIPPED"
+    ConclusionStartupFailure -> "STARTUP_FAILURE"
+    ConclusionStale -> "STALE"
+
+
+-- | A check run conclusion from GitHub's spelling.
+parseCheckConclusion :: Text -> Maybe CheckConclusion
+parseCheckConclusion = fromName checkConclusionName
+
+
 -- | GitHub's commit status state; the wire string is the vendor's value.
 data CommitStatus
     = StatusExpected
@@ -251,6 +312,21 @@ data CommitStatus
     deriving stock (Eq, Show, Bounded, Enum)
 
 
+-- | A commit status state as GitHub spells it (GraphQL's @StatusState@).
+commitStatusName :: CommitStatus -> Text
+commitStatusName = \case
+    StatusExpected -> "EXPECTED"
+    StatusError -> "ERROR"
+    StatusFailure -> "FAILURE"
+    StatusPending -> "PENDING"
+    StatusSuccess -> "SUCCESS"
+
+
+-- | A commit status state from GitHub's spelling.
+parseCommitStatus :: Text -> Maybe CommitStatus
+parseCommitStatus = fromName commitStatusName
+
+
 -- | GitHub's mergeable state; the wire string is the vendor's value.
 data MergeableState
     = Mergeable
@@ -258,6 +334,25 @@ data MergeableState
     | -- | GitHub has not computed it yet
       MergeableUnknown
     deriving stock (Eq, Show, Bounded, Enum)
+
+
+-- | A mergeable state as GitHub spells it (GraphQL's @MergeableState@).
+mergeableStateName :: MergeableState -> Text
+mergeableStateName = \case
+    Mergeable -> "MERGEABLE"
+    Conflicting -> "CONFLICTING"
+    MergeableUnknown -> "UNKNOWN"
+
+
+-- | A mergeable state from GitHub's spelling.
+parseMergeableState :: Text -> Maybe MergeableState
+parseMergeableState = fromName mergeableStateName
+
+
+-- | The value whose spelling is the text, if any; an unknown spelling is
+-- Nothing, so a decoder can fail by name.
+fromName :: (Bounded a, Enum a) => (a -> Text) -> Text -> Maybe a
+fromName spell raw = lookup raw [(spell value, value) | value <- [minBound .. maxBound]]
 
 
 -- | A check's reading, total over the vendor values; computed in Checks.Internal.Bucket, read by checks & watch.

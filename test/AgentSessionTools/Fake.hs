@@ -18,6 +18,7 @@ module AgentSessionTools.Fake
     , FakeState
     , runFake
     , runPullsFake
+    , runActivityFake
     , runFilesFake
     , runProcessFake
     , runGitFake
@@ -41,10 +42,12 @@ import Data.Map.Strict qualified as Map
 import AgentSessionTools.Clock (Clock (..))
 import AgentSessionTools.Files (FileFailure (..), FileProblem (..), Files (..))
 import AgentSessionTools.Git (BaseRef, Commit (..), Git (..), GitFailure (..), GitRead (..), Standing (..), StatusRow)
+import AgentSessionTools.GitHub.Activity (PullActivity (..))
+import AgentSessionTools.GitHub.Effect.Activity (Activity (..), WindowCut (..), cutAtWindow)
 import AgentSessionTools.GitHub.Effect.Pulls (Pulls (..), pullFilesPath, pullPath)
 import AgentSessionTools.GitHub.Failure (ApiFailure (..))
 import AgentSessionTools.GitHub.Pull (PullFile, PullRequest (..), PullSummary)
-import AgentSessionTools.GitHub.Types (Branch, PullNumber, RepoRef, Sha, mkNonZeroExit)
+import AgentSessionTools.GitHub.Types (Branch, PullNumber, RepoRef, Sha, graphqlPath, mkNonZeroExit)
 import AgentSessionTools.Log (Log (..), LogEvent)
 import AgentSessionTools.Process
     ( Argv (..)
@@ -66,6 +69,10 @@ data World = World
     -- ^ What the search answers for the signed-in user's open pull
     -- requests.
     , pullFiles :: Map (RepoRef, PullNumber) [PullFile]
+    , activity :: Map (RepoRef, PullNumber) PullActivity
+    -- ^ What the activity query answers per pull request, held whole: the
+    -- fake cuts the comments at the window as the real interpreter does,
+    -- and answers the timeline as held, since GitHub applies that window.
     , disk :: Map FilePath ByteString
     -- ^ The local disk's files, by path.
     , links :: Map FilePath FilePath
@@ -92,6 +99,7 @@ emptyWorld =
         { pulls = Map.empty
         , mine = Map.empty
         , pullFiles = Map.empty
+        , activity = Map.empty
         , disk = Map.empty
         , links = Map.empty
         , writeRefused = const Nothing
@@ -147,6 +155,8 @@ data FakeCall
     = GotPull PullNumber
     | ListedMyOpenPulls
     | GotFiles PullNumber
+    | -- | The activity read, with the window's start.
+      GotActivity PullNumber UTCTime
     | -- | A program run to its end.
       RanProgram Argv
     | -- | A program started detached, with its log file.
@@ -178,6 +188,21 @@ runPullsFake = interpret_ $ \case
         Right $ Map.findWithDefault [] repo world.mine
     GetFiles repo number -> answer (GotFiles number) $ \world ->
         maybe (Left $ NotFound $ pullFilesPath repo number) Right $ Map.lookup (repo, number) world.pullFiles
+
+
+-- | Answer from the world: the held activity with its comments cut at the
+-- window; a pull request not held is 'NotFound' at the GraphQL path, as
+-- GitHub's @NOT_FOUND@ error reads.
+runActivityFake :: (FakeState es) => Eff (Activity : es) a -> Eff es a
+runActivityFake = interpret_ $ \case
+    GetActivity repo number since -> answer (GotActivity number since) $ \world ->
+        case Map.lookup (repo, number) world.activity of
+            Nothing -> Left $ NotFound graphqlPath
+            Just held -> Right held {comments = within $ cutAtWindow since held.comments}
+  where
+    within = \case
+        AllWithin kept -> kept
+        ReadShort kept -> kept
 
 
 -- | The world's local disk.

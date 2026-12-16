@@ -1,14 +1,14 @@
-{- | The Pulls effect's GitHub interpreter against a local server laid out
-as GitHub's API is, answering with the recorded replies, and the fake
-with the same world, for the same program: equal results. Each
-operation's requests are counted against the constant beside it.
+{- | The Pulls and Activity effects' GitHub interpreters against a local
+server laid out as GitHub's API is, answering with the recorded replies,
+and the fakes with the same world, for the same program: equal results.
+Each operation's requests are counted against the constant beside it.
 -}
 module AgentSessionTools.GitHub.EffectsTest
     ( tests
     ) where
 
-import Control.Monad (join)
-import Data.Aeson (Value, eitherDecode, object, (.=))
+import Control.Monad (join, (>=>))
+import Data.Aeson (Value (..), eitherDecode, object, (.:), (.=))
 import Data.Aeson.Types (Parser, parseEither)
 import Data.Functor (void)
 import Data.Maybe (fromMaybe)
@@ -20,18 +20,20 @@ import Test.Tasty (TestTree, testGroup)
 import Test.Tasty.HUnit (testCase, (@?=))
 
 import Data.Aeson qualified as Aeson
+import Data.Aeson.KeyMap qualified as KeyMap
 import Data.ByteString.Char8 qualified as BC
 import Data.ByteString.Lazy qualified as LBS
 import Data.Map.Strict qualified as Map
 import Data.Text qualified as T
 
 import AgentSessionTools.Assert (assertRight)
-import AgentSessionTools.Build (repo)
+import AgentSessionTools.Build (repo, utc)
 import AgentSessionTools.Clock (Clock)
 import AgentSessionTools.Fake
     ( FakeCall (..)
     , World (..)
     , emptyWorld
+    , runActivityFake
     , runClockFake
     , runFake
     , runLogCollect
@@ -47,7 +49,9 @@ import AgentSessionTools.Fixture
     , testClient
     , withFixture
     )
+import AgentSessionTools.GitHub.Activity (PullActivity (..))
 import AgentSessionTools.GitHub.Client (Client)
+import AgentSessionTools.GitHub.Effect.Activity (Activity, getActivity, getActivityRequests, runActivityGitHub)
 import AgentSessionTools.GitHub.Effect.Pulls
     ( Pulls
     , getFiles
@@ -61,9 +65,11 @@ import AgentSessionTools.GitHub.Effect.Pulls
     , runPullsGitHub
     )
 import AgentSessionTools.GitHub.Failure (ApiFailure (..), PagingProblem (..))
+import AgentSessionTools.GitHub.Internal.Http.Paging (Connection (..))
 import AgentSessionTools.GitHub.Internal.Wire (SearchPage (..), decodePull, decodePullSummary, decodeSearchPage)
+import AgentSessionTools.GitHub.Internal.Wire.Activity (ActivityReply (..), activityOf, decodeActivityReply)
 import AgentSessionTools.GitHub.Pull (FileStatus (..), PullFile (..), PullRequest, PullSummary (..))
-import AgentSessionTools.GitHub.Types (Path (..), PullNumber (..))
+import AgentSessionTools.GitHub.Types (Path (..), PullNumber (..), graphqlPath)
 import AgentSessionTools.Log (Log)
 
 
@@ -132,18 +138,86 @@ tests =
                 (gone, _) <- viaServer (\_ -> pure missing) $ \c -> runPullsGitHub c $ getFiles repo (PullNumber 8)
                 gone @?= Left (NotFound $ pullFilesPath repo $ PullNumber 8)
                 gone @?= fst (fake emptyWorld $ runPullsFake $ getFiles repo (PullNumber 8))
+        , testCase "getActivity: whole, then cut at a window, then missing as NotFound at the GraphQL path; one request each" $ do
+            raw <- gh "activity-full.json"
+            reply <- decoded (Aeson.withObject "reply" (.: "data") >=> decodeActivityReply) raw
+            let held =
+                    activityOf
+                        reply.pull
+                        reply.comments.nodes
+                        reply.reviews.nodes
+                        reply.threads.nodes
+                        reply.timeline.nodes
+                        reply.checks.nodes
+                world = emptyWorld {activity = Map.fromList [((repo, PullNumber 102190), held)]}
+                handler r = pure $ case (r.path, numberOf r.body) of
+                    (["graphql"], Just 102190) -> ok raw
+                    (["graphql"], _) -> noPullRequest
+                    _ -> missing
+                window = utc 0 0
+                program :: (Activity :> es) => Eff es [Either ApiFailure PullActivity]
+                program =
+                    sequence
+                        [ getActivity repo (PullNumber 102190) fixtureStart
+                        , getActivity repo (PullNumber 102190) window
+                        , getActivity repo (PullNumber 13) fixtureStart
+                        ]
+            (real, seen) <- viaServer handler $ \c -> runActivityGitHub c program
+            let (onFake, calls) = fake world $ runActivityFake program
+            real @?= onFake
+            map (fmap (length . (.comments))) real @?= [Right 6, Right 3, Left $ NotFound graphqlPath]
+            calls
+                @?= [ GotActivity (PullNumber 102190) fixtureStart
+                    , GotActivity (PullNumber 102190) window
+                    , GotActivity (PullNumber 13) fixtureStart
+                    ]
+            length seen @?= 3 * getActivityRequests
         , testCase "a blocked world fails every read with its failure, the calls logged in order" $ do
             let world = emptyWorld {blockedBy = Just Challenged}
-                program :: (Pulls :> es) => Eff es [Either ApiFailure ()]
+                program :: (Pulls :> es, Activity :> es) => Eff es [Either ApiFailure ()]
                 program =
                     sequence
                         [ void <$> getPull repo (PullNumber 1)
                         , void <$> listMyOpenPulls repo
                         , void <$> getFiles repo (PullNumber 1)
+                        , void <$> getActivity repo (PullNumber 1) fixtureStart
                         ]
-            fake world (runPullsFake program)
-                @?= (replicate 3 (Left Challenged), [GotPull (PullNumber 1), ListedMyOpenPulls, GotFiles (PullNumber 1)])
+                calls =
+                    [ GotPull (PullNumber 1)
+                    , ListedMyOpenPulls
+                    , GotFiles (PullNumber 1)
+                    , GotActivity (PullNumber 1) fixtureStart
+                    ]
+            fake world (runPullsFake $ runActivityFake program) @?= (replicate 4 (Left Challenged), calls)
         ]
+
+
+-- | The @number@ variable of a GraphQL request body.
+numberOf :: LBS.ByteString -> Maybe Int
+numberOf body = case Aeson.decode body of
+    Just (Object o)
+        | Just (Object variables) <- KeyMap.lookup "variables" o
+        , Just (Number n) <- KeyMap.lookup "number" variables ->
+            Just $ round n
+    _ -> Nothing
+
+
+-- | GitHub's answer about a pull request it does not have: HTTP 200, the
+-- pull request @null@ and one error of type @NOT_FOUND@.
+noPullRequest :: Response
+noPullRequest =
+    jsonReply status200 [] $
+        Aeson.encode $
+            object
+                [ "data" .= object ["repository" .= object ["pullRequest" .= Null]]
+                , "errors"
+                    .= [ object
+                            [ "type" .= ("NOT_FOUND" :: T.Text)
+                            , "path" .= ["repository" :: T.Text, "pullRequest"]
+                            , "message" .= ("Could not resolve to a PullRequest with the number of 13." :: T.Text)
+                            ]
+                       ]
+                ]
 
 
 -- | 1 to @n@ files in pages of @per_page@ under the pull request's files

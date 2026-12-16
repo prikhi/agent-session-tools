@@ -15,6 +15,7 @@ import AgentSessionTools.ClockTest qualified
 import AgentSessionTools.DoctorTest qualified
 import AgentSessionTools.ExitTest qualified
 import AgentSessionTools.FilesTest qualified
+import AgentSessionTools.GitHub.ActivityTest qualified
 import AgentSessionTools.GitHub.EffectsTest qualified
 import AgentSessionTools.GitHub.Http.PagingTest qualified
 import AgentSessionTools.GitHub.Http.RetryTest qualified
@@ -62,5 +63,6 @@ main =
                 , AgentSessionTools.GitHub.Http.PagingTest.tests
                 , AgentSessionTools.GitHub.HttpTest.tests
                 , AgentSessionTools.GitHub.WireTest.tests
+                , AgentSessionTools.GitHub.ActivityTest.tests
                 , AgentSessionTools.GitHub.EffectsTest.tests
                 ]
