@@ -1,0 +1,47 @@
+{-# LANGUAGE TypeFamilies #-}
+
+{- | Time as the tool sees it: the clock and a wait, as an effect. The
+request path's spacing and retries and every command's wait go through
+it, so tests run them on a fake clock and nothing sleeps there. The real
+interpreter is the one caller of 'threadDelay' in the tree (@.hlint.yaml@
+fences it).
+-}
+module AgentSessionTools.Clock
+    ( Clock (..)
+    , now
+    , wait
+    , runClockIO
+    ) where
+
+import Control.Concurrent (threadDelay)
+import Data.Time (NominalDiffTime, UTCTime, getCurrentTime)
+import Effectful (Dispatch (Dynamic), DispatchOf, Eff, Effect, IOE, liftIO, (:>))
+import Effectful.Dispatch.Dynamic (interpret_, send)
+
+
+-- | The clock operations.
+data Clock :: Effect where
+    Now :: Clock m UTCTime
+    Wait :: NominalDiffTime -> Clock m ()
+
+
+type instance DispatchOf Clock = Dynamic
+
+
+-- | The time now.
+now :: (Clock :> es) => Eff es UTCTime
+now = send Now
+
+
+-- | Wait this long; a wait of zero or less returns at once.
+wait :: (Clock :> es) => NominalDiffTime -> Eff es ()
+wait = send . Wait
+
+
+-- | The wall clock and a real wait.
+runClockIO :: (IOE :> es) => Eff (Clock : es) a -> Eff es a
+runClockIO = interpret_ $ \case
+    Now -> liftIO getCurrentTime
+    Wait duration
+        | duration <= 0 -> pure ()
+        | otherwise -> liftIO $ threadDelay $ ceiling $ duration * 1_000_000

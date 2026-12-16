@@ -20,14 +20,14 @@ data Exit
       SubjectFailed
     | -- | A usage or profile error; nothing ran.
       UsageError
-    | -- | Refused before any write, by a pre-check or by the forge's own
+    | -- | Refused before any write, by a pre-check or by GitHub's own
       -- refusal; the message names the next command when one exists.
       Refused
     | -- | Not finished: the subject is still running; the state is saved.
       NotFinished
     | -- | Written, but the read-back differs from the plan.
       ReadBackDiffers
-    | -- | The tool could not reach or read: the forge, the network, or a file
+    | -- | The tool could not reach or read: GitHub, the network, or a file
       -- it was told to read.
       Unreachable
     deriving stock (Show, Bounded, Enum)

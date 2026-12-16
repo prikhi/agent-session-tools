@@ -1,0 +1,99 @@
+{- | Classifying replies: each status to its failure, the rate limit read
+before the status from the headers GitHub documents, and when a read may
+wait a limit out.
+-}
+module AgentSessionTools.GitHub.Http.StatusTest
+    ( tests
+    ) where
+
+import Data.Time (UTCTime)
+import Data.Time.Clock.POSIX (posixSecondsToUTCTime)
+import Hedgehog (forAll, property, (===))
+import Network.HTTP.Types (ResponseHeaders, hContentType)
+import Test.Tasty (TestTree, testGroup)
+import Test.Tasty.HUnit (testCase, (@?=))
+import Test.Tasty.Hedgehog (testProperty)
+
+import Data.ByteString.Char8 qualified as BC
+import Hedgehog.Gen qualified as Gen
+import Hedgehog.Range qualified as Range
+
+import AgentSessionTools.GitHub.Failure (ApiFailure (..))
+import AgentSessionTools.GitHub.Internal.Http.RateLimit
+    ( fallbackWait
+    , maxRateLimitRetries
+    , maxRateLimitWait
+    , rateLimitOf
+    , rateLimitRetry
+    , statedWait
+    )
+import AgentSessionTools.GitHub.Internal.Http.Status (Reply (..), classify)
+import AgentSessionTools.GitHub.Internal.Http.Types (HttpMethod (..))
+import AgentSessionTools.GitHub.Types (Seconds (..), apiPath)
+
+
+-- | The checks.
+tests :: TestTree
+tests =
+    testGroup
+        "Status"
+        [ testCase
+            "each status is sorted: ok, challenged (401, a plain 403), not found with the path, server error, the rest unexpected"
+            $ do
+                judge (Reply 200 json "{}") @?= Nothing
+                judge (Reply 201 json "{}") @?= Nothing
+                judge (Reply 401 json "{\"message\":\"Bad credentials\"}") @?= Just Challenged
+                judge (Reply 403 json "{\"message\":\"no\"}") @?= Just Challenged
+                judge (Reply 404 json "{}") @?= Just (NotFound path)
+                judge (Reply 500 json "{}") @?= Just (ServerError 500)
+                judge (Reply 503 json "{}") @?= Just (ServerError 503)
+                judge (Reply 302 [("location", "https://elsewhere.test/")] "") @?= Just (UnexpectedStatus 302)
+                judge (Reply 422 json "{}") @?= Just (UnexpectedStatus 422)
+        , testCase
+            "a rate limit is read before the status: retry-after, a spent budget's reset, a bare 429 as the fallback minute; a 403 with neither is challenged"
+            $ do
+                judge (Reply 403 [("retry-after", "30")] "{}") @?= Just (RateLimited (Seconds 30))
+                judge (Reply 403 [("x-ratelimit-remaining", "0"), ("x-ratelimit-reset", "1796972496")] "{}")
+                    @?= Just (RateLimited (Seconds 96))
+                judge (Reply 429 [] "{}") @?= Just (RateLimited fallbackWait)
+                judge (Reply 429 [("retry-after", "2")] "{}") @?= Just (RateLimited (Seconds 2))
+                judge (Reply 403 [("x-ratelimit-remaining", "12")] "{\"message\":\"Must have admin rights\"}") @?= Just Challenged
+                judge (Reply 404 [("retry-after", "30")] "{}") @?= Just (NotFound path)
+        , testCase
+            "the wait a reply states: retry-after first, else the reset at least a second away, else the fallback; no limit on a 200"
+            $ do
+                statedWait clockNow [("retry-after", "30"), ("x-ratelimit-reset", "1796972496")] @?= Seconds 30
+                statedWait clockNow [("x-ratelimit-reset", "1796972496")] @?= Seconds 96
+                statedWait clockNow [("x-ratelimit-reset", "0")] @?= Seconds 1
+                statedWait clockNow [] @?= fallbackWait
+                rateLimitOf clockNow 200 [("retry-after", "30")] @?= Nothing
+        , testCase "a read may wait a limit out: short waits only, doubling, twice at most; a write never" $ do
+            rateLimitRetry HttpGet 0 (Seconds 30) @?= Just (Seconds 30)
+            rateLimitRetry HttpGet 1 (Seconds 30) @?= Just (Seconds 60)
+            rateLimitRetry HttpGet 2 (Seconds 30) @?= Nothing
+            rateLimitRetry HttpGet 0 (Seconds 121) @?= Nothing
+            rateLimitRetry HttpGet 1 (Seconds 61) @?= Nothing
+            rateLimitRetry HttpGet 0 (Seconds 0) @?= Just (Seconds 1)
+            rateLimitRetry HttpPost 0 (Seconds 1) @?= Nothing
+            rateLimitRetry HttpPatch 0 (Seconds 1) @?= Nothing
+            (maxRateLimitWait, maxRateLimitRetries) @?= (Seconds 120, 2)
+        , testProperty "a success is no failure" $ property $ do
+            status <- forAll $ Gen.int $ Range.linear 200 299
+            judge (Reply status json "[]") === Nothing
+        , testProperty "a 403 or 429 with retry-after is rate limited for that long" $ property $ do
+            status <- forAll $ Gen.element [403, 429]
+            wait <- forAll $ Gen.int $ Range.linear 1 10000
+            judge (Reply status [("retry-after", BC.pack $ show wait)] "{}") === Just (RateLimited (Seconds wait))
+        ]
+  where
+    path = apiPath ["version"]
+    judge = classify clockNow path
+
+
+-- | When the replies are judged: 1796972400 seconds into the epoch.
+clockNow :: UTCTime
+clockNow = posixSecondsToUTCTime 1796972400
+
+
+json :: ResponseHeaders
+json = [(hContentType, "application/json;charset=utf-8")]

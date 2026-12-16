@@ -1,0 +1,38 @@
+[
+ {
+  "sha": "3f786850e387550fdab836ed7e6dc881de23001b",
+  "filename": "src/Example/Added.hs",
+  "status": "added",
+  "additions": 3,
+  "deletions": 0,
+  "changes": 3,
+  "blob_url": "https://github.test/example-org/example-repo/blob/7e90da431fd478e63a28b6d55c5e77f44a110f86/src%2FExample%2FAdded.hs",
+  "raw_url": "https://github.test/example-org/example-repo/raw/7e90da431fd478e63a28b6d55c5e77f44a110f86/src%2FExample%2FAdded.hs",
+  "contents_url": "https://api.github.test/repos/example-org/example-repo/contents/src%2FExample%2FAdded.hs?ref=7e90da431fd478e63a28b6d55c5e77f44a110f86",
+  "patch": "@@ -0,0 +1,3 @@\n+module Example.Added where\n+\n+added = ()"
+ },
+ {
+  "sha": "89e6c98d92887913cadf06b2adb97f26cde4849b",
+  "filename": "src/Example/Changed.hs",
+  "status": "modified",
+  "additions": 1,
+  "deletions": 1,
+  "changes": 2,
+  "blob_url": "https://github.test/example-org/example-repo/blob/7e90da431fd478e63a28b6d55c5e77f44a110f86/src%2FExample%2FChanged.hs",
+  "raw_url": "https://github.test/example-org/example-repo/raw/7e90da431fd478e63a28b6d55c5e77f44a110f86/src%2FExample%2FChanged.hs",
+  "contents_url": "https://api.github.test/repos/example-org/example-repo/contents/src%2FExample%2FChanged.hs?ref=7e90da431fd478e63a28b6d55c5e77f44a110f86",
+  "patch": "@@ -1,3 +1,3 @@\n module Example.Changed where\n \n-changed = 1\n+changed = 2"
+ },
+ {
+  "sha": "2b2a5e9a8f58b6c1e8e4d1f0b7c3a9d5e6f70123",
+  "filename": "src/Example/Moved.hs",
+  "status": "renamed",
+  "additions": 0,
+  "deletions": 0,
+  "changes": 0,
+  "blob_url": "https://github.test/example-org/example-repo/blob/7e90da431fd478e63a28b6d55c5e77f44a110f86/src%2FExample%2FMoved.hs",
+  "raw_url": "https://github.test/example-org/example-repo/raw/7e90da431fd478e63a28b6d55c5e77f44a110f86/src%2FExample%2FMoved.hs",
+  "contents_url": "https://api.github.test/repos/example-org/example-repo/contents/src%2FExample%2FMoved.hs?ref=7e90da431fd478e63a28b6d55c5e77f44a110f86",
+  "previous_filename": "src/Example/Old.hs"
+ }
+]

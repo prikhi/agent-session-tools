@@ -132,7 +132,7 @@ tests =
 
 
 -- | The most lines Main and a wiring module may have. Estimated from the tree
--- this repository's shape was measured against (a personal forge client, read
+-- this repository's shape was measured against (a personal GitHub client, read
 -- before the first module here was written): its Main is about 70 lines and
 -- its wiring modules are under 150. A wiring module past this holds a decision
 -- that belongs in a command module. Re-set from the first measurement of this

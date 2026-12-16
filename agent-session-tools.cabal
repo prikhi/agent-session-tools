@@ -19,12 +19,36 @@ license-file:   LICENSE
 build-type:     Simple
 extra-source-files:
     profiles/example.toml
+    test/fixtures/github/pull-draft.json
+    test/fixtures/github/pull-files.json
+    test/fixtures/github/pull-open.json
+    test/fixtures/github/pull.json
+    test/fixtures/github/search-issues.json
 extra-doc-files:
     docs/agents/architecture.md
 
 library
   exposed-modules:
+      AgentSessionTools.Clock
       AgentSessionTools.Exit
+      AgentSessionTools.Files
+      AgentSessionTools.GitHub.Client
+      AgentSessionTools.GitHub.Effect.Pulls
+      AgentSessionTools.GitHub.Failure
+      AgentSessionTools.GitHub.Internal.Http
+      AgentSessionTools.GitHub.Internal.Http.Paging
+      AgentSessionTools.GitHub.Internal.Http.RateLimit
+      AgentSessionTools.GitHub.Internal.Http.Retry
+      AgentSessionTools.GitHub.Internal.Http.Status
+      AgentSessionTools.GitHub.Internal.Http.Transport
+      AgentSessionTools.GitHub.Internal.Http.Types
+      AgentSessionTools.GitHub.Internal.Wire
+      AgentSessionTools.GitHub.Pull
+      AgentSessionTools.GitHub.Types
+      AgentSessionTools.Log
+      AgentSessionTools.Private
+      AgentSessionTools.State
+      AgentSessionTools.Token
       Console.AgentSessionTools.Main
   other-modules:
       Paths_agent_session_tools
@@ -39,7 +63,21 @@ library
       OverloadedStrings
   ghc-options: -Wall -Wcompat -Wincomplete-record-updates -Wincomplete-uni-patterns -Wredundant-constraints -Wmissing-export-lists -Wunused-packages
   build-depends:
-      base >=4.20 && <5
+      aeson >=2.2 && <3
+    , base >=4.20 && <5
+    , bytestring <1
+    , directory <2
+    , effectful-core >=2.6 && <3
+    , filepath <2
+    , http-client >=0.7.17 && <0.8
+    , http-link-header >=1.2 && <2
+    , http-types <1
+    , modern-uri ==0.3.*
+    , req >=3.13 && <4
+    , stm <3
+    , text ==2.*
+    , time <2
+    , typed-process <1
   default-language: GHC2024
 
 executable agent-session-tools
@@ -65,7 +103,24 @@ test-suite agent-session-tools-test
   type: exitcode-stdio-1.0
   main-is: Main.hs
   other-modules:
+      AgentSessionTools.Assert
+      AgentSessionTools.Build
+      AgentSessionTools.ClockTest
       AgentSessionTools.ExitTest
+      AgentSessionTools.Fake
+      AgentSessionTools.FilesTest
+      AgentSessionTools.Fixture
+      AgentSessionTools.GitHub.EffectsTest
+      AgentSessionTools.GitHub.Http.PagingTest
+      AgentSessionTools.GitHub.Http.RetryTest
+      AgentSessionTools.GitHub.Http.StatusTest
+      AgentSessionTools.GitHub.Http.TransportTest
+      AgentSessionTools.GitHub.HttpTest
+      AgentSessionTools.GitHub.WireTest
+      AgentSessionTools.LogTest
+      AgentSessionTools.PrivateTest
+      AgentSessionTools.StateTest
+      AgentSessionTools.TokenTest
       ModuleRulesTest
       Paths_agent_session_tools
   autogen-modules:
@@ -77,13 +132,29 @@ test-suite agent-session-tools-test
       OverloadedRecordDot
       NoFieldSelectors
       OverloadedStrings
-  ghc-options: -Wall -Wcompat -Wincomplete-record-updates -Wincomplete-uni-patterns -Wredundant-constraints -Wmissing-export-lists -Wunused-packages
+  ghc-options: -Wall -Wcompat -Wincomplete-record-updates -Wincomplete-uni-patterns -Wredundant-constraints -Wmissing-export-lists -Wunused-packages -threaded
   build-depends:
-      agent-session-tools
+      aeson >=2.2 && <3
+    , agent-session-tools
     , base >=4.20 && <5
+    , bytestring <1
+    , containers <1
     , directory <2
+    , effectful-core >=2.6 && <3
     , filepath <2
+    , hedgehog >=1.4 && <2
+    , http-client >=0.7.17 && <0.8
+    , http-types <1
+    , modern-uri ==0.3.*
+    , network ==3.*
+    , req >=3.13 && <4
+    , stm <3
     , tasty <2
+    , tasty-hedgehog >=1.4 && <2
     , tasty-hunit <1
+    , temporary >=1.3 && <2
     , text ==2.*
+    , time <2
+    , wai >=3.2 && <4
+    , warp >=3.4 && <4
   default-language: GHC2024

@@ -1,0 +1,97 @@
+{- | The Files effect: the real disk and the fake answer the same program,
+a write lands whole, a link's target is read, and a missing path is
+named with its problem.
+-}
+module AgentSessionTools.FilesTest
+    ( tests
+    ) where
+
+import Data.ByteString (ByteString)
+import Effectful (Eff, runEff, runPureEff, (:>))
+import System.Directory (createFileLink)
+import System.FilePath ((</>))
+import System.IO.Temp (withSystemTempDirectory)
+import Test.Tasty (TestTree, testGroup)
+import Test.Tasty.HUnit (testCase, (@?=))
+
+import Data.Map.Strict qualified as Map
+
+import AgentSessionTools.Assert (assertContains, assertPlainAscii)
+import AgentSessionTools.Fake (World (..), emptyWorld, runFake, runFilesFake)
+import AgentSessionTools.Files
+    ( FileFailure (..)
+    , FileProblem (..)
+    , Files
+    , describeFileFailure
+    , describeFileProblem
+    , listFiles
+    , pathExists
+    , readBytes
+    , readLink
+    , removeFile
+    , runFilesIO
+    , writeBytes
+    )
+
+
+-- | The checks.
+tests :: TestTree
+tests =
+    testGroup
+        "Files"
+        [ testCase
+            "the real disk and the fake answer the same program: write whole, read back, exists, list, remove, then a missing file"
+            $ withSystemTempDirectory "files"
+            $ \dir -> do
+                let file = dir </> "a" </> "b.txt"
+                    program
+                        :: (Files :> es)
+                        => Eff
+                            es
+                            ( Either FileFailure ()
+                            , Either FileFailure ByteString
+                            , Bool
+                            , Either FileFailure [FilePath]
+                            , Bool
+                            , Either FileFailure ByteString
+                            )
+                    program = do
+                        written <- writeBytes file "hello"
+                        back <- readBytes file
+                        there <- pathExists file
+                        listed <- listFiles dir
+                        removeFile file
+                        gone <- pathExists file
+                        missing <- readBytes file
+                        pure (written, back, there, listed, gone, missing)
+                real <- runEff $ runFilesIO program
+                let (onFake, _, _) = runPureEff $ runFake emptyWorld $ runFilesFake program
+                real @?= onFake
+                real @?= (Right (), Right "hello", True, Right ["a/b.txt"], False, Left (FileFailure file Missing))
+        , testCase "a write lands whole: nothing half-written stays beside the file, and a second write replaces the first" $
+            withSystemTempDirectory "files" $ \dir -> do
+                let file = dir </> "state.json"
+                (listed, back) <- runEff $ runFilesIO $ do
+                    _ <- writeBytes file "{}"
+                    _ <- writeBytes file "{\"v\":2}"
+                    (,) <$> listFiles dir <*> readBytes file
+                listed @?= Right ["state.json"]
+                back @?= Right "{\"v\":2}"
+        , testCase "a link's target is read as the link spells it; the fake's links answer the same; a missing link is Missing" $
+            withSystemTempDirectory "files" $ \dir -> do
+                let link = dir </> "cwd"
+                    none = dir </> "none"
+                createFileLink "/some/where" link
+                real <- runEff $ runFilesIO $ (,) <$> readLink link <*> readLink none
+                let world = emptyWorld {links = Map.fromList [(link, "/some/where")]}
+                    (onFake, _, _) = runPureEff $ runFake world $ runFilesFake $ (,) <$> readLink link <*> readLink none
+                real @?= onFake
+                real @?= (Right "/some/where", Left (FileFailure none Missing))
+        , testCase "a folder that is not there cannot be listed; each problem's line is ASCII and names the next step" $
+            withSystemTempDirectory "files" $ \dir -> do
+                listed <- runEff $ runFilesIO $ listFiles (dir </> "none")
+                listed @?= Left (FileFailure (dir </> "none") Missing)
+                mapM_ (assertPlainAscii . describeFileProblem) [Missing, NoPermission, WrongKind, AlreadyThere, DiskFull, OtherIO "x"]
+                assertContains "check the path" $ describeFileFailure $ FileFailure "f" Missing
+                assertContains "f: " $ describeFileFailure $ FileFailure "f" Missing
+        ]

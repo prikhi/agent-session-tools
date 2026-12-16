@@ -6,6 +6,7 @@
 #     - {name: [X.Internal, X.Internal.**], within: [X, X.**]}
 - modules:
     - {name: [Console.**], within: [Console.**, Main]}
+    - {name: [AgentSessionTools.GitHub.Internal, AgentSessionTools.GitHub.Internal.**], within: [AgentSessionTools.GitHub, AgentSessionTools.GitHub.**]}
 
 # Waits end on an event or a bound, never after a fixed sleep: only the clock
 # sleeps, in the Clock effect's real interpreter.
