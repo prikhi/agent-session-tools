@@ -19,6 +19,7 @@
         fileset = lib.fileset.unions [
           ./agent-session-tools.cabal
           ./LICENSE
+          ./AGENTS.md
           # ModuleRulesTest reads the module map and the fences.
           ./docs/agents
           ./.hlint.yaml

@@ -1,0 +1,167 @@
+# Writing: haddocks, names, control flow and prose (read AGENTS.md first)
+
+The "bindings and docs" laws of `AGENTS.md`, each with the check that
+enforces it and, where one helps, an accepted and a rejected example. An
+example marked "in the tree" is quoted from it; the others are written for
+this file.
+
+## Exports, imports and order
+
+- Every module has an explicit export list, and explicit or qualified
+  imports. Checked by `-Wmissing-export-lists`, an error in the flake build.
+- Every export is documented. Checked by the haddock coverage check: a
+  module under 100% fails the flake build with its coverage line.
+- A module is read from the top: a header of a few lines saying what the
+  module holds, the entry point, then what it uses, helpers last.
+- A helper that knows a type's constructors lives in the type's module,
+  beside the type (`exitCode` beside `Exit`).
+
+## Haddocks
+
+- Every declaration has a `-- |` haddock before it.
+- Every constructor has a `-- |` haddock before it; every field has a
+  `-- ^` haddock after it. This is the pinned fourmolu's form: it rewrites a
+  `-- ^` after a constructor into a `-- |` before it, so the other form
+  never survives `nix fmt`. Checked by fourmolu and by the haddock coverage
+  check.
+- One clause per sentence.
+- Intrinsic facts: what the value is, or what a caller observes; not how it
+  is used elsewhere. One sentence naming a specific consumer may stay when
+  that consumer is the reason the value exists and the sentence cannot
+  drift.
+- Nothing git already records: no history, no ticket id, no date, no
+  author, no "until X" note. Those belong to the commit message, or to
+  `docs/agents/decisions.md`.
+- A refusal sum's haddock opens with "Why": each constructor says why the
+  operation refused.
+- Say "constructor", never "arm".
+- A function that transforms a shape (a decoder, a renderer, a state
+  transition, a page step) carries a worked example: an input and its
+  output.
+
+Accepted, in the tree (`src/AgentSessionTools/Exit.hs`):
+
+```haskell
+-- | How a run ended.
+data Exit
+    = -- | Done: the report printed, the gate passed, or the write landed as
+      -- planned.
+      Done
+    | -- | The subject failed: a red required check, a gate that exited nonzero
+      -- or vanished, a failed doctor line, or a private term found.
+      SubjectFailed
+```
+
+Accepted, in the tree (`test/ModuleRulesTest.hs`), the fields of a record:
+
+```haskell
+-- | A source module.
+data Module = Module
+    { name :: Text
+    -- ^ The dotted module name, from the path under the source root.
+    , text :: Text
+    -- ^ The file's content.
+    }
+```
+
+Rejected:
+
+```haskell
+data Exit
+    = Done -- ^ success; this arm was added for the gate ticket, see history
+    | SubjectFailed -- ^ failure
+```
+
+The haddock sits after the constructor (the formatter moves it), it says
+"arm", it names a ticket and history (git records those), the type has no
+haddock, and "success" restates the name instead of saying what a caller
+observes.
+
+Accepted, a refusal sum:
+
+```haskell
+-- | Why opening a pull request refused before any write.
+data OpenRefusal
+    = -- | The title spans more than one line.
+      TitleNotOneLine
+    | -- | A private term is in the title or the body; the term found.
+      PrivateTermFound Text
+```
+
+Accepted, a worked example on a function that transforms a shape:
+
+```haskell
+-- | The next page from a Link header, or Nothing on the last page. From
+-- @<https://example.com/pulls?page=3>; rel="next"@ the next page is 3.
+nextPage :: Text -> Maybe Int
+```
+
+## Names
+
+- A new name is spelled out: `repository`, not `repo`; `request`, not
+  `req`. The short names allowed: `argv`, `cwd`, `pid`, `cli`, `url`,
+  `http`, `json`, `jsonl`, `toml`, `sha`, `api`, `io`; and the command words
+  `pr`, `ps`, `gh`.
+- Ordinary words: a name says what the thing is, with no metaphor.
+- A name is checked for collisions (in the tree and in the libraries the
+  module imports) before it is offered.
+- The reader test: when a reviewer asks "what is X?", X is renamed. Checked
+  by review.
+
+Accepted: `checkoutKey`, `mergeBase`, `headSha`. Rejected: `ckKey`, `mb`,
+`hs`.
+
+## Control flow and classification
+
+- Control flow never spells prose: a decision is a closed sum, and one
+  renderer at the boundary turns it into text. The exit code is `Exit`;
+  `exitCode` is the one place it becomes a number, and a stderr line is
+  rendered once from the typed refusal.
+- A classification over several conditions is written as ordered
+  alternatives: one clause per condition, tried in order, the first match
+  winning. Never nested `if`s, and never guards that repeat each other's
+  negations.
+
+Accepted:
+
+```haskell
+-- | A reply sorted by its status and its retry-after header, in order: the
+-- first clause that fits wins.
+sortReply :: Int -> Maybe Int -> Sorted
+sortReply 404 _ = NotFound
+sortReply 403 (Just wait) = RateLimited wait
+sortReply 403 Nothing = Challenged
+sortReply status _
+    | status >= 500 = ServerError status
+    | otherwise = Ok
+```
+
+Rejected:
+
+```haskell
+sortReply status retryAfter =
+    if status == 404
+        then NotFound
+        else
+            if status == 403
+                then maybe Challenged RateLimited retryAfter
+                else if status >= 500 then ServerError status else Ok
+```
+
+## Line length
+
+- 80 columns ideal, 100 considered, 120 forced. fourmolu's `column-limit`
+  is 120 (`fourmolu.yaml`); it does not wrap a string literal, so a long
+  literal is split by hand.
+
+## Prose
+
+- Plain words: ordinary words, one clause per sentence, no coined noun
+  without its teaching in the same sentence.
+- Tables for facts that enumerate; lists for parallel items; prose only to
+  introduce.
+- `.markdownlint.jsonc` is tuned for readers of the raw text: one heading
+  style, `-` bullets, blank lines around headings, lists and code, no line
+  length limit. Checked by `markdownlint-cli2`, in `nix flake check`.
+- Nothing internal in a doc or an example: `example-org/example-repo`,
+  `example-bot[bot]`, `example.com`.

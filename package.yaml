@@ -20,6 +20,7 @@ author:
 category:
     Development
 extra-doc-files:
+    - AGENTS.md
     - docs/agents/*.md
 extra-source-files:
     - profiles/example.toml

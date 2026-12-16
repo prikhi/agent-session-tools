@@ -25,7 +25,12 @@ extra-source-files:
     test/fixtures/github/pull.json
     test/fixtures/github/search-issues.json
 extra-doc-files:
+    AGENTS.md
     docs/agents/architecture.md
+    docs/agents/cli.md
+    docs/agents/decisions.md
+    docs/agents/testing.md
+    docs/agents/writing.md
 
 library
   exposed-modules:
