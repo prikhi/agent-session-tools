@@ -1,22 +1,28 @@
 {- | The private terms no text may carry: the terms of every profile on the
-machine plus the one term held in code, the attribution trailer. A term
-matches anywhere in a line, in any case; a term ending in @\\b@ matches
-only where no letter, digit or underscore follows (a word's end). The
-pure scan finds the first hit in a text (the pull pre-checks) and every
-hit in a text (scan).
+machine plus the terms held in code, the attribution trailer and the
+attribution line. A term matches anywhere in a line, in any case; a term
+ending in @\\b@ matches only where no letter, digit or underscore follows
+(a word's end). 'everyTerm' is the union a scan runs with; the pure scan
+finds the first hit in a text (the pull pre-checks) and every hit in a
+text (scan).
 -}
 module AgentSessionTools.Private
     ( Term
-    , mkTerm
+    , parseTerm
     , renderTerm
     , attributionTrailer
+    , attributionLine
+    , heldTerms
+    , everyTerm
     , Hit (..)
     , firstHit
     , everyHit
     , within
     ) where
 
+import Data.Aeson (ToJSON (..))
 import Data.Char (isAlphaNum)
+import Data.List (nub)
 import Data.Maybe (listToMaybe)
 import Data.Text (Text)
 
@@ -35,9 +41,14 @@ data Term = Term
     deriving stock (Eq, Show)
 
 
--- | Accept a non-empty term; @\\b@ may only end it.
-mkTerm :: Text -> Either Text Term
-mkTerm spelling
+-- | The term as configured, a string.
+instance ToJSON Term where
+    toJSON term = toJSON term.spelling
+
+
+-- | A term from its spelling: not empty, and @\\b@ may only end it.
+parseTerm :: Text -> Either Text Term
+parseTerm spelling
     | T.null base = Left "a private term must not be empty"
     | "\\b" `T.isInfixOf` base = Left $ "a private term may only end in \\b: " <> spelling
     | otherwise = Right Term {spelling, core = T.toCaseFold base, wordEnd}
@@ -50,13 +61,37 @@ renderTerm :: Term -> Text
 renderTerm term = term.spelling
 
 
--- | The attribution trailer's key, the one term held in code: the owner's
--- law bans the trailer whoever it names, and a session has no human
--- co-author. Spelled in pieces, so the scan over this tree does not find
--- the term in its own definition.
+-- | The attribution trailer's key, held in code: the owner's law bans the
+-- trailer whoever it names, and a session has no human co-author. Spelled
+-- in pieces, so the scan over this tree does not find the term in its own
+-- definition.
 attributionTrailer :: Term
-attributionTrailer =
-    either (error . T.unpack) id $ mkTerm $ T.intercalate "-" ["Co", "Authored", "By"] <> ":"
+attributionTrailer = heldTerm $ T.intercalate "-" ["Co", "Authored", "By"] <> ":"
+
+
+-- | The attribution line's phrase, held in code: the line an agent
+-- harness writes into a commit body or a pull request body to name the
+-- model, which the owner's law bans as it bans the trailer. Spelled in
+-- pieces, so the scan over this tree does not find the phrase in its own
+-- definition.
+attributionLine :: Term
+attributionLine = heldTerm $ T.unwords ["Generated", "with", T.concat ["Cl", "aude"]]
+
+
+-- | A term held in code; its spelling is the tool's, so a refusal is a bug.
+heldTerm :: Text -> Term
+heldTerm spelling = either (error . T.unpack) id $ parseTerm spelling
+
+
+-- | The terms held in code, which every scan runs with.
+heldTerms :: [Term]
+heldTerms = [attributionTrailer, attributionLine]
+
+
+-- | The union of the term lists plus the terms held in code, each once:
+-- from @[[a, b], [b, c]]@ the terms are the held ones, then @a@, @b@, @c@.
+everyTerm :: [[Term]] -> [Term]
+everyTerm lists = nub $ heldTerms <> concat lists
 
 
 -- | A line holding a term.
@@ -81,10 +116,10 @@ firstHit terms = listToMaybe . everyHit terms
 -- line order then term order.
 everyHit :: [Term] -> Text -> [Hit]
 everyHit terms text =
-    [ Hit {line = n, text = l, term}
-    | (n, l) <- zip [1 ..] $ T.lines text
+    [ Hit {line = number, text = lineText, term}
+    | (number, lineText) <- zip [1 ..] $ T.lines text
     , term <- terms
-    , term `within` l
+    , term `within` lineText
     ]
 
 

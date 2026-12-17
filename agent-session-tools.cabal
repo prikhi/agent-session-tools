@@ -27,6 +27,7 @@ extra-source-files:
     test/fixtures/github/pull-files.json
     test/fixtures/github/pull-open.json
     test/fixtures/github/pull.json
+    test/fixtures/github/ready-answer.json
     test/fixtures/github/search-issues.json
 extra-doc-files:
     AGENTS.md
@@ -47,7 +48,9 @@ library
       AgentSessionTools.Exit
       AgentSessionTools.Files
       AgentSessionTools.Git
+      AgentSessionTools.Git.Internal.Output
       AgentSessionTools.GitHub.Activity
+      AgentSessionTools.GitHub.Checks
       AgentSessionTools.GitHub.Client
       AgentSessionTools.GitHub.Effect.Activity
       AgentSessionTools.GitHub.Effect.Pulls
@@ -56,6 +59,7 @@ library
       AgentSessionTools.GitHub.Internal.Http.Paging
       AgentSessionTools.GitHub.Internal.Http.RateLimit
       AgentSessionTools.GitHub.Internal.Http.Retry
+      AgentSessionTools.GitHub.Internal.Http.Spacing
       AgentSessionTools.GitHub.Internal.Http.Status
       AgentSessionTools.GitHub.Internal.Http.Transport
       AgentSessionTools.GitHub.Internal.Http.Types
@@ -72,6 +76,7 @@ library
       AgentSessionTools.Render
       AgentSessionTools.Scan
       AgentSessionTools.State
+      AgentSessionTools.Text
       AgentSessionTools.Token
       Console.AgentSessionTools.Command.Doctor
       Console.AgentSessionTools.Finish
@@ -90,7 +95,7 @@ library
       OverloadedRecordDot
       NoFieldSelectors
       OverloadedStrings
-  ghc-options: -Wall -Wcompat -Wincomplete-record-updates -Wincomplete-uni-patterns -Wredundant-constraints -Wmissing-export-lists -Wunused-packages
+  ghc-options: -Wall -Wcompat -Wincomplete-record-updates -Wincomplete-uni-patterns -Wredundant-constraints -Wmissing-export-lists -Wunused-packages -haddock -Winvalid-haddock
   build-depends:
       aeson >=2.2 && <3
     , base >=4.20 && <5
@@ -110,6 +115,7 @@ library
     , text ==2.*
     , time <2
     , toml-parser ==2.*
+    , transformers <1
     , typed-process <1
   default-language: GHC2024
 
@@ -126,7 +132,7 @@ executable agent-session-tools
       OverloadedRecordDot
       NoFieldSelectors
       OverloadedStrings
-  ghc-options: -Wall -Wcompat -Wincomplete-record-updates -Wincomplete-uni-patterns -Wredundant-constraints -Wmissing-export-lists -Wunused-packages
+  ghc-options: -Wall -Wcompat -Wincomplete-record-updates -Wincomplete-uni-patterns -Wredundant-constraints -Wmissing-export-lists -Wunused-packages -haddock -Winvalid-haddock
   build-depends:
       agent-session-tools
     , base >=4.20 && <5
@@ -147,6 +153,8 @@ test-suite agent-session-tools-test
       AgentSessionTools.Fixture
       AgentSessionTools.GitHub.ActivityTest
       AgentSessionTools.GitHub.EffectsTest
+      AgentSessionTools.GitHub.FailureTest
+      AgentSessionTools.GitHub.Fake
       AgentSessionTools.GitHub.Http.PagingTest
       AgentSessionTools.GitHub.Http.RetryTest
       AgentSessionTools.GitHub.Http.StatusTest
@@ -155,6 +163,7 @@ test-suite agent-session-tools-test
       AgentSessionTools.GitHub.WireTest
       AgentSessionTools.GitTest
       AgentSessionTools.Golden
+      AgentSessionTools.HelpText
       AgentSessionTools.LogTest
       AgentSessionTools.PrivateTest
       AgentSessionTools.ProcessTest
@@ -175,13 +184,12 @@ test-suite agent-session-tools-test
       OverloadedRecordDot
       NoFieldSelectors
       OverloadedStrings
-  ghc-options: -Wall -Wcompat -Wincomplete-record-updates -Wincomplete-uni-patterns -Wredundant-constraints -Wmissing-export-lists -Wunused-packages -threaded
+  ghc-options: -Wall -Wcompat -Wincomplete-record-updates -Wincomplete-uni-patterns -Wredundant-constraints -Wmissing-export-lists -Wunused-packages -haddock -Winvalid-haddock -threaded
   build-depends:
       aeson >=2.2 && <3
     , agent-session-tools
     , base >=4.20 && <5
     , bytestring <1
-    , cmdargs >=0.10 && <1
     , containers <1
     , directory <2
     , effectful-core >=2.6 && <3

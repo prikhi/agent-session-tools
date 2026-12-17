@@ -6,8 +6,10 @@ a value that breaks its rule is an error naming the key. The
 -}
 module AgentSessionTools.Profile.Internal.Toml
     ( parseProfile
+    , harnessCeiling
     ) where
 
+import Data.List.NonEmpty (NonEmpty)
 import Data.Maybe (fromMaybe)
 import Data.Text (Text)
 import Toml (Result (..), decode)
@@ -22,10 +24,11 @@ import Toml.Schema
     , reqKeyOf
     )
 
+import Data.List.NonEmpty qualified as NE
 import Data.Text qualified as T
 
-import AgentSessionTools.GitHub.Types (Branch (..), Login (..), Seconds (..), parseRepoRef)
-import AgentSessionTools.Private (mkTerm)
+import AgentSessionTools.GitHub.Types (Seconds (..), parseBranch, parseLogin, parseRepository)
+import AgentSessionTools.Private (parseTerm)
 import AgentSessionTools.Process (Argv (..))
 import AgentSessionTools.Profile.Types
     ( CensusProfile (..)
@@ -41,35 +44,39 @@ import AgentSessionTools.Profile.Types
     , ProcedureName (..)
     , Profile (..)
     , Puppeteer (..)
-    , RepoProfile (..)
+    , RepositoryProfile (..)
     , TranscriptProfile (..)
     , WatchProfile (..)
-    , mkPattern
-    , mkPrice
+    , parsePattern
+    , parsePrice
     )
+import AgentSessionTools.Text (showText)
 
 
 -- | Read a file's text into a profile. A key the parser does not know is
 -- an error, not a warning; every problem found is returned.
-parseProfile :: Text -> Either [Text] Profile
+parseProfile :: Text -> Either (NonEmpty Text) Profile
 parseProfile text = case decode text of
-    Failure problems -> Left $ map T.pack problems
+    Failure problems -> Left $ problemsOf problems
     Success [] (ProfileFile profile) -> Right profile
-    Success warnings _ -> Left $ map T.pack warnings
+    Success warnings _ -> Left $ problemsOf warnings
+  where
+    problemsOf = fromMaybe (pure "the file does not parse") . NE.nonEmpty . map T.pack
 
 
 -- | The file's decoder; the domain types stay free of TOML instances.
 newtype ProfileFile = ProfileFile Profile
 
 
+-- | The whole file as 'profileTable'.
 instance FromValue ProfileFile where
     fromValue = parseTableFromValue $ ProfileFile <$> profileTable
 
 
--- | The file: @[repo]@ required, every other table optional.
+-- | The file: @[repository]@ required, every other table optional.
 profileTable :: ParseTable l Profile
 profileTable = do
-    repo <- reqKeyOf "repo" $ parseTableFromValue repoTable
+    repository <- reqKeyOf "repository" $ parseTableFromValue repositoryTable
     watch <- optKeyOf "watch" $ parseTableFromValue watchTable
     checks <- optKeyOf "checks" $ parseTableFromValue checksTable
     gate <- optKeyOf "gate" $ parseTableFromValue gateTable
@@ -78,21 +85,22 @@ profileTable = do
     eval <- optKeyOf "eval" $ parseTableFromValue evalTable
     diagram <- optKeyOf "diagram" $ parseTableFromValue diagramTable
     private <- optKeyOf "private" $ parseTableFromValue privateTable
-    pure Profile {repo, watch, checks, gate, transcript, census, eval, diagram, private}
+    pure Profile {repository, watch, checks, gate, transcript, census, eval, diagram, private}
 
 
--- | @[repo]@: @origin@ as @owner/name@, @default-base@ a branch name.
-repoTable :: ParseTable l RepoProfile
-repoTable = do
-    origin <- reqKeyOf "origin" $ validated "origin" parseRepoRef
-    defaultBase <- optKeyOf "default-base" $ validated "default-base" branch
-    pure RepoProfile {origin, defaultBase}
+-- | @[repository]@: @origin@ as @owner/name@, @default-base@ a branch
+-- name.
+repositoryTable :: ParseTable l RepositoryProfile
+repositoryTable = do
+    origin <- reqKeyOf "origin" $ validated "origin" parseRepository
+    defaultBase <- optKeyOf "default-base" $ validated "default-base" parseBranch
+    pure RepositoryProfile {origin, defaultBase}
 
 
 -- | @[watch]@.
 watchTable :: ParseTable l WatchProfile
 watchTable = do
-    bots <- reqKeyOf "bots" $ validatedList "bots" login
+    bots <- reqKeyOf "bots" $ validatedList "bots" parseLogin
     pollSeconds <- reqKeyOf "poll-seconds" $ whole "poll-seconds" positiveSeconds
     boundSeconds <- reqKeyOf "bound-seconds" $ whole "bound-seconds" bound
     pure WatchProfile {bots, pollSeconds, boundSeconds}
@@ -102,7 +110,7 @@ watchTable = do
 checksTable :: ParseTable l ChecksProfile
 checksTable = do
     recentRuns <- reqKeyOf "recent-runs" $ whole "recent-runs" positive
-    setupSteps <- fromMaybe [] <$> optKeyOf "setup-steps" (validatedList "setup-steps" mkPattern)
+    setupSteps <- fromMaybe [] <$> optKeyOf "setup-steps" (validatedList "setup-steps" parsePattern)
     pure ChecksProfile {recentRuns, setupSteps}
 
 
@@ -145,9 +153,9 @@ censusTable = do
 -- | One procedure row.
 procedureTable :: ParseTable l Procedure
 procedureTable = do
-    regex <- reqKeyOf "pattern" $ validated "pattern" mkPattern
+    commandPattern <- reqKeyOf "pattern" $ validated "pattern" parsePattern
     logic <- reqKeyOf "logic" $ validated "logic" path
-    pure Procedure {regex, logic}
+    pure Procedure {commandPattern, logic}
 
 
 -- | @[eval]@.
@@ -178,38 +186,37 @@ puppeteerTable = do
 
 -- | @[private]@.
 privateTable :: ParseTable l PrivateProfile
-privateTable = PrivateProfile <$> reqKeyOf "terms" (validatedList "terms" mkTerm)
+privateTable = PrivateProfile <$> reqKeyOf "terms" (validatedList "terms" parseTerm)
 
 
--- | A text value through a validating constructor; the error names the
--- key.
+-- | A text value through a validating parser; the error names the key.
 validated :: Text -> (Text -> Either Text a) -> Value' l -> Matcher l a
-validated key mk v = fromValue v >>= refusing key . mk
+validated key parse value = fromValue value >>= refusing key . parse
 
 
--- | A list of text values, each through the constructor.
+-- | A list of text values, each through the parser.
 validatedList :: Text -> (Text -> Either Text a) -> Value' l -> Matcher l [a]
-validatedList key mk v = fromValue v >>= refusing key . traverse mk
+validatedList key parse value = fromValue value >>= refusing key . traverse parse
 
 
--- | A whole number through a validating constructor.
+-- | A whole number through a validating parser.
 whole :: Text -> (Integer -> Either Text a) -> Value' l -> Matcher l a
-whole key mk v = fromValue v >>= refusing key . mk
+whole key parse value = fromValue value >>= refusing key . parse
 
 
 -- | A price: a whole number or a decimal, zero or more.
 price :: Text -> Value' l -> Matcher l Price
 price key = \case
-    Integer' _ n -> refusing key $ mkPrice $ fromInteger n
-    Double' _ d -> refusing key $ mkPrice d
+    Integer' _ number -> refusing key $ parsePrice $ fromInteger number
+    Double' _ number -> refusing key $ parsePrice number
     _ -> fail $ T.unpack key <> ": give a number"
 
 
 -- | A program as an argv: a non-empty list of strings, the first the
 -- program.
 argv :: Text -> Value' l -> Matcher l Argv
-argv key v =
-    fromValue v >>= \case
+argv key value =
+    fromValue value >>= \case
         [] -> fail $ T.unpack key <> ": give the program and its arguments, not an empty list"
         program : arguments -> pure Argv {program = T.unpack program, arguments}
 
@@ -231,25 +238,12 @@ path :: Text -> Either Text FilePath
 path = fmap T.unpack . nonEmpty
 
 
--- | A branch name: not empty, no space.
-branch :: Text -> Either Text Branch
-branch raw
-    | T.null raw || T.any (== ' ') raw = Left $ "not a branch name: " <> raw
-    | otherwise = Right $ Branch raw
-
-
--- | A login: not empty, no space; bots keep their @[bot]@ suffix.
-login :: Text -> Either Text Login
-login raw
-    | T.null raw || T.any (== ' ') raw = Left $ "not a login: " <> raw
-    | otherwise = Right $ Login raw
-
-
 -- | A whole number above zero.
 positive :: Integer -> Either Text Int
-positive n
-    | n < 1 || n > fromIntegral (maxBound :: Int) = Left $ "give a whole number above 0, not " <> T.pack (show n)
-    | otherwise = Right $ fromInteger n
+positive number
+    | number < 1 || number > fromIntegral (maxBound :: Int) =
+        Left $ "give a whole number above 0, not " <> showText number
+    | otherwise = Right $ fromInteger number
 
 
 -- | Seconds above zero.
@@ -257,11 +251,23 @@ positiveSeconds :: Integer -> Either Text Seconds
 positiveSeconds = fmap Seconds . positive
 
 
--- | A wait's bound: seconds above zero, under the harness's 600 s
--- ceiling on one foreground command.
+-- | The harness's ceiling on one foreground command: its Bash tool
+-- documents its @timeout@ parameter as at most 600000 ms. A wait's bound
+-- sits under it, so a waiting command returns before the harness kills
+-- it.
+harnessCeiling :: Seconds
+harnessCeiling = Seconds 600
+
+
+-- | A wait's bound: seconds above zero, under 'harnessCeiling'.
 bound :: Integer -> Either Text Seconds
-bound n = do
-    seconds <- positive n
-    if seconds >= 600
-        then Left $ "a bound sits under the harness's 600 s ceiling, not at " <> T.pack (show seconds)
+bound number = do
+    seconds <- positive number
+    if seconds >= harnessCeiling.unSeconds
+        then
+            Left $
+                "a bound sits under the harness's "
+                    <> showText harnessCeiling.unSeconds
+                    <> " s ceiling, not at "
+                    <> showText seconds
         else Right $ Seconds seconds

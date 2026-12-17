@@ -24,7 +24,7 @@ import Text.Read (readMaybe)
 
 import Data.ByteString.Char8 qualified as BC
 
-import AgentSessionTools.GitHub.Internal.Http.Types (HttpMethod (..))
+import AgentSessionTools.GitHub.Internal.Http.Types (RequestKind (..))
 import AgentSessionTools.GitHub.Types (Seconds (..))
 
 
@@ -48,7 +48,8 @@ statedWait :: UTCTime -> ResponseHeaders -> Seconds
 statedWait now headers =
     case (headerNumber "retry-after" headers, headerNumber "x-ratelimit-reset" headers) of
         (Just after, _) -> Seconds $ fromInteger $ max 1 after
-        (Nothing, Just reset) -> Seconds $ max 1 $ ceiling $ diffUTCTime (posixSecondsToUTCTime $ fromInteger reset) now
+        (Nothing, Just reset) ->
+            Seconds $ max 1 $ ceiling $ diffUTCTime (posixSecondsToUTCTime $ fromInteger reset) now
         (Nothing, Nothing) -> fallbackWait
 
 
@@ -59,11 +60,11 @@ headerNumber name headers = lookup name headers >>= readMaybe . BC.unpack
 
 -- | How long to wait before trying the request again, if at all: only a
 -- read, at most 'maxRateLimitRetries' times, the wait the limit states
--- doubled for each retry already made, and never longer than
--- 'maxRateLimitWait'.
-rateLimitRetry :: HttpMethod -> Int -> Seconds -> Maybe Seconds
-rateLimitRetry method retried stated
-    | method /= HttpGet = Nothing
+-- doubled for each retry already made (so a limit that stays spent is
+-- asked less and less often), and never longer than 'maxRateLimitWait'.
+rateLimitRetry :: RequestKind -> Int -> Seconds -> Maybe Seconds
+rateLimitRetry kind retried stated
+    | kind /= Read = Nothing
     | retried >= maxRateLimitRetries = Nothing
     | wait > maxRateLimitWait = Nothing
     | otherwise = Just wait
@@ -71,18 +72,24 @@ rateLimitRetry method retried stated
     wait = Seconds $ max 1 stated.unSeconds * 2 ^ retried
 
 
--- | The longest wait a retry makes: two minutes. A longer limit (the
--- hourly one, mostly) fails the request, naming the wait.
+-- | The longest wait a retry makes: two minutes, the tool's own bound. A
+-- command runs inside the harness's 600 s ceiling on one foreground
+-- command, and a wait past two minutes would spend much of it idle; a
+-- longer limit (the hourly one, mostly) fails the request instead,
+-- naming the wait.
 maxRateLimitWait :: Seconds
 maxRateLimitWait = Seconds 120
 
 
--- | Retries after a rate limit, per request.
+-- | Retries after a rate limit, per request: two, the tool's own bound. A
+-- limit still spent after two doubled waits (up to the first wait, then
+-- twice it) is not a short one, and a third wait would not make it so.
 maxRateLimitRetries :: Int
 maxRateLimitRetries = 2
 
 
 -- | The wait when a rate-limited reply states none: the minute GitHub's
--- guidance asks for.
+-- guidance asks for ("Rate limits for the REST API", "Exceeding the rate
+-- limit": wait at least one minute before retrying).
 fallbackWait :: Seconds
 fallbackWait = Seconds 60

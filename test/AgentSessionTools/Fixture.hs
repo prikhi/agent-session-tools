@@ -45,7 +45,7 @@ import Data.Text.Encoding qualified as TE
 import Network.HTTP.Types.URI qualified as Uri
 import Network.Socket qualified as Socket
 
-import AgentSessionTools.GitHub.Client (BaseUrl, Client, ClientSettings (..), mkBaseUrl, newClient, toolUserAgent)
+import AgentSessionTools.GitHub.Client (BaseUrl, Client, ClientSettings (..), newClient, parseBaseUrl, toolUserAgent)
 import AgentSessionTools.Token (Token, tokenFromBytes)
 
 
@@ -118,7 +118,7 @@ testClientWith port token =
 -- | The API root of a fixture on the loopback host.
 loopbackBase :: Int -> BaseUrl
 loopbackBase port =
-    either (error . T.unpack) id $ mkBaseUrl $ "http://127.0.0.1:" <> T.pack (show port)
+    either (error . T.unpack) id $ parseBaseUrl $ "http://127.0.0.1:" <> T.pack (show port)
 
 
 -- | When the fake clock starts in the request-path tests.

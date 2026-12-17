@@ -2,6 +2,8 @@
   "binariesSkipped": 1,
   "commitsScanned": 1,
   "filesScanned": 1,
+  "submodulesSkipped": 0,
+  "symlinksSkipped": 0,
   "hits": [
     {
       "site": {"contents": {"file": "a.txt", "lineNumber": 2}, "tag": "InFile"},

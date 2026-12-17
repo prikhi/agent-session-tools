@@ -16,17 +16,20 @@ module AgentSessionTools.Files
     , FileFailure (..)
     , FileProblem (..)
     , fileProblem
+    , ioDescription
     , describeFileFailure
     , describeFileProblem
     , runFilesIO
     ) where
 
 import Control.Exception (IOException, try)
+import Data.Aeson (ToJSON)
 import Data.ByteString (ByteString)
 import Data.List (sort)
 import Data.Text (Text)
 import Effectful (Dispatch (Dynamic), DispatchOf, Eff, Effect, IOE, liftIO, (:>))
 import Effectful.Dispatch.Dynamic (interpret_, send)
+import GHC.Generics (Generic)
 import GHC.IO.Exception (IOErrorType (..), IOException (..))
 import System.FilePath (takeDirectory, (</>))
 
@@ -37,11 +40,17 @@ import System.Directory qualified as Directory
 
 -- | The file operations.
 data Files :: Effect where
+    -- | A file's bytes, whole.
     ReadBytes :: FilePath -> Files m (Either FileFailure ByteString)
+    -- | Write a file whole; what was there is replaced.
     WriteBytes :: FilePath -> ByteString -> Files m (Either FileFailure ())
+    -- | Whether anything is at the path.
     PathExists :: FilePath -> Files m Bool
+    -- | Every file under a directory.
     ListFiles :: FilePath -> Files m (Either FileFailure [FilePath])
+    -- | Where a symbolic link points.
     ReadLink :: FilePath -> Files m (Either FileFailure FilePath)
+    -- | Remove a file the tool made.
     RemoveFile :: FilePath -> Files m ()
 
 
@@ -53,18 +62,18 @@ readBytes :: (Files :> es) => FilePath -> Eff es (Either FileFailure ByteString)
 readBytes = send . ReadBytes
 
 
--- | Write a file whole (its folders made as needed); what was there is
--- replaced.
+-- | Write a file whole (its directories made as needed); what was there
+-- is replaced.
 writeBytes :: (Files :> es) => FilePath -> ByteString -> Eff es (Either FileFailure ())
 writeBytes path bytes = send $ WriteBytes path bytes
 
 
--- | Whether anything (a file, a folder, a link) is at the path.
+-- | Whether anything (a file, a directory, a link) is at the path.
 pathExists :: (Files :> es) => FilePath -> Eff es Bool
 pathExists = send . PathExists
 
 
--- | Every file under a folder, as paths relative to it, sorted.
+-- | Every file under a directory, as paths relative to it, sorted.
 listFiles :: (Files :> es) => FilePath -> Eff es (Either FileFailure [FilePath])
 listFiles = send . ListFiles
 
@@ -75,7 +84,7 @@ readLink :: (Files :> es) => FilePath -> Eff es (Either FileFailure FilePath)
 readLink = send . ReadLink
 
 
--- | Remove a file the tool made, if it is there; never a folder. A
+-- | Remove a file the tool made, if it is there; never a directory. A
 -- failure is ignored: cleaning up must not hide the error that led to it.
 removeFile :: (Files :> es) => FilePath -> Eff es ()
 removeFile = send . RemoveFile
@@ -84,7 +93,9 @@ removeFile = send . RemoveFile
 -- | A file operation that failed: the path and why.
 data FileFailure = FileFailure
     { path :: FilePath
+    -- ^ The path the operation was on.
     , problem :: FileProblem
+    -- ^ Why it failed.
     }
     deriving stock (Eq, Show)
 
@@ -97,7 +108,7 @@ data FileProblem
       Missing
     | -- | The account may not read or write it.
       NoPermission
-    | -- | A folder where a file was wanted, or the other way round.
+    | -- | A directory where a file was wanted, or the other way round.
       WrongKind
     | -- | Something is already there.
       AlreadyThere
@@ -105,18 +116,28 @@ data FileProblem
       DiskFull
     | -- | Anything else: the system's short description.
       OtherIO Text
-    deriving stock (Eq, Show)
+    deriving stock (Eq, Show, Generic)
+
+
+instance ToJSON FileProblem
 
 
 -- | The problem an IO error stands for.
 fileProblem :: IOException -> FileProblem
-fileProblem e = case e.ioe_type of
+fileProblem failure = case failure.ioe_type of
     NoSuchThing -> Missing
     PermissionDenied -> NoPermission
     InappropriateType -> WrongKind
     AlreadyExists -> AlreadyThere
     ResourceExhausted -> DiskFull
-    other -> OtherIO $ T.pack $ if null e.ioe_description then show other else e.ioe_description
+    _ -> OtherIO $ ioDescription failure
+
+
+-- | An IO error's short description: the system's (@Permission denied@),
+-- else the error's type when the system gave none.
+ioDescription :: IOException -> Text
+ioDescription failure =
+    T.pack $ if null failure.ioe_description then show failure.ioe_type else failure.ioe_description
 
 
 -- | One line: the path, why, and the next step.
@@ -129,7 +150,7 @@ describeFileProblem :: FileProblem -> Text
 describeFileProblem = \case
     Missing -> "it does not exist; check the path"
     NoPermission -> "permission denied; check its permissions"
-    WrongKind -> "it is a folder where a file was wanted, or a file where a folder was"
+    WrongKind -> "it is a directory where a file was wanted, or a file where a directory was"
     AlreadyThere -> "something is already there; move it away first"
     DiskFull -> "the disk is full; free some space and run again"
     OtherIO why -> why
@@ -145,20 +166,21 @@ runFilesIO = interpret_ $ \case
         BS.writeFile temporary bytes
         Directory.renameFile temporary path
     PathExists path -> liftIO $ Directory.doesPathExist path
-    ListFiles dir -> liftIO $ caught dir $ sort <$> walk dir ""
+    ListFiles directory -> liftIO $ caught directory $ sort <$> walk directory ""
     ReadLink path -> liftIO $ caught path $ Directory.getSymbolicLinkTarget path
     RemoveFile path -> liftIO $ do
         _ <- try @IOException $ Directory.removeFile path
         pure ()
   where
-    caught path action = either (\(e :: IOException) -> Left $ FileFailure path $ fileProblem e) Right <$> try action
-    walk dir rel = do
-        names <- Directory.listDirectory (dir </> rel)
+    caught path action =
+        either (\(failure :: IOException) -> Left $ FileFailure path $ fileProblem failure) Right <$> try action
+    walk directory relative = do
+        names <- Directory.listDirectory (directory </> relative)
         concat
             <$> mapM
                 ( \name -> do
-                    let path = if null rel then name else rel </> name
-                    isDir <- Directory.doesDirectoryExist (dir </> path)
-                    if isDir then walk dir path else pure [path]
+                    let path = if null relative then name else relative </> name
+                    isDirectory <- Directory.doesDirectoryExist (directory </> path)
+                    if isDirectory then walk directory path else pure [path]
                 )
                 names

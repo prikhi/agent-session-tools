@@ -9,17 +9,17 @@ module Console.AgentSessionTools.Main
 
 import System.Environment (getArgs)
 
-import AgentSessionTools.Cli (parseArgs)
+import AgentSessionTools.Cli (parseArgv)
 import AgentSessionTools.Cli.Types (Command (..), Invocation (..), Parsed (..))
 import Console.AgentSessionTools.Command.Doctor qualified as Doctor
-import Console.AgentSessionTools.Finish (refuseUsage)
+import Console.AgentSessionTools.Finish (stopUsage)
 
 
 -- | Run the tool with the process's arguments.
 run :: IO ()
 run =
-    getArgs >>= \args -> case parseArgs args of
-        Left usage -> refuseUsage usage
+    getArgs >>= \argv -> case parseArgv argv of
+        Left usage -> stopUsage usage
         Right (ShowText text) -> putStr text
         Right (Run invocation) -> dispatch invocation
 

@@ -1,7 +1,7 @@
 {-# LANGUAGE TypeFamilies #-}
 
 {- | Time as the tool sees it: the clock and a wait, as an effect. The
-request path's spacing and retries and every command's wait go through
+request layer's spacing and retries and every command's wait go through
 it, so tests run them on a fake clock and nothing sleeps there. The real
 interpreter is the one caller of 'threadDelay' in the tree (@.hlint.yaml@
 fences it).
@@ -21,7 +21,9 @@ import Effectful.Dispatch.Dynamic (interpret_, send)
 
 -- | The clock operations.
 data Clock :: Effect where
+    -- | The time now.
     Now :: Clock m UTCTime
+    -- | Wait this long.
     Wait :: NominalDiffTime -> Clock m ()
 
 

@@ -1,9 +1,10 @@
 {- | Scratch git repositories for the tests that need a real one: made
-under a temporary folder that is removed after, with a bare @origin@
+under a temporary directory that is removed after, with a bare @origin@
 beside the checkout, one commit on @main@ pushed to it. The commands run
 through the tool's own 'Process' effect, so the suite needs no second
 way to start a program; the identity and the hooks come from the
-arguments, never from the machine's git config.
+arguments, never from the machine's git config: every call points
+@core.hooksPath@ at an empty directory of its own.
 -}
 module AgentSessionTools.Scratch
     ( withScratchRepo
@@ -23,7 +24,7 @@ import Data.Text qualified as T
 import Data.Text.Encoding qualified as TE
 import Data.Text.IO qualified as T
 
-import AgentSessionTools.GitHub.Types (Sha, mkSha)
+import AgentSessionTools.GitHub.Types (Sha, parseSha)
 import AgentSessionTools.Process (Argv (..), Finished (..), ProgramExit (..), runProcessIO, runProgram)
 
 
@@ -44,10 +45,11 @@ withScratchRepo action = withSystemTempDirectory "scratch" $ \temp -> do
     action repo
 
 
--- | Run git in the folder with a fixed identity and no signing; the test
--- fails on a nonzero exit, with git's stderr.
+-- | Run git in the directory with a fixed identity, no signing and no
+-- hooks (an empty hooks directory made for the call); the test fails on
+-- a nonzero exit, with git's stderr.
 gitIn :: FilePath -> [Text] -> IO Text
-gitIn dir arguments = do
+gitIn directory arguments = withSystemTempDirectory "no-hooks" $ \hooks -> do
     finished <-
         runEff $
             runProcessIO $
@@ -55,28 +57,28 @@ gitIn dir arguments = do
                     Argv
                         { program = "git"
                         , arguments =
-                            ["-C", T.pack dir] <> identity <> arguments
+                            ["-C", T.pack directory] <> identity <> ["-c", "core.hooksPath=" <> T.pack hooks] <> arguments
                         }
     case finished of
-        Right f | ExitedZero <- f.exit -> pure $ TE.decodeUtf8 f.stdout
-        Right f -> assertFailure $ "git " <> unwords (map T.unpack arguments) <> " failed: " <> stderrOf f
+        Right ran | ExitedZero <- ran.exit -> pure $ TE.decodeUtf8 ran.stdout
+        Right ran -> assertFailure $ "git " <> unwords (map T.unpack arguments) <> " failed: " <> stderrOf ran
         Left failure -> assertFailure $ "git could not run: " <> show failure
   where
     identity = ["-c", "user.name=Tester", "-c", "user.email=tester@example.com", "-c", "commit.gpgsign=false"]
-    stderrOf f = T.unpack $ TE.decodeUtf8 f.stderr
+    stderrOf ran = T.unpack $ TE.decodeUtf8 ran.stderr
 
 
--- | Write a file under the folder, its folders made as needed.
+-- | Write a file under the directory, its directories made as needed.
 writeIn :: FilePath -> FilePath -> Text -> IO ()
-writeIn dir relative text = do
-    createDirectoryIfMissing True $ takeDirectory $ dir </> relative
-    T.writeFile (dir </> relative) text
+writeIn directory relative text = do
+    createDirectoryIfMissing True $ takeDirectory $ directory </> relative
+    T.writeFile (directory </> relative) text
 
 
 -- | Stage everything and commit with the message; the new commit's id.
 commitIn :: FilePath -> Text -> IO Sha
-commitIn dir message = do
-    _ <- gitIn dir ["add", "-A"]
-    _ <- gitIn dir ["commit", "-q", "-m", message]
-    out <- gitIn dir ["rev-parse", "HEAD"]
-    either (assertFailure . T.unpack) pure $ mkSha $ T.strip out
+commitIn directory message = do
+    _ <- gitIn directory ["add", "-A"]
+    _ <- gitIn directory ["commit", "-q", "-m", message]
+    out <- gitIn directory ["rev-parse", "HEAD"]
+    either (assertFailure . T.unpack) pure $ parseSha $ T.strip out

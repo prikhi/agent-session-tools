@@ -1,37 +1,43 @@
 {- | The real Process interpreter: a program runs as an argv with its
-stdin closed and answers with a typed exit and both streams; a withheld
-variable is gone from its environment; a missing program is its own
-failure; a detached child runs in its own session with its output in
-the file, and its identity reads back from @/proc@.
+stdin closed and returns a typed exit and both streams; a removed
+variable is gone from its environment and a set one is there; a missing
+program is its own failure; a detached child runs in its own session
+with its output in the file, and its identity reads back from @/proc@.
 -}
 module AgentSessionTools.ProcessTest
     ( tests
     ) where
 
+import Data.Maybe (fromMaybe)
 import Effectful (runEff)
 import System.Environment (setEnv, unsetEnv)
 import System.FilePath ((</>))
 import System.IO.Temp (withSystemTempDirectory)
 import Test.Tasty (TestTree, testGroup)
-import Test.Tasty.HUnit (testCase, (@?=))
+import Test.Tasty.HUnit (assertFailure, testCase, (@?=))
 
 import Data.Text qualified as T
 import Data.Text.IO qualified as T
 
 import AgentSessionTools.Assert (assertContains, assertPlainAscii, assertRight)
-import AgentSessionTools.GitHub.Types (mkNonZeroExit)
+import AgentSessionTools.Files (FileProblem (..))
+import AgentSessionTools.GitHub.Types (parseNonZeroExit)
 import AgentSessionTools.Process
     ( Argv (..)
     , ChildIdentity (..)
+    , EnvironmentEdit (..)
     , Finished (..)
+    , LogFileUnopenedData (..)
     , Pid (..)
     , ProcessFailure (..)
     , ProgramExit (..)
+    , ProgramNotStartedData (..)
     , StartTicks (..)
     , describeProcessFailure
     , procStatField
     , runProcessIO
     , runProgram
+    , runProgramIn
     , runProgramWithout
     , startDetached
     , startTicksField
@@ -51,35 +57,45 @@ tests =
         , testCase "an argument reaches the program as one word, however it is spelled" $ do
             finished <- run $ Argv "sh" ["-c", "printf '<%s>' \"$1\"", "sh", "two words; $HOME *"]
             fmap (.stdout) finished @?= Right "<two words; $HOME *>"
-        , testCase "a withheld variable is gone from the program's environment; the others stay" $ do
-            setEnv "AST_TEST_WITHHELD" "gone"
+        , testCase "a removed variable is gone from the program's environment; the others stay; a set one is there" $ do
+            setEnv "AST_TEST_REMOVED" "gone"
             setEnv "AST_TEST_KEPT" "kept"
-            finished <-
+            removed <-
                 runEff $
                     runProcessIO $
-                        runProgramWithout ["AST_TEST_WITHHELD"] $
-                            Argv "sh" ["-c", "printf '%s|%s' \"$AST_TEST_WITHHELD\" \"$AST_TEST_KEPT\""]
-            unsetEnv "AST_TEST_WITHHELD"
+                        runProgramWithout ["AST_TEST_REMOVED"] $
+                            Argv "sh" ["-c", "printf '%s|%s' \"$AST_TEST_REMOVED\" \"$AST_TEST_KEPT\""]
+            set <-
+                runEff $
+                    runProcessIO $
+                        runProgramIn EnvironmentEdit {removed = [], set = [("AST_TEST_KEPT", "replaced"), ("AST_TEST_NEW", "new")]} $
+                            Argv "sh" ["-c", "printf '%s|%s' \"$AST_TEST_KEPT\" \"$AST_TEST_NEW\""]
+            unsetEnv "AST_TEST_REMOVED"
             unsetEnv "AST_TEST_KEPT"
-            fmap (.stdout) finished @?= Right "|kept"
+            fmap (.stdout) removed @?= Right "|kept"
+            fmap (.stdout) set @?= Right "replaced|new"
         , testCase "a missing program is its own failure, and its line says to install it" $ do
             finished <- run $ Argv "/nonexistent/program" []
-            finished @?= Left (ProgramMissing "/nonexistent/program")
+            finished @?= Left (ProgramNotFound "/nonexistent/program")
             mapM_
                 (assertPlainAscii . describeProcessFailure)
-                [ProgramMissing "p", ProgramNotStarted "p" "why", ChildIdentityUnread "why"]
-            assertContains "install" $ describeProcessFailure $ ProgramMissing "p"
+                [ ProgramNotFound "p"
+                , ProgramNotStarted ProgramNotStartedData {program = "p", why = "why"}
+                , LogFileUnopened LogFileUnopenedData {path = "/log", problem = NoPermission}
+                , ChildIdentityUnread "why"
+                ]
+            assertContains "install" $ describeProcessFailure $ ProgramNotFound "p"
         , testCase "a detached child is in its own session, and its identity is what /proc holds" $
-            withSystemTempDirectory "detached" $ \dir -> do
-                child <- assertRight =<< start (Argv "sleep" ["30"]) (dir </> "sleep.log")
+            withSystemTempDirectory "detached" $ \directory -> do
+                child <- assertRight =<< start (Argv "sleep" ["30"]) (directory </> "sleep.log")
                 stat <- T.readFile $ "/proc/" <> show child.pid.unPid <> "/stat"
                 procStatField 6 stat @?= Just (T.pack $ show child.pid.unPid)
                 startTicksField stat @?= Right child.startTicks
                 _ <- run $ Argv "sh" ["-c", "kill " <> T.pack (show child.pid.unPid)]
                 pure ()
         , testCase "a detached child's stdin is closed, and its stdout and stderr land in the file" $
-            withSystemTempDirectory "detached" $ \dir -> do
-                let logFile = dir </> "child.log"
+            withSystemTempDirectory "detached" $ \directory -> do
+                let logFile = directory </> "child.log"
                 child <- assertRight =<< start (Argv "sh" ["-c", "cat; echo out; echo err >&2"]) logFile
                 -- A bounded wait for the child to exit, in the shell, not a sleep in the suite.
                 waited <-
@@ -94,11 +110,11 @@ tests =
                 fmap (.exit) waited @?= Right ExitedZero
                 T.readFile logFile >>= (@?= "out\nerr\n")
         , testCase "a log file that cannot be opened is its own failure; the child is not started" $
-            withSystemTempDirectory "detached" $ \dir -> do
-                started <- start (Argv "sleep" ["30"]) (dir </> "missing" </> "child.log")
+            withSystemTempDirectory "detached" $ \directory -> do
+                started <- start (Argv "sleep" ["30"]) (directory </> "missing" </> "child.log")
                 case started of
-                    Left (LogFileUnopened path _) -> path @?= dir </> "missing" </> "child.log"
-                    other -> fail $ "expected the log file to be refused, got " <> show other
+                    Left (LogFileUnopened unopened) -> unopened.path @?= directory </> "missing" </> "child.log"
+                    other -> assertFailure $ "expected the log file to be refused, got " <> show other
         , testCase "the stat fields count as proc_pid_stat(5) counts them, the command name's spaces included" $ do
             let line = "7 (my cmd) S 1 7 7 0 -1 4194560 0 0 0 0 0 0 0 0 20 0 1 0 12345 1000 0\n"
             procStatField 1 line @?= Just "7"
@@ -113,4 +129,4 @@ tests =
   where
     run = runEff . runProcessIO . runProgram
     start argv logFile = runEff $ runProcessIO $ startDetached argv logFile
-    nonZero = either (error . T.unpack) id . mkNonZeroExit
+    nonZero = fromMaybe (error "nonzero") . parseNonZeroExit

@@ -24,7 +24,7 @@ tests :: TestTree
 tests =
     testGroup
         "Transport"
-        [ testCase "a DNS failure, a refusal, no route, a timeout, a closed connection and a TLS failure are each named" $ do
+        [ testCase "a DNS failure, a refusal, no route, the two timeouts, a closed connection and a TLS failure are each named" $ do
             request <- Http.parseRequest "https://api.github.test/user"
             let failing = transportOfHttp . Http.HttpExceptionRequest request
                 connect = failing . Http.ConnectionFailure . toException
@@ -33,6 +33,7 @@ tests =
             connect (ioError' NoSuchThing "Network.Socket.connect: <socket: 11>" "Network is unreachable") @?= NoRoute
             connect (ioError' OtherError "Network.Socket.connect: <socket: 11>" "Something odd") @?= OtherTransport "Something odd"
             failing Http.ConnectionTimeout @?= ConnectTimedOut
+            failing Http.ResponseTimeout @?= ResponseTimedOut
             failing Http.NoResponseDataReceived @?= ConnectionClosed
             failing Http.ConnectionClosed @?= ConnectionClosed
             failing Http.TlsNotSupported @?= TlsFailed
@@ -51,8 +52,17 @@ tests =
                     assertNotContains "getAddrInfo" line
                     assertNotContains "HttpException" line
                 )
-                [NameNotResolved, ConnectionRefused, NoRoute, ConnectTimedOut, ConnectionClosed, TlsFailed, OtherTransport "x"]
+                [ NameNotResolved
+                , ConnectionRefused
+                , NoRoute
+                , ConnectTimedOut
+                , ResponseTimedOut
+                , ConnectionClosed
+                , TlsFailed
+                , OtherTransport "x"
+                ]
             assertContains "does not resolve" $ describeTransportProblem NameNotResolved
+            assertContains "did not answer" $ describeTransportProblem ResponseTimedOut
             assertContains "nothing listens" $ describeTransportProblem ConnectionRefused
             assertContains "retry" $ describeTransportProblem NoRoute
         ]

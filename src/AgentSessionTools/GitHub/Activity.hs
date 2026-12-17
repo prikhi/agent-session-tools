@@ -10,7 +10,7 @@ module AgentSessionTools.GitHub.Activity
     ( PullActivity (..)
     , Comment (..)
     , Review (..)
-    , Thread (..)
+    , ReviewThread (..)
     , TimelineItem (..)
     , TimelineEvent (..)
     , ForcePush (..)
@@ -22,11 +22,10 @@ import Data.List.NonEmpty (NonEmpty)
 import Data.Text (Text)
 import Data.Time (UTCTime)
 
+import AgentSessionTools.GitHub.Checks (CheckFacts, CheckName)
 import AgentSessionTools.GitHub.Pull (PullState)
 import AgentSessionTools.GitHub.Types
     ( Branch
-    , CheckFacts
-    , CheckName
     , CommentSite
     , LineStanding
     , Login
@@ -42,20 +41,26 @@ import AgentSessionTools.GitHub.Types
 -- | One pull request's activity, as GitHub last showed it.
 data PullActivity = PullActivity
     { title :: Text
+    -- ^ The title, one line.
     , state :: PullState
+    -- ^ Open, closed or merged.
     , readiness :: Readiness
+    -- ^ Draft or ready.
     , headSha :: Sha
     -- ^ The commit the head ref points at, even once the ref is deleted.
     , base :: Branch
+    -- ^ The branch it merges into.
     , mergeable :: MergeableState
+    -- ^ Whether it can be merged, as GitHub last computed it.
     , url :: Url
+    -- ^ Its page on the web.
     , comments :: [Comment]
     -- ^ The conversation comments updated at or after the window's start,
     -- newest first by their update time.
     , reviews :: [Review]
     -- ^ Every submitted review, oldest first. A pending review is seen by
     -- its author alone and is not here.
-    , threads :: [Thread]
+    , reviewThreads :: [ReviewThread]
     -- ^ Every review thread, oldest first, each with its comments whole.
     , timeline :: [TimelineItem]
     -- ^ The head's commits, and its force pushes, closings, mergings and
@@ -76,7 +81,9 @@ data Comment = Comment
     , updatedAt :: UTCTime
     -- ^ When it was last edited; its creation time while never edited.
     , body :: Text
+    -- ^ The comment's text.
     , url :: Url
+    -- ^ Its anchor on the pull request's page.
     }
     deriving stock (Eq, Show)
 
@@ -89,21 +96,25 @@ data Review = Review
     , at :: UTCTime
     -- ^ When it was submitted.
     , state :: ReviewState
+    -- ^ Its verdict.
     , body :: Text
+    -- ^ The review's own text.
     , commit :: Sha
     -- ^ The head the review was made on.
     , url :: Url
+    -- ^ Its anchor on the pull request's page.
     }
     deriving stock (Eq, Show)
 
 
 -- | One review thread: where it sits in the diff and every comment in it.
-data Thread = Thread
+data ReviewThread = ReviewThread
     { site :: CommentSite
+    -- ^ The file and line the thread is on.
     , resolution :: ThreadResolution
+    -- ^ Whether it was marked resolved.
     , standing :: LineStanding
-    , resolvedBy :: Maybe Login
-    -- ^ Who resolved it; Nothing while it is unresolved.
+    -- ^ Whether its line survived later pushes.
     , comments :: NonEmpty Comment
     -- ^ The root first, then every reply, oldest first; the last is the
     -- thread's word.
@@ -116,6 +127,7 @@ data TimelineItem = TimelineItem
     { at :: UTCTime
     -- ^ A commit's committed date; an event's time.
     , event :: TimelineEvent
+    -- ^ What happened.
     }
     deriving stock (Eq, Show)
 
@@ -140,7 +152,9 @@ data ForcePush = ForcePush
     { by :: Login
     -- ^ The pusher; @ghost@ when the account was deleted.
     , from :: Sha
+    -- ^ The head before the push.
     , to :: Sha
+    -- ^ The head after it.
     }
     deriving stock (Eq, Show)
 
@@ -148,8 +162,11 @@ data ForcePush = ForcePush
 -- | One check on the head commit's rollup.
 data Check = Check
     { name :: CheckName
+    -- ^ The check's name as the rollup shows it.
     , facts :: CheckFacts
+    -- ^ A check run's facts, or a status context's state.
     , requirement :: Requirement
+    -- ^ Whether branch protection requires it.
     , url :: Maybe Url
     -- ^ A check run's details page, or a status context's target; Nothing
     -- when the context names none.
@@ -160,6 +177,8 @@ data Check = Check
 -- | Whether the pull request's branch protection requires the check to
 -- pass before merging.
 data Requirement
-    = Required
-    | Optional
+    = -- | Required by branch protection.
+      Required
+    | -- | Not required.
+      Optional
     deriving stock (Eq, Show, Bounded, Enum)

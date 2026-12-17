@@ -1,0 +1,286 @@
+{- | What git prints, parsed: the rows of @git status@, the entries of
+@git ls-files --stage@, the records of @git log@ and the added lines of
+@git log -p@, each with the type it reads into beside it. Pure; the
+reads that run git and call these are in "AgentSessionTools.Git", which
+re-exports them.
+-}
+module AgentSessionTools.Git.Internal.Output
+    ( StatusRow (..)
+    , StatusLetter (..)
+    , statusLetter
+    , parseStatusRows
+    , TrackedFile (..)
+    , TrackedKind (..)
+    , parseTrackedKind
+    , parseTrackedFiles
+    , Commit (..)
+    , parseCommits
+    , AddedLine (..)
+    , parseAddedLines
+    ) where
+
+import Data.Text (Text)
+import Text.Read (readMaybe)
+
+import Data.Text qualified as T
+
+import AgentSessionTools.GitHub.Types (Sha, parseSha)
+
+
+-- | One row of @git status@: the two status columns and the path.
+data StatusRow = StatusRow
+    { index :: StatusLetter
+    -- ^ The first column: the index against @HEAD@.
+    , workTree :: StatusLetter
+    -- ^ The second column: the work tree against the index.
+    , path :: FilePath
+    -- ^ The path, relative to the root; for a rename or a copy, the new
+    -- one.
+    , renamedFrom :: Maybe FilePath
+    -- ^ The old path of a rename or a copy.
+    }
+    deriving stock (Eq, Show)
+
+
+-- | A status column's value; the letter is git's (@git-status(1)@, the
+-- short format).
+data StatusLetter
+    = -- | A space.
+      Unmodified
+    | -- | @M@
+      Modified
+    | -- | @T@
+      TypeChanged
+    | -- | @A@
+      Added
+    | -- | @D@
+      Deleted
+    | -- | @R@
+      Renamed
+    | -- | @C@
+      Copied
+    | -- | @U@
+      Unmerged
+    | -- | @?@
+      Untracked
+    | -- | @!@
+      Ignored
+    deriving stock (Eq, Show, Bounded, Enum)
+
+
+-- | A status column from git's letter; a letter git does not document is
+-- refused by name.
+statusLetter :: Char -> Either Text StatusLetter
+statusLetter = \case
+    ' ' -> Right Unmodified
+    'M' -> Right Modified
+    'T' -> Right TypeChanged
+    'A' -> Right Added
+    'D' -> Right Deleted
+    'R' -> Right Renamed
+    'C' -> Right Copied
+    'U' -> Right Unmerged
+    '?' -> Right Untracked
+    '!' -> Right Ignored
+    other -> Left $ "not a status letter: " <> T.singleton other
+
+
+-- | The rows of @git status --porcelain=v1 -z@, which stands for the
+-- design's @--short@: porcelain v1 is the short format frozen against the
+-- user's configuration, and @-z@ keeps a path whole, unquoted
+-- (@git-status(1)@). Each entry is the two letters, a space and the
+-- path, ended by NUL; a rename or copy entry is followed by the old path
+-- as its own NUL-ended field. From @ M a.txt\\0R  new.txt\\0old.txt\\0??
+-- b\\0@ the rows are @a.txt@ modified in the work tree, @new.txt@ renamed
+-- from @old.txt@, and @b@ untracked.
+parseStatusRows :: Text -> Either Text [StatusRow]
+parseStatusRows raw = go $ filter (not . T.null) $ T.splitOn "\0" raw
+  where
+    go [] = Right []
+    go (entry : rest) = do
+        (index, workTree, path) <- fields entry
+        if index `elem` [Renamed, Copied] || workTree `elem` [Renamed, Copied]
+            then case rest of
+                old : rest' -> (StatusRow {index, workTree, path, renamedFrom = Just $ T.unpack old} :) <$> go rest'
+                [] -> Left $ "a rename of " <> T.pack path <> " names no old path"
+            else (StatusRow {index, workTree, path, renamedFrom = Nothing} :) <$> go rest
+    fields entry = case T.unpack $ T.take 3 entry of
+        [indexLetter, treeLetter, ' ']
+            | T.length entry > 3 ->
+                (,,T.unpack (T.drop 3 entry)) <$> statusLetter indexLetter <*> statusLetter treeLetter
+        _ -> Left $ "not a status entry: " <> entry
+
+
+-- | One entry of git's index: its path and what kind of entry it is.
+data TrackedFile = TrackedFile
+    { path :: FilePath
+    -- ^ Relative to the root.
+    , kind :: TrackedKind
+    -- ^ From the entry's mode.
+    }
+    deriving stock (Eq, Show)
+
+
+-- | What an index entry is, by its mode (@gitformat-index(5)@: the mode's
+-- object type is a regular file, a symbolic link or a gitlink, and a
+-- regular file's permission is 0644 or 0755).
+data TrackedKind
+    = -- | @100644@
+      RegularFile
+    | -- | @100755@
+      ExecutableFile
+    | -- | @120000@: the entry is the link itself, not what it points at.
+      SymbolicLink
+    | -- | @160000@: a gitlink, which a submodule is.
+      Submodule
+    deriving stock (Eq, Show, Bounded, Enum)
+
+
+-- | A kind from git's mode; a mode git does not document is refused by
+-- name.
+parseTrackedKind :: Text -> Either Text TrackedKind
+parseTrackedKind = \case
+    "100644" -> Right RegularFile
+    "100755" -> Right ExecutableFile
+    "120000" -> Right SymbolicLink
+    "160000" -> Right Submodule
+    other -> Left $ "not an index mode: " <> other
+
+
+-- | The entries of @git ls-files -z --stage@: each is the mode, the
+-- object id and the stage, a tab and the path, ended by NUL
+-- (@git-ls-files(1)@, @--stage@). From @100644 <id> 0\\ta.txt\\0120000 <id>
+-- 0\\tlink\\0@ the entries are @a.txt@, a regular file, and @link@, a
+-- symbolic link.
+parseTrackedFiles :: Text -> Either Text [TrackedFile]
+parseTrackedFiles raw = traverse entry $ filter (not . T.null) $ T.splitOn "\0" raw
+  where
+    entry record = case T.breakOn "\t" record of
+        (fields, tabbed)
+            | mode : _ <- T.words fields
+            , Just path <- T.stripPrefix "\t" tabbed
+            , not (T.null path) ->
+                (\kind -> TrackedFile {path = T.unpack path, kind}) <$> parseTrackedKind mode
+        _ -> Left $ "not an index entry: " <> record
+
+
+-- | A commit and its message.
+data Commit = Commit
+    { sha :: Sha
+    -- ^ The commit's id.
+    , message :: Text
+    -- ^ The subject and the body, trailing blank lines dropped.
+    }
+    deriving stock (Eq, Show)
+
+
+-- | The commits of @git log -z --format=%H%n%B@: each record is the
+-- commit id, a newline and the raw message, ended by NUL. From
+-- @<40 digits>\\nSubject\\n\\nBody\\n\\0@ the one commit's message is
+-- @Subject\\n\\nBody@.
+parseCommits :: Text -> Either Text [Commit]
+parseCommits raw = traverse commit $ filter (not . T.null) $ T.splitOn "\0" raw
+  where
+    commit record = do
+        let (idLine, rest) = T.breakOn "\n" record
+        sha <- parseSha $ T.strip idLine
+        pure Commit {sha, message = T.stripEnd $ T.drop 1 rest}
+
+
+-- | A line a commit added.
+data AddedLine = AddedLine
+    { commit :: Sha
+    -- ^ The commit that added it.
+    , file :: FilePath
+    -- ^ The file it was added to, relative to the root, as the commit
+    -- names it.
+    , lineNumber :: Int
+    -- ^ The line's number in the file as the commit left it, counted
+    -- from 1.
+    , text :: Text
+    -- ^ The line, without its @+@.
+    }
+    deriving stock (Eq, Show)
+
+
+-- | The added lines of @git log -p --no-prefix --no-color --no-ext-diff
+-- --format=%x00%H@: each commit's record starts with NUL, its id and a
+-- newline, then its patch (@git-diff(1)@, "Generating patch text with
+-- -p"): a @diff --git@ line per file, its header lines, then hunks. A
+-- hunk's @\@\@ -<start>[,<count>] +<start>[,<count>] \@\@@ line says where
+-- its lines start on each side and how many there are; each line after
+-- it is context (a space), added (@+@) or removed (@-@), counted against
+-- the two counts, and a @\\ No newline at end of file@ line counts for
+-- neither. The file is the @+++@ header's path; @+++ /dev/null@ (a
+-- deletion) adds nothing. From a record with @+++ a.txt@ and
+-- @\@\@ -0,0 +1,2 \@\@@ followed by @+one@ and @+two@, the added lines are
+-- @a.txt@ 1 @one@ and @a.txt@ 2 @two@.
+parseAddedLines :: Text -> Either Text [AddedLine]
+parseAddedLines raw = case T.splitOn "\0" raw of
+    "" : records -> concat <$> traverse record records
+    other : _ -> Left $ "not a patch record: " <> T.take 80 other
+    [] -> Right []
+  where
+    record text = do
+        let (idLine, rest) = T.breakOn "\n" text
+        sha <- parseSha $ T.strip idLine
+        patchLines sha $ T.lines $ T.drop 1 rest
+
+
+-- | The added lines of one commit's patch, as 'parseAddedLines' reads it.
+patchLines :: Sha -> [Text] -> Either Text [AddedLine]
+patchLines sha = outside Nothing
+  where
+    -- Between hunks: a +++ header names the file; a @@ line opens a hunk.
+    outside file = \case
+        [] -> Right []
+        line : rest
+            | Just path <- T.stripPrefix "+++ " line -> outside (fileOf path) rest
+            | "@@ " `T.isPrefixOf` line -> do
+                hunk <- hunkHeader line
+                inHunk file hunk.oldCount hunk.newCount hunk.newStart rest
+            | otherwise -> outside file rest
+    fileOf path = if path == "/dev/null" then Nothing else Just $ T.unpack path
+    -- Inside a hunk: the old and new counts left, and the next new line.
+    inHunk file old new next lines'
+        | old <= 0 && new <= 0 = outside file lines'
+        | otherwise = case lines' of
+            [] -> Right []
+            line : rest -> case T.uncons line of
+                Just (' ', _) -> inHunk file (old - 1) (new - 1) (next + 1) rest
+                Just ('-', _) -> inHunk file (old - 1) new next rest
+                Just ('+', added) ->
+                    (addedIn file next added <>) <$> inHunk file old (new - 1) (next + 1) rest
+                Just ('\\', _) -> inHunk file old new next rest
+                _ -> outside file (line : rest)
+    addedIn file lineNumber text = maybe [] (\found -> [AddedLine {commit = sha, file = found, lineNumber, text}]) file
+
+
+-- | A hunk header's counts: where its lines start on the new side, and
+-- how many lines each side holds.
+data HunkHeader = HunkHeader
+    { oldCount :: Int
+    -- ^ Lines on the old side.
+    , newStart :: Int
+    -- ^ The first line's number on the new side.
+    , newCount :: Int
+    -- ^ Lines on the new side.
+    }
+
+
+-- | A hunk header read; one that does not parse is refused by name.
+hunkHeader :: Text -> Either Text HunkHeader
+hunkHeader line = maybe (Left $ "not a hunk header: " <> line) Right $ do
+    afterMinus <- T.stripPrefix "@@ -" line
+    let (oldPart, afterOld) = T.breakOn " +" afterMinus
+    afterPlus <- T.stripPrefix " +" afterOld
+    let (newPart, _) = T.breakOn " @@" afterPlus
+    (_, oldCount) <- range oldPart
+    (newStart, newCount) <- range newPart
+    pure HunkHeader {oldCount, newStart, newCount}
+  where
+    range part = case T.splitOn "," part of
+        [start] -> (,1) <$> number start
+        [start, count] -> (,) <$> number start <*> number count
+        _ -> Nothing
+    number = readMaybe . T.unpack

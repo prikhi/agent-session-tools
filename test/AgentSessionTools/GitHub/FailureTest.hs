@@ -1,0 +1,60 @@
+{- | The one line of every GitHub failure, by enumeration through its
+describer: every 'ApiFailure' constructor and every 'PagingProblem'
+constructor, each line ASCII and naming its cause.
+-}
+module AgentSessionTools.GitHub.FailureTest
+    ( tests
+    ) where
+
+import Data.Text (Text)
+import Test.Tasty (TestTree, testGroup)
+import Test.Tasty.HUnit (testCase)
+
+import AgentSessionTools.Assert (assertContains, assertPlainAscii)
+import AgentSessionTools.GitHub.Failure
+    ( ApiFailure (..)
+    , EntryCounts (..)
+    , PageCounts (..)
+    , PagingProblem (..)
+    , TransportProblem (..)
+    , describeApiFailure
+    , describePagingProblem
+    )
+import AgentSessionTools.GitHub.Types (Seconds (..), apiPath)
+
+
+-- | The checks.
+tests :: TestTree
+tests =
+    testGroup
+        "Failure"
+        [ testCase "every request failure's line is ASCII and names its cause" $
+            mapM_
+                (\(failure, fragment) -> describes fragment $ describeApiFailure failure)
+                [ (NotFound $ apiPath ["repos", "x"], "/repos/x: not found")
+                , (RateLimited $ Seconds 9, "after 9 s")
+                , (Challenged, "refused the token")
+                , (ServerError 502, "server error 502")
+                , (NoReply ConnectionRefused, "nothing listens")
+                , (Undecodable "field", "did not decode: field")
+                , (UnexpectedStatus 302, "unexpected status 302")
+                , (PagingBroken EmptyPageWithNext, "paging broken: an empty page")
+                , (GraphQLErrors ["m1", "m2"], "GraphQL errors: m1; m2")
+                ]
+        , testCase "every paging problem's line is ASCII and names its cause" $
+            mapM_
+                (\(problem, fragment) -> describes fragment $ describePagingProblem problem)
+                [ (CountMismatch EntryCounts {stated = 4, collected = 3}, "stated 4 entries, the pages held 3")
+                , (PageCountMismatch PageCounts {named = 4, walked = 3}, "page 4 as the last, 3 pages")
+                , (ForeignLink "https://elsewhere.test/x", "leaves the API: https://elsewhere.test/x")
+                , (EmptyPageWithNext, "an empty page links to another")
+                , (RepeatedLink "c1", "repeats a page: c1")
+                , (NextPageWithoutCursor, "names no cursor")
+                , (SearchIncomplete, "incomplete_results")
+                ]
+        ]
+  where
+    describes :: Text -> Text -> IO ()
+    describes fragment line = do
+        assertPlainAscii line
+        assertContains fragment line

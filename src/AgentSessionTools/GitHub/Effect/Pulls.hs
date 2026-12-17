@@ -1,6 +1,6 @@
 {-# LANGUAGE TypeFamilies #-}
 
-{- | Reading pull requests: one by number, the signed-in user's open ones,
+{- | Reading pull requests: one by number, the logged-in user's open ones,
 and a pull request's files. A function whose effects include 'Pulls' and
 no write effect can only read them. The requests each operation makes
 are a constant beside it, which the parity test checks against the
@@ -20,19 +20,24 @@ module AgentSessionTools.GitHub.Effect.Pulls
     , myOpenPullsQuery
     , pullPath
     , pullFilesPath
+    , searchPath
     ) where
 
+import Data.Aeson.Types (parseEither)
 import Data.Bifunctor (first)
 import Data.Functor ((<&>))
+import Data.List.NonEmpty (NonEmpty)
 import Data.Text (Text)
 import Effectful (Dispatch (Dynamic), DispatchOf, Eff, Effect, IOE, (:>))
 import Effectful.Dispatch.Dynamic (interpret_, send)
 
+import Data.Aeson qualified as Aeson
+import Data.List.NonEmpty qualified as NE
 import Data.Text qualified as T
 
 import AgentSessionTools.Clock (Clock)
 import AgentSessionTools.GitHub.Failure (ApiFailure (..), PagingProblem (..))
-import AgentSessionTools.GitHub.Internal.Http (Client, getOne, getPages, pageSize)
+import AgentSessionTools.GitHub.Internal.Http (Client, getOne, getPages, getPagesWith, pageSize)
 import AgentSessionTools.GitHub.Internal.Http.Paging (countCheck)
 import AgentSessionTools.GitHub.Internal.Wire
     ( SearchPage (..)
@@ -42,55 +47,67 @@ import AgentSessionTools.GitHub.Internal.Wire
     , decodeSearchPage
     )
 import AgentSessionTools.GitHub.Pull (PullFile, PullRequest, PullSummary)
-import AgentSessionTools.GitHub.Types (ApiPath, PullNumber (..), RepoRef, apiPath, renderRepoRef, repoSegments)
+import AgentSessionTools.GitHub.Types
+    ( ApiPath
+    , PullNumber (..)
+    , Repository
+    , apiPath
+    , renderRepository
+    , repositorySegments
+    )
 import AgentSessionTools.Log (Log)
 
 
 -- | The pull request reads.
 data Pulls :: Effect where
-    GetPull :: RepoRef -> PullNumber -> Pulls m (Either ApiFailure PullRequest)
-    ListMyOpenPulls :: RepoRef -> Pulls m (Either ApiFailure [PullSummary])
-    GetFiles :: RepoRef -> PullNumber -> Pulls m (Either ApiFailure [PullFile])
+    -- | One pull request by number.
+    GetPull :: Repository -> PullNumber -> Pulls m (Either ApiFailure PullRequest)
+    -- | The logged-in user's open pull requests of the repository.
+    ListMyOpenPulls :: Repository -> Pulls m (Either ApiFailure [PullSummary])
+    -- | Every file a pull request changes.
+    GetFiles :: Repository -> PullNumber -> Pulls m (Either ApiFailure [PullFile])
 
 
 type instance DispatchOf Pulls = Dynamic
 
 
 -- | One pull request by number.
-getPull :: (Pulls :> es) => RepoRef -> PullNumber -> Eff es (Either ApiFailure PullRequest)
-getPull repo number = send $ GetPull repo number
+getPull :: (Pulls :> es) => Repository -> PullNumber -> Eff es (Either ApiFailure PullRequest)
+getPull repository number = send $ GetPull repository number
 
 
--- | The signed-in user's open pull requests of the repository, as the
+-- | The logged-in user's open pull requests of the repository, as the
 -- search lists them.
-listMyOpenPulls :: (Pulls :> es) => RepoRef -> Eff es (Either ApiFailure [PullSummary])
+listMyOpenPulls :: (Pulls :> es) => Repository -> Eff es (Either ApiFailure [PullSummary])
 listMyOpenPulls = send . ListMyOpenPulls
 
 
 -- | Every file a pull request changes, in GitHub's order.
-getFiles :: (Pulls :> es) => RepoRef -> PullNumber -> Eff es (Either ApiFailure [PullFile])
-getFiles repo number = send $ GetFiles repo number
+getFiles :: (Pulls :> es) => Repository -> PullNumber -> Eff es (Either ApiFailure [PullFile])
+getFiles repository number = send $ GetFiles repository number
 
 
 -- | Answer from GitHub. The listing is one search (@GET /search/issues@
--- with 'myOpenPullsQuery', one page of 'pageSize'): a search that timed
--- out, or one stating more matches than the page holds, is
--- 'PagingBroken'. The files are a paged listing.
+-- with 'myOpenPullsQuery'), paged by its @Link@ header in pages of
+-- 'pageSize' like any listing: a search that timed out on any page, or
+-- one whose pages hold a different number of items than @total_count@
+-- states, is 'PagingBroken'. The files are a paged listing.
 runPullsGitHub :: (IOE :> es, Log :> es, Clock :> es) => Client -> Eff (Pulls : es) a -> Eff es a
 runPullsGitHub client = interpret_ $ \case
-    GetPull repo number -> getOne client (pullPath repo number) [] decodePull
-    ListMyOpenPulls repo ->
-        getOne
-            client
-            (apiPath ["search", "issues"])
-            [("q", myOpenPullsQuery repo), ("per_page", T.pack $ show pageSize)]
-            (decodeSearchPage decodePullSummary)
+    GetPull repository number -> getOne client (pullPath repository number) [] decodePull
+    ListMyOpenPulls repository ->
+        getPagesWith client searchPath [("q", myOpenPullsQuery repository)] decodeSearch (.items)
             <&> (>>= complete)
-    GetFiles repo number -> getPages client (pullFilesPath repo number) [] decodePullFile
+    GetFiles repository number -> getPages client (pullFilesPath repository number) [] decodePullFile
   where
-    complete page
-        | page.incomplete = Left $ PagingBroken SearchIncomplete
-        | otherwise = first PagingBroken (countCheck page.totalCount $ length page.items) >> Right page.items
+    decodeSearch body =
+        first T.pack $ Aeson.eitherDecode body >>= parseEither (decodeSearchPage decodePullSummary)
+    complete :: NonEmpty (SearchPage PullSummary) -> Either ApiFailure [PullSummary]
+    complete pages
+        | any (.incomplete) pages = Left $ PagingBroken SearchIncomplete
+        | otherwise = first PagingBroken (countCheck (NE.head pages).totalCount $ length items) >> Right items
+      where
+        items = concatMap (.items) pages
 
 
 -- | The requests one 'getPull' makes.
@@ -98,9 +115,10 @@ getPullRequests :: Int
 getPullRequests = 1
 
 
--- | The requests one 'listMyOpenPulls' makes.
-listMyOpenPullsRequests :: Int
-listMyOpenPullsRequests = 1
+-- | The requests one 'listMyOpenPulls' makes for this many matches: one
+-- per page of 'pageSize', at least one.
+listMyOpenPullsRequests :: Int -> Int
+listMyOpenPullsRequests matches = max 1 $ (matches + pageSize - 1) `div` pageSize
 
 
 -- | The requests one 'getFiles' makes for a pull request with this many
@@ -109,21 +127,27 @@ getFilesRequests :: Int -> Int
 getFilesRequests files = max 1 $ (files + pageSize - 1) `div` pageSize
 
 
--- | The search for the signed-in user's open pull requests of the
+-- | The search for the logged-in user's open pull requests of the
 -- repository: @repo:@, @is:pr@, @is:open@ and @author:\@me@ ("Searching
 -- issues and pull requests").
-myOpenPullsQuery :: RepoRef -> Text
-myOpenPullsQuery repo = T.unwords ["repo:" <> renderRepoRef repo, "is:pr", "is:open", "author:@me"]
+myOpenPullsQuery :: Repository -> Text
+myOpenPullsQuery repository =
+    T.unwords ["repo:" <> renderRepository repository, "is:pr", "is:open", "author:@me"]
 
 
 -- | @repos/<owner>/<name>/pulls/<number>@.
-pullPath :: RepoRef -> PullNumber -> ApiPath
-pullPath repo number = apiPath $ repoSegments repo <> ["pulls", numberText number]
+pullPath :: Repository -> PullNumber -> ApiPath
+pullPath repository number = apiPath $ repositorySegments repository <> ["pulls", numberText number]
 
 
 -- | @repos/<owner>/<name>/pulls/<number>/files@.
-pullFilesPath :: RepoRef -> PullNumber -> ApiPath
-pullFilesPath repo number = apiPath $ repoSegments repo <> ["pulls", numberText number, "files"]
+pullFilesPath :: Repository -> PullNumber -> ApiPath
+pullFilesPath repository number = apiPath $ repositorySegments repository <> ["pulls", numberText number, "files"]
+
+
+-- | @search/issues@, which lists pull requests too.
+searchPath :: ApiPath
+searchPath = apiPath ["search", "issues"]
 
 
 -- | A number as a path segment.

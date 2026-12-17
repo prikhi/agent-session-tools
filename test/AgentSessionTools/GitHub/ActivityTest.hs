@@ -31,7 +31,7 @@ import Data.List.NonEmpty qualified as NE
 import Data.Text qualified as T
 
 import AgentSessionTools.Assert (assertContains, assertLeft, assertRight)
-import AgentSessionTools.Build (repo, utc)
+import AgentSessionTools.Build (branch, login, repository, utc)
 import AgentSessionTools.Clock (Clock)
 import AgentSessionTools.Fake (runClockFake, runLogCollect)
 import AgentSessionTools.Fixture
@@ -50,32 +50,52 @@ import AgentSessionTools.GitHub.Activity
     , PullActivity (..)
     , Requirement (..)
     , Review (..)
-    , Thread (..)
+    , ReviewThread (..)
     , TimelineEvent (..)
     , TimelineItem (..)
+    )
+import AgentSessionTools.GitHub.Checks
+    ( CheckConclusion (..)
+    , CheckFacts (..)
+    , CheckName (..)
+    , CheckRunFacts (..)
+    , CheckRunProgress (..)
+    , CheckStatus (..)
+    , CommitStatus (..)
+    , JobId (..)
+    , JobRef (..)
+    , RunAttempt (..)
+    , RunId (..)
+    , checkConclusionName
+    , checkStatusName
+    , commitStatusName
+    , parseCheckConclusion
+    , parseCheckStatus
+    , parseCommitStatus
     )
 import AgentSessionTools.GitHub.Client (Client)
 import AgentSessionTools.GitHub.Effect.Activity
     ( ActivityConnection (..)
     , ActivityPage (..)
-    , WindowCut (..)
+    , PageAfterData (..)
     , activityQuery
     , activityVariables
-    , cutAtWindow
     , getActivity
     , getActivityRequests
     , runActivityGitHub
     )
-import AgentSessionTools.GitHub.Failure (ApiFailure (..), PagingProblem (..))
-import AgentSessionTools.GitHub.Internal.Http.Paging (Connection (..))
+import AgentSessionTools.GitHub.Effect.Pulls qualified as Pulls
+import AgentSessionTools.GitHub.Failure (ApiFailure (..), EntryCounts (..), PagingProblem (..))
+import AgentSessionTools.GitHub.Internal.Http.Paging (Connection (..), WindowCut (..))
 import AgentSessionTools.GitHub.Internal.Wire.Activity
     ( ActivityReply (..)
     , PullFacts (..)
+    , cutAtWindow
     , decodeActivityReply
     , decodeCheck
     , decodeComment
     , decodeReview
-    , decodeThread
+    , decodeReviewThread
     , decodeTimelineItem
     , decodeTimelinePage
     , ghostLogin
@@ -83,41 +103,21 @@ import AgentSessionTools.GitHub.Internal.Wire.Activity
     )
 import AgentSessionTools.GitHub.Pull (PullState (..))
 import AgentSessionTools.GitHub.Types
-    ( Branch (..)
-    , CheckConclusion (..)
-    , CheckFacts (..)
-    , CheckName (..)
-    , CheckRunFacts (..)
-    , CheckRunProgress (..)
-    , CheckStatus (..)
-    , CommentSite (..)
-    , CommitStatus (..)
-    , JobId (..)
-    , JobRef (..)
+    ( CommentSite (..)
     , LineRef (..)
     , LineStanding (..)
-    , Login (..)
     , MergeableState (..)
     , Path (..)
     , PullNumber (..)
     , Readiness (..)
     , ReviewState (..)
-    , RunAttempt (..)
-    , RunId (..)
     , Sha
     , ThreadResolution (..)
     , Url (..)
-    , checkConclusionName
-    , checkStatusName
-    , commitStatusName
-    , graphqlPath
     , mergeableStateName
-    , mkSha
-    , parseCheckConclusion
-    , parseCheckStatus
-    , parseCommitStatus
     , parseMergeableState
     , parseReviewState
+    , parseSha
     , reviewStateName
     )
 import AgentSessionTools.Log (Log)
@@ -165,13 +165,17 @@ query =
                     ]
                 cursors = ["commentsAfter", "reviewsAfter", "threadsAfter", "timelineAfter", "checksAfter"]
                 flags = ["readComments", "readReviews", "readThreads", "readTimeline", "readChecks"]
-            activityVariables repo (PullNumber 7) fixtureStart FirstPage
-                @?= KeyMap.fromList (facts <> [(k, Null) | k <- cursors] <> [(k, Bool True) | k <- flags])
-            activityVariables repo (PullNumber 7) fixtureStart (PageAfter TimelineConnection "c1")
+            activityVariables repository (PullNumber 7) fixtureStart FirstPage
+                @?= KeyMap.fromList (facts <> [(key, Null) | key <- cursors] <> [(key, Bool True) | key <- flags])
+            activityVariables
+                repository
+                (PullNumber 7)
+                fixtureStart
+                (PageAfter PageAfterData {connection = TimelineConnection, cursor = "c1"})
                 @?= KeyMap.fromList
                     ( facts
-                        <> [(k, if k == "timelineAfter" then String "c1" else Null) | k <- cursors]
-                        <> [(k, Bool $ k == "readTimeline") | k <- flags]
+                        <> [(key, if key == "timelineAfter" then String "c1" else Null) | key <- cursors]
+                        <> [(key, Bool $ key == "readTimeline") | key <- flags]
                     )
         ]
 
@@ -188,7 +192,7 @@ decoders =
                     , state = Open
                     , readiness = Ready
                     , headSha = sha "10e4cdf1a8545b17192cbf8363c43700e5db2564"
-                    , base = Branch "master"
+                    , base = branch "master"
                     , mergeable = Mergeable
                     , url = Url pullUrl
                     }
@@ -199,7 +203,7 @@ decoders =
             descending (map (.updatedAt) page.nodes) @?= True
             take 1 page.nodes
                 @?= [ Comment
-                        { by = Login "example-reviewer"
+                        { by = login "example-reviewer"
                         , at = moment 2026 12 8 18 19 40
                         , updatedAt = moment 2026 12 16 22 47 36
                         , body = "A comment."
@@ -213,7 +217,7 @@ decoders =
             ascending (map (.at) reviews) @?= True
             take 1 reviews
                 @?= [ Review
-                        { by = Login "example-reviewer"
+                        { by = login "example-reviewer"
                         , at = moment 2026 11 12 23 16 20
                         , state = ReviewCommented
                         , body = "A review."
@@ -223,25 +227,24 @@ decoders =
                     ]
             [r.at | r <- reviews, r.state == ReviewDismissed] @?= [moment 2026 11 13 0 15 0]
             [r.at | r <- reviews, r.state == ReviewPending] @?= []
-        , testCase "six threads; the first resolved by the bot, outdated at its original line; the last current" $ do
+        , testCase "six threads; the first resolved, outdated at its original line; the last current" $ do
             reply <- fullReply
-            (reply.threads.totalCount, length reply.threads.nodes) @?= (6, 6)
-            first <- firstOf reply.threads.nodes
+            (reply.reviewThreads.totalCount, length reply.reviewThreads.nodes) @?= (6, 6)
+            first <- firstOf reply.reviewThreads.nodes
             first.site @?= CommentSite {path = Path "src/Example/File1.hs", line = OnNewLine 45}
             (first.resolution, first.standing) @?= (Resolved, Outdated)
-            first.resolvedBy @?= Just (Login "example-bot[bot]")
             NE.head first.comments
                 @?= Comment
-                    { by = Login "example-reviewer"
+                    { by = login "example-reviewer"
                     , at = moment 2026 11 12 23 16 20
                     , updatedAt = moment 2026 11 12 23 16 20
                     , body = "A comment."
                     , url = Url $ pullUrl <> "#discussion_r1000000026"
                     }
             map (.at) (NE.tail first.comments) @?= [moment 2026 12 8 18 13 27]
-            final <- lastOf reply.threads.nodes
+            final <- lastOf reply.reviewThreads.nodes
             final.site @?= CommentSite {path = Path "src/Example/File1.hs", line = OnNewLine 67}
-            (final.resolution, final.standing, final.resolvedBy) @?= (Unresolved, Current, Nothing)
+            (final.resolution, final.standing) @?= (Unresolved, Current)
             length final.comments @?= 3
         , testCase "the timeline: nineteen force pushes and twenty-four commits, oldest first; the ends whole" $ do
             reply <- fullReply
@@ -257,7 +260,7 @@ decoders =
                     , event =
                         ForcePushed
                             ForcePush
-                                { by = Login "example-user"
+                                { by = login "example-user"
                                 , from = sha "d28a6ec0c2276e0c73a6a188300c343bc1b73943"
                                 , to = sha "56354ba3692747b96ff65cb77974570789967753"
                                 }
@@ -297,10 +300,10 @@ decoders =
         , testCase "the empty reply: no comment, review, thread, timeline item or check, the rollup null" $ do
             reply <- decodeFixture "activity-empty.json" decodeActivityReply
             reply.pull.headSha @?= sha "4717dfbd8086e62289b0009e7bfef97b0649b717"
-            (reply.pull.base, reply.pull.mergeable) @?= (Branch "main", Mergeable)
+            (reply.pull.base, reply.pull.mergeable) @?= (branch "main", Mergeable)
             reply.pull.url @?= Url (repoUrl <> "/pull/71")
             (reply.comments.nodes, reply.comments.totalCount, reply.comments.hasNextPage) @?= ([], 0, False)
-            (reply.reviews.nodes, reply.threads.nodes, reply.timeline.nodes) @?= ([], [], [])
+            (reply.reviews.nodes, reply.reviewThreads.nodes, reply.timeline.nodes) @?= ([], [], [])
             reply.checks @?= Connection {nodes = [], hasNextPage = False, endCursor = Nothing, totalCount = 0}
         , testCase "a later page of the timeline decodes the one connection; its count: the items past the cursor" $ do
             page <- decodeFixture "activity-paged-2.json" decodeTimelinePage
@@ -329,45 +332,43 @@ refusals =
             noRun <- assertRight $ parseEither decodeCheck $ withRun Null
             noRun.facts @?= FromCheckRun (CheckRunFacts (NotCompleted CheckInProgress) Nothing)
             failsNaming "databaseId" decodeCheck $ withRun $ object ["databaseId" .= Null, "runAttempt" .= (1 :: Int)]
-        , testCase "a thread unresolved with a resolver, with no comment, or with comments past its page: refused" $ do
+        , testCase "a thread's resolution is its flag; one with no comment, or with comments past its page, is refused" $ do
             thread <- fullData >>= threadNode 0
-            assertRight (parseEither decodeThread thread) >>= (@?= Resolved) . (.resolution)
-            failsNaming "isResolved: false, yet resolvedBy names a login" decodeThread $
-                edit (KeyMap.insert "isResolved" $ Bool False) thread
-            lone <- assertRight $ parseEither decodeThread $ edit (KeyMap.insert "resolvedBy" Null) thread
-            (lone.resolution, lone.resolvedBy) @?= (Resolved, Nothing)
+            assertRight (parseEither decodeReviewThread thread) >>= (@?= Resolved) . (.resolution)
+            unresolved <- assertRight $ parseEither decodeReviewThread $ edit (KeyMap.insert "isResolved" $ Bool False) thread
+            unresolved.resolution @?= Unresolved
             let emptied = KeyMap.insert "nodes" (toJSON ([] :: [Value])) . KeyMap.insert "totalCount" (Number 0)
-            failsNaming "comments: none" decodeThread $ editIn ["comments"] emptied thread
-            failsNaming "comments: GitHub stated 5, the page holds 2" decodeThread $
+            failsNaming "comments: none" decodeReviewThread $ editIn ["comments"] emptied thread
+            failsNaming "comments: GitHub stated 5, the page holds 2" decodeReviewThread $
                 editIn ["comments"] (KeyMap.insert "totalCount" $ Number 5) thread
         , testCase "sites: a file-level thread is OnFile; the left side OnOldLine; no line named OnUnknownLine" $ do
             thread <- fullData >>= threadNode 5
-            let siteOf change = (.site.line) <$> assertRight (parseEither decodeThread $ edit change thread)
+            let siteOf change = (.site.line) <$> assertRight (parseEither decodeReviewThread $ edit change thread)
             siteOf id >>= (@?= OnNewLine 67)
             siteOf (KeyMap.insert "subjectType" "FILE") >>= (@?= OnFile)
             siteOf (KeyMap.insert "diffSide" "LEFT") >>= (@?= OnOldLine 67)
             siteOf (KeyMap.insert "line" Null) >>= (@?= OnNewLine 67)
             siteOf (KeyMap.insert "line" Null . KeyMap.insert "originalLine" Null) >>= (@?= OnUnknownLine)
-            failsNaming "diffSide: unknown value \"MIDDLE\"" decodeThread $
+            failsNaming "diffSide: unknown value \"MIDDLE\"" decodeReviewThread $
                 edit (KeyMap.insert "diffSide" "MIDDLE") thread
-            failsNaming "subjectType: unknown value \"HUNK\"" decodeThread $
+            failsNaming "subjectType: unknown value \"HUNK\"" decodeReviewThread $
                 edit (KeyMap.insert "subjectType" "HUNK") thread
         , testCase "a deleted account's null author reads as the ghost login; an empty login is refused" $ do
             comment <- fullData >>= at (pullPath <> ["comments"]) >>= nodeAt 0
             ghost <- assertRight $ parseEither decodeComment $ edit (KeyMap.insert "author" Null) comment
             ghost.by @?= ghostLogin
-            ghostLogin @?= Login "ghost"
+            ghostLogin @?= login "ghost"
             let nobody = object ["login" .= ("" :: Text)]
-            failsNaming "login: empty" decodeComment $ edit (KeyMap.insert "author" nobody) comment
+            failsNaming "login: not a login" decodeComment $ edit (KeyMap.insert "author" nobody) comment
         , testCase "a timeline item of an unknown type, or a force push whose before commit is gone, fails by name" $ do
             push <- fullData >>= at (pullPath <> ["timelineItems"]) >>= nodeAt 0
             let as typename = edit (KeyMap.insert "__typename" typename)
             failsNaming "__typename: unknown value \"LabeledEvent\"" decodeTimelineItem $ as "LabeledEvent" push
             failsNaming "beforeCommit" decodeTimelineItem $ edit (KeyMap.insert "beforeCommit" Null) push
             closed <- assertRight $ parseEither decodeTimelineItem $ as "ClosedEvent" push
-            closed.event @?= ClosedBy (Login "example-user")
+            closed.event @?= ClosedBy (login "example-user")
             merged <- assertRight $ parseEither decodeTimelineItem $ as "MergedEvent" push
-            merged.event @?= MergedBy (Login "example-user")
+            merged.event @?= MergedBy (login "example-user")
             let byNobody = as "ReopenedEvent" $ edit (KeyMap.insert "actor" Null) push
             reopened <- assertRight $ parseEither decodeTimelineItem byNobody
             reopened.event @?= ReopenedBy ghostLogin
@@ -432,7 +433,7 @@ window =
   where
     stamp hour =
         Comment
-            { by = Login "example-user"
+            { by = login "example-user"
             , at = utc 1 0
             , updatedAt = utc hour 0
             , body = "A comment."
@@ -454,7 +455,7 @@ paging =
             activity <- assertRight result
             length activity.timeline @?= 142
             (length activity.comments, length activity.reviews) @?= (8, 3)
-            (length activity.threads, length activity.checks) @?= (4, 83)
+            (length activity.reviewThreads, length activity.checks) @?= (4, 83)
             fmap (.event) (lastOf' activity.timeline) @?= Just (Committed activity.headSha)
             length seen @?= getActivityRequests + 1
             map readFlags seen
@@ -468,7 +469,7 @@ paging =
                     Just "CURSOR_9" -> ok page2
                     _ -> ok lying
             (result, _) <- viaServer handler $ readOne (PullNumber 110860) fixtureStart
-            result @?= Left (PagingBroken $ CountMismatch 143 142)
+            result @?= Left (PagingBroken $ CountMismatch EntryCounts {stated = 143, collected = 142})
         , testCase "comments read short at the window are neither paged on nor checked; all within, both happen" $ do
             full <- fixtureValue "activity-full.json"
             let nextPage = object ["hasNextPage" .= True, "endCursor" .= ("C1" :: Text)]
@@ -485,7 +486,7 @@ paging =
             fmap (length . (.comments)) whole @?= Right 7
             map (cursorOf "commentsAfter") seenWhole @?= [Nothing, Just "C1"]
             (lied, _) <- readWith fixtureStart 8
-            lied @?= Left (PagingBroken $ CountMismatch 8 7)
+            lied @?= Left (PagingBroken $ CountMismatch EntryCounts {stated = 8, collected = 7})
         ]
 
 
@@ -493,9 +494,9 @@ errors :: TestTree
 errors =
     testGroup
         "errors through the server"
-        [ testCase "a null pull request with NOT_FOUND is NotFound at the GraphQL path; FORBIDDEN is Challenged" $ do
+        [ testCase "a null pull request with NOT_FOUND is NotFound at the pull request's path; FORBIDDEN is Challenged" $ do
             let gone = graphqlError (Just "NOT_FOUND") "Could not resolve to a PullRequest with the number of 13."
-            answering gone >>= (@?= Left (NotFound graphqlPath))
+            answering gone >>= (@?= Left (NotFound $ Pulls.pullPath repository $ PullNumber 13))
             answering (graphqlError (Just "FORBIDDEN") "Resource not accessible") >>= (@?= Left Challenged)
             answering (graphqlError Nothing "Something went wrong")
                 >>= (@?= Left (GraphQLErrors ["Something went wrong"]))
@@ -512,20 +513,20 @@ errors =
 
 -- | One activity read through the real interpreter.
 readOne :: PullNumber -> UTCTime -> Client -> Eff '[Clock, Log, IOE] (Either ApiFailure PullActivity)
-readOne number since client = runActivityGitHub client $ getActivity repo number since
+readOne number since client = runActivityGitHub client $ getActivity repository number since
 
 
--- | A GraphQL answer with the pull request @null@ and one error, typed or
+-- | A GraphQL reply with the pull request @null@ and one error, typed or
 -- not, as GitHub writes it.
 graphqlError :: Maybe Text -> Text -> LBS.ByteString
-graphqlError typ message =
+graphqlError errorType message =
     Aeson.encode $
         object
             [ "data" .= object ["repository" .= object ["pullRequest" .= Null]]
             , "errors" .= [object $ ["message" .= message, "path" .= ["repository" :: Text, "pullRequest"]] <> typed]
             ]
   where
-    typed = maybe [] (\t -> ["type" .= t]) typ
+    typed = maybe [] (\kind -> ["type" .= kind]) errorType
 
 
 -- | A page of the comments alone under the pull request, with no next page.
@@ -686,10 +687,10 @@ ok = jsonReply status200 []
 -- | The decoder fails, naming the fragment.
 failsNaming :: (Show a) => String -> (Value -> Parser a) -> Value -> IO ()
 failsNaming fragment decode value = do
-    err <- assertLeft $ parseEither decode value
-    if fragment `isInfixOf` err
+    failure <- assertLeft $ parseEither decode value
+    if fragment `isInfixOf` failure
         then pure ()
-        else assertFailure $ "expected " <> show fragment <> " in " <> show err
+        else assertFailure $ "expected " <> show fragment <> " in " <> show failure
 
 
 -- | The first entry, or a failure.
@@ -729,7 +730,7 @@ moment year month day hour minute second =
 
 -- | A full commit id, or an error.
 sha :: Text -> Sha
-sha = either (error . T.unpack) id . mkSha
+sha = either (error . T.unpack) id . parseSha
 
 
 -- | A job on the rollup from its own id and its run's, on the first attempt.

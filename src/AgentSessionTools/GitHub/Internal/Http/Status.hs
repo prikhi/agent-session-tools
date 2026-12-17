@@ -21,8 +21,11 @@ import AgentSessionTools.GitHub.Types (ApiPath)
 -- | A reply as received, before any decoding.
 data Reply = Reply
     { status :: Int
+    -- ^ The HTTP status code.
     , headers :: ResponseHeaders
+    -- ^ Every header, as received.
     , body :: LBS.ByteString
+    -- ^ The body, whole.
     }
     deriving stock (Show)
 

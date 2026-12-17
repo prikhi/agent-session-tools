@@ -1,114 +1,123 @@
-{- | The closed types every reader of GitHub shares: GitHub's values,
-decoded from the vendor's strings by "AgentSessionTools.GitHub.Internal.Wire"
-(an unknown value fails decoding by name), the repository, and the path a
-request names. A value with rules has its parser beside it. The failures
-every GitHub call answers with are "AgentSessionTools.GitHub.Failure";
-the pull request as GitHub shows it is "AgentSessionTools.GitHub.Pull".
-
-TODO: the GitHub layer becomes its own package when a second consumer
-imports it.
+{- | The types the GitHub modules and their callers share: GitHub's
+values, the repository, the path a request names, and three scalars of the
+tool's own (a next command, seconds, a nonzero exit). Every GitHub value
+is one listed constructor; the decoders under
+"AgentSessionTools.GitHub.Internal.Wire" fail on an unlisted string by
+name, naming the field and the value. A value with rules is parsed here,
+its constructor hidden behind the parser ('Sha', 'NonZeroExit', 'Login',
+'Branch', 'Repository'); the other wrappers state a convention, not a
+check. An enum parser returns 'Nothing' for an unlisted spelling, and the
+decoder adds the field's name. Every wrapper derives 'Ord', so any of
+them can key a Map.
 -}
 module AgentSessionTools.GitHub.Types
-    ( -- * Numbers, ids and names
+    ( -- * Ids and names
       PullNumber (..)
     , Sha (unSha)
-    , mkSha
-    , Login (..)
-    , Branch (..)
+    , parseSha
+    , Login (unLogin)
+    , parseLogin
+    , Branch (unBranch)
+    , parseBranch
     , Path (..)
     , Url (..)
-    , CheckName (..)
-    , JobName (..)
-    , JobId (..)
-    , RunId (..)
-    , RunAttempt (..)
-    , StepName (..)
+
+      -- * The tool's own scalars
     , NextCommand (..)
     , Seconds (..)
     , NonZeroExit (unNonZeroExit)
-    , mkNonZeroExit
+    , parseNonZeroExit
+
+      -- * The pull request
+    , Readiness (..)
+    , MergeableState (..)
+    , mergeableStateName
+    , parseMergeableState
 
       -- * Comments and reviews
     , CommentSite (..)
     , LineRef (..)
     , ThreadResolution (..)
     , LineStanding (..)
-    , Readiness (..)
     , ReviewState (..)
     , reviewStateName
     , parseReviewState
 
-      -- * Checks
-    , CheckStatus (..)
-    , checkStatusName
-    , parseCheckStatus
-    , CheckConclusion (..)
-    , checkConclusionName
-    , parseCheckConclusion
-    , CommitStatus (..)
-    , commitStatusName
-    , parseCommitStatus
-    , MergeableState (..)
-    , mergeableStateName
-    , parseMergeableState
-    , Bucket (..)
-    , CheckRunProgress (..)
-    , CheckFacts (..)
-    , CheckRunFacts (..)
-    , JobRef (..)
-
       -- * The repository
-    , RepoRef (..)
-    , Owner (..)
-    , RepoName (..)
-    , parseRepoRef
-    , renderRepoRef
-    , repoSegments
+    , Repository (..)
+    , RepositoryOwner (..)
+    , RepositoryName (..)
+    , parseRepository
+    , renderRepository
+    , repositorySegments
 
       -- * Paths on the API
-    , ApiPath
-    , ApiRoot (..)
+    , ApiPath (surface, segments)
+    , ApiSurface (..)
     , apiPath
     , graphqlPath
-    , apiPathRoot
-    , apiPathPieces
     , renderApiPath
+
+      -- * Spellings
+    , fromName
     ) where
 
-import Data.Char (isDigit, isHexDigit, isLower)
+import Data.Aeson (ToJSON)
+import Data.Char (isHexDigit, isUpper)
 import Data.Text (Text)
 
 import Data.Text qualified as T
 
+
+-- TODO: AgentSessionTools.GitHub.* becomes its own package when a second
+-- consumer imports it; this executable is the first.
 
 -- | A pull request's number in its repository.
 newtype PullNumber = PullNumber {unPullNumber :: Int}
     deriving stock (Eq, Ord, Show)
 
 
--- | A full 40-digit commit id.
+-- | A full commit id: 40 lowercase hex digits, built by its parser.
 newtype Sha = Sha {unSha :: Text}
     deriving stock (Eq, Ord, Show)
+    deriving newtype (ToJSON)
 
 
--- | Accept 40 lowercase hex digits; an abbreviation or an upper-case digit
--- is refused.
-mkSha :: Text -> Either Text Sha
-mkSha raw
+-- | A commit id from 40 lowercase hex digits; an abbreviation or an
+-- uppercase digit is refused.
+parseSha :: Text -> Either Text Sha
+parseSha raw
     | T.length raw == 40 && T.all lowerHex raw = Right $ Sha raw
     | otherwise = Left $ "not a full commit id (40 lowercase hex digits): " <> raw
   where
-    lowerHex c = isHexDigit c && (isDigit c || isLower c)
+    lowerHex c = isHexDigit c && not (isUpper c)
 
 
--- | A GitHub login, bots included (`example-bot[bot]`).
+-- | A GitHub login, bots included (@example-bot[bot]@), built by its
+-- parser.
 newtype Login = Login {unLogin :: Text}
     deriving stock (Eq, Ord, Show)
+    deriving newtype (ToJSON)
 
 
--- | A branch name without `refs/heads/`.
+-- | A login from its text: not empty, with no space; a bot keeps its
+-- @[bot]@ suffix.
+parseLogin :: Text -> Either Text Login
+parseLogin raw
+    | T.null raw || T.any (== ' ') raw = Left $ "not a login: " <> raw
+    | otherwise = Right $ Login raw
+
+
+-- | A branch name without @refs/heads/@, built by its parser.
 newtype Branch = Branch {unBranch :: Text}
     deriving stock (Eq, Ord, Show)
+
+
+-- | A branch name from its text: not empty, with no space.
+parseBranch :: Text -> Either Text Branch
+parseBranch raw
+    | T.null raw || T.any (== ' ') raw = Left $ "not a branch name: " <> raw
+    | otherwise = Right $ Branch raw
 
 
 -- | A path inside the repository.
@@ -118,115 +127,131 @@ newtype Path = Path {unPath :: Text}
 
 -- | An https URL as GitHub returned it.
 newtype Url = Url {unUrl :: Text}
-    deriving stock (Eq, Show)
-
-
--- | A check's name as the rollup shows it (`build (ubuntu-latest)`).
-newtype CheckName = CheckName {unCheckName :: Text}
     deriving stock (Eq, Ord, Show)
 
 
--- | A workflow job's name as the jobs API shows it; the same text as its check's name.
-newtype JobName = JobName {unJobName :: Text}
-    deriving stock (Eq, Ord, Show)
-
-
--- | A job's database id; a rerun gives the job a new one.
-newtype JobId = JobId {unJobId :: Int}
-    deriving stock (Eq, Ord, Show)
-
-
--- | A workflow run's database id; a rerun keeps it.
-newtype RunId = RunId {unRunId :: Int}
-    deriving stock (Eq, Ord, Show)
-
-
--- | A workflow run's attempt; a manual retry or a rerun raises it.
-newtype RunAttempt = RunAttempt {unRunAttempt :: Int}
-    deriving stock (Eq, Ord, Show)
-
-
--- | A step's name inside a job.
-newtype StepName = StepName {unStepName :: Text}
-    deriving stock (Eq, Show)
-
-
--- | A command the agent can run as printed: whole, no placeholder.
+-- | A command the agent can run as the tool prints it: whole, no
+-- placeholder.
 newtype NextCommand = NextCommand {unNextCommand :: Text}
-    deriving stock (Eq, Show)
+    deriving stock (Eq, Ord, Show)
+    deriving newtype (ToJSON)
 
 
 -- | A duration in whole seconds.
 newtype Seconds = Seconds {unSeconds :: Int}
     deriving stock (Eq, Ord, Show)
+    deriving newtype (ToJSON)
 
 
--- | A process exit code other than zero; the parser refuses zero.
+-- | A process exit code other than zero, from a child the tool ran;
+-- built by its parser, which refuses zero.
 newtype NonZeroExit = NonZeroExit {unNonZeroExit :: Int}
-    deriving stock (Eq, Show)
+    deriving stock (Eq, Ord, Show)
+    deriving newtype (ToJSON)
 
 
--- | Accept any exit code but zero.
-mkNonZeroExit :: Int -> Either Text NonZeroExit
-mkNonZeroExit = \case
-    0 -> Left "an exit code of zero is not a failure"
-    code -> Right $ NonZeroExit code
+-- | A nonzero exit from an exit code; 'Nothing' for zero.
+parseNonZeroExit :: Int -> Maybe NonZeroExit
+parseNonZeroExit = \case
+    0 -> Nothing
+    code -> Just $ NonZeroExit code
+
+
+-- | Whether a pull request is a draft.
+data Readiness
+    = -- | A draft: it cannot be merged until marked ready.
+      Draft
+    | -- | Ready for review.
+      Ready
+    deriving stock (Eq, Show, Bounded, Enum)
+
+
+-- | GitHub's mergeable state; the wire string is the vendor's value
+-- (@MergeableState@, the GraphQL reference's enums page).
+data MergeableState
+    = -- | The pull request can be merged.
+      Mergeable
+    | -- | The pull request cannot be merged, for merge conflicts.
+      Conflicting
+    | -- | GitHub is still computing it.
+      MergeableUnknown
+    deriving stock (Eq, Show, Bounded, Enum)
+
+
+-- | A mergeable state as GraphQL spells it.
+mergeableStateName :: MergeableState -> Text
+mergeableStateName = \case
+    Mergeable -> "MERGEABLE"
+    Conflicting -> "CONFLICTING"
+    MergeableUnknown -> "UNKNOWN"
+
+
+-- | A mergeable state from GraphQL's spelling; 'Nothing' for a spelling
+-- GitHub does not list, which the decoder reports by name.
+parseMergeableState :: Text -> Maybe MergeableState
+parseMergeableState = fromName mergeableStateName
 
 
 -- | Where an inline comment sits.
 data CommentSite = CommentSite
     { path :: Path
+    -- ^ The file the comment is on.
     , line :: LineRef
+    -- ^ The line, when the comment is on one.
     }
     deriving stock (Eq, Show)
 
 
 -- | The line an inline comment refers to.
 data LineRef
-    = -- | a line of the new file
+    = -- | A line of the new side of the diff.
       OnNewLine Int
-    | -- | a removed line
+    | -- | A line of the old side of the diff.
       OnOldLine Int
-    | -- | the whole file
+    | -- | The whole file.
       OnFile
-    | -- | the reply named no line
+    | -- | A line comment whose @line@ and @originalLine@ GitHub both left
+      -- null.
       OnUnknownLine
     deriving stock (Eq, Show)
 
 
 -- | Whether a review thread was marked resolved.
 data ThreadResolution
-    = Resolved
-    | Unresolved
+    = -- | Marked resolved.
+      Resolved
+    | -- | Not marked resolved.
+      Unresolved
     deriving stock (Eq, Show, Bounded, Enum)
 
 
 -- | Whether a thread's line survived later pushes.
 data LineStanding
-    = Current
-    | -- | the line moved under a later push
+    = -- | The line is where the thread left it: GitHub's @isOutdated@
+      -- false.
+      Current
+    | -- | The line moved under a later push: GitHub's @isOutdated@ true.
       Outdated
     deriving stock (Eq, Show, Bounded, Enum)
 
 
--- | Whether a pull request is a draft.
-data Readiness
-    = Draft
-    | Ready
-    deriving stock (Eq, Show, Bounded, Enum)
-
-
--- | GitHub's review states; the wire string is the vendor's value.
+-- | GitHub's review states; the wire string is the vendor's value
+-- (@PullRequestReviewState@, the GraphQL reference's enums page).
 data ReviewState
-    = ReviewPending
-    | ReviewCommented
-    | ReviewApproved
-    | ReviewChangesRequested
-    | ReviewDismissed
+    = -- | A review that has not yet been submitted.
+      ReviewPending
+    | -- | An informational review.
+      ReviewCommented
+    | -- | A review allowing the pull request to merge.
+      ReviewApproved
+    | -- | A review blocking the pull request from merging.
+      ReviewChangesRequested
+    | -- | A review that has been dismissed.
+      ReviewDismissed
     deriving stock (Eq, Show, Bounded, Enum)
 
 
--- | A review state as GitHub spells it (GraphQL's @PullRequestReviewState@).
+-- | A review state as GraphQL spells it.
 reviewStateName :: ReviewState -> Text
 reviewStateName = \case
     ReviewPending -> "PENDING"
@@ -236,250 +261,103 @@ reviewStateName = \case
     ReviewDismissed -> "DISMISSED"
 
 
--- | A review state from GitHub's spelling.
+-- | A review state from GraphQL's spelling; 'Nothing' for a spelling
+-- GitHub does not list, which the decoder reports by name.
 parseReviewState :: Text -> Maybe ReviewState
 parseReviewState = fromName reviewStateName
 
 
--- | GitHub's check run status; the wire string is the vendor's value.
-data CheckStatus
-    = CheckRequested
-    | CheckQueued
-    | CheckInProgress
-    | CheckCompleted
-    | CheckWaiting
-    | CheckPending
-    deriving stock (Eq, Show, Bounded, Enum)
-
-
--- | A check run status as GitHub spells it (GraphQL's @CheckStatusState@).
-checkStatusName :: CheckStatus -> Text
-checkStatusName = \case
-    CheckRequested -> "REQUESTED"
-    CheckQueued -> "QUEUED"
-    CheckInProgress -> "IN_PROGRESS"
-    CheckCompleted -> "COMPLETED"
-    CheckWaiting -> "WAITING"
-    CheckPending -> "PENDING"
-
-
--- | A check run status from GitHub's spelling.
-parseCheckStatus :: Text -> Maybe CheckStatus
-parseCheckStatus = fromName checkStatusName
-
-
--- | GitHub's check run conclusion; the wire string is the vendor's value.
-data CheckConclusion
-    = ConclusionActionRequired
-    | ConclusionTimedOut
-    | ConclusionCancelled
-    | ConclusionFailure
-    | ConclusionSuccess
-    | ConclusionNeutral
-    | ConclusionSkipped
-    | ConclusionStartupFailure
-    | ConclusionStale
-    deriving stock (Eq, Show, Bounded, Enum)
-
-
--- | A check run conclusion as GitHub spells it (GraphQL's
--- @CheckConclusionState@).
-checkConclusionName :: CheckConclusion -> Text
-checkConclusionName = \case
-    ConclusionActionRequired -> "ACTION_REQUIRED"
-    ConclusionTimedOut -> "TIMED_OUT"
-    ConclusionCancelled -> "CANCELLED"
-    ConclusionFailure -> "FAILURE"
-    ConclusionSuccess -> "SUCCESS"
-    ConclusionNeutral -> "NEUTRAL"
-    ConclusionSkipped -> "SKIPPED"
-    ConclusionStartupFailure -> "STARTUP_FAILURE"
-    ConclusionStale -> "STALE"
-
-
--- | A check run conclusion from GitHub's spelling.
-parseCheckConclusion :: Text -> Maybe CheckConclusion
-parseCheckConclusion = fromName checkConclusionName
-
-
--- | GitHub's commit status state; the wire string is the vendor's value.
-data CommitStatus
-    = StatusExpected
-    | StatusError
-    | StatusFailure
-    | StatusPending
-    | StatusSuccess
-    deriving stock (Eq, Show, Bounded, Enum)
-
-
--- | A commit status state as GitHub spells it (GraphQL's @StatusState@).
-commitStatusName :: CommitStatus -> Text
-commitStatusName = \case
-    StatusExpected -> "EXPECTED"
-    StatusError -> "ERROR"
-    StatusFailure -> "FAILURE"
-    StatusPending -> "PENDING"
-    StatusSuccess -> "SUCCESS"
-
-
--- | A commit status state from GitHub's spelling.
-parseCommitStatus :: Text -> Maybe CommitStatus
-parseCommitStatus = fromName commitStatusName
-
-
--- | GitHub's mergeable state; the wire string is the vendor's value.
-data MergeableState
-    = Mergeable
-    | Conflicting
-    | -- | GitHub has not computed it yet
-      MergeableUnknown
-    deriving stock (Eq, Show, Bounded, Enum)
-
-
--- | A mergeable state as GitHub spells it (GraphQL's @MergeableState@).
-mergeableStateName :: MergeableState -> Text
-mergeableStateName = \case
-    Mergeable -> "MERGEABLE"
-    Conflicting -> "CONFLICTING"
-    MergeableUnknown -> "UNKNOWN"
-
-
--- | A mergeable state from GitHub's spelling.
-parseMergeableState :: Text -> Maybe MergeableState
-parseMergeableState = fromName mergeableStateName
-
-
--- | The value whose spelling is the text, if any; an unknown spelling is
--- Nothing, so a decoder can fail by name.
-fromName :: (Bounded a, Enum a) => (a -> Text) -> Text -> Maybe a
-fromName spell raw = lookup raw [(spell value, value) | value <- [minBound .. maxBound]]
-
-
--- | A check's reading, total over the vendor values; computed in Checks.Internal.Bucket, read by checks & watch.
-data Bucket
-    = -- | ConclusionSuccess, StatusSuccess
-      Pass
-    | -- | ConclusionFailure, ConclusionActionRequired, StatusError, StatusFailure
-      Fail
-    | -- | ConclusionCancelled, ConclusionTimedOut, ConclusionStartupFailure, ConclusionStale; red, as Fail is
-      Cancel
-    | -- | every NotCompleted status, StatusExpected, StatusPending
-      Pending
-    | -- | ConclusionSkipped, ConclusionNeutral; neither red nor pending
-      Skipping
-    deriving stock (Eq, Show, Bounded, Enum)
-
-
--- | A check run's progress: GitHub pairs COMPLETED with a conclusion & nothing else; the decoder refuses the other pairings by name.
-data CheckRunProgress
-    = NotCompleted CheckStatus
-    | CompletedWith CheckConclusion
-    deriving stock (Eq, Show)
-
-
--- | What a check on the rollup is: a check run (a workflow job or an app's check) or a commit status.
-data CheckFacts
-    = FromCheckRun CheckRunFacts
-    | FromStatusContext CommitStatus
-    deriving stock (Eq, Show)
-
-
--- | A check run's facts.
-data CheckRunFacts = CheckRunFacts
-    { progress :: CheckRunProgress
-    , job :: Maybe JobRef
-    -- ^ Nothing when no workflow run stands behind the check run (an app's check)
-    }
-    deriving stock (Eq, Show)
-
-
--- | A job on the rollup, by its run.
-data JobRef = JobRef
-    { jobId :: JobId
-    , runId :: RunId
-    , attempt :: RunAttempt
-    }
-    deriving stock (Eq, Show)
-
-
 -- | A repository on GitHub, such as @example-org/example-repo@.
-data RepoRef = RepoRef
-    { owner :: Owner
-    , name :: RepoName
+data Repository = Repository
+    { owner :: RepositoryOwner
+    -- ^ The user or organisation that holds it.
+    , name :: RepositoryName
+    -- ^ Its name within the owner.
     }
     deriving stock (Eq, Ord, Show)
 
 
--- | The user or organisation that owns a repository.
-newtype Owner = Owner {unOwner :: Text}
+-- | The user or organisation that holds a repository (GitHub's path word
+-- for it is @owner@).
+newtype RepositoryOwner = RepositoryOwner {unRepositoryOwner :: Text}
     deriving stock (Eq, Ord, Show)
 
 
 -- | A repository's name within its owner.
-newtype RepoName = RepoName {unRepoName :: Text}
+newtype RepositoryName = RepositoryName {unRepositoryName :: Text}
     deriving stock (Eq, Ord, Show)
 
 
--- | Read @owner/name@; both parts must be non-empty and contain no further
--- slash.
-parseRepoRef :: Text -> Either Text RepoRef
-parseRepoRef raw = case T.splitOn "/" raw of
-    [o, n] | not (T.null o) && not (T.null n) -> Right $ RepoRef (Owner o) (RepoName n)
+-- | A repository from @owner/name@; both parts must be non-empty and hold
+-- no further slash. From @example-org/example-repo@ the owner is
+-- @example-org@ and the name @example-repo@; @example-repo@ alone is
+-- refused.
+parseRepository :: Text -> Either Text Repository
+parseRepository raw = case T.splitOn "/" raw of
+    [owner, name]
+        | not (T.null owner) && not (T.null name) ->
+            Right Repository {owner = RepositoryOwner owner, name = RepositoryName name}
     _ -> Left $ "not owner/name: " <> raw
 
 
 -- | @owner/name@.
-renderRepoRef :: RepoRef -> Text
-renderRepoRef r = r.owner.unOwner <> "/" <> r.name.unRepoName
+renderRepository :: Repository -> Text
+renderRepository repository = repository.owner.unRepositoryOwner <> "/" <> repository.name.unRepositoryName
 
 
 -- | @repos/<owner>/<name>@ as API path segments, the prefix of every
--- repository endpoint.
-repoSegments :: RepoRef -> [Text]
-repoSegments r = ["repos", r.owner.unOwner, r.name.unRepoName]
+-- repository endpoint: for @example-org/example-repo@ they are
+-- @["repos", "example-org", "example-repo"]@.
+repositorySegments :: Repository -> [Text]
+repositorySegments repository =
+    ["repos", repository.owner.unRepositoryOwner, repository.name.unRepositoryName]
 
 
--- | A path on the API, as segments under one of its roots. It holds no
--- host, query or credentials, so it is safe in logs and errors.
-data ApiPath = ApiPath ApiRoot [Text]
+-- | A path on the API: a surface and the segments under it. It holds no
+-- host, query or credentials, so it is safe in logs and errors. Built by
+-- 'apiPath' or 'graphqlPath'; the constructor is hidden because a GraphQL
+-- path carries no segments.
+data ApiPath = ApiPath
+    { surface :: ApiSurface
+    -- ^ Which API the path is on.
+    , segments :: [Text]
+    -- ^ The path's segments below the surface's root.
+    }
     deriving stock (Eq, Show)
 
 
--- | Which root a path is under.
-data ApiRoot
-    = -- | The REST API, at the API root.
-      RestRoot
-    | -- | The GraphQL endpoint, @graphql@ under the API root.
-      GraphQLRoot
+-- | Which API a path is on, both under the client's base URL.
+data ApiSurface
+    = -- | The REST API, at the client's base URL.
+      Rest
+    | -- | The GraphQL API, at @graphql@ under the client's base URL.
+      GraphQL
     deriving stock (Eq, Show, Bounded, Enum)
 
 
--- | A path under the REST API from its segments, such as
+-- | A path on the REST API from its segments, such as
 -- @["repos", "example-org", "example-repo"]@.
 apiPath :: [Text] -> ApiPath
-apiPath = ApiPath RestRoot
+apiPath segments = ApiPath {surface = Rest, segments}
 
 
 -- | The GraphQL endpoint.
 graphqlPath :: ApiPath
-graphqlPath = ApiPath GraphQLRoot []
+graphqlPath = ApiPath {surface = GraphQL, segments = []}
 
 
--- | The root a path is under.
-apiPathRoot :: ApiPath -> ApiRoot
-apiPathRoot (ApiPath root _) = root
-
-
--- | The path's segments below its root.
-apiPathPieces :: ApiPath -> [Text]
-apiPathPieces (ApiPath _ segments) = segments
-
-
--- | @/repos/example-org/example-repo@ for a path under the REST API;
+-- | @/repos/example-org/example-repo@ for a path on the REST API;
 -- @/graphql@ for GraphQL.
 renderApiPath :: ApiPath -> Text
-renderApiPath (ApiPath root segments) = prefix <> T.concat (map ("/" <>) segments)
+renderApiPath path = prefix <> T.concat (map ("/" <>) path.segments)
   where
-    prefix = case root of
-        RestRoot -> ""
-        GraphQLRoot -> "/graphql"
+    prefix = case path.surface of
+        Rest -> ""
+        GraphQL -> "/graphql"
+
+
+-- | The value whose spelling is the text, if any; an unknown spelling is
+-- 'Nothing', so a decoder can fail by name. @fromName reviewStateName
+-- "APPROVED"@ is @Just ReviewApproved@.
+fromName :: (Bounded a, Enum a) => (a -> Text) -> Text -> Maybe a
+fromName spell raw = lookup raw [(spell value, value) | value <- [minBound .. maxBound]]

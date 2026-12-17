@@ -1,11 +1,11 @@
-{- | Decoders from the activity query's answer into
+{- | Decoders from the activity query's reply into
 "AgentSessionTools.GitHub.Activity"; the query itself is beside its
 interpreter in "AgentSessionTools.GitHub.Effect.Activity". The fixtures
 under @test/fixtures/github/activity-*.json@ are the query's captured
 replies with neutral values. An enum value the tool does not know fails
 by name; an impossible pairing of the wire's fields (a check run
-completed with no conclusion, a thread unresolved with a resolver) is
-refused at decoding.
+completed with no conclusion) is refused at decoding. The window cut the
+comments pass through is here too.
 -}
 module AgentSessionTools.GitHub.Internal.Wire.Activity
     ( -- * The first reply
@@ -17,18 +17,21 @@ module AgentSessionTools.GitHub.Internal.Wire.Activity
       -- * One connection, for a later page
     , decodeCommentsPage
     , decodeReviewsPage
-    , decodeThreadsPage
+    , decodeReviewThreadsPage
     , decodeTimelinePage
     , decodeChecksPage
 
       -- * Nodes
     , decodeComment
     , decodeReview
-    , decodeThread
+    , decodeReviewThread
     , decodeTimelineItem
     , decodeCheck
     , progressOf
     , ghostLogin
+
+      -- * The window
+    , cutAtWindow
     ) where
 
 import Control.Applicative ((<|>))
@@ -38,6 +41,7 @@ import Data.Aeson.Types (Parser)
 import Data.Foldable (toList)
 import Data.List.NonEmpty (NonEmpty)
 import Data.Text (Text)
+import Data.Time (UTCTime)
 
 import Data.Aeson qualified as Aeson
 import Data.List.NonEmpty qualified as NE
@@ -50,39 +54,49 @@ import AgentSessionTools.GitHub.Activity
     , PullActivity (..)
     , Requirement (..)
     , Review (..)
-    , Thread (..)
+    , ReviewThread (..)
     , TimelineEvent (..)
     , TimelineItem (..)
     )
-import AgentSessionTools.GitHub.Internal.Http.Paging (Connection (..), decodeConnection)
-import AgentSessionTools.GitHub.Internal.Wire (decodeLogin, decodeSha, decodeTime, readinessOf)
-import AgentSessionTools.GitHub.Pull (PullState (..))
-import AgentSessionTools.GitHub.Types
-    ( Branch (..)
-    , CheckConclusion
+import AgentSessionTools.GitHub.Checks
+    ( CheckConclusion
     , CheckFacts (..)
     , CheckName (..)
     , CheckRunFacts (..)
     , CheckRunProgress (..)
     , CheckStatus (..)
-    , CommentSite (..)
     , JobId (..)
     , JobRef (..)
-    , LineRef (..)
-    , LineStanding (..)
-    , Login (..)
-    , MergeableState
-    , Path (..)
-    , Readiness
     , RunAttempt (..)
     , RunId (..)
-    , Sha
-    , ThreadResolution (..)
-    , Url (..)
     , checkStatusName
     , parseCheckConclusion
     , parseCheckStatus
     , parseCommitStatus
+    )
+import AgentSessionTools.GitHub.Internal.Http.Paging (Connection (..), WindowCut (..), decodeConnection)
+import AgentSessionTools.GitHub.Internal.Wire
+    ( decodeBranch
+    , decodeLogin
+    , decodeSha
+    , decodeTime
+    , readinessOf
+    , vendorValue
+    )
+import AgentSessionTools.GitHub.Pull (PullState, parsePullState)
+import AgentSessionTools.GitHub.Types
+    ( Branch
+    , CommentSite (..)
+    , LineRef (..)
+    , LineStanding (..)
+    , Login
+    , MergeableState
+    , Path (..)
+    , Readiness
+    , Sha
+    , ThreadResolution (..)
+    , Url (..)
+    , parseLogin
     , parseMergeableState
     , parseReviewState
     )
@@ -92,11 +106,17 @@ import AgentSessionTools.GitHub.Types
 -- connection.
 data ActivityReply = ActivityReply
     { pull :: PullFacts
+    -- ^ The pull request's own fields.
     , comments :: Connection Comment
+    -- ^ The first page of the conversation comments.
     , reviews :: Connection Review
-    , threads :: Connection Thread
+    -- ^ The first page of the submitted reviews.
+    , reviewThreads :: Connection ReviewThread
+    -- ^ The first page of the review threads.
     , timeline :: Connection TimelineItem
+    -- ^ The first page of the timeline items.
     , checks :: Connection Check
+    -- ^ The first page of the head commit's rollup contexts.
     }
     deriving stock (Eq, Show)
 
@@ -104,32 +124,40 @@ data ActivityReply = ActivityReply
 -- | The pull request's own fields of the query.
 data PullFacts = PullFacts
     { title :: Text
+    -- ^ The title, one line.
     , state :: PullState
+    -- ^ Open, closed or merged.
     , readiness :: Readiness
+    -- ^ Draft or ready.
     , headSha :: Sha
+    -- ^ The commit the head ref points at.
     , base :: Branch
+    -- ^ The branch it merges into.
     , mergeable :: MergeableState
+    -- ^ Whether it can be merged, as GitHub last computed it.
     , url :: Url
+    -- ^ Its page on the web.
     }
     deriving stock (Eq, Show)
 
 
--- | The answer's @data@ to a first page.
+-- | The reply's @data@ to a first page.
 decodeActivityReply :: Value -> Parser ActivityReply
-decodeActivityReply = atPullRequest $ \o -> do
-    pull <- decodePullFacts o
-    comments <- commentsOf o
-    reviews <- reviewsOf o
-    threads <- threadsOf o
-    timeline <- timelineOf o
-    checks <- checksOf o
-    pure ActivityReply {pull, comments, reviews, threads, timeline, checks}
+decodeActivityReply = atPullRequest $ \pullRequest -> do
+    pull <- decodePullFacts pullRequest
+    comments <- commentsOf pullRequest
+    reviews <- reviewsOf pullRequest
+    reviewThreads <- reviewThreadsOf pullRequest
+    timeline <- timelineOf pullRequest
+    checks <- checksOf pullRequest
+    pure ActivityReply {pull, comments, reviews, reviewThreads, timeline, checks}
 
 
 -- | The activity from the pull request's facts and every connection's
 -- nodes, whole.
-activityOf :: PullFacts -> [Comment] -> [Review] -> [Thread] -> [TimelineItem] -> [Check] -> PullActivity
-activityOf facts comments reviews threads timeline checks =
+activityOf
+    :: PullFacts -> [Comment] -> [Review] -> [ReviewThread] -> [TimelineItem] -> [Check] -> PullActivity
+activityOf facts comments reviews reviewThreads timeline checks =
     PullActivity
         { title = facts.title
         , state = facts.state
@@ -140,33 +168,33 @@ activityOf facts comments reviews threads timeline checks =
         , url = facts.url
         , comments
         , reviews
-        , threads
+        , reviewThreads
         , timeline
         , checks
         }
 
 
--- | The answer's @data@ to a page of the comments.
+-- | The reply's @data@ to a page of the comments.
 decodeCommentsPage :: Value -> Parser (Connection Comment)
 decodeCommentsPage = atPullRequest commentsOf
 
 
--- | The answer's @data@ to a page of the reviews.
+-- | The reply's @data@ to a page of the reviews.
 decodeReviewsPage :: Value -> Parser (Connection Review)
 decodeReviewsPage = atPullRequest reviewsOf
 
 
--- | The answer's @data@ to a page of the review threads.
-decodeThreadsPage :: Value -> Parser (Connection Thread)
-decodeThreadsPage = atPullRequest threadsOf
+-- | The reply's @data@ to a page of the review threads.
+decodeReviewThreadsPage :: Value -> Parser (Connection ReviewThread)
+decodeReviewThreadsPage = atPullRequest reviewThreadsOf
 
 
--- | The answer's @data@ to a page of the timeline items.
+-- | The reply's @data@ to a page of the timeline items.
 decodeTimelinePage :: Value -> Parser (Connection TimelineItem)
 decodeTimelinePage = atPullRequest timelineOf
 
 
--- | The answer's @data@ to a page of the head commit's checks.
+-- | The reply's @data@ to a page of the head commit's checks.
 decodeChecksPage :: Value -> Parser (Connection Check)
 decodeChecksPage = atPullRequest checksOf
 
@@ -183,39 +211,30 @@ atPullRequest decode =
 -- @MERGED@ (@PullRequestState@); @mergeable@ is @UNKNOWN@ while GitHub
 -- computes it.
 decodePullFacts :: Object -> Parser PullFacts
-decodePullFacts o = do
-    title <- o .: "title"
-    state <- o .: "state" >>= pullStateOf
-    readiness <- readinessOf <$> o .: "isDraft"
-    headSha <- o .: "headRefOid" >>= decodeSha
-    base <- Branch <$> o .: "baseRefName"
-    mergeable <- o .: "mergeable" >>= vendorValue "mergeable" parseMergeableState
-    url <- Url <$> o .: "url"
+decodePullFacts pullRequest = do
+    title <- pullRequest .: "title"
+    state <- pullRequest .: "state" >>= vendorValue "state" parsePullState
+    readiness <- readinessOf <$> pullRequest .: "isDraft"
+    headSha <- pullRequest .: "headRefOid" >>= decodeSha
+    base <- pullRequest .: "baseRefName" >>= decodeBranch
+    mergeable <- pullRequest .: "mergeable" >>= vendorValue "mergeable" parseMergeableState
+    url <- Url <$> pullRequest .: "url"
     pure PullFacts {title, state, readiness, headSha, base, mergeable, url}
-
-
--- | A pull request state from GraphQL's spelling.
-pullStateOf :: Text -> Parser PullState
-pullStateOf = \case
-    "OPEN" -> pure Open
-    "CLOSED" -> pure Closed
-    "MERGED" -> pure Merged
-    other -> fail $ "state: unknown value " <> show other
 
 
 -- | The @comments@ connection of a pull request object.
 commentsOf :: Object -> Parser (Connection Comment)
-commentsOf o = o .: "comments" >>= decodeConnection decodeComment
+commentsOf pullRequest = pullRequest .: "comments" >>= decodeConnection "totalCount" decodeComment
 
 
 -- | The @reviews@ connection of a pull request object.
 reviewsOf :: Object -> Parser (Connection Review)
-reviewsOf o = o .: "reviews" >>= decodeConnection decodeReview
+reviewsOf pullRequest = pullRequest .: "reviews" >>= decodeConnection "totalCount" decodeReview
 
 
 -- | The @reviewThreads@ connection of a pull request object.
-threadsOf :: Object -> Parser (Connection Thread)
-threadsOf o = o .: "reviewThreads" >>= decodeConnection decodeThread
+reviewThreadsOf :: Object -> Parser (Connection ReviewThread)
+reviewThreadsOf pullRequest = pullRequest .: "reviewThreads" >>= decodeConnection "totalCount" decodeReviewThread
 
 
 -- | The @timelineItems@ connection of a pull request object. Its stated
@@ -224,39 +243,32 @@ threadsOf o = o .: "reviewThreads" >>= decodeConnection decodeThread
 -- counts the items after that cursor (probed: 142 on the first page, 42
 -- on the second), so only the first page's count is the whole listing's.
 timelineOf :: Object -> Parser (Connection TimelineItem)
-timelineOf o = o .: "timelineItems" >>= withObject "timelineItems" connection
-  where
-    connection t = do
-        nodes <- t .: "nodes" >>= Aeson.withArray "nodes" (traverse decodeTimelineItem . filter (/= Null) . toList)
-        (hasNextPage, endCursor) <-
-            t .: "pageInfo" >>= withObject "pageInfo" (\p -> (,) <$> p .: "hasNextPage" <*> p .:? "endCursor")
-        totalCount <- t .: "filteredCount"
-        pure Connection {nodes, hasNextPage, endCursor, totalCount}
+timelineOf pullRequest = pullRequest .: "timelineItems" >>= decodeConnection "filteredCount" decodeTimelineItem
 
 
 -- | The head commit's rollup contexts, from @commits(last: 1)@: an empty
 -- connection, with nothing stated, while the rollup is @null@.
 checksOf :: Object -> Parser (Connection Check)
-checksOf o = do
-    commits <- o .: "commits" >>= withObject "commits" (.: "nodes")
+checksOf pullRequest = do
+    commits <- pullRequest .: "commits" >>= withObject "commits" (.: "nodes")
     headCommit <- case commits of
         [one] -> withObject "PullRequestCommit" (.: "commit") one
         _ -> fail $ "commits: expected the one head commit, got " <> show (length commits)
     rollup <- withObject "commit" (.:? "statusCheckRollup") headCommit
     case rollup of
         Nothing -> pure Connection {nodes = [], hasNextPage = False, endCursor = Nothing, totalCount = 0}
-        Just r -> withObject "statusCheckRollup" (.: "contexts") r >>= decodeConnection decodeCheck
+        Just found -> withObject "statusCheckRollup" (.: "contexts") found >>= decodeConnection "totalCount" decodeCheck
 
 
 -- | An @IssueComment@ or a @PullRequestReviewComment@: its author (the
 -- ghost login when the account is gone), times, body and url.
 decodeComment :: Value -> Parser Comment
-decodeComment = withObject "comment" $ \o -> do
-    by <- o .:? "author" >>= actorOf
-    at <- o .: "createdAt" >>= decodeTime
-    updatedAt <- o .: "updatedAt" >>= decodeTime
-    body <- o .: "body"
-    url <- Url <$> o .: "url"
+decodeComment = withObject "comment" $ \comment -> do
+    by <- comment .:? "author" >>= actorOf
+    at <- comment .: "createdAt" >>= decodeTime
+    updatedAt <- comment .: "updatedAt" >>= decodeTime
+    body <- comment .: "body"
+    url <- Url <$> comment .: "url"
     pure Comment {by, at, updatedAt, body, url}
 
 
@@ -264,32 +276,27 @@ decodeComment = withObject "comment" $ \o -> do
 -- commit it was made on and its url. A review with no submission time
 -- (a pending one) or no commit fails by name.
 decodeReview :: Value -> Parser Review
-decodeReview = withObject "review" $ \o -> do
-    by <- o .:? "author" >>= actorOf
-    at <- o .: "submittedAt" >>= decodeTime
-    state <- o .: "state" >>= vendorValue "state" parseReviewState
-    body <- o .: "body"
-    commit <- o .: "commit" >>= withObject "commit" ((.: "oid") >=> decodeSha)
-    url <- Url <$> o .: "url"
+decodeReview = withObject "review" $ \review -> do
+    by <- review .:? "author" >>= actorOf
+    at <- review .: "submittedAt" >>= decodeTime
+    state <- review .: "state" >>= vendorValue "state" parseReviewState
+    body <- review .: "body"
+    commit <- review .: "commit" >>= withObject "commit" ((.: "oid") >=> decodeSha)
+    url <- Url <$> review .: "url"
     pure Review {by, at, state, body, commit, url}
 
 
--- | A @PullRequestReviewThread@: its site, whether it is resolved and by
--- whom, whether its line is outdated, and its comments, the root first.
--- Unresolved with a resolver is refused; a thread with no comment, or
--- with more comments than its one page holds, is refused by name.
-decodeThread :: Value -> Parser Thread
-decodeThread = withObject "thread" $ \o -> do
-    site <- CommentSite . Path <$> o .: "path" <*> lineRefOf o
-    resolved <- o .: "isResolved"
-    resolvedBy <- o .:? "resolvedBy" >>= traverse decodeLogin
-    resolution <- case (resolved, resolvedBy) of
-        (True, _) -> pure Resolved
-        (False, Nothing) -> pure Unresolved
-        (False, Just _) -> fail "isResolved: false, yet resolvedBy names a login"
-    standing <- standingOf <$> o .: "isOutdated"
-    comments <- o .: "comments" >>= wholeConnection "comments" decodeComment >>= nonEmptyOf "comments"
-    pure Thread {site, resolution, standing, resolvedBy, comments}
+-- | A @PullRequestReviewThread@: its site, whether it is resolved,
+-- whether its line is outdated, and its comments, the root first. A
+-- thread with no comment, or with more comments than its one page holds,
+-- is refused by name.
+decodeReviewThread :: Value -> Parser ReviewThread
+decodeReviewThread = withObject "thread" $ \thread -> do
+    site <- CommentSite . Path <$> thread .: "path" <*> lineRefOf thread
+    resolution <- resolutionOf <$> thread .: "isResolved"
+    standing <- standingOf <$> thread .: "isOutdated"
+    comments <- thread .: "comments" >>= wholeConnection "comments" decodeComment >>= nonEmptyOf "comments"
+    pure ReviewThread {site, resolution, standing, comments}
 
 
 -- | Where a thread sits, from the vendor's fields: @subjectType@ @FILE@
@@ -302,11 +309,11 @@ decodeThread = withObject "thread" $ \o -> do
 -- 45}@ the site is @OnNewLine 45@, with the thread's standing saying it
 -- is outdated.
 lineRefOf :: Object -> Parser LineRef
-lineRefOf o = do
-    subject <- o .: "subjectType"
-    side <- o .: "diffSide"
-    line <- o .:? "line"
-    originalLine <- o .:? "originalLine"
+lineRefOf thread = do
+    subject <- thread .: "subjectType"
+    side <- thread .: "diffSide"
+    line <- thread .:? "line"
+    originalLine <- thread .:? "originalLine"
     case subject :: Text of
         "FILE" -> pure OnFile
         "LINE" -> do
@@ -323,27 +330,27 @@ lineRefOf o = do
 -- actor (the ghost login when the account is gone). A force push whose
 -- before or after commit GitHub no longer has fails by name.
 decodeTimelineItem :: Value -> Parser TimelineItem
-decodeTimelineItem = withObject "timeline item" $ \o ->
-    o .: "__typename" >>= \case
-        ("PullRequestCommit" :: Text) -> o .: "commit" >>= withObject "commit" committed
+decodeTimelineItem = withObject "timeline item" $ \item ->
+    item .: "__typename" >>= \case
+        ("PullRequestCommit" :: Text) -> item .: "commit" >>= withObject "commit" committed
         "HeadRefForcePushedEvent" -> do
-            at <- o .: "createdAt" >>= decodeTime
-            by <- o .:? "actor" >>= actorOf
-            from <- o .: "beforeCommit" >>= withObject "beforeCommit" ((.: "oid") >=> decodeSha)
-            to <- o .: "afterCommit" >>= withObject "afterCommit" ((.: "oid") >=> decodeSha)
+            at <- item .: "createdAt" >>= decodeTime
+            by <- item .:? "actor" >>= actorOf
+            from <- item .: "beforeCommit" >>= withObject "beforeCommit" ((.: "oid") >=> decodeSha)
+            to <- item .: "afterCommit" >>= withObject "afterCommit" ((.: "oid") >=> decodeSha)
             pure TimelineItem {at, event = ForcePushed ForcePush {by, from, to}}
-        "ClosedEvent" -> actorEvent ClosedBy o
-        "MergedEvent" -> actorEvent MergedBy o
-        "ReopenedEvent" -> actorEvent ReopenedBy o
+        "ClosedEvent" -> actorEvent ClosedBy item
+        "MergedEvent" -> actorEvent MergedBy item
+        "ReopenedEvent" -> actorEvent ReopenedBy item
         other -> fail $ "__typename: unknown value " <> show other
   where
-    committed c = do
-        at <- c .: "committedDate" >>= decodeTime
-        sha <- c .: "oid" >>= decodeSha
+    committed commit = do
+        at <- commit .: "committedDate" >>= decodeTime
+        sha <- commit .: "oid" >>= decodeSha
         pure TimelineItem {at, event = Committed sha}
-    actorEvent make o = do
-        at <- o .: "createdAt" >>= decodeTime
-        by <- o .:? "actor" >>= actorOf
+    actorEvent make item = do
+        at <- item .: "createdAt" >>= decodeTime
+        by <- item .:? "actor" >>= actorOf
         pure TimelineItem {at, event = make by}
 
 
@@ -354,38 +361,40 @@ decodeTimelineItem = withObject "timeline item" $ \o ->
 -- the required flag). A check run's job is its own @databaseId@ with its
 -- workflow run's @databaseId@ and @runAttempt@.
 decodeCheck :: Value -> Parser Check
-decodeCheck = withObject "context" $ \o ->
-    o .: "__typename" >>= \case
+decodeCheck = withObject "context" $ \context ->
+    context .: "__typename" >>= \case
         ("CheckRun" :: Text) -> do
-            name <- CheckName <$> o .: "name"
-            status <- o .: "status" >>= vendorValue "status" parseCheckStatus
-            conclusion <- o .:? "conclusion" >>= traverse (vendorValue "conclusion" parseCheckConclusion)
+            name <- CheckName <$> context .: "name"
+            status <- context .: "status" >>= vendorValue "status" parseCheckStatus
+            conclusion <- context .:? "conclusion" >>= traverse (vendorValue "conclusion" parseCheckConclusion)
             progress <- either fail pure $ progressOf status conclusion
-            run <- o .: "checkSuite" >>= withObject "checkSuite" (.:? "workflowRun")
-            job <- traverse (jobOf o) run
-            url <- fmap Url <$> o .:? "detailsUrl"
-            requirement <- requirementOf <$> o .: "isRequired"
+            run <- context .: "checkSuite" >>= withObject "checkSuite" (.:? "workflowRun")
+            job <- traverse (jobOf context) run
+            url <- fmap Url <$> context .:? "detailsUrl"
+            requirement <- requirementOf <$> context .: "isRequired"
             pure Check {name, facts = FromCheckRun CheckRunFacts {progress, job}, requirement, url}
         "StatusContext" -> do
-            name <- CheckName <$> o .: "context"
-            state <- o .: "state" >>= vendorValue "state" parseCommitStatus
-            url <- fmap Url <$> o .:? "targetUrl"
-            requirement <- requirementOf <$> o .: "isRequired"
+            name <- CheckName <$> context .: "context"
+            state <- context .: "state" >>= vendorValue "state" parseCommitStatus
+            url <- fmap Url <$> context .:? "targetUrl"
+            requirement <- requirementOf <$> context .: "isRequired"
             pure Check {name, facts = FromStatusContext state, requirement, url}
         other -> fail $ "__typename: unknown value " <> show other
   where
-    jobOf o = withObject "workflowRun" $ \r -> do
-        jobId <- JobId <$> o .: "databaseId"
-        runId <- RunId <$> r .: "databaseId"
-        attempt <- RunAttempt <$> r .: "runAttempt"
+    jobOf context = withObject "workflowRun" $ \run -> do
+        jobId <- JobId <$> context .: "databaseId"
+        runId <- RunId <$> run .: "databaseId"
+        attempt <- RunAttempt <$> run .: "runAttempt"
         pure JobRef {jobId, runId, attempt}
 
 
 -- | A check run's progress from its status and conclusion: GitHub pairs
--- @COMPLETED@ with a conclusion and nothing else, so @COMPLETED@ with none
--- and any other status with one are refused, by name. From @COMPLETED@
--- and @SUCCESS@ the progress is @CompletedWith ConclusionSuccess@; from
--- @IN_PROGRESS@ and none, @NotCompleted CheckInProgress@.
+-- @COMPLETED@ with a conclusion and nothing else (probed: 151 completed
+-- runs all with a conclusion, 10 unfinished all without), so @COMPLETED@
+-- with none and any other status with one are refused, by name. From
+-- @COMPLETED@ and @SUCCESS@ the progress is @CompletedWith
+-- ConclusionSuccess@; from @IN_PROGRESS@ and none, @NotCompleted
+-- CheckInProgress@.
 progressOf :: CheckStatus -> Maybe CheckConclusion -> Either String CheckRunProgress
 progressOf CheckCompleted (Just conclusion) = Right $ CompletedWith conclusion
 progressOf CheckCompleted Nothing = Left "conclusion: none, yet the status is COMPLETED"
@@ -394,15 +403,21 @@ progressOf status (Just _) = Left $ "conclusion: set, yet the status is " <> T.u
 
 
 -- | The login GitHub shows for a deleted account: "I take the place of
--- user accounts that have been deleted" (@github.com/ghost@).
+-- user accounts that have been deleted" (@github.com/ghost@). A literal
+-- the parser accepts, so a refusal is a bug.
 ghostLogin :: Login
-ghostLogin = Login "ghost"
+ghostLogin = either (error . T.unpack) id $ parseLogin "ghost"
 
 
 -- | An @Actor@'s login; GitHub sends @null@ for a deleted account, which
 -- reads as 'ghostLogin'.
 actorOf :: Maybe Value -> Parser Login
 actorOf = maybe (pure ghostLogin) decodeLogin
+
+
+-- | The @isResolved@ flag as a resolution.
+resolutionOf :: Bool -> ThreadResolution
+resolutionOf resolved = if resolved then Resolved else Unresolved
 
 
 -- | The @isOutdated@ flag as a standing.
@@ -417,11 +432,13 @@ requirementOf required = if required then Required else Optional
 
 -- | A nested connection read whole on one page: its nodes, refused by
 -- name when GitHub states more than the page holds. A listing past one
--- page would need a query by the node's id.
+-- page would need a query by the node's id: the trigger is the first
+-- refusal seen on a real pull request (a thread of more than 100
+-- comments), which the failure names.
 wholeConnection :: String -> (Value -> Parser a) -> Value -> Parser [a]
-wholeConnection field decode = withObject field $ \c -> do
-    stated <- c .: "totalCount"
-    nodes <- c .: "nodes" >>= Aeson.withArray "nodes" (traverse decode . filter (/= Null) . toList)
+wholeConnection field decode = withObject field $ \connection -> do
+    stated <- connection .: "totalCount"
+    nodes <- connection .: "nodes" >>= Aeson.withArray "nodes" (traverse decode . filter (/= Null) . toList)
     when (stated /= length nodes) $
         fail $
             field <> ": GitHub stated " <> show (stated :: Int) <> ", the page holds " <> show (length nodes)
@@ -433,7 +450,13 @@ nonEmptyOf :: String -> [a] -> Parser (NonEmpty a)
 nonEmptyOf field = maybe (fail $ field <> ": none") pure . NE.nonEmpty
 
 
--- | A vendor enum's value from its spelling, else a failure naming the
--- field and the spelling.
-vendorValue :: String -> (Text -> Maybe a) -> Text -> Parser a
-vendorValue field parse raw = maybe (fail $ field <> ": unknown value " <> show raw) pure $ parse raw
+-- | The comments of a page, newest first by update time, cut at the first
+-- one updated before the window's start. For a window from 10:00 and a
+-- page updated at 12:00, 11:00, 09:00 and 08:00, the first two are kept
+-- and the listing is read short.
+cutAtWindow :: UTCTime -> [Comment] -> WindowCut Comment
+cutAtWindow since comments
+    | length kept == length comments = AllWithin kept
+    | otherwise = ReadShort kept
+  where
+    kept = takeWhile ((>= since) . (.updatedAt)) comments

@@ -14,7 +14,7 @@ import Data.Functor (void)
 import Data.Maybe (fromMaybe)
 import Effectful (Eff, IOE, runEff, runPureEff, (:>))
 import Effectful.State.Static.Local (State)
-import Network.HTTP.Types (status200, status404)
+import Network.HTTP.Types (HeaderName, status200, status404)
 import Network.Wai (Response)
 import Test.Tasty (TestTree, testGroup)
 import Test.Tasty.HUnit (testCase, (@?=))
@@ -27,18 +27,9 @@ import Data.Map.Strict qualified as Map
 import Data.Text qualified as T
 
 import AgentSessionTools.Assert (assertRight)
-import AgentSessionTools.Build (repo, utc)
+import AgentSessionTools.Build (repository, summary, utc)
 import AgentSessionTools.Clock (Clock)
-import AgentSessionTools.Fake
-    ( FakeCall (..)
-    , World (..)
-    , emptyWorld
-    , runActivityFake
-    , runClockFake
-    , runFake
-    , runLogCollect
-    , runPullsFake
-    )
+import AgentSessionTools.Fake (FakeCall (..), World (..), emptyWorld, runClockFake, runFake, runLogCollect)
 import AgentSessionTools.Fixture
     ( Handler
     , Recorded (..)
@@ -64,12 +55,13 @@ import AgentSessionTools.GitHub.Effect.Pulls
     , pullPath
     , runPullsGitHub
     )
-import AgentSessionTools.GitHub.Failure (ApiFailure (..), PagingProblem (..))
+import AgentSessionTools.GitHub.Failure (ApiFailure (..), EntryCounts (..), PageCounts (..), PagingProblem (..))
+import AgentSessionTools.GitHub.Fake (runActivityFake, runPullsFake)
 import AgentSessionTools.GitHub.Internal.Http.Paging (Connection (..))
 import AgentSessionTools.GitHub.Internal.Wire (SearchPage (..), decodePull, decodePullSummary, decodeSearchPage)
 import AgentSessionTools.GitHub.Internal.Wire.Activity (ActivityReply (..), activityOf, decodeActivityReply)
-import AgentSessionTools.GitHub.Pull (FileStatus (..), PullFile (..), PullRequest, PullSummary (..))
-import AgentSessionTools.GitHub.Types (Path (..), PullNumber (..), graphqlPath)
+import AgentSessionTools.GitHub.Pull (FileStatus (..), PullFile (..), PullRequest, PullState (..), PullSummary (..))
+import AgentSessionTools.GitHub.Types (Path (..), PullNumber (..))
 import AgentSessionTools.Log (Log)
 
 
@@ -81,51 +73,66 @@ tests =
         [ testCase "getPull: found, and missing as NotFound at the same path; one request each" $ do
             raw <- gh "pull-open.json"
             pull <- decoded decodePull raw
-            let world = emptyWorld {pulls = Map.fromList [(repo, [pull])]}
-                handler r = pure $ case r.path of
+            let world = emptyWorld {pulls = Map.fromList [(repository, [pull])]}
+                handler request = pure $ case request.path of
                     ["repos", "example-org", "example-repo", "pulls", "5821"] -> ok raw
                     _ -> missing
                 program :: (Pulls :> es) => Eff es (Either ApiFailure PullRequest, Either ApiFailure PullRequest)
-                program = (,) <$> getPull repo (PullNumber 5821) <*> getPull repo (PullNumber 13)
-            (real, seen) <- viaServer handler $ \c -> runPullsGitHub c program
+                program = (,) <$> getPull repository (PullNumber 5821) <*> getPull repository (PullNumber 13)
+            (real, seen) <- viaServer handler $ \client -> runPullsGitHub client program
             let (onFake, calls) = fake world $ runPullsFake program
             real @?= onFake
-            real @?= (Right pull, Left $ NotFound $ pullPath repo $ PullNumber 13)
+            real @?= (Right pull, Left $ NotFound $ pullPath repository $ PullNumber 13)
             calls @?= [GotPull $ PullNumber 5821, GotPull $ PullNumber 13]
             length seen @?= 2 * getPullRequests
         , testCase
-            "listMyOpenPulls: one search for the signed-in user's open pull requests, a page of 100; the fake lists the same"
+            "listMyOpenPulls: one search for the logged-in user's open pull requests, a page of 100; the fake lists the same"
             $ do
                 raw <- gh "search-issues.json"
                 page <- decoded (decodeSearchPage decodePullSummary) raw
-                let world = emptyWorld {mine = Map.fromList [(repo, page.items)]}
-                    handler r = pure $ case (r.path, queryOf r) of
+                let world = emptyWorld {mine = Map.fromList [(repository, page.items)]}
+                    handler request = pure $ case (request.path, queryOf request) of
                         (["search", "issues"], [("q", Just "repo:example-org/example-repo is:pr is:open author:@me"), ("per_page", Just "100")]) ->
                             ok raw
                         _ -> missing
                     program :: (Pulls :> es) => Eff es (Either ApiFailure [PullSummary])
-                    program = listMyOpenPulls repo
-                (real, seen) <- viaServer handler $ \c -> runPullsGitHub c program
+                    program = listMyOpenPulls repository
+                (real, seen) <- viaServer handler $ \client -> runPullsGitHub client program
                 real @?= fst (fake world $ runPullsFake program)
                 fmap (map (.number)) real @?= Right [PullNumber 5811]
-                length seen @?= listMyOpenPullsRequests
-        , testCase "a search that timed out, or states more matches than its page holds, is PagingBroken" $ do
+                length seen @?= listMyOpenPullsRequests 1
+        , testCase
+            "listMyOpenPulls: 150 matches over two pages, the Link header followed, the items checked against total_count; the fake lists the same"
+            $ do
+                let summaries = [summary number "example-user" Open (utc 1 0) | number <- [1 .. 150]]
+                    world = emptyWorld {mine = Map.fromList [(repository, summaries)]}
+                    program :: (Pulls :> es) => Eff es (Either ApiFailure [PullSummary])
+                    program = listMyOpenPulls repository
+                (real, seen) <- viaServer (searchPages 150) $ \client -> runPullsGitHub client program
+                real @?= fst (fake world $ runPullsFake program)
+                fmap (map (.number)) real @?= Right (map PullNumber [1 .. 150])
+                length seen @?= listMyOpenPullsRequests 150
+                map (lookup "page" . queryOf) seen @?= [Nothing, Just (Just "2")]
+        , testCase "a search that timed out, or states more matches than its pages hold, is PagingBroken" $ do
             let search total incomplete =
                     ok $
                         Aeson.encode $
                             object ["total_count" .= (total :: Int), "incomplete_results" .= incomplete, "items" .= ([] :: [Value])]
-            (timedOut, _) <- viaServer (\_ -> pure $ search 0 True) $ \c -> runPullsGitHub c $ listMyOpenPulls repo
+            (timedOut, _) <- viaServer (\_ -> pure $ search 0 True) $ \client -> runPullsGitHub client $ listMyOpenPulls repository
             timedOut @?= Left (PagingBroken SearchIncomplete)
             let world = emptyWorld {failOn = \call -> if call == ListedMyOpenPulls then Just (PagingBroken SearchIncomplete) else Nothing}
-            fst (fake world $ runPullsFake $ listMyOpenPulls repo) @?= timedOut
-            (overflow, _) <- viaServer (\_ -> pure $ search 101 False) $ \c -> runPullsGitHub c $ listMyOpenPulls repo
-            overflow @?= Left (PagingBroken $ CountMismatch 101 0)
+            fst (fake world $ runPullsFake $ listMyOpenPulls repository) @?= timedOut
+            (overflow, _) <- viaServer (\_ -> pure $ search 101 False) $ \client -> runPullsGitHub client $ listMyOpenPulls repository
+            overflow @?= Left (PagingBroken $ CountMismatch EntryCounts {stated = 101, collected = 0})
         , testCase "getFiles: every page followed and the last page checked; the fake holds the same list; one request per page" $ do
-            let files = [PullFile {path = Path $ "src/file-" <> T.pack (show i) <> ".hs", status = FileModified} | i <- [1 .. 250 :: Int]]
-                world = emptyWorld {pullFiles = Map.fromList [((repo, PullNumber 7), files)]}
+            let files =
+                    [ PullFile {path = Path $ "src/file-" <> T.pack (show number) <> ".hs", status = FileModified}
+                    | number <- [1 .. 250 :: Int]
+                    ]
+                world = emptyWorld {pullFiles = Map.fromList [((repository, PullNumber 7), files)]}
                 program :: (Pulls :> es) => Eff es (Either ApiFailure [PullFile])
-                program = getFiles repo (PullNumber 7)
-            (real, seen) <- viaServer (filesPages 250 Nothing) $ \c -> runPullsGitHub c program
+                program = getFiles repository (PullNumber 7)
+            (real, seen) <- viaServer (filesPages 250 Nothing) $ \client -> runPullsGitHub client program
             real @?= fst (fake world $ runPullsFake program)
             fmap length real @?= Right 250
             length seen @?= getFilesRequests 250
@@ -133,54 +140,56 @@ tests =
         , testCase
             "getFiles: a last page the first reply named but never reached is refused; a missing pull request is NotFound at the files path"
             $ do
-                (lied, _) <- viaServer (filesPages 250 (Just 4)) $ \c -> runPullsGitHub c $ getFiles repo (PullNumber 7)
-                lied @?= Left (PagingBroken $ PageCountMismatch 4 3)
-                (gone, _) <- viaServer (\_ -> pure missing) $ \c -> runPullsGitHub c $ getFiles repo (PullNumber 8)
-                gone @?= Left (NotFound $ pullFilesPath repo $ PullNumber 8)
-                gone @?= fst (fake emptyWorld $ runPullsFake $ getFiles repo (PullNumber 8))
-        , testCase "getActivity: whole, then cut at a window, then missing as NotFound at the GraphQL path; one request each" $ do
-            raw <- gh "activity-full.json"
-            reply <- decoded (Aeson.withObject "reply" (.: "data") >=> decodeActivityReply) raw
-            let held =
-                    activityOf
-                        reply.pull
-                        reply.comments.nodes
-                        reply.reviews.nodes
-                        reply.threads.nodes
-                        reply.timeline.nodes
-                        reply.checks.nodes
-                world = emptyWorld {activity = Map.fromList [((repo, PullNumber 102190), held)]}
-                handler r = pure $ case (r.path, numberOf r.body) of
-                    (["graphql"], Just 102190) -> ok raw
-                    (["graphql"], _) -> noPullRequest
-                    _ -> missing
-                window = utc 0 0
-                program :: (Activity :> es) => Eff es [Either ApiFailure PullActivity]
-                program =
-                    sequence
-                        [ getActivity repo (PullNumber 102190) fixtureStart
-                        , getActivity repo (PullNumber 102190) window
-                        , getActivity repo (PullNumber 13) fixtureStart
+                (lied, _) <- viaServer (filesPages 250 (Just 4)) $ \client -> runPullsGitHub client $ getFiles repository (PullNumber 7)
+                lied @?= Left (PagingBroken $ PageCountMismatch PageCounts {named = 4, walked = 3})
+                (gone, _) <- viaServer (\_ -> pure missing) $ \client -> runPullsGitHub client $ getFiles repository (PullNumber 8)
+                gone @?= Left (NotFound $ pullFilesPath repository $ PullNumber 8)
+                gone @?= fst (fake emptyWorld $ runPullsFake $ getFiles repository (PullNumber 8))
+        , testCase
+            "getActivity: whole, then cut at a window, then missing as NotFound at the pull request's path; one request each"
+            $ do
+                raw <- gh "activity-full.json"
+                reply <- decoded (Aeson.withObject "reply" (.: "data") >=> decodeActivityReply) raw
+                let held =
+                        activityOf
+                            reply.pull
+                            reply.comments.nodes
+                            reply.reviews.nodes
+                            reply.reviewThreads.nodes
+                            reply.timeline.nodes
+                            reply.checks.nodes
+                    world = emptyWorld {activity = Map.fromList [((repository, PullNumber 102190), held)]}
+                    handler request = pure $ case (request.path, numberOf request.body) of
+                        (["graphql"], Just 102190) -> ok raw
+                        (["graphql"], _) -> noPullRequest
+                        _ -> missing
+                    window = utc 0 0
+                    program :: (Activity :> es) => Eff es [Either ApiFailure PullActivity]
+                    program =
+                        sequence
+                            [ getActivity repository (PullNumber 102190) fixtureStart
+                            , getActivity repository (PullNumber 102190) window
+                            , getActivity repository (PullNumber 13) fixtureStart
+                            ]
+                (real, seen) <- viaServer handler $ \client -> runActivityGitHub client program
+                let (onFake, calls) = fake world $ runActivityFake program
+                real @?= onFake
+                map (fmap (length . (.comments))) real @?= [Right 6, Right 3, Left $ NotFound $ pullPath repository $ PullNumber 13]
+                calls
+                    @?= [ GotActivity (PullNumber 102190) fixtureStart
+                        , GotActivity (PullNumber 102190) window
+                        , GotActivity (PullNumber 13) fixtureStart
                         ]
-            (real, seen) <- viaServer handler $ \c -> runActivityGitHub c program
-            let (onFake, calls) = fake world $ runActivityFake program
-            real @?= onFake
-            map (fmap (length . (.comments))) real @?= [Right 6, Right 3, Left $ NotFound graphqlPath]
-            calls
-                @?= [ GotActivity (PullNumber 102190) fixtureStart
-                    , GotActivity (PullNumber 102190) window
-                    , GotActivity (PullNumber 13) fixtureStart
-                    ]
-            length seen @?= 3 * getActivityRequests
+                length seen @?= 3 * getActivityRequests
         , testCase "a blocked world fails every read with its failure, the calls logged in order" $ do
             let world = emptyWorld {blockedBy = Just Challenged}
                 program :: (Pulls :> es, Activity :> es) => Eff es [Either ApiFailure ()]
                 program =
                     sequence
-                        [ void <$> getPull repo (PullNumber 1)
-                        , void <$> listMyOpenPulls repo
-                        , void <$> getFiles repo (PullNumber 1)
-                        , void <$> getActivity repo (PullNumber 1) fixtureStart
+                        [ void <$> getPull repository (PullNumber 1)
+                        , void <$> listMyOpenPulls repository
+                        , void <$> getFiles repository (PullNumber 1)
+                        , void <$> getActivity repository (PullNumber 1) fixtureStart
                         ]
                 calls =
                     [ GotPull (PullNumber 1)
@@ -195,14 +204,14 @@ tests =
 -- | The @number@ variable of a GraphQL request body.
 numberOf :: LBS.ByteString -> Maybe Int
 numberOf body = case Aeson.decode body of
-    Just (Object o)
-        | Just (Object variables) <- KeyMap.lookup "variables" o
-        , Just (Number n) <- KeyMap.lookup "number" variables ->
-            Just $ round n
+    Just (Object request)
+        | Just (Object variables) <- KeyMap.lookup "variables" request
+        , Just (Number number) <- KeyMap.lookup "number" variables ->
+            Just $ round number
     _ -> Nothing
 
 
--- | GitHub's answer about a pull request it does not have: HTTP 200, the
+-- | GitHub's reply about a pull request it does not have: HTTP 200, the
 -- pull request @null@ and one error of type @NOT_FOUND@.
 noPullRequest :: Response
 noPullRequest =
@@ -224,30 +233,70 @@ noPullRequest =
 -- path, the next and last links as GitHub writes them; the last page
 -- named can be made to lie.
 filesPages :: Int -> Maybe Int -> Handler
-filesPages n claimedLast request = do
-    let query = queryOf request
-        param k d = maybe d (read . BC.unpack) $ join (lookup k query)
-        size = param "per_page" 30 :: Int
-        page = param "page" 1 :: Int
+filesPages total claimedLast request = do
+    let listing = pagedListing total request
         entries =
-            [ object ["filename" .= ("src/file-" <> T.pack (show i) <> ".hs"), "status" .= ("modified" :: T.Text)]
-            | i <- take size $ drop ((page - 1) * size) [1 .. n]
+            [ object ["filename" .= ("src/file-" <> T.pack (show number) <> ".hs"), "status" .= ("modified" :: T.Text)]
+            | number <- listing.entries
             ]
-        pages = max 1 $ (n + size - 1) `div` size
-        self = "http://" <> fromMaybe "" (lookup "host" request.headers)
-        link k =
-            "<"
-                <> self
-                <> "/repos/example-org/example-repo/pulls/7/files?per_page="
-                <> BC.pack (show size)
-                <> "&page="
-                <> BC.pack (show k)
-                <> ">"
-        header =
-            [ ("link", link (page + 1) <> "; rel=\"next\", " <> link (fromMaybe pages claimedLast) <> "; rel=\"last\"")
-            | page < pages
+    pure $
+        jsonReply status200 (listing.header "/repos/example-org/example-repo/pulls/7/files" claimedLast) $
+            Aeson.encode entries
+
+
+-- | A search of @n@ matches in pages of @per_page@ at @/search/issues@,
+-- the next and last links as GitHub writes them; each item carries the
+-- least a pull request item holds, with the values 'summary' builds.
+searchPages :: Int -> Handler
+searchPages total request = do
+    let listing = pagedListing total request
+        items =
+            [ object
+                [ "number" .= number
+                , "title" .= ("Pull request " <> T.pack (show number))
+                , "state" .= ("open" :: T.Text)
+                , "pull_request" .= object ["merged_at" .= Null]
+                , "draft" .= False
+                , "user" .= object ["login" .= ("example-user" :: T.Text)]
+                , "html_url" .= ("https://github.test/example-org/example-repo/pull/" <> T.pack (show number))
+                , "updated_at" .= utc 1 0
+                ]
+            | number <- listing.entries
             ]
-    pure $ jsonReply status200 header $ Aeson.encode entries
+    pure $
+        jsonReply status200 (listing.header "/search/issues" Nothing) $
+            Aeson.encode $
+                object ["total_count" .= total, "incomplete_results" .= False, "items" .= items]
+
+
+-- | One page of a listing of @n@ entries, as the request's @per_page@ and
+-- @page@ pick it: the entries' numbers, and the Link header for the path
+-- (the last page named can be made to lie).
+data PagedListing = PagedListing
+    { entries :: [Int]
+    -- ^ The numbers on this page.
+    , header :: BC.ByteString -> Maybe Int -> [(HeaderName, BC.ByteString)]
+    -- ^ The @Link@ header for the path, naming the next and the last page;
+    -- none on the last page.
+    }
+
+
+-- | The page of a listing of @n@ entries the request asks for.
+pagedListing :: Int -> Recorded -> PagedListing
+pagedListing total request = PagedListing {entries, header}
+  where
+    query = queryOf request
+    param key fallback = maybe fallback (read . BC.unpack) $ join (lookup key query)
+    size = param "per_page" 30 :: Int
+    page = param "page" 1 :: Int
+    entries = take size $ drop ((page - 1) * size) [1 .. total]
+    pages = max 1 $ (total + size - 1) `div` size
+    self = "http://" <> fromMaybe "" (lookup "host" request.headers)
+    link path number = "<" <> self <> path <> "?per_page=" <> BC.pack (show size) <> "&page=" <> BC.pack (show number) <> ">"
+    header path claimedLast =
+        [ ("link", link path (page + 1) <> "; rel=\"next\", " <> link path (fromMaybe pages claimedLast) <> "; rel=\"last\"")
+        | page < pages
+        ]
 
 
 -- | A program's result through the real interpreter on a local server, on
@@ -256,15 +305,15 @@ viaServer :: Handler -> (Client -> Eff '[Clock, Log, IOE] a) -> IO (a, [Recorded
 viaServer handler program =
     withFixture handler $ \port seen -> do
         client <- testClient port
-        ((a, _), _) <- runEff $ runLogCollect $ runClockFake fixtureStart $ program client
-        (a,) <$> seen
+        ((result, _), _) <- runEff $ runLogCollect $ runClockFake fixtureStart $ program client
+        (result,) <$> seen
 
 
 -- | A program's result on the fakes, with the calls it made.
 fake :: World -> Eff '[State World, State [FakeCall]] a -> (a, [FakeCall])
 fake world program =
-    let (a, _, calls) = runPureEff $ runFake world program
-     in (a, calls)
+    let (result, _, calls) = runPureEff $ runFake world program
+     in (result, calls)
 
 
 -- | A fixture under @github/@.

@@ -1,5 +1,5 @@
-{- | Which failed requests are tried again, and how long the request path
-waits first. Only reads are: a write that timed out may still have
+{- | Which failed requests are tried again, and how long the request
+layer waits first. Only reads are: a write that timed out may still have
 happened, and sending it again could open a pull request twice.
 -}
 module AgentSessionTools.GitHub.Internal.Http.Retry
@@ -14,19 +14,19 @@ import Data.Time (NominalDiffTime)
 import Network.HTTP.Client qualified as Http
 import Network.HTTP.Req qualified as Req
 
-import AgentSessionTools.GitHub.Internal.Http.Types (HttpMethod (..))
+import AgentSessionTools.GitHub.Internal.Http.Types (RequestKind (..))
 
 
 -- | Retry a reply, by its status: a read that got a gateway error (502,
 -- 503, 504).
-retryReply :: HttpMethod -> Int -> Bool
-retryReply method status = method == HttpGet && status `elem` [502, 503, 504]
+retryReply :: RequestKind -> Int -> Bool
+retryReply kind status = kind == Read && status `elem` [502, 503, 504]
 
 
 -- | Retry an exception: a read whose connection failed, timed out or
 -- closed without an answer.
-retryException :: HttpMethod -> Req.HttpException -> Bool
-retryException method e = method == HttpGet && transient e
+retryException :: RequestKind -> Req.HttpException -> Bool
+retryException kind failure = kind == Read && transient failure
   where
     transient = \case
         Req.VanillaHttpException (Http.HttpExceptionRequest _ content) -> case content of

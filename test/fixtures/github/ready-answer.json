@@ -1,0 +1,7 @@
+{
+  "markPullRequestReadyForReview": {
+    "pullRequest": {
+      "isDraft": false
+    }
+  }
+}

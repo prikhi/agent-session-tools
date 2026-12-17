@@ -9,6 +9,7 @@
     - {name: [AgentSessionTools.GitHub.Internal, AgentSessionTools.GitHub.Internal.**], within: [AgentSessionTools.GitHub, AgentSessionTools.GitHub.**]}
     - {name: [AgentSessionTools.Cli.Internal, AgentSessionTools.Cli.Internal.**], within: [AgentSessionTools.Cli, AgentSessionTools.Cli.**]}
     - {name: [AgentSessionTools.Profile.Internal, AgentSessionTools.Profile.Internal.**], within: [AgentSessionTools.Profile, AgentSessionTools.Profile.**]}
+    - {name: [AgentSessionTools.Git.Internal, AgentSessionTools.Git.Internal.**], within: [AgentSessionTools.Git, AgentSessionTools.Git.**]}
 
 # Waits end on an event or a bound, never after a fixed sleep: only the clock
 # sleeps, in the Clock effect's real interpreter.

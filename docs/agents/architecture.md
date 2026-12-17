@@ -60,39 +60,43 @@ One line per module: the module name, two spaces, `--`, the comment.
 
 ```
 -- Commands and pure decisions (the library, AgentSessionTools.*)
-AgentSessionTools.Profile                 -- the profile file: closed keys, parsed once into typed values ([repo] required, every other table read when present), picked by the checkout's origin URL (--profile NAME overrides); the profiles on the machine; profiles/example.toml is a test fixture; read by Console.Setup & Doctor
+AgentSessionTools.Profile                 -- the profile file: closed keys, parsed once into typed values ([repository] required, every other table read when present), picked by the checkout's origin URL (--profile NAME overrides); the profiles on the machine; profiles/example.toml is a test fixture; read by Console.Setup & Doctor
 AgentSessionTools.Profile.Types           -- the profile's typed values: one record per table, a parser beside each value w/ a rule (a price, a pattern)
 AgentSessionTools.Profile.Internal.Toml   -- the profile file's decoder: every table & key read once w/ toml-parser's ParseTable; an unknown key, a missing required key or a broken rule is an error naming the key
-AgentSessionTools.Private                 -- the private terms of every profile on the machine plus the one term held in code (the attribution trailer); the pure scan: the first hit in a text & every hit in a text
-AgentSessionTools.Token                   -- the token from `gh auth token` run as an argv; a type w/ no Show, Eq or JSON instance; its one use is the Authorization header; imitated from gh's own token handling, which its test file names
-AgentSessionTools.GitHub.Types            -- the document's Shared types block, as written: the values, the vendor enums, the check types, the repository & the path a request names; its failures & its pull-request records are the two modules beside it
+AgentSessionTools.Private                 -- the private terms of every profile on the machine plus the terms held in code (the attribution trailer, the attribution line), unioned by everyTerm; the pure scan: the first hit in a text & every hit in a text
+AgentSessionTools.Token                   -- the token from `gh auth token` run as an argv through Process; a type w/ no Show, Eq or JSON instance; its one use is the Authorization header; imitated from gh's own token handling, which its test file names
+AgentSessionTools.Text                    -- the two text helpers every renderer & reader shares: a value shown as Text, the first line of a text
+AgentSessionTools.GitHub.Types            -- the document's Shared types block, as written: the values, the vendor enums, the repository & the path a request names; its check types, its failures & its pull-request records are the three modules beside it
+AgentSessionTools.GitHub.Checks           -- the document's Shared types block, its check types: a check's names & ids on the rollup, the status, conclusion & commit-status enums, the bucket, & what a check on the rollup is
 AgentSessionTools.GitHub.Failure          -- the document's Shared types block, its failures: why a request to GitHub failed (ApiFailure, TransportProblem, PagingProblem) & one line for each
 AgentSessionTools.GitHub.Pull             -- the pull request as GitHub shows it, the summary a search lists, the files it changes & the pull request the tool opens
 AgentSessionTools.GitHub.Activity         -- a pull request's activity as the one query yields it: its facts, the conversation comments within a window, the submitted reviews, the review threads whole, the timeline items since the window & the head commit's checks
-AgentSessionTools.GitHub.Client           -- the client every GitHub effect's interpreter shares, built once by the wiring from the API root, the User-Agent & the token; the public door to the request path
-AgentSessionTools.GitHub.Internal.Http    -- one request path for REST & GraphQL: User-Agent, spacing (300 ms; a second before a write), retry on reads only (gateway errors & broken connections, twice), rate-limit reading, status classified before decoding, paging (Link for REST, cursors for GraphQL) w/ the count checked against the stated total
-AgentSessionTools.GitHub.Internal.Http.Types      -- the request-layer values the request path takes: the API root, the User-Agent the tool sends & the methods it sends, each w/ its parser
+AgentSessionTools.GitHub.Client           -- the client every GitHub effect's interpreter shares, built once by the wiring from the base URL, the User-Agent & the token; the public door to the request layer
+AgentSessionTools.GitHub.Internal.Http    -- one request layer for REST & GraphQL: User-Agent, spacing (300 ms; a second before a write), retry on reads only (gateway errors & broken connections, twice), rate-limit reading, status classified before decoding, paging (Link for REST, cursors for GraphQL) w/ the count checked against the stated total; a request's read/write kind, never its verb, decides the three
+AgentSessionTools.GitHub.Internal.Http.Types      -- the values the request layer takes: the base URL, the User-Agent the tool sends, a request's read/write kind & the GraphQL document kinds, each value w/ rules beside its parser
 AgentSessionTools.GitHub.Internal.Http.Transport  -- the HTTP library's exception read into TransportProblem; nothing else sees library text
 AgentSessionTools.GitHub.Internal.Http.Retry      -- pure: which failures a read retries & how long it waits
+AgentSessionTools.GitHub.Internal.Http.Spacing    -- pure: the two spacing floors, the one a request of each kind keeps, & when a request may start after the previous one
 AgentSessionTools.GitHub.Internal.Http.Status     -- pure: a reply sorted into ok, not found, rate limited, challenged, server error
-AgentSessionTools.GitHub.Internal.Http.Paging     -- pure: the next page from a Link header or a GraphQL pageInfo, & the count check
+AgentSessionTools.GitHub.Internal.Http.Paging     -- pure: the next page from a Link header or a GraphQL pageInfo, the window judge a connection's pages pass through, & the count check
 AgentSessionTools.GitHub.Internal.Http.RateLimit  -- pure: the wait a rate-limit reply asks for & whether a read may wait it out
 AgentSessionTools.GitHub.Internal.Wire    -- decoders from GitHub's JSON into GitHub.Types & GitHub.Pull; one fixture per decoder
-AgentSessionTools.GitHub.Internal.Wire.Activity  -- decoders from the activity query's answer into GitHub.Activity: the first reply whole, one connection for a later page, each node; the fixtures are the query's captured replies
-AgentSessionTools.GitHub.Effect.Pulls     -- read effect: one pull request, the signed-in user's open ones, the files (paginated)
+AgentSessionTools.GitHub.Internal.Wire.Activity  -- decoders from the activity query's reply into GitHub.Activity: the first reply whole, one connection for a later page, each node; the window cut the comments pass through; the fixtures are the query's captured replies
+AgentSessionTools.GitHub.Effect.Pulls     -- read effect: one pull request, the logged-in user's open ones (a search, paginated), the files (paginated)
 AgentSessionTools.GitHub.Effect.Activity  -- read effect, one GraphQL query per pull request (the query & its variables beside the interpreter): comments newest-first by updatedAt (read until the first older than the window), reviews, review threads, timeline items since the window, the head's rollup w/ the required flag & run attempt, mergeable; each connection paged on its own cursor, checked against its stated count
 AgentSessionTools.Process                 -- effect: run a program as an argv & wait, never a shell, stdin closed, a typed exit; start a detached child in its own session & return its identity (pid & start ticks); the real interpreter over typed-process
-AgentSessionTools.Git                     -- effect over Process: the checkout root & origin URL from a folder, HEAD, whether a branch is pushed & at a commit, the status rows, the tracked files, the merge base w/ the default branch & the commit messages since it
+AgentSessionTools.Git                     -- effect over Process: the checkout root & origin URL (less an http(s) userinfo) from a directory, HEAD, whether a branch is pushed & at a commit, the status rows, the tracked entries w/ their kinds, the merge base w/ the default branch, & the commit messages & added lines since it
+AgentSessionTools.Git.Internal.Output     -- pure: what git prints, parsed: the status rows, the index entries, the commit records & the added lines of a patch, each beside the type it reads into; re-exported by Git
 AgentSessionTools.Files                   -- effect: read whole, write whole, exists, list, read a symlink, remove; the real interpreter & a fake
 AgentSessionTools.Log                     -- effect: one stderr line per event, never a token
 AgentSessionTools.Clock                   -- effect: now & a wait; injected, so tests never sleep
 AgentSessionTools.State                   -- $XDG_STATE_HOME/agent-session-tools/<profile>/<checkout-key>/ (fallback ~/.local/state): versioned JSON files read & written whole; a file that does not decode stops the command by name
 AgentSessionTools.Doctor                  -- the document's doctor block: the six checks in order, each w/ where it ran & its cost; the input record of what the wiring read first; toExit beside the report
-AgentSessionTools.Scan                    -- the document's scan block: the private-terms scan over the tracked files & the commit messages since the merge base, w/ the union of every profile's terms plus the trailer; toExit beside the report
-AgentSessionTools.Render                  -- composes the per-command renderers & the one stderr-line form of every refusal; text only, ASCII only; the JSON form is the typed report itself (aeson's generic encoding; goldens pin it)
+AgentSessionTools.Scan                    -- the document's scan block: the private-terms scan over the tracked files, the commit messages since the merge base & the lines those commits added, w/ the union of every profile's terms plus the terms held in code; toExit beside the report
+AgentSessionTools.Render                  -- composes the per-command renderers & the one stderr-line form of every stop line (a refusal or an error); text only, ASCII only; the JSON form is the typed report itself (aeson's generic encoding; goldens pin it)
 AgentSessionTools.Exit                    -- the closed exit-code type, one meaning each; each report, refusal & error type carries its own toExit beside it
-AgentSessionTools.Cli                     -- program: the command groups listed; parse to Invocation; the shape the suite counts the command words & flags from
-AgentSessionTools.Cli.Types               -- Invocation: the shared options (--profile, --json) & the Command sum; the usage error
+AgentSessionTools.Cli                     -- program: the command groups listed; parse to Invocation; the suite counts the command words & flags from its --help
+AgentSessionTools.Cli.Types               -- Invocation: the shared options (--profile, --json) & the Command sum; the command line error
 AgentSessionTools.Cli.Doctor              -- the doctor & scan specs: help text, exit codes from the types' toExit, the request count (a constant w/ a test against the fake's call count)
 AgentSessionTools.Cli.Internal.Spec       -- the cmdargs Explicit machinery: a Spec per command, leaf & group nodes, the shared flags, the help built from the spec's exits, request count & state files
 -- Wiring (Console.AgentSessionTools.*, the executable's modules)
@@ -100,6 +104,6 @@ Console.AgentSessionTools.Main            -- call the parser & dispatch to the w
 Console.AgentSessionTools.Setup           -- the checkout root & profile for the cwd; the token & client for a GitHub command (a local command never asks gh)
 Console.AgentSessionTools.Stack           -- the one place every effect gets its interpreter; the printing interpreter's slot under --dry-run is named for the first write effect
 Console.AgentSessionTools.Print           -- print a rendered report or its JSON
-Console.AgentSessionTools.Finish          -- exit the process w/ the report's code; a refusal's stderr line first
+Console.AgentSessionTools.Finish          -- exit the process w/ the report's code; a stop line's stderr line first
 Console.AgentSessionTools.Command.Doctor  -- the wiring module for doctor & scan (at most 150 lines)
 ```

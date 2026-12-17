@@ -8,8 +8,8 @@ here, and each says where the repository checks it.
 
 - The first line of stdout answers the question: the verdict, or whatever
   was asked for. The rest is detail, one item per line, in aligned columns,
-  ASCII only: `OK`, `FAIL`, `WARN`, `[x]`, `->`. Checked by every render
-  test, which asserts printable ASCII over the whole output.
+  ASCII only: `OK`, `FAIL`, `WARN`, `SKIP`, `[x]`, `->`. Checked by every
+  render test, which asserts printable ASCII over the whole output.
 - A refusal or an error is one line on stderr, in this form:
   `agent-session-tools: <command>: <what> (<where>); <why>.` When a next
   command exists, `next: <command>` follows on its own line; the command is

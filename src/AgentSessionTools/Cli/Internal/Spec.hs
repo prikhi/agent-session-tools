@@ -1,9 +1,10 @@
 {- | The command line's machinery over cmdargs' Explicit interface: a
 'Node' is a command ('leaf', from its 'Spec') or a group of them
 ('group'); every command takes the shared flags, @--help@ and
-@--version@. A command's help is built from its spec: what it does, then
-its exit codes from the report type's exits, its request count and the
-state files it reads, so none of the three is kept by hand. Only
+@--version@, and a group takes the shared flags before its command word
+and carries them into the command. A command's help is built from its
+spec: what it does, then its exit codes from the list beside the report's
+exit function, its request count and the state files it reads. Only
 "AgentSessionTools.Cli" and its modules use it.
 -}
 module AgentSessionTools.Cli.Internal.Spec
@@ -20,7 +21,9 @@ module AgentSessionTools.Cli.Internal.Spec
     ) where
 
 import Data.Bifunctor (first)
+import Data.Either (isRight)
 import Data.List (intercalate, isPrefixOf)
+import Data.Maybe (fromMaybe, listToMaybe)
 import Data.Version (showVersion)
 import System.Console.CmdArgs.Explicit
     ( Arg (..)
@@ -47,7 +50,7 @@ import System.Exit (ExitCode (..))
 
 import Data.Text qualified as T
 
-import AgentSessionTools.Cli.Types (Command, Invocation (..), Parsed (..), Shared (..), UsageError (..))
+import AgentSessionTools.Cli.Types (Command, CommandLineError (..), Invocation (..), Parsed (..), Shared (..))
 import AgentSessionTools.Exit (Exit, exitCode)
 import AgentSessionTools.Profile (ProfileName (..))
 import Paths_agent_session_tools (version)
@@ -55,10 +58,13 @@ import Paths_agent_session_tools (version)
 
 -- | A command or a group of commands. 'shape' is its mode for listings
 -- and help, named by its own word; 'parse' reads the arguments after its
--- word, given the words before it.
+-- word, given the shared options read so far and the words before it.
 data Node = Node
     { shape :: Mode ()
-    , parse :: [String] -> [String] -> Either UsageError Parsed
+    -- ^ The mode, for listings and help.
+    , parse :: Shared -> [String] -> [String] -> Either CommandLineError Parsed
+    -- ^ The parser: the shared options so far, the words before this
+    -- node's, the arguments after it.
     }
 
 
@@ -67,11 +73,12 @@ data Node = Node
 -- becomes the command.
 data Spec b = Spec
     { name :: Name
+    -- ^ The command's word.
     , help :: Help
     -- ^ What the command does, in a sentence or two.
     , exits :: [(Exit, Help)]
     -- ^ The exits the command ends with beyond 2 and 6, each with what
-    -- it means here; the list is the report type's.
+    -- it means here; the one list, beside the report's exit function.
     , requests :: Int
     -- ^ Requests to GitHub per run.
     , stateFiles :: Help
@@ -80,7 +87,7 @@ data Spec b = Spec
     -- ^ Before any flag or argument.
     , flags :: [Flag b]
     -- ^ Its own flags, after the shared ones in help.
-    , args :: ([Arg b], Maybe (Arg b))
+    , arguments :: ([Arg b], Maybe (Arg b))
     -- ^ Its positional arguments in order, and what takes the rest.
     , finish :: Shared -> b -> Either String Command
     -- ^ At the line's end: the required values, and the rules across
@@ -90,56 +97,77 @@ data Spec b = Spec
 
 -- | A command's line so far: the shared options, its own value, and the
 -- text to print instead of running (help, the version).
-data Draft b = Draft
+data LineSoFar b = LineSoFar
     { shared :: Shared
+    -- ^ The shared options read so far.
     , own :: b
+    -- ^ The command's own value so far.
     , shown :: Maybe String
+    -- ^ Text to print instead of running, once a flag asked for it.
     }
 
 
--- | A group's line: a command picked, text to print, or neither.
-data Pick
-    = Picked Node
-    | Shown String
-    | NoCommand
+-- | A group's line so far: the shared options, and whether a flag asked
+-- for text to print.
+data GroupLine = GroupLine
+    { shared :: Shared
+    -- ^ The shared options read before the command word.
+    , shown :: Maybe String
+    -- ^ Text to print instead of running: help, or the version.
+    }
+
+
+-- | The shared options before any flag.
+noShared :: Shared
+noShared = Shared {profile = Nothing, json = False}
 
 
 -- | A command's node. Every error carries the command's words; @--help@
 -- wins over a missing value because nothing is required until 'finish'.
 leaf :: Spec b -> Node
-leaf spec = Node {shape = remap2 (const ()) (const startDraft) $ commandMode [spec.name], parse}
+leaf spec = Node {shape, parse}
   where
-    startDraft = Draft {shared = Shared {profile = Nothing, json = False}, own = spec.start, shown = Nothing}
-    parse before argv = first (UsageError (drop 1 before <> [spec.name])) $ do
-        line <- process (commandMode $ before <> [spec.name]) argv
+    shape = remap2 (const ()) (const $ startLine noShared spec) $ commandMode spec noShared [spec.name]
+    parse shared before argv = first (CommandLineError (drop 1 before <> [spec.name])) $ do
+        line <- process (commandMode spec shared $ before <> [spec.name]) argv
         case line.shown of
             Just text -> Right $ ShowText text
             Nothing -> Run . Invocation line.shared <$> spec.finish line.shared line.own
-    commandMode words' = self
-      where
-        self =
-            (modeEmpty startDraft)
-                { modeNames = [unwords words']
-                , modeHelp = commandHelp spec
-                , modeArgs = (map ownArg $ fst spec.args, ownArg <$> snd spec.args)
-                , modeGroupFlags =
-                    Group
-                        { groupUnnamed = []
-                        , groupHidden = []
-                        , groupNamed =
-                            [
-                                ( "Common flags"
-                                , map (onPart (.shared) setShared) sharedFlags
-                                    <> map (onPart (.own) setOwn) spec.flags
-                                    <> textFlags setShown [toolVersion] self id
-                                )
-                            ]
-                        }
-                }
-    ownArg a = a {argValue = onUpdate (.own) setOwn a.argValue}
-    setShared v d = Draft {shared = v, own = d.own, shown = d.shown}
-    setOwn v d = Draft {shared = d.shared, own = v, shown = d.shown}
-    setShown v d = Draft {shared = d.shared, own = d.own, shown = Just v}
+
+
+-- | A command's line before any argument.
+startLine :: Shared -> Spec b -> LineSoFar b
+startLine shared spec = LineSoFar {shared, own = spec.start, shown = Nothing}
+
+
+-- | A command's mode, named by its words, starting from the shared
+-- options given.
+commandMode :: Spec b -> Shared -> [String] -> Mode (LineSoFar b)
+commandMode spec shared commandWords = self
+  where
+    self =
+        (modeEmpty $ startLine shared spec)
+            { modeNames = [unwords commandWords]
+            , modeHelp = commandHelp spec
+            , modeArgs = (map ownArg $ fst spec.arguments, ownArg <$> snd spec.arguments)
+            , modeGroupFlags =
+                Group
+                    { groupUnnamed = []
+                    , groupHidden = []
+                    , groupNamed =
+                        [
+                            ( "Common flags"
+                            , map (onPart (.shared) setShared) sharedFlags
+                                <> map (onPart (.own) setOwn) spec.flags
+                                <> textFlags setShown [toolVersion] self id
+                            )
+                        ]
+                    }
+            }
+    ownArg argument = argument {argValue = onUpdate (.own) setOwn argument.argValue}
+    setShared value line = LineSoFar {shared = value, own = line.own, shown = line.shown}
+    setOwn value line = LineSoFar {shared = line.shared, own = value, shown = line.shown}
+    setShown value line = LineSoFar {shared = line.shared, own = line.own, shown = Just value}
 
 
 -- | A command's help, whole: what it does, then @Exits: N meaning, ...@
@@ -151,56 +179,91 @@ commandHelp :: Spec b -> Help
 commandHelp spec =
     spec.help
         <> " Exits: "
-        <> intercalate ", " [show (code e) <> " " <> meaning | (e, meaning) <- spec.exits]
+        <> intercalate ", " [show (code exit) <> " " <> meaning | (exit, meaning) <- spec.exits]
         <> ". Requests per run: "
         <> show spec.requests
         <> ". State files: "
         <> spec.stateFiles
         <> "."
   where
-    code e = case exitCode e of
+    code exit = case exitCode exit of
         ExitSuccess -> 0 :: Int
-        ExitFailure n -> n
+        ExitFailure number -> number
 
 
 -- | A group: its word, help, the message when no command follows, and
--- its commands. The first argument picks a command when it is not a flag
--- (cmdargs' own lookup: a unique prefix will do); otherwise the group's
--- own flags are read.
+-- its commands. The first word that is not a flag, nor a shared flag's
+-- value, picks a command (by its word, or a unique prefix of it); the
+-- shared flags before it are read at the group and carried into the
+-- command, so @--json doctor@ and @doctor --json@ say the same. With no
+-- command word the group's own flags are read: help, the version, or
+-- the message that a command is missing.
 group :: Name -> Help -> String -> [Node] -> Node
-group name help refusal children = Node {shape = remap2 (const ()) (const NoCommand) $ groupMode [name], parse}
+group name help noCommandProblem children =
+    Node {shape = remap2 (const ()) (const $ GroupLine noShared Nothing) $ groupMode noShared [name], parse}
   where
-    parse before argv = case argv of
-        word : _
-            | not ("-" `isPrefixOf` word)
-            , not (any (word `isPrefixOf`) childNames) ->
-                Left $ UsageError (drop 1 words') $ "unknown command " <> word <> "; give one of: " <> known
-        _ ->
-            first (UsageError $ drop 1 words') (process (groupMode words') picking) >>= \case
-                Picked child -> child.parse words' rest
-                Shown text -> Right $ ShowText text
-                NoCommand -> Left $ UsageError (drop 1 words') refusal
+    parse shared before argv = case commandWordAt mode argv of
+        Nothing ->
+            atGroup argv >>= \line -> case line.shown of
+                Just text -> Right $ ShowText text
+                Nothing -> Left $ usage noCommandProblem
+        Just index -> do
+            let (leading, afterLeading) = splitAt index argv
+                word = fromMaybe "" $ listToMaybe afterLeading
+            child <- childFor word
+            line <- atGroup leading
+            case line.shown of
+                Just text -> Right $ ShowText text
+                Nothing -> child.parse line.shared commandWords (drop 1 afterLeading)
       where
-        words' = before <> [name]
-        (picking, rest) = case argv of
-            word : more | not ("-" `isPrefixOf` word) -> ([word], more)
-            _ -> (argv, [])
-    -- A mode's name is its whole path ("agent-session-tools doctor"); the child's own word is the last.
-    childNames = concatMap ownWord children
-    ownWord child = [lastWord | modeName <- take 1 child.shape.modeNames, lastWord : _ <- [reverse $ words modeName]]
-    known = intercalate ", " childNames
-    groupMode words' = self
+        commandWords = before <> [name]
+        mode = groupMode shared commandWords
+        atGroup = first usage . process mode
+        usage = CommandLineError (drop 1 commandWords)
+        childFor word = case filter ((== word) . fst) named of
+            (_, child) : _ -> Right child
+            [] -> case filter ((word `isPrefixOf`) . fst) named of
+                [(_, child)] -> Right child
+                [] -> Left $ usage $ "unknown command " <> word <> "; give one of: " <> known
+                several ->
+                    Left $ usage $ "ambiguous command " <> word <> "; it begins " <> intercalate ", " (map fst several)
+    -- A mode's name is its whole path ("agent-session-tools doctor"); the
+    -- child's own word is the last.
+    named = [(ownWord child, child) | child <- children]
+    ownWord child = fromMaybe "" $ listToMaybe child.shape.modeNames >>= listToMaybe . reverse . words
+    known = intercalate ", " $ map fst named
+    groupMode shared commandWords = self
       where
         self =
-            (modeEmpty NoCommand)
-                { modeNames = [unwords words']
+            (modeEmpty $ GroupLine shared Nothing)
+                { modeNames = [unwords commandWords]
                 , modeHelp = help
-                , modeGroupModes = toGroup [remap2 (const $ Picked child) (const ()) child.shape | child <- children]
-                , modeGroupFlags = toGroup $ textFlags (const . Shown) [] self oneMode
+                , modeGroupModes =
+                    toGroup [remap2 (const $ GroupLine noShared Nothing) (const ()) child.shape | child <- children]
+                , modeGroupFlags =
+                    toGroup $
+                        map (onPart (.shared) setShared) sharedFlags
+                            <> textFlags setShown [] self oneMode
                 }
+    setShared value line = GroupLine {shared = value, shown = line.shown}
+    setShown text line = GroupLine {shared = line.shared, shown = Just text}
     oneMode = \case
         HelpFormatDefault -> HelpFormatOne
         other -> other
+
+
+-- | The index of the command word in the arguments: the first word that
+-- is not a flag and not a flag's value, found by reading the words
+-- before it as the group's own flags. In @--profile p scan --json@ it is
+-- 2; in @scan --json@ it is 0; @--json@ alone has none.
+commandWordAt :: Mode GroupLine -> [String] -> Maybe Int
+commandWordAt mode argv =
+    listToMaybe
+        [ index
+        | (index, word) <- zip [0 ..] argv
+        , not ("-" `isPrefixOf` word)
+        , isRight $ process mode $ take index argv
+        ]
 
 
 -- | @--help@ (with cmdargs' formats), @--version@ and @--numeric-version@,
@@ -226,15 +289,15 @@ sharedFlags =
         "NAME"
         "Use this profile instead of the one the checkout's origin picks"
         (fmap ProfileName . nonEmptyText)
-        $ \v s -> s {profile = Just v}
-    , switch ["json"] "Print the typed report as JSON instead of text" $ \on s -> s {json = on}
+        $ \value shared -> shared {profile = Just value}
+    , switch ["json"] "Print the typed report as JSON instead of text" $ \on shared -> shared {json = on}
     ]
 
 
 -- | A yes-or-no flag (names: the long one first); an error names the
 -- flag.
 switch :: [Name] -> Help -> (Bool -> a -> a) -> Flag a
-switch names help set = plain {flagValue = \raw a -> first (named <>) $ plain.flagValue raw a}
+switch names help set = plain {flagValue = \raw value -> first (named <>) $ plain.flagValue raw value}
   where
     plain = flagBool names set help
     named = "--" <> concat (take 1 names) <> ": "
@@ -245,11 +308,12 @@ type Parse a = String -> Either String a
 
 
 -- | A flag taking a value (names: the long one first), parsed into its
--- type as it is read; an error names the flag.
+-- type as it is read; an error names the flag. The placeholder is the
+-- value's name in help (@NAME@).
 valued :: [Name] -> String -> Help -> Parse v -> (v -> a -> a) -> Flag a
-valued names typ help parse set = flagReq names update typ help
+valued names placeholder help parse set = flagReq names update placeholder help
   where
-    update raw a = first (("--" <> concat (take 1 names) <> ": ") <>) $ (`set` a) <$> parse raw
+    update raw value = first (("--" <> concat (take 1 names) <> ": ") <>) $ (`set` value) <$> parse raw
 
 
 -- | A value that is not empty.
@@ -261,7 +325,7 @@ nonEmptyText = \case
 
 -- | A flag over a part of a larger value.
 onPart :: (whole -> part) -> (part -> whole -> whole) -> Flag part -> Flag whole
-onPart get set f = f {flagValue = onUpdate get set f.flagValue}
+onPart get set flag = flag {flagValue = onUpdate get set flag.flagValue}
 
 
 -- | An update over a part of a larger value.

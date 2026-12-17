@@ -1,12 +1,16 @@
-{- | The suite. It runs on one thread: several groups start programs (the
-real git on scratch repositories, a fake gh written by the test, detached
-children), and a child forked by one test between its fork and its exec
-holds every file another test has open, so a script still being written
-would be "text file busy" when it runs. The fixture server's own threads
-are untouched by this.
+{- | The suite. The fake gh scripts the token tests run are written, and
+their handles closed, here before any test starts: a child forked by one
+test between its fork and its exec holds every file another test has
+open, so a script still being written when it is run would be "text file
+busy". The suite still runs on one thread: on the default thread count
+the detached-child cases of the Process tests race the child's exit
+against the read of its process-table line (6 of 10 runs red, 2026-12-16,
+in the fix pass after b964e28), and a test of a real OS child has no
+clock to fake.
 -}
 module Main (main) where
 
+import System.IO.Temp (withSystemTempDirectory)
 import Test.Tasty (defaultMain, localOption, testGroup)
 import Test.Tasty.Runners (NumThreads (..))
 
@@ -17,6 +21,7 @@ import AgentSessionTools.ExitTest qualified
 import AgentSessionTools.FilesTest qualified
 import AgentSessionTools.GitHub.ActivityTest qualified
 import AgentSessionTools.GitHub.EffectsTest qualified
+import AgentSessionTools.GitHub.FailureTest qualified
 import AgentSessionTools.GitHub.Http.PagingTest qualified
 import AgentSessionTools.GitHub.Http.RetryTest qualified
 import AgentSessionTools.GitHub.Http.StatusTest qualified
@@ -37,7 +42,8 @@ import ModuleRulesTest qualified
 
 -- | Run every test group.
 main :: IO ()
-main =
+main = withSystemTempDirectory "fake-gh" $ \scripts -> do
+    tokenTests <- AgentSessionTools.TokenTest.setup scripts
     defaultMain $
         localOption (NumThreads 1) $
             testGroup
@@ -49,7 +55,7 @@ main =
                 , AgentSessionTools.FilesTest.tests
                 , AgentSessionTools.StateTest.tests
                 , AgentSessionTools.PrivateTest.tests
-                , AgentSessionTools.TokenTest.tests
+                , tokenTests
                 , AgentSessionTools.ProcessTest.tests
                 , AgentSessionTools.GitTest.tests
                 , AgentSessionTools.ProfileTest.tests
@@ -57,6 +63,7 @@ main =
                 , AgentSessionTools.ScanTest.tests
                 , AgentSessionTools.RenderTest.tests
                 , AgentSessionTools.CliTest.tests
+                , AgentSessionTools.GitHub.FailureTest.tests
                 , AgentSessionTools.GitHub.Http.TransportTest.tests
                 , AgentSessionTools.GitHub.Http.RetryTest.tests
                 , AgentSessionTools.GitHub.Http.StatusTest.tests

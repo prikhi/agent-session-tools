@@ -1,6 +1,7 @@
-{- | The @doctor@ and @scan@ specs: their help, their exits from the
-report types, and the requests each makes per run, as constants the
-suite checks against the fakes' call counts.
+{- | The @doctor@ and @scan@ specs: their help, the one exit list of each
+(beside the report's exit function, which the suite ties to the exits
+the reports produce), and the requests each makes per run, as constants
+the suite checks against the fakes' call counts.
 -}
 module AgentSessionTools.Cli.Doctor
     ( doctor
@@ -31,7 +32,7 @@ doctor =
             , stateFiles = "none"
             , start = ()
             , flags = []
-            , args = ([], Nothing)
+            , arguments = ([], Nothing)
             , finish = \_ () -> Right Doctor
             }
 
@@ -43,15 +44,16 @@ scan =
         Spec
             { name = "scan"
             , help =
-                "Scan the tracked files of the working tree and the commit messages since the merge base "
-                    <> "with the default branch for private terms: every profile's terms (the named profile's "
-                    <> "alone under --profile) and the attribution trailer; one line per hit."
+                "Scan for private terms: the tracked files as they are on disk, the commit messages since "
+                    <> "the merge base with the default branch, and the lines those commits added; the terms "
+                    <> "are every profile's, whichever profile --profile names, plus the attribution terms "
+                    <> "held in code; one line per hit."
             , exits = scanExitHelp
             , requests = scanRequests
             , stateFiles = "none"
             , start = ()
             , flags = []
-            , args = ([], Nothing)
+            , arguments = ([], Nothing)
             , finish = \_ () -> Right Scan
             }
 
@@ -67,13 +69,13 @@ scanRequests :: Int
 scanRequests = 0
 
 
--- | @doctor@'s exits with what each means here; the exits are
--- 'AgentSessionTools.Doctor.doctorExits'.
+-- | @doctor@'s exits with what each means here: the one list, which
+-- 'AgentSessionTools.Doctor.doctorExit' ranges over.
 doctorExitHelp :: [(Exit, String)]
 doctorExitHelp = [(Done, "every check passed"), (SubjectFailed, "a check is broken")]
 
 
--- | @scan@'s exits with what each means here; the exits are
--- 'AgentSessionTools.Scan.scanExits'.
+-- | @scan@'s exits with what each means here: the one list, which
+-- 'AgentSessionTools.Scan.scanExit' ranges over.
 scanExitHelp :: [(Exit, String)]
 scanExitHelp = [(Done, "no private term found"), (SubjectFailed, "a private term found")]

@@ -1,26 +1,33 @@
-{- | @scan@: hits in files and in commit messages, on the fake checkout
-and on a scratch repository; a binary file skipped; a tracked file gone
-from the disk left out; the trailer term always among the terms; the
-union of every profile's terms; the no-base path; the golden of the
-@--json@ form.
+{- | @scan@: hits in files, in commit messages and in the lines commits
+added, on the fake checkout and on scratch repositories; a binary file,
+a symbolic link and a submodule skipped and counted; a tracked file gone
+from the disk left out; the two terms held in code always among the
+terms, pinned by independent spellings; the union of every profile's
+terms; the no-base path; no GitHub call; the golden of the @--json@
+form.
 -}
 module AgentSessionTools.ScanTest
     ( tests
     ) where
 
+import Data.List (nub, sortOn)
 import Effectful (runEff, runPureEff)
+import System.Directory (createDirectoryIfMissing, createDirectoryLink)
+import System.FilePath (takeDirectory, (</>))
 import Test.Tasty (TestTree, testGroup)
-import Test.Tasty.HUnit (testCase, (@?=))
+import Test.Tasty.HUnit (assertFailure, testCase, (@?=))
 
 import Data.ByteString qualified as BS
 import Data.Map.Strict qualified as Map
 import Data.Text qualified as T
 
 import AgentSessionTools.Assert (assertPlainAscii, assertRight)
-import AgentSessionTools.Build (fullSha)
+import AgentSessionTools.Build (branch, fullSha)
+import AgentSessionTools.Cli.Doctor (scanExitHelp, scanRequests)
 import AgentSessionTools.Exit (Exit (..), exitCode)
 import AgentSessionTools.Fake
-    ( FakeCheckout (..)
+    ( FakeCall (..)
+    , FakeCheckout (..)
     , World (..)
     , emptyWorld
     , fakeCheckout
@@ -29,29 +36,40 @@ import AgentSessionTools.Fake
     , runGitFake
     )
 import AgentSessionTools.Files (runFilesIO)
-import AgentSessionTools.Git (BaseRef (..), Commit (..), GitFailure (..), GitRead (..), defaultBaseRef, runGitProcess)
-import AgentSessionTools.GitHub.Types (Branch (..))
+import AgentSessionTools.Git
+    ( BaseRef (..)
+    , Commit (..)
+    , GitExitedData (..)
+    , GitFailure (..)
+    , GitRead (..)
+    , TrackedFile (..)
+    , TrackedKind (..)
+    , defaultBaseRef
+    , runGitProcess
+    )
+import AgentSessionTools.GitHub.Fake (runActivityFake, runPullsFake)
 import AgentSessionTools.Golden (assertGolden)
-import AgentSessionTools.Private (Term, attributionTrailer, mkTerm, renderTerm)
+import AgentSessionTools.Private (Term, attributionLine, attributionTrailer, parseTerm, renderTerm)
 import AgentSessionTools.Process (runProcessIO)
 import AgentSessionTools.Profile (ProfileEntry (..), ProfileName (..), parseProfile)
 import AgentSessionTools.Render (renderScan)
 import AgentSessionTools.Scan
     ( HitSite (..)
+    , InAddedLineData (..)
     , InCommitData (..)
     , InFileData (..)
     , PrivateTermHit (..)
     , ScanError (..)
     , ScanInput (..)
     , ScanReport (..)
+    , binaryWindow
     , isBinary
     , scan
     , scanErrorExit
     , scanExit
-    , scanExits
     , scanTerms
     )
-import AgentSessionTools.Scratch (commitIn, withScratchRepo, writeIn)
+import AgentSessionTools.Scratch (commitIn, gitIn, withScratchRepo, writeIn)
 
 
 -- | The checks.
@@ -72,62 +90,105 @@ tests =
                     , PrivateTermHit (InCommit $ InCommitData newest 3) secretHost
                     ]
             exitCode (scanExit report) @?= exitCode SubjectFailed
-            map exitCode scanExits @?= map exitCode [Done, SubjectFailed]
             assertGolden "scan.json" report
-        , testCase "the attribution trailer is found in a commit message by the term held in code, with no profile" $ do
+        , testCase "the attribution trailer, spelled independently in a commit body, is found by the term held in code" $ do
             report <- assertRight $ scanWith (BaseRef "origin/HEAD") (scanTerms [])
             report.commitsScanned @?= 2
             report.hits @?= [PrivateTermHit (InCommit $ InCommitData oldest 3) attributionTrailer]
+        , testCase "the attribution line, spelled independently in a commit body, is found by the term held in code" $ do
+            let body = "Add\n\n" <> T.replace "_" " " "Generated_with_Cl" <> "aude Code"
+                world = fakeWorld {checkout = fmap (\held -> held {history = [Commit newest body]}) fakeWorld.checkout}
+            report <- assertRight $ runScan world ScanInput {root, base = headBase, terms = scanTerms []}
+            report.hits @?= [PrivateTermHit (InCommit $ InCommitData newest 3) attributionLine]
         , testCase "with no base (a ref never fetched), every commit HEAD reaches is scanned" $ do
             terms <- unionTerms
             report <- assertRight $ scanWith headBase terms
             report.commitsScanned @?= 2
             length [() | PrivateTermHit (InCommit _) _ <- report.hits] @?= 2
-        , testCase "the terms are the union of every profile's, each once, plus the trailer; no [private], none" $ do
+        , testCase "the terms are the union of every profile's, each once, plus the two held in code; no [private], none" $ do
             terms <- unionTerms
-            map renderTerm terms @?= [renderTerm attributionTrailer, "secret-host", "Private/", "other"]
+            map renderTerm terms
+                @?= [renderTerm attributionTrailer, renderTerm attributionLine, "secret-host", "Private/", "other"]
         , testCase "a clean checkout: no hit, exit 0; the verdict line is first and ASCII" $ do
             let clean =
                     fakeWorld
                         { disk = Map.fromList [(root <> "/a.txt", "fine\n"), (root <> "/blob.bin", "\0binary")]
-                        , checkout = fmap (\c -> c {history = [Commit newest "Clean"]}) fakeWorld.checkout
+                        , checkout = fmap (\held -> held {history = [Commit newest "Clean"]}) fakeWorld.checkout
                         }
             report <- assertRight $ runScan clean ScanInput {root, base = headBase, terms = scanTerms []}
             report.hits @?= []
             exitCode (scanExit report) @?= exitCode Done
             T.takeWhile (/= '\n') (renderScan report)
                 @?= "OK: no private term in 1 file and 1 commit (1 binary file skipped)"
-        , testCase "a folder that is no checkout is a scan error the tool could not read; its exit is 6" $ do
+        , testCase "a scan makes no GitHub call: the fake's GitHub log is empty, as scanRequests says" $ do
+            terms <- unionTerms
+            let (_, _, calls) =
+                    runPureEff $
+                        runFake fakeWorld $
+                            runPullsFake $
+                                runActivityFake $
+                                    runFilesFake $
+                                        runGitFake $
+                                            scan ScanInput {root, base = mainBase, terms}
+            length (filter isGitHubCall calls) @?= scanRequests
+        , testCase "a directory that is no checkout is a scan error the tool could not read; its exit is 6" $ do
             failure <-
-                either pure (\r -> fail $ "expected an error, got " <> show r) $
+                either pure (\report -> assertFailure $ "expected an error, got " <> show report) $
                     runScan fakeWorld ScanInput {root = "/elsewhere", base = headBase, terms = []}
             case failure of
-                ScanGitFailed (GitExited ReadTracked _ _) -> pure ()
-                other -> fail $ "expected the tracked-files read to fail, got " <> show other
+                ScanGitFailed (GitExited exited) -> exited.read @?= ReadTracked
+                other -> assertFailure $ "expected the tracked-files read to fail, got " <> show other
             exitCode (scanErrorExit failure) @?= exitCode Unreachable
+        , testCase "the exits the reports of this file produce are exactly the help's list, both ways" $ do
+            terms <- unionTerms
+            withHits <- assertRight $ scanWith mainBase terms
+            clean <- assertRight $ runScan fakeWorld {disk = Map.empty} ScanInput {root, base = headBase, terms = []}
+            sortOn fromEnum (nub $ map scanExit [withHits, clean]) @?= sortOn fromEnum (map fst scanExitHelp)
         , testCase "on a scratch repository: a hit in a file and one in a commit message, real line numbers and id" $
             withScratchRepo $ \repo -> do
                 writeIn repo "notes.txt" "line one\nsee secret-host today\n"
                 writeIn repo "blob.bin" "\0\1\2binary"
                 sha <- commitIn repo "Add notes\n\nThe body names secret-host too."
                 terms <- unionTerms
-                report <-
-                    assertRight
-                        =<< runEff
-                            ( runFilesIO $
-                                runProcessIO $
-                                    runGitProcess $
-                                        scan ScanInput {root = repo, base = mainBase, terms}
-                            )
+                report <- assertRight =<< scanReal repo terms
                 report.filesScanned @?= 2
                 report.binariesSkipped @?= 1
                 report.commitsScanned @?= 1
                 report.hits
                     @?= [ PrivateTermHit (InFile $ InFileData "notes.txt" 2) secretHost
                         , PrivateTermHit (InCommit $ InCommitData sha 3) secretHost
+                        , PrivateTermHit (InAddedLine $ InAddedLineData sha "notes.txt" 2) secretHost
                         ]
                 assertPlainAscii $ renderScan report
-        , testCase "a file is binary when a NUL byte is in its first 8000 bytes" $ do
+        , testCase "a term that entered and left history inside the unpushed range is a hit in the commit's added lines" $
+            withScratchRepo $ \repo -> do
+                writeIn repo "notes.txt" "line one\nsee secret-host today\nline three\n"
+                added <- commitIn repo "Add notes"
+                writeIn repo "notes.txt" "line one\nline three\n"
+                _ <- commitIn repo "Drop the line"
+                terms <- unionTerms
+                report <- assertRight =<< scanReal repo terms
+                report.commitsScanned @?= 2
+                report.hits @?= [PrivateTermHit (InAddedLine $ InAddedLineData added "notes.txt" 2) secretHost]
+        , testCase "a tracked symbolic link to a directory and a submodule are skipped and counted; the files are scanned" $
+            withScratchRepo $ \repo -> do
+                let sub = takeDirectory repo </> "sub"
+                createDirectoryIfMissing True sub
+                _ <- gitIn sub ["init", "-q", "-b", "main"]
+                writeIn sub "s.txt" "in the submodule\n"
+                _ <- commitIn sub "Sub first"
+                writeIn repo "d/f.txt" "a file in a directory\n"
+                createDirectoryLink "d" (repo </> "link")
+                _ <- gitIn repo ["-c", "protocol.file.allow=always", "submodule", "add", "-q", T.pack sub, "sub"]
+                _ <- commitIn repo "Add a link and a submodule"
+                report <- assertRight =<< scanReal repo []
+                (report.filesScanned, report.binariesSkipped) @?= (3, 0)
+                (report.symlinksSkipped, report.submodulesSkipped) @?= (1, 1)
+                report.hits @?= []
+                T.takeWhile (/= '\n') (renderScan report)
+                    @?= "OK: no private term in 3 files and 1 commit (1 symbolic link, 1 submodule skipped)"
+        , testCase "a file is binary when a NUL byte is in its first 8000 bytes, git's own window" $ do
+            binaryWindow @?= 8000
             isBinary "plain text\n" @?= False
             isBinary "a\0b" @?= True
             isBinary (BS.replicate 8000 65 <> "\0") @?= False
@@ -137,19 +198,21 @@ tests =
     root = "/srv/example-repo"
     newest = fullSha "2"
     oldest = fullSha "1"
-    mainBase = defaultBaseRef $ Just $ Branch "main"
+    mainBase = defaultBaseRef $ Just $ branch "main"
     headBase = BaseRef "origin/HEAD"
     scanWith base terms = runScan fakeWorld ScanInput {root, base, terms}
     unionTerms = do
-        a <- entry "a" "[private]\nterms = [\"secret-host\", \"Private/\"]\n"
-        b <- entry "b" "[private]\nterms = [\"Private/\", \"other\"]\n"
-        c <- entry "c" ""
-        pure $ scanTerms [a, b, c]
+        first' <- entry "a" "[private]\nterms = [\"secret-host\", \"Private/\"]\n"
+        second <- entry "b" "[private]\nterms = [\"Private/\", \"other\"]\n"
+        third <- entry "c" ""
+        pure $ scanTerms [first', second, third]
     entry name privateTable =
         ProfileEntry (ProfileName name)
-            <$> assertRight (parseProfile $ "[repo]\norigin = \"example-org/example-repo\"\n" <> privateTable)
+            <$> assertRight (parseProfile $ "[repository]\norigin = \"example-org/example-repo\"\n" <> privateTable)
     secretHost = term "secret-host"
     private = term "Private/"
+    -- The trailer's key spelled so the tree's own scan cannot match it.
+    trailerKey = T.replace "_" "-" "Co_Authored_By:"
     fakeWorld =
         emptyWorld
             { disk =
@@ -160,17 +223,26 @@ tests =
             , checkout =
                 Just
                     (fakeCheckout root "git@github.com:example-org/example-repo.git" newest)
-                        { tracked = ["a.txt", "blob.bin", "gone.txt"]
-                        , bases = Map.fromList [(defaultBaseRef $ Just $ Branch "main", oldest)]
+                        { tracked = [TrackedFile {path, kind = RegularFile} | path <- ["a.txt", "blob.bin", "gone.txt"]]
+                        , bases = Map.fromList [(defaultBaseRef $ Just $ branch "main", oldest)]
                         , history =
                             [ Commit newest "Add thing\n\nMentions secret-host here."
-                            , Commit oldest $ "First\n\n" <> renderTerm attributionTrailer <> " Someone <s@example.com>"
+                            , Commit oldest $ "First\n\n" <> trailerKey <> " Someone <s@example.com>"
                             ]
                         }
             }
     runScan world input = let (got, _, _) = runPureEff $ runFake world $ runFilesFake $ runGitFake $ scan input in got
+    scanReal repo terms =
+        runEff $ runFilesIO $ runProcessIO $ runGitProcess $ scan ScanInput {root = repo, base = mainBase, terms}
+    isGitHubCall = \case
+        GotPull _ -> True
+        ListedMyOpenPulls -> True
+        GotFiles _ -> True
+        GotActivity _ _ -> True
+        RanProgram _ -> False
+        StartedDetached _ _ -> False
 
 
 -- | A term from its spelling.
 term :: T.Text -> Term
-term = either (error . T.unpack) id . mkTerm
+term = either (error . T.unpack) id . parseTerm

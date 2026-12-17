@@ -104,10 +104,10 @@ tests =
                 Left failure -> failure.path @?= path
                 Right got -> assertFailure $ "expected a failure, got " <> show got
             Map.lookup path world'.disk @?= Just "{not json"
-        , testCase "an unreadable disk problem other than a missing file is a failure, not nothing" $ do
-            let (got, _, _) = runPureEff $ runFake emptyWorld $ runFilesFake $ readState path memoCodec
-            got @?= Right Nothing
-            describeStateFailure (StateFailure path (StateUnreadable NoPermission)) `seq` pure ()
+        , testCase "a disk that refuses the read for a reason other than a missing file is a failure naming it" $ do
+            let refusing = emptyWorld {readRefused = \p -> if p == path then Just NoPermission else Nothing}
+                (got, _, _) = runPureEff $ runFake refusing $ runFilesFake $ readState path memoCodec
+            got @?= Left (StateFailure path (StateUnreadable NoPermission))
         , testCase "the real disk: write then read back, the folder made as needed" $
             withSystemTempDirectory "state" $ \dir -> do
                 let file = dir </> "watch" </> "12.json"

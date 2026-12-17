@@ -8,7 +8,7 @@ import Test.Tasty.HUnit (testCase)
 
 import AgentSessionTools.Assert (assertContains, assertNotContains, assertPlainAscii)
 import AgentSessionTools.GitHub.Types (Seconds (..), apiPath)
-import AgentSessionTools.Log (LogEvent (..), renderLogEvent)
+import AgentSessionTools.Log (LogEvent (..), RateLimitWaitData (..), RetriedData (..), renderLogEvent)
 
 
 -- | The checks.
@@ -25,8 +25,8 @@ tests =
                     assertContains about line
                     assertNotContains "\n" line
                 )
-                [ (Retried (apiPath ["repos", "x"]) 1 0.5, "/repos/x")
-                , (RateLimitWait (apiPath ["repos", "x"]) (Seconds 7), "7 s")
+                [ (Retried RetriedData {path = apiPath ["repos", "x"], attempt = 1, wait = 0.5}, "/repos/x: retry 1 after 0.5s")
+                , (RateLimitWait RateLimitWaitData {path = apiPath ["repos", "x"], wait = Seconds 7}, "7 s")
                 , (StateWritten "/state/watch/12.json", "/state/watch/12.json")
                 ]
         ]

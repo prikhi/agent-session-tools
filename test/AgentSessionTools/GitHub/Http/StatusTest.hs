@@ -28,7 +28,7 @@ import AgentSessionTools.GitHub.Internal.Http.RateLimit
     , statedWait
     )
 import AgentSessionTools.GitHub.Internal.Http.Status (Reply (..), classify)
-import AgentSessionTools.GitHub.Internal.Http.Types (HttpMethod (..))
+import AgentSessionTools.GitHub.Internal.Http.Types (RequestKind (..))
 import AgentSessionTools.GitHub.Types (Seconds (..), apiPath)
 
 
@@ -68,15 +68,15 @@ tests =
                 statedWait clockNow [] @?= fallbackWait
                 rateLimitOf clockNow 200 [("retry-after", "30")] @?= Nothing
         , testCase "a read may wait a limit out: short waits only, doubling, twice at most; a write never" $ do
-            rateLimitRetry HttpGet 0 (Seconds 30) @?= Just (Seconds 30)
-            rateLimitRetry HttpGet 1 (Seconds 30) @?= Just (Seconds 60)
-            rateLimitRetry HttpGet 2 (Seconds 30) @?= Nothing
-            rateLimitRetry HttpGet 0 (Seconds 121) @?= Nothing
-            rateLimitRetry HttpGet 1 (Seconds 61) @?= Nothing
-            rateLimitRetry HttpGet 0 (Seconds 0) @?= Just (Seconds 1)
-            rateLimitRetry HttpPost 0 (Seconds 1) @?= Nothing
-            rateLimitRetry HttpPatch 0 (Seconds 1) @?= Nothing
+            rateLimitRetry Read 0 (Seconds 30) @?= Just (Seconds 30)
+            rateLimitRetry Read 1 (Seconds 30) @?= Just (Seconds 60)
+            rateLimitRetry Read 2 (Seconds 30) @?= Nothing
+            rateLimitRetry Read 0 (Seconds 121) @?= Nothing
+            rateLimitRetry Read 1 (Seconds 61) @?= Nothing
+            rateLimitRetry Read 0 (Seconds 0) @?= Just (Seconds 1)
+            rateLimitRetry Write 0 (Seconds 1) @?= Nothing
             (maxRateLimitWait, maxRateLimitRetries) @?= (Seconds 120, 2)
+            fallbackWait @?= Seconds 60
         , testProperty "a success is no failure" $ property $ do
             status <- forAll $ Gen.int $ Range.linear 200 299
             judge (Reply status json "[]") === Nothing

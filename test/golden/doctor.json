@@ -19,7 +19,7 @@
       "note": null,
       "ran": "Local",
       "result": {"contents": "GhMissing", "tag": "Skip"},
-      "spent": 1
+      "spent": 0
     },
     {
       "check": "StateDirWritable",
@@ -41,7 +41,7 @@
       "ran": "Local",
       "result": {
         "contents": {
-          "next": "nix profile install nixpkgs#gh",
+          "next": "nix profile install 'nixpkgs#gh'",
           "reason": {"contents": "gh", "tag": "ProgramMissing"}
         },
         "tag": "Broken"

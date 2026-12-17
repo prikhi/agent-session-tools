@@ -13,7 +13,7 @@ import Network.HTTP.Client qualified as Http
 import Network.HTTP.Req qualified as Req
 
 import AgentSessionTools.GitHub.Internal.Http.Retry (retryException, retryReply, retryWait, retryWaits)
-import AgentSessionTools.GitHub.Internal.Http.Types (HttpMethod (..))
+import AgentSessionTools.GitHub.Internal.Http.Types (RequestKind (..))
 
 
 -- | The checks.
@@ -22,23 +22,23 @@ tests =
     testGroup
         "Retry"
         [ testCase "a read is retried on 502, 503 and 504, and on no other status" $ do
-            map (retryReply HttpGet) [502, 503, 504] @?= [True, True, True]
-            map (retryReply HttpGet) [200, 400, 403, 404, 429, 500, 501] @?= replicate 7 False
+            map (retryReply Read) [502, 503, 504] @?= [True, True, True]
+            map (retryReply Read) [200, 400, 403, 404, 429, 500, 501] @?= replicate 7 False
         , testCase "a write is never retried on a status" $
-            [retryReply m 503 | m <- [HttpPost, HttpPatch]] @?= [False, False]
+            retryReply Write 503 @?= False
         , testCase
             "a read is retried when the connection fails, times out or closes before an answer; a write is not; nothing else is"
             $ do
                 request <- Http.parseRequest "http://127.0.0.1:1/x"
                 let wrap = Req.VanillaHttpException . Http.HttpExceptionRequest request
-                map (retryException HttpGet . wrap) [Http.ConnectionTimeout, Http.ResponseTimeout, Http.NoResponseDataReceived]
+                map (retryException Read . wrap) [Http.ConnectionTimeout, Http.ResponseTimeout, Http.NoResponseDataReceived]
                     @?= [True, True, True]
-                retryException HttpGet (wrap $ Http.ConnectionFailure $ toException $ userError "refused") @?= True
-                retryException HttpPost (wrap Http.ConnectionTimeout) @?= False
-                retryException HttpPatch (wrap $ Http.ConnectionFailure $ toException $ userError "refused") @?= False
-                retryException HttpGet (wrap $ Http.TooManyRedirects []) @?= False
-                retryException HttpGet (Req.VanillaHttpException $ Http.InvalidUrlException "x" "no scheme") @?= False
-                retryException HttpGet (Req.JsonHttpException "not JSON") @?= False
+                retryException Read (wrap $ Http.ConnectionFailure $ toException $ userError "refused") @?= True
+                retryException Write (wrap Http.ConnectionTimeout) @?= False
+                retryException Write (wrap $ Http.ConnectionFailure $ toException $ userError "refused") @?= False
+                retryException Read (wrap $ Http.TooManyRedirects []) @?= False
+                retryException Read (Req.VanillaHttpException $ Http.InvalidUrlException "x" "no scheme") @?= False
+                retryException Read (Req.JsonHttpException "not JSON") @?= False
         , testCase "the waits: half a second, then a second, then none" $ do
             retryWaits @?= [0.5, 1]
             map retryWait [0, 1, 2, 3] @?= [Just 0.5, Just 1, Nothing, Nothing]

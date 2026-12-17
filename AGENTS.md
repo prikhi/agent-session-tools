@@ -441,8 +441,10 @@ commit.
 ## Short names
 
 A new name is spelled out, except these: `argv`, `cwd`, `pid`, `cli`, `url`,
-`http`, `json`, `jsonl`, `toml`, `sha`, `api`, `io`; and the command words
-`pr`, `ps`, `gh`.
+`http`, `json`, `jsonl`, `toml`, `sha`, `api`, `io`; `pull` (the design's own
+type names: `PullRequest`, `PullNumber`); `dir` (the design's keys: `log-dir`,
+`projects-dir`, `state dir`); `spec` (the ticket's word for a command's
+definition); and the command words `pr`, `ps`, `gh`.
 
 ## Language and extensions
 
@@ -451,5 +453,6 @@ A new name is spelled out, except these: `argv`, `cwd`, `pid`, `cli`, `url`,
 `OverloadedStrings`. A newtype's accessor is reached as `x.unFoo`. The
 warning set is `-Wall`, `-Wcompat`, `-Wincomplete-record-updates`,
 `-Wincomplete-uni-patterns`, `-Wredundant-constraints`,
-`-Wmissing-export-lists` and `-Wunused-packages`; they are errors in the
-flake build.
+`-Wmissing-export-lists`, `-Wunused-packages` and `-Winvalid-haddock` (with
+`-haddock`, so a haddock on a let or where binding is seen); they are errors
+in the flake build.

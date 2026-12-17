@@ -2,52 +2,79 @@
 
 {- | Asking git about a checkout, through the @git@ program run as an
 argv over the 'Process' effect: the checkout root and its origin URL
-from a folder, @HEAD@, whether a branch is pushed and at a commit, the
-rows of @git status@, the tracked files, the merge base with the default
-branch and the commit messages since it. Every read is local: nothing
-here touches the network or writes to the checkout. The remote is the
-one named @origin@.
+from a directory, @HEAD@, whether a branch is pushed and at a commit,
+the rows of @git status@, the tracked entries, the merge base with the
+default branch, and the commit messages and the added lines since it.
+Every read is local: nothing here touches the network or writes to the
+checkout. The remote is the one named @origin@. What git prints is
+parsed by "AgentSessionTools.Git.Internal.Output", re-exported here.
 -}
 module AgentSessionTools.Git
     ( Git (..)
-    , repoRoot
+    , checkoutRoot
     , originUrl
+    , withoutUserInfo
     , headSha
     , branchStanding
     , statusRows
     , trackedFiles
     , mergeBase
     , commitsSince
+    , addedLinesSince
 
       -- * What the reads answer
-    , Standing (..)
+    , RemoteStanding (..)
     , StatusRow (..)
-    , StatusCode (..)
-    , statusCode
+    , StatusLetter (..)
+    , statusLetter
     , parseStatusRows
+    , TrackedFile (..)
+    , TrackedKind (..)
+    , parseTrackedKind
+    , parseTrackedFiles
     , BaseRef (..)
     , defaultBaseRef
     , Commit (..)
     , parseCommits
+    , AddedLine (..)
+    , parseAddedLines
 
       -- * Failures
     , GitFailure (..)
+    , GitExitedData (..)
+    , GitOutputUnexpectedData (..)
     , GitRead (..)
     , describeGitFailure
     , runGitProcess
     ) where
 
+import Data.Aeson (ToJSON)
 import Data.Bifunctor (first)
 import Data.ByteString (ByteString)
 import Data.Text (Text)
 import Effectful (Dispatch (Dynamic), DispatchOf, Eff, Effect, (:>))
 import Effectful.Dispatch.Dynamic (interpret_, send)
+import GHC.Generics (Generic)
 
 import Data.Text qualified as T
 import Data.Text.Encoding qualified as TE
 import Data.Text.Encoding.Error qualified as TE
 
-import AgentSessionTools.GitHub.Types (Branch (..), NonZeroExit (unNonZeroExit), Sha (..), mkSha)
+import AgentSessionTools.Git.Internal.Output
+    ( AddedLine (..)
+    , Commit (..)
+    , StatusLetter (..)
+    , StatusRow (..)
+    , TrackedFile (..)
+    , TrackedKind (..)
+    , parseAddedLines
+    , parseCommits
+    , parseStatusRows
+    , parseTrackedFiles
+    , parseTrackedKind
+    , statusLetter
+    )
+import AgentSessionTools.GitHub.Types (Branch (..), NonZeroExit (unNonZeroExit), Sha (..), parseSha)
 import AgentSessionTools.Process
     ( Argv (..)
     , Finished (..)
@@ -57,31 +84,59 @@ import AgentSessionTools.Process
     , describeProcessFailure
     , runProgram
     )
+import AgentSessionTools.Text (firstLine, showText)
 
 
 -- | The git reads.
 data Git :: Effect where
-    RepoRoot :: FilePath -> Git m (Either GitFailure FilePath)
+    -- | The checkout root of a directory.
+    CheckoutRoot :: FilePath -> Git m (Either GitFailure FilePath)
+    -- | The origin URL of a checkout.
     OriginUrl :: FilePath -> Git m (Either GitFailure Text)
+    -- | The commit @HEAD@ is at.
     HeadSha :: FilePath -> Git m (Either GitFailure Sha)
-    BranchStanding :: FilePath -> Branch -> Sha -> Git m (Either GitFailure Standing)
+    -- | Where a branch stands on the remote, against a commit.
+    BranchStanding :: FilePath -> Branch -> Sha -> Git m (Either GitFailure RemoteStanding)
+    -- | The rows of @git status@.
     StatusRows :: FilePath -> Git m (Either GitFailure [StatusRow])
-    TrackedFiles :: FilePath -> Git m (Either GitFailure [FilePath])
+    -- | Every entry git tracks.
+    TrackedFiles :: FilePath -> Git m (Either GitFailure [TrackedFile])
+    -- | The merge base of @HEAD@ and a ref.
     MergeBase :: FilePath -> BaseRef -> Git m (Either GitFailure (Maybe Sha))
+    -- | The commits after a base, with their messages.
     CommitsSince :: FilePath -> Maybe Sha -> Git m (Either GitFailure [Commit])
+    -- | The lines the commits after a base added.
+    AddedLinesSince :: FilePath -> Maybe Sha -> Git m (Either GitFailure [AddedLine])
 
 
 type instance DispatchOf Git = Dynamic
 
 
--- | The root of the checkout a folder is in, as an absolute path.
-repoRoot :: (Git :> es) => FilePath -> Eff es (Either GitFailure FilePath)
-repoRoot = send . RepoRoot
+-- | The root of the checkout a directory is in, as an absolute path.
+checkoutRoot :: (Git :> es) => FilePath -> Eff es (Either GitFailure FilePath)
+checkoutRoot = send . CheckoutRoot
 
 
--- | The URL of the checkout's @origin@ remote, as the checkout spells it.
+-- | The URL of the checkout's @origin@ remote, as the checkout spells it,
+-- less a userinfo part of an http(s) URL ('withoutUserInfo').
 originUrl :: (Git :> es) => FilePath -> Eff es (Either GitFailure Text)
 originUrl = send . OriginUrl
+
+
+-- | An http(s) URL without its userinfo part: a CI runner spells its
+-- origin as @https://x-access-token:TOKEN\@github.com/o/r.git@, and the
+-- token must reach no output. From that spelling the URL is
+-- @https://github.com/o/r.git@; an ssh URL's user (@git\@@) is part of
+-- how git names the host and stays, as does an scp-like spelling.
+withoutUserInfo :: Text -> Text
+withoutUserInfo url = case T.breakOn "://" url of
+    (scheme, rest)
+        | scheme `elem` ["http", "https"]
+        , (authority, path) <- T.breakOn "/" (T.drop 3 rest)
+        , (_, host) <- T.breakOnEnd "@" authority
+        , not (T.null host) ->
+            scheme <> "://" <> host <> path
+    _ -> url
 
 
 -- | The commit @HEAD@ is at.
@@ -91,7 +146,7 @@ headSha = send . HeadSha
 
 -- | Whether the branch is pushed, and at the commit, as the last push or
 -- fetch left the remote-tracking ref @origin/<branch>@.
-branchStanding :: (Git :> es) => FilePath -> Branch -> Sha -> Eff es (Either GitFailure Standing)
+branchStanding :: (Git :> es) => FilePath -> Branch -> Sha -> Eff es (Either GitFailure RemoteStanding)
 branchStanding root branch sha = send $ BranchStanding root branch sha
 
 
@@ -100,8 +155,9 @@ statusRows :: (Git :> es) => FilePath -> Eff es (Either GitFailure [StatusRow])
 statusRows = send . StatusRows
 
 
--- | Every path git tracks, relative to the root, in git's order.
-trackedFiles :: (Git :> es) => FilePath -> Eff es (Either GitFailure [FilePath])
+-- | Every entry git tracks, relative to the root, in git's order, each
+-- with what kind of entry it is.
+trackedFiles :: (Git :> es) => FilePath -> Eff es (Either GitFailure [TrackedFile])
 trackedFiles = send . TrackedFiles
 
 
@@ -117,8 +173,15 @@ commitsSince :: (Git :> es) => FilePath -> Maybe Sha -> Eff es (Either GitFailur
 commitsSince root base = send $ CommitsSince root base
 
 
+-- | The lines the commits after the base up to @HEAD@ added, newest
+-- commit first; with no base, every commit @HEAD@ reaches, the root
+-- commit's whole tree among them.
+addedLinesSince :: (Git :> es) => FilePath -> Maybe Sha -> Eff es (Either GitFailure [AddedLine])
+addedLinesSince root base = send $ AddedLinesSince root base
+
+
 -- | Where a branch stands on the remote.
-data Standing
+data RemoteStanding
     = -- | No @origin/<branch>@: never pushed, or not fetched since.
       NotPushed
     | -- | Pushed, at another commit than the one asked about.
@@ -126,86 +189,6 @@ data Standing
     | -- | Pushed, at the commit asked about.
       PushedAtCommit
     deriving stock (Eq, Show)
-
-
--- | One row of @git status@: the two status columns and the path.
-data StatusRow = StatusRow
-    { index :: StatusCode
-    -- ^ The first column: the index against @HEAD@.
-    , workTree :: StatusCode
-    -- ^ The second column: the work tree against the index.
-    , path :: FilePath
-    -- ^ The path, relative to the root; for a rename or a copy, the new
-    -- one.
-    , renamedFrom :: Maybe FilePath
-    -- ^ The old path of a rename or a copy.
-    }
-    deriving stock (Eq, Show)
-
-
--- | A status column's value; the letter is git's (@git-status(1)@, the
--- short format).
-data StatusCode
-    = -- | A space.
-      Unmodified
-    | -- | @M@
-      Modified
-    | -- | @T@
-      TypeChanged
-    | -- | @A@
-      Added
-    | -- | @D@
-      Deleted
-    | -- | @R@
-      Renamed
-    | -- | @C@
-      Copied
-    | -- | @U@
-      Unmerged
-    | -- | @?@
-      Untracked
-    | -- | @!@
-      Ignored
-    deriving stock (Eq, Show, Bounded, Enum)
-
-
--- | A status column from git's letter; a letter git does not document is
--- refused by name.
-statusCode :: Char -> Either Text StatusCode
-statusCode = \case
-    ' ' -> Right Unmodified
-    'M' -> Right Modified
-    'T' -> Right TypeChanged
-    'A' -> Right Added
-    'D' -> Right Deleted
-    'R' -> Right Renamed
-    'C' -> Right Copied
-    'U' -> Right Unmerged
-    '?' -> Right Untracked
-    '!' -> Right Ignored
-    other -> Left $ "not a status letter: " <> T.singleton other
-
-
--- | The rows of @git status --porcelain=v1 -z@: each entry is the two
--- letters, a space and the path, ended by NUL; a rename or copy entry is
--- followed by the old path as its own NUL-ended field (@git-status(1)@,
--- the @-z@ format). From @ M a.txt\\0R  new.txt\\0old.txt\\0?? b\\0@ the
--- rows are @a.txt@ modified in the work tree, @new.txt@ renamed from
--- @old.txt@, and @b@ untracked.
-parseStatusRows :: Text -> Either Text [StatusRow]
-parseStatusRows raw = go $ filter (not . T.null) $ T.splitOn "\0" raw
-  where
-    go [] = Right []
-    go (entry : rest) = do
-        (index, workTree, path) <- fields entry
-        if index `elem` [Renamed, Copied] || workTree `elem` [Renamed, Copied]
-            then case rest of
-                old : rest' -> (StatusRow {index, workTree, path, renamedFrom = Just $ T.unpack old} :) <$> go rest'
-                [] -> Left $ "a rename of " <> T.pack path <> " names no old path"
-            else (StatusRow {index, workTree, path, renamedFrom = Nothing} :) <$> go rest
-    fields entry = case T.unpack $ T.take 3 entry of
-        [x, y, ' '] | T.length entry > 3 -> (,,T.unpack (T.drop 3 entry)) <$> statusCode x <*> statusCode y
-        _ -> Left $ "not a status entry: " <> entry
 
 
 -- | The ref the merge base is taken against: @origin/<branch>@ for a
@@ -222,52 +205,73 @@ defaultBaseRef = \case
     Nothing -> BaseRef "origin/HEAD"
 
 
--- | A commit and its message.
-data Commit = Commit
-    { sha :: Sha
-    , message :: Text
-    -- ^ The subject and the body, trailing blank lines dropped.
-    }
-    deriving stock (Eq, Show)
-
-
--- | The commits of @git log -z --format=%H%n%B@: each record is the
--- commit id, a newline and the raw message, ended by NUL. From
--- @<40 digits>\\nSubject\\n\\nBody\\n\\0@ the one commit's message is
--- @Subject\\n\\nBody@.
-parseCommits :: Text -> Either Text [Commit]
-parseCommits raw = traverse commit $ filter (not . T.null) $ T.splitOn "\0" raw
-  where
-    commit record = do
-        let (idLine, rest) = T.breakOn "\n" record
-        sha <- mkSha $ T.strip idLine
-        pure Commit {sha, message = T.stripEnd $ T.drop 1 rest}
-
-
 -- | Why git gave no answer.
 data GitFailure
     = -- | git could not run.
       GitUnavailable ProcessFailure
-    | -- | git exited nonzero on the read: its code, and the first line it
-      -- wrote to stderr (its @fatal:@ line; hints follow it), echoed as it
-      -- is.
-      GitExited GitRead NonZeroExit Text
-    | -- | What git printed on the read could not be parsed: why.
-      GitOutputUnexpected GitRead Text
-    deriving stock (Eq, Show)
+    | -- | git exited nonzero on a read.
+      GitExited GitExitedData
+    | -- | What git printed on a read could not be parsed.
+      GitOutputUnexpected GitOutputUnexpectedData
+    deriving stock (Eq, Show, Generic)
+
+
+instance ToJSON GitFailure
+
+
+-- | A read git exited nonzero on.
+data GitExitedData = GitExitedData
+    { read :: GitRead
+    -- ^ Which read.
+    , code :: NonZeroExit
+    -- ^ Its exit code.
+    , line :: Text
+    -- ^ The first line it wrote to stderr (its @fatal:@ line; hints follow
+    -- it), echoed as it is.
+    }
+    deriving stock (Eq, Show, Generic)
+
+
+instance ToJSON GitExitedData
+
+
+-- | A read whose output could not be parsed.
+data GitOutputUnexpectedData = GitOutputUnexpectedData
+    { read :: GitRead
+    -- ^ Which read.
+    , why :: Text
+    -- ^ What the parser refused.
+    }
+    deriving stock (Eq, Show, Generic)
+
+
+instance ToJSON GitOutputUnexpectedData
 
 
 -- | Which read failed.
 data GitRead
-    = ReadRoot
-    | ReadOrigin
-    | ReadHead
-    | ReadStanding
-    | ReadStatus
-    | ReadTracked
-    | ReadMergeBase
-    | ReadCommits
-    deriving stock (Eq, Show, Bounded, Enum)
+    = -- | The checkout root.
+      ReadRoot
+    | -- | The origin URL.
+      ReadOrigin
+    | -- | @HEAD@.
+      ReadHead
+    | -- | The remote-tracking branch.
+      ReadStanding
+    | -- | The status rows.
+      ReadStatus
+    | -- | The tracked entries.
+      ReadTracked
+    | -- | The merge base.
+      ReadMergeBase
+    | -- | The commit messages.
+      ReadCommits
+    | -- | The added lines.
+      ReadAddedLines
+    deriving stock (Eq, Show, Bounded, Enum, Generic)
+
+
+instance ToJSON GitRead
 
 
 -- | One line: the read, what failed, and the next step where there is
@@ -275,9 +279,10 @@ data GitRead
 describeGitFailure :: GitFailure -> Text
 describeGitFailure = \case
     GitUnavailable failure -> describeProcessFailure failure
-    GitExited which code line ->
-        "git exited " <> T.pack (show code.unNonZeroExit) <> " " <> reading which <> ": " <> line
-    GitOutputUnexpected which why -> "git printed something unexpected " <> reading which <> ": " <> why
+    GitExited exited ->
+        "git exited " <> showText exited.code.unNonZeroExit <> " " <> reading exited.read <> ": " <> exited.line
+    GitOutputUnexpected unexpected ->
+        "git printed something unexpected " <> reading unexpected.read <> ": " <> unexpected.why
   where
     reading = \case
         ReadRoot -> "finding the checkout root"
@@ -285,18 +290,19 @@ describeGitFailure = \case
         ReadHead -> "reading HEAD"
         ReadStanding -> "reading the remote-tracking branch"
         ReadStatus -> "reading the status"
-        ReadTracked -> "listing the tracked files"
+        ReadTracked -> "listing the tracked entries"
         ReadMergeBase -> "finding the merge base"
         ReadCommits -> "reading the commit messages"
+        ReadAddedLines -> "reading the commits' added lines"
 
 
--- | The real git, run as @git -C <folder> ...@ through the Process
+-- | The real git, run as @git -C <directory> ...@ through the Process
 -- effect.
 runGitProcess :: (Process :> es) => Eff (Git : es) a -> Eff es a
 runGitProcess = interpret_ $ \case
-    RepoRoot cwd -> fmap (T.unpack . firstLine) <$> git ReadRoot cwd ["rev-parse", "--show-toplevel"]
-    OriginUrl root -> fmap firstLine <$> git ReadOrigin root ["remote", "get-url", "origin"]
-    HeadSha root -> (>>= parsed ReadHead mkSha . firstLine) <$> git ReadHead root ["rev-parse", "HEAD"]
+    CheckoutRoot cwd -> fmap (T.unpack . firstLine) <$> git ReadRoot cwd ["rev-parse", "--show-toplevel"]
+    OriginUrl root -> fmap (withoutUserInfo . firstLine) <$> git ReadOrigin root ["remote", "get-url", "origin"]
+    HeadSha root -> (>>= parsed ReadHead parseSha . firstLine) <$> git ReadHead root ["rev-parse", "HEAD"]
     BranchStanding root branch sha ->
         verify ReadStanding root ("refs/remotes/origin/" <> branch.unBranch) >>= \case
             Left failure -> pure $ Left failure
@@ -305,7 +311,7 @@ runGitProcess = interpret_ $ \case
     StatusRows root ->
         (>>= parsed ReadStatus parseStatusRows) <$> git ReadStatus root ["status", "--porcelain=v1", "-z"]
     TrackedFiles root ->
-        fmap (map T.unpack . filter (not . T.null) . T.splitOn "\0") <$> git ReadTracked root ["ls-files", "-z"]
+        (>>= parsed ReadTracked parseTrackedFiles) <$> git ReadTracked root ["ls-files", "-z", "--stage"]
     MergeBase root base ->
         verify ReadMergeBase root base.unBaseRef >>= \case
             Left failure -> pure $ Left failure
@@ -313,15 +319,23 @@ runGitProcess = interpret_ $ \case
             Right (Just _) -> (>>= zeroOrOne ReadMergeBase) <$> run root ["merge-base", "HEAD", base.unBaseRef]
     CommitsSince root base ->
         (>>= parsed ReadCommits parseCommits)
-            <$> git ReadCommits root ["log", "-z", "--format=%H%n%B", maybe "HEAD" (\sha -> sha.unSha <> "..HEAD") base]
+            <$> git ReadCommits root ["log", "-z", "--format=%H%n%B", range base]
+    AddedLinesSince root base ->
+        (>>= parsed ReadAddedLines parseAddedLines)
+            <$> git
+                ReadAddedLines
+                root
+                ["log", "-p", "--no-prefix", "--no-color", "--no-ext-diff", "--format=%x00%H", range base]
   where
+    -- The commits after the base, or every commit HEAD reaches.
+    range = maybe "HEAD" (\sha -> sha.unSha <> "..HEAD")
     -- A read that must exit zero: its stdout.
     git which root arguments =
         run root arguments >>= \case
             Left failure -> pure $ Left failure
             Right finished -> pure $ case finished.exit of
                 ExitedZero -> Right $ decode finished.stdout
-                ExitedNonZero code -> Left $ GitExited which code $ errorLine finished.stderr
+                ExitedNonZero code -> Left $ exited which code finished.stderr
     -- @rev-parse --verify --quiet@: the object the ref names, or Nothing
     -- when the ref does not exist (exit 1, as git-rev-parse(1) documents
     -- @--quiet@).
@@ -329,15 +343,14 @@ runGitProcess = interpret_ $ \case
     -- A read whose exit 1 is an answer (nothing there) and whose exit 0
     -- prints a commit id.
     zeroOrOne which finished = case finished.exit of
-        ExitedZero -> Just <$> parsed which mkSha (firstLine $ decode finished.stdout)
+        ExitedZero -> Just <$> parsed which parseSha (firstLine $ decode finished.stdout)
         ExitedNonZero code
             | code.unNonZeroExit == 1 -> Right Nothing
-            | otherwise -> Left $ GitExited which code $ errorLine finished.stderr
+            | otherwise -> Left $ exited which code finished.stderr
     run root arguments =
         first GitUnavailable <$> runProgram Argv {program = "git", arguments = "-C" : T.pack root : arguments}
-    parsed which parse = first (GitOutputUnexpected which) . parse
-    firstLine :: Text -> Text
-    firstLine = T.strip . T.takeWhile (/= '\n')
+    parsed which parse = first (\why -> GitOutputUnexpected GitOutputUnexpectedData {read = which, why}) . parse
+    exited which code err = GitExited GitExitedData {read = which, code, line = errorLine err}
     errorLine out = case filter (not . T.null) $ T.lines $ decode out of
         line : _ -> line
         [] -> "(no message)"

@@ -1,14 +1,18 @@
 {- | The real git interpreter on a scratch repository: every read of the
-effect, the status rows and the commit records parsed from git's own
-output, the no-base path when the base ref was never fetched, and a
-folder that is no repository.
+effect, the status rows, the index entries, the commit records and the
+added lines parsed from git's own output, the no-base path when the base
+ref was never fetched, a directory that is no repository, and every
+failure through its one line.
 -}
 module AgentSessionTools.GitTest
     ( tests
     ) where
 
 import Data.List (sortOn)
+import Data.Maybe (fromMaybe)
+import Data.Text (Text)
 import Effectful (runEff)
+import System.Directory (createFileLink, getPermissions, setOwnerExecutable, setPermissions)
 import System.FilePath (takeDirectory, (</>))
 import Test.Tasty (TestTree, testGroup)
 import Test.Tasty.HUnit (assertFailure, testCase, (@?=))
@@ -16,32 +20,43 @@ import Test.Tasty.HUnit (assertFailure, testCase, (@?=))
 import Data.Text qualified as T
 
 import AgentSessionTools.Assert (assertContains, assertPlainAscii, assertRight)
-import AgentSessionTools.Build (fullSha)
+import AgentSessionTools.Build (branch, fullSha, repository)
 import AgentSessionTools.Git
-    ( BaseRef (..)
+    ( AddedLine (..)
+    , BaseRef (..)
     , Commit (..)
+    , GitExitedData (..)
     , GitFailure (..)
+    , GitOutputUnexpectedData (..)
     , GitRead (..)
-    , Standing (..)
-    , StatusCode (..)
+    , RemoteStanding (..)
+    , StatusLetter (..)
     , StatusRow (..)
+    , TrackedFile (..)
+    , TrackedKind (..)
+    , addedLinesSince
     , branchStanding
+    , checkoutRoot
     , commitsSince
     , defaultBaseRef
     , describeGitFailure
     , headSha
     , mergeBase
     , originUrl
+    , parseAddedLines
     , parseCommits
     , parseStatusRows
-    , repoRoot
+    , parseTrackedFiles
+    , parseTrackedKind
     , runGitProcess
-    , statusCode
+    , statusLetter
     , statusRows
     , trackedFiles
+    , withoutUserInfo
     )
-import AgentSessionTools.GitHub.Types (Branch (..), NonZeroExit (unNonZeroExit), Sha (..), mkNonZeroExit)
-import AgentSessionTools.Process (ProcessFailure (..), runProcessIO)
+import AgentSessionTools.GitHub.Types (NonZeroExit (unNonZeroExit), Sha (..), parseNonZeroExit)
+import AgentSessionTools.Process (ProcessFailure (..), ProgramNotStartedData (..), runProcessIO)
+import AgentSessionTools.Profile (originRepository)
 import AgentSessionTools.Scratch (commitIn, gitIn, withScratchRepo, writeIn)
 
 
@@ -50,24 +65,39 @@ tests :: TestTree
 tests =
     testGroup
         "Git"
-        [ testCase "the root from a folder inside the checkout, the origin URL as spelled, and HEAD" $
+        [ testCase "the root from a directory inside the checkout, the origin URL as spelled, and HEAD" $
             withScratchRepo $ \repo -> do
                 writeIn repo "sub/deep.txt" "deep\n"
-                first <- commitIn repo "Add a nested file"
-                root <- assertRight =<< run (repoRoot $ repo </> "sub")
+                first' <- commitIn repo "Add a nested file"
+                root <- assertRight =<< run (checkoutRoot $ repo </> "sub")
                 root @?= repo
                 origin <- assertRight =<< run (originUrl repo)
                 assertContains "origin.git" origin
                 sha <- assertRight =<< run (headSha repo)
-                sha @?= first
+                sha @?= first'
+        , testCase
+            "an origin URL with a userinfo part (a CI runner's token spelling) is read without it, and still names the repository"
+            $ withScratchRepo
+            $ \repo -> do
+                _ <-
+                    gitIn repo ["remote", "set-url", "origin", "https://x-access-token:TOKEN123@github.com/example-org/example-repo.git"]
+                origin <- assertRight =<< run (originUrl repo)
+                origin @?= "https://github.com/example-org/example-repo.git"
+                originRepository origin @?= Just repository
+        , testCase "the userinfo rule, purely: http(s) loses it; an ssh URL's user and an scp-like spelling stay" $ do
+            withoutUserInfo "https://x-access-token:TOKEN@github.com/o/r.git" @?= "https://github.com/o/r.git"
+            withoutUserInfo "https://TOKEN@github.com/o/r" @?= "https://github.com/o/r"
+            withoutUserInfo "https://github.com/o/r.git" @?= "https://github.com/o/r.git"
+            withoutUserInfo "ssh://git@github.com/o/r.git" @?= "ssh://git@github.com/o/r.git"
+            withoutUserInfo "git@github.com:o/r.git" @?= "git@github.com:o/r.git"
         , testCase "a branch's standing: pushed at the commit, pushed elsewhere after a commit, never pushed" $
             withScratchRepo $ \repo -> do
                 pushed <- assertRight =<< run (headSha repo)
-                run (branchStanding repo (Branch "main") pushed) >>= (@?= Right PushedAtCommit)
+                run (branchStanding repo (branch "main") pushed) >>= (@?= Right PushedAtCommit)
                 writeIn repo "more.txt" "more\n"
                 later <- commitIn repo "Add more"
-                run (branchStanding repo (Branch "main") later) >>= (@?= Right (PushedElsewhere pushed))
-                run (branchStanding repo (Branch "topic") later) >>= (@?= Right NotPushed)
+                run (branchStanding repo (branch "main") later) >>= (@?= Right (PushedElsewhere pushed))
+                run (branchStanding repo (branch "topic") later) >>= (@?= Right NotPushed)
         , testCase "the status rows: a modified file, a staged rename with its old path, an untracked file; else none" $
             withScratchRepo $ \repo -> do
                 run (statusRows repo) >>= (@?= Right [])
@@ -82,18 +112,44 @@ tests =
                         , StatusRow {index = Renamed, workTree = Unmodified, path = "d.txt", renamedFrom = Just "c.txt"}
                         , StatusRow {index = Untracked, workTree = Untracked, path = "new.txt", renamedFrom = Nothing}
                         ]
-        , testCase "the tracked files, relative to the root, in git's order; an untracked file is not among them" $
-            withScratchRepo $ \repo -> do
+        , testCase
+            "the tracked entries, relative to the root, in git's order, each with its kind; an untracked file is not among them"
+            $ withScratchRepo
+            $ \repo -> do
                 writeIn repo "src/a.hs" "a\n"
-                _ <- commitIn repo "Add a"
+                writeIn repo "run.sh" "#!/bin/sh\n"
+                getPermissions (repo </> "run.sh") >>= setPermissions (repo </> "run.sh") . setOwnerExecutable True
+                createFileLink "README.md" (repo </> "link")
+                _ <- commitIn repo "Add a file, a script and a link"
                 writeIn repo "untracked.txt" "x\n"
-                run (trackedFiles repo) >>= (@?= Right ["README.md", "src/a.hs"])
+                run (trackedFiles repo)
+                    >>= ( @?=
+                            Right
+                                [ TrackedFile "README.md" RegularFile
+                                , TrackedFile "link" SymbolicLink
+                                , TrackedFile "run.sh" ExecutableFile
+                                , TrackedFile "src/a.hs" RegularFile
+                                ]
+                        )
+        , testCase
+            "an index entry is the mode, the object, the stage, a tab and the path; a mode git does not document is refused"
+            $ do
+                parseTrackedFiles
+                    ( "100644 4c7442bcf5acd0f1e2a95fe4f12b12c6b779b585 0\ta.txt\0\&"
+                        <> "120000 c59d9b6344f1af00e504ba698129f07a34bbed8d 0\tlink\0"
+                    )
+                    @?= Right [TrackedFile "a.txt" RegularFile, TrackedFile "link" SymbolicLink]
+                parseTrackedFiles "160000 8fb031322ca2b90b2c9e17e2e1315829318d824b 0\tsub\0"
+                    @?= Right [TrackedFile "sub" Submodule]
+                parseTrackedKind "100755" @?= Right ExecutableFile
+                parseTrackedKind "040000" @?= Left "not an index mode: 040000"
+                parseTrackedFiles "garbage" @?= Left "not an index entry: garbage"
         , testCase "the merge base with origin/main; none with a ref never fetched (origin/HEAD here) or not there" $
             withScratchRepo $ \repo -> do
                 pushed <- assertRight =<< run (headSha repo)
                 writeIn repo "x.txt" "x\n"
                 _ <- commitIn repo "Add x"
-                run (mergeBase repo $ defaultBaseRef $ Just $ Branch "main") >>= (@?= Right (Just pushed))
+                run (mergeBase repo $ defaultBaseRef $ Just $ branch "main") >>= (@?= Right (Just pushed))
                 run (mergeBase repo $ defaultBaseRef Nothing) >>= (@?= Right Nothing)
                 run (mergeBase repo $ BaseRef "origin/nothing") >>= (@?= Right Nothing)
         , testCase "the commits since the base, newest first, subject and body kept; with no base, every commit" $
@@ -108,16 +164,36 @@ tests =
                 everything <- assertRight =<< run (commitsSince repo Nothing)
                 map (.sha) everything @?= [third, second, base]
                 map (.message) (drop 2 everything) @?= ["First commit"]
-        , testCase "a folder that is no repository fails with git's exit 128 on the root read" $
+        , testCase
+            "the added lines since the base, newest commit first, each at its line in the file; with no base, the root commit's too"
+            $ withScratchRepo
+            $ \repo -> do
+                base <- assertRight =<< run (headSha repo)
+                writeIn repo "x.txt" "one\ntwo\n"
+                second <- commitIn repo "Add x"
+                writeIn repo "x.txt" "one\nbetween\ntwo\n"
+                third <- commitIn repo "Insert a line"
+                run (addedLinesSince repo $ Just base)
+                    >>= ( @?=
+                            Right
+                                [ AddedLine third "x.txt" 2 "between"
+                                , AddedLine second "x.txt" 1 "one"
+                                , AddedLine second "x.txt" 2 "two"
+                                ]
+                        )
+                everything <- assertRight =<< run (addedLinesSince repo Nothing)
+                filter ((== base) . (.commit)) everything @?= [AddedLine base "README.md" 1 "A scratch repository."]
+        , testCase "a directory that is no repository fails with git's exit 128 on the root read" $
             withScratchRepo $ \repo ->
-                run (repoRoot $ takeDirectory repo) >>= \case
-                    Left (GitExited ReadRoot code line) -> do
-                        code.unNonZeroExit @?= 128
-                        assertContains "not a git repository" line
+                run (checkoutRoot $ takeDirectory repo) >>= \case
+                    Left (GitExited exited) -> do
+                        exited.read @?= ReadRoot
+                        exited.code.unNonZeroExit @?= 128
+                        assertContains "not a git repository" exited.line
                     other -> assertFailure $ "expected exit 128, got " <> show other
         , testCase "the status letters are git's; another is refused by name; a rename entry carries its old path" $ do
             mapM_
-                (\(c, code) -> statusCode c @?= Right code)
+                (\(letter, value) -> statusLetter letter @?= Right value)
                 [ (' ', Unmodified)
                 , ('M', Modified)
                 , ('T', TypeChanged)
@@ -129,7 +205,7 @@ tests =
                 , ('?', Untracked)
                 , ('!', Ignored)
                 ]
-            statusCode 'X' @?= Left "not a status letter: X"
+            statusLetter 'X' @?= Left "not a status letter: X"
             parseStatusRows " M a.txt\0R  new.txt\0old.txt\0?? b\0"
                 @?= Right
                     [ StatusRow Unmodified Modified "a.txt" Nothing
@@ -145,17 +221,63 @@ tests =
             case parseCommits "nope\nSubject\0" of
                 Left why -> assertContains "not a full commit id" why
                 Right got -> assertFailure $ "expected a refusal, got " <> show got
-        , testCase "each failure's line is ASCII and names what git was doing" $
+        , testCase "a patch record: the hunk's counts place each added line; a deletion adds nothing; a bad header is refused" $ do
+            let sha = fullSha "abc"
+                record =
+                    T.unlines
+                        [ "\0" <> sha.unSha
+                        , "diff --git a.txt a.txt"
+                        , "--- a.txt"
+                        , "+++ a.txt"
+                        , "@@ -1,3 +1,4 @@"
+                        , " one"
+                        , "-two"
+                        , "+TWO"
+                        , "+two and a half"
+                        , " three"
+                        , "diff --git gone.txt gone.txt"
+                        , "--- gone.txt"
+                        , "+++ /dev/null"
+                        , "@@ -1 +0,0 @@"
+                        , "-bye"
+                        , "\\ No newline at end of file"
+                        ]
+            parseAddedLines record
+                @?= Right [AddedLine sha "a.txt" 2 "TWO", AddedLine sha "a.txt" 3 "two and a half"]
+            parseAddedLines "" @?= Right []
+            parseAddedLines ("\0" <> sha.unSha <> "\n+++ a.txt\n@@ nonsense @@\n+x\n") @?= Left "not a hunk header: @@ nonsense @@"
+            parseAddedLines "garbage" @?= Left "not a patch record: garbage"
+        , testCase "every failure's line is ASCII and names what git was doing: each read through each constructor" $ do
+            let code128 = fromMaybe (error "nonzero") $ parseNonZeroExit 128
+                exited which = GitExited GitExitedData {read = which, code = code128, line = "fatal: no"}
+                unexpected which = GitOutputUnexpected GitOutputUnexpectedData {read = which, why = "nope"}
+                notFound = GitUnavailable $ ProgramNotFound "git"
+                notStarted = GitUnavailable $ ProgramNotStarted ProgramNotStartedData {program = "git", why = "a fault"}
+                naming =
+                    [ (ReadRoot, "checkout root")
+                    , (ReadOrigin, "origin URL")
+                    , (ReadHead, "HEAD")
+                    , (ReadStanding, "remote-tracking branch")
+                    , (ReadStatus, "status")
+                    , (ReadTracked, "tracked entries")
+                    , (ReadMergeBase, "merge base")
+                    , (ReadCommits, "commit messages")
+                    , (ReadAddedLines, "added lines")
+                    ]
+            map fst naming @?= [minBound .. maxBound]
             mapM_
-                ( \failure -> do
-                    let line = describeGitFailure failure
-                    assertPlainAscii line
-                    assertContains "git" line
+                ( \(which, fragment) -> do
+                    describes (fragment <> ": fatal: no") $ exited which
+                    describes (fragment <> ": nope") $ unexpected which
                 )
-                [ GitUnavailable (ProgramMissing "git")
-                , GitExited ReadOrigin (either (error . T.unpack) id $ mkNonZeroExit 128) "fatal: no such remote"
-                , GitOutputUnexpected ReadCommits "nope"
-                ]
+                naming
+            describes "not installed" notFound
+            describes "could not be started: a fault" notStarted
         ]
   where
     run = runEff . runProcessIO . runGitProcess
+    describes :: Text -> GitFailure -> IO ()
+    describes fragment failure = do
+        let line = describeGitFailure failure
+        assertPlainAscii line
+        assertContains fragment line

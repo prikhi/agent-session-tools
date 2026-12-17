@@ -1,11 +1,15 @@
 {- | @doctor@ on the fakes: every check's three outcomes, in the block's
 order; the one request counted against the fake's program runs; the
-golden of the @--json@ form; the timing helper on the fake clock.
+token read through the fake gh; the exits the reports produce tied to
+the one exit list; the golden of the @--json@ form; the timing helper on
+the fake clock.
 -}
 module AgentSessionTools.DoctorTest
     ( tests
     ) where
 
+import Data.List (nub, sortOn)
+import Data.Maybe (fromMaybe)
 import Data.Text (Text)
 import Data.Time (UTCTime (..), fromGregorian)
 import Effectful (runPureEff)
@@ -16,7 +20,7 @@ import Data.Map.Strict qualified as Map
 import Data.Text qualified as T
 
 import AgentSessionTools.Assert (assertPlainAscii, assertRight)
-import AgentSessionTools.Cli.Doctor (doctorRequests)
+import AgentSessionTools.Cli.Doctor (doctorExitHelp, doctorRequests)
 import AgentSessionTools.Clock (wait)
 import AgentSessionTools.Doctor
     ( DoctorCheck (..)
@@ -31,10 +35,8 @@ import AgentSessionTools.Doctor
     , SkipReason (..)
     , Spent (..)
     , Timed (..)
-    , TokenStatus (..)
     , doctor
     , doctorExit
-    , doctorExits
     , ghStatusArgv
     , ghVersionArgv
     , gitVersionArgv
@@ -52,14 +54,14 @@ import AgentSessionTools.Fake
     , runProcessFake
     )
 import AgentSessionTools.Files (FileProblem (..))
-import AgentSessionTools.Git (GitFailure (..), GitRead (..))
-import AgentSessionTools.GitHub.Types (NextCommand (..), mkNonZeroExit)
+import AgentSessionTools.Git (GitExitedData (..), GitFailure (..), GitOutputUnexpectedData (..), GitRead (..))
+import AgentSessionTools.GitHub.Types (NextCommand (..), parseNonZeroExit)
 import AgentSessionTools.Golden (assertGolden)
-import AgentSessionTools.Process qualified as Process
+import AgentSessionTools.Process (ProcessFailure (..), ProgramNotStartedData (..))
 import AgentSessionTools.Profile (ProfileEntry (..), ProfileName (..), parseProfile)
 import AgentSessionTools.Render (renderDoctor)
 import AgentSessionTools.State (StateDir (..))
-import AgentSessionTools.Token (TokenError (..))
+import AgentSessionTools.Token (ghProgram, ghTokenArgv)
 
 
 -- | The checks.
@@ -75,36 +77,42 @@ tests =
             map (.ran) report.lines @?= [Local, AtGitHub, Local, Local, Local, Local]
             map (.note) report.lines
                 @?= [Just "profile example", Nothing, Nothing, Just stateDir, Just gitVersion, Just ghVersion]
-            map (.spent) report.lines
-                @?= [Milliseconds 6, Milliseconds 0, Milliseconds 55, Milliseconds 0, Milliseconds 0, Milliseconds 0]
+            map (.spent) report.lines @?= Milliseconds 6 : replicate 5 (Milliseconds 0)
             exitCode (doctorExit report) @?= exitCode Done
-            map exitCode doctorExits @?= map exitCode [Done, SubjectFailed]
             length [() | RanProgram argv <- calls, argv == ghStatusArgv] @?= doctorRequests
-        , testCase "gh missing: the login and token checks skipped, gh auth status never run, gh present broken" $ do
+            length [() | RanProgram argv <- calls, argv == ghTokenArgv ghProgram] @?= 1
+        , testCase "gh missing: the login and token checks skipped at 0 cost, gh never asked, gh present broken" $ do
             input <- healthyInput
-            (report, calls) <-
-                runDoctor
-                    healthy {programs = Map.delete ghVersionArgv healthy.programs}
-                    input {token = Timed (TokenNotRead GhNotInstalled) (Milliseconds 1)}
+            (report, calls) <- runDoctor healthy {programs = Map.delete ghVersionArgv healthy.programs} input
             resultOf GhLoggedIn report @?= Skip GhMissing
             resultOf TokenReadable report @?= Skip GhMissing
+            map (.spent) (filter ((`elem` [GhLoggedIn, TokenReadable]) . (.check)) report.lines)
+                @?= [Milliseconds 0, Milliseconds 0]
             resultOf GhPresent report
-                @?= Broken (DoctorFailure (ProgramMissing "gh") (NextCommand "nix profile install nixpkgs#gh"))
+                @?= Broken (DoctorFailure (ProgramMissing "gh") (NextCommand "nix profile install 'nixpkgs#gh'"))
             map (.result) (take 1 report.lines) @?= [Ok]
             exitCode (doctorExit report) @?= exitCode SubjectFailed
-            [() | RanProgram argv <- calls, argv == ghStatusArgv] @?= []
+            [() | RanProgram argv <- calls, argv `elem` [ghStatusArgv, ghTokenArgv ghProgram]] @?= []
             assertGolden "doctor.json" report
         , testCase "not logged in and no token: both lines are broken and name gh auth login as the next command" $ do
             input <- healthyInput
             (report, _) <-
                 runDoctor
                     healthy
-                        { programs = Map.insert ghStatusArgv (exitedWith 1 "" "not logged in\n") healthy.programs
+                        { programs =
+                            Map.insert (ghTokenArgv ghProgram) (exitedWith 1 "" "no oauth token\n") $
+                                Map.insert ghStatusArgv (exitedWith 1 "" "not logged in\n") healthy.programs
                         }
-                    input {token = Timed (TokenNotRead $ GhNoToken 1) (Milliseconds 2)}
+                    input
             resultOf GhLoggedIn report @?= Broken (DoctorFailure NotLoggedIn login)
             resultOf TokenReadable report @?= Broken (DoctorFailure TokenUnreadable login)
             exitCode (doctorExit report) @?= exitCode SubjectFailed
+        , testCase "a gh that cannot start: the token line is broken with the system's reason, not with gh auth login" $ do
+            input <- healthyInput
+            let notStarted = Left $ ProgramNotStarted ProgramNotStartedData {program = "gh", why = "why"}
+            (report, _) <-
+                runDoctor healthy {programs = Map.insert (ghTokenArgv ghProgram) notStarted healthy.programs} input
+            resultOf TokenReadable report @?= Broken (DoctorFailure (GhNotStartable "why") (NextCommand "gh --version"))
         , testCase
             "no profile matches the origin: the first line is broken, with a command that writes the smallest profile"
             $ do
@@ -114,11 +122,11 @@ tests =
                     @?= Broken
                         ( DoctorFailure (OriginMatchesNoProfile origin) $
                             NextCommand $
-                                "mkdir -p "
+                                "mkdir -p '"
                                     <> T.pack profilesDir
-                                    <> " && printf '[repo]\\norigin = \"example-org/example-repo\"\\n' > "
+                                    <> "' && printf '[repository]\\norigin = \"example-org/example-repo\"\\n' > '"
                                     <> T.pack profilesDir
-                                    <> "/example-repo.toml"
+                                    <> "/example-repo.toml'"
                         )
                 resultOf StateDirWritable report @?= Skip NoProfileForOrigin
                 exitCode (doctorExit report) @?= exitCode SubjectFailed
@@ -131,38 +139,59 @@ tests =
                 other -> assertFailure $ "expected a broken line, got " <> show other
             resultOf StateDirWritable report @?= Ok
         , testCase
-            "not in a checkout: the profile and state checks are skipped; git missing: skipped so, git present broken"
+            "outside a checkout, or in one with no origin: the profile line is broken, git's own read as the next command; the state check skips"
             $ do
                 input <- healthyInput
-                let notRepo = GitExited ReadRoot code128 "fatal: not a git repository"
-                    code128 = either (error . T.unpack) id $ mkNonZeroExit 128
-                    noGitAtAll = GitUnavailable $ Process.ProgramMissing "git"
+                let notRepo = gitExited ReadRoot 128 "fatal: not a git repository"
+                    noOrigin = gitExited ReadOrigin 2 "error: No such remote 'origin'"
                     noRepo = withoutProfile input
                 (outside, _) <- runDoctor healthy noRepo {origin = Timed (Left notRepo) (Milliseconds 0)}
-                resultOf ProfileMatchesOrigin outside @?= Skip NotInCheckout
-                resultOf StateDirWritable outside @?= Skip NotInCheckout
-                exitCode (doctorExit outside) @?= exitCode Done
-                (noGit, _) <-
-                    runDoctor
-                        healthy {programs = Map.delete gitVersionArgv healthy.programs}
-                        (withoutProfile input) {origin = Timed (Left noGitAtAll) (Milliseconds 0)}
-                resultOf ProfileMatchesOrigin noGit @?= Skip GitMissing
-                resultOf StateDirWritable noGit @?= Skip GitMissing
-                resultOf GitPresent noGit
-                    @?= Broken (DoctorFailure (ProgramMissing "git") (NextCommand "nix profile install nixpkgs#git"))
-        , testCase "the state dir refuses the probe: broken, with chmod for a permission problem, else mkdir" $ do
+                resultOf ProfileMatchesOrigin outside @?= brokenOrigin notRepo "git rev-parse --show-toplevel"
+                resultOf StateDirWritable outside @?= Skip NoProfileForOrigin
+                exitCode (doctorExit outside) @?= exitCode SubjectFailed
+                (remoteless, _) <- runDoctor healthy noRepo {origin = Timed (Left noOrigin) (Milliseconds 0)}
+                resultOf ProfileMatchesOrigin remoteless @?= brokenOrigin noOrigin "git remote get-url origin"
+        , testCase "git missing: the profile and state checks are skipped, git present broken with the install command" $ do
             input <- healthyInput
-            (denied, _) <- runDoctor healthy {writeRefused = const $ Just NoPermission} input
-            resultOf StateDirWritable denied
-                @?= Broken (DoctorFailure unwritable (NextCommand $ "chmod u+w " <> stateDir))
-            (other, world) <- runDoctorWorld healthy {writeRefused = const $ Just DiskFull} input
-            resultOf StateDirWritable other
-                @?= Broken (DoctorFailure unwritable (NextCommand $ "mkdir -p " <> stateDir))
-            Map.keys world.disk @?= []
+            let noGitAtAll = GitUnavailable $ ProgramNotFound "git"
+            (noGit, _) <-
+                runDoctor
+                    healthy {programs = Map.delete gitVersionArgv healthy.programs}
+                    (withoutProfile input) {origin = Timed (Left noGitAtAll) (Milliseconds 0)}
+            resultOf ProfileMatchesOrigin noGit @?= Skip GitMissing
+            resultOf StateDirWritable noGit @?= Skip GitMissing
+            resultOf GitPresent noGit
+                @?= Broken (DoctorFailure (ProgramMissing "git") (NextCommand "nix profile install 'nixpkgs#git'"))
+        , testCase "a git that cannot start, or prints what the tool cannot read, is a broken profile line naming why" $ do
+            input <- healthyInput
+            let notStarted = GitUnavailable $ ProgramNotStarted ProgramNotStartedData {program = "git", why = "a fault"}
+                garbled = GitOutputUnexpected GitOutputUnexpectedData {read = ReadOrigin, why = "nope"}
+            (crashed, _) <- runDoctor healthy (withoutProfile input) {origin = Timed (Left notStarted) (Milliseconds 0)}
+            resultOf ProfileMatchesOrigin crashed @?= brokenOrigin notStarted "git --version"
+            (unread, _) <- runDoctor healthy (withoutProfile input) {origin = Timed (Left garbled) (Milliseconds 0)}
+            resultOf ProfileMatchesOrigin unread @?= brokenOrigin garbled "git remote get-url origin"
+        , testCase
+            "the state dir refuses the probe: broken; chmod on the nearest existing ancestor for a permission problem, df for a full disk"
+            $ do
+                input <- healthyInput
+                let existing = healthy {disk = Map.fromList [("/state/agent-session-tools/other/x", "")]}
+                (denied, _) <- runDoctor existing {writeRefused = const $ Just NoPermission} input
+                resultOf StateDirWritable denied
+                    @?= Broken (DoctorFailure unwritable (NextCommand "chmod u+w '/state/agent-session-tools'"))
+                (full, world) <- runDoctorWorld existing {writeRefused = const $ Just DiskFull} input
+                resultOf StateDirWritable full
+                    @?= Broken (DoctorFailure unwritable (NextCommand "df -h '/state/agent-session-tools'"))
+                Map.keys world.disk @?= ["/state/agent-session-tools/other/x"]
         , testCase "the probe file is removed after a passing check, so the state dir holds only state" $ do
             input <- healthyInput
             (_, world) <- runDoctorWorld healthy input
             Map.keys world.disk @?= []
+        , testCase "the exits the reports of this file produce are exactly the help's list, both ways" $ do
+            input <- healthyInput
+            (passing, _) <- runDoctor healthy input
+            (broken, _) <- runDoctor healthy {programs = Map.delete ghVersionArgv healthy.programs} input
+            let produced = nub $ map doctorExit [passing, broken]
+            sortOn fromEnum produced @?= sortOn fromEnum (map fst doctorExitHelp)
         , testCase "timed: the cost is the clock's reading around the action, in whole milliseconds" $ do
             let (got, _) = runPureEff $ runClockFake start $ timed $ wait 1.5
             got.spent @?= Milliseconds 1500
@@ -173,9 +202,12 @@ tests =
     unwritable = StateDirNotWritable $ T.unpack stateDir
     gitVersion = "git version 2.49.0"
     ghVersion = "gh version 2.74.2"
+    gitExited which code line =
+        GitExited GitExitedData {read = which, code = fromMaybe (error "nonzero") $ parseNonZeroExit code, line}
+    brokenOrigin failure next = Broken $ DoctorFailure (OriginUnreadable failure) $ NextCommand next
 
 
--- | The fake machine: git and gh present, gh logged in.
+-- | The fake machine: git and gh present, gh logged in with a token.
 healthy :: World
 healthy =
     emptyWorld
@@ -184,6 +216,7 @@ healthy =
                 [ (ghVersionArgv, exitedWith 0 "gh version 2.74.2\nhttps://example.com/releases\n" "")
                 , (gitVersionArgv, exitedWith 0 "git version 2.49.0\n" "")
                 , (ghStatusArgv, exitedWith 0 "" "")
+                , (ghTokenArgv ghProgram, exitedWith 0 "gho_fake\n" "")
                 ]
         }
 
@@ -204,10 +237,10 @@ stateDir = "/state/agent-session-tools/example/-srv-example-repo"
 
 
 -- | An input whose every fact is in order: the example profile matched
--- the origin, the token read.
+-- the origin.
 healthyInput :: IO DoctorInput
 healthyInput = do
-    profile <- assertRight $ parseProfile "[repo]\norigin = \"example-org/example-repo\"\n"
+    profile <- assertRight $ parseProfile "[repository]\norigin = \"example-org/example-repo\"\n"
     pure
         DoctorInput
             { origin = Timed (Right origin) (Milliseconds 6)
@@ -218,7 +251,6 @@ healthyInput = do
                         , stateDir = StateDir $ T.unpack stateDir
                         }
             , profilesDir
-            , token = Timed TokenRead (Milliseconds 55)
             }
 
 
@@ -253,11 +285,11 @@ run world input =
 
 -- | The input with no profile for the origin.
 withoutProfile :: DoctorInput -> DoctorInput
-withoutProfile i = DoctorInput {origin = i.origin, profile = Nothing, profilesDir = i.profilesDir, token = i.token}
+withoutProfile input = DoctorInput {origin = input.origin, profile = Nothing, profilesDir = input.profilesDir}
 
 
 -- | The named check's result.
 resultOf :: DoctorCheck -> DoctorReport -> Result
 resultOf check report = case filter ((== check) . (.check)) report.lines of
-    l : _ -> l.result
+    found : _ -> found.result
     [] -> error $ "no line for " <> show check

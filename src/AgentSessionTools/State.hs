@@ -39,9 +39,10 @@ import Data.Text qualified as T
 import AgentSessionTools.Files (FileFailure (..), FileProblem (..), Files, describeFileProblem, readBytes, writeBytes)
 import AgentSessionTools.Log (Log, LogEvent (StateWritten), logEvent)
 import AgentSessionTools.Profile (ProfileName (..))
+import AgentSessionTools.Text (showText)
 
 
--- | The folder a checkout's state files live under.
+-- | The directory a checkout's state files live under.
 newtype StateDir = StateDir {unStateDir :: FilePath}
     deriving stock (Eq, Show)
 
@@ -50,21 +51,21 @@ newtype StateDir = StateDir {unStateDir :: FilePath}
 -- @$XDG_STATE_HOME@ falling back to @~/.local/state@ (the XDG base
 -- directory rule, as @directory@'s 'getXdgDirectory' applies it).
 stateDirectory :: ProfileName -> FilePath -> IO StateDir
-stateDirectory profile checkoutRoot =
+stateDirectory profile root =
     StateDir <$> getXdgDirectory XdgState ("agent-session-tools" </> T.unpack profile.unProfileName </> key)
   where
-    key = checkoutKey checkoutRoot
+    key = checkoutKey root
 
 
--- | A checkout root's path with every @/@ as @-@: one folder name per
+-- | A checkout root's path with every @/@ as @-@: one directory name per
 -- checkout, so a second checkout of the same origin has its own.
 checkoutKey :: FilePath -> FilePath
-checkoutKey = map $ \c -> if c == '/' then '-' else c
+checkoutKey = map $ \character -> if character == '/' then '-' else character
 
 
 -- | A file under the state dir, by its relative path (@watch/12.json@).
 stateFilePath :: StateDir -> FilePath -> FilePath
-stateFilePath dir relative = dir.unStateDir </> relative
+stateFilePath directory relative = directory.unStateDir </> relative
 
 
 -- | How one kind of state file is written and read: the version written,
@@ -88,7 +89,8 @@ readState path codec =
         Left failure
             | failure.problem == Missing -> pure $ Right Nothing
             | otherwise -> pure $ Left $ StateFailure path $ StateUnreadable failure.problem
-        Right raw -> pure $ either (Left . StateFailure path) (Right . Just) $ decodeStateFile codec $ LBS.fromStrict raw
+        Right raw ->
+            pure $ either (Left . StateFailure path) (Right . Just) $ decodeStateFile codec $ LBS.fromStrict raw
 
 
 -- | Write the state whole, and log it.
@@ -101,7 +103,9 @@ writeState path codec state =
             pure $ Right ()
 
 
--- | The file's JSON: @version@ first, then the codec's fields.
+-- | The file's JSON: @version@ first, then the codec's fields. From a
+-- codec at version 2 and fields @note@ and @count@ the file starts
+-- @{"version":2,"note":...@.
 encodeStateFile :: StateCodec a -> a -> LBS.ByteString
 encodeStateFile codec state =
     Encoding.encodingToLazyByteString $
@@ -117,7 +121,8 @@ decodeStateFile :: StateCodec a -> LBS.ByteString -> Either StateProblem a
 decodeStateFile codec raw = do
     (fileVersion, fields) <-
         either (Left . StateUndecodable . T.pack) Right $
-            Aeson.eitherDecode raw >>= parseEither (withObject "state file" $ \o -> (,) <$> o .: "version" <*> pure o)
+            Aeson.eitherDecode raw
+                >>= parseEither (withObject "state file" $ \file -> (,) <$> file .: "version" <*> pure file)
     reader <- maybe (Left $ StateUnknownVersion fileVersion) Right $ codec.decode fileVersion
     either (Left . StateUndecodable . T.pack) Right $ parseEither reader fields
 
@@ -125,7 +130,9 @@ decodeStateFile codec raw = do
 -- | A state file that could not be used: the file and why.
 data StateFailure = StateFailure
     { path :: FilePath
+    -- ^ The state file.
     , problem :: StateProblem
+    -- ^ Why it could not be used.
     }
     deriving stock (Eq, Show)
 
@@ -153,5 +160,7 @@ describeStateFailure failure = T.pack failure.path <> ": " <> why
         StateUnreadable problem -> describeFileProblem problem
         StateUnwritable problem -> describeFileProblem problem
         StateUndecodable what -> "the state file does not decode (" <> what <> "); move it away to start over"
-        StateUnknownVersion v ->
-            "the state file is version " <> T.pack (show v) <> ", which this tool does not read; a newer tool wrote it"
+        StateUnknownVersion version ->
+            "the state file is version "
+                <> showText version
+                <> ", which this tool does not read; a newer tool wrote it"

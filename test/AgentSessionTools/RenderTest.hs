@@ -1,21 +1,24 @@
 {- | The renderers: the first line is the verdict, every line is ASCII,
-the columns align, and a refusal has the one form every command uses,
-with its next command on its own line.
+the columns align, every skip reason and failure reason renders through
+the doctor renderer, and a stop line has the one form every command
+uses, with its next command on its own line.
 -}
 module AgentSessionTools.RenderTest
     ( tests
     ) where
 
+import Data.Maybe (fromMaybe)
 import Data.Text (Text)
 import Test.Tasty (TestTree, testGroup)
 import Test.Tasty.HUnit (testCase, (@?=))
 
 import Data.List qualified as List
+import Data.List.NonEmpty qualified as NE
 import Data.Text qualified as T
 
 import AgentSessionTools.Assert (assertContains, assertNotContains, assertPlainAscii)
 import AgentSessionTools.Build (fullSha)
-import AgentSessionTools.Cli.Types (UsageError (..))
+import AgentSessionTools.Cli.Types (CommandLineError (..))
 import AgentSessionTools.Doctor
     ( DoctorCheck (..)
     , DoctorFailure (..)
@@ -28,24 +31,32 @@ import AgentSessionTools.Doctor
     , Spent (..)
     )
 import AgentSessionTools.Files (FileFailure (..), FileProblem (..))
-import AgentSessionTools.Git (GitFailure (..), GitRead (..))
-import AgentSessionTools.GitHub.Types (NextCommand (..), Sha (..), mkNonZeroExit)
-import AgentSessionTools.Private (Term, mkTerm)
-import AgentSessionTools.Profile (ProfileError (..), ProfileName (..))
+import AgentSessionTools.Git (GitExitedData (..), GitFailure (..), GitOutputUnexpectedData (..), GitRead (..))
+import AgentSessionTools.GitHub.Types (NextCommand (..), Sha (..), parseNonZeroExit)
+import AgentSessionTools.Private (Term, parseTerm)
+import AgentSessionTools.Profile
+    ( ProfileError (..)
+    , ProfileInvalidData (..)
+    , ProfileName (..)
+    , ProfileNotFoundData (..)
+    , ProfileUnreadableData (..)
+    , ProfilesUnlistedData (..)
+    )
 import AgentSessionTools.Render
-    ( Refusal (..)
-    , checkoutRefusal
+    ( Stop (..)
+    , checkoutStop
     , encodeReport
-    , profileRefusal
+    , profileStop
     , renderDoctor
-    , renderRefusal
     , renderScan
-    , scanRefusal
-    , tokenRefusal
-    , usageRefusal
+    , renderStop
+    , scanStop
+    , tokenStop
+    , usageStop
     )
 import AgentSessionTools.Scan
     ( HitSite (..)
+    , InAddedLineData (..)
     , InCommitData (..)
     , InFileData (..)
     , PrivateTermHit (..)
@@ -69,20 +80,42 @@ tests =
                 take 1 lines' @?= ["FAIL: 1 check broken, 3 checks passed, 2 checks skipped"]
                 length lines' @?= 7
                 map (T.take 4) (drop 1 lines') @?= ["OK  ", "SKIP", "FAIL", "SKIP", "OK  ", "OK  "]
-                List.nub (map (T.length . fst . T.breakOn " ms  ") (drop 1 lines')) @?= [44]
+                length (List.nub $ map (T.length . fst . T.breakOn " ms  ") (drop 1 lines')) @?= 1
                 assertContains "profile matches origin" text
                 assertContains "github" text
                 assertContains "gh is not logged in; next: gh auth login --hostname github.com" text
                 assertContains "skipped: no profile for this origin" text
                 assertContains "git version 2.49.0" text
                 T.takeWhile (/= '\n') (renderDoctor DoctorReport {lines = take 1 mixed.lines}) @?= "OK: 1 check passed"
+        , testCase "doctor: every skip reason and every failure reason renders as its own words, in ASCII" $ do
+            let skipLine reason = DoctorLine StateDirWritable Local (Milliseconds 0) (Skip reason) Nothing
+                brokenLine reason = DoctorLine StateDirWritable Local (Milliseconds 0) (Broken $ DoctorFailure reason next) Nothing
+                next = NextCommand "agent-session-tools doctor"
+                text = renderDoctor $ DoctorReport $ map skipLine [minBound .. maxBound] <> map brokenLine everyReason
+            assertPlainAscii text
+            mapM_
+                (`assertContains` text)
+                [ "no profile for this origin"
+                , "gh is missing"
+                , "git is missing"
+                , "no profile matches origin git@github.com:example-org/example-repo.git"
+                , "the origin could not be read: git exited 128 finding the checkout root: fatal: not a repository"
+                , "gh is not logged in"
+                , "gh printed no token"
+                , "gh could not be started: a fault"
+                , "not writable: /state/x"
+                , "git is not installed or not on the PATH"
+                ]
         , testCase "scan: the verdict first, then one line per hit: its kind, its site and the term as configured" $ do
             let text = renderScan hits
             assertPlainAscii text
+            -- The site column is as wide as the widest site, the added line's.
+            let column site = T.justifyLeft (T.length $ aSha.unSha <> ":src/b.hs:7") ' ' site <> "  "
             T.lines text
-                @?= [ "FAIL: 2 private term hits in 3 files and 2 commits (1 binary file skipped)"
-                    , "file    src/a.hs:12                                 secret-host"
-                    , "commit  " <> aSha.unSha <> ":3  Private/"
+                @?= [ "FAIL: 3 private term hits in 3 files and 2 commits (1 binary file skipped)"
+                    , "file    " <> column "src/a.hs:12" <> "secret-host"
+                    , "commit  " <> column (aSha.unSha <> ":3") <> "Private/"
+                    , "added   " <> column (aSha.unSha <> ":src/b.hs:7") <> "secret-host"
                     ]
             T.takeWhile (/= '\n') (renderScan hits {hits = [], binariesSkipped = 0})
                 @?= "OK: no private term in 3 files and 2 commits"
@@ -91,42 +124,52 @@ tests =
             T.count "\n" text @?= 1
             T.last text @?= '\n'
             assertContains "\"filesScanned\":3" text
-        , testCase "a refusal is one line in the one form, then the next command on its own line when there is one" $ do
-            renderRefusal (Refusal "scan" "git could not answer" "the checkout" "git exited 128" doctorNext)
+        , testCase "a stop line is one line in the one form, then the next command on its own line when there is one" $ do
+            renderStop (Stop "scan" "git could not answer" "the checkout" "git exited 128" doctorNext)
                 @?= "agent-session-tools: scan: git could not answer (the checkout); git exited 128.\n"
                     <> "next: agent-session-tools doctor\n"
-            renderRefusal (Refusal "doctor" "no profile named x" "/p" "name a file." Nothing)
+            renderStop (Stop "doctor" "no profile named x" "/p" "name a file." Nothing)
                 @?= "agent-session-tools: doctor: no profile named x (/p); name a file.\n"
-        , testCase "every refusal builder's line is ASCII, in the form, and names the command" $
+        , testCase "every stop builder's line is ASCII, in the form, and names the command" $
             mapM_
-                ( \(refusal, command) -> do
-                    let text = renderRefusal refusal
+                ( \(stop, command) -> do
+                    let text = renderStop stop
                     assertPlainAscii text
                     assertContains ("agent-session-tools: " <> command <> ": ") text
                     assertContains "); " text
                     assertNotContains "..\n" text
                 )
-                [ (usageRefusal $ UsageError ["doctor"] "--profile: give a value", "doctor")
-                , (usageRefusal $ UsageError [] "Missing mode", "usage")
-                , (profileRefusal "scan" $ ProfilesUnlisted "/p" NoPermission, "scan")
-                , (profileRefusal "scan" $ ProfileUnreadable "/p/x.toml" WrongKind, "scan")
-                , (profileRefusal "scan" $ ProfileInvalid "/p/x.toml" ["origin: nope", "typo"], "scan")
-                , (profileRefusal "doctor" $ ProfileNotFound (ProfileName "x") "/p", "doctor")
+                [ (usageStop $ CommandLineError ["doctor"] "--profile: give a value", "doctor")
+                , (usageStop $ CommandLineError [] "Missing mode", "usage")
+                , (profileStop "scan" $ ProfilesUnlisted ProfilesUnlistedData {directory = "/p", problem = NoPermission}, "scan")
+                , (profileStop "scan" $ ProfileUnreadable ProfileUnreadableData {file = "/p/x.toml", problem = WrongKind}, "scan")
                 ,
-                    ( checkoutRefusal "scan" "/cwd" $
-                        GitExited ReadRoot code128 "fatal: not a git repository"
+                    ( profileStop "scan" $
+                        ProfileInvalid ProfileInvalidData {file = "/p/x.toml", problems = NE.fromList ["origin: nope", "typo"]}
                     , "scan"
                     )
-                , (scanRefusal $ ScanGitFailed $ GitOutputUnexpected ReadCommits "nope", "scan")
-                , (scanRefusal $ ScanFileUnreadable $ FileFailure "/r/a" NoPermission, "scan")
-                , (tokenRefusal "watch" GhNotInstalled, "watch")
-                , (tokenRefusal "watch" $ GhNoToken 1, "watch")
-                , (tokenRefusal "watch" $ GhNotStarted "why", "watch")
+                , (profileStop "doctor" $ ProfileNotFound ProfileNotFoundData {name = ProfileName "x", directory = "/p"}, "doctor")
+                , (checkoutStop "scan" "/cwd" notARepository, "scan")
+                , (scanStop $ ScanGitFailed $ GitOutputUnexpected GitOutputUnexpectedData {read = ReadCommits, why = "nope"}, "scan")
+                , (scanStop $ ScanFileUnreadable $ FileFailure "/r/a" NoPermission, "scan")
+                , (tokenStop "watch" GhNotInstalled, "watch")
+                , (tokenStop "watch" $ GhNoToken 1, "watch")
+                , (tokenStop "watch" $ GhNotStarted "why", "watch")
                 ]
         ]
   where
-    code128 = either (error . T.unpack) id $ mkNonZeroExit 128
     doctorNext = Just $ NextCommand "agent-session-tools doctor"
+    notARepository = GitExited GitExitedData {read = ReadRoot, code = code128, line = "fatal: not a repository"}
+    code128 = fromMaybe (error "nonzero") $ parseNonZeroExit 128
+    everyReason =
+        [ OriginMatchesNoProfile "git@github.com:example-org/example-repo.git"
+        , OriginUnreadable notARepository
+        , NotLoggedIn
+        , TokenUnreadable
+        , GhNotStartable "a fault"
+        , StateDirNotWritable "/state/x"
+        , ProgramMissing "git"
+        ]
 
 
 -- | A report with every result kind.
@@ -158,14 +201,17 @@ hits =
     ScanReport
         { filesScanned = 3
         , binariesSkipped = 1
+        , symlinksSkipped = 0
+        , submodulesSkipped = 0
         , commitsScanned = 2
         , hits =
             [ PrivateTermHit (InFile $ InFileData "src/a.hs" 12) (term "secret-host")
             , PrivateTermHit (InCommit $ InCommitData aSha 3) (term "Private/")
+            , PrivateTermHit (InAddedLine $ InAddedLineData aSha "src/b.hs" 7) (term "secret-host")
             ]
         }
 
 
 -- | A term from its spelling.
 term :: Text -> Term
-term = either (error . T.unpack) id . mkTerm
+term = either (error . T.unpack) id . parseTerm

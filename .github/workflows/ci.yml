@@ -11,11 +11,23 @@ jobs:
   check:
     runs-on: ubuntu-latest
     steps:
+      # actions/checkout fetches one commit by default (its README: "Number
+      # of commits to fetch. 0 indicates all history for all branches and
+      # tags. Default: 1"); scan's commit halves need the merge base with the
+      # default branch, so the whole history is fetched, and origin/HEAD is
+      # set so the merge base resolves on a pull-request run.
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - run: git remote set-head origin --auto
+        shell: bash
       - uses: cachix/install-nix-action@v32
       - run: nix flake check -L
+        shell: bash
       - name: scan with the example profile
+        shell: bash
         run: |
+          set -o pipefail
           mkdir -p ~/.config/agent-session-tools/profiles
           cp profiles/example.toml ~/.config/agent-session-tools/profiles/example.toml
           nix run .#agent-session-tools -- scan --profile example

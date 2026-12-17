@@ -1,7 +1,8 @@
 {- | Decoding GitHub's replies (recorded from public reads and made
 neutral, in @test/fixtures/github/@) and encoding what the tool sends it:
 each decoder on its fixture, each refusal beside an edited copy of the
-fixture that passes (the positive control).
+fixture that passes (the positive control: the same case made valid,
+proving the check can pass).
 -}
 module AgentSessionTools.GitHub.WireTest
     ( tests
@@ -21,6 +22,7 @@ import Data.Aeson.KeyMap qualified as KeyMap
 import Data.Text qualified as T
 
 import AgentSessionTools.Assert (assertContains, assertLeft, assertRight)
+import AgentSessionTools.Build (branch, login)
 import AgentSessionTools.Fixture (fixtureFile)
 import AgentSessionTools.GitHub.Internal.Wire
     ( SearchPage (..)
@@ -45,15 +47,13 @@ import AgentSessionTools.GitHub.Pull
     , parseFileStatus
     )
 import AgentSessionTools.GitHub.Types
-    ( Branch (..)
-    , Login (..)
-    , MergeableState (..)
+    ( MergeableState (..)
     , Path (..)
     , PullNumber (..)
     , Readiness (..)
     , Sha
     , Url (..)
-    , mkSha
+    , parseSha
     )
 
 
@@ -79,9 +79,9 @@ pulls =
             pull.state @?= Open
             pull.mergeable @?= Mergeable
             pull.readiness @?= Ready
-            pull.author @?= Login "example-user"
-            pull.head @?= PullHead {branch = Branch "feature-2", sha = commitId "7e90da431fd478e63a28b6d55c5e77f44a110f86"}
-            pull.base @?= Branch "main"
+            pull.author @?= login "example-user"
+            pull.head @?= PullHead {branch = branch "feature-2", sha = commitId "7e90da431fd478e63a28b6d55c5e77f44a110f86"}
+            pull.base @?= branch "main"
             (pull.title, pull.body) @?= ("A title.", "A body.")
             pull.url @?= Url "https://github.test/example-org/example-repo/pull/5821"
         , testCase "a draft is Draft; a merged one is Merged, its mergeable null read as not computed" $ do
@@ -96,13 +96,15 @@ pulls =
             assertRight (parseEither decodePull nobody) >>= (@?= "") . (.body)
             closed <- editFile "pull-open.json" [] $ KeyMap.insert "state" "closed"
             assertRight (parseEither decodePull closed) >>= (@?= Closed) . (.state)
-        , testCase "open and merged at once, an unknown state and a short commit id are refused by name" $ do
+        , testCase "open and merged at once, an unknown state, a short commit id and a branch with a space are refused by name" $ do
             bad <- editFile "pull-open.json" [] $ KeyMap.insert "merged_at" "2026-12-10T00:00:00Z"
             failsNaming "open and merged" decodePull bad
             half <- editFile "pull-open.json" [] $ KeyMap.insert "state" "half"
             failsNaming "state: unknown value" decodePull half
             short <- editFile "pull-open.json" ["head"] $ KeyMap.insert "sha" "abc"
-            failsNaming "commit id" decodePull short
+            failsNaming "sha: not a full commit id" decodePull short
+            spaced <- editFile "pull-open.json" ["base"] $ KeyMap.insert "ref" "two words"
+            failsNaming "ref: not a branch name" decodePull spaced
         , testCase "the node id, which the ready mutation takes" $
             decodeFile "pull-draft.json" decodeNodeId >>= (@?= "NODE_c172bd1550")
         ]
@@ -124,7 +126,7 @@ summaries =
                 item.title @?= "A title."
                 item.state @?= Merged
                 item.readiness @?= Ready
-                item.author @?= Login "example-user"
+                item.author @?= login "example-user"
                 item.url @?= Url "https://github.test/example-org/example-repo/pull/5811"
                 item.updatedAt @?= UTCTime (fromGregorian 2026 12 11) (5 * 3600 + 40 * 60 + 59)
         , testCase "an open item is Open; an item with no pull_request object is an issue and fails by name" $ do
@@ -137,8 +139,8 @@ summaries =
     editItem change = do
         value <- assertRight . eitherDecode =<< fixtureFile "github/search-issues.json"
         case value of
-            Aeson.Object o
-                | Just (Aeson.Array items) <- KeyMap.lookup "items" o
+            Aeson.Object page
+                | Just (Aeson.Array items) <- KeyMap.lookup "items" page
                 , Aeson.Object item : _ <- toList items ->
                     pure $ Aeson.Object $ change item
             _ -> assertFailure "the search fixture has no item"
@@ -156,7 +158,7 @@ files =
                     , PullFile {path = Path "src/Example/Moved.hs", status = FileRenamed}
                     ]
         , testCase "every status round-trips through the vendor's spelling; an unknown one fails by name" $ do
-            [s | s <- [minBound .. maxBound], parseFileStatus (fileStatusName s) /= Just s] @?= []
+            [status | status <- [minBound .. maxBound], parseFileStatus (fileStatusName status) /= Just status] @?= []
             exploded <- editFile "pull-files.json" [] id >>= firstOf (KeyMap.insert "status" "exploded")
             failsNaming "status: unknown value" decodePullFile exploded
         ]
@@ -167,28 +169,32 @@ writes =
     testGroup
         "writes"
         [ testCase "a new pull request: the head branch of the same repository, the base, the title and body, the draft flag" $ do
-            let new r = NewPull {head = Branch "topic", base = Branch "main", title = "T", body = "B", readiness = r}
-                expected d =
+            let new readiness = NewPull {head = branch "topic", base = branch "main", title = "T", body = "B", readiness}
+                expected draft =
                     object
                         [ "head" .= ("topic" :: Text)
                         , "base" .= ("main" :: Text)
                         , "title" .= ("T" :: Text)
                         , "body" .= ("B" :: Text)
-                        , "draft" .= d
+                        , "draft" .= draft
                         ]
             encodeNewPull (new Draft) @?= expected True
             encodeNewPull (new Ready) @?= expected False
-        , testCase "ready: the smallest mutation, and its answer read as the readiness after" $ do
-            assertContains "markPullRequestReadyForReview(input: {pullRequestId: $id})" readyMutation
-            assertContains "isDraft" readyMutation
-            let answer d = object ["markPullRequestReadyForReview" .= object ["pullRequest" .= object ["isDraft" .= d]]]
-            parseEither decodeReadyAnswer (answer False) @?= Right Ready
-            parseEither decodeReadyAnswer (answer True) @?= Right Draft
+        , testCase
+            "ready: the smallest mutation, and its reply (the mutation's documented payload, GraphQL reference, markPullRequestReadyForReview) read as the readiness after"
+            $ do
+                assertContains "markPullRequestReadyForReview(input: {pullRequestId: $id})" readyMutation
+                assertContains "isDraft" readyMutation
+                decodeFile "ready-answer.json" decodeReadyAnswer >>= (@?= Ready)
+                stillDraft <-
+                    editFile "ready-answer.json" ["markPullRequestReadyForReview", "pullRequest"] $
+                        KeyMap.insert "isDraft" (Aeson.Bool True)
+                parseEither decodeReadyAnswer stillDraft @?= Right Draft
         ]
 
 
 commitId :: Text -> Sha
-commitId = either (error . T.unpack) id . mkSha
+commitId = either (error . T.unpack) id . parseSha
 
 
 arrayOf :: (Value -> Parser a) -> Value -> Parser [a]
@@ -209,8 +215,9 @@ editFile name keys change = do
     value <- assertRight . eitherDecode =<< fixtureFile ("github/" <> name)
     pure $ go keys value
   where
-    go [] (Aeson.Object o) = Aeson.Object $ change o
-    go (k : rest) (Aeson.Object o) = Aeson.Object $ maybe o (\v -> KeyMap.insert k (go rest v) o) $ KeyMap.lookup k o
+    go [] (Aeson.Object held) = Aeson.Object $ change held
+    go (key : rest) (Aeson.Object held) =
+        Aeson.Object $ maybe held (\inner -> KeyMap.insert key (go rest inner) held) $ KeyMap.lookup key held
     go _ other = other
 
 
@@ -218,7 +225,7 @@ editFile name keys change = do
 firstOf :: (Aeson.Object -> Aeson.Object) -> Value -> IO Value
 firstOf change = \case
     Aeson.Array items -> case toList items of
-        Aeson.Object o : _ -> pure $ Aeson.Object $ change o
+        Aeson.Object held : _ -> pure $ Aeson.Object $ change held
         _ -> assertFailure "the first entry is not an object"
     _ -> assertFailure "not an array"
 
@@ -226,7 +233,7 @@ firstOf change = \case
 -- | The decoder fails, naming the fragment.
 failsNaming :: (Show a) => String -> (Value -> Parser a) -> Value -> IO ()
 failsNaming fragment decode value = do
-    err <- assertLeft $ parseEither decode value
-    if fragment `isInfixOf` err
+    failure <- assertLeft $ parseEither decode value
+    if fragment `isInfixOf` failure
         then pure ()
-        else assertFailure $ "expected " <> show fragment <> " in " <> show err
+        else assertFailure $ "expected " <> show fragment <> " in " <> show failure

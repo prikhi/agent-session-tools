@@ -2,10 +2,10 @@
 parse to, help and version at every level, the refusals of each
 validated flag, a round trip from generated invocations to arguments and
 back, and the laws of docs/agents/cli.md over every command the
-program's help lists, read through 'parseArgs': every help is ASCII,
+program's help lists, read through 'parseArgv': every help is ASCII,
 says what its exit codes mean, states its request count and its state
-files; the exits in a help are the report type's; every command has a
-row in the parse table.
+files; the exits in a help are the one list beside the report's exit
+function; every command has a row in the parse table.
 -}
 module AgentSessionTools.CliTest
     ( tests
@@ -13,9 +13,9 @@ module AgentSessionTools.CliTest
 
 import Control.Monad (forM_)
 import Data.Char (isDigit)
-import Data.Maybe (fromMaybe)
 import Data.Text (Text)
 import Hedgehog (Gen, forAll, property, (===))
+import System.Exit (ExitCode (..))
 import Test.Tasty (TestTree, testGroup)
 import Test.Tasty.HUnit (assertFailure, testCase, (@?=))
 import Test.Tasty.Hedgehog (testProperty)
@@ -25,13 +25,12 @@ import Hedgehog.Gen qualified as Gen
 import Hedgehog.Range qualified as Range
 
 import AgentSessionTools.Assert (assertContains, assertLeft, assertPlainAscii)
-import AgentSessionTools.Cli (parseArgs)
+import AgentSessionTools.Cli (parseArgv)
 import AgentSessionTools.Cli.Doctor (doctorExitHelp, doctorRequests, scanExitHelp, scanRequests)
-import AgentSessionTools.Cli.Types (Command (..), Invocation (..), Parsed (..), Shared (..), UsageError (..))
-import AgentSessionTools.Doctor (doctorExits)
+import AgentSessionTools.Cli.Types (Command (..), CommandLineError (..), Invocation (..), Parsed (..), Shared (..))
 import AgentSessionTools.Exit (exitCode)
+import AgentSessionTools.HelpText (commandWords, helpOf, programCommands)
 import AgentSessionTools.Profile (ProfileName (..))
-import AgentSessionTools.Scan (scanExits)
 
 
 -- | The checks.
@@ -44,15 +43,15 @@ tests =
         , testGroup "refusals" refusals
         , testProperty "an invocation rendered as arguments parses back to itself" $ property $ do
             invocation <- forAll invocations
-            parseArgs (render invocation) === Right (Run invocation)
-        , testCase "no command, an unknown one and a flag before the command are usage errors naming the commands" $ do
-            none <- assertLeft $ parseArgs []
+            parseArgv (render invocation) === Right (Run invocation)
+        , testCase "no command, and an unknown one, are usage errors naming the commands" $ do
+            none <- assertLeft $ parseArgv []
             none.commandWords @?= []
             assertContains "doctor" $ T.pack none.problem
-            unknown <- assertLeft $ parseArgs ["bogus"]
+            unknown <- assertLeft $ parseArgv ["bogus"]
             unknown.problem @?= "unknown command bogus; give one of: doctor, scan"
-            early <- assertLeft $ parseArgs ["--json", "doctor"]
-            early.commandWords @?= []
+            lateUnknown <- assertLeft $ parseArgv ["--json", "bogus"]
+            lateUnknown.problem @?= "unknown command bogus; give one of: doctor, scan"
         , testGroup "laws" lawTests
         ]
 
@@ -63,7 +62,7 @@ lawTests :: [TestTree]
 lawTests =
     [ testCase "every command has a row in the parse table" $
         [unwords path | path <- programCommands, path `notElem` map (take 1 . fst) table] @?= []
-    , testCase "the help's command list is read (positive control)" $ do
+    , testCase "the help's command list is read (positive control: the same case made valid, proving the check can pass)" $ do
         commandWords
             ( "t [COMMAND] ... [OPTIONS]\n  Tools.\n\nCommands:\n  post   Post it, at length\n"
                 <> "         and on.\n  list   List them\n\n  -? --help  Help\n"
@@ -90,53 +89,17 @@ lawTests =
     , testCase "the request count in each help is the command's constant, the one checked against the fake" $ do
         requestsIn <$> helpOf ["doctor"] @?= Just doctorRequests
         requestsIn <$> helpOf ["scan"] @?= Just scanRequests
-    , testCase "the exits each help lists are the report type's exits, in order" $ do
-        map (exitCode . fst) doctorExitHelp @?= map exitCode doctorExits
-        map (exitCode . fst) scanExitHelp @?= map exitCode scanExits
-        (helpOf ["doctor"] >>= codesIn) @?= Just [0, 1]
-        (helpOf ["scan"] >>= codesIn) @?= Just [0, 1]
+    , testCase "the exits each help lists are the one list beside the report's exit function, in order" $ do
+        (helpOf ["doctor"] >>= codesIn) @?= Just (map (codeOf . fst) doctorExitHelp)
+        (helpOf ["scan"] >>= codesIn) @?= Just (map (codeOf . fst) scanExitHelp)
+        map (codeOf . fst) doctorExitHelp @?= [0, 1]
+        map (codeOf . fst) scanExitHelp @?= [0, 1]
     ]
   where
     noCodes = ["its help gives no exit codes (\"Exits: N meaning, ...\")"]
-
-
--- | What @--help@ prints for the words, if they name a command or group.
-helpOf :: [String] -> Maybe Text
-helpOf path =
-    either (const Nothing) Just (parseArgs $ path <> ["--help"]) >>= \case
-        ShowText text -> Just $ T.pack text
-        Run _ -> Nothing
-
-
--- | Every command the program's help lists, each group's help opened in
--- turn: the words that run it.
-programCommands :: [[String]]
-programCommands = commandsUnder []
-
-
--- | The commands under the words: each one a group's help lists, or the
--- commands of its own list when it has one.
-commandsUnder :: [String] -> [[String]]
-commandsUnder path =
-    [ command
-    | name <- commandWords $ fromMaybe "" $ helpOf path
-    , let sub = path <> [name]
-    , command <- case commandWords $ fromMaybe "" $ helpOf sub of
-        [] -> [sub]
-        _ -> commandsUnder sub
-    ]
-
-
--- | The words of a help's @Commands:@ list: each line indented two
--- spaces, up to the blank line that ends the list.
-commandWords :: Text -> [String]
-commandWords help =
-    [ T.unpack name
-    | line <- takeWhile (not . T.null . T.strip) $ drop 1 $ dropWhile (/= "Commands:") $ T.lines help
-    , Just rest <- [T.stripPrefix "  " line]
-    , not $ " " `T.isPrefixOf` rest
-    , name : _ <- [T.words rest]
-    ]
+    codeOf exit = case exitCode exit of
+        ExitSuccess -> 0 :: Int
+        ExitFailure number -> number
 
 
 -- | Why a command's help leaves its exit codes unsaid: no @Exits:@
@@ -146,8 +109,9 @@ exitProblems help
     | codesAfterExits = []
     | otherwise = ["its help gives no exit codes (\"Exits: N meaning, ...\")"]
   where
-    ws = T.words help
-    codesAfterExits = or [isCode $ T.dropWhileEnd (== ',') code | ("Exits:", code) <- zip ws (drop 1 ws)]
+    helpWords = T.words help
+    codesAfterExits =
+        or [isCode $ T.dropWhileEnd (== ',') code | ("Exits:", code) <- zip helpWords (drop 1 helpWords)]
     isCode code = not (T.null code) && T.all isDigit code
 
 
@@ -157,27 +121,28 @@ codesIn help = case dropWhile (/= "Exits:") $ T.words help of
     [] -> Nothing
     _ : rest ->
         Just
-            [ read $ T.unpack $ T.dropWhileEnd (== ',') w
-            | w <- takeWhile (not . T.isSuffixOf ".") rest <> take 1 (dropWhile (not . T.isSuffixOf ".") rest)
-            , T.all isDigit (T.dropWhileEnd (`elem` [',', '.']) w)
-            , not (T.null (T.dropWhileEnd (`elem` [',', '.']) w))
+            [ read $ T.unpack $ T.dropWhileEnd (== ',') chunk
+            | chunk <- takeWhile (not . T.isSuffixOf ".") rest <> take 1 (dropWhile (not . T.isSuffixOf ".") rest)
+            , T.all isDigit (T.dropWhileEnd (`elem` [',', '.']) chunk)
+            , not (T.null (T.dropWhileEnd (`elem` [',', '.']) chunk))
             ]
 
 
 -- | The request count a help states after @Requests per run:@.
 requestsIn :: Text -> Int
 requestsIn help = case dropWhile (/= "Requests") $ T.words help of
-    _ : _ : _ : n : _ -> read $ T.unpack $ T.dropWhileEnd (== '.') n
+    _ : _ : _ : count : _ -> read $ T.unpack $ T.dropWhileEnd (== '.') count
     _ -> -1
 
 
 -- | One row: the arguments parse to exactly this invocation.
 parsesTo :: ([String], Invocation) -> TestTree
-parsesTo (argv, expected) = testCase (unwords argv) $ parseArgs argv @?= Right (Run expected)
+parsesTo (argv, expected) = testCase (unwords argv) $ parseArgv argv @?= Right (Run expected)
 
 
 -- | Every command with representative arguments: long flags, @--flag=value@,
--- unique prefixes of command names, a boolean flag given a value.
+-- unique prefixes of command names, a boolean flag given a value, the
+-- shared flags before the command word.
 table :: [([String], Invocation)]
 table =
     [ (["doctor"], plain Doctor)
@@ -188,6 +153,9 @@ table =
     , (["scan"], plain Scan)
     , (["scan", "--profile", "example", "--json"], Invocation (Shared (Just $ ProfileName "example") True) Scan)
     , (["sc", "--json"], Invocation (Shared Nothing True) Scan)
+    , (["--json", "doctor"], Invocation (Shared Nothing True) Doctor)
+    , (["--profile", "p", "scan", "--json"], Invocation (Shared (Just $ ProfileName "p") True) Scan)
+    , (["--profile=p", "--json", "sc"], Invocation (Shared (Just $ ProfileName "p") True) Scan)
     ]
   where
     plain = Invocation (Shared Nothing False)
@@ -197,7 +165,7 @@ table =
 -- @--version@ prints the version, never a usage error.
 helpTests :: [TestTree]
 helpTests =
-    [ testCase (unwords $ path <> [flag]) $ case parseArgs (path <> [flag]) of
+    [ testCase (unwords $ path <> [flag]) $ case parseArgv (path <> [flag]) of
         Right (ShowText _) -> pure ()
         other -> assertFailure $ "expected text to print, got " <> show other
     | path <- modePaths
@@ -214,7 +182,7 @@ helpTests =
                     assertContains "agent-session-tools 0." text
            ]
   where
-    shown argv = case parseArgs argv of
+    shown argv = case parseArgv argv of
         Right (ShowText text) -> pure $ T.pack text
         other -> assertFailure $ unwords argv <> ": expected text to print, got " <> show other
 
@@ -241,7 +209,7 @@ refusals =
 -- whose words are the command's.
 refused :: String -> Text -> [String] -> TestTree
 refused name fragment argv = testCase name $ do
-    usage <- assertLeft $ parseArgs argv
+    usage <- assertLeft $ parseArgv argv
     assertContains fragment $ T.pack usage.problem
     usage.commandWords @?= take 1 argv
 
@@ -268,7 +236,7 @@ word =
 render :: Invocation -> [String]
 render invocation =
     [commandWord invocation.command]
-        <> maybe [] (\p -> ["--profile", T.unpack p.unProfileName]) invocation.shared.profile
+        <> maybe [] (\profile -> ["--profile", T.unpack profile.unProfileName]) invocation.shared.profile
         <> ["--json" | invocation.shared.json]
   where
     commandWord = \case

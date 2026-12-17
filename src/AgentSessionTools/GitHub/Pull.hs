@@ -1,10 +1,13 @@
 {- | A pull request as GitHub shows it, decoded by
 "AgentSessionTools.GitHub.Internal.Wire": the whole record read by
 number, the summary a search lists, the files it changes, and the pull
-request the tool opens.
+request the tool opens. Each vendor enum has its spelling and its parser
+beside it.
 -}
 module AgentSessionTools.GitHub.Pull
     ( PullState (..)
+    , pullStateName
+    , parsePullState
     , PullHead (..)
     , PullRequest (..)
     , PullSummary (..)
@@ -18,22 +21,53 @@ module AgentSessionTools.GitHub.Pull
 import Data.Text (Text)
 import Data.Time (UTCTime)
 
-import AgentSessionTools.GitHub.Types (Branch, Login, MergeableState, Path, PullNumber, Readiness, Sha, Url)
+import AgentSessionTools.GitHub.Types
+    ( Branch
+    , Login
+    , MergeableState
+    , Path
+    , PullNumber
+    , Readiness
+    , Sha
+    , Url
+    , fromName
+    )
 
 
--- | Whether a pull request is open, closed unmerged, or merged.
+-- | Whether a pull request is open, closed unmerged, or merged
+-- (@PullRequestState@, the GraphQL reference's enums page; REST spells
+-- it as @state@ with @merged_at@).
 data PullState
-    = Open
-    | Closed
-    | Merged
+    = -- | Open.
+      Open
+    | -- | Closed without merging.
+      Closed
+    | -- | Merged.
+      Merged
     deriving stock (Eq, Show, Bounded, Enum)
+
+
+-- | A pull request state as GraphQL spells it.
+pullStateName :: PullState -> Text
+pullStateName = \case
+    Open -> "OPEN"
+    Closed -> "CLOSED"
+    Merged -> "MERGED"
+
+
+-- | A pull request state from GraphQL's spelling; 'Nothing' for a
+-- spelling GitHub does not list, which the decoder reports by name.
+parsePullState :: Text -> Maybe PullState
+parsePullState = fromName pullStateName
 
 
 -- | A pull request's head: a branch of the repository and the commit it
 -- pointed at when read.
 data PullHead = PullHead
     { branch :: Branch
+    -- ^ The head branch.
     , sha :: Sha
+    -- ^ The commit it pointed at when read.
     }
     deriving stock (Eq, Show)
 
@@ -41,15 +75,25 @@ data PullHead = PullHead
 -- | One pull request of the repository, as GitHub last showed it.
 data PullRequest = PullRequest
     { number :: PullNumber
+    -- ^ Its number.
     , state :: PullState
+    -- ^ Open, closed or merged.
     , head :: PullHead
+    -- ^ The head branch and its commit.
     , base :: Branch
+    -- ^ The branch it merges into.
     , title :: Text
+    -- ^ The title, one line.
     , body :: Text
+    -- ^ The body; empty when GitHub sent @null@.
     , readiness :: Readiness
+    -- ^ Draft or ready.
     , mergeable :: MergeableState
+    -- ^ Whether it can be merged, as GitHub last computed it.
     , author :: Login
+    -- ^ Who opened it.
     , url :: Url
+    -- ^ Its page on the web.
     }
     deriving stock (Eq, Show)
 
@@ -58,12 +102,19 @@ data PullRequest = PullRequest
 -- record is a t'PullRequest' read by number.
 data PullSummary = PullSummary
     { number :: PullNumber
+    -- ^ Its number.
     , title :: Text
+    -- ^ The title, one line.
     , state :: PullState
+    -- ^ Open, closed or merged.
     , readiness :: Readiness
+    -- ^ Draft or ready.
     , author :: Login
+    -- ^ Who opened it.
     , url :: Url
+    -- ^ Its page on the web.
     , updatedAt :: UTCTime
+    -- ^ When it last changed, as the search states it.
     }
     deriving stock (Eq, Show)
 
@@ -71,29 +122,42 @@ data PullSummary = PullSummary
 -- | A pull request to open: a branch of the repository into another.
 data NewPull = NewPull
     { head :: Branch
+    -- ^ The branch to merge.
     , base :: Branch
+    -- ^ The branch to merge into.
     , title :: Text
+    -- ^ The title, one line.
     , body :: Text
+    -- ^ The body.
     , readiness :: Readiness
+    -- ^ Opened as a draft, or ready.
     }
     deriving stock (Eq, Show)
 
 
 -- | GitHub's status of a file a pull request touches; the wire string is
--- the vendor's value.
+-- the vendor's value (@status@ of a pull request's file, "List pull
+-- requests files" in the REST reference).
 data FileStatus
-    = FileAdded
-    | FileRemoved
-    | FileModified
-    | FileRenamed
-    | FileCopied
-    | FileChanged
-    | FileUnchanged
+    = -- | Added by the pull request.
+      FileAdded
+    | -- | Removed by it.
+      FileRemoved
+    | -- | Changed in content.
+      FileModified
+    | -- | Renamed; the path is the new one.
+      FileRenamed
+    | -- | Copied from another file.
+      FileCopied
+    | -- | Changed in a way GitHub does not class as a modification (a
+      -- mode change).
+      FileChanged
+    | -- | Listed, yet unchanged.
+      FileUnchanged
     deriving stock (Eq, Show, Bounded, Enum)
 
 
--- | A file status as GitHub spells it (@status@ of a pull request's file,
--- "List pull requests files").
+-- | A file status as REST spells it.
 fileStatusName :: FileStatus -> Text
 fileStatusName = \case
     FileAdded -> "added"
@@ -105,14 +169,17 @@ fileStatusName = \case
     FileUnchanged -> "unchanged"
 
 
--- | A file status from GitHub's spelling.
+-- | A file status from REST's spelling; 'Nothing' for a spelling GitHub
+-- does not list, which the decoder reports by name.
 parseFileStatus :: Text -> Maybe FileStatus
-parseFileStatus raw = lookup raw [(fileStatusName s, s) | s <- [minBound .. maxBound]]
+parseFileStatus = fromName fileStatusName
 
 
 -- | One file a pull request changes.
 data PullFile = PullFile
     { path :: Path
+    -- ^ The file's path in the repository.
     , status :: FileStatus
+    -- ^ What the pull request did to it.
     }
     deriving stock (Eq, Show)

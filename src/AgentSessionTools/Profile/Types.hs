@@ -1,11 +1,14 @@
 {- | The profile's typed values: one record per table of the file, each
 key read once into its type. A value with a rule (a price, a pattern)
-has its parser beside it. "AgentSessionTools.Profile" re-exports these
-with the file's reader and the profiles on the machine.
+has its parser beside it. A path or a marker is stored as the text the
+file gives, checked non-empty; each becomes its own type when the
+command that consumes it lands (the trigger: that command's ticket, which
+adds the type beside the command). "AgentSessionTools.Profile" re-exports
+these with the file's reader and the profiles on the machine.
 -}
 module AgentSessionTools.Profile.Types
     ( Profile (..)
-    , RepoProfile (..)
+    , RepositoryProfile (..)
     , WatchProfile (..)
     , ChecksProfile (..)
     , GateProfile (..)
@@ -13,12 +16,12 @@ module AgentSessionTools.Profile.Types
     , ModelName (..)
     , ModelPrices (..)
     , Price (unPrice)
-    , mkPrice
+    , parsePrice
     , CensusProfile (..)
     , ProcedureName (..)
     , Procedure (..)
     , Pattern
-    , mkPattern
+    , parsePattern
     , patternSource
     , patternMatches
     , EvalProfile (..)
@@ -35,7 +38,7 @@ import Text.Regex.TDFA (Regex, defaultCompOpt, defaultExecOpt, matchTest)
 import Data.Text qualified as T
 import Text.Regex.TDFA.Text qualified as Regex
 
-import AgentSessionTools.GitHub.Types (Branch, Login, RepoRef, Seconds)
+import AgentSessionTools.GitHub.Types (Branch, Login, Repository, Seconds)
 import AgentSessionTools.Private (Term)
 import AgentSessionTools.Process (Argv)
 
@@ -43,22 +46,31 @@ import AgentSessionTools.Process (Argv)
 -- | The whole file: the repository, and the tables each command group
 -- reads.
 data Profile = Profile
-    { repo :: RepoProfile
+    { repository :: RepositoryProfile
+    -- ^ @[repository]@, required.
     , watch :: Maybe WatchProfile
+    -- ^ @[watch]@, when present.
     , checks :: Maybe ChecksProfile
+    -- ^ @[checks]@, when present.
     , gate :: Maybe GateProfile
+    -- ^ @[gate]@, when present.
     , transcript :: Maybe TranscriptProfile
+    -- ^ @[transcript]@, when present.
     , census :: Maybe CensusProfile
+    -- ^ @[census]@, when present.
     , eval :: Maybe EvalProfile
+    -- ^ @[eval]@, when present.
     , diagram :: Maybe DiagramProfile
+    -- ^ @[diagram]@, when present.
     , private :: Maybe PrivateProfile
+    -- ^ @[private]@, when present.
     }
     deriving stock (Eq, Show)
 
 
--- | @[repo]@: the repository on GitHub.
-data RepoProfile = RepoProfile
-    { origin :: RepoRef
+-- | @[repository]@: the repository on GitHub.
+data RepositoryProfile = RepositoryProfile
+    { origin :: Repository
     -- ^ Matched against the checkout's origin URL (@origin@).
     , defaultBase :: Maybe Branch
     -- ^ The default for @pr open --base@ and the branch the merge base is
@@ -74,8 +86,9 @@ data WatchProfile = WatchProfile
     , pollSeconds :: Seconds
     -- ^ Between polls under @--wait@ (@poll-seconds@).
     , boundSeconds :: Seconds
-    -- ^ The default bound of a wait, under the harness's 600 s ceiling
-    -- (@bound-seconds@).
+    -- ^ The default bound of a wait (@bound-seconds@), under the
+    -- harness's 600 s ceiling: the harness's Bash tool documents its
+    -- @timeout@ parameter as at most 600000 ms for a foreground command.
     }
     deriving stock (Eq, Show)
 
@@ -99,7 +112,8 @@ data GateProfile = GateProfile
     , pollSeconds :: Seconds
     -- ^ Between polls under @gate wait@ (@poll-seconds@).
     , boundSeconds :: Seconds
-    -- ^ The default bound of a wait (@bound-seconds@).
+    -- ^ The default bound of a wait (@bound-seconds@), under the same
+    -- ceiling as the watch's.
     }
     deriving stock (Eq, Show)
 
@@ -122,11 +136,13 @@ newtype ModelName = ModelName {unModelName :: Text}
 -- | A model's prices in USD per million tokens.
 data ModelPrices = ModelPrices
     { input :: Price
+    -- ^ @input@
     , cacheWrite :: Price
     -- ^ @cache-write@
     , cacheRead :: Price
     -- ^ @cache-read@
     , output :: Price
+    -- ^ @output@
     }
     deriving stock (Eq, Show)
 
@@ -136,9 +152,9 @@ newtype Price = Price {unPrice :: Double}
     deriving stock (Eq, Show)
 
 
--- | Accept a price of zero or more.
-mkPrice :: Double -> Either Text Price
-mkPrice value
+-- | A price from a number of zero or more.
+parsePrice :: Double -> Either Text Price
+parsePrice value
     | value < 0 = Left $ "a price is never negative: " <> T.pack (show value)
     | otherwise = Right $ Price value
 
@@ -160,8 +176,9 @@ newtype ProcedureName = ProcedureName {unProcedureName :: Text}
 
 -- | One procedure row.
 data Procedure = Procedure
-    { regex :: Pattern
-    -- ^ What a command line of the procedure looks like (@pattern@).
+    { commandPattern :: Pattern
+    -- ^ What a command line of the procedure looks like (@pattern@; the
+    -- word alone is a keyword to hlint's parser).
     , logic :: FilePath
     -- ^ The private file or target the procedure's logic lives in.
     }
@@ -178,29 +195,32 @@ data Pattern = Pattern
     }
 
 
+-- | Equal when the sources are.
 instance Eq Pattern where
-    a == b = a.source == b.source
+    first' == second = first'.source == second.source
 
 
+-- | The source, as a constructor call.
 instance Show Pattern where
-    show p = "Pattern " <> show p.source
+    show held = "Pattern " <> show held.source
 
 
--- | Compile a pattern; the error says what regex-tdfa refused.
-mkPattern :: Text -> Either Text Pattern
-mkPattern source =
+-- | A pattern from its source, compiled; the error says what regex-tdfa
+-- refused.
+parsePattern :: Text -> Either Text Pattern
+parsePattern source =
     first (\why -> "not a regex: " <> T.pack why) $
         Pattern source <$> Regex.compile defaultCompOpt defaultExecOpt source
 
 
 -- | The pattern as written.
 patternSource :: Pattern -> Text
-patternSource p = p.source
+patternSource held = held.source
 
 
 -- | Whether the pattern matches anywhere in the text.
 patternMatches :: Pattern -> Text -> Bool
-patternMatches p = matchTest p.compiled
+patternMatches held = matchTest held.compiled
 
 
 -- | @[eval]@.
@@ -233,7 +253,7 @@ data Puppeteer = Puppeteer
     { headless :: Text
     -- ^ The browser's headless mode, as puppeteer spells it.
     , args :: [Text]
-    -- ^ The browser's own flags.
+    -- ^ The browser's own flags (@args@, puppeteer's own key).
     }
     deriving stock (Eq, Show)
 

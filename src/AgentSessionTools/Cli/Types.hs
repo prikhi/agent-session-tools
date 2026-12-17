@@ -7,16 +7,20 @@ module AgentSessionTools.Cli.Types
     , Shared (..)
     , Command (..)
     , Parsed (..)
-    , UsageError (..)
+    , CommandLineError (..)
+    , commandLineErrorExit
     ) where
 
+import AgentSessionTools.Exit (Exit (UsageError))
 import AgentSessionTools.Profile (ProfileName)
 
 
 -- | What to run, and the options every command shares.
 data Invocation = Invocation
     { shared :: Shared
+    -- ^ The shared options as given.
     , command :: Command
+    -- ^ The command to run.
     }
     deriving stock (Eq, Show)
 
@@ -36,7 +40,7 @@ data Shared = Shared
 data Command
     = -- | Whether this machine can run the tool here, one line per check.
       Doctor
-    | -- | The private-terms scan over the working tree and the commits
+    | -- | The private-terms scan over the tracked files and the commits
       -- since the merge base.
       Scan
     deriving stock (Eq, Show, Bounded, Enum)
@@ -44,15 +48,24 @@ data Command
 
 -- | The outcome of parsing: run, or print help or the version and stop.
 data Parsed
-    = Run Invocation
-    | ShowText String
+    = -- | Run this.
+      Run Invocation
+    | -- | Print this text and stop: help, or the version.
+      ShowText String
     deriving stock (Eq, Show)
 
 
 -- | A command line that does not parse: the command's words so far, and
 -- the problem, which names the flag or argument at fault.
-data UsageError = UsageError
+data CommandLineError = CommandLineError
     { commandWords :: [String]
+    -- ^ The command's words read before the problem.
     , problem :: String
+    -- ^ What is wrong, naming the flag or argument.
     }
     deriving stock (Eq, Show)
+
+
+-- | A command line that does not parse is a usage error: nothing ran.
+commandLineErrorExit :: CommandLineError -> Exit
+commandLineErrorExit _ = UsageError

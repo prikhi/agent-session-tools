@@ -1,20 +1,18 @@
-{- | The profile: one TOML file per project under the profiles folder,
-holding every fact about the project the tool needs, so none is in
-code. Every key is read once into its type as the file is parsed
-("AgentSessionTools.Profile.Internal.Toml" is the reader, the types are
-"AgentSessionTools.Profile.Types", both re-exported here); a key the
-parser does not know, a missing required key or a value that breaks its
-rule is an error naming the key. The @[repo]@ table is required; every
-other table is read when present, and a command that needs an absent
-one refuses by name. The profile for a checkout is the one whose
-@repo.origin@ matches the checkout's origin URL in any of the spellings
-git uses for GitHub; @--profile NAME@ names one instead.
-@profiles/example.toml@ shows every key.
+{- | The profile: one TOML file per project under the profiles directory,
+holding every fact about the project the tool needs, so none is in code.
+"AgentSessionTools.Profile.Internal.Toml" reads every key once into
+"AgentSessionTools.Profile.Types", both re-exported here; a key the
+reader does not know, a missing required key or a value that breaks its
+rule is an error naming the key. @[repository]@ is required; every other
+table is read when present, and a command that needs an absent one
+refuses by name. The profile for a checkout is the one whose
+@repository.origin@ matches the checkout's origin URL in any of the
+spellings git uses for GitHub; @--profile NAME@ names one instead.
 -}
 module AgentSessionTools.Profile
     ( -- * The profile
       Profile (..)
-    , RepoProfile (..)
+    , RepositoryProfile (..)
     , WatchProfile (..)
     , ChecksProfile (..)
     , GateProfile (..)
@@ -22,12 +20,12 @@ module AgentSessionTools.Profile
     , ModelName (..)
     , ModelPrices (..)
     , Price (unPrice)
-    , mkPrice
+    , parsePrice
     , CensusProfile (..)
     , ProcedureName (..)
     , Procedure (..)
     , Pattern
-    , mkPattern
+    , parsePattern
     , patternSource
     , patternMatches
     , EvalProfile (..)
@@ -43,8 +41,12 @@ module AgentSessionTools.Profile
     , readProfiles
     , profileNamed
     , profileForOrigin
-    , originRepo
+    , originRepository
     , ProfileError (..)
+    , ProfilesUnlistedData (..)
+    , ProfileUnreadableData (..)
+    , ProfileInvalidData (..)
+    , ProfileNotFoundData (..)
     , describeProfileError
     , profileErrorExit
     ) where
@@ -52,18 +54,20 @@ module AgentSessionTools.Profile
 import Data.Bifunctor (first)
 import Data.Foldable (asum)
 import Data.List (find)
+import Data.List.NonEmpty (NonEmpty)
 import Data.Maybe (fromMaybe)
 import Data.Text (Text)
 import Effectful (Eff, (:>))
 import System.Directory (XdgDirectory (XdgConfig), getXdgDirectory)
 import System.FilePath (dropExtension, takeDirectory, takeExtension, (</>))
 
+import Data.List.NonEmpty qualified as NE
 import Data.Text qualified as T
 import Data.Text.Encoding qualified as TE
 
 import AgentSessionTools.Exit (Exit (UsageError))
 import AgentSessionTools.Files (FileFailure (..), FileProblem (..), Files, describeFileProblem, listFiles, readBytes)
-import AgentSessionTools.GitHub.Types (RepoRef, parseRepoRef)
+import AgentSessionTools.GitHub.Types (Repository, parseRepository)
 import AgentSessionTools.Profile.Internal.Toml (parseProfile)
 import AgentSessionTools.Profile.Types
     ( CensusProfile (..)
@@ -80,11 +84,11 @@ import AgentSessionTools.Profile.Types
     , ProcedureName (..)
     , Profile (..)
     , Puppeteer (..)
-    , RepoProfile (..)
+    , RepositoryProfile (..)
     , TranscriptProfile (..)
     , WatchProfile (..)
-    , mkPattern
-    , mkPrice
+    , parsePattern
+    , parsePrice
     , patternMatches
     , patternSource
     )
@@ -96,10 +100,12 @@ newtype ProfileName = ProfileName {unProfileName :: Text}
     deriving stock (Eq, Ord, Show)
 
 
--- | A profile read from the folder, by name.
+-- | A profile read from the directory, by name.
 data ProfileEntry = ProfileEntry
     { name :: ProfileName
+    -- ^ The file's stem.
     , profile :: Profile
+    -- ^ The file, parsed.
     }
     deriving stock (Eq, Show)
 
@@ -111,26 +117,30 @@ profilesDirectory :: IO FilePath
 profilesDirectory = getXdgDirectory XdgConfig $ "agent-session-tools" </> "profiles"
 
 
--- | Every @*.toml@ file at the top of the folder, parsed, in name order;
--- a folder that is not there holds no profiles. One file that does not
--- parse stops the read by name.
+-- | Every @*.toml@ file at the top of the directory, parsed, in name
+-- order; a directory that is not there holds no profiles. One file that
+-- does not parse stops the read by name.
 readProfiles :: (Files :> es) => FilePath -> Eff es (Either ProfileError [ProfileEntry])
-readProfiles dir =
-    listFiles dir >>= \case
+readProfiles directory =
+    listFiles directory >>= \case
         Left failure
             | failure.problem == Missing -> pure $ Right []
-            | otherwise -> pure $ Left $ ProfilesUnlisted dir failure.problem
+            | otherwise ->
+                pure $ Left $ ProfilesUnlisted ProfilesUnlistedData {directory, problem = failure.problem}
         Right paths ->
-            sequenceA <$> traverse entry [p | p <- paths, takeExtension p == ".toml", takeDirectory p == "."]
+            sequenceA
+                <$> traverse entry [relative | relative <- paths, takeExtension relative == ".toml", atTop relative]
   where
+    atTop relative = takeDirectory relative == "."
     entry relative = do
-        let file = dir </> relative
+        let file = directory </> relative
         readBytes file >>= \case
-            Left failure -> pure $ Left $ ProfileUnreadable file failure.problem
+            Left failure -> pure $ Left $ ProfileUnreadable ProfileUnreadableData {file, problem = failure.problem}
             Right bytes -> pure $ do
-                text <- first (const $ ProfileInvalid file ["the file is not UTF-8"]) $ TE.decodeUtf8' bytes
-                profile <- first (ProfileInvalid file) $ parseProfile text
+                text <- first (const $ invalid file $ pure "the file is not UTF-8") $ TE.decodeUtf8' bytes
+                profile <- first (invalid file) $ parseProfile text
                 pure ProfileEntry {name = ProfileName $ T.pack $ dropExtension relative, profile}
+    invalid file problems = ProfileInvalid ProfileInvalidData {file, problems}
 
 
 -- | The profile with the name, if one was read.
@@ -138,12 +148,12 @@ profileNamed :: ProfileName -> [ProfileEntry] -> Maybe ProfileEntry
 profileNamed wanted = find $ \entry -> entry.name == wanted
 
 
--- | The profile whose @repo.origin@ the origin URL names, if one was
--- read.
+-- | The profile whose @repository.origin@ the origin URL names, if one
+-- was read.
 profileForOrigin :: Text -> [ProfileEntry] -> Maybe ProfileEntry
 profileForOrigin url entries = do
-    repo <- originRepo url
-    find (\entry -> entry.profile.repo.origin == repo) entries
+    repository <- originRepository url
+    find (\entry -> entry.profile.repository.origin == repository) entries
 
 
 -- | The repository an origin URL names, in the spellings git uses for
@@ -152,45 +162,89 @@ profileForOrigin url entries = do
 -- @git\@github.com:example-org/example-repo.git@ the repository is
 -- @example-org/example-repo@; a URL of another host or shape is
 -- 'Nothing'.
-originRepo :: Text -> Maybe RepoRef
-originRepo url = do
+originRepository :: Text -> Maybe Repository
+originRepository url = do
     rest <- asum $ map (`T.stripPrefix` url) prefixes
     let noSlash = fromMaybe rest $ T.stripSuffix "/" rest
-        slug = fromMaybe noSlash $ T.stripSuffix ".git" noSlash
-    either (const Nothing) Just $ parseRepoRef slug
+        ownerAndName = fromMaybe noSlash $ T.stripSuffix ".git" noSlash
+    either (const Nothing) Just $ parseRepository ownerAndName
   where
     prefixes = ["git@" <> ghHost <> ":", "https://" <> ghHost <> "/", "ssh://git@" <> ghHost <> "/"]
 
 
 -- | Why the profiles could not be used.
 data ProfileError
-    = -- | The profiles folder could not be listed (a folder that is not
-      -- there is no profiles, not this).
-      ProfilesUnlisted FilePath FileProblem
+    = -- | The profiles directory could not be listed (a directory that is
+      -- not there is no profiles, not this).
+      ProfilesUnlisted ProfilesUnlistedData
     | -- | A profile file could not be read.
-      ProfileUnreadable FilePath FileProblem
-    | -- | A profile file is not TOML, or not the shape: every problem
-      -- found.
-      ProfileInvalid FilePath [Text]
-    | -- | @--profile NAME@ names no file in the folder.
-      ProfileNotFound ProfileName FilePath
+      ProfileUnreadable ProfileUnreadableData
+    | -- | A profile file is not TOML, or not the shape.
+      ProfileInvalid ProfileInvalidData
+    | -- | @--profile NAME@ names no file in the directory.
+      ProfileNotFound ProfileNotFoundData
+    deriving stock (Eq, Show)
+
+
+-- | The directory that could not be listed, and why.
+data ProfilesUnlistedData = ProfilesUnlistedData
+    { directory :: FilePath
+    -- ^ The profiles directory.
+    , problem :: FileProblem
+    -- ^ Why it could not be listed.
+    }
+    deriving stock (Eq, Show)
+
+
+-- | The file that could not be read, and why.
+data ProfileUnreadableData = ProfileUnreadableData
+    { file :: FilePath
+    -- ^ The profile file.
+    , problem :: FileProblem
+    -- ^ Why it could not be read.
+    }
+    deriving stock (Eq, Show)
+
+
+-- | The file that does not parse, and every problem found.
+data ProfileInvalidData = ProfileInvalidData
+    { file :: FilePath
+    -- ^ The profile file.
+    , problems :: NonEmpty Text
+    -- ^ Every problem the reader found, each naming its key.
+    }
+    deriving stock (Eq, Show)
+
+
+-- | The name that matched no file, and where it was looked for.
+data ProfileNotFoundData = ProfileNotFoundData
+    { name :: ProfileName
+    -- ^ The name @--profile@ gave.
+    , directory :: FilePath
+    -- ^ The profiles directory.
+    }
     deriving stock (Eq, Show)
 
 
 -- | One line per problem, naming the file.
 describeProfileError :: ProfileError -> Text
 describeProfileError = \case
-    ProfilesUnlisted dir problem -> T.pack dir <> ": " <> describeFileProblem problem
-    ProfileUnreadable file problem -> T.pack file <> ": " <> describeFileProblem problem
-    ProfileInvalid file problems -> T.intercalate "\n" $ map ((T.pack file <> ": ") <>) problems
-    ProfileNotFound wanted dir ->
+    ProfilesUnlisted unlisted -> T.pack unlisted.directory <> ": " <> describeFileProblem unlisted.problem
+    ProfileUnreadable unreadable -> T.pack unreadable.file <> ": " <> describeFileProblem unreadable.problem
+    ProfileInvalid invalid ->
+        T.intercalate "\n" $ map ((T.pack invalid.file <> ": ") <>) $ NE.toList invalid.problems
+    ProfileNotFound notFound ->
         "no profile named "
-            <> wanted.unProfileName
+            <> notFound.name.unProfileName
             <> " ("
-            <> T.pack (dir </> T.unpack wanted.unProfileName <> ".toml")
+            <> T.pack (notFound.directory </> T.unpack notFound.name.unProfileName <> ".toml")
             <> ")"
 
 
 -- | A profile error is a usage or profile error: nothing ran.
 profileErrorExit :: ProfileError -> Exit
-profileErrorExit _ = UsageError
+profileErrorExit = \case
+    ProfilesUnlisted _ -> UsageError
+    ProfileUnreadable _ -> UsageError
+    ProfileInvalid _ -> UsageError
+    ProfileNotFound _ -> UsageError

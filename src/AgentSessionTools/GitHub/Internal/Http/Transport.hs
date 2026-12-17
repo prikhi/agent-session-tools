@@ -1,7 +1,13 @@
 {- | The client boundary for failures below HTTP: the HTTP library's
 exception, read into the closed 'TransportProblem'. Nothing of the
 exception itself (the request it carries, the library's wording) goes
-further.
+further. A failed connect is told apart by the system's own description
+of the error, as the network library surfaces it in the IO error: the
+C library's @strerror(3)@ text for the errno (@Connection refused@ for
+@ECONNREFUSED@, @Network is unreachable@ for @ENETUNREACH@, @No route to
+host@ for @EHOSTUNREACH@, @Connection timed out@ for @ETIMEDOUT@), and
+the location @getAddrInfo@ for a resolver failure
+(@Network.Socket.Info@, which raises its IO error from there).
 -}
 module AgentSessionTools.GitHub.Internal.Http.Transport
     ( transportOf
@@ -17,13 +23,14 @@ import Data.Text qualified as T
 import Network.HTTP.Client qualified as Http
 import Network.HTTP.Req qualified as Req
 
+import AgentSessionTools.Files (ioDescription)
 import AgentSessionTools.GitHub.Failure (TransportProblem (..))
 
 
 -- | req's exception.
 transportOf :: Req.HttpException -> TransportProblem
 transportOf = \case
-    Req.VanillaHttpException e -> transportOfHttp e
+    Req.VanillaHttpException failure -> transportOfHttp failure
     Req.JsonHttpException _ -> OtherTransport "the reply was not JSON"
 
 
@@ -39,7 +46,7 @@ problemOf :: Http.HttpExceptionContent -> TransportProblem
 problemOf = \case
     Http.ConnectionFailure inner -> connectionProblem inner
     Http.ConnectionTimeout -> ConnectTimedOut
-    Http.ResponseTimeout -> OtherTransport "the host took the request but did not answer in time"
+    Http.ResponseTimeout -> ResponseTimedOut
     Http.NoResponseDataReceived -> ConnectionClosed
     Http.ConnectionClosed -> ConnectionClosed
     Http.IncompleteHeaders -> ConnectionClosed
@@ -63,15 +70,16 @@ problemOf = \case
 
 
 -- | What http-client wraps: an IO error, or the TLS library's (its type's
--- name says so).
+-- name says so); anything else is a failure inside the library, named as
+-- such and no further.
 internalProblem :: SomeException -> TransportProblem
-internalProblem inner@(SomeException e) = case fromException inner of
-    Just io -> ioProblem io
+internalProblem inner@(SomeException wrapped) = case fromException inner of
+    Just failure -> ioProblem failure
     Nothing
         | "TLS" `isInfixOf` typeName -> TlsFailed
-        | otherwise -> OtherTransport $ T.pack typeName
+        | otherwise -> OtherTransport "a failure inside the HTTP library"
   where
-    typeName = show $ typeOf e
+    typeName = show $ typeOf wrapped
 
 
 -- | A failed connect: a DNS failure, a refusal, no route, or another
@@ -82,13 +90,14 @@ connectionProblem inner = maybe (OtherTransport "the connection failed") ioProbl
 
 -- | An IO error by where it arose (the resolver, a connect) and the
 -- system's description (@Connection refused@, @Name or service not
--- known@).
+-- known@), as the module header says.
 ioProblem :: IOException -> TransportProblem
-ioProblem e
-    | "getAddrInfo" `isInfixOf` e.ioe_location = NameNotResolved
-    | "refused" `T.isInfixOf` T.toLower reason = ConnectionRefused
-    | any (`T.isInfixOf` T.toLower reason) ["unreachable", "no route"] = NoRoute
-    | "timed out" `T.isInfixOf` T.toLower reason = ConnectTimedOut
+ioProblem failure
+    | "getAddrInfo" `isInfixOf` failure.ioe_location = NameNotResolved
+    | "refused" `T.isInfixOf` folded = ConnectionRefused
+    | any (`T.isInfixOf` folded) ["unreachable", "no route"] = NoRoute
+    | "timed out" `T.isInfixOf` folded = ConnectTimedOut
     | otherwise = OtherTransport reason
   where
-    reason = T.pack $ if null e.ioe_description then show e.ioe_type else e.ioe_description
+    reason = ioDescription failure
+    folded = T.toLower reason

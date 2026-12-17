@@ -1,6 +1,7 @@
 {- | The exit of every command: one meaning each, the same across every
-command. A report, a refusal or an error type carries its own @toExit@
-beside it; the process exits through 'exitCode'.
+command. A report, a stop line's cause or an error type carries its own
+exit function beside it, named @<report>Exit@ (@doctorExit@); the process
+exits through 'exitCode'.
 -}
 module AgentSessionTools.Exit
     ( Exit (..)
@@ -16,7 +17,7 @@ data Exit
       -- planned.
       Done
     | -- | The subject failed: a red required check, a gate that exited nonzero
-      -- or vanished, a failed doctor line, or a private term found.
+      -- or vanished, a broken doctor line, or a private term found.
       SubjectFailed
     | -- | A usage or profile error; nothing ran.
       UsageError
@@ -30,7 +31,7 @@ data Exit
     | -- | The tool could not reach or read: GitHub, the network, or a file
       -- it was told to read.
       Unreachable
-    deriving stock (Show, Bounded, Enum)
+    deriving stock (Eq, Show, Bounded, Enum)
 
 
 -- | The process exit code: 'Done' is success; the others are 1 to 6, in

@@ -1,5 +1,5 @@
 {- | Why a request to GitHub failed: the one failure sum every GitHub
-call answers with (the document's Shared types block, its failures), the
+call returns (the document's Shared types block, its failures), the
 problem below HTTP it may wrap, the paging problem it may wrap, and one
 line for each.
 -}
@@ -9,6 +9,9 @@ module AgentSessionTools.GitHub.Failure
     , TransportProblem (..)
     , describeTransportProblem
     , PagingProblem (..)
+    , EntryCounts (..)
+    , PageCounts (..)
+    , describePagingProblem
     ) where
 
 import Data.Text (Text)
@@ -16,20 +19,23 @@ import Data.Text (Text)
 import Data.Text qualified as T
 
 import AgentSessionTools.GitHub.Types (ApiPath, Seconds (..), renderApiPath)
+import AgentSessionTools.Text (showText)
 
 
 -- | Why a request to GitHub failed; every GitHub error wraps one of these.
 data ApiFailure
-    = -- | the path asked for
+    = -- | The path asked for.
       NotFound ApiPath
-    | -- | the wait GitHub asked for
+    | -- | The wait GitHub asked for.
       RateLimited Seconds
-    | -- | a 401, or a 403 with no rate-limit headers: the token or the account
+    | -- | A 401, or a 403 with no rate-limit headers: the token or the
+      -- account.
       Challenged
-    | -- | the status
+    | -- | The status.
       ServerError Int
-    | NoReply TransportProblem
-    | -- | the field or enum value that did not decode
+    | -- | The network gave no reply: why.
+      NoReply TransportProblem
+    | -- | The field or enum value that did not decode.
       Undecodable Text
     | -- | A status the tool does not handle: a redirect, a 405. No redirect
       -- is followed, so the token stays on the API host.
@@ -46,37 +52,34 @@ data ApiFailure
 describeApiFailure :: ApiFailure -> Text
 describeApiFailure = \case
     NotFound path -> renderApiPath path <> ": not found"
-    RateLimited wait -> "rate limited; try again after " <> tshow wait.unSeconds <> " s"
+    RateLimited wait -> "rate limited; try again after " <> showText wait.unSeconds <> " s"
     Challenged -> "GitHub refused the token or the account (401 or 403); run doctor"
-    ServerError code -> "server error " <> tshow code <> "; retry later"
+    ServerError code -> "server error " <> showText code <> "; retry later"
     NoReply problem -> describeTransportProblem problem
     Undecodable why -> "the reply did not decode: " <> why
-    UnexpectedStatus code -> "unexpected status " <> tshow code
-    PagingBroken problem -> "paging broken: " <> describePaging problem
+    UnexpectedStatus code -> "unexpected status " <> showText code
+    PagingBroken problem -> "paging broken: " <> describePagingProblem problem
     GraphQLErrors messages -> "GraphQL errors: " <> T.intercalate "; " messages
-  where
-    describePaging = \case
-        CountMismatch expected got ->
-            "GitHub stated " <> tshow expected <> " entries, the pages held " <> tshow got
-        PageCountMismatch expected got ->
-            "the first page named page " <> tshow expected <> " as the last, " <> tshow got <> " pages were walked"
-        ForeignLink link -> "a next link leaves the API: " <> link
-        EmptyPageWithNext -> "an empty page links to another"
-        RepeatedLink link -> "a next link repeats a page: " <> link
-        SearchIncomplete -> "the search timed out (incomplete_results); try again"
-    tshow :: Int -> Text
-    tshow = T.pack . show
 
 
 -- | Why the network gave no reply.
 data TransportProblem
-    = NameNotResolved
-    | ConnectionRefused
-    | NoRoute
-    | ConnectTimedOut
-    | ConnectionClosed
-    | TlsFailed
-    | -- | the system's short reason, echoed
+    = -- | The host's name did not resolve.
+      NameNotResolved
+    | -- | Nothing listened at the port.
+      ConnectionRefused
+    | -- | No route led to the host.
+      NoRoute
+    | -- | Connecting took longer than the library allows.
+      ConnectTimedOut
+    | -- | The host took the request but sent no reply within the library's
+      -- response timeout.
+      ResponseTimedOut
+    | -- | The host closed the connection before a whole reply arrived.
+      ConnectionClosed
+    | -- | The TLS handshake failed.
+      TlsFailed
+    | -- | The reason, in the tool's words or the system's.
       OtherTransport Text
     deriving stock (Eq, Show)
 
@@ -88,6 +91,7 @@ describeTransportProblem = \case
     ConnectionRefused -> "the connection was refused (nothing listens at that port); retry when GitHub is back up"
     NoRoute -> "there is no route to the host; check this machine's network, then retry"
     ConnectTimedOut -> "connecting timed out; check this machine's network, or retry later"
+    ResponseTimedOut -> "the host took the request but did not answer in time; retry later"
     ConnectionClosed -> "the host closed the connection without answering; retry later"
     TlsFailed -> "the TLS handshake failed; check that the API root serves https, or retry later"
     OtherTransport reason -> "the connection failed (" <> reason <> "); retry later"
@@ -96,19 +100,59 @@ describeTransportProblem = \case
 -- | Why a paged listing could not be trusted to be complete.
 data PagingProblem
     = -- | The pages held a different number of entries than GitHub stated
-      -- (a search's @total_count@, a GraphQL connection's @totalCount@):
-      -- expected, then received.
-      CountMismatch Int Int
+      -- (a search's @total_count@, a GraphQL connection's @totalCount@).
+      CountMismatch EntryCounts
     | -- | The pages walked differ in number from the @last@ page the first
-      -- reply's @Link@ header named: expected, then walked.
-      PageCountMismatch Int Int
+      -- reply's @Link@ header named.
+      PageCountMismatch PageCounts
     | -- | A next-page link that leaves the API root; it is not followed.
       ForeignLink Text
     | -- | A page with no entries that still links to a next one.
       EmptyPageWithNext
     | -- | A next link, or a GraphQL cursor, to a page already fetched.
       RepeatedLink Text
+    | -- | A GraphQL page whose @hasNextPage@ is true and whose @endCursor@
+      -- is null: there is no cursor to ask for the next page with.
+      NextPageWithoutCursor
     | -- | A search answered @incomplete_results: true@: it timed out and
       -- some matches may be missing.
       SearchIncomplete
     deriving stock (Eq, Show)
+
+
+-- | The entries GitHub stated against the entries the pages held.
+data EntryCounts = EntryCounts
+    { stated :: Int
+    -- ^ What GitHub stated.
+    , collected :: Int
+    -- ^ What the pages held.
+    }
+    deriving stock (Eq, Show)
+
+
+-- | The last page named against the pages walked.
+data PageCounts = PageCounts
+    { named :: Int
+    -- ^ The @last@ page the first reply named.
+    , walked :: Int
+    -- ^ The pages walked.
+    }
+    deriving stock (Eq, Show)
+
+
+-- | One line: what the paging did that cannot be trusted.
+describePagingProblem :: PagingProblem -> Text
+describePagingProblem = \case
+    CountMismatch counts ->
+        "GitHub stated " <> showText counts.stated <> " entries, the pages held " <> showText counts.collected
+    PageCountMismatch counts ->
+        "the first page named page "
+            <> showText counts.named
+            <> " as the last, "
+            <> showText counts.walked
+            <> " pages were walked"
+    ForeignLink link -> "a next link leaves the API: " <> link
+    EmptyPageWithNext -> "an empty page links to another"
+    RepeatedLink link -> "a next link repeats a page: " <> link
+    NextPageWithoutCursor -> "a page says more follows but names no cursor for it"
+    SearchIncomplete -> "the search timed out (incomplete_results); try again"

@@ -13,8 +13,8 @@
       # The Haskell package, from the committed .cabal (package.yaml is left out
       # of the source so cabal2nix cannot regenerate it; checks.hpack keeps the
       # two in step). -Werror only here, so warnings never block editing.
-      hsPkgs = pkgs.haskellPackages;
-      hsSrc = lib.fileset.toSource {
+      haskellPackages = pkgs.haskellPackages;
+      haskellSource = lib.fileset.toSource {
         root = ./.;
         fileset = lib.fileset.unions [
           ./agent-session-tools.cabal
@@ -29,12 +29,14 @@
           ./test
         ];
       };
-      agent-session-tools = lib.pipe (hsPkgs.callCabal2nix "agent-session-tools" hsSrc { }) [
-        (pkgs.haskell.lib.compose.appendConfigureFlag "--ghc-option=-Werror")
-        # The suite's git tests run the real git on scratch repositories.
-        (pkgs.haskell.lib.compose.addTestToolDepends [ pkgs.git ])
-        withHaddockCoverage
-      ];
+      agent-session-tools =
+        lib.pipe (haskellPackages.callCabal2nix "agent-session-tools" haskellSource { })
+          [
+            (pkgs.haskell.lib.compose.appendConfigureFlag "--ghc-option=-Werror")
+            # The suite's git tests run the real git on scratch repositories.
+            (pkgs.haskell.lib.compose.addTestToolDepends [ pkgs.git ])
+            withHaddockCoverage
+          ];
       # Haddock coverage at 100% over the library, in the package's own haddock
       # phase, so one build serves the suite, -Werror and the coverage: the
       # phase's output is kept, and a module under 100% fails the build with
@@ -60,9 +62,9 @@
             fi
           '';
         });
-      hsDirs = "app src test";
+      haskellDirs = "app src test";
       # A check that runs a command in a copy of the repository's tracked files.
-      repoCheck =
+      repositoryCheck =
         name: inputs: command:
         pkgs.runCommand name { nativeBuildInputs = inputs; } ''
           cp -r ${self} src && chmod -R u+w src && cd src
@@ -80,50 +82,58 @@
         # The test suite, -Werror and the haddock coverage run in the package's
         # build.
         inherit (self.packages.${system}) agent-session-tools;
-        hlint = repoCheck "hlint" [ hsPkgs.hlint ] "hlint ${hsDirs}";
-        fourmolu = repoCheck "fourmolu" [ hsPkgs.fourmolu ] "fourmolu --mode check ${hsDirs}";
-        hpack = repoCheck "hpack" [ hsPkgs.hpack pkgs.diffutils ] ''
+        hlint = repositoryCheck "hlint" [ haskellPackages.hlint ] "hlint ${haskellDirs}";
+        fourmolu = repositoryCheck "fourmolu" [
+          haskellPackages.fourmolu
+        ] "fourmolu --mode check ${haskellDirs}";
+        hpack = repositoryCheck "hpack" [ haskellPackages.hpack pkgs.diffutils ] ''
           cp agent-session-tools.cabal committed.cabal
           hpack --force >/dev/null
           diff -u committed.cabal agent-session-tools.cabal \
             || { echo "agent-session-tools.cabal is stale: run hpack"; exit 1; }
         '';
-        nixfmt = repoCheck "nixfmt" [ pkgs.nixfmt ] "nixfmt --check flake.nix";
-        markdownlint = repoCheck "markdownlint" [ pkgs.markdownlint-cli2 ] "markdownlint-cli2";
+        nixfmt = repositoryCheck "nixfmt" [ pkgs.nixfmt ] "nixfmt --check flake.nix";
+        markdownlint = repositoryCheck "markdownlint" [ pkgs.markdownlint-cli2 ] "markdownlint-cli2";
       };
 
       # `nix fmt`: Haskell and Nix, in place.
       formatter.${system} = pkgs.writeShellApplication {
         name = "agent-session-tools-fmt";
         runtimeInputs = [
-          hsPkgs.fourmolu
+          haskellPackages.fourmolu
           pkgs.nixfmt
           pkgs.git
         ];
         text = ''
           cd "$(git rev-parse --show-toplevel)"
-          fourmolu --mode inplace ${hsDirs}
+          fourmolu --mode inplace ${haskellDirs}
           nixfmt flake.nix
         '';
       };
 
-      devShells.${system}.default = hsPkgs.shellFor {
+      devShells.${system}.default = haskellPackages.shellFor {
         packages = _: [ agent-session-tools ];
         withHoogle = false;
         nativeBuildInputs = [
-          hsPkgs.cabal-install
-          hsPkgs.haskell-language-server
-          hsPkgs.hlint
-          hsPkgs.fourmolu
-          hsPkgs.hpack
+          haskellPackages.cabal-install
+          haskellPackages.haskell-language-server
+          haskellPackages.hlint
+          haskellPackages.fourmolu
+          haskellPackages.hpack
           pkgs.nixfmt
           pkgs.markdownlint-cli2
           pkgs.git
         ];
         # The pre-push hook (.githooks/pre-push) runs scan before every push;
-        # the shell points git at it on entry, inside a checkout.
+        # the shell points git at it on entry, inside this checkout only: the
+        # toplevel must hold the hook and the tool's own .cabal file, and the
+        # value is written only when it differs. Entered from another
+        # checkout, the shell touches nothing there.
         shellHook = ''
-          if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+          if toplevel=$(git rev-parse --show-toplevel 2>/dev/null) \
+            && [ -f "$toplevel/.githooks/pre-push" ] \
+            && [ -f "$toplevel/agent-session-tools.cabal" ] \
+            && [ "$(git config --get core.hooksPath)" != ".githooks" ]; then
             git config core.hooksPath .githooks
           fi
         '';

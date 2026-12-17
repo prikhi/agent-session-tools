@@ -29,7 +29,7 @@ tests =
                 (times, waits) = runPureEff $ runClockFake start program
             times @?= (start, addUTCTime 2 start, addUTCTime 2.5 start)
             waits @?= [2, 0.5]
-        , testCase "the real clock reads the wall clock; a wait of zero returns at once" $ do
+        , testCase "the real clock reads the wall clock, between two wall-clock reads; a wait of zero makes no wait" $ do
             before <- getCurrentTime
             (at, ()) <- runEff $ runClockIO $ (,) <$> now <*> wait 0
             after <- getCurrentTime

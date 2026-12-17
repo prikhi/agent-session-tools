@@ -230,7 +230,7 @@
    "archived": false,
    "disabled": false,
    "description": "A description.",
-   "homepage": "https://example-org.xyz",
+   "homepage": "https://example.com",
    "language": "HLSL",
    "visibility": "public",
    "is_template": false,

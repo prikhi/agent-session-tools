@@ -1,16 +1,12 @@
 {- | The one place requests to GitHub are made, with req, for REST and
-GraphQL alike. Every request goes under the client's API root, carries
-the User-Agent, GitHub's media type and API version and the token
-(redacted from anything shown); keeps its distance from the previous
-request (at least 'readSpacing' between requests, 'writeSpacing' before a
-write, as GitHub's best practices ask); follows no redirect; and has its
-reply classified by "AgentSessionTools.GitHub.Internal.Http.Status" before
-anything decodes it. Only reads are retried: twice after a gateway error
-or a broken connection, and after a short rate limit. Listings follow
-@Link: rel="next"@ within the API root and check the pages walked
-against the @last@ page the first reply named; GraphQL connections follow
-their cursors and check the nodes against @totalCount@. Every wait goes
-through the 'Clock' effect.
+GraphQL alike: every request goes under the client's base URL with the
+tool's headers and the token (redacted from anything shown), keeps its
+distance from the previous request, follows no redirect, and has its
+reply classified by "AgentSessionTools.GitHub.Internal.Http.Status"
+before anything decodes it. What a request may do (retry, wait a rate
+limit out, how close it may follow the last) is decided by its
+'RequestKind', never its verb. Every wait goes through the 'Clock'
+effect.
 -}
 module AgentSessionTools.GitHub.Internal.Http
     ( -- * Clients
@@ -28,10 +24,12 @@ module AgentSessionTools.GitHub.Internal.Http
     , Query
     , getOne
     , getPages
+    , getPagesWith
     , postOne
     , patchOne
     , postGraphQL
     , getGraphQLPages
+    , followConnection
     ) where
 
 import Control.Applicative ((<|>))
@@ -42,10 +40,10 @@ import Data.Aeson (Object, Value (..), object, withObject, (.:?), (.=))
 import Data.Aeson.Types (Parser, parseEither)
 import Data.Bifunctor (first)
 import Data.Either (fromRight)
-import Data.Foldable (toList)
+import Data.List.NonEmpty (NonEmpty (..))
 import Data.Maybe (fromMaybe)
 import Data.Text (Text)
-import Data.Time (NominalDiffTime, UTCTime, addUTCTime, diffUTCTime)
+import Data.Time (UTCTime, diffUTCTime)
 import Effectful (Eff, IOE, liftIO, (:>))
 import Network.HTTP.Req
     ( GET (..)
@@ -69,7 +67,6 @@ import Network.HTTP.Req
 import Text.URI (URI)
 
 import Data.Aeson qualified as Aeson
-import Data.Aeson.KeyMap qualified as KeyMap
 import Data.ByteString qualified as BS
 import Data.ByteString.Lazy qualified as LBS
 import Data.List.NonEmpty qualified as NE
@@ -84,6 +81,7 @@ import AgentSessionTools.GitHub.Failure (ApiFailure (..))
 import AgentSessionTools.GitHub.Internal.Http.Paging
     ( Connection (..)
     , PageStep (..)
+    , WindowCut (..)
     , countCheck
     , cursorStep
     , decodePage
@@ -93,19 +91,19 @@ import AgentSessionTools.GitHub.Internal.Http.Paging
     )
 import AgentSessionTools.GitHub.Internal.Http.RateLimit (rateLimitRetry, statedWait)
 import AgentSessionTools.GitHub.Internal.Http.Retry (retryException, retryReply, retryWait)
+import AgentSessionTools.GitHub.Internal.Http.Spacing (nextStart, readSpacing, requestSpacing, writeSpacing)
 import AgentSessionTools.GitHub.Internal.Http.Status (Reply (..), classify)
 import AgentSessionTools.GitHub.Internal.Http.Transport (transportOf)
-import AgentSessionTools.GitHub.Internal.Http.Types (BaseUrl (..), HttpMethod (..), UserAgent (..))
-import AgentSessionTools.GitHub.Types
-    ( ApiPath
-    , ApiRoot (..)
-    , Seconds (..)
-    , apiPath
-    , apiPathPieces
-    , apiPathRoot
-    , graphqlPath
+import AgentSessionTools.GitHub.Internal.Http.Types
+    ( BaseUrl (..)
+    , GraphQLDocument
+    , RequestKind (..)
+    , UserAgent (..)
+    , documentKind
+    , documentText
     )
-import AgentSessionTools.Log (Log, LogEvent (..), logEvent)
+import AgentSessionTools.GitHub.Types (ApiPath (..), ApiSurface (..), Seconds (..), graphqlPath)
+import AgentSessionTools.Log (Log, LogEvent (..), RateLimitWaitData (..), RetriedData (..), logEvent)
 import AgentSessionTools.Token (Token, authorization)
 
 
@@ -113,47 +111,26 @@ import AgentSessionTools.Token (Token, authorization)
 -- the token.
 data ClientSettings = ClientSettings
     { baseUrl :: BaseUrl
+    -- ^ Where the API is.
     , userAgent :: UserAgent
+    -- ^ What the tool calls itself.
     , token :: Token
+    -- ^ The token every request carries.
     }
 
 
 -- | A configured client and the time its next request may start.
 data Client = Client
     { settings :: ClientSettings
+    -- ^ What it was built from.
     , nextSlot :: TVar (Maybe UTCTime)
+    -- ^ When the next request may start; 'Nothing' before the first.
     }
 
 
 -- | A client with no request made yet.
 newClient :: ClientSettings -> IO Client
 newClient settings = Client settings <$> newTVarIO Nothing
-
-
--- | The least time between the starts of two requests.
-readSpacing :: NominalDiffTime
-readSpacing = 0.3
-
-
--- | The least time between the previous request's start and a write's:
--- "wait at least one second between each request" that is a POST, PATCH,
--- PUT or DELETE ("Best practices for using the REST API").
-writeSpacing :: NominalDiffTime
-writeSpacing = 1
-
-
--- | The spacing a request of the method keeps from the previous one.
-requestSpacing :: HttpMethod -> NominalDiffTime
-requestSpacing = \case
-    HttpGet -> readSpacing
-    HttpPost -> writeSpacing
-    HttpPatch -> writeSpacing
-
-
--- | When a request may start: now, or the spacing after the previous
--- start if that is later.
-nextStart :: NominalDiffTime -> UTCTime -> Maybe UTCTime -> UTCTime
-nextStart spacing at = maybe at (max at . addUTCTime spacing)
 
 
 -- | GitHub's REST API version the tool is written against
@@ -182,13 +159,12 @@ getOne
     -> (Value -> Parser a)
     -> Eff es (Either ApiFailure a)
 getOne client path query decode = do
-    fetched <- fetch client Get path $ requestUri client path query
+    fetched <- fetch client GetRest path $ requestUri client path query
     pure $ fetched >>= decodeWith decode . (.body)
 
 
--- | Every entry of a paged listing, in order: @per_page@ at its most, the
--- @next@ links followed under the API root, and the pages walked checked
--- against the @last@ page the first reply named.
+-- | Every entry of a paged listing whose pages are JSON arrays, in order:
+-- 'getPagesWith' over 'decodePage', the pages' entries joined.
 getPages
     :: (IOE :> es, Log :> es, Clock :> es)
     => Client
@@ -196,27 +172,46 @@ getPages
     -> Query
     -> (Value -> Parser a)
     -> Eff es (Either ApiFailure [a])
-getPages client path query decode = go Nothing [] [] firstUri
+getPages client path query decode =
+    fmap concat <$> getPagesWith client path query (decodePage decode) id
+
+
+-- | Every page of a paged listing, in order: @per_page@ at its most, the
+-- @next@ links followed under the base URL, the pages walked checked
+-- against the @last@ page the first reply named, each page read by the
+-- page decoder and its entries taken by the second function (a search
+-- page is an object whose entries sit under @items@; a plain listing's
+-- page is the array itself).
+getPagesWith
+    :: (IOE :> es, Log :> es, Clock :> es)
+    => Client
+    -> ApiPath
+    -> Query
+    -> (LBS.ByteString -> Either Text page)
+    -> (page -> [a])
+    -> Eff es (Either ApiFailure (NonEmpty page))
+getPagesWith client path query decode entriesOf = go Nothing [] [] firstUri
   where
     firstUri = requestUri client path $ query <> [("per_page", T.pack $ show pageSize)]
-    go named fetched acc uri =
-        fetch client Get path uri >>= \case
+    go named fetched pages uri =
+        fetch client GetRest path uri >>= \case
             Left failure -> pure $ Left failure
-            Right reply -> case decodePage decode reply.body of
+            Right reply -> case decode reply.body of
                 Left why -> pure $ Left $ Undecodable why
-                Right entries -> do
+                Right page -> do
                     let fetched' = uri : fetched
                         named' = named <|> lastPage reply.headers
-                        acc' = acc <> entries
-                    case pageStep (apiRoot client) fetched' (length entries) reply.headers of
+                        pages' = page : pages
+                    case pageStep (baseUri client) fetched' (length $ entriesOf page) reply.headers of
                         Left problem -> pure $ Left $ PagingBroken problem
-                        Right (NextPage next) -> go named' fetched' acc' next
+                        Right (NextPage next) -> go named' fetched' pages' next
                         Right LastPage ->
-                            pure $ first PagingBroken (pagesCheck named' $ length fetched') >> Right acc'
+                            pure $
+                                first PagingBroken (pagesCheck named' $ length fetched')
+                                    >> Right (NE.reverse $ page :| pages)
 
 
--- | POST a JSON body and decode the reply. Never retried: a write that
--- timed out may have happened, and sending it again could post twice.
+-- | POST a JSON body and decode the reply: a write, never sent again.
 postOne
     :: (IOE :> es, Log :> es, Clock :> es)
     => Client
@@ -225,11 +220,11 @@ postOne
     -> (Value -> Parser a)
     -> Eff es (Either ApiFailure a)
 postOne client path body decode = do
-    fetched <- fetch client (Post body) path $ requestUri client path []
+    fetched <- fetch client (PostRest body) path $ requestUri client path []
     pure $ fetched >>= decodeWith decode . (.body)
 
 
--- | PATCH a JSON body and decode the reply. Never retried.
+-- | PATCH a JSON body and decode the reply: a write, never sent again.
 patchOne
     :: (IOE :> es, Log :> es, Clock :> es)
     => Client
@@ -238,74 +233,98 @@ patchOne
     -> (Value -> Parser a)
     -> Eff es (Either ApiFailure a)
 patchOne client path body decode = do
-    fetched <- fetch client (Patch body) path $ requestUri client path []
+    fetched <- fetch client (PatchRest body) path $ requestUri client path []
     pure $ fetched >>= decodeWith decode . (.body)
 
 
--- | POST a GraphQL query with its variables and decode the answer's
--- @data@. An answer with @errors@ comes with HTTP 200; its errors are
--- read by their @type@ (NOT_FOUND is 'NotFound', FORBIDDEN and
--- INSUFFICIENT_SCOPES are 'Challenged', RATE_LIMITED is 'RateLimited'
--- with the wait the reply's rate-limit headers state; "Rate limits and
--- node limits for the GraphQL API"), the rest are 'GraphQLErrors'. Never
--- retried.
+-- | POST a GraphQL document with its variables and decode the answer's
+-- @data@; a query is a read, a mutation a write. An answer with @errors@
+-- comes with HTTP 200; its errors are read by their @type@: @NOT_FOUND@
+-- is 'NotFound' at the GraphQL path, @FORBIDDEN@ and
+-- @INSUFFICIENT_SCOPES@ are 'Challenged', @RATE_LIMITED@ is
+-- 'RateLimited' with the wait the reply's rate-limit headers state
+-- ("Rate limits and node limits for the GraphQL API" names
+-- @RATE_LIMITED@; the other values were read from live replies, GitHub
+-- having no page for the field), and the rest are 'GraphQLErrors'.
 postGraphQL
     :: (IOE :> es, Log :> es, Clock :> es)
     => Client
-    -> Text
+    -> GraphQLDocument
     -> Value
     -> (Value -> Parser a)
     -> Eff es (Either ApiFailure a)
-postGraphQL client query variables decode = do
-    fetched <- fetch client (Post $ object ["query" .= query, "variables" .= variables]) graphqlPath uri
+postGraphQL client document variables decode = do
+    fetched <- fetch client (PostGraphQL GraphQLPost {document, variables}) graphqlPath uri
     at <- now
     pure $ fetched >>= graphQLData at >>= first (Undecodable . T.pack) . parseEither decode
   where
     uri = requestUri client graphqlPath []
 
 
--- | Every node of a GraphQL connection, in order: the query takes
--- @$after: String@, the variables are sent with @after@ set to each
--- page's end cursor in turn, the decoder finds the connection in each
--- answer's @data@, and the nodes collected are checked against
--- @totalCount@.
+-- | Every node of a GraphQL connection, in order: the first page asked
+-- for with the variables for no cursor, then 'followConnection' from it.
 getGraphQLPages
     :: (IOE :> es, Log :> es, Clock :> es)
     => Client
-    -> Text
-    -> Object
+    -> GraphQLDocument
+    -> (Maybe Text -> Object)
     -> (Value -> Parser (Connection a))
+    -> ([a] -> WindowCut a)
     -> Eff es (Either ApiFailure [a])
-getGraphQLPages client query variables decode = go [] [] Nothing
+getGraphQLPages client document variablesFor decode cut =
+    postGraphQL client document (Object $ variablesFor Nothing) decode >>= \case
+        Left failure -> pure $ Left failure
+        Right firstPage -> followConnection client document (variablesFor . Just) decode cut firstPage
+
+
+-- | Every node of one connection from its first page on: each next page
+-- asked for with the variables for its cursor and read with the decoder,
+-- until a page has no next one, when the nodes are checked against the
+-- first page's stated count; or until the cut reads a page short, when
+-- the listing ends there unchecked.
+followConnection
+    :: (IOE :> es, Log :> es, Clock :> es)
+    => Client
+    -> GraphQLDocument
+    -> (Text -> Object)
+    -> (Value -> Parser (Connection a))
+    -> ([a] -> WindowCut a)
+    -> Connection a
+    -> Eff es (Either ApiFailure [a])
+followConnection client document variablesAfter decode cut firstPage = go [] [] firstPage
   where
-    go used acc cursor = do
-        let page = KeyMap.insert "after" (maybe Null String cursor) variables
-        postGraphQL client query (Object page) decode >>= \case
-            Left failure -> pure $ Left failure
-            Right connection -> do
-                let acc' = acc <> connection.nodes
-                    used' = toList cursor <> used
-                case cursorStep used' connection of
+    stated = firstPage.totalCount
+    go used collected current = case cut current.nodes of
+        ReadShort kept -> pure $ Right $ collected <> kept
+        AllWithin kept ->
+            let collected' = collected <> kept
+             in case cursorStep used current of
                     Left problem -> pure $ Left $ PagingBroken problem
-                    Right (Just next) -> go used' acc' (Just next)
                     Right Nothing ->
-                        pure $ first PagingBroken (countCheck connection.totalCount $ length acc') >> Right acc'
+                        pure $ first PagingBroken (countCheck stated $ length collected') >> Right collected'
+                    Right (Just next) ->
+                        postGraphQL client document (Object $ variablesAfter next) decode >>= \case
+                            Left failure -> pure $ Left failure
+                            Right following -> go (next : used) collected' following
 
 
 -- | A GraphQL answer's @data@, or the failure its @errors@ stand for.
 graphQLData :: UTCTime -> Reply -> Either ApiFailure Value
 graphQLData at reply =
-    case parseEither (withObject "GraphQL" $ \o -> (,) <$> o .:? "data" <*> o .:? "errors") =<< Aeson.eitherDecode reply.body of
+    case parseEither answerFields =<< Aeson.eitherDecode reply.body of
         Left why -> Left $ Undecodable $ T.pack why
         Right (_, Just errors) | not (null errors) -> Left $ failureOf $ map errorFields errors
-        Right (Just d, _) -> Right d
+        Right (Just answer, _) -> Right answer
         Right (Nothing, _) -> Left $ Undecodable "no data and no errors"
   where
+    answerFields = withObject "GraphQL" $ \answer -> (,) <$> answer .:? "data" <*> answer .:? "errors"
     errorFields :: Value -> (Maybe Text, Text)
     errorFields =
         fromRight (Nothing, "an error with no message")
             . parseEither
-                (withObject "error" $ \e -> (,) <$> e .:? "type" <*> (fromMaybe "an error with no message" <$> e .:? "message"))
+                ( withObject "error" $ \failure ->
+                    (,) <$> failure .:? "type" <*> (fromMaybe "an error with no message" <$> failure .:? "message")
+                )
     failureOf errors
         | any ((== Just "RATE_LIMITED") . fst) errors = RateLimited $ statedWait at reply.headers
         | any ((`elem` [Just "FORBIDDEN", Just "INSUFFICIENT_SCOPES"]) . fst) errors = Challenged
@@ -313,11 +332,36 @@ graphQLData at reply =
         | otherwise = GraphQLErrors $ map snd errors
 
 
--- | A request's method, with the body a write sends.
+-- | A request as it goes out: what it is, with the body a write or a
+-- GraphQL post sends.
 data Outgoing
-    = Get
-    | Post Value
-    | Patch Value
+    = -- | A REST read.
+      GetRest
+    | -- | A REST write by POST, with its body.
+      PostRest Value
+    | -- | A REST write by PATCH, with its body.
+      PatchRest Value
+    | -- | A GraphQL document with its variables; the document says whether
+      -- it reads or writes.
+      PostGraphQL GraphQLPost
+
+
+-- | A GraphQL document and the variables it is posted with.
+data GraphQLPost = GraphQLPost
+    { document :: GraphQLDocument
+    -- ^ The query or mutation.
+    , variables :: Value
+    -- ^ Its variables, a JSON object.
+    }
+
+
+-- | Whether the request reads or writes.
+kindOf :: Outgoing -> RequestKind
+kindOf = \case
+    GetRest -> Read
+    PostRest _ -> Write
+    PatchRest _ -> Write
+    PostGraphQL post -> documentKind post.document
 
 
 -- | Wait for the client's turn, send the request, and classify the reply;
@@ -333,75 +377,70 @@ fetch
     -> Eff es (Either ApiFailure Reply)
 fetch client outgoing path uri = attempt 0 0
   where
-    method = methodOf outgoing
+    kind = kindOf outgoing
     attempt retried limited = do
-        waitTurn client method
+        waitTurn client kind
         result <- liftIO $ try $ send client outgoing uri
         at <- now
         case result of
-            Left (e :: Req.HttpException)
-                | retryException method e, Just delay <- retryWait retried -> again retried limited delay
-                | otherwise -> pure $ Left $ NoReply $ transportOf e
+            Left (failure :: Req.HttpException)
+                | retryException kind failure, Just delay <- retryWait retried -> again retried limited delay
+                | otherwise -> pure $ Left $ NoReply $ transportOf failure
             Right reply
-                | retryReply method reply.status, Just delay <- retryWait retried -> again retried limited delay
+                | retryReply kind reply.status, Just delay <- retryWait retried -> again retried limited delay
                 | otherwise -> case classify at path reply of
                     Nothing -> pure $ Right reply
                     Just (RateLimited stated)
-                        | Just delay <- rateLimitRetry method limited stated -> do
-                            logEvent $ RateLimitWait path delay
+                        | Just delay <- rateLimitRetry kind limited stated -> do
+                            logEvent $ RateLimitWait RateLimitWaitData {path, wait = delay}
                             wait $ fromIntegral delay.unSeconds
                             attempt retried (limited + 1)
                     Just failure -> pure $ Left failure
     again retried limited delay = do
-        logEvent $ Retried path (retried + 1) delay
+        logEvent $ Retried RetriedData {path, attempt = retried + 1, wait = delay}
         wait delay
         attempt (retried + 1) limited
 
 
--- | Reserve the next start time for a request of the method, at least
--- its 'requestSpacing' after the previous one, and wait until it.
-waitTurn :: (IOE :> es, Clock :> es) => Client -> HttpMethod -> Eff es ()
-waitTurn client method = do
+-- | Reserve the next start time for a request of the kind, at least its
+-- 'requestSpacing' after the previous one, and wait until it.
+waitTurn :: (IOE :> es, Clock :> es) => Client -> RequestKind -> Eff es ()
+waitTurn client kind = do
     at <- now
     slot <- liftIO $ atomically $ do
         previous <- readTVar client.nextSlot
-        let start = nextStart (requestSpacing method) at previous
+        let start = nextStart (requestSpacing kind) at previous
         writeTVar client.nextSlot $ Just start
         pure start
     let delay = diffUTCTime slot at
     when (delay > 0) $ wait delay
 
 
--- | The method a request goes out with.
-methodOf :: Outgoing -> HttpMethod
-methodOf = \case
-    Get -> HttpGet
-    Post _ -> HttpPost
-    Patch _ -> HttpPatch
-
-
 -- | One request, with no redirect followed, no retry of the library's own
--- (the request path retries through the clock), and every status returned
--- for 'classify' to judge.
+-- (the request layer retries through the clock), and every status
+-- returned for 'classify' to judge. Only a URI from 'requestUri' or a
+-- next link 'pageStep' kept on the base URL's scheme reaches here, and
+-- 'parseBaseUrl' admits http(s) alone, so a URI req cannot use is a bug.
 send :: Client -> Outgoing -> URI -> IO Reply
 send client outgoing uri = case useURI uri of
-    Just (Left (url, opts)) -> sendTo url opts
-    Just (Right (url, opts)) -> sendTo url opts
-    -- Only URIs from 'requestUri' and checked next links reach here.
-    Nothing -> ioError $ userError $ "not an http(s) URL: " <> T.unpack (URI.render uri)
+    Just (Left (url, options)) -> sendTo url options
+    Just (Right (url, options)) -> sendTo url options
+    Nothing -> error $ "a request URI outside http(s) reached send: " <> T.unpack (URI.render uri)
   where
     sendTo :: Url scheme -> Option scheme -> IO Reply
-    sendTo url opts = do
+    sendTo url options = do
         response <- runReq config $ case outgoing of
-            Get -> req GET url NoReqBody lbsResponse $ opts <> headers
-            Post body -> req POST url (ReqBodyJson body) lbsResponse $ opts <> headers
-            Patch body -> req PATCH url (ReqBodyJson body) lbsResponse $ opts <> headers
+            GetRest -> req GET url NoReqBody lbsResponse $ options <> headers
+            PostRest body -> req POST url (ReqBodyJson body) lbsResponse $ options <> headers
+            PatchRest body -> req PATCH url (ReqBodyJson body) lbsResponse $ options <> headers
+            PostGraphQL post -> req POST url (ReqBodyJson $ graphQLBody post) lbsResponse $ options <> headers
         pure
             Reply
                 { status = responseStatusCode response
                 , headers = Http.responseHeaders $ toVanillaResponse response
                 , body = responseBody response
                 }
+    graphQLBody post = object ["query" .= documentText post.document, "variables" .= post.variables]
     headers :: Option scheme
     headers =
         header "User-Agent" (TE.encodeUtf8 client.settings.userAgent.unUserAgent)
@@ -417,33 +456,37 @@ send client outgoing uri = case useURI uri of
             }
 
 
--- | The client's REST root.
-apiRoot :: Client -> URI
-apiRoot client = client.settings.baseUrl.unBaseUrl
+-- | The client's base URL, as a URI.
+baseUri :: Client -> URI
+baseUri client = client.settings.baseUrl.unBaseUrl
 
 
--- | The path's root on the host, the path's segments under it, and the
+-- | The base URL, the path's surface and segments under it, and the
 -- query.
 requestUri :: Client -> ApiPath -> Query -> URI
 requestUri client path query =
-    (apiRoot client)
-        { URI.uriPath = (False,) <$> NE.nonEmpty (map piece $ rootPieces <> apiPathPieces path)
-        , URI.uriQuery = [URI.QueryParam (queryKey k) (queryValue v) | (k, v) <- query]
+    (baseUri client)
+        { URI.uriPath = (False,) <$> NE.nonEmpty (map segment $ surfaceSegments <> path.segments)
+        , URI.uriQuery = [URI.QueryParam (queryKey key) (queryValue value) | (key, value) <- query]
         }
   where
-    rootPieces = maybe [] (map URI.unRText . toList . snd) (URI.uriPath $ apiRoot client) <> rootPrefix
-    rootPrefix = case apiPathRoot path of
-        RestRoot -> []
-        GraphQLRoot -> apiPathPieces graphqlEndpoint
-    graphqlEndpoint = apiPath ["graphql"]
+    surfaceSegments = case path.surface of
+        Rest -> []
+        GraphQL -> ["graphql"]
+    -- A query key is a literal of this layer, and a value is a rendered
+    -- number or a non-empty search; modern-uri refuses only an empty text,
+    -- so a refusal here is a bug.
     queryKey = either (error . show) id . URI.mkQueryKey
     queryValue = either (error . show) id . URI.mkQueryValue
 
 
 -- | A path segment; modern-uri escapes it when rendering, so no segment
--- text can change the path's shape.
-piece :: Text -> URI.RText 'URI.PathPiece
-piece = either (error . show) id . URI.mkPathPiece
+-- text can change the path's shape. Every segment is non-empty (the
+-- repository's two come through its parser, the rest are literals of
+-- this layer and rendered numbers) and modern-uri refuses only an empty
+-- one, so a refusal here is a bug.
+segment :: Text -> URI.RText 'URI.PathPiece
+segment = either (error . show) id . URI.mkPathPiece
 
 
 -- | Decode a body with a parser; the failure names aeson's path into the

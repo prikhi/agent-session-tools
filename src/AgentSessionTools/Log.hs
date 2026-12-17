@@ -8,6 +8,8 @@ events instead of printing them.
 module AgentSessionTools.Log
     ( Log (..)
     , LogEvent (..)
+    , RetriedData (..)
+    , RateLimitWaitData (..)
     , logEvent
     , runLogStderr
     , renderLogEvent
@@ -23,10 +25,12 @@ import Data.Text qualified as T
 import Data.Text.IO qualified as T
 
 import AgentSessionTools.GitHub.Types (ApiPath, Seconds (..), renderApiPath)
+import AgentSessionTools.Text (showText)
 
 
 -- | The logging effect.
 data Log :: Effect where
+    -- | Record an event.
     Emit :: LogEvent -> Log m ()
 
 
@@ -36,14 +40,34 @@ type instance DispatchOf Log = Dynamic
 -- | Something the tool did that a reader may want to know.
 data LogEvent
     = -- | A read is sent again after a gateway error or a broken
-      -- connection: the path, which retry this is (the first or the
-      -- second), and the wait before it.
-      Retried ApiPath Int NominalDiffTime
-    | -- | A read hit GitHub's rate limit and waits this long to try
-      -- again.
-      RateLimitWait ApiPath Seconds
+      -- connection.
+      Retried RetriedData
+    | -- | A read hit GitHub's rate limit and waits to try again.
+      RateLimitWait RateLimitWaitData
     | -- | A state file was written whole.
       StateWritten FilePath
+    deriving stock (Eq, Show)
+
+
+-- | A read sent again: which, which retry, and the wait before it.
+data RetriedData = RetriedData
+    { path :: ApiPath
+    -- ^ The path read.
+    , attempt :: Int
+    -- ^ Which retry this is: the first or the second.
+    , wait :: NominalDiffTime
+    -- ^ The wait before it.
+    }
+    deriving stock (Eq, Show)
+
+
+-- | A read waiting a rate limit out: which, and for how long.
+data RateLimitWaitData = RateLimitWaitData
+    { path :: ApiPath
+    -- ^ The path read.
+    , wait :: Seconds
+    -- ^ The wait before it is sent again.
+    }
     deriving stock (Eq, Show)
 
 
@@ -58,15 +82,17 @@ runLogStderr = interpret_ $ \case
     Emit event -> liftIO $ T.hPutStrLn stderr $ renderLogEvent event
 
 
--- | One line, prefixed with @agent-session-tools:@.
+-- | One line, prefixed with @agent-session-tools:@. From a first retry of
+-- @/repos/x@ after half a second the line is @agent-session-tools:
+-- /repos/x: retry 1 after 0.5s@.
 renderLogEvent :: LogEvent -> Text
 renderLogEvent =
     ("agent-session-tools: " <>) . \case
-        Retried path n delay ->
-            renderApiPath path <> ": retry " <> tshow n <> " after " <> T.pack (show delay)
-        RateLimitWait path seconds ->
-            renderApiPath path <> ": rate limited; waiting " <> tshow seconds.unSeconds <> " s to try again"
+        Retried retried ->
+            renderApiPath retried.path <> ": retry " <> showText retried.attempt <> " after " <> showText retried.wait
+        RateLimitWait waited ->
+            renderApiPath waited.path
+                <> ": rate limited; waiting "
+                <> showText waited.wait.unSeconds
+                <> " s to try again"
         StateWritten path -> "state written: " <> T.pack path
-  where
-    tshow :: Int -> Text
-    tshow = T.pack . show

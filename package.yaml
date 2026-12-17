@@ -43,6 +43,10 @@ ghc-options:
     - -Wredundant-constraints
     - -Wmissing-export-lists
     - -Wunused-packages
+    # -haddock keeps the haddocks in the interface so -Winvalid-haddock
+    # can fire: a haddock on a let or where binding is a build error.
+    - -haddock
+    - -Winvalid-haddock
 
 
 dependencies:
@@ -70,6 +74,7 @@ library:
         - text >= 2 && < 3
         - time < 2
         - toml-parser >= 2 && < 3
+        - transformers < 1
         - typed-process < 1
 
 executables:
@@ -96,7 +101,6 @@ tests:
             - agent-session-tools
             - aeson >= 2.2 && < 3
             - bytestring < 1
-            - cmdargs >= 0.10 && < 1
             - containers < 1
             - directory < 2
             - effectful-core >= 2.6 && < 3
