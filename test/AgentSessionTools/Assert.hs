@@ -60,8 +60,16 @@ assertPlainAscii text = case notPlainAscii text of
 
 -- | The first line of a text, the tool's own verdict, prints printable
 -- ASCII only; the lines after it may echo text the tool did not write.
+-- Never over the log, whose first line is echoed. A failure's text
+-- starts @verdict line: @.
 assertVerdictAscii :: (HasCallStack) => Text -> IO ()
-assertVerdictAscii = assertPlainAscii . T.takeWhile (/= '\n')
+assertVerdictAscii text = case notPlainAscii verdict of
+    [] -> pure ()
+    bad ->
+        assertFailure $
+            "verdict line: not printable ASCII (offset, character): " <> show bad <> " in " <> show verdict
+  where
+    verdict = T.takeWhile (/= '\n') text
 
 
 -- | Each character outside printable ASCII and the newline, with its

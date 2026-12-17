@@ -18,17 +18,18 @@ import AgentSessionTools.Ps (Port (unPort), PsReport (..), RunningProcess (..))
 import AgentSessionTools.Text (plainText, showText)
 
 
--- | The verdict (@OK: 2 processes under /srv/example-repo@, then
--- @, 3 could not be read@ when the account could not read some), then
--- one line per process in pid order: the pid, the ports it listens on
--- joined by commas (@-@ for none) and its argv as words, in aligned
--- columns. From one process, pid 70 listening on 8080 and running
--- @sleep 30@, the text is @OK: 1 process under /srv/example-repo@,
--- then @70  8080  sleep 30@.
+-- | The verdict (@OK: 2 processes under /srv/example-repo@, the root
+-- folded as an echoed line is, then @, 3 could not be read@ when the
+-- account could not read some), then one line per process in pid order:
+-- the pid, the ports it listens on joined by commas (@-@ for none) and
+-- its argv as words, in aligned columns. From one process, pid 70
+-- listening on 8080 and running @sleep 30@, the text is
+-- @OK: 1 process under /srv/example-repo@, then @70  8080  sleep 30@.
 renderPs :: PsReport -> Text
 renderPs report = T.unlines $ verdict : map processLine report.processes
   where
-    verdict = "OK: " <> processCount (length report.processes) <> " under " <> T.pack report.root <> unreadable
+    verdict =
+        "OK: " <> processCount (length report.processes) <> " under " <> plainText (T.pack report.root) <> unreadable
     unreadable
         | report.unreadable > 0 = ", " <> showText report.unreadable <> " could not be read"
         | otherwise = ""

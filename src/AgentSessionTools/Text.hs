@@ -56,19 +56,21 @@ readDecimal digits
     unbounded = readMaybe (T.unpack digits) :: Maybe Integer
 
 
--- | A line the tool echoes but did not write (a log's tail, a process's
--- argv), with the characters that would break a line folded to @?@: every
--- control but the tab and the newline ('isControl': C0, DEL and the C1
--- controls), the line separator (U+2028) and the paragraph separator
--- (U+2029). Printable text, ASCII or not, stays as it is, the U+FFFD a
--- lenient decode leaves included; the tab keeps an indented line's shape,
--- and the newline keeps a log whole. A report's JSON form keeps the text
--- exact. From @"a\\tb\\rc\\x2022d"@ it is @"a\\tb?c\\x2022d"@.
+-- | A line the tool echoes but did not write (a log's line, a dirty-tree
+-- row, a process's argv, a path), with each character that would break
+-- the line folded to @?@: every control but the tab ('isControl': C0, DEL
+-- and the C1 controls, the newline among them), the line separator
+-- (U+2028) and the paragraph separator (U+2029). The tab stays; an
+-- indented line keeps its shape. Printable text stays as it is, ASCII or
+-- not; so does the U+FFFD a lenient decode leaves. A log, the one echo
+-- that is many lines, is folded line by line; its own newlines stay. A
+-- report's JSON form keeps the text exact. From @"a\\tb\\rc\\x2022d"@ it
+-- is @"a\\tb?c\\x2022d"@.
 plainText :: Text -> Text
 plainText = T.map $ \character -> if breaksLine character then '?' else character
   where
     breaksLine character =
-        character `notElem` ['\t', '\n'] && (isControl character || character `elem` ['\x2028', '\x2029'])
+        character /= '\t' && (isControl character || character `elem` ['\x2028', '\x2029'])
 
 
 -- | Bytes read as UTF-8, an invalid sequence replaced by U+FFFD rather

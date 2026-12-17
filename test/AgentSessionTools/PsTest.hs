@@ -74,6 +74,12 @@ fakeTests =
         exitCode (psExit report) @?= exitCode Done
         assertVerdictAscii $ renderPs report
         assertGolden "ps.json" report
+    , testCase "an argv word holding a newline is exact in the report, and its text row is one line with ?" $ do
+        let holding = ["sh", "-c", "sleep 20\n#newline-in-argv"]
+            broken = fakeTable {disk = Map.insert (cmdlineOf 100) (cmdline holding) fakeTable.disk}
+        report <- assertRight $ run broken
+        map (.argv) report.processes @?= [Argv "sh" ["-c", "sleep 20\n#newline-in-argv"]]
+        drop 1 (T.lines $ renderPs report) @?= ["100  8080,9090  sh -c sleep 20?#newline-in-argv"]
     , testCase "an fd link that cannot be followed is skipped, and the other fds' ports kept" $ do
         report <- assertRight $ run fakeTable {readRefused = refuse "/proc/100/fd/4"}
         map (.ports) report.processes @?= [[port 8080]]

@@ -38,11 +38,12 @@ import AgentSessionTools.Profile (ProfileName)
 import AgentSessionTools.Text (count, plainText, showText)
 
 
--- | @launched NAME pid=N log=PATH@, N the command's pid; then, for a
--- dirty tree, @WARN dirty tree: N rows@, the first 'dirtyRowsShown'
--- rows in git's short form, and @... and N more@ when more exist. From
--- gate @build@ running as pid 70 with its log at @/tmp/build.log@ over
--- a clean tree the text is @launched build pid=70 log=/tmp/build.log@.
+-- | @launched NAME pid=N log=PATH@, N the command's pid, PATH folded as
+-- an echoed line is; then, for a dirty tree, @WARN dirty tree: N rows@,
+-- the first 'dirtyRowsShown' rows in git's short form, and @... and N
+-- more@ when more exist. From gate @build@ running as pid 70 with its
+-- log at @/tmp/build.log@ over a clean tree the text is
+-- @launched build pid=70 log=/tmp/build.log@.
 renderLaunched :: Launched -> Text
 renderLaunched launched = T.unlines $ verdict : dirty
   where
@@ -52,7 +53,7 @@ renderLaunched launched = T.unlines $ verdict : dirty
             <> " pid="
             <> showText launched.process.pid.unPid
             <> " log="
-            <> T.pack launched.logPath
+            <> plainText (T.pack launched.logPath)
     dirty = case launched.tree of
         Clean -> []
         Dirty rows -> warning rows : map rowLine (take dirtyRowsShown rows) <> more (length rows - dirtyRowsShown)
@@ -138,15 +139,21 @@ renderGateStatus report = T.unlines $ verdict : map gateLine report.gates
     widest column = maximum $ 1 : map (T.length . column) report.gates
 
 
--- | The log as it is on disk, a control that would break a line folded.
+-- | The log as it is on disk, folded line by line: a control that would
+-- break a line is shown as @?@, and the log's own newlines stay. From a
+-- log of @hello@ then @EXIT=0@ the text is those two lines; a @\\r@
+-- inside @hello@ shows as @?@.
 renderGateLog :: GateLogReport -> Text
-renderGateLog gateLog = plainText gateLog.text
+renderGateLog gateLog = T.intercalate "\n" $ map plainText $ T.splitOn "\n" gateLog.text
 
 
--- | @OK: NAME forgotten@, then @removed PATH@ per file.
+-- | @OK: NAME forgotten@, then @removed PATH@ per file, the path folded
+-- as an echoed line is.
 renderForgotten :: Forgotten -> Text
-renderForgotten forgotten =
-    T.unlines $ ("OK: " <> forgotten.name.unGateName <> " forgotten") : map (("removed " <>) . T.pack) forgotten.removed
+renderForgotten forgotten = T.unlines $ verdict : map removedLine forgotten.removed
+  where
+    verdict = "OK: " <> forgotten.name.unGateName <> " forgotten"
+    removedLine path = "removed " <> plainText (T.pack path)
 
 
 -- | The mark a liveness prints: running is a warning, passed is OK,
