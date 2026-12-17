@@ -15,6 +15,7 @@ module AgentSessionTools.Render
     , renderGateStatus
     , renderGateLog
     , renderForgotten
+    , renderPs
     , encodeReport
 
       -- * Stop lines
@@ -24,6 +25,7 @@ module AgentSessionTools.Render
     , profileStop
     , checkoutStop
     , scanStop
+    , psStop
     , tokenStop
     , gateErrorStop
     , supervisorErrorStop
@@ -88,6 +90,8 @@ import AgentSessionTools.Profile
     , ProfileUnreadableData (..)
     , ProfilesUnlistedData (..)
     )
+import AgentSessionTools.Ps (PsError (..))
+import AgentSessionTools.Ps.Render (renderPs)
 import AgentSessionTools.Scan
     ( HitSite (..)
     , InAddedLineData (..)
@@ -349,6 +353,22 @@ scanStop = \case
         Stop
             { command = "scan"
             , what = "a tracked file could not be read"
+            , site = T.pack failure.path
+            , why = describeFileProblem failure.problem
+            , next = Nothing
+            }
+
+
+-- | The process listing could not read a table: the table is the site.
+psStop :: PsError -> Stop
+psStop = \case
+    ProcessTableUnlisted failure -> stop "the process table could not be listed" failure
+    SocketTableUnread failure -> stop "a socket table could not be read" failure
+  where
+    stop what failure =
+        Stop
+            { command = "ps"
+            , what
             , site = T.pack failure.path
             , why = describeFileProblem failure.problem
             , next = Nothing

@@ -13,6 +13,7 @@ import AgentSessionTools.Cli (parseArgv)
 import AgentSessionTools.Cli.Types (Command (..), Invocation (..), Parsed (..))
 import Console.AgentSessionTools.Command.Doctor qualified as Doctor
 import Console.AgentSessionTools.Command.Gate qualified as Gate
+import Console.AgentSessionTools.Command.Ps qualified as Ps
 import Console.AgentSessionTools.Finish (stopUsage)
 
 
@@ -36,3 +37,4 @@ dispatch Invocation {shared, command} = case command of
     GateStatus -> Gate.runStatus shared
     GateLog name -> Gate.runLog shared name
     GateForget name -> Gate.runForget shared name
+    Ps -> Ps.runPs shared

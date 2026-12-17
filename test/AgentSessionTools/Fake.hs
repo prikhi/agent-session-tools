@@ -31,9 +31,9 @@ module AgentSessionTools.Fake
 import Control.Monad (unless)
 import Data.Bifunctor (bimap)
 import Data.ByteString (ByteString)
-import Data.List (isPrefixOf)
+import Data.List (isPrefixOf, nub, sort, stripPrefix)
 import Data.Map.Strict (Map)
-import Data.Maybe (fromMaybe)
+import Data.Maybe (fromMaybe, mapMaybe)
 import Data.Text (Text)
 import Data.Time (NominalDiffTime, UTCTime, addUTCTime)
 import Effectful (Eff, (:>))
@@ -96,8 +96,8 @@ data World = World
     , writeRefused :: FilePath -> Maybe FileProblem
     -- ^ A path the disk refuses to write or append to, with why.
     , readRefused :: FilePath -> Maybe FileProblem
-    -- ^ A path the disk refuses to read or list, with why; it wins over
-    -- a file held at the path.
+    -- ^ A path the disk refuses to read, list or follow, with why; it
+    -- wins over a file or a link held at the path.
     , removeRefused :: FilePath -> Bool
     -- ^ A path the disk refuses to remove: it stays, as the real disk's
     -- removal says nothing.
@@ -304,9 +304,18 @@ runFilesFake = interpret_ $ \case
                     | path <- Map.keys world.disk
                     , (directory <> "/") `isPrefixOf` path
                     ]
+    ListEntries directory -> do
+        world :: World <- get
+        pure $ case world.readRefused directory of
+            Just problem -> Left $ FileFailure directory problem
+            Nothing ->
+                let names = nub $ sort $ mapMaybe (entryUnder directory) $ Map.keys world.disk <> Map.keys world.links
+                 in if null names then Left $ FileFailure directory Missing else Right names
     ReadLink path -> do
         world :: World <- get
-        pure $ maybe (Left $ FileFailure path Missing) Right $ Map.lookup path world.links
+        pure $ case world.readRefused path of
+            Just problem -> Left $ FileFailure path problem
+            Nothing -> maybe (Left $ FileFailure path Missing) Right $ Map.lookup path world.links
     RemoveFile path -> do
         world :: World <- get
         unless (world.removeRefused path) $ modify $ \held -> held {disk = Map.delete path held.disk}
@@ -316,6 +325,14 @@ runFilesFake = interpret_ $ \case
 -- not there.
 appendTo :: FilePath -> ByteString -> Map FilePath ByteString -> Map FilePath ByteString
 appendTo path bytes = Map.alter (Just . maybe bytes (<> bytes)) path
+
+
+-- | The name of the entry under the directory a path lies in, if it
+-- does: @/proc/7/fd/3@ lies under @/proc/7@ in the entry @fd@.
+entryUnder :: FilePath -> FilePath -> Maybe FilePath
+entryUnder directory path = case takeWhile (/= '/') <$> stripPrefix (directory <> "/") path of
+    Just name | not (null name) -> Just name
+    _ -> Nothing
 
 
 -- | The world's programs: each run is logged and answered by its argv; a

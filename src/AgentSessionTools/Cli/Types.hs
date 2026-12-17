@@ -60,6 +60,9 @@ data Command
       GateLog GateName
     | -- | @gate forget NAME@: remove a gate's record and log.
       GateForget GateName
+    | -- | @ps@: every process whose working directory is at or under the
+      -- checkout root, with the TCP ports it listens on.
+      Ps
     deriving stock (Eq, Show)
 
 

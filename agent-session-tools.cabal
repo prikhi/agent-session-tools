@@ -81,6 +81,9 @@ library
       AgentSessionTools.Profile
       AgentSessionTools.Profile.Internal.Toml
       AgentSessionTools.Profile.Types
+      AgentSessionTools.Ps
+      AgentSessionTools.Ps.Internal.Proc
+      AgentSessionTools.Ps.Render
       AgentSessionTools.Render
       AgentSessionTools.Scan
       AgentSessionTools.State
@@ -88,6 +91,7 @@ library
       AgentSessionTools.Token
       Console.AgentSessionTools.Command.Doctor
       Console.AgentSessionTools.Command.Gate
+      Console.AgentSessionTools.Command.Ps
       Console.AgentSessionTools.Finish
       Console.AgentSessionTools.Main
       Console.AgentSessionTools.Print
@@ -180,6 +184,8 @@ test-suite agent-session-tools-test
       AgentSessionTools.PrivateTest
       AgentSessionTools.ProcessTest
       AgentSessionTools.ProfileTest
+      AgentSessionTools.Ps.DecisionsTest
+      AgentSessionTools.PsTest
       AgentSessionTools.RenderTest
       AgentSessionTools.ScanTest
       AgentSessionTools.Scratch

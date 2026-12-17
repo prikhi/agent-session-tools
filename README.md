@@ -2,14 +2,17 @@
 
 A Haskell command-line tool: one command for each question a coding agent
 keeps asking about a GitHub repository, its git checkout or its own session.
-Three command groups exist today: `doctor` (can this machine run the tool
-here: a profile for the checkout, gh's login, the token, the state dir, git
-and gh), `scan` (the private-terms scan over the tracked files, the commit
+Four commands exist today: `doctor` (can this machine run the tool here: a
+profile for the checkout, gh's login, the token, the state dir, git and
+gh), `scan` (the private-terms scan over the tracked files, the commit
 messages since the merge base with the default branch and the lines those
-commits added) and `gate` (a build or test command started detached from
-the session and waited on by its log: `gate launch NAME -- CMD ARGS...`,
+commits added), `gate` (a build or test command started detached from the
+session and waited on by its log: `gate launch NAME -- CMD ARGS...`,
 `gate wait NAME [--bound SECS]`, `gate status`, `gate log NAME`,
-`gate forget NAME`). The commands to come will answer what is new on a pull
+`gate forget NAME`) and `ps` (every process whose working directory is at
+or under the checkout root, with the TCP ports it listens on, so a session
+sees what runs under its checkout before it pauses; nothing is killed).
+The commands to come will answer what is new on a pull
 request, which required check is red and why, and what a session cost.
 Every command prints a typed report,
 means one thing per exit code, and keeps the token out of every output.

@@ -1241,3 +1241,106 @@ second copy to keep in step).
 
 Doubts: an agent reading the message still opens the example file; the
 keys' names in the message are enough to find them by.
+
+## 2026-12-17: `ps` counts the processes it may not read, and leaves out kernel threads and processes gone mid-read
+
+`ps` reads each process's `cmdline` first, then its `cwd` link, its
+`stat` line and its `fd` links, and the report carries, beside the
+processes under the root, a count of those whose files the account may
+not read. The block's `RunningProcess` is the one line; the count is a
+field the block does not have. Reason: a session's own processes are
+readable, so an empty list means nothing of the session's runs under the
+checkout only when the count says what was not seen; and the order of the
+reads keeps the count a signal: a kernel thread's `cmdline` is empty, so
+it is left out before its `cwd` is asked for, which a normal user may not
+read (`Permission denied` on `/proc/2/cwd`, probed; the same on pid 1's
+`cwd` and `fd`), and a process gone between the listing and a read (a
+missing file) is left out, not counted. A `stat` line that does not parse
+counts as unreadable rather than stopping the listing: one process's line
+is not every process's. The design block is patched at close.
+
+Refused: an error on a refused read (another user's daemon would stop
+every listing); the `cwd` read first (every kernel thread would then be
+counted, and the count would say nothing); no count (an empty list read
+as an empty checkout).
+
+Doubts: the tool lists itself when run from inside the checkout, since
+its own working directory is under the root; the argv column makes the
+line plain. A checkout reached through a symbolic link is no doubt: git's
+root and the kernel's `cwd` links both spell the physical path (probed:
+`git rev-parse --show-toplevel` under a link to this checkout, and
+`/proc/self/cwd` of a shell that entered through the link, agree), so
+the root needs no resolving first.
+
+## 2026-12-17: `ps`'s decisions live in `Ps.Internal.Proc`, and its text in `Ps.Render`
+
+The ticket names one module, `AgentSessionTools.Ps`. The pure decisions
+(the pid an entry names, the working-directory test, the cmdline split,
+the socket-table row, the fd link's inode, the join) are
+`AgentSessionTools.Ps.Internal.Proc`, fenced, with `Port` beside the row
+parser that builds it, as `Git` keeps its parsed shapes beside
+`Git.Internal.Output`'s parsers and re-exports them; the text renderer is
+`AgentSessionTools.Ps.Render`, composed by `Render`, the second instance
+of the per-command renderer module `Gate.Render` began. Reason: the layer
+law puts a decision outside IO, and the command module would otherwise
+hold the reads and the parsers both; `Render` holds the stop lines, which
+cannot move (the import cycle the gate entry records), and the
+per-command text moves out beside its command.
+
+Refused: everything in `Ps` (the module would mix reads and decisions);
+`renderPs` in `Render` (the composition module would grow by every
+command's text).
+
+Doubts: a reader following the ticket looks for the decisions in `Ps`;
+its header names the Internal module.
+
+## 2026-12-17: `Files` lists one level for the process table
+
+`Files.listEntries` answers a directory's entries by name, one level,
+sorted, beside `listFiles`, which walks a tree. Reason: `/proc` must
+never be walked (every process's `fd`, `task` and `net` trees, and links
+back into itself), and `ps` needs the table's entries and one process's
+`fd` names alone. The fake answers from the first path segment under the
+directory of what its disk and links hold, and a directory with nothing
+under it is missing, as the real disk says.
+
+Refused: `listFiles` with a depth (a knob on an operation that has one
+consumer per shape).
+
+Doubts: the fake has no empty directory, so an empty real directory and a
+missing one answer differently on the fake; no caller reads an empty one
+yet.
+
+## 2026-12-17: A missing socket table is an empty one
+
+`ps` reads `/proc/net/tcp` and `/proc/net/tcp6`; a table that is not
+there holds no listener, and any other read failure stops the listing by
+name. Reason: a kernel without IPv6 has no `tcp6`, and a listing that
+stopped on it would never run on that machine.
+
+Refused: an error on either table missing (the tool fails where the
+kernel has nothing to say).
+
+Doubts: a `/proc` with no `net` at all (a container that hides it) reads
+as no listener anywhere, which the report cannot tell from no listener;
+the first such report adds a word.
+
+## 2026-12-17: `ps`'s real-child test starts the child in its directory through the logged run
+
+The suite's real-process case for `ps` starts `sleep` with the temporary
+directory as its working directory through `Process.runLogged`, whose
+real interpreter sets the directory before the program starts, and lists
+from the callback while the child runs. Reason: a detached
+`sh -c 'cd DIR && exec sleep 30'` reaches `cd` some time after the start
+returns, so a listing before it reads the shell's inherited directory
+(the checkout) and the case fails by timing; the logged run's callback
+sees the child with its directory set and its line of the process table
+still there.
+
+Refused: the detached start with a marker the child writes after `cd` (a
+wait in the suite, with no clock to fake); the detached start with the
+race accepted (a flaky case).
+
+Doubts: the child is killed from the callback and the logged run then
+reports a signal exit, which the case does not read; a `sleep` that
+survives a failed kill ends on its own after 30 s.

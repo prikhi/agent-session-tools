@@ -1,6 +1,7 @@
 {- | The Files effect: the real disk and the fake answer the same program,
 a write lands whole, an append lands at the end and makes the file, a
-link's target is read, and a missing path is named with its problem.
+one-level listing names a directory's entries, a link's target is read,
+and a missing path is named with its problem.
 -}
 module AgentSessionTools.FilesTest
     ( tests
@@ -25,6 +26,7 @@ import AgentSessionTools.Files
     , appendBytes
     , describeFileFailure
     , describeFileProblem
+    , listEntries
     , listFiles
     , pathExists
     , readBytes
@@ -91,6 +93,17 @@ tests =
                 let (onFake, _, _) = runPureEff $ runFake emptyWorld $ runFilesFake program
                 real @?= onFake
                 real @?= (Right (), Right (), Right "one\ntwo\n")
+        , testCase "a one-level listing names the entries, files and directories alike, sorted; a missing directory is Missing" $
+            withSystemTempDirectory "files" $ \dir -> do
+                let program :: (Files :> es) => Eff es (Either FileFailure [FilePath], Either FileFailure [FilePath])
+                    program = do
+                        _ <- writeBytes (dir </> "b" </> "deep.txt") "x"
+                        _ <- writeBytes (dir </> "a.txt") "y"
+                        (,) <$> listEntries dir <*> listEntries (dir </> "none")
+                real <- runEff $ runFilesIO program
+                let (onFake, _, _) = runPureEff $ runFake emptyWorld $ runFilesFake program
+                real @?= onFake
+                real @?= (Right ["a.txt", "b"], Left (FileFailure (dir </> "none") Missing))
         , testCase "a link's target is read as the link spells it; the fake's links answer the same; a missing link is Missing" $
             withSystemTempDirectory "files" $ \dir -> do
                 let link = dir </> "cwd"

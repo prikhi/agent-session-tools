@@ -1,8 +1,8 @@
 {-# LANGUAGE TypeFamilies #-}
 
-{- | The local files a command reads, writes, appends to, lists or
-removes. Commands reach the disk only through this effect, so tests run
-them on an in-memory disk. A write is whole: the bytes land in a file
+{- | The local files a command reads, writes, appends to, lists (a tree
+whole, or one level) or removes. Commands reach the disk only through
+this effect, so tests run them on an in-memory disk. A write is whole: the bytes land in a file
 beside the target, renamed over it, so a reader never sees half a file.
 An append lands at the file's end, after whatever other writers put
 there.
@@ -14,6 +14,7 @@ module AgentSessionTools.Files
     , appendBytes
     , pathExists
     , listFiles
+    , listEntries
     , readLink
     , removeFile
     , FileFailure (..)
@@ -53,6 +54,8 @@ data Files :: Effect where
     PathExists :: FilePath -> Files m Bool
     -- | Every file under a directory.
     ListFiles :: FilePath -> Files m (Either FileFailure [FilePath])
+    -- | Every entry one level under a directory.
+    ListEntries :: FilePath -> Files m (Either FileFailure [FilePath])
     -- | Where a symbolic link points.
     ReadLink :: FilePath -> Files m (Either FileFailure FilePath)
     -- | Remove a file the tool made.
@@ -89,6 +92,13 @@ pathExists = send . PathExists
 -- | Every file under a directory, as paths relative to it, sorted.
 listFiles :: (Files :> es) => FilePath -> Eff es (Either FileFailure [FilePath])
 listFiles = send . ListFiles
+
+
+-- | Every entry one level under a directory, by name, sorted: files,
+-- directories and links alike, so a tree that is never walked (@/proc@)
+-- is read one level at a time.
+listEntries :: (Files :> es) => FilePath -> Eff es (Either FileFailure [FilePath])
+listEntries = send . ListEntries
 
 
 -- | Where a symbolic link points (@/proc/<pid>/cwd@, say), as the link
@@ -183,6 +193,7 @@ runFilesIO = interpret_ $ \case
         BS.appendFile path bytes
     PathExists path -> liftIO $ Directory.doesPathExist path
     ListFiles directory -> liftIO $ caught directory $ sort <$> walk directory ""
+    ListEntries directory -> liftIO $ caught directory $ sort <$> Directory.listDirectory directory
     ReadLink path -> liftIO $ caught path $ Directory.getSymbolicLinkTarget path
     RemoveFile path -> liftIO $ do
         _ <- try @IOException $ Directory.removeFile path

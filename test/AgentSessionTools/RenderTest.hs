@@ -1,6 +1,7 @@
 {- | The renderers: the first line is the verdict, every line is ASCII,
 the columns align, every skip reason and failure reason renders through
-the doctor renderer, every liveness through the gate renderers, and a
+the doctor renderer, every liveness through the gate renderers, the
+process listing's counts and columns through the ps renderer, and a
 stop line has the one form every command uses, with its next command on
 its own line.
 -}
@@ -83,6 +84,7 @@ import AgentSessionTools.Profile
     , ProfileUnreadableData (..)
     , ProfilesUnlistedData (..)
     )
+import AgentSessionTools.Ps (PsError (..), PsReport (..), RunningProcess (..), parsePort)
 import AgentSessionTools.Render
     ( Stop (..)
     , checkoutStop
@@ -91,11 +93,13 @@ import AgentSessionTools.Render
     , launchRefusalStop
     , namedGateRefusalStop
     , profileStop
+    , psStop
     , renderDoctor
     , renderForgotten
     , renderGateLog
     , renderGateStatus
     , renderLaunched
+    , renderPs
     , renderScan
     , renderStop
     , renderWaited
@@ -205,6 +209,18 @@ tests =
             let text = renderForgotten Forgotten {name = demo, removed = ["/state/gates/demo.json", "/tmp/demo.log"]}
             assertPlainAscii text
             T.lines text @?= ["OK: demo forgotten", "removed /state/gates/demo.json", "removed /tmp/demo.log"]
+        , testCase "ps: the verdict with the counts, then one aligned line per process: the pid, the ports or -, the argv" $ do
+            let text = renderPs listing
+            assertPlainAscii text
+            T.lines text
+                @?= [ "OK: 2 processes under /srv/example-repo, 3 could not be read"
+                    , "70     8080,9090  sh -c exec sleep 30"
+                    , "12345  -          sleep 30"
+                    ]
+            T.takeWhile (/= '\n') (renderPs listing {processes = [], unreadable = 0})
+                @?= "OK: 0 processes under /srv/example-repo"
+            T.takeWhile (/= '\n') (renderPs listing {processes = take 1 listing.processes, unreadable = 0})
+                @?= "OK: 1 process under /srv/example-repo"
         , testCase "a report's JSON form is one line ending in a newline" $ do
             let text = encodeReport hits
             T.count "\n" text @?= 1
@@ -247,6 +263,8 @@ tests =
               , (checkoutStop "scan" "/cwd" notARepository, "scan")
               , (scanStop $ ScanGitFailed $ GitOutputUnexpected GitOutputUnexpectedData {read = ReadCommits, why = "nope"}, "scan")
               , (scanStop $ ScanFileUnreadable $ FileFailure "/r/a" NoPermission, "scan")
+              , (psStop $ ProcessTableUnlisted $ FileFailure "/proc" NoPermission, "ps")
+              , (psStop $ SocketTableUnread $ FileFailure "/proc/net/tcp" WrongKind, "ps")
               , (tokenStop "watch" GhNotInstalled, "watch")
               , (tokenStop "watch" $ GhNoToken 1, "watch")
               , (tokenStop "watch" $ GhNotStarted "why", "watch")
@@ -392,3 +410,27 @@ hits =
 -- | A term from its spelling.
 term :: Text -> Term
 term = either (error . T.unpack) id . parseTerm
+
+
+-- | A ps report with two processes, one with ports and one without, and
+-- three the account could not read.
+listing :: PsReport
+listing =
+    PsReport
+        { root = "/srv/example-repo"
+        , processes =
+            [ RunningProcess
+                { identity = ProcessIdentity {pid = Pid 70, startTicks = StartTicks 100}
+                , argv = Argv "sh" ["-c", "exec sleep 30"]
+                , ports = map port [8080, 9090]
+                }
+            , RunningProcess
+                { identity = ProcessIdentity {pid = Pid 12345, startTicks = StartTicks 101}
+                , argv = Argv "sleep" ["30"]
+                , ports = []
+                }
+            ]
+        , unreadable = 3
+        }
+  where
+    port = either (error . T.unpack) id . parsePort

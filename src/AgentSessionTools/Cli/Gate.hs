@@ -5,7 +5,9 @@ and to the exits the reports and refusals produce, and the request
 count, none for every one. @NAME@ is a gate name through its parser;
 the command comes after @--@, as cmdargs reads every word after it as
 an argument; @--bound SECS@ is the one flag, through the profile's own
-bound rule.
+bound rule. The @ps@ spec sits beside the group, as "AgentSessionTools.Cli.Doctor"
+holds @scan@ beside @doctor@: the ticket's one process listing, with
+its exit list and its request count, none.
 -}
 module AgentSessionTools.Cli.Gate
     ( gate
@@ -16,6 +18,9 @@ module AgentSessionTools.Cli.Gate
     , statusExitHelp
     , logExitHelp
     , forgetExitHelp
+    , ps
+    , psRequests
+    , psExitHelp
     ) where
 
 import Data.Bifunctor (first)
@@ -183,6 +188,26 @@ forget =
             }
 
 
+-- | @ps@: the processes under the checkout.
+ps :: Node
+ps =
+    leaf
+        Spec
+            { name = "ps"
+            , help =
+                "Every process whose working directory is at or under the checkout root, one line each: its pid, "
+                    <> "the TCP ports it listens on and its argv, read from /proc; a process the account may not read "
+                    <> "is left out and counted. Nothing is killed."
+            , exits = psExitHelp
+            , requests = psRequests
+            , stateFiles = "none"
+            , start = ()
+            , flags = []
+            , arguments = ([], Nothing)
+            , finish = \_ () -> Right Ps
+            }
+
+
 -- | The state file every named gate command reads.
 recordFile :: String
 recordFile = "gates/<name>.json"
@@ -191,6 +216,11 @@ recordFile = "gates/<name>.json"
 -- | The requests one run of any gate command makes: none.
 gateRequests :: Int
 gateRequests = 0
+
+
+-- | The requests one @ps@ run makes: none.
+psRequests :: Int
+psRequests = 0
 
 
 -- | @NAME@, through the gate name's parser. Not required at cmdargs'
@@ -289,3 +319,9 @@ logExitHelp = [(Done, "the log printed"), (Refused, "no gate of that name")]
 -- 'AgentSessionTools.Gate.namedGateRefusalExit' range over.
 forgetExitHelp :: [(Exit, String)]
 forgetExitHelp = [(Done, "the record and the log removed"), (Refused, "no gate of that name, or it is still running")]
+
+
+-- | @ps@'s exits with what each means here: the one list, which
+-- 'AgentSessionTools.Ps.psExit' ranges over.
+psExitHelp :: [(Exit, String)]
+psExitHelp = [(Done, "every process under the root listed")]

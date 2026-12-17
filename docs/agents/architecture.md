@@ -7,8 +7,8 @@ The same three layers at every level:
 1. Wiring (`Console.*`, the library's wiring modules; `app/Main.hs` calls
    them): call the parser, load the profile and the token, wire the
    interpreters once, print, exit. No decisions.
-2. Commands over effects (`AgentSessionTools.<Command>`: `Doctor`, `Scan`
-   and `Gate` today; the design's `Pull.*` and `Census.*` groups when their
+2. Commands over effects (`AgentSessionTools.<Command>`: `Doctor`, `Scan`,
+   `Gate` and `Ps` today; the design's `Pull.*` and `Census.*` groups when their
    tickets land): gather facts through the effects, decide with a pure
    function over the typed facts (a plan or a verdict), carry the plan out
    through effects, return a typed report.
@@ -101,7 +101,7 @@ AgentSessionTools.GitHub.Effect.Activity  -- read effect, one GraphQL query per 
 AgentSessionTools.Process                 -- effect: run a program as an argv & wait, never a shell, stdin closed, a typed exit; start a detached child in its own session & return its identity (pid & start ticks); run a program with its output appended to a log, its identity handed to a callback while it runs, its exit typed (the gate's command, over the process library, which reaps only when asked); the real interpreter over typed-process for the other two
 AgentSessionTools.Git                     -- effect over Process: the checkout root & origin URL (less an http(s) userinfo) from a directory, HEAD, whether a branch is pushed & at a commit, the status rows, the tracked entries with their kinds, the merge base with the default branch, & the commit messages & added lines since it
 AgentSessionTools.Git.Internal.Output     -- pure: what git prints, parsed: the status rows, the index entries, the commit records & the added lines of a patch, each beside the type it reads into; re-exported by Git
-AgentSessionTools.Files                   -- effect: read whole, write whole, append, exists, list, read a symlink, remove; the real interpreter
+AgentSessionTools.Files                   -- effect: read whole, write whole, append, exists, list (a tree whole, or one level, for /proc), read a symlink, remove; the real interpreter
 AgentSessionTools.Log                     -- effect: one stderr line per event, never a token; a silent interpreter for the gate's supervisor, whose stderr is the gate's log
 AgentSessionTools.Clock                   -- effect: now & a wait; injected, so tests never sleep
 AgentSessionTools.State                   -- $XDG_STATE_HOME/agent-session-tools/<profile>/<checkout-key>/ (fallback ~/.local/state): versioned JSON files read & written whole; a file that does not decode stops the command by name
@@ -114,12 +114,15 @@ AgentSessionTools.Gate.Internal.Launch    -- pure: the supervisor's argv, whethe
 AgentSessionTools.Gate.Internal.Wait      -- pure: a process's standing from its process-table line, the liveness from the standing & the log's header & last line, the tail & the last line, the elapsed seconds, the wait's next step
 AgentSessionTools.Gate.Internal.Run       -- pure: the log's header line & EXIT line, rendered & parsed; whether a log ends in a newline; the tree state from git's rows
 AgentSessionTools.Gate.Render             -- the text of the gate reports, composed by Render: the launched line & the dirty-tree warning, the wait's verdict & tail, one line per gate for status, the log whole, what forget removed
-AgentSessionTools.Render                  -- composes the per-command renderers & the one stderr-line form of every stop line (a refusal or an error), the gate's stops among them; text only, ASCII only; the JSON form is the typed report itself (aeson's generic encoding; goldens pin it)
+AgentSessionTools.Ps                      -- the document's ps step: every process whose /proc cwd is at or under the checkout root, with its identity, its argv & the TCP ports it listens on (the listening rows of /proc/net/tcp & tcp6 joined to the socket inodes under its fd directory), every read through Files; a process the account may not read is left out & counted, a kernel thread & a process gone mid-read are left out; nothing is killed; the report & its exit function; Port re-exported from Ps.Internal.Proc
+AgentSessionTools.Ps.Internal.Proc        -- pure: what /proc says, parsed: the pid an entry names, whether a cwd is under the root, the argv of a cmdline, a listening socket's inode & port from a socket-table row (the state 0A), the socket inode an fd link names, & the ports a process's fds hold; Port with its parser beside the row parser
+AgentSessionTools.Ps.Render               -- the text of the ps report, composed by Render: the verdict with the counts, then one aligned line per process: the pid, the ports, the argv
+AgentSessionTools.Render                  -- composes the per-command renderers & the one stderr-line form of every stop line (a refusal or an error), the gate's & ps's stops among them; text only, ASCII only; the JSON form is the typed report itself (aeson's generic encoding; goldens pin it)
 AgentSessionTools.Exit                    -- the closed exit-code type, one meaning each; each report, refusal & error type carries an exit function named <report>Exit beside it (doctorExit); exitCode is the one place it becomes a process code
 AgentSessionTools.Cli                     -- program: the command groups listed; parse to Invocation; the suite counts the command words & flags from its --help
-AgentSessionTools.Cli.Types               -- Invocation: the shared options (--profile, --json) & the Command sum, each gate command with its options record; the command line error
+AgentSessionTools.Cli.Types               -- Invocation: the shared options (--profile, --json) & the Command sum, each gate command with its options record, ps with none; the command line error
 AgentSessionTools.Cli.Doctor              -- the doctor & scan specs: help text, one exit list per command, tied to the report's exit function by tests (the help & the reports' exits to it), the request count (a constant with a test against the fakes' call count)
-AgentSessionTools.Cli.Gate                -- the gate group's specs: launch, run (internal), wait (--bound SECS), status, log & forget; NAME through the gate name's parser, the command after --; one exit list per command tied to its report's exit function by tests; the request count, none
+AgentSessionTools.Cli.Gate                -- the gate group's specs: launch, run (internal), wait (--bound SECS), status, log & forget; NAME through the gate name's parser, the command after --; one exit list per command tied to its report's exit function by tests; the request count, none; & the ps spec beside the group (as Cli.Doctor holds scan beside doctor), its exit list (Done alone) & its request count, none
 AgentSessionTools.Cli.Internal.Spec       -- the cmdargs Explicit machinery: a Spec per command, leaf & group nodes, the shared flags, the help built from the spec's exits, request count & state files
 -- Wiring (Console.AgentSessionTools.*, the library's wiring modules; app/Main.hs calls them)
 Console.AgentSessionTools.Main            -- call the parser & dispatch to the wiring module, nothing else (at most 150 lines)
@@ -129,4 +132,5 @@ Console.AgentSessionTools.Print           -- print a rendered report or its JSON
 Console.AgentSessionTools.Finish          -- exit the process with the report's code; a stop line's stderr line first; a read's failure as that stop line
 Console.AgentSessionTools.Command.Doctor  -- the wiring module for doctor & scan (at most 150 lines)
 Console.AgentSessionTools.Command.Gate    -- the wiring module for the gate commands (at most 150 lines): the supervisor on the silent stack, the named commands through one runner
+Console.AgentSessionTools.Command.Ps      -- the wiring module for ps (at most 150 lines): the checkout root from the cwd, no profile read
 ```

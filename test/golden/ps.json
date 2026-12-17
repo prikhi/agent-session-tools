@@ -1,0 +1,11 @@
+{
+  "root": "/srv/example-repo",
+  "processes": [
+    {
+      "identity": {"pid": 100, "startTicks": 1000},
+      "argv": {"program": "sh", "arguments": ["-c", "exec sleep 30"]},
+      "ports": [8080, 9090]
+    }
+  ],
+  "unreadable": 3
+}

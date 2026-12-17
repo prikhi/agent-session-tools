@@ -1,0 +1,319 @@
+{- | @ps@ on the fakes, whose disk holds a process table (each process's
+@stat@ line and @cmdline@, the two socket tables) and whose links hold
+each process's @cwd@ and @fd@ targets: one process under the root with
+two ports, one elsewhere, two the account may not read, one kernel
+thread and three gone mid-read; the errors, naming the table; the exits
+tied to the help's list; no GitHub call; the golden of the @--json@
+form. Then the real @/proc@, serialized by the suite's one thread: a
+child started in a temporary directory through the logged run, whose
+real interpreter sets the child's directory before it starts (a @cd@ in
+a detached shell would race the read), is listed with its argv and the
+identity @/proc@ holds while the suite's own process is not; and with
+the suite's own working directory as the root, the fixture server's
+listening port is among the suite's own ports.
+-}
+module AgentSessionTools.PsTest
+    ( tests
+    ) where
+
+import Data.ByteString (ByteString)
+import Data.List (find, nub)
+import Data.Text (Text)
+import Effectful (runEff, runPureEff)
+import Network.HTTP.Types (status200)
+import Network.Wai (responseLBS)
+import System.Directory (canonicalizePath)
+import System.FilePath ((</>))
+import System.IO.Temp (withSystemTempDirectory)
+import Test.Tasty (TestTree, testGroup)
+import Test.Tasty.HUnit (assertBool, assertFailure, testCase, (@?=))
+
+import Data.ByteString qualified as BS
+import Data.Map.Strict qualified as Map
+import Data.Text qualified as T
+import Data.Text.Encoding qualified as TE
+
+import AgentSessionTools.Assert (assertPlainAscii, assertRight)
+import AgentSessionTools.Cli.Gate (psExitHelp, psRequests)
+import AgentSessionTools.Exit (Exit (..), exitCode)
+import AgentSessionTools.Fake (World (..), emptyWorld, isGitHubCall, runFake, runFilesFake)
+import AgentSessionTools.Files (FileFailure (..), FileProblem (..), readLink, runFilesIO)
+import AgentSessionTools.Fixture (withFixture)
+import AgentSessionTools.GitHub.Fake (runActivityFake, runPullsFake)
+import AgentSessionTools.Golden (assertGolden)
+import AgentSessionTools.Process
+    ( Argv (..)
+    , Logged (..)
+    , LoggedRun (..)
+    , Pid (..)
+    , ProcessIdentity (..)
+    , StartTicks (..)
+    , ownProcStatPath
+    , parseProcessIdentity
+    , procStatPath
+    , runLogged
+    , runProcessIO
+    , runProgram
+    )
+import AgentSessionTools.Ps
+    ( Port (unPort)
+    , PsError (..)
+    , PsInput (..)
+    , PsReport (..)
+    , RunningProcess (..)
+    , parsePort
+    , processTable
+    , ps
+    , psErrorExit
+    , psExit
+    , socketTables
+    )
+import AgentSessionTools.Render (renderPs)
+
+
+-- | The checks.
+tests :: TestTree
+tests =
+    testGroup
+        "Ps"
+        [ testGroup "on the fakes" fakeTests
+        , testGroup "on the real process table" realTests
+        ]
+
+
+-- | @ps@ over the fake process table.
+fakeTests :: [TestTree]
+fakeTests =
+    [ testCase "the process under the root is listed whole; the others are left out, the unreadable ones counted" $ do
+        report <- assertRight $ run fakeTable
+        report @?= PsReport {root, processes = [underRootProcess], unreadable = 3}
+        exitCode (psExit report) @?= exitCode Done
+        assertPlainAscii $ renderPs report
+        assertGolden "ps.json" report
+    , testCase "an fd link that cannot be followed is skipped, and the other fds' ports kept" $ do
+        report <- assertRight $ run fakeTable {readRefused = refuse "/proc/100/fd/4"}
+        map (.ports) report.processes @?= [[port 8080]]
+    , testCase "a process table with no process is an empty listing with no count" $ do
+        let tablesOnly = emptyWorld {disk = Map.fromList [(tcp4, tcpTable), (tcp6, tcp6Table)]}
+        run tablesOnly @?= Right PsReport {root, processes = [], unreadable = 0}
+    , testCase "a table unlisted or unreadable stops the listing by name; a missing tcp6 is no rows" $ do
+        socketTables @?= [tcp4, tcp6]
+        run fakeTable {readRefused = refuse processTable}
+            @?= Left (ProcessTableUnlisted $ FileFailure processTable NoPermission)
+        run fakeTable {readRefused = refuse tcp6} @?= Left (SocketTableUnread $ FileFailure tcp6 NoPermission)
+        fmap (map (.ports) . (.processes)) (run fakeTable {disk = Map.delete tcp6 fakeTable.disk})
+            @?= Right [[port 8080]]
+        mapM_
+            (\failure -> exitCode (psErrorExit failure) @?= exitCode Unreachable)
+            [ ProcessTableUnlisted $ FileFailure processTable NoPermission
+            , SocketTableUnread $ FileFailure tcp6 WrongKind
+            ]
+    , testCase "the listing makes no GitHub call, as psRequests says" $ do
+        let (_, _, calls) =
+                runPureEff $ runFake fakeTable $ runPullsFake $ runActivityFake $ runFilesFake $ ps PsInput {root}
+        length (filter isGitHubCall calls) @?= psRequests
+    , testCase "the exits the reports of ps produce are exactly its help's list" $ do
+        report <- assertRight $ run fakeTable
+        nub [psExit report, psExit report {processes = []}] @?= map fst psExitHelp
+    ]
+  where
+    run world = let (got, _, _) = runPureEff $ runFake world $ runFilesFake $ ps PsInput {root} in got
+    refuse path candidate = if candidate == path then Just NoPermission else Nothing
+
+
+-- | @ps@ over the real @/proc@, serialized by the suite's one thread.
+realTests :: [TestTree]
+realTests =
+    [ testCase "a child in a temporary directory is listed with the argv and identity /proc holds; the suite is not" $
+        withSystemTempDirectory "ps" $ \directory -> do
+            temporary <- canonicalizePath directory
+            own <- ownIdentity
+            logged <-
+                assertRight
+                    =<< runEff
+                        ( runFilesIO $
+                            runProcessIO $
+                                runLogged
+                                    LoggedRun {argv = child, directory = temporary, logFile = temporary </> "sleep.log"}
+                                    ( \started -> do
+                                        listed <- ps PsInput {root = temporary}
+                                        _ <- runProgram $ Argv "sh" ["-c", "kill " <> T.pack (show started.pid.unPid)]
+                                        pure (started, listed)
+                                    )
+                        )
+            let (started, listed) = logged.atStart
+            report <- assertRight listed
+            report.root @?= temporary
+            map (.identity) report.processes @?= [started]
+            map (.argv) report.processes @?= [child]
+            map (.ports) report.processes @?= [[]]
+            assertBool "the suite's own process, whose working directory is elsewhere, is not listed" $
+                own `notElem` map (.identity) report.processes
+    , testCase "a port this process listens on is among its own line's ports, the own working directory as the root" $
+        withFixture (\_ -> pure $ responseLBS status200 [] "") $ \listening _ -> do
+            own <- ownIdentity
+            cwd <- assertRight =<< runEff (runFilesIO $ readLink ownCwdPath)
+            report <- assertRight =<< runEff (runFilesIO $ ps PsInput {root = cwd})
+            ownLine <-
+                maybe (assertFailure $ "the suite's own process is not listed under " <> cwd) pure $
+                    find ((== own) . (.identity)) report.processes
+            assertBool ("port " <> show listening <> " among " <> show (map (.unPort) ownLine.ports)) $
+                listening `elem` map (.unPort) ownLine.ports
+    ]
+  where
+    child = Argv "sleep" ["30"]
+
+
+-- | The suite's own identity, from its own line of the process table.
+ownIdentity :: IO ProcessIdentity
+ownIdentity = assertRight . parseProcessIdentity . TE.decodeUtf8 =<< BS.readFile ownProcStatPath
+
+
+-- | The link to the running process's own working directory.
+ownCwdPath :: FilePath
+ownCwdPath = "/proc/self/cwd"
+
+
+-- | The checkout root on the fake machine.
+root :: FilePath
+root = "/srv/example-repo"
+
+
+-- | The IPv4 socket table's path.
+tcp4 :: FilePath
+tcp4 = "/proc/net/tcp"
+
+
+-- | The IPv6 socket table's path.
+tcp6 :: FilePath
+tcp6 = "/proc/net/tcp6"
+
+
+-- | The fake process table. Pid 100 runs under the root, listening on
+-- 8080 (IPv4) and 9090 (IPv6), the first socket held under two fds,
+-- with a connected socket, a listening socket nobody holds (on 9000) and
+-- @/dev/null@ beside them; pid 200 runs elsewhere; pid 300's @cwd@ and
+-- pid 600's @fd@ directory the account may not read, and pid 800's
+-- @stat@ line does not parse; pid 2 is a kernel thread, whose @cwd@ the
+-- account may not read either; pid 400 exited after the listing (its
+-- @cmdline@ alone remains), pid 500 before its @cmdline@ was read, pid
+-- 700 before its @stat@ line was; @net@ and @self@ are entries that name
+-- no process.
+fakeTable :: World
+fakeTable =
+    emptyWorld
+        { disk =
+            Map.fromList
+                [ (procStatPath $ Pid 100, statLine 100 1000)
+                , (cmdlineOf 100, cmdline ["sh", "-c", "exec sleep 30"])
+                , (procStatPath $ Pid 200, statLine 200 2000)
+                , (cmdlineOf 200, cmdline ["sleep", "30"])
+                , (procStatPath $ Pid 300, statLine 300 3000)
+                , (cmdlineOf 300, cmdline ["/usr/lib/systemd/systemd"])
+                , (procStatPath $ Pid 600, statLine 600 6000)
+                , (cmdlineOf 600, cmdline ["sleep", "60"])
+                , (procStatPath $ Pid 2, statLine 2 1)
+                , (cmdlineOf 2, "")
+                , (cmdlineOf 400, cmdline ["sleep", "40"])
+                , (cmdlineOf 700, cmdline ["sleep", "70"])
+                , (procStatPath $ Pid 800, "garbage\n")
+                , (cmdlineOf 800, cmdline ["sleep", "80"])
+                , (tcp4, tcpTable)
+                , (tcp6, tcp6Table)
+                , ("/proc/self/stat", statLine 999 9)
+                ]
+        , links =
+            Map.fromList
+                [ ("/proc/100/cwd", root </> "src")
+                , ("/proc/100/fd/0", "/dev/null")
+                , ("/proc/100/fd/3", "socket:[111]")
+                , ("/proc/100/fd/4", "socket:[222]")
+                , ("/proc/100/fd/5", "socket:[333]")
+                , ("/proc/100/fd/6", "socket:[111]")
+                , ("/proc/200/cwd", "/elsewhere")
+                , ("/proc/300/cwd", "/")
+                , ("/proc/600/cwd", root)
+                , ("/proc/2/cwd", "/")
+                , ("/proc/500/cwd", root)
+                , ("/proc/700/cwd", root)
+                , ("/proc/800/cwd", root)
+                ]
+        , readRefused = \path ->
+            if path `elem` ["/proc/300/cwd", "/proc/600/fd", "/proc/2/cwd"] then Just NoPermission else Nothing
+        }
+
+
+-- | The one process the fake table lists: pid 100 at ticks 1000, its
+-- argv, its two ports.
+underRootProcess :: RunningProcess
+underRootProcess =
+    RunningProcess
+        { identity = ProcessIdentity {pid = Pid 100, startTicks = StartTicks 1000}
+        , argv = Argv "sh" ["-c", "exec sleep 30"]
+        , ports = map port [8080, 9090]
+        }
+
+
+-- | The IPv4 socket table: inode 111 listening on 8080, inode 333
+-- connected on 8081, inode 444 listening on 9000.
+tcpTable :: ByteString
+tcpTable =
+    TE.encodeUtf8 $
+        T.unlines
+            [ header
+            , row "0100007F:1F90" "00000000:0000" "0A" "111"
+            , row "0100007F:1F91" "0100007F:C350" "01" "333"
+            , row "0100007F:2328" "00000000:0000" "0A" "444"
+            ]
+
+
+-- | The IPv6 socket table: inode 222 listening on 9090 on every address.
+tcp6Table :: ByteString
+tcp6Table = TE.encodeUtf8 $ T.unlines [header, row (anyAddress6 <> ":2382") (anyAddress6 <> ":0000") "0A" "222"]
+
+
+-- | A socket table's header line, as the kernel prints it.
+header :: Text
+header = "  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode"
+
+
+-- | A socket table's row for the local and remote pairs, the state and
+-- the inode, the other columns as a plain listener's.
+row :: Text -> Text -> Text -> Text -> Text
+row local remote state inode =
+    "   0: "
+        <> local
+        <> " "
+        <> remote
+        <> " "
+        <> state
+        <> " 00000000:00000000 00:00000000 00000000  1000        0 "
+        <> inode
+        <> " 1 0000000000000000 100 0 0 10 0"
+
+
+-- | The unspecified IPv6 address as a socket table spells it: 32 zeros.
+anyAddress6 :: Text
+anyAddress6 = T.replicate 32 "0"
+
+
+-- | A process's @cmdline@ path.
+cmdlineOf :: Int -> FilePath
+cmdlineOf pid = "/proc/" <> show pid <> "/cmdline"
+
+
+-- | A @cmdline@ file's bytes: each word followed by a NUL.
+cmdline :: [Text] -> ByteString
+cmdline = BS.concat . map ((<> "\0") . TE.encodeUtf8)
+
+
+-- | A @/proc/<pid>/stat@ line whose field 22 is the ticks.
+statLine :: Int -> Int -> ByteString
+statLine pid ticks =
+    TE.encodeUtf8 $
+        T.pack (show pid) <> " (x) S 1 7 7 0 -1 4194560 0 0 0 0 0 0 0 0 20 0 1 0 " <> T.pack (show ticks) <> " 1000 0\n"
+
+
+-- | A port from a literal.
+port :: Int -> Port
+port = either (error . T.unpack) id . parsePort
