@@ -7,9 +7,10 @@ Four commands exist today:
 - `doctor`: can this machine run the tool here (a profile for the checkout,
   gh's login, the token, the state dir, git and gh). The files it names:
   [docs/use/gate-and-ps.md](docs/use/gate-and-ps.md#where-the-files-are).
-- `scan`: finds private terms (the names, hosts and paths the profiles list)
-  in the tracked files, in the commit messages since the merge base with the
-  default branch and in the lines those commits added.
+- `scan`: finds private terms (the names, hosts and paths the profiles list,
+  plus the two terms held in code) in the tracked files, in the commit
+  messages since the merge base with the default branch and in the lines
+  those commits added.
 - `gate`: a build or test command started detached from the session and
   waited on by its log (`gate launch NAME -- CMD ARGS...`,
   `gate wait NAME [--bound SECS]`, `gate status`, `gate log NAME`,
@@ -23,11 +24,11 @@ Four commands exist today:
 The commands to come will answer what is new on a pull request, which
 required check is red and why, and what a session cost. Every command
 prints a typed report, gives each exit code one meaning, and never prints
-the GitHub token. Agents are the readers: the rules for changing it, the
-layout and the checks are in [AGENTS.md](AGENTS.md); the rules for using
-gate and ps are in [docs/use/gate-and-ps.md](docs/use/gate-and-ps.md);
-each module's header says what it holds; see
-[docs/agents/architecture.md](docs/agents/architecture.md).
+the GitHub token. Agents are the readers: the rules for changing the tool,
+the layout and the checks are in [AGENTS.md](AGENTS.md); the rules for
+using gate and ps are in [docs/use/gate-and-ps.md](docs/use/gate-and-ps.md);
+each module's header says what it holds (the map, in
+[docs/agents/architecture.md](docs/agents/architecture.md)).
 
 ## Install
 

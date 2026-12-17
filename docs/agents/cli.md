@@ -9,11 +9,12 @@ here, and each says where the repository checks it.
 - The first line of stdout answers the question: the verdict, or whatever
   was asked for. The rest is detail, one item per line, in aligned columns,
   ASCII only in the tool's own words: `OK`, `FAIL`, `WARN`, `SKIP`, `[x]`,
-  `->`. A line it echoes but did not write (a log's tail, a dirty-tree row,
-  a process's argv) keeps its characters in the text form, ASCII or not,
-  except a control that would break the line (every control but the tab;
-  the line and paragraph separators too), shown as `?`; an invalid byte
-  reads as U+FFFD and passes; the `--json` form keeps the text exact.
+  `->`. A line the tool echoes but did not write (a log's tail, a
+  dirty-tree row, a process's argv) keeps its characters in the text form,
+  ASCII or not, except the controls (every one but the tab) and the line
+  and paragraph separators, each shown as `?` since it breaks or hides a
+  line; an invalid byte reads as U+FFFD (the replacement character) and is
+  kept; the `--json` form keeps the text exact.
   Checked by the render tests, which assert printable ASCII over the
   verdict line where an echoed line follows, and over the whole text
   elsewhere, and pass a tab, a bullet and an accented letter through an

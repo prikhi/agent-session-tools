@@ -4,12 +4,13 @@ A gate is a build or test command the tool starts detached from your
 session and waits on by its log, so the command outlives the 600-second
 limit on one tool call. `ps` lists what runs under the checkout, so you see
 it before a pause and at a resume. The outputs are from one run of version
-0.1.0 on 2026-12-17. Three placeholders: `<state-dir>` is the directory the
-gate's record lives in, `<log-dir>` the directory its log lives in,
-`<checkout>` the checkout root. Each command's exit code is on the line
-after its output. `--profile example` picks the sandbox's profile. Leave
-`--profile` out when a profile names your checkout's origin (the profile
-bullet below).
+0.1.0 on 2026-12-17. Three placeholders stand in the outputs for the
+sandbox's paths: `<state-dir>` is the directory the gate's record (its JSON
+file) lives in, `<log-dir>` the directory its log lives in, `<checkout>`
+the checkout root. Each command's exit code is on the line after its
+output. `--profile example` picks the sandbox's profile. Leave `--profile`
+out when a profile names your checkout's origin (the profile bullet
+below).
 
 ## One session, start to end
 
@@ -18,10 +19,11 @@ both a wait that hits its bound and a wait that sees the failure. In a
 session the bound is 540 (the first rule below); here it is 2, so the
 first wait returns before the command ends.
 
-Start the gate. NAME is letters, digits, dot, underscore and dash. CMD
+Start the gate: `gate launch NAME -- CMD ARGS...` (here NAME is `build`
+and CMD is `sh`). NAME is letters, digits, dot, underscore and dash. CMD
 runs in the checkout root, whatever directory you launch from. The line
-names the command's pid and the log; a dirty tree adds a `WARN` line
-listing the changed paths.
+names the command's pid and the log; a dirty tree adds
+`WARN dirty tree: N rows` and the rows.
 
 ```
 $ agent-session-tools --profile example gate launch build -- sh -c 'echo building; sleep 8; echo error: boom; exit 2'
@@ -33,8 +35,8 @@ See what runs under the checkout while the gate runs: the shell these
 commands ran from, the gate's supervisor (the detached process that runs
 the command, writes the record and ends the log), the command and its
 sleep. A process of another account is counted, not listed. Nothing is
-killed. `ps` reads no profile; the checkout root is found from the
-working directory, any directory under it.
+killed. `ps` reads no profile; it finds the checkout root from the working
+directory, which may be any directory under that root.
 
 ```
 $ agent-session-tools ps
@@ -57,8 +59,9 @@ exit: 4
 ```
 
 Wait on the gate with a bound. The bound elapsed first: exit 4, the
-verdict says the gate still runs, the log's last 20 lines follow, and the
-last line is the command to call next, whole.
+verdict says the gate still runs, the log's last 20 lines (the tail's fixed
+size: enough for a compiler's error and the lines that led to it) follow,
+and the last line is the command to call next, whole.
 
 ```
 $ agent-session-tools --profile example gate wait build --bound 2
@@ -83,8 +86,9 @@ exit: 1
 ```
 
 List every gate with a record. The verdict is `WARN` while any runs (exit
-4), `FAIL` when any failed or vanished (its supervisor gone with no `EXIT`
-line), else `OK`; then one row per gate with its log's last line.
+4), `FAIL` when any failed or vanished (its supervisor gone with no `EXIT=`
+line in the log and no exit in the record), else `OK`; then one row per
+gate with its log's last line.
 
 ```
 $ agent-session-tools --profile example gate status
@@ -128,25 +132,29 @@ exit: 0
 
 ## The three rules under a tool timeout
 
-1. Set the tool call's timeout to 600000 ms, then wait with `--bound 540`.
-   Exit 4 means the gate still runs: call the `next:` line, whole.
+1. Set the tool call's timeout to 600000 ms, then wait with `--bound 540`
+   (60 s under the 600 s timeout; a bound at or over 600 is refused, exit
+   2). Exit 4 means the gate still runs: call the `next:` line, whole.
    `gate wait NAME` with no `--bound` waits the profile's
    `[gate] bound-seconds` (540 in the example profile), so the `next:`
-   line keeps the same bound while that key is 540 or less.
+   line, which names no bound, stays under the timeout while that key is
+   540 or less.
 2. Run `gate status` before any launch when a session resumes: a gate from
    before the pause may still run, and a launch under a running gate's
    name is refused (exit 3). Run `ps` before a pause and at a resume to see
    what runs under the checkout; it kills nothing.
 3. Run `gate forget NAME` once the log is read. `gate forget NAME` exits 3
-   while its gate runs or is still starting; after forget the name is free
-   for `gate launch`.
+   while its gate runs, or has launched and not yet written its record;
+   after forget the name is free for `gate launch`.
 
 ## Where the files are
 
 - The profile: `$XDG_CONFIG_HOME/agent-session-tools/profiles/<name>.toml`
-  (`~/.config` when the variable is unset). `[repository] origin` picks it
-  by the checkout's origin URL, and `--profile NAME` overrides. `[gate]`
-  holds `log-dir` (where the logs go), `poll-seconds` and `bound-seconds`.
+  (`~/.config` when the variable is unset). The profile whose
+  `[repository] origin` matches the checkout's origin URL (ssh or https
+  spelling) is picked; `--profile NAME` overrides. `[gate]` holds `log-dir`
+  (where the logs go), `poll-seconds` (how often a wait reads the log) and
+  `bound-seconds` (the bound a wait without `--bound` uses).
   `profiles/example.toml` in the repository shows every key. When no
   profile matches, `doctor`'s next command names the directory and writes
   the smallest profile into it.
@@ -158,7 +166,8 @@ exit: 0
   `[gate] log-dir` plus `agent-session-tools/<profile>/<checkout-key>/`.
 - `agent-session-tools doctor` prints the state dir on its `state dir
   writable` line; `gate launch` prints the log's path, and `gate log NAME`
-  prints the log. `gate` needs the `profile matches origin`, `state dir
-  writable` and `git present` lines of doctor, and `ps` the `git present`
-  line alone; the gh lines (`gh present`, `gh logged in`, `token
-  readable`) serve the commands that call GitHub.
+  prints the log. `gate` needs a profile (`--profile NAME`, or doctor's
+  `profile matches origin` line reading `OK`) and doctor's `state dir
+  writable` and `git present` lines reading `OK`; `ps` needs `git present`
+  alone; the gh lines (`gh present`, `gh logged in`, `token readable`)
+  matter only to the commands that call GitHub.

@@ -13,15 +13,17 @@ The same three layers at every level:
    function over the typed facts (a plan or a verdict), carry the plan out
    through effects, return a typed report.
 3. Pure decisions, in modules named for what they decide
-   (`<Command>.Internal.*`: the command's own decisions, and its reads with
-   no decision in them, imported by the command's modules only;
+   (`<Command>.Internal.*`: the command's own decisions, and the reads its
+   commands share, made through the effects and deciding nothing
+   (`Gate.Internal.Read`), imported by the command's modules only;
    `GitHub.Internal.Http.*`, `Git.Internal.Output`, the wire decoders,
    `<Command>.Render` composed by `Render`, `Exit`):
    which bucket (gh's word for a check's reading) a check falls in, a
    gate's liveness (whether it is running, passed, failed or vanished) and
    the next step of its wait, the exit code and the rendering today; what
    counts as news and whether a rerun is allowed when their tickets land.
-   No IO; the properties and most unit tests live here.
+   No IO of its own (a shared read goes through an effect); the properties
+   and most unit tests live here.
 
 Why these layers and not a flat script: a decision inside IO cannot be tested
 without GitHub; the layers are what let the GitHub fake and the fixed clock
@@ -82,14 +84,14 @@ grep -r -m1 -E '^(\{- \||-- \|)' src | sort
 one line per module: its path, then the first line of its header (the
 tree's headers are `{- |` blocks; a one-line `-- |` header lists the same
 way). The grep lists the first haddock line of each file, which is the
-header while the test holds: `ModuleRulesTest` checks that every module
-under `src` has that line before its `module` line and that it is not
-empty. That the line names the module's one topic is a rule for the writer
-and the reader, not for a parser: it opens with the module's subject (a
-command, as `@agent-session-tools gate@:`; a type; a noun phrase, as
-`The profile:`; or, for an effect or a decision, what it does or decides,
-as a gerund or a question word: `Reading pull requests:`,
-`What @gate launch@ decides:`, `Why a @gate@ command stops:`); the first
-line closes its subject phrase (a colon or a period before the wrap),
-since the grep shows that line alone; and the line says nothing of how the
-module is used.
+header's first line as long as `ModuleRulesTest` passes: it checks that
+every module under `src` has that line before its `module` line and that
+it is not empty. That the line names the module's one topic is a rule for
+the writer and the reader, not for a parser: it opens with the module's
+subject (a command, as `@agent-session-tools gate@:`; a type, as
+`The @gate@ types.`; a noun phrase, as `The profile:`; or, for an effect
+or a decision, what it does or decides, as a gerund or a question word:
+`Reading pull requests:`, `What @gate launch@ decides:`,
+`Why a @gate@ command stops:`); the first line closes its subject phrase
+(a colon or a period before the wrap), since the grep shows that line
+alone; and the line says nothing of how the module is used.
