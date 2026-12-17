@@ -73,8 +73,9 @@ parseHeaderLine line = case T.words line of
     _ -> Nothing
 
 
--- | The log's last line once the command has exited, without its
--- newline: from exit code 3 it is @EXIT=3@.
+-- | The line that ends the log when the supervisor's writes landed (its
+-- own stop line follows it when one did not), without its newline:
+-- from exit code 3 it is @EXIT=3@.
 exitLine :: Int -> Text
 exitLine code = "EXIT=" <> showText code
 

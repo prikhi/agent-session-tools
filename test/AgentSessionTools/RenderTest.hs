@@ -377,15 +377,19 @@ stopTests =
         assertContains "a second launch is refused while it lives" late
         assertContains "the log is empty" late
         assertContains "next: agent-session-tools ps\n" late
-    , testCase "a gate still starting: the supervisor's pid, and the wait as the next command" $ do
+    , testCase "a gate still starting: the supervisor's pid, and ps as the next command (no record for the wait)" $ do
         let text = renderStop $ launchRefusalStop Nothing $ GateStillStarting starting
         assertContains "gate demo is still starting (supervisor pid 7)" text
-        assertContains "next: agent-session-tools gate wait demo\n" text
+        assertContains "next: agent-session-tools ps\n" text
     , testCase "forget on a running gate names the supervisor's pid" $
         assertContains "(supervisor pid 7)" $
             renderStop $
                 namedGateRefusalStop "gate forget" Nothing $
                     StillRunning stillRunning
+    , testCase "forget on a starting gate names the supervisor's pid, and ps as the next command" $ do
+        let text = renderStop $ namedGateRefusalStop "gate forget" Nothing $ StillStarting starting
+        assertContains "gate demo is still starting (supervisor pid 7)" text
+        assertContains "next: agent-session-tools ps\n" text
     , testCase "a log that cannot be read, or is another launch's, names gate forget on the gate as next" $ do
         assertContains "next: agent-session-tools gate forget demo\n" $
             renderStop $
@@ -472,6 +476,7 @@ stopTests =
         , StopCase (launchRefusalStop Nothing $ GateStillStarting starting) "gate launch" "demo is still starting"
         , StopCase (namedGateRefusalStop "gate log" Nothing $ NoSuchGate namedGate) "gate log" "no gate named demo"
         , StopCase (namedGateRefusalStop "gate forget" Nothing $ StillRunning stillRunning) "gate forget" "is still"
+        , StopCase (namedGateRefusalStop "gate forget" Nothing $ StillStarting starting) "gate forget" "still starting"
         , gateStop (RecordUnreadable $ StateUndecodable "name") "the record could not be used"
         , gateStop (LogUnreadable LogUnreadableData {name = demo, problem = NoPermission}) "the log could not be read"
         , gateStop (LogNotThisLaunch demo) "the log is not this launch's"

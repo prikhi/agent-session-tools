@@ -73,9 +73,9 @@ launch =
             , help =
                 "Start CMD detached in the checkout root under the name NAME, its output in a log that ends with "
                     <> "EXIT=<code> when it exits; refuse while a gate of that name is still running or still "
-                    <> "starting; wait up to the profile's bound-seconds for its record; "
-                    <> "print the command's pid and the log's path, and WARN when the tree was dirty. "
-                    <> "--profile and --json go before --; every word after -- belongs to CMD."
+                    <> "starting; wait up to the profile's bound-seconds for its record, else stop naming the "
+                    <> "supervisor's pid; print the command's pid and the log's path, and WARN when the tree "
+                    <> "was dirty. --profile and --json go before --; every word after -- belongs to CMD."
             , exits = launchExitHelp
             , requests = gateRequests
             , stateFiles = recordStateFile
@@ -113,11 +113,11 @@ wait =
         Spec
             { name = "wait"
             , help =
-                "Wait on the gate NAME: every poll-seconds of the profile's [gate] table, read its log whole "
-                    <> "and inspect its last line; print whether it is running, passed, failed or vanished, the "
-                    <> "seconds since the launch and the last "
+                "Wait on the gate NAME: every poll-seconds seconds (the profile's [gate] table), read its log "
+                    <> "whole and inspect its last line; print whether it is running, passed, failed or vanished "
+                    <> "(its supervisor gone with no EXIT line), the seconds since the launch and the last "
                     <> show tailLength
-                    <> " lines; after the bound still running, exit 4 and call again."
+                    <> " lines; after the bound still running, exit 4; call again to resume."
             , exits = waitExitHelp
             , requests = gateRequests
             , stateFiles = recordStateFile
@@ -126,7 +126,7 @@ wait =
                 [ valued
                     ["bound"]
                     "SECS"
-                    ( "Give up after this many seconds instead of the profile's bound-seconds; under "
+                    ( "Report after this many seconds instead of the profile's bound-seconds, exit 4; under "
                         <> show harnessCeiling.unSeconds
                         <> " (the harness's ceiling on one foreground command), else refused as a usage error, exit 2"
                     )
@@ -183,7 +183,9 @@ forget =
     leaf
         Spec
             { name = "forget"
-            , help = "Remove the gate's record and its log, once it is not running; say what was removed."
+            , help =
+                "Remove whatever is under the name (the record and its log, or a log left with no record), once "
+                    <> "the gate is neither running nor starting; say what was removed."
             , exits = forgetExitHelp
             , requests = gateRequests
             , stateFiles = recordStateFile
@@ -235,9 +237,9 @@ psRequests = 0
 -- 'AgentSessionTools.Gate.gateErrorExit' range over.
 launchExitHelp :: [(Exit, String)]
 launchExitHelp =
-    [ (Done, "the gate started; its record and log are written")
+    [ (Done, "the gate started (its record and log are written)")
     , (Refused, "a gate of that name is still running or still starting")
-    , (ReadBackDiffers, "the old log is still there after its removal; check by hand")
+    , (ReadBackDiffers, "the old log is still there after its removal (check by hand)")
     ]
 
 
@@ -262,7 +264,7 @@ waitExitHelp =
 -- | @status@'s exits with what each means here: the one list, which
 -- 'AgentSessionTools.Gate.gateStatusExit' ranges over.
 statusExitHelp :: [(Exit, String)]
-statusExitHelp = [(Done, "every record listed, none running"), (NotFinished, "a gate is still running")]
+statusExitHelp = [(Done, "every record listed (none running)"), (NotFinished, "a gate is still running")]
 
 
 -- | @log@'s exits with what each means here: the one list, which
@@ -278,16 +280,16 @@ logExitHelp = [(Done, "the log printed"), (Refused, "no gate of that name")]
 -- 'AgentSessionTools.Gate.gateErrorExit' range over.
 forgetExitHelp :: [(Exit, String)]
 forgetExitHelp =
-    [ (Done, "the record and the log removed")
-    , (Refused, "no gate of that name, or it is still running")
-    , (ReadBackDiffers, "a file is still there after its removal; check by hand")
+    [ (Done, "whatever was under the name removed (the record and its log, or a log left with no record)")
+    , (Refused, "no gate of that name (or one still running or still starting)")
+    , (ReadBackDiffers, "a file is still there after its removal (check by hand)")
     ]
 
 
 -- | @ps@'s exits with what each means here: the one list, which
 -- 'AgentSessionTools.Ps.psExit' ranges over.
 psExitHelp :: [(Exit, String)]
-psExitHelp = [(Done, "every process under the root listed")]
+psExitHelp = [(Done, "the listing printed")]
 
 
 -- | @NAME@, through the gate name's parser. Not required at cmdargs'

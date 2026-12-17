@@ -47,7 +47,7 @@ import AgentSessionTools.Gate.Internal.Launch
     , launchRefusal
     , recordPollInterval
     , recordWaitStep
-    , startingRefusal
+    , stillStarting
     )
 import AgentSessionTools.Gate.Internal.Run
     ( HeaderLine (..)
@@ -204,9 +204,9 @@ tests =
         , testCase "a record refuses a launch while its supervisor is live, and refuses nothing once it is gone" $ do
             launchRefusal launched Live @?= Just (GateStillRunning stillRunning)
             launchRefusal launched Gone @?= Nothing
-        , testCase "a log's header refuses a launch while the supervisor it names is live, as still starting" $ do
-            startingRefusal demo (Pid 7) Live @?= Just (GateStillStarting starting)
-            startingRefusal demo (Pid 7) Gone @?= Nothing
+        , testCase "a log's header names a gate still starting while the supervisor it names is live; gone, none" $ do
+            stillStarting demo (Pid 7) Live @?= Just starting
+            stillStarting demo (Pid 7) Gone @?= Nothing
         ]
   where
     starting = GateStillStartingData {name = demo, supervisor = Pid 7}

@@ -24,7 +24,8 @@ data Exit
     | -- | Refused before any write, by a pre-check or by GitHub's own
       -- refusal; the message names the next command when one exists.
       Refused
-    | -- | Not finished: the subject is still running; the state is saved.
+    | -- | Not finished: the subject is still running; the state is saved
+      -- where the command keeps state.
       NotFinished
     | -- | Written, but the read-back differs from the plan.
       ReadBackDiffers

@@ -92,6 +92,10 @@ data NamedGateRefusal
     | -- | @forget@ on a gate whose supervisor is live: the same running
       -- gate 'GateStillRunning' names for @launch@.
       StillRunning GateStillRunningData
+    | -- | @forget@ with no record, on a log whose header names a live
+      -- supervisor: the same starting gate 'GateStillStarting' names for
+      -- @launch@; its record is to come.
+      StillStarting GateStillStartingData
     deriving stock (Eq, Show)
 
 

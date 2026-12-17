@@ -1,12 +1,13 @@
 {- | What @gate launch@ decides: the supervisor's argv, whether a record
-of the name refuses the launch, and the next step while it waits for
-the record the supervisor writes. Pure; the reads and the start are in
-"AgentSessionTools.Gate".
+of the name refuses the launch, whether a log left with no record is a
+gate still starting (which @forget@ reads too, before it removes the
+log), and the next step while it waits for the record the supervisor
+writes. Pure; the reads and the start are in "AgentSessionTools.Gate".
 -}
 module AgentSessionTools.Gate.Internal.Launch
     ( supervisorArgv
     , launchRefusal
-    , startingRefusal
+    , stillStarting
     , RecordWaitNext (..)
     , recordWaitStep
     , recordPollInterval
@@ -48,13 +49,13 @@ launchRefusal record = \case
     Gone -> Nothing
 
 
--- | Why a log left with no record refuses a launch, if it does: the
--- supervisor its header names is live, so it is still starting the gate
--- and will write the record. A gone one refuses nothing: the log is
--- replaced.
-startingRefusal :: GateName -> Pid -> ProcessStanding -> Maybe LaunchRefusal
-startingRefusal name supervisor = \case
-    Live -> Just $ GateStillStarting GateStillStartingData {name, supervisor}
+-- | The gate a log left with no record is still starting, if it is: the
+-- supervisor its header names is live, so it will write the record, and
+-- @launch@ and @forget@ both refuse while it lives. A gone one is
+-- 'Nothing': the log is replaced, or removed.
+stillStarting :: GateName -> Pid -> ProcessStanding -> Maybe GateStillStartingData
+stillStarting name supervisor = \case
+    Live -> Just GateStillStartingData {name, supervisor}
     Gone -> Nothing
 
 

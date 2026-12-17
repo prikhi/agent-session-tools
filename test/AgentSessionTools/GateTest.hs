@@ -92,7 +92,7 @@ import AgentSessionTools.Fake
     , runLogCollect
     , runProcessFake
     )
-import AgentSessionTools.Files (FileFailure (..), FileProblem (..), Files, runFilesIO)
+import AgentSessionTools.Files (FileFailure (..), FileProblem (..), Files, runFilesIO, temporarySuffix)
 import AgentSessionTools.Gate
     ( Exited (..)
     , ForgetInput (..)
@@ -144,6 +144,7 @@ import AgentSessionTools.Gate
     , waitOn
     , waitedExit
     )
+import AgentSessionTools.Gate.Types (recordExtension)
 import AgentSessionTools.Git (Git, GitFailure (..), StatusRow (..), runGitProcess)
 import AgentSessionTools.GitHub.Types (NonZeroExit, Seconds (..), parseNonZeroExit)
 import AgentSessionTools.Golden (assertGolden)
@@ -301,7 +302,6 @@ launchTests =
             }
     notWritten standing waited logTail' =
         RecordNotWrittenData {supervisor = supervisorIdentity, standing, waited, logTail = logTail'}
-    starting = GateStillStartingData {name = demo, supervisor = Pid 7}
 
 
 -- | @gate run@ on the fakes.
@@ -523,6 +523,16 @@ statusTests =
         report <- assertRight ran.got
         assertPlainAscii $ renderGateStatus report
         assertGolden "gate-status.json" report
+    , testCase "status lists the records named with recordExtension, the one source, and no other file in gates/" $ do
+        let world =
+                worldWith
+                    [ record launched
+                    , logEntry $ logOf "hello\nEXIT=0\n"
+                    , (gatesDirectory stateDir </> "demo" <> recordExtension <> temporarySuffix, "{")
+                    , (gatesDirectory stateDir </> "notes.txt", "not a record")
+                    ]
+            ran = run world $ status statusInput
+        fmap (map (.name) . (.gates)) ran.got @?= Right [demo]
     , testCase "a record with its supervisor gone and its log missing or another launch's is listed by its record" $ do
         let thirdExited = (launchedFor thirdName thirdId thirdLog) {exited = Just exited3}
             world =
@@ -628,6 +638,15 @@ forgetTests =
         let ran = run (worldWith [logEntry "x"]) $ forget forgetInput
         ran.got @?= Right (Right Forgotten {name = demo, removed = [logFile]})
         Map.keys ran.world.disk @?= []
+    , testCase "a log with no record and a live header: refused as still starting, naming the pid; nothing removed" $ do
+        let ran = run (worldWith [logEntry (logOf ""), stat 7 100]) $ forget forgetInput
+        ran.got @?= Right (Left (StillStarting starting))
+        Map.keys ran.world.disk @?= [procStatPath $ Pid 7, logFile]
+        exitCode (namedGateRefusalExit $ StillStarting starting) @?= exitCode Refused
+    , testCase "a log with no record whose header names a gone supervisor: the log alone is removed and named" $ do
+        let ran = run (worldWith [logEntry (logOf "")]) $ forget forgetInput
+        ran.got @?= Right (Right Forgotten {name = demo, removed = [logFile]})
+        Map.keys ran.world.disk @?= []
     , testCase "neither a record nor a log: refused as no such gate" $ do
         let ran = run (worldWith []) $ forget forgetInput
         ran.got @?= Right (Left (NoSuchGate namedGate))
@@ -650,6 +669,7 @@ forgetTests =
                 [ forgottenExit Forgotten {name = demo, removed = []}
                 , namedGateRefusalExit $ NoSuchGate namedGate
                 , namedGateRefusalExit $ StillRunning stillRunning
+                , namedGateRefusalExit $ StillStarting starting
                 , exitOf NotRemoved
                 ]
         sortOn fromEnum (nub produced) @?= sortOn fromEnum (map fst forgetExitHelp)
@@ -800,6 +820,12 @@ executable = "/opt/bin/agent-session-tools"
 -- | The demo gate still running under its supervisor.
 stillRunning :: GateStillRunningData
 stillRunning = GateStillRunningData {name = demo, supervisor = supervisorIdentity}
+
+
+-- | The demo gate still starting: its log's header names supervisor pid
+-- 7, and no record is written yet.
+starting :: GateStillStartingData
+starting = GateStillStartingData {name = demo, supervisor = Pid 7}
 
 
 -- | A fresh record of a gate launched at 08:00 over a clean tree, under

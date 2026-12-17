@@ -1,8 +1,9 @@
 {- | Where a gate's files are, and the reads every gate command shares,
 over 'Files': the record through its codec, the supervisor's standing
-from its line of the process table, and the log whole with the
-liveness read from it. The commands are in "AgentSessionTools.Gate",
-which re-exports the paths.
+from its line of the process table, the log whole with the liveness
+read from it, and whether a log left with no record is a gate still
+starting. The commands are in "AgentSessionTools.Gate", which
+re-exports the paths.
 -}
 module AgentSessionTools.Gate.Internal.Read
     ( -- * Where the files are
@@ -15,6 +16,7 @@ module AgentSessionTools.Gate.Internal.Read
     , readGate
     , readRecord
     , standingOf
+    , stillStartingOf
     ) where
 
 import Control.Monad.Trans.Class (lift)
@@ -27,8 +29,15 @@ import System.FilePath ((</>))
 import Data.Text qualified as T
 
 import AgentSessionTools.Files (FileFailure (..), Files, readBytes)
-import AgentSessionTools.Gate.Failure (GateError (..), GateErrorKind (..), LogUnreadableData (..))
-import AgentSessionTools.Gate.Internal.Wait (livenessFromExited, livenessOf, standing)
+import AgentSessionTools.Gate.Failure
+    ( GateError (..)
+    , GateErrorKind (..)
+    , GateStillStartingData
+    , LogUnreadableData (..)
+    )
+import AgentSessionTools.Gate.Internal.Launch (stillStarting)
+import AgentSessionTools.Gate.Internal.Run (HeaderLine (..), parseHeaderLine)
+import AgentSessionTools.Gate.Internal.Wait (livenessFromExited, livenessOf, pidStanding, standing)
 import AgentSessionTools.Gate.Types
     ( GateName (unGateName)
     , Launched (..)
@@ -40,7 +49,7 @@ import AgentSessionTools.Gate.Types
 import AgentSessionTools.Process (ProcessIdentity (..), procStatPath)
 import AgentSessionTools.Profile (LogDir (..), ProfileName (..))
 import AgentSessionTools.State (StateDir, StateFailure (..), checkoutKey, readState, stateFilePath)
-import AgentSessionTools.Text (decodeLenient)
+import AgentSessionTools.Text (decodeLenient, firstLine)
 
 
 -- | Where a checkout's gate records live: @gates/@ under the state dir.
@@ -119,3 +128,18 @@ readRecord file =
 -- the identity's.
 standingOf :: (Files :> es) => ProcessIdentity -> Eff es ProcessStanding
 standingOf identity = standing identity <$> readBytes (procStatPath identity.pid)
+
+
+-- | The gate the log at the path is still starting, if it is: the log
+-- exists with no record, and its header's supervisor, read from the
+-- process table by pid, is live. No log, no header or a gone supervisor
+-- is 'Nothing'. The read @launch@ and @forget@ share before either
+-- touches the log.
+stillStartingOf :: (Files :> es) => GateName -> FilePath -> Eff es (Maybe GateStillStartingData)
+stillStartingOf name logFile = do
+    logBytes <- readBytes logFile
+    case parseHeaderLine . firstLine . decodeLenient =<< either (const Nothing) Just logBytes of
+        Nothing -> pure Nothing
+        Just header ->
+            stillStarting name header.supervisorPid . pidStanding
+                <$> readBytes (procStatPath header.supervisorPid)

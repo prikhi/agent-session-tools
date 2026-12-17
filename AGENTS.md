@@ -29,8 +29,8 @@ Words these docs use, each defined once:
 - The supervisor: the detached `gate run` process that `gate launch` starts;
   it runs the gate's command, writes the record and ends the log with the
   `EXIT=<code>` line. The record: a gate's launch record, the state file
-  `gates/<name>.json`, which the supervisor writes and `gate wait`,
-  `gate status` and `gate forget` read.
+  `gates/<name>.json`, which the supervisor writes and every gate command
+  reads.
 - A gate's liveness: whether it is running, passed, failed or vanished, as
   `gate wait` and `gate status` read it (the type `Liveness`). Vanished: its
   supervisor gone with no `EXIT=` line in the log and no exit in the record.
@@ -166,8 +166,8 @@ Checked by: the types themselves; review.
   of the reads the command makes (`ScanError`); a read the wiring makes
   before the command has its own (`ProfileError`, `TokenError`,
   `CommandLineError`).
-- One refusal sum per pre-check of a writing command, named `<Op>Refusal`,
-  returned in `Either`; validation accumulates refusals as a `NonEmpty`.
+- One refusal sum per command's pre-check, named `<Op>Refusal`, returned
+  in `Either`; validation accumulates refusals as a `NonEmpty`.
 - A failure, error or refusal sum is named for what it holds, and a
   function's haddock names the sum it returns.
 - No library exception, and none of its wording, crosses the boundary where

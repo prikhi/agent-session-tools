@@ -1220,6 +1220,13 @@ dir at run time (`pathconf` on a directory that may not exist yet; the
 rule is one number on Linux, and the name is one word for the shell,
 not a path); a hand-spelled 246 (a second spelling of the suffix).
 
+Amended 2026-12-17, a second time: `status` hand-spelled `.json` beside
+the constant (`takeExtension name == ".json"`), so a change to the
+extension would have moved the limit and the record's path but not the
+listing; it filters by `recordExtension` now, and a status case places
+its record by the constant and pins the listing, seen red with the
+constant set to another spelling against the hand-spelled filter.
+
 ## 2026-12-17: The detached start makes the log's directory, and launch's record wait is the profile's bound
 
 `startDetached` makes the log's directories as `writeBytes` and
@@ -1571,6 +1578,17 @@ Doubts: the header carries the supervisor's pid alone, so a pid reused
 by another process reads as live and refuses the launch; `gate forget
 NAME` removes the log alone and the next launch proceeds.
 
+Amended 2026-12-17: the still-starting refusal named `gate wait NAME` as
+its next command, which in that state has no record to read and refuses
+with 3, naming `gate status`, which lists no record either; it now names
+`agent-session-tools ps`, as the bound-elapsed stop of the same state
+does, so the agent sees the supervisor it is waiting on. Refused:
+keeping `gate wait` with "until the record lands" in the why (two next
+commands for one state, one of them not runnable yet). The doubt's way
+through a reused pid (`gate forget NAME` removes the log alone) is
+closed by the next entry's amendment: `forget` reads the header too, so
+a reused pid refuses it, and the log is then removed by hand.
+
 ## 2026-12-17: `gate forget` removes whatever is under the name
 
 `forget` removes the record and its log, or the log alone when no
@@ -1588,6 +1606,22 @@ receipt on disk, which its stop line shows, would be lost).
 Doubts: a log left by a supervisor that is still starting is removed
 from under it when no record exists yet and its pid is gone; a live one
 refuses, by the header's pid.
+
+Amended 2026-12-17: the doubt claimed a guard the code lacked ("a live
+one refuses, by the header's pid"): the no-record path removed the log
+without reading its header, so a `forget` after a still-starting refusal
+took the log from under the live supervisor, which then appended its
+`EXIT=` line to a fresh header-less file, and `wait` answered 6.
+`forget` with no record now reads the log's header first, through the
+read `launch` makes (`Gate.Internal.Read.stillStartingOf`): a header
+naming a live supervisor pid refuses as still starting
+(`NamedGateRefusal.StillStarting`, exit 3, the pid in the line, `ps` as
+the next command, as `launch`'s refusal names them), and only a dead or
+absent header lets the log go. Seen red on the fakes first: a log with
+a live header and no record was removed. Doubt: the header carries the
+pid alone, so a pid reused by another process refuses `forget` too,
+where this entry let `forget` clear it; `ps` shows what the pid runs,
+and the log is then removed by hand.
 
 ## 2026-12-17: Echoed output is folded onto printable ASCII in the text form
 
@@ -1612,7 +1646,10 @@ indented compiler message loses its shape there; the JSON form and
 ## 2026-12-17: `ps` leaves its own process out, and its real-port case goes
 
 `ps` reads its own line of the process table (`/proc/self/stat`) first
-and leaves that pid out of the listing; the read failing or the line
+and leaves that pid out of the listing, which closes the doubt of the
+entry "`ps` counts the processes it may not read, and leaves out kernel
+threads and processes gone mid-read" (the tool listed itself when run
+from inside the checkout); the read failing or the line
 not parsing are two `PsError` constructors, exit 6, since a swallowed
 read would hide a failure the law says reaches stderr. The suite's real
 case for the live-port join is dropped: the port it checked was the

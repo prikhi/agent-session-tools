@@ -71,15 +71,16 @@ becomes a process code.
 
 ## Waiting
 
-- The one waiting command so far is `gate wait NAME [--bound SECS]`, with
-  `--profile NAME` before the group word when a profile is named;
+- The one waiting command so far is
+  `agent-session-tools [--profile PROFILE] gate wait NAME [--bound SECS]`;
   `gate wait --help` lists its flag and its exits.
 - A wait names the event it waits for, has a bound (the profile's
   `[gate] bound-seconds`, or `--bound SECS`) under the harness's 600 s
-  ceiling on one foreground command (the harness's Bash tool documents its
-  `timeout` parameter as at most 600000 ms for a foreground command), ends
-  on the event, and on the bound exits 4 with the state saved, where the
-  command keeps state, so the next call resumes. A bound at or over the
+  ceiling on one foreground command, ends on the event, and on the bound
+  exits 4 with the state saved, where the command keeps state, so the next
+  call resumes. The ceiling is the harness's own: its Bash tool documents
+  its `timeout` parameter as at most 600000 ms for a foreground command. A
+  bound at or over the
   ceiling is refused as a usage error (exit 2) naming the ceiling, whether
   the profile or `--bound` gave it; `--bound`'s help says so. Checked
   through the `Clock` effect: `.hlint.yaml` lets only
@@ -130,13 +131,13 @@ What a poll of `gate wait` sees, the first row that fits winning:
   (`~/.local/state` when the variable is unset; the checkout key is the
   checkout root's path with every `/` as `-`). Each state file is named in
   its command's `--help`. The one so far: `gates/<name>.json`, a gate's
-  launch record, which the supervisor writes and `gate wait`, `gate status`
-  and `gate forget` read. An agent may read it; nothing edits it by hand.
-  Checked by the goldens that pin each state file's shape.
+  launch record, which the supervisor writes and every gate command reads.
+  An agent may read it; nothing edits it by hand. Checked by the goldens
+  that pin each state file's shape.
 - A gate's log is not state: it lives under the profile's `log-dir` as
   `agent-session-tools/<profile>/<checkout-key>/<name>.log`, and holds the
   supervisor's header line (the gate's name, when it started, the
   supervisor's pid), the command's output, the `EXIT=<code>` line once the
   command has exited, and, when the supervisor stopped before writing its
-  record, the supervisor's own stop line; `gate forget` removes it with the
-  record.
+  record or its exit, the supervisor's own stop line; `gate forget` removes
+  it with the record.

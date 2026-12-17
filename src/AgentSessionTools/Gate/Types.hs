@@ -1,14 +1,14 @@
-{- | The @gate@ types: a gate's name, a process's standing (whether it is
-live or gone), the launch record every gate command reads (the state
-file @gates/\<name\>.json@, through its codec; the record keeps a dirty
-tree's status rows), the gate a command given @NAME@ acts on (@wait@,
-@log@, @forget@), and the reports of @launch@ (the record itself), @run@
-(how the command exited), @wait@, @status@, @log@ and @forget@ with the
-exit function beside each; the reports of @wait@ and @status@ carry the
-gate's liveness (whether it is running, passed, failed or vanished). The
-identities are the process table's ('ProcessIdentity'). Why a gate
-command refuses or could not read or write is
-"AgentSessionTools.Gate.Failure".
+{- | The @gate@ types. A gate's name, with its rules. A process's
+standing: whether it is live or gone. The launch record every gate
+command reads: the state file @gates/\<name\>.json@, through its codec;
+the record keeps a dirty tree's status rows. The gate a command given
+@NAME@ acts on (@wait@, @log@, @forget@). The reports of @launch@ (the
+record itself), @run@ (how the command exited), @wait@, @status@, @log@
+and @forget@, with the exit function beside each; the reports of @wait@
+and @status@ carry the gate's liveness (whether it is running, passed,
+failed or vanished). The supervisor's and the command's identities are
+the process table's ('ProcessIdentity'). Why a gate command refuses or
+could not read or write is "AgentSessionTools.Gate.Failure".
 -}
 module AgentSessionTools.Gate.Types
     ( -- * Names and standings
@@ -62,13 +62,13 @@ import AgentSessionTools.Text (showText)
 
 -- | A gate's name; one running gate per name per checkout. It names the
 -- record and the log, and is typed into @gate wait NAME@ as one word, so
--- it is built by its parser.
+-- it is checked: built only by 'parseGateName'.
 newtype GateName = GateName {unGateName :: Text}
     deriving stock (Eq, Show)
     deriving newtype (ToJSON)
 
 
--- | A gate name from its text, the first rule broken refusing: not
+-- | A gate name from its text, refused by the first rule it breaks: not
 -- empty; not @.@ or @..@; letters, digits, dot, underscore and dash
 -- alone (ASCII), so the name is one word to the header line's parser,
 -- a file name, and one word to the shell that runs a pasted next
@@ -97,16 +97,18 @@ parseGateName raw
 
 
 -- | How long a gate name may be: the file system's limit on one file
--- name ('nameLengthMax') less the longest name a gate's files take
--- beyond the name, the record's temporary file
--- @\<name\>\<recordExtension\>\<temporarySuffix\>@ (@.json.new@, nine
--- characters; the log's @.log@ is shorter): 246 on Linux. A longer name
--- reaches the disk and fails there as "File name too long".
+-- name ('nameLengthMax') less the longest suffix a gate's file adds to
+-- it, the record's temporary file's @\<recordExtension\>\<temporarySuffix\>@
+-- (@.json.new@, nine characters; the log's @.log@ is shorter): 246 on
+-- Linux. A longer name reaches the disk and fails there as "File name
+-- too long".
 gateNameLengthLimit :: Int
 gateNameLengthLimit = nameLengthMax - length (recordExtension <> temporarySuffix)
 
 
--- | The record's file extension under @gates/@: @.json@.
+-- | The record's file extension under @gates/@: @.json@. Spelled here
+-- alone: the record's path, the name's length limit and the status
+-- listing read it.
 recordExtension :: FilePath
 recordExtension = ".json"
 
@@ -146,9 +148,9 @@ data ProcessStanding
     deriving stock (Eq, Show)
 
 
--- | The launch record: what @gate wait@, @gate status@, @gate forget@
--- and a session resuming after a compaction read. The supervisor writes
--- it once the command runs, and again when the command has exited.
+-- | The launch record: what every gate command, and a session resuming
+-- after a compaction, reads. The supervisor writes it once the command
+-- runs, and again when the command has exited.
 data Launched = Launched
     { name :: GateName
     -- ^ The gate's name.
@@ -181,7 +183,7 @@ instance FromJSON Launched
 
 
 -- | How the command ended, written by the supervisor into the record;
--- also @gate run@'s own report, whose exit 'exitedExit' gives.
+-- also @gate run@'s own report; 'exitedExit' gives its exit.
 data Exited = Exited
     { at :: UTCTime
     -- ^ When the supervisor saw it exit.

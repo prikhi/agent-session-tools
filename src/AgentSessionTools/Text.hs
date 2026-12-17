@@ -35,8 +35,8 @@ count :: Int -> Text -> Text
 count number noun = showText number <> " " <> noun <> (if number == 1 then "" else "s")
 
 
--- | The text with every character outside printable ASCII (space to
--- tilde) and the newline replaced by @?@, so a line the tool echoes but
+-- | The text with every character replaced by @?@ unless it is printable
+-- ASCII (space to tilde) or the newline, so a line the tool echoes but
 -- did not write (a log's tail, a process's argv) stays within the
 -- character set every output keeps; a report's JSON form keeps the text
 -- exact. From @"a\\x2022b"@ (a bullet between two letters) it is @"a?b"@.

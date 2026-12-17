@@ -358,8 +358,9 @@ supervisorErrorStop = \case
     stop what site why = Stop {command = "gate run", what, site, why, next = Nothing}
 
 
--- | A launch refused: the gate is still running, or its supervisor is
--- still starting it; waiting on it is the next command either way.
+-- | A launch refused: the gate is still running, with the wait as the
+-- next command; or its supervisor is still starting it, with @ps@ as
+-- the next command, since no record exists yet for the wait to read.
 launchRefusalStop :: Maybe ProfileName -> LaunchRefusal -> Stop
 launchRefusalStop profile = \case
     GateStillRunning running ->
@@ -376,13 +377,15 @@ launchRefusalStop profile = \case
             , what = "gate " <> starting.name.unGateName <> " is still starting"
             , site = "supervisor pid " <> showText starting.supervisor.unPid
             , why = "it has not written its record yet, and a second launch is refused while it lives"
-            , next = Just $ gateWaitNext profile starting.name
+            , next = Just psNext
             }
 
 
 -- | A command given @NAME@ refused: no gate of the name, with the listing
--- as the next command; or @forget@ on a running gate, with the wait as
--- the next command.
+-- as the next command; @forget@ on a running gate, with the wait as the
+-- next command; or @forget@ on a starting gate (a log whose header names
+-- a live supervisor, and no record yet), with @ps@ as the next command,
+-- since there is no record for the wait to read.
 namedGateRefusalStop :: Text -> Maybe ProfileName -> NamedGateRefusal -> Stop
 namedGateRefusalStop command profile = \case
     NoSuchGate gate ->
@@ -400,6 +403,14 @@ namedGateRefusalStop command profile = \case
             , site = "supervisor pid " <> showText running.supervisor.pid.unPid
             , why = "a running gate is not forgotten; wait for it"
             , next = Just $ gateWaitNext profile running.name
+            }
+    StillStarting starting ->
+        Stop
+            { command
+            , what = "gate " <> starting.name.unGateName <> " is still starting"
+            , site = "supervisor pid " <> showText starting.supervisor.unPid
+            , why = "it has not written its record yet, and a starting gate is not forgotten while its supervisor lives"
+            , next = Just psNext
             }
 
 
