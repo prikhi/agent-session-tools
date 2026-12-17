@@ -75,12 +75,17 @@ becomes a process code.
   through the `Clock` effect:
   `.hlint.yaml` lets only `AgentSessionTools.Clock` call `threadDelay`, so
   a test runs every wait on a fixed clock and nothing sleeps.
-- PROPOSED, pending the gate ticket's spike: the agent calls a waiting
-  command with the harness's command timeout at 600000 ms and calls again
-  on 4.
-- A log is read whole, never cut while being written; `gate wait`, once its
-  ticket lands, will read the file whole and inspect its header and its last
-  line. Checked by review.
+- The agent calls a waiting command as one foreground command with the
+  harness's command timeout at 600000 ms, and calls again on 4. Settled by
+  the gate ticket's spike: a program that blocks inside itself for the
+  profile's bound (540 s), run that way, returned normally with its output
+  and exit; the harness's monitor tool was not tried, since the first
+  option held. A hand-typed loop that pauses with the shell's `sleep` is
+  not the same thing: the harness refuses a foreground `sleep`.
+- A log is read whole, never cut while being written: `gate wait` reads the
+  file whole through `Files.readBytes` every poll and inspects its header
+  (the supervisor's pid must be the record's) and its last line (`EXIT=<n>`
+  once the command has exited). Checked by `GateTest`; review.
 
 ## Writes
 
@@ -100,6 +105,11 @@ becomes a process code.
 - State is on disk as readable JSON, under
   `$XDG_STATE_HOME/agent-session-tools/<profile>/<checkout-key>/`
   (`~/.local/state` when the variable is unset; the checkout key is the
-  checkout root's path with every `/` as `-`), and named in `--help`. An
-  agent may read it; nothing edits it by hand. Checked by the goldens that
-  pin each state file's shape.
+  checkout root's path with every `/` as `-`), and named in `--help`:
+  `gates/<name>.json` is a gate's launch record. An agent may read it;
+  nothing edits it by hand. Checked by the goldens that pin each state
+  file's shape.
+- A gate's log is not state: it lives under the profile's `log-dir` as
+  `agent-session-tools/<profile>/<checkout-key>/<name>.log`, holds the
+  supervisor's header line, the command's output and the `EXIT=<code>`
+  line, and `gate forget` removes it with the record.

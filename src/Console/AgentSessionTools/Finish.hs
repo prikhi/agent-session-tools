@@ -1,13 +1,16 @@
 {- | How a run ends: the process exits with the report's code through
 'AgentSessionTools.Exit.exitCode'; a stop line (a refusal or an error)
-prints its one stderr line, and its next command, first.
+prints its one stderr line, and its next command, first; a read's
+failure becomes that stop line through 'orStop'.
 -}
 module Console.AgentSessionTools.Finish
     ( finish
     , stop
     , stopUsage
+    , orStop
     ) where
 
+import Effectful (Eff, IOE, liftIO, (:>))
 import System.Exit (exitWith)
 import System.IO (stderr)
 
@@ -33,3 +36,8 @@ stop line exit = do
 -- | A command line that does not parse: its stop line, exit 2.
 stopUsage :: CommandLineError -> IO a
 stopUsage usage = stop (usageStop usage) (commandLineErrorExit usage)
+
+
+-- | The value, or the stop line and the exit the failure stands for.
+orStop :: (IOE :> es) => (e -> Stop) -> (e -> Exit) -> Either e a -> Eff es a
+orStop toStop toExit = either (\failure -> liftIO $ stop (toStop failure) (toExit failure)) pure

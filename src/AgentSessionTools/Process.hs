@@ -4,9 +4,13 @@
 shell, so no argument is interpreted. A run waits for the program with
 its stdin closed and its stdout and stderr captured, and returns a typed
 exit. A detached start puts the child in its own POSIX session with its
-stdin closed and its stdout and stderr in a file, and returns the
-child's identity: its pid and the start ticks the kernel recorded for it,
-which a later read of the process table compares. Tests script the
+stdin closed and its stdout and stderr in a file, and returns at once
+with the child's identity: its pid and the start ticks the kernel
+recorded for it, which a later read of the process table compares. A
+logged run starts the child with its output appended to a file, hands
+its identity to a callback while it runs, and waits for its exit; the
+child's line of the process table stays readable until that wait, so a
+child that exits at once still has an identity. Tests script the
 replies.
 -}
 module AgentSessionTools.Process
@@ -18,13 +22,20 @@ module AgentSessionTools.Process
     , runProgramWithout
     , runProgramIn
     , startDetached
+    , LoggedRun (..)
+    , runLogged
+    , Logged (..)
     , Finished (..)
     , ProgramExit (..)
-    , ChildIdentity (..)
+    , programExitCode
+    , ProcessIdentity (..)
     , Pid (..)
     , StartTicks (..)
+    , procStatPath
+    , ownProcStatPath
     , procStatField
     , startTicksField
+    , parseProcessIdentity
     , ProcessFailure (..)
     , ProgramNotStartedData (..)
     , LogFileUnopenedData (..)
@@ -33,16 +44,18 @@ module AgentSessionTools.Process
     ) where
 
 import Control.Exception (IOException, try)
-import Data.Aeson (ToJSON)
+import Data.Aeson (FromJSON, ToJSON)
 import Data.ByteString (ByteString)
 import Data.Text (Text)
 import Effectful (Dispatch (Dynamic), DispatchOf, Eff, Effect, IOE, liftIO, (:>))
-import Effectful.Dispatch.Dynamic (interpret_, send)
+import Effectful.Dispatch.Dynamic (interpret, localSeqUnlift, send)
 import GHC.Generics (Generic)
 import GHC.IO.Exception (IOErrorType (NoSuchThing), IOException (..))
+import System.Directory (createDirectoryIfMissing)
 import System.Environment (getEnvironment)
 import System.Exit (ExitCode (..))
-import System.IO (IOMode (AppendMode), hClose, openFile)
+import System.FilePath (takeDirectory)
+import System.IO (IOMode (AppendMode, ReadMode), hClose, openFile)
 import System.Process.Typed
     ( getPid
     , nullStream
@@ -63,9 +76,10 @@ import Data.ByteString.Lazy qualified as LBS
 import Data.Text qualified as T
 import Data.Text.Encoding qualified as TE
 import Data.Text.Encoding.Error qualified as TE
+import System.Process qualified as P
 
 import AgentSessionTools.Files (FileProblem, describeFileProblem, fileProblem, ioDescription)
-import AgentSessionTools.GitHub.Types (NonZeroExit, parseNonZeroExit)
+import AgentSessionTools.GitHub.Types (NonZeroExit (unNonZeroExit), parseNonZeroExit)
 
 
 -- | The process operations.
@@ -73,7 +87,10 @@ data Process :: Effect where
     -- | Run a program to its end, with the environment edited so.
     RunProgram :: EnvironmentEdit -> Argv -> Process m (Either ProcessFailure Finished)
     -- | Start a program detached, its output in the file.
-    StartDetached :: Argv -> FilePath -> Process m (Either ProcessFailure ChildIdentity)
+    StartDetached :: Argv -> FilePath -> Process m (Either ProcessFailure ProcessIdentity)
+    -- | Run a program to its end with its output appended to the file,
+    -- the callback run with its identity once it has started.
+    RunLogged :: LoggedRun -> (ProcessIdentity -> m r) -> Process m (Either ProcessFailure (Logged r))
 
 
 type instance DispatchOf Process = Dynamic
@@ -87,7 +104,13 @@ data Argv = Argv
     , arguments :: [Text]
     -- ^ Its arguments, one each.
     }
-    deriving stock (Eq, Ord, Show)
+    deriving stock (Eq, Ord, Show, Generic)
+
+
+instance ToJSON Argv
+
+
+instance FromJSON Argv
 
 
 -- | How a program's environment differs from the tool's own: the
@@ -124,10 +147,41 @@ runProgramIn edit = send . RunProgram edit
 
 
 -- | Start the program in its own session, its stdin closed and its
--- stdout and stderr appended to the file, and return at once with the
--- child's identity.
-startDetached :: (Process :> es) => Argv -> FilePath -> Eff es (Either ProcessFailure ChildIdentity)
+-- stdout and stderr appended to the file (its directories made as
+-- needed), and return at once with the child's identity.
+startDetached :: (Process :> es) => Argv -> FilePath -> Eff es (Either ProcessFailure ProcessIdentity)
 startDetached argv logFile = send $ StartDetached argv logFile
+
+
+-- | A program to run to its end with its output in a file.
+data LoggedRun = LoggedRun
+    { argv :: Argv
+    -- ^ The program and its arguments.
+    , directory :: FilePath
+    -- ^ The directory it runs in.
+    , logFile :: FilePath
+    -- ^ The file its stdout and stderr are appended to.
+    }
+    deriving stock (Eq, Show)
+
+
+-- | Run the program in the directory with its stdin closed and its
+-- stdout and stderr appended to the file; once it has started, run the
+-- callback with its identity; then wait for its exit. The callback's
+-- answer and the exit come back together.
+runLogged :: (Process :> es) => LoggedRun -> (ProcessIdentity -> Eff es r) -> Eff es (Either ProcessFailure (Logged r))
+runLogged run onStarted = send $ RunLogged run onStarted
+
+
+-- | What a logged run left: the callback's answer from the start, and how
+-- the program exited.
+data Logged r = Logged
+    { atStart :: r
+    -- ^ What the callback answered while the program ran.
+    , exit :: ProgramExit
+    -- ^ How the program exited.
+    }
+    deriving stock (Eq, Show)
 
 
 -- | What a program that ran to its end left behind.
@@ -151,26 +205,52 @@ data ProgramExit
     deriving stock (Eq, Show)
 
 
--- | A detached child as the process table identifies it: a pid is reused
--- after the child exits, the pair is not.
-data ChildIdentity = ChildIdentity
+-- | The exit as the shell's @$?@ shows it: 0, or the nonzero code.
+programExitCode :: ProgramExit -> Int
+programExitCode = \case
+    ExitedZero -> 0
+    ExitedNonZero code -> code.unNonZeroExit
+
+
+-- | A process as the process table identifies it: a pid is reused after
+-- the process exits, the pair is not.
+data ProcessIdentity = ProcessIdentity
     { pid :: Pid
-    -- ^ The child's process id.
+    -- ^ The process id.
     , startTicks :: StartTicks
     -- ^ When it started, as the kernel recorded it.
     }
-    deriving stock (Eq, Show)
+    deriving stock (Eq, Show, Generic)
+
+
+instance ToJSON ProcessIdentity
+
+
+instance FromJSON ProcessIdentity
 
 
 -- | A process id.
 newtype Pid = Pid {unPid :: Int}
     deriving stock (Eq, Ord, Show)
+    deriving newtype (ToJSON, FromJSON)
 
 
 -- | When a process started, in clock ticks after boot: field 22 of
 -- @/proc/<pid>/stat@ (@proc_pid_stat(5)@, @starttime@).
 newtype StartTicks = StartTicks {unStartTicks :: Int}
     deriving stock (Eq, Show)
+    deriving newtype (ToJSON, FromJSON)
+
+
+-- | A process's line of the process table: @/proc/<pid>/stat@, which
+-- exists while the process does and goes with it.
+procStatPath :: Pid -> FilePath
+procStatPath pid = "/proc/" <> show pid.unPid <> "/stat"
+
+
+-- | The running process's own line of the process table.
+ownProcStatPath :: FilePath
+ownProcStatPath = "/proc/self/stat"
 
 
 -- | A field of a @/proc/<pid>/stat@ line, counted from 1 as
@@ -200,16 +280,28 @@ startTicksField line = case procStatField 22 line >>= readMaybe . T.unpack of
     Nothing -> Left $ "no start ticks in field 22 of: " <> T.strip line
 
 
+-- | The identity a @/proc/<pid>/stat@ line describes: its pid (field 1)
+-- and its start ticks (field 22). From @7 (sleep) S 1 7 7 0 -1 4194560 0
+-- 0 0 0 0 0 0 0 20 0 1 0 12345 ...@ the identity is pid 7 at ticks 12345.
+parseProcessIdentity :: Text -> Either Text ProcessIdentity
+parseProcessIdentity line = do
+    pid <- maybe (Left $ "no pid in field 1 of: " <> T.strip line) (Right . Pid) rawPid
+    startTicks <- startTicksField line
+    pure ProcessIdentity {pid, startTicks}
+  where
+    rawPid = procStatField 1 line >>= readMaybe . T.unpack
+
+
 -- | Why a program gave no answer.
 data ProcessFailure
     = -- | The program is not installed, or not on the PATH.
       ProgramNotFound FilePath
     | -- | The program could not be started for another reason.
       ProgramNotStarted ProgramNotStartedData
-    | -- | The detached child's log file could not be opened for it.
+    | -- | The child's log file could not be opened for it.
       LogFileUnopened LogFileUnopenedData
     | -- | The child started, but its line of the process table could not
-      -- be read: why. It may have exited at once.
+      -- be read: why. A detached child may have exited at once.
       ChildIdentityUnread Text
     deriving stock (Eq, Show, Generic)
 
@@ -253,9 +345,11 @@ describeProcessFailure = \case
     ChildIdentityUnread why -> "the child's process table line could not be read: " <> why
 
 
--- | The real programs, through typed-process.
+-- | The real programs: a run and a detached start through typed-process;
+-- a logged run through the process library itself, which reaps the child
+-- only when asked, so its process-table line is read before that.
 runProcessIO :: (IOE :> es) => Eff (Process : es) a -> Eff es a
-runProcessIO = interpret_ $ \case
+runProcessIO = interpret $ \env -> \case
     RunProgram edit argv -> liftIO $ do
         environment <- getEnvironment
         let kept = [(name, value) | (name, value) <- environment, T.pack name `notElem` edit.removed]
@@ -268,10 +362,9 @@ runProcessIO = interpret_ $ \case
             Right (code, out, err) ->
                 Right Finished {exit = programExit code, stdout = LBS.toStrict out, stderr = LBS.toStrict err}
     StartDetached argv logFile -> liftIO $ do
-        opened <- try $ openFile logFile AppendMode
+        opened <- openLog logFile
         case opened of
-            Left (failure :: IOException) ->
-                pure $ Left $ LogFileUnopened LogFileUnopenedData {path = logFile, problem = fileProblem failure}
+            Left failure -> pure $ Left failure
             Right handle -> do
                 -- The child gets its own copies of the handle at the spawn;
                 -- the parent's is closed at once, so nothing here holds the
@@ -291,6 +384,39 @@ runProcessIO = interpret_ $ \case
                         getPid process >>= \case
                             Nothing -> pure $ Left $ ChildIdentityUnread "the child has no pid; it exited at once"
                             Just rawPid -> identity $ Pid $ fromIntegral rawPid
+    RunLogged run onStarted -> localSeqUnlift env $ \unlift -> do
+        opened <- liftIO $ openLog run.logFile
+        case opened of
+            Left failure -> pure $ Left failure
+            Right handle -> do
+                -- createProcess closes the handles it was given once the
+                -- child holds its own; stdin is /dev/null, as nullStream
+                -- gives it above, so a child that reads gets an end of file.
+                started <- liftIO $ try $ do
+                    noInput <- openFile "/dev/null" ReadMode
+                    P.createProcess
+                        (P.proc run.argv.program $ map T.unpack run.argv.arguments)
+                            { P.cwd = Just run.directory
+                            , P.std_in = P.UseHandle noInput
+                            , P.std_out = P.UseHandle handle
+                            , P.std_err = P.UseHandle handle
+                            }
+                case started of
+                    Left failure -> do
+                        liftIO $ hClose handle
+                        pure $ Left $ notStarted run.argv.program failure
+                    Right (_, _, _, child) ->
+                        liftIO (P.getPid child) >>= \case
+                            Nothing -> pure $ Left $ ChildIdentityUnread "the child has no pid; it was never started"
+                            Just rawPid ->
+                                liftIO (identity $ Pid $ fromIntegral rawPid) >>= \case
+                                    Left failure -> do
+                                        _ <- liftIO $ P.waitForProcess child
+                                        pure $ Left failure
+                                    Right found -> do
+                                        atStart <- unlift $ onStarted found
+                                        code <- liftIO $ P.waitForProcess child
+                                        pure $ Right Logged {atStart, exit = programExit code}
   where
     configure argv = proc argv.program $ map T.unpack argv.arguments
     notStarted program (failure :: IOException) = case failure.ioe_type of
@@ -302,12 +428,21 @@ runProcessIO = interpret_ $ \case
         -- maps a zero exit to ExitSuccess), so a refused code is a bug.
         ExitFailure code -> maybe (error $ impossibleExit code) ExitedNonZero $ parseNonZeroExit code
     impossibleExit code = "a child exited with ExitFailure " <> show code <> ", which waitForProcess never yields"
+    -- The log, opened for appending, its directories made as needed.
+    openLog logFile = do
+        opened <- try $ do
+            createDirectoryIfMissing True $ takeDirectory logFile
+            openFile logFile AppendMode
+        pure $ case opened of
+            Left (failure :: IOException) ->
+                Left $ LogFileUnopened LogFileUnopenedData {path = logFile, problem = fileProblem failure}
+            Right handle -> Right handle
     -- A strict read: a lazy one would raise outside the try once the
     -- child has exited and its /proc entry is gone.
     identity pid = do
-        stat <- try $ BS.readFile $ "/proc/" <> show pid.unPid <> "/stat"
+        stat <- try $ BS.readFile $ procStatPath pid
         pure $ case stat of
             Left (failure :: IOException) -> Left $ ChildIdentityUnread $ T.pack $ show failure.ioe_type
             Right line ->
-                ChildIdentity pid <$> either (Left . ChildIdentityUnread) Right (startTicksField $ decode line)
+                ProcessIdentity pid <$> either (Left . ChildIdentityUnread) Right (startTicksField $ decode line)
     decode = TE.decodeUtf8With TE.lenientDecode

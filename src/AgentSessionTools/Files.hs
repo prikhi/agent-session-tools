@@ -1,14 +1,17 @@
 {-# LANGUAGE TypeFamilies #-}
 
-{- | The local files a command reads, writes, lists or removes. Commands
-reach the disk only through this effect, so tests run them on an
-in-memory disk. A write is whole: the bytes land in a file beside the
-target, renamed over it, so a reader never sees half a file.
+{- | The local files a command reads, writes, appends to, lists or
+removes. Commands reach the disk only through this effect, so tests run
+them on an in-memory disk. A write is whole: the bytes land in a file
+beside the target, renamed over it, so a reader never sees half a file.
+An append lands at the file's end, after whatever other writers put
+there.
 -}
 module AgentSessionTools.Files
     ( Files (..)
     , readBytes
     , writeBytes
+    , appendBytes
     , pathExists
     , listFiles
     , readLink
@@ -44,6 +47,8 @@ data Files :: Effect where
     ReadBytes :: FilePath -> Files m (Either FileFailure ByteString)
     -- | Write a file whole; what was there is replaced.
     WriteBytes :: FilePath -> ByteString -> Files m (Either FileFailure ())
+    -- | Append to a file; a file not there is made.
+    AppendBytes :: FilePath -> ByteString -> Files m (Either FileFailure ())
     -- | Whether anything is at the path.
     PathExists :: FilePath -> Files m Bool
     -- | Every file under a directory.
@@ -66,6 +71,14 @@ readBytes = send . ReadBytes
 -- is replaced.
 writeBytes :: (Files :> es) => FilePath -> ByteString -> Eff es (Either FileFailure ())
 writeBytes path bytes = send $ WriteBytes path bytes
+
+
+-- | Append the bytes at the file's end (its directories made as needed);
+-- the file is made when it is not there. The system puts every append
+-- after what other writers of the same file appended, so a line lands
+-- whole after a child's output.
+appendBytes :: (Files :> es) => FilePath -> ByteString -> Eff es (Either FileFailure ())
+appendBytes path bytes = send $ AppendBytes path bytes
 
 
 -- | Whether anything (a file, a directory, a link) is at the path.
@@ -165,6 +178,9 @@ runFilesIO = interpret_ $ \case
         let temporary = path <> ".new"
         BS.writeFile temporary bytes
         Directory.renameFile temporary path
+    AppendBytes path bytes -> liftIO $ caught path $ do
+        Directory.createDirectoryIfMissing True $ takeDirectory path
+        BS.appendFile path bytes
     PathExists path -> liftIO $ Directory.doesPathExist path
     ListFiles directory -> liftIO $ caught directory $ sort <$> walk directory ""
     ReadLink path -> liftIO $ caught path $ Directory.getSymbolicLinkTarget path

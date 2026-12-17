@@ -6,12 +6,17 @@ module AgentSessionTools.Cli.Types
     ( Invocation (..)
     , Shared (..)
     , Command (..)
+    , GateCommandOptions (..)
+    , WaitOptions (..)
     , Parsed (..)
     , CommandLineError (..)
     , commandLineErrorExit
     ) where
 
 import AgentSessionTools.Exit (Exit (UsageError))
+import AgentSessionTools.Gate.Types (GateName)
+import AgentSessionTools.GitHub.Types (Seconds)
+import AgentSessionTools.Process (Argv)
 import AgentSessionTools.Profile (ProfileName)
 
 
@@ -43,7 +48,39 @@ data Command
     | -- | The private-terms scan over the tracked files and the commits
       -- since the merge base.
       Scan
-    deriving stock (Eq, Show, Bounded, Enum)
+    | -- | @gate launch NAME -- CMD ARGS...@: start a gate detached.
+      GateLaunch GateCommandOptions
+    | -- | @gate run NAME -- CMD ARGS...@: the supervisor @launch@ starts.
+      GateRun GateCommandOptions
+    | -- | @gate wait NAME [--bound SECS]@: wait on a gate's log.
+      GateWait WaitOptions
+    | -- | @gate status@: every gate with a record.
+      GateStatus
+    | -- | @gate log NAME@: a gate's log, whole.
+      GateLog GateName
+    | -- | @gate forget NAME@: remove a gate's record and log.
+      GateForget GateName
+    deriving stock (Eq, Show)
+
+
+-- | A gate and the command it runs: @NAME -- CMD ARGS...@.
+data GateCommandOptions = GateCommandOptions
+    { name :: GateName
+    -- ^ The gate's name.
+    , command :: Argv
+    -- ^ The command after @--@, its first word the program.
+    }
+    deriving stock (Eq, Show)
+
+
+-- | What @gate wait@ takes.
+data WaitOptions = WaitOptions
+    { name :: GateName
+    -- ^ The gate's name.
+    , bound :: Maybe Seconds
+    -- ^ @--bound SECS@, instead of the profile's @bound-seconds@.
+    }
+    deriving stock (Eq, Show)
 
 
 -- | The outcome of parsing: run, or print help or the version and stop.

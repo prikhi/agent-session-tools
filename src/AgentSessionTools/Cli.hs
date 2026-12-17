@@ -10,6 +10,7 @@ module AgentSessionTools.Cli
     ) where
 
 import AgentSessionTools.Cli.Doctor (doctor, scan)
+import AgentSessionTools.Cli.Gate (gate)
 import AgentSessionTools.Cli.Internal.Spec (Node (..), group)
 import AgentSessionTools.Cli.Types (CommandLineError, Parsed, Shared (..))
 
@@ -27,5 +28,5 @@ program =
     group
         "agent-session-tools"
         "One command per question a coding agent keeps asking of a GitHub repository, its checkout and its session."
-        "give a command (doctor, scan)"
-        [doctor, scan]
+        "give a command (doctor, scan, gate)"
+        [doctor, scan, gate]

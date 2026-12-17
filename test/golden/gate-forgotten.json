@@ -1,0 +1,7 @@
+{
+  "name": "demo",
+  "removed": [
+    "/state/agent-session-tools/example/-srv-example-repo/gates/demo.json",
+    "/tmp/agent-session-tools/example/-srv-example-repo/demo.log"
+  ]
+}

@@ -12,6 +12,7 @@ import System.Environment (getArgs)
 import AgentSessionTools.Cli (parseArgv)
 import AgentSessionTools.Cli.Types (Command (..), Invocation (..), Parsed (..))
 import Console.AgentSessionTools.Command.Doctor qualified as Doctor
+import Console.AgentSessionTools.Command.Gate qualified as Gate
 import Console.AgentSessionTools.Finish (stopUsage)
 
 
@@ -29,3 +30,9 @@ dispatch :: Invocation -> IO ()
 dispatch Invocation {shared, command} = case command of
     Doctor -> Doctor.runDoctor shared
     Scan -> Doctor.runScan shared
+    GateLaunch options -> Gate.runLaunch shared options
+    GateRun options -> Gate.runSupervisor shared options
+    GateWait options -> Gate.runWait shared options
+    GateStatus -> Gate.runStatus shared
+    GateLog name -> Gate.runLog shared name
+    GateForget name -> Gate.runForget shared name

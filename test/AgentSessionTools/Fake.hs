@@ -3,8 +3,10 @@ fake answers from: a local disk, the programs the fake machine has with
 their scripted replies, one checkout the fake git knows, what the fake
 GitHub holds, and a clock that never waits. The world lives in a state
 effect, so what a program writes it can read back, and every GitHub call
-and every program run is logged as a typed 'FakeCall'. The GitHub fakes
-themselves are "AgentSessionTools.GitHub.Fake", inside the GitHub fence.
+and every program run is logged as a typed 'FakeCall'. A detached start
+and a logged run append what their scripts say to the log they were
+given, as the real children would. The GitHub fakes themselves are
+"AgentSessionTools.GitHub.Fake", inside the GitHub fence.
 -}
 module AgentSessionTools.Fake
     ( World (..)
@@ -12,7 +14,10 @@ module AgentSessionTools.Fake
     , FakeCheckout (..)
     , fakeCheckout
     , exitedWith
+    , DetachedReply (..)
+    , LoggedReply (..)
     , FakeCall (..)
+    , isGitHubCall
     , FakeState
     , runFake
     , answer
@@ -23,6 +28,7 @@ module AgentSessionTools.Fake
     , runLogCollect
     ) where
 
+import Control.Monad (unless)
 import Data.Bifunctor (bimap)
 import Data.ByteString (ByteString)
 import Data.List (isPrefixOf)
@@ -31,7 +37,7 @@ import Data.Maybe (fromMaybe)
 import Data.Text (Text)
 import Data.Time (NominalDiffTime, UTCTime, addUTCTime)
 import Effectful (Eff, (:>))
-import Effectful.Dispatch.Dynamic (interpret_, reinterpret_)
+import Effectful.Dispatch.Dynamic (interpret, interpret_, localSeqUnlift, reinterpret_)
 import Effectful.State.Static.Local (State, get, gets, modify, runState)
 
 import Data.Map.Strict qualified as Map
@@ -57,11 +63,13 @@ import AgentSessionTools.GitHub.Types (Branch, PullNumber, Repository, Sha, pars
 import AgentSessionTools.Log (Log (..), LogEvent)
 import AgentSessionTools.Process
     ( Argv (..)
-    , ChildIdentity (..)
     , Finished (..)
+    , Logged (..)
+    , LoggedRun (..)
     , Pid (..)
     , Process (..)
     , ProcessFailure (..)
+    , ProcessIdentity (..)
     , ProgramExit (..)
     , StartTicks (..)
     )
@@ -86,13 +94,21 @@ data World = World
     , links :: Map FilePath FilePath
     -- ^ The local disk's symbolic links, by path, with their targets.
     , writeRefused :: FilePath -> Maybe FileProblem
-    -- ^ A path the disk refuses to write, with why.
+    -- ^ A path the disk refuses to write or append to, with why.
     , readRefused :: FilePath -> Maybe FileProblem
-    -- ^ A path the disk refuses to read, with why; it wins over a file
-    -- held at the path.
+    -- ^ A path the disk refuses to read or list, with why; it wins over
+    -- a file held at the path.
+    , removeRefused :: FilePath -> Bool
+    -- ^ A path the disk refuses to remove: it stays, as the real disk's
+    -- removal says nothing.
     , programs :: Map Argv (Either ProcessFailure Finished)
     -- ^ What the machine's programs answer, by argv; an argv not here is
     -- a missing program.
+    , loggedRuns :: Map Argv LoggedReply
+    -- ^ What a logged run of each argv does; an argv not here is a
+    -- missing program.
+    , detached :: Either ProcessFailure DetachedReply
+    -- ^ What a detached start answers, whatever the argv.
     , checkout :: Maybe FakeCheckout
     -- ^ The one checkout the fake git knows; a directory outside it is no
     -- checkout.
@@ -103,7 +119,8 @@ data World = World
     }
 
 
--- | No pull requests, an empty disk, no programs, no checkout.
+-- | No pull requests, an empty disk, no programs, no checkout; a
+-- detached start answers pid 4242 at ticks 1 and writes nothing.
 emptyWorld :: World
 emptyWorld =
     World
@@ -115,7 +132,11 @@ emptyWorld =
         , links = Map.empty
         , writeRefused = const Nothing
         , readRefused = const Nothing
+        , removeRefused = const False
         , programs = Map.empty
+        , loggedRuns = Map.empty
+        , detached =
+            Right DetachedReply {identity = ProcessIdentity {pid = Pid 4242, startTicks = StartTicks 1}, output = ""}
         , checkout = Nothing
         , blockedBy = Nothing
         , failOn = const Nothing
@@ -168,6 +189,28 @@ exitedWith code stdout stderr =
     Right Finished {exit = maybe ExitedZero ExitedNonZero $ parseNonZeroExit code, stdout, stderr}
 
 
+-- | What a detached start answers: the child's identity, and what the
+-- child appends to its log at once.
+data DetachedReply = DetachedReply
+    { identity :: ProcessIdentity
+    -- ^ The child's identity.
+    , output :: ByteString
+    -- ^ What the child appends to the log before the start returns.
+    }
+
+
+-- | What a logged run does: the identity its callback gets, what the
+-- child appends to the log, and how it exits.
+data LoggedReply = LoggedReply
+    { identity :: ProcessIdentity
+    -- ^ The child's identity, handed to the callback.
+    , output :: ByteString
+    -- ^ What the child appends to the log, after the callback ran.
+    , exit :: ProgramExit
+    -- ^ How the child exits.
+    }
+
+
 -- | Which GitHub operation or program the code under test asked for, in
 -- order.
 data FakeCall
@@ -183,7 +226,22 @@ data FakeCall
       RanProgram Argv
     | -- | A program started detached, with its log file.
       StartedDetached Argv FilePath
+    | -- | A program run to its end with its output in the log file.
+      RanLogged Argv FilePath
     deriving stock (Eq, Show)
+
+
+-- | Whether the call went to GitHub, which the request-count tests
+-- count; a program run is local.
+isGitHubCall :: FakeCall -> Bool
+isGitHubCall = \case
+    GotPull _ -> True
+    ListedMyOpenPulls -> True
+    GotFiles _ -> True
+    GotActivity _ _ -> True
+    RanProgram _ -> False
+    StartedDetached _ _ -> False
+    RanLogged _ _ -> False
 
 
 -- | The state every fake shares: the world and the calls so far (newest
@@ -223,6 +281,13 @@ runFilesFake = interpret_ $ \case
             Nothing -> do
                 modify $ \held -> held {disk = Map.insert path bytes held.disk}
                 pure $ Right ()
+    AppendBytes path bytes -> do
+        world :: World <- get
+        case world.writeRefused path of
+            Just problem -> pure $ Left $ FileFailure path problem
+            Nothing -> do
+                modify $ \held -> held {disk = appendTo path bytes held.disk}
+                pure $ Right ()
     PathExists path -> do
         world :: World <- get
         pure $
@@ -231,29 +296,56 @@ runFilesFake = interpret_ $ \case
                 || any (\file -> (path <> "/") `isPrefixOf` file) (Map.keys world.disk)
     ListFiles directory -> do
         world :: World <- get
-        pure $
-            Right
-                [ drop (length directory + 1) path
-                | path <- Map.keys world.disk
-                , (directory <> "/") `isPrefixOf` path
-                ]
+        pure $ case world.readRefused directory of
+            Just problem -> Left $ FileFailure directory problem
+            Nothing ->
+                Right
+                    [ drop (length directory + 1) path
+                    | path <- Map.keys world.disk
+                    , (directory <> "/") `isPrefixOf` path
+                    ]
     ReadLink path -> do
         world :: World <- get
         pure $ maybe (Left $ FileFailure path Missing) Right $ Map.lookup path world.links
-    RemoveFile path -> modify $ \held -> held {disk = Map.delete path held.disk}
+    RemoveFile path -> do
+        world :: World <- get
+        unless (world.removeRefused path) $ modify $ \held -> held {disk = Map.delete path held.disk}
+
+
+-- | The bytes appended to the file on the disk, the file made when it is
+-- not there.
+appendTo :: FilePath -> ByteString -> Map FilePath ByteString -> Map FilePath ByteString
+appendTo path bytes = Map.alter (Just . maybe bytes (<> bytes)) path
 
 
 -- | The world's programs: each run is logged and answered by its argv; a
--- detached start is logged and answers a fixed identity.
+-- detached start is logged and answers the world's detached reply, its
+-- output appended to the log; a logged run is logged, hands its
+-- scripted identity to the callback, appends its output to the log and
+-- answers its exit.
 runProcessFake :: (FakeState es) => Eff (Process : es) a -> Eff es a
-runProcessFake = interpret_ $ \case
+runProcessFake = interpret $ \env -> \case
     RunProgram _ argv -> do
         modify (RanProgram argv :)
         world :: World <- get
         pure $ fromMaybe (Left $ ProgramNotFound argv.program) $ Map.lookup argv world.programs
     StartDetached argv logFile -> do
         modify (StartedDetached argv logFile :)
-        pure $ Right ChildIdentity {pid = Pid 4242, startTicks = StartTicks 1}
+        world :: World <- get
+        case world.detached of
+            Left failure -> pure $ Left failure
+            Right reply -> do
+                modify $ \held -> held {disk = appendTo logFile reply.output held.disk}
+                pure $ Right reply.identity
+    RunLogged run onStarted -> localSeqUnlift env $ \unlift -> do
+        modify (RanLogged run.argv run.logFile :)
+        world :: World <- get
+        case Map.lookup run.argv world.loggedRuns of
+            Nothing -> pure $ Left $ ProgramNotFound run.argv.program
+            Just reply -> do
+                atStart <- unlift $ onStarted reply.identity
+                modify $ \held -> held {disk = appendTo run.logFile reply.output held.disk}
+                pure $ Right Logged {atStart, exit = reply.exit}
 
 
 -- | The world's one checkout: a directory under its root is answered

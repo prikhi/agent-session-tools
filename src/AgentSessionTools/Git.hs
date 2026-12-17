@@ -27,6 +27,7 @@ module AgentSessionTools.Git
     , StatusRow (..)
     , StatusLetter (..)
     , statusLetter
+    , statusLetterChar
     , parseStatusRows
     , TrackedFile (..)
     , TrackedKind (..)
@@ -73,6 +74,7 @@ import AgentSessionTools.Git.Internal.Output
     , parseTrackedFiles
     , parseTrackedKind
     , statusLetter
+    , statusLetterChar
     )
 import AgentSessionTools.GitHub.Types (Branch (..), NonZeroExit (unNonZeroExit), Sha (..), parseSha)
 import AgentSessionTools.Process

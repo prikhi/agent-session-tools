@@ -31,8 +31,10 @@ import AgentSessionTools.Profile
     , DiagramProfile (..)
     , EvalProfile (..)
     , GateProfile (..)
+    , LogDir (..)
     , ModelName (..)
     , ModelPrices (..)
+    , OriginHasNoProfileData (..)
     , Price (unPrice)
     , PrivateProfile (..)
     , Procedure (..)
@@ -43,6 +45,7 @@ import AgentSessionTools.Profile
     , ProfileInvalidData (..)
     , ProfileName (..)
     , ProfileNotFoundData (..)
+    , ProfileTableAbsentData (..)
     , ProfileUnreadableData (..)
     , ProfilesUnlistedData (..)
     , Puppeteer (..)
@@ -51,6 +54,7 @@ import AgentSessionTools.Profile
     , WatchProfile (..)
     , describeProfileError
     , originRepository
+    , parseLogDir
     , parsePattern
     , parsePrice
     , parseProfile
@@ -79,7 +83,7 @@ tests =
                         }
             fmap (.recentRuns) profile.checks @?= Just 5
             fmap (.setupSteps) profile.checks @?= Just []
-            profile.gate @?= Just GateProfile {logDir = "/tmp", pollSeconds = Seconds 15, boundSeconds = Seconds 540}
+            profile.gate @?= Just GateProfile {logDir = LogDir "/tmp", pollSeconds = Seconds 15, boundSeconds = Seconds 540}
             fmap (.projectsDir) profile.transcript @?= Just "~/.claude/projects"
             fmap (Map.toList . (.prices)) profile.transcript
                 @?= Just [(ModelName "claude-fable-5-1", ModelPrices zero zero zero zero)]
@@ -128,6 +132,13 @@ tests =
                 refusedWith "terms" $ withTable "[private]\nterms = [\"\"]\n"
                 refusedWith "wait" $ withTable "[eval]\nmarker = \"m\"\nwait = []\nfirst-path = \"f\"\n"
                 refusedWith "log-dir" $ withTable "[gate]\nlog-dir = \"\"\npoll-seconds = 15\nbound-seconds = 540\n"
+                refusedWith "log-dir" $ withTable "[gate]\nlog-dir = \"logs\"\npoll-seconds = 15\nbound-seconds = 540\n"
+                refusedWith "bound-seconds" $ withTable "[gate]\nlog-dir = \"/tmp\"\npoll-seconds = 15\nbound-seconds = 600\n"
+        , testCase "a log dir is an absolute path: /tmp is one; logs and ~/logs are refused by name, as is the empty text" $ do
+            parseLogDir "/tmp" @?= Right (LogDir "/tmp")
+            assertContains "absolute" =<< assertLeft (parseLogDir "logs")
+            assertContains "absolute" =<< assertLeft (parseLogDir "~/logs")
+            assertContains "empty" =<< assertLeft (parseLogDir "")
         , testCase "a price may be whole or decimal; a pattern compiles once and matches; a term keeps its text" $ do
             profile <-
                 assertRight $
@@ -204,6 +215,11 @@ tests =
                     , "origin"
                     )
                 , (ProfileNotFound ProfileNotFoundData {name = ProfileName "x", directory}, "x.toml")
+                , (OriginHasNoProfile OriginHasNoProfileData {origin = "git@github.com:example-org/x.git", directory}, directory')
+                ,
+                    ( ProfileTableAbsent ProfileTableAbsentData {file = directory <> "/x.toml", table = "gate", keys = ["log-dir"]}
+                    , "[gate]"
+                    )
                 ]
         ]
   where

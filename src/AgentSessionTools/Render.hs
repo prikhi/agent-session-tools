@@ -10,6 +10,11 @@ module AgentSessionTools.Render
     ( -- * Reports
       renderDoctor
     , renderScan
+    , renderLaunched
+    , renderWaited
+    , renderGateStatus
+    , renderGateLog
+    , renderForgotten
     , encodeReport
 
       -- * Stop lines
@@ -20,6 +25,10 @@ module AgentSessionTools.Render
     , checkoutStop
     , scanStop
     , tokenStop
+    , gateErrorStop
+    , supervisorErrorStop
+    , launchRefusalStop
+    , namedGateRefusalStop
     ) where
 
 import Data.Aeson (ToJSON, encode)
@@ -45,15 +54,37 @@ import AgentSessionTools.Doctor
     , Spent (..)
     )
 import AgentSessionTools.Files (FileFailure (..), describeFileProblem)
+import AgentSessionTools.Gate.Render (renderForgotten, renderGateLog, renderGateStatus, renderLaunched, renderWaited)
+import AgentSessionTools.Gate.Types
+    ( GateError (..)
+    , GateErrorKind (..)
+    , GateName (unGateName)
+    , GateStillRunningData (..)
+    , LaunchRefusal (..)
+    , NamedGateRefusal (..)
+    , ProcessStanding (..)
+    , RecordNotWrittenData (..)
+    , SupervisorError (..)
+    , gateStatusNext
+    , gateWaitNext
+    )
 import AgentSessionTools.Git (GitFailure, describeGitFailure)
-import AgentSessionTools.GitHub.Types (NextCommand (..), NonZeroExit (unNonZeroExit), Sha (..))
+import AgentSessionTools.GitHub.Types (NextCommand (..), NonZeroExit (unNonZeroExit), Seconds (..), Sha (..))
 import AgentSessionTools.Private (renderTerm)
-import AgentSessionTools.Process (ProgramNotStartedData (..))
+import AgentSessionTools.Process
+    ( Pid (..)
+    , ProcessIdentity (..)
+    , ProgramNotStartedData (..)
+    , describeProcessFailure
+    , ownProcStatPath
+    )
 import AgentSessionTools.Profile
-    ( ProfileError (..)
+    ( OriginHasNoProfileData (..)
+    , ProfileError (..)
     , ProfileInvalidData (..)
     , ProfileName (..)
     , ProfileNotFoundData (..)
+    , ProfileTableAbsentData (..)
     , ProfileUnreadableData (..)
     , ProfilesUnlistedData (..)
     )
@@ -66,6 +97,7 @@ import AgentSessionTools.Scan
     , ScanError (..)
     , ScanReport (..)
     )
+import AgentSessionTools.State (StateFailure (..), describeStateProblem)
 import AgentSessionTools.Text (showText)
 import AgentSessionTools.Token (TokenError, describeTokenError)
 
@@ -273,6 +305,19 @@ profileStop command = \case
             ("no profile named " <> notFound.name.unProfileName)
             (T.pack notFound.directory)
             "name a .toml file in the directory, without the extension"
+    OriginHasNoProfile none ->
+        Stop
+            { command
+            , what = "no profile names the origin " <> none.origin
+            , site = T.pack none.directory
+            , why = "doctor writes the smallest one"
+            , next = Just $ NextCommand "agent-session-tools doctor"
+            }
+    ProfileTableAbsent absent ->
+        stop
+            ("no [" <> absent.table <> "] table")
+            (T.pack absent.file)
+            ("add it with " <> T.intercalate ", " absent.keys <> ", as profiles/example.toml shows")
   where
     stop what site why = Stop {command, what, site, why, next = Nothing}
 
@@ -320,3 +365,100 @@ tokenStop command failure =
         , why = describeTokenError failure
         , next = Just $ NextCommand "agent-session-tools doctor"
         }
+
+
+-- | A gate command could not read, remove or get a file: the file is
+-- the site, the kind says what and why. A file still there after its
+-- removal names @rm@ on it as the next command; a supervisor that wrote
+-- no record carries its standing, the wait, and the log's last lines
+-- joined by @ | @.
+gateErrorStop :: Text -> GateError -> Stop
+gateErrorStop command failure = case failure.why of
+    RecordUnreadable problem -> stop "the record could not be used" (describeStateProblem problem) Nothing
+    LogUnreadable problem -> stop "the log could not be read" (describeFileProblem problem) Nothing
+    LogNotThisLaunch ->
+        stop
+            "the log is not this launch's"
+            "its header names another supervisor than the record does, or is missing; the log was replaced or truncated"
+            Nothing
+    GatesUnlisted problem -> stop "the gates directory could not be listed" (describeFileProblem problem) Nothing
+    NotRemoved ->
+        stop "the file is still there after its removal" "remove it by hand" $
+            Just $
+                NextCommand $
+                    "rm " <> quoted failure.file
+    SupervisorNotStarted problem -> stop "the supervisor could not be started" (describeProcessFailure problem) Nothing
+    RecordNotWritten missing -> stop "the supervisor wrote no record" (notWritten missing) Nothing
+  where
+    stop what why next = Stop {command, what, site = T.pack failure.file, why, next}
+    notWritten missing = standingWords missing <> tailWords missing.logTail
+    standingWords missing = case missing.standing of
+        Gone -> "supervisor pid " <> showText missing.supervisor.pid.unPid <> " exited before writing it"
+        Live ->
+            "supervisor pid "
+                <> showText missing.supervisor.pid.unPid
+                <> " is still running after "
+                <> showText missing.waited.unSeconds
+                <> " s without writing it"
+    tailWords = \case
+        [] -> "; the log is empty"
+        lines' -> "; the log ends: " <> T.intercalate " | " lines'
+
+
+-- | The supervisor could not run the command to its end; its stderr is
+-- the gate's log, so the line lands there for @launch@ and @wait@ to
+-- show.
+supervisorErrorStop :: SupervisorError -> Stop
+supervisorErrorStop = \case
+    OwnIdentityUnread why ->
+        stop "the supervisor's own process table line could not be read" (T.pack ownProcStatPath) why
+    TreeStateUnread failure -> stop "the tree state could not be read" "the checkout" (describeGitFailure failure)
+    LogUnappendable failure ->
+        stop "the log could not be appended to" (T.pack failure.path) (describeFileProblem failure.problem)
+    CommandNotStarted failure -> stop "the command could not be started" "the command" (describeProcessFailure failure)
+    RecordUnwritable failure ->
+        stop "the record could not be written" (T.pack failure.path) (describeStateProblem failure.problem)
+  where
+    stop what site why = Stop {command = "gate run", what, site, why, next = Nothing}
+
+
+-- | A launch refused: the gate is still running, and waiting on it is
+-- the next command.
+launchRefusalStop :: LaunchRefusal -> Stop
+launchRefusalStop = \case
+    GateStillRunning running ->
+        Stop
+            { command = "gate launch"
+            , what = "gate " <> running.name.unGateName <> " is still running"
+            , site = "supervisor pid " <> showText running.supervisor.pid.unPid
+            , why = "one running gate per name; wait for it, or launch under another name"
+            , next = Just $ gateWaitNext running.name
+            }
+
+
+-- | A named command refused: no gate of the name, with the listing as
+-- the next command; or @forget@ on a running gate, with the wait as the
+-- next command.
+namedGateRefusalStop :: Text -> NamedGateRefusal -> Stop
+namedGateRefusalStop command = \case
+    NoSuchGate name ->
+        Stop
+            { command
+            , what = "no gate named " <> name.unGateName
+            , site = "gates/" <> name.unGateName <> ".json"
+            , why = "nothing was launched under that name here, or it was forgotten"
+            , next = Just gateStatusNext
+            }
+    StillRunning name ->
+        Stop
+            { command
+            , what = "gate " <> name.unGateName <> " is still running"
+            , site = "its supervisor"
+            , why = "a running gate is not forgotten; wait for it"
+            , next = Just $ gateWaitNext name
+            }
+
+
+-- | A path in single quotes, so a space in it survives a shell.
+quoted :: FilePath -> Text
+quoted path = "'" <> T.pack path <> "'"

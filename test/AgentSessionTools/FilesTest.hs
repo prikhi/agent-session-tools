@@ -1,6 +1,6 @@
 {- | The Files effect: the real disk and the fake answer the same program,
-a write lands whole, a link's target is read, and a missing path is
-named with its problem.
+a write lands whole, an append lands at the end and makes the file, a
+link's target is read, and a missing path is named with its problem.
 -}
 module AgentSessionTools.FilesTest
     ( tests
@@ -22,6 +22,7 @@ import AgentSessionTools.Files
     ( FileFailure (..)
     , FileProblem (..)
     , Files
+    , appendBytes
     , describeFileFailure
     , describeFileProblem
     , listFiles
@@ -77,6 +78,19 @@ tests =
                     (,) <$> listFiles dir <*> readBytes file
                 listed @?= Right ["state.json"]
                 back @?= Right "{\"v\":2}"
+        , testCase "an append makes the file and its directories, then lands at the end; the real disk and the fake agree" $
+            withSystemTempDirectory "files" $ \dir -> do
+                let file = dir </> "logs" </> "gate.log"
+                    program :: (Files :> es) => Eff es (Either FileFailure (), Either FileFailure (), Either FileFailure ByteString)
+                    program = do
+                        first' <- appendBytes file "one\n"
+                        second <- appendBytes file "two\n"
+                        back <- readBytes file
+                        pure (first', second, back)
+                real <- runEff $ runFilesIO program
+                let (onFake, _, _) = runPureEff $ runFake emptyWorld $ runFilesFake program
+                real @?= onFake
+                real @?= (Right (), Right (), Right "one\ntwo\n")
         , testCase "a link's target is read as the link spells it; the fake's links answer the same; a missing link is Missing" $
             withSystemTempDirectory "files" $ \dir -> do
                 let link = dir </> "cwd"

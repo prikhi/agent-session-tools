@@ -1,0 +1,291 @@
+{- | The @gate@ group's specs: @launch@, @run@ (internal: the supervisor
+@launch@ starts), @wait@, @status@, @log@ and @forget@, each with its
+help, the one exit list the suite ties to the report's exit function
+and to the exits the reports and refusals produce, and the request
+count, none for every one. @NAME@ is a gate name through its parser;
+the command comes after @--@, as cmdargs reads every word after it as
+an argument; @--bound SECS@ is the one flag, through the profile's own
+bound rule.
+-}
+module AgentSessionTools.Cli.Gate
+    ( gate
+    , gateRequests
+    , launchExitHelp
+    , runExitHelp
+    , waitExitHelp
+    , statusExitHelp
+    , logExitHelp
+    , forgetExitHelp
+    ) where
+
+import Data.Bifunctor (first)
+import System.Console.CmdArgs.Explicit (Arg (..))
+import Text.Read (readMaybe)
+
+import Data.Text qualified as T
+
+import AgentSessionTools.Cli.Internal.Spec (Node, Parse, Spec (..), group, leaf, valued)
+import AgentSessionTools.Cli.Types (Command (..), GateCommandOptions (..), WaitOptions (..))
+import AgentSessionTools.Exit (Exit (..))
+import AgentSessionTools.Gate.Types (GateName, parseGateName)
+import AgentSessionTools.GitHub.Types (Seconds)
+import AgentSessionTools.Process (Argv (..))
+import AgentSessionTools.Profile (parseBound)
+
+
+-- | @gate@: the six commands.
+gate :: Node
+gate =
+    group
+        "gate"
+        ( "A build or test command started detached from the session, with its log ended by its exit, "
+            <> "and waited on under a bound."
+        )
+        "give a command (launch, run, wait, status, log, forget)"
+        [launch, run, wait, status, gateLog, forget]
+
+
+-- | A gate command's line so far.
+data GateLine = GateLine
+    { name :: Maybe GateName
+    -- ^ @NAME@, once read.
+    , command :: [String]
+    -- ^ The words after @--@, in order.
+    , bound :: Maybe Seconds
+    -- ^ @--bound SECS@, once read.
+    }
+
+
+-- | Before any argument.
+startLine :: GateLine
+startLine = GateLine {name = Nothing, command = [], bound = Nothing}
+
+
+-- | @gate launch NAME -- CMD ARGS...@.
+launch :: Node
+launch =
+    leaf
+        Spec
+            { name = "launch"
+            , help =
+                "Start CMD detached in the checkout root under the name NAME, its output in a log that ends with "
+                    <> "EXIT=<code> when it exits; refuse while a gate of that name is still running; "
+                    <> "print the command's pid and the log's path, and WARN when the tree was dirty."
+            , exits = launchExitHelp
+            , requests = gateRequests
+            , stateFiles = recordFile
+            , start = startLine
+            , flags = []
+            , arguments = ([nameArgument], Just commandArgument)
+            , finish = \_ line -> GateLaunch <$> namedCommand line
+            }
+
+
+-- | @gate run NAME -- CMD ARGS...@.
+run :: Node
+run =
+    leaf
+        Spec
+            { name = "run"
+            , help =
+                "Internal: the supervisor that gate launch starts detached. Write the log's header, run CMD "
+                    <> "with its output appended to the log, write the record, wait, end the log with EXIT=<code> "
+                    <> "and write the exit into the record; print nothing."
+            , exits = runExitHelp
+            , requests = gateRequests
+            , stateFiles = recordFile
+            , start = startLine
+            , flags = []
+            , arguments = ([nameArgument], Just commandArgument)
+            , finish = \_ line -> GateRun <$> namedCommand line
+            }
+
+
+-- | @gate wait NAME [--bound SECS]@.
+wait :: Node
+wait =
+    leaf
+        Spec
+            { name = "wait"
+            , help =
+                "Wait on the gate NAME: every poll-seconds read its log whole and inspect the last line; "
+                    <> "print the liveness, the seconds since the launch and the last 20 lines; "
+                    <> "after the bound still running, exit 4 and call again."
+            , exits = waitExitHelp
+            , requests = gateRequests
+            , stateFiles = recordFile
+            , start = startLine
+            , flags =
+                [ valued
+                    ["bound"]
+                    "SECS"
+                    "Give up after this many seconds instead of the profile's bound-seconds; under 600"
+                    parseBoundFlag
+                    $ \value line -> GateLine {name = line.name, command = line.command, bound = Just value}
+                ]
+            , arguments = ([nameArgument], Nothing)
+            , finish = \_ line -> (\name -> GateWait WaitOptions {name, bound = line.bound}) <$> nameOf line
+            }
+
+
+-- | @gate status@.
+status :: Node
+status =
+    leaf
+        Spec
+            { name = "status"
+            , help =
+                "Every gate with a record here, one line each: running, passed, failed or vanished, "
+                    <> "and its log's last line; no gates prints nothing."
+            , exits = statusExitHelp
+            , requests = gateRequests
+            , stateFiles = "every gates/<name>.json"
+            , start = startLine
+            , flags = []
+            , arguments = ([], Nothing)
+            , finish = \_ _ -> Right GateStatus
+            }
+
+
+-- | @gate log NAME@.
+gateLog :: Node
+gateLog =
+    leaf
+        Spec
+            { name = "log"
+            , help =
+                "Print the gate's log whole: its header line, the command's output, and the EXIT=<code> line "
+                    <> "once it has exited; a command that wrote nothing leaves the header and the EXIT line."
+            , exits = logExitHelp
+            , requests = gateRequests
+            , stateFiles = recordFile
+            , start = startLine
+            , flags = []
+            , arguments = ([nameArgument], Nothing)
+            , finish = \_ line -> GateLog <$> nameOf line
+            }
+
+
+-- | @gate forget NAME@.
+forget :: Node
+forget =
+    leaf
+        Spec
+            { name = "forget"
+            , help = "Remove the gate's record and its log, once it is not running; say what was removed."
+            , exits = forgetExitHelp
+            , requests = gateRequests
+            , stateFiles = recordFile
+            , start = startLine
+            , flags = []
+            , arguments = ([nameArgument], Nothing)
+            , finish = \_ line -> GateForget <$> nameOf line
+            }
+
+
+-- | The state file every named gate command reads.
+recordFile :: String
+recordFile = "gates/<name>.json"
+
+
+-- | The requests one run of any gate command makes: none.
+gateRequests :: Int
+gateRequests = 0
+
+
+-- | @NAME@, through the gate name's parser. Not required at cmdargs'
+-- level: cmdargs checks a required argument before it honours @--help@,
+-- and in its own words; 'nameOf' requires it at the line's end instead.
+nameArgument :: Arg GateLine
+nameArgument =
+    Arg
+        { argValue = \raw line ->
+            (\name -> GateLine {name = Just name, command = line.command, bound = line.bound}) <$> parseGateNameRaw raw
+        , argType = "NAME"
+        , argRequire = False
+        }
+
+
+-- | The words after @--@, each kept in order.
+commandArgument :: Arg GateLine
+commandArgument =
+    Arg
+        { argValue = \raw line -> Right GateLine {name = line.name, command = line.command <> [raw], bound = line.bound}
+        , argType = "-- CMD ARGS..."
+        , argRequire = False
+        }
+
+
+-- | A gate name from the command line; an error names the argument.
+parseGateNameRaw :: Parse GateName
+parseGateNameRaw raw = first (("NAME: " <>) . T.unpack) $ parseGateName $ T.pack raw
+
+
+-- | @--bound@'s value: whole seconds through the profile's bound rule.
+parseBoundFlag :: Parse Seconds
+parseBoundFlag raw = case readMaybe raw of
+    Just number -> first T.unpack $ parseBound number
+    Nothing -> Left $ "give whole seconds, not " <> raw
+
+
+-- | The name, which every named command needs.
+nameOf :: GateLine -> Either String GateName
+nameOf line = maybe (Left "give NAME, the gate's name") Right line.name
+
+
+-- | The name and the command, which @launch@ and @run@ need.
+namedCommand :: GateLine -> Either String GateCommandOptions
+namedCommand line = do
+    name <- nameOf line
+    command <- case line.command of
+        program : arguments -> Right Argv {program, arguments = map T.pack arguments}
+        [] -> Left "give the command after --, as -- CMD ARGS..."
+    Right GateCommandOptions {name, command}
+
+
+-- | @launch@'s exits with what each means here: the one list, which
+-- 'AgentSessionTools.Gate.launchedExit' and
+-- 'AgentSessionTools.Gate.launchRefusalExit' range over.
+launchExitHelp :: [(Exit, String)]
+launchExitHelp =
+    [ (Done, "the gate started; its record and log are written")
+    , (Refused, "a gate of that name is still running")
+    ]
+
+
+-- | @run@'s exits with what each means here: the one list, which
+-- 'AgentSessionTools.Gate.exitedExit' ranges over.
+runExitHelp :: [(Exit, String)]
+runExitHelp = [(Done, "the command exited zero"), (SubjectFailed, "the command exited nonzero")]
+
+
+-- | @wait@'s exits with what each means here: the one list, which
+-- 'AgentSessionTools.Gate.waitedExit' and
+-- 'AgentSessionTools.Gate.namedGateRefusalExit' range over.
+waitExitHelp :: [(Exit, String)]
+waitExitHelp =
+    [ (Done, "the gate passed")
+    , (SubjectFailed, "the gate failed or vanished")
+    , (Refused, "no gate of that name")
+    , (NotFinished, "the bound elapsed while the gate still runs")
+    ]
+
+
+-- | @status@'s exits with what each means here: the one list, which
+-- 'AgentSessionTools.Gate.gateStatusExit' ranges over.
+statusExitHelp :: [(Exit, String)]
+statusExitHelp = [(Done, "every record listed")]
+
+
+-- | @log@'s exits with what each means here: the one list, which
+-- 'AgentSessionTools.Gate.gateLogExit' and
+-- 'AgentSessionTools.Gate.namedGateRefusalExit' range over.
+logExitHelp :: [(Exit, String)]
+logExitHelp = [(Done, "the log printed"), (Refused, "no gate of that name")]
+
+
+-- | @forget@'s exits with what each means here: the one list, which
+-- 'AgentSessionTools.Gate.forgottenExit' and
+-- 'AgentSessionTools.Gate.namedGateRefusalExit' range over.
+forgetExitHelp :: [(Exit, String)]
+forgetExitHelp = [(Done, "the record and the log removed"), (Refused, "no gate of that name, or it is still running")]

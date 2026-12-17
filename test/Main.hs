@@ -6,7 +6,9 @@ busy". The suite still runs on one thread: on the default thread count
 the detached-child cases of the Process tests race the child's exit
 against the read of its process-table line (6 of 10 runs red, 2026-12-16,
 in the fix pass after b964e28), and a test of a real OS child has no
-clock to fake.
+clock to fake. The logged-run cases of the same tests read the child's
+line before the child is reaped, so they do not race; they share the
+one thread with the detached cases.
 -}
 module Main (main) where
 
@@ -19,6 +21,8 @@ import AgentSessionTools.ClockTest qualified
 import AgentSessionTools.DoctorTest qualified
 import AgentSessionTools.ExitTest qualified
 import AgentSessionTools.FilesTest qualified
+import AgentSessionTools.Gate.DecisionsTest qualified
+import AgentSessionTools.GateTest qualified
 import AgentSessionTools.GitHub.ActivityTest qualified
 import AgentSessionTools.GitHub.EffectsTest qualified
 import AgentSessionTools.GitHub.FailureTest qualified
@@ -61,6 +65,8 @@ main = withSystemTempDirectory "fake-gh" $ \scripts -> do
                 , AgentSessionTools.ProfileTest.tests
                 , AgentSessionTools.DoctorTest.tests
                 , AgentSessionTools.ScanTest.tests
+                , AgentSessionTools.Gate.DecisionsTest.tests
+                , AgentSessionTools.GateTest.tests
                 , AgentSessionTools.RenderTest.tests
                 , AgentSessionTools.CliTest.tests
                 , AgentSessionTools.GitHub.FailureTest.tests

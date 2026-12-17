@@ -1,15 +1,18 @@
 {- | The one place every effect gets its real interpreter. A local command
 runs on 'LocalStack': git over the real programs, the real disk, the
-wall clock and stderr logging. A GitHub command runs on 'GitHubStack':
-the same, with the pull-request and activity reads over the client the
-wiring built with the token. A command asks only for the effects it
-uses; running it here gives it no more than its own constraints allow.
-A write effect, when the first one lands, gets its printing interpreter
-here under @--dry-run@: a @runGitHubDry@ beside 'runGitHub'.
+wall clock and stderr logging; the gate's supervisor runs the same stack
+with the log's events dropped, since its stderr is the gate's log. A
+GitHub command runs on 'GitHubStack': the same, with the pull-request
+and activity reads over the client the wiring built with the token. A
+command asks only for the effects it uses; running it here gives it no
+more than its own constraints allow. A write effect, when the first one
+lands, gets its printing interpreter here under @--dry-run@: a
+@runGitHubDry@ beside 'runGitHub'.
 -}
 module Console.AgentSessionTools.Stack
     ( LocalStack
     , runLocal
+    , runLocalSilent
     , GitHubStack
     , runGitHub
     ) where
@@ -22,7 +25,7 @@ import AgentSessionTools.Git (Git, runGitProcess)
 import AgentSessionTools.GitHub.Client (Client)
 import AgentSessionTools.GitHub.Effect.Activity (Activity, runActivityGitHub)
 import AgentSessionTools.GitHub.Effect.Pulls (Pulls, runPullsGitHub)
-import AgentSessionTools.Log (Log, runLogStderr)
+import AgentSessionTools.Log (Log, runLogNowhere, runLogStderr)
 import AgentSessionTools.Process (Process, runProcessIO)
 
 
@@ -33,6 +36,12 @@ type LocalStack = '[Git, Process, Files, Clock, Log, IOE]
 -- | Run a local command's effects on the real machine.
 runLocal :: Eff LocalStack a -> IO a
 runLocal = runEff . runLogStderr . runClockIO . runFilesIO . runProcessIO . runGitProcess
+
+
+-- | 'runLocal' with the log's events dropped: for the gate's supervisor,
+-- whose stderr is the gate's log.
+runLocalSilent :: Eff LocalStack a -> IO a
+runLocalSilent = runEff . runLogNowhere . runClockIO . runFilesIO . runProcessIO . runGitProcess
 
 
 -- | The effects of a command that reads GitHub.

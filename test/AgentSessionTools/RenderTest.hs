@@ -1,7 +1,8 @@
 {- | The renderers: the first line is the verdict, every line is ASCII,
 the columns align, every skip reason and failure reason renders through
-the doctor renderer, and a stop line has the one form every command
-uses, with its next command on its own line.
+the doctor renderer, every liveness through the gate renderers, and a
+stop line has the one form every command uses, with its next command on
+its own line.
 -}
 module AgentSessionTools.RenderTest
     ( tests
@@ -17,7 +18,7 @@ import Data.List.NonEmpty qualified as NE
 import Data.Text qualified as T
 
 import AgentSessionTools.Assert (assertContains, assertNotContains, assertPlainAscii)
-import AgentSessionTools.Build (fullSha)
+import AgentSessionTools.Build (fullSha, utc)
 import AgentSessionTools.Cli.Types (CommandLineError (..))
 import AgentSessionTools.Doctor
     ( DoctorCheck (..)
@@ -32,15 +33,53 @@ import AgentSessionTools.Doctor
     , Spent (..)
     )
 import AgentSessionTools.Files (FileFailure (..), FileProblem (..))
-import AgentSessionTools.Git (GitExitedData (..), GitFailure (..), GitOutputUnexpectedData (..), GitRead (..))
-import AgentSessionTools.GitHub.Types (NextCommand (..), Sha (..), parseNonZeroExit)
+import AgentSessionTools.Gate
+    ( Exited (..)
+    , Forgotten (..)
+    , GateError (..)
+    , GateErrorKind (..)
+    , GateLog (..)
+    , GateName
+    , GateStatus (..)
+    , GateStatusReport (..)
+    , GateStillRunningData (..)
+    , LaunchRefusal (..)
+    , Launched (..)
+    , Liveness (..)
+    , NamedGateRefusal (..)
+    , ProcessStanding (..)
+    , RecordNotWrittenData (..)
+    , SupervisorError (..)
+    , TreeState (..)
+    , Waited (..)
+    , parseGateName
+    )
+import AgentSessionTools.Git
+    ( GitExitedData (..)
+    , GitFailure (..)
+    , GitOutputUnexpectedData (..)
+    , GitRead (..)
+    , StatusLetter (..)
+    , StatusRow (..)
+    )
+import AgentSessionTools.GitHub.Types (NextCommand (..), Seconds (..), Sha (..), parseNonZeroExit)
 import AgentSessionTools.Private (Term, parseTerm)
-import AgentSessionTools.Process (ProgramNotStartedData (..))
+import AgentSessionTools.Process
+    ( Argv (..)
+    , LogFileUnopenedData (..)
+    , Pid (..)
+    , ProcessFailure (..)
+    , ProcessIdentity (..)
+    , ProgramNotStartedData (..)
+    , StartTicks (..)
+    )
 import AgentSessionTools.Profile
-    ( ProfileError (..)
+    ( OriginHasNoProfileData (..)
+    , ProfileError (..)
     , ProfileInvalidData (..)
     , ProfileName (..)
     , ProfileNotFoundData (..)
+    , ProfileTableAbsentData (..)
     , ProfileUnreadableData (..)
     , ProfilesUnlistedData (..)
     )
@@ -48,11 +87,20 @@ import AgentSessionTools.Render
     ( Stop (..)
     , checkoutStop
     , encodeReport
+    , gateErrorStop
+    , launchRefusalStop
+    , namedGateRefusalStop
     , profileStop
     , renderDoctor
+    , renderForgotten
+    , renderGateLog
+    , renderGateStatus
+    , renderLaunched
     , renderScan
     , renderStop
+    , renderWaited
     , scanStop
+    , supervisorErrorStop
     , tokenStop
     , usageStop
     )
@@ -65,6 +113,7 @@ import AgentSessionTools.Scan
     , ScanError (..)
     , ScanReport (..)
     )
+import AgentSessionTools.State (StateFailure (..), StateProblem (..))
 import AgentSessionTools.Token (TokenError (..))
 
 
@@ -124,6 +173,38 @@ tests =
                     ]
             T.takeWhile (/= '\n') (renderScan hits {hits = [], binariesSkipped = 0})
                 @?= "OK: no private term in 3 files and 2 commits"
+        , testCase "launched: one line with the command's pid and the log; a dirty tree adds WARN and one row per path" $ do
+            let clean = renderLaunched launched
+            assertPlainAscii clean
+            clean @?= "launched demo pid=8 log=/tmp/demo.log\n"
+            let dirty = renderLaunched launched {tree = Dirty [modified, renamed]}
+            assertPlainAscii dirty
+            T.lines dirty @?= ["launched demo pid=8 log=/tmp/demo.log", "WARN dirty tree", " M src/a.hs", "R  new.hs (from old.hs)"]
+        , testCase "waited: the verdict names the liveness and the elapsed seconds, the tail follows, running adds the next line" $ do
+            let render liveness = renderWaited Waited {name = demo, liveness, elapsed = Seconds 12, logTail = ["hello", "EXIT=3"]}
+            mapM_ (assertPlainAscii . render) everyLiveness
+            T.lines (render Passed) @?= ["OK: demo passed after 12 s", "hello", "EXIT=3"]
+            T.lines (render $ Failed code3) @?= ["FAIL: demo failed with exit 3 after 12 s", "hello", "EXIT=3"]
+            take 1 (T.lines $ render Vanished)
+                @?= ["FAIL: demo vanished after 12 s: its supervisor is gone and the log has no EXIT line"]
+            T.lines (render Running)
+                @?= ["WARN: demo running after 12 s", "hello", "EXIT=3", "next: agent-session-tools gate wait demo"]
+        , testCase "status: one aligned line per gate with its mark, name, liveness and last line; no gates is no text" $ do
+            let report = GateStatusReport [GateStatus demo Passed "EXIT=0", GateStatus longer Running "building..."]
+                text = renderGateStatus report
+            assertPlainAscii text
+            T.lines text
+                @?= [ "OK" <> T.replicate 4 " " <> "demo" <> T.replicate 6 " " <> "passed" <> T.replicate 16 " " <> "EXIT=0"
+                    , "WARN" <> T.replicate 2 " " <> "longname" <> T.replicate 2 " " <> "running" <> T.replicate 15 " " <> "building..."
+                    ]
+            renderGateStatus (GateStatusReport []) @?= ""
+            mapM_ (\liveness -> assertPlainAscii $ renderGateStatus $ GateStatusReport [GateStatus demo liveness ""]) everyLiveness
+        , testCase "log: the text as it is; forgotten: the verdict then one removed line per file" $ do
+            renderGateLog GateLog {name = demo, logPath = "/tmp/demo.log", text = "# header\nout\nEXIT=0\n"}
+                @?= "# header\nout\nEXIT=0\n"
+            let text = renderForgotten Forgotten {name = demo, removed = ["/state/gates/demo.json", "/tmp/demo.log"]}
+            assertPlainAscii text
+            T.lines text @?= ["OK: demo forgotten", "removed /state/gates/demo.json", "removed /tmp/demo.log"]
         , testCase "a report's JSON form is one line ending in a newline" $ do
             let text = encodeReport hits
             T.count "\n" text @?= 1
@@ -135,8 +216,8 @@ tests =
                     <> "next: agent-session-tools doctor\n"
             renderStop (Stop "doctor" "no profile named x" "/p" "name a file." Nothing)
                 @?= "agent-session-tools: doctor: no profile named x (/p); name a file.\n"
-        , testCase "every stop builder's line is ASCII, in the form, and names the command" $
-            mapM_
+        , testCase "every stop builder's line is ASCII, in the form, and names the command"
+            $ mapM_
                 ( \(stop, command) -> do
                     let text = renderStop stop
                     assertPlainAscii text
@@ -144,23 +225,62 @@ tests =
                     assertContains "); " text
                     assertNotContains "..\n" text
                 )
-                [ (usageStop $ CommandLineError ["doctor"] "--profile: give a value", "doctor")
-                , (usageStop $ CommandLineError [] "Missing mode", "usage")
-                , (profileStop "scan" $ ProfilesUnlisted ProfilesUnlistedData {directory = "/p", problem = NoPermission}, "scan")
-                , (profileStop "scan" $ ProfileUnreadable ProfileUnreadableData {file = "/p/x.toml", problem = WrongKind}, "scan")
-                ,
-                    ( profileStop "scan" $
+            $ [ (usageStop $ CommandLineError ["doctor"] "--profile: give a value", "doctor")
+              , (usageStop $ CommandLineError [] "Missing mode", "usage")
+              , (profileStop "scan" $ ProfilesUnlisted ProfilesUnlistedData {directory = "/p", problem = NoPermission}, "scan")
+              , (profileStop "scan" $ ProfileUnreadable ProfileUnreadableData {file = "/p/x.toml", problem = WrongKind}, "scan")
+              ,
+                  ( profileStop "scan" $
                         ProfileInvalid ProfileInvalidData {file = "/p/x.toml", problems = NE.fromList ["origin: nope", "typo"]}
-                    , "scan"
-                    )
-                , (profileStop "doctor" $ ProfileNotFound ProfileNotFoundData {name = ProfileName "x", directory = "/p"}, "doctor")
-                , (checkoutStop "scan" "/cwd" notARepository, "scan")
-                , (scanStop $ ScanGitFailed $ GitOutputUnexpected GitOutputUnexpectedData {read = ReadCommits, why = "nope"}, "scan")
-                , (scanStop $ ScanFileUnreadable $ FileFailure "/r/a" NoPermission, "scan")
-                , (tokenStop "watch" GhNotInstalled, "watch")
-                , (tokenStop "watch" $ GhNoToken 1, "watch")
-                , (tokenStop "watch" $ GhNotStarted "why", "watch")
-                ]
+                  , "scan"
+                  )
+              , (profileStop "doctor" $ ProfileNotFound ProfileNotFoundData {name = ProfileName "x", directory = "/p"}, "doctor")
+              ,
+                  ( profileStop "gate wait" $ OriginHasNoProfile OriginHasNoProfileData {origin = "git@x:o/r", directory = "/p"}
+                  , "gate wait"
+                  )
+              ,
+                  ( profileStop "gate wait" $
+                        ProfileTableAbsent ProfileTableAbsentData {file = "/p/x.toml", table = "gate", keys = ["log-dir"]}
+                  , "gate wait"
+                  )
+              , (checkoutStop "scan" "/cwd" notARepository, "scan")
+              , (scanStop $ ScanGitFailed $ GitOutputUnexpected GitOutputUnexpectedData {read = ReadCommits, why = "nope"}, "scan")
+              , (scanStop $ ScanFileUnreadable $ FileFailure "/r/a" NoPermission, "scan")
+              , (tokenStop "watch" GhNotInstalled, "watch")
+              , (tokenStop "watch" $ GhNoToken 1, "watch")
+              , (tokenStop "watch" $ GhNotStarted "why", "watch")
+              , (launchRefusalStop $ GateStillRunning GateStillRunningData {name = demo, supervisor = identity7}, "gate launch")
+              , (namedGateRefusalStop "gate log" $ NoSuchGate demo, "gate log")
+              , (namedGateRefusalStop "gate forget" $ StillRunning demo, "gate forget")
+              ]
+                <> [(gateErrorStop "gate wait" $ GateError "/f" kind, "gate wait") | kind <- everyGateErrorKind]
+                <> [(supervisorErrorStop failure, "gate run") | failure <- everySupervisorError]
+        , testCase "the gate stop lines carry the facts: the next command whole, the pid, the wait, the log's last lines" $ do
+            let running = renderStop $ launchRefusalStop $ GateStillRunning GateStillRunningData {name = demo, supervisor = identity7}
+            assertContains "(supervisor pid 7)" running
+            assertContains "next: agent-session-tools gate wait demo\n" running
+            assertContains "next: agent-session-tools gate status\n" $
+                renderStop $
+                    namedGateRefusalStop "gate log" $
+                        NoSuchGate demo
+            assertContains "next: rm '/f'\n" $ renderStop $ gateErrorStop "gate launch" $ GateError "/f" NotRemoved
+            let gone = renderStop $ gateErrorStop "gate launch" $ GateError "/r" $ RecordNotWritten notWritten
+            assertContains "supervisor pid 7 exited before writing it; the log ends: # header | sh: x: not found" gone
+            let stillLive = RecordNotWrittenData {supervisor = identity7, standing = Live, waited = Seconds 540, logTail = []}
+                late = renderStop $ gateErrorStop "gate launch" $ GateError "/r" $ RecordNotWritten stillLive
+            assertContains "is still running after 540 s without writing it; the log is empty" late
+            assertContains "the record could not be used (/f); the state file does not decode (x)" $
+                renderStop $
+                    gateErrorStop "gate status" $
+                        GateError "/f" $
+                            RecordUnreadable $
+                                StateUndecodable "x"
+            assertContains "(the command); x is not installed" $
+                renderStop $
+                    supervisorErrorStop $
+                        CommandNotStarted $
+                            ProgramNotFound "x"
         ]
   where
     doctorNext = Just $ NextCommand "agent-session-tools doctor"
@@ -177,6 +297,56 @@ tests =
         , ProgramExited ProgramExitedData {program = "gh", code = code3, line = "boom"}
         , ProgramNotStartable ProgramNotStartedData {program = "gh", why = "a fault"}
         ]
+    everyLiveness = [Running, Passed, Failed code3, Vanished]
+    everyGateErrorKind =
+        [ RecordUnreadable $ StateUndecodable "name"
+        , LogUnreadable NoPermission
+        , LogNotThisLaunch
+        , GatesUnlisted NoPermission
+        , NotRemoved
+        , SupervisorNotStarted $ LogFileUnopened LogFileUnopenedData {path = "/l", problem = NoPermission}
+        , RecordNotWritten notWritten
+        ]
+    everySupervisorError =
+        [ OwnIdentityUnread "no pid"
+        , TreeStateUnread notARepository
+        , LogUnappendable $ FileFailure "/l" DiskFull
+        , CommandNotStarted $ ProgramNotFound "x"
+        , RecordUnwritable $ StateFailure "/r" $ StateUnwritable NoPermission
+        ]
+    notWritten =
+        RecordNotWrittenData
+            { supervisor = identity7
+            , standing = Gone
+            , waited = Seconds 540
+            , logTail = ["# header", "sh: x: not found"]
+            }
+    identity7 = ProcessIdentity {pid = Pid 7, startTicks = StartTicks 100}
+    modified = StatusRow {index = Unmodified, workTree = Modified, path = "src/a.hs", renamedFrom = Nothing}
+    renamed = StatusRow {index = Renamed, workTree = Unmodified, path = "new.hs", renamedFrom = Just "old.hs"}
+    launched =
+        Launched
+            { name = demo
+            , supervisor = identity7
+            , process = ProcessIdentity {pid = Pid 8, startTicks = StartTicks 101}
+            , cwd = "/srv/example-repo"
+            , command = Argv "sh" ["-c", "exit 3"]
+            , logPath = "/tmp/demo.log"
+            , startedAt = utc 8 0
+            , tree = Clean
+            , exited = Just Exited {at = utc 8 1, code = 3}
+            }
+    longer = gateName "longname"
+
+
+-- | The gate tests name.
+demo :: GateName
+demo = gateName "demo"
+
+
+-- | A gate name from a literal.
+gateName :: Text -> GateName
+gateName = either (error . T.unpack) id . parseGateName
 
 
 -- | A report with every result kind.

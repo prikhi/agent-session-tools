@@ -41,6 +41,7 @@ library
   exposed-modules:
       AgentSessionTools.Cli
       AgentSessionTools.Cli.Doctor
+      AgentSessionTools.Cli.Gate
       AgentSessionTools.Cli.Internal.Spec
       AgentSessionTools.Cli.Types
       AgentSessionTools.Clock
@@ -48,6 +49,12 @@ library
       AgentSessionTools.Doctor.Types
       AgentSessionTools.Exit
       AgentSessionTools.Files
+      AgentSessionTools.Gate
+      AgentSessionTools.Gate.Internal.Launch
+      AgentSessionTools.Gate.Internal.Run
+      AgentSessionTools.Gate.Internal.Wait
+      AgentSessionTools.Gate.Render
+      AgentSessionTools.Gate.Types
       AgentSessionTools.Git
       AgentSessionTools.Git.Internal.Output
       AgentSessionTools.GitHub.Activity
@@ -80,6 +87,7 @@ library
       AgentSessionTools.Text
       AgentSessionTools.Token
       Console.AgentSessionTools.Command.Doctor
+      Console.AgentSessionTools.Command.Gate
       Console.AgentSessionTools.Finish
       Console.AgentSessionTools.Main
       Console.AgentSessionTools.Print
@@ -110,6 +118,7 @@ library
     , http-link-header >=1.2 && <2
     , http-types <1
     , modern-uri ==0.3.*
+    , process >=1.6.3 && <2
     , regex-tdfa >=1.3 && <2
     , req >=3.13 && <4
     , stm <3
@@ -152,6 +161,8 @@ test-suite agent-session-tools-test
       AgentSessionTools.Fake
       AgentSessionTools.FilesTest
       AgentSessionTools.Fixture
+      AgentSessionTools.Gate.DecisionsTest
+      AgentSessionTools.GateTest
       AgentSessionTools.GitHub.ActivityTest
       AgentSessionTools.GitHub.EffectsTest
       AgentSessionTools.GitHub.FailureTest

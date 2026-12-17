@@ -1078,3 +1078,166 @@ the class is this entry's receipt, a push made from another project's
 shell, and the marker that makes a shell say whose it is. Doubts: a user
 who exports the marker by hand gets the old behaviour back; the marker's
 name says whose it is, which is the only defence a variable has.
+
+## 2026-12-17: The gate's supervisor starts its command through the process library, not typed-process
+
+The supervisor's child (`Process.runLogged`) is started with
+`System.Process.createProcess` and waited on with `waitForProcess`; the
+other two operations stay on typed-process. Reason: the record needs the
+command's identity (its pid and start ticks, from `/proc/<pid>/stat`),
+read while the command runs; typed-process's `startProcess` forks a
+thread that reaps the child the moment it exits (`System.Process.Typed`,
+0.2.13.0: `waitingThread <- asyncWithUnmask ... P.waitForProcess
+pHandle`), so a command that exits at once (`sh -c 'exit 0'`) has no line
+left to read, which is the race `test/Main.hs` records at 6 of 10 runs;
+the process library reaps only on `waitForProcess`, so the line (a
+zombie's, when the command has already exited) is read first, the record
+written in the callback, then the exit waited for. `process` is a boot
+package and typed-process's own dependency, so the closure does not grow.
+
+Refused: typed-process with the race accepted (a record with no identity,
+or a launch that fails by timing); a wrapper around the command that holds
+it until the line is read (a second process in every gate, and the
+identity would be the wrapper's).
+
+Doubts: two libraries for one effect's interpreter; the detached start
+keeps typed-process on purpose, since its reaper makes an exited
+supervisor vanish from the process table at once, which `launch` reads as
+gone.
+
+## 2026-12-17: The supervisor's stdout and stderr are the gate's log, and its log events go nowhere
+
+`launch` starts the supervisor through `startDetached` with the gate's
+log as its file, so a supervisor that stops before writing its record
+(the command could not be started, the profile is broken) prints its
+stop line into the log, and `launch`'s error carries that line in the
+log's tail. The supervisor's stack (`runLocalSilent`) drops the `Log`
+effect's events: a `state written` line would otherwise sit between the
+command's output and the `EXIT=` line, and the last line would not be the
+exit. Reason: the stop line is the one receipt a reader has of a
+supervisor that never wrote its record, and the log is where every reader
+looks.
+
+Refused: a second file for the supervisor's own output (one more file for
+`forget` to remove, and a reader who does not know to look); the events
+in the log with the `EXIT=` line written before the record (the block's
+order, kept).
+
+Doubts: a crash of the runtime itself lands in the log as text no reader
+parses; the tail shows it, which is enough to act on.
+
+## 2026-12-17: `GateError`'s kinds carry their facts, and four kinds join the block's three
+
+`RecordUnreadable` carries the state problem and `LogUnreadable` the file
+problem; `GatesUnlisted` (the gates directory refused the listing),
+`NotRemoved` (a file still there after its removal: the exit-marker law
+removes the old log in its own step and confirms it, and the
+confirmation's failure needs a name), `SupervisorNotStarted` (the detached
+start failed; the file is the executable) and `RecordNotWritten` (the
+supervisor's standing, how long `launch` waited, the log's last lines)
+join `LogNotThisLaunch`. Reason: the stop line says why, and each kind is
+a failure the hand-typed procedure met.
+
+Refused: nullary kinds (a stop line that cannot say why); one catch-all
+with text (a reader branching on words).
+
+Doubts: seven kinds on one `file` field, whose meaning the kind sets; the
+design block is patched at close.
+
+## 2026-12-17: The gate types reuse the core's
+
+The block's `Argv` is `Process.Argv` (a program and its arguments: the
+same information, and the block's newtype would collide with the core's
+name); `ProcessIdentity` is the core's `ChildIdentity` renamed, its fields
+kept; `Exited.code` stays an `Int`, since the record's JSON then reads as
+the shell's `$?`; `GateStillRunningData`'s identity field is
+`supervisor`, since the identity found live is the supervisor's, and
+`forget` reads that standing alone, so a record is never removed under a
+supervisor that may still write it. `Seconds` and `NonZeroExit` are
+`GitHub.Types`'s.
+
+Refused: a second `Argv`; a typed exit in the record (a tagged object
+where a reader expects a number); a field named `process` holding the
+supervisor.
+
+Doubts: a reader of the design document sees the block's spellings until
+its patch at close.
+
+## 2026-12-17: The gate stop builders live in `Render`; `Gate.Render` holds the report renderers
+
+`Stop` and `renderStop` are `Render`'s, and `Render` composes
+`Gate.Render`, so a stop builder under `Gate.Render` would import `Render`
+in a cycle. Reason: the one stop-line form stays where it is; the
+ticket's "renderers of the gate reports and stop lines" is read as the
+reports' text under `Gate.Render` and the stops beside every other
+command's.
+
+Refused: `Stop` moved to its own module for one importer (the second
+renderer module is the second instance; a third decides).
+
+Doubts: a reader who follows the ticket's wording looks for the stops in
+the wrong module first; the map line says where they are.
+
+## 2026-12-17: A gate name is one word
+
+The name's rule (not empty, no slash or NUL, not `.` or `..`) gains no
+whitespace and no leading dash. Reason: the log's header line is parsed
+by words, and the next command `gate wait NAME` is runnable as is only
+when the name is one word that is not a flag.
+
+Refused: quoting the name in the next command (every next command is
+pasted whole; a quote is a second spelling to get right).
+
+Doubts: a name with a shell metacharacter still breaks a pasted next
+command, and the parser does not refuse those; the first such name adds
+its rule.
+
+## 2026-12-17: The detached start makes the log's directory, and launch's record wait is the profile's bound
+
+`startDetached` makes the log's directories as `writeBytes` and
+`appendBytes` do, since it is the first thing that opens a gate's log.
+`launch` polls for the record every 0.2 s (a constant beside the step)
+and reads the supervisor's standing before the record, so a supervisor
+that exited stops the wait at once with the log's tail, and a live one
+gets the profile's `bound-seconds`, the one bound the agent sets under the
+harness's ceiling.
+
+Refused: a fourth `[gate]` key for the record wait (a knob no one asked
+for); a constant bound (a second number to explain); the record read
+before the standing (a supervisor that wrote and exited between the two
+reads would read as gone).
+
+Doubts: a supervisor alive but stuck before its record (a `git status`
+that hangs) holds `launch` for the whole bound; the tail then shows the
+header alone.
+
+## 2026-12-17: The command runs in the checkout root
+
+The supervisor's logged run takes the checkout root as the command's
+directory, and the record's `cwd` is that root, as the block says.
+Reason: every hand-typed gate began with `cd` to the root, and a gate
+launched from a subdirectory would otherwise run another directory's
+`make`.
+
+Refused: the agent's own directory (the record would then say a root the
+command did not run in).
+
+Doubts: a command that wants a subdirectory spells it (`sh -c 'cd sub &&
+make'`).
+
+## 2026-12-17: No profile for the origin, and no `[gate]` table, are profile errors naming what to add
+
+A gate command in a checkout whose origin no profile names stops with
+exit 2 and doctor as the next command (doctor's broken line writes the
+smallest profile); one whose profile lacks `[gate]` stops with exit 2
+naming the file, the table and its three keys, pointing at
+`profiles/example.toml` for the values. Reason: the state dir is keyed by
+the profile's name, so a profile is needed anyway, and a default log dir
+would be a hidden knob; the values stay in the example file rather than
+in a message (one source).
+
+Refused: a default log dir; the example's numbers in the message (a
+second copy to keep in step).
+
+Doubts: an agent reading the message still opens the example file; the
+keys' names in the message are enough to find them by.

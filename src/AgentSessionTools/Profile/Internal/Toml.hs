@@ -7,6 +7,7 @@ a value that breaks its rule is an error naming the key. The
 module AgentSessionTools.Profile.Internal.Toml
     ( parseProfile
     , harnessCeiling
+    , parseBound
     ) where
 
 import Data.List.NonEmpty (NonEmpty)
@@ -47,6 +48,7 @@ import AgentSessionTools.Profile.Types
     , RepositoryProfile (..)
     , TranscriptProfile (..)
     , WatchProfile (..)
+    , parseLogDir
     , parsePattern
     , parsePrice
     )
@@ -102,7 +104,7 @@ watchTable :: ParseTable l WatchProfile
 watchTable = do
     bots <- reqKeyOf "bots" $ validatedList "bots" parseLogin
     pollSeconds <- reqKeyOf "poll-seconds" $ whole "poll-seconds" positiveSeconds
-    boundSeconds <- reqKeyOf "bound-seconds" $ whole "bound-seconds" bound
+    boundSeconds <- reqKeyOf "bound-seconds" $ whole "bound-seconds" parseBound
     pure WatchProfile {bots, pollSeconds, boundSeconds}
 
 
@@ -114,12 +116,12 @@ checksTable = do
     pure ChecksProfile {recentRuns, setupSteps}
 
 
--- | @[gate]@.
+-- | @[gate]@: @log-dir@ an absolute path.
 gateTable :: ParseTable l GateProfile
 gateTable = do
-    logDir <- reqKeyOf "log-dir" $ validated "log-dir" path
+    logDir <- reqKeyOf "log-dir" $ validated "log-dir" parseLogDir
     pollSeconds <- reqKeyOf "poll-seconds" $ whole "poll-seconds" positiveSeconds
-    boundSeconds <- reqKeyOf "bound-seconds" $ whole "bound-seconds" bound
+    boundSeconds <- reqKeyOf "bound-seconds" $ whole "bound-seconds" parseBound
     pure GateProfile {logDir, pollSeconds, boundSeconds}
 
 
@@ -259,9 +261,10 @@ harnessCeiling :: Seconds
 harnessCeiling = Seconds 600
 
 
--- | A wait's bound: seconds above zero, under 'harnessCeiling'.
-bound :: Integer -> Either Text Seconds
-bound number = do
+-- | A wait's bound: seconds above zero, under 'harnessCeiling'; the one
+-- rule for the profile's @bound-seconds@ keys and for @--bound SECS@.
+parseBound :: Integer -> Either Text Seconds
+parseBound number = do
     seconds <- positive number
     if seconds >= harnessCeiling.unSeconds
         then

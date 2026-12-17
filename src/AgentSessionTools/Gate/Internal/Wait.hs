@@ -1,0 +1,122 @@
+{- | What @gate wait@ and @gate status@ decide from what they read:
+whether an identity names a live process, from its line of the process
+table; a gate's liveness, from the supervisor's standing and the log's
+header and last line; the log's tail and last line; the seconds elapsed;
+and whether a wait polls again or reports. Pure; the reads are in
+"AgentSessionTools.Gate".
+-}
+module AgentSessionTools.Gate.Internal.Wait
+    ( standing
+    , livenessOf
+    , lastLine
+    , logTail
+    , tailLength
+    , elapsedSince
+    , WaitNext (..)
+    , nextWaitStep
+    ) where
+
+import Data.ByteString (ByteString)
+import Data.Text (Text)
+import Data.Time (NominalDiffTime, UTCTime, diffUTCTime)
+
+import Data.Text qualified as T
+import Data.Text.Encoding qualified as TE
+import Data.Text.Encoding.Error qualified as TE
+
+import AgentSessionTools.Files (FileFailure)
+import AgentSessionTools.Gate.Internal.Run (HeaderLine (..), parseExitLine, parseHeaderLine)
+import AgentSessionTools.Gate.Types (GateErrorKind (..), Liveness (..), ProcessStanding (..))
+import AgentSessionTools.GitHub.Types (Seconds (..), parseNonZeroExit)
+import AgentSessionTools.Process (Pid, ProcessIdentity (..), startTicksField)
+
+
+-- | Whether the identity names a live process, from the read of its
+-- line of the process table: live when the line is there and its start
+-- ticks are the identity's; gone when the read failed (no such process),
+-- the ticks differ (the pid was reused) or the line does not parse. From
+-- ticks 12345 and a line whose field 22 is @12345@ the process is live.
+standing :: ProcessIdentity -> Either FileFailure ByteString -> ProcessStanding
+standing identity = \case
+    Right line
+        | startTicksField (decode line) == Right identity.startTicks -> Live
+    _ -> Gone
+
+
+-- | A gate's liveness from the log and the supervisor's standing, the
+-- first clause that fits winning: a log whose header is missing or names
+-- another supervisor pid is not this launch's; a last line @EXIT=0@ is
+-- passed; @EXIT=\<n\>@ is failed with n; no @EXIT=@ line with the
+-- supervisor live is running, and with it gone, vanished. From
+-- supervisor 7 live and a log of the header for pid 7, @hello@ and
+-- @EXIT=3@ the gate failed with 3.
+livenessOf :: Pid -> ProcessStanding -> Text -> Either GateErrorKind Liveness
+livenessOf supervisor supervisorStanding logText =
+    case parseHeaderLine firstLine' of
+        Just header
+            | header.supervisor == supervisor -> Right $ fromLastLine $ parseExitLine $ lastLine logText
+        _ -> Left LogNotThisLaunch
+  where
+    firstLine' = case T.lines logText of
+        line : _ -> line
+        [] -> ""
+    fromLastLine = \case
+        Just code -> maybe Passed Failed $ parseNonZeroExit code
+        Nothing -> case supervisorStanding of
+            Live -> Running
+            Gone -> Vanished
+
+
+-- | The log's last line, or the empty text for an empty log. From
+-- @"a\\nb\\n"@ it is @b@.
+lastLine :: Text -> Text
+lastLine logText = case reverse $ T.lines logText of
+    line : _ -> line
+    [] -> ""
+
+
+-- | The last 'tailLength' lines of the log, so a red is readable without
+-- a second command. From a log of 25 lines, lines 6 to 25.
+logTail :: Text -> [Text]
+logTail logText = reverse $ take tailLength $ reverse $ T.lines logText
+
+
+-- | How many lines a report's tail holds: 20, the design's number, enough
+-- for a compiler's error and the lines that led to it.
+tailLength :: Int
+tailLength = 20
+
+
+-- | The whole seconds from one time to a later one: from 08:00:00 to
+-- 08:00:12.9 it is 12.
+elapsedSince :: UTCTime -> UTCTime -> Seconds
+elapsedSince from to = Seconds $ floor $ diffUTCTime to from
+
+
+-- | What a wait does after a read.
+data WaitNext
+    = -- | Print the report: the gate ended, or the bound elapsed.
+      ReportNow
+    | -- | Wait this long and read again: the poll interval, or what is
+      -- left to the bound when that is shorter.
+      PollAfter NominalDiffTime
+    deriving stock (Eq, Show)
+
+
+-- | The wait's next step, the first clause that fits winning: a running
+-- gate before the bound polls again, after the poll interval or the
+-- time left to the bound, whichever is shorter; anything else reports.
+-- From a bound of 540 s, a poll of 15 s, a wait begun at 08:00:00, now
+-- 08:08:50 and a running gate the step is to poll after 10 s; at
+-- 08:09:00 it is to report.
+nextWaitStep :: Seconds -> Seconds -> UTCTime -> UTCTime -> Liveness -> WaitNext
+nextWaitStep bound poll began now liveness
+    | liveness == Running && remaining > 0 = PollAfter $ min (fromIntegral poll.unSeconds) remaining
+    | otherwise = ReportNow
+  where
+    remaining = fromIntegral bound.unSeconds - diffUTCTime now began
+
+
+-- | Bytes as text, an invalid sequence replaced.
+decode :: ByteString -> Text
+decode = TE.decodeUtf8With TE.lenientDecode
