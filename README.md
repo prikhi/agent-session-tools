@@ -7,9 +7,9 @@ Four commands exist today:
 - `doctor`: can this machine run the tool here (a profile for the checkout,
   gh's login, the token, the state dir, git and gh). The files it names:
   [docs/use/gate-and-ps.md](docs/use/gate-and-ps.md#where-the-files-are).
-- `scan`: the private-terms scan over the tracked files, the commit messages
-  since the merge base with the default branch and the lines those commits
-  added.
+- `scan`: finds private terms (the names, hosts and paths the profiles list)
+  in the tracked files, in the commit messages since the merge base with the
+  default branch and in the lines those commits added.
 - `gate`: a build or test command started detached from the session and
   waited on by its log (`gate launch NAME -- CMD ARGS...`,
   `gate wait NAME [--bound SECS]`, `gate status`, `gate log NAME`,
@@ -22,10 +22,12 @@ Four commands exist today:
 
 The commands to come will answer what is new on a pull request, which
 required check is red and why, and what a session cost. Every command
-prints a typed report, means one thing per exit code, and keeps the token
-out of every output. Agents are the readers: the rules, the layout and the
-checks are in [AGENTS.md](AGENTS.md); a module's header is its map entry;
-see [docs/agents/architecture.md](docs/agents/architecture.md).
+prints a typed report, gives each exit code one meaning, and never prints
+the GitHub token. Agents are the readers: the rules for changing it, the
+layout and the checks are in [AGENTS.md](AGENTS.md); the rules for using
+gate and ps are in [docs/use/gate-and-ps.md](docs/use/gate-and-ps.md);
+each module's header says what it holds; see
+[docs/agents/architecture.md](docs/agents/architecture.md).
 
 ## Install
 
@@ -34,6 +36,9 @@ With Nix (flakes enabled):
 ```sh
 nix profile install github:prikhi/agent-session-tools
 ```
+
+Then, in a checkout: `agent-session-tools doctor`. It names what is
+missing.
 
 To work on it, clone `git@github.com:prikhi/agent-session-tools.git`, enter
 `nix develop`, and run `nix flake check` for every check.
