@@ -2,9 +2,9 @@
 a launch's one line and its dirty-tree warning, a wait's verdict and
 tail, a verdict and one line per gate for status, the log whole, what
 forget removed. The tool's own words are ASCII; a line it echoes but did
-not write (a tail, a last line, the log, a dirty row) is folded onto
-printable ASCII, a character outside it shown as @?@, while the JSON
-form keeps it exact. The first line answers.
+not write (a tail, a last line, the log, a dirty row) keeps its
+characters, a control that would break the line shown as @?@, while the
+JSON form keeps it exact. The first line answers.
 -}
 module AgentSessionTools.Gate.Render
     ( renderLaunched
@@ -35,7 +35,7 @@ import AgentSessionTools.Git (StatusRow (..), statusLetterChar)
 import AgentSessionTools.GitHub.Types (NextCommand (..), NonZeroExit (unNonZeroExit), Seconds (..))
 import AgentSessionTools.Process (Pid (..), ProcessIdentity (..))
 import AgentSessionTools.Profile (ProfileName)
-import AgentSessionTools.Text (count, plainAscii, showText)
+import AgentSessionTools.Text (count, plainText, showText)
 
 
 -- | @launched NAME pid=N log=PATH@, N the command's pid; then, for a
@@ -59,7 +59,7 @@ renderLaunched launched = T.unlines $ verdict : dirty
     warning rows = "WARN dirty tree: " <> count (length rows) "row"
     more hidden = ["... and " <> showText hidden <> " more" | hidden > 0]
     rowLine row =
-        plainAscii $
+        plainText $
             T.pack [statusLetterChar row.index, statusLetterChar row.workTree, ' ']
                 <> T.pack row.path
                 <> maybe "" (\old -> " (from " <> T.pack old <> ")") row.renamedFrom
@@ -73,12 +73,13 @@ dirtyRowsShown = 10
 
 
 -- | The verdict (@OK: build passed after 12 s@), then the tail's lines
--- folded onto ASCII, then for a gate still running the next command on
--- its own line, under the profile when one was named. From gate
--- @build@ failed with 3 after 12 s and a tail of @hello@ the text is
+-- as the log holds them (a control that would break a line folded),
+-- then for a gate still running the next command on its own line, under
+-- the profile when one was named. From gate @build@ failed with 3 after
+-- 12 s and a tail of @hello@ the text is
 -- @FAIL: build failed with exit 3 after 12 s@, then @hello@.
 renderWaited :: Maybe ProfileName -> Waited -> Text
-renderWaited profile waited = T.unlines $ verdict : map plainAscii waited.logTail <> next
+renderWaited profile waited = T.unlines $ verdict : map plainText waited.logTail <> next
   where
     verdict =
         livenessMark waited.liveness
@@ -99,7 +100,7 @@ renderWaited profile waited = T.unlines $ verdict : map plainAscii waited.logTai
 
 
 -- | The verdict, then one line per gate: the mark, the name, the
--- liveness and the log's last line folded onto ASCII, in columns as
+-- liveness and the log's last line (its controls folded), in columns as
 -- wide as the widest mark, name and words listed, two spaces apart.
 -- The verdict is from the worst liveness, running first since the
 -- agent must wait: @WARN: M of N running@ when any runs,
@@ -130,16 +131,16 @@ renderGateStatus report = T.unlines $ verdict : map gateLine report.gates
             <> "  "
             <> T.justifyLeft wordsWidth ' ' (livenessWords gate.liveness)
             <> "  "
-            <> plainAscii gate.lastLine
+            <> plainText gate.lastLine
     markWidth = widest $ livenessMark . (.liveness)
     nameWidth = widest (.name.unGateName)
     wordsWidth = widest $ livenessWords . (.liveness)
     widest column = maximum $ 1 : map (T.length . column) report.gates
 
 
--- | The log as it is on disk, folded onto ASCII.
+-- | The log as it is on disk, a control that would break a line folded.
 renderGateLog :: GateLogReport -> Text
-renderGateLog gateLog = plainAscii gateLog.text
+renderGateLog gateLog = plainText gateLog.text
 
 
 -- | @OK: NAME forgotten@, then @removed PATH@ per file.

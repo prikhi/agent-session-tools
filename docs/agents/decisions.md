@@ -1930,3 +1930,37 @@ a rule for the writer and the reader, not a check).
 Doubts: a reader who wants the whole tree at a glance runs the grep
 rather than opening a file; a header's first line can drift from the
 module as a map line could, and only a reader catches it.
+
+## 2026-12-17: An echoed line keeps its characters; only a control that breaks a line is folded
+
+`Text.plainText` replaces `plainAscii`: a line the tool echoes but did
+not write (a wait's tail, status's last line, the log whole, a dirty
+row, an argv, the tail in the stop line of a supervisor that wrote no
+record) keeps every printable character, ASCII or not, and the tab;
+every other control (`Data.Char.isControl`, which base's documentation
+describes as the non-printing characters of the Latin-1 subset: C0,
+DEL and the C1 controls), the line separator (U+2028) and the paragraph
+separator (U+2029) become `?`, since each breaks or hides a line.
+`decodeLenient` stays, so an invalid UTF-8 byte is U+FFFD, printable,
+and passes. The tool's own words stay ASCII; the render tests assert it
+over the verdict line (`assertVerdictAscii`) where an echoed line
+follows, and the help text's and the stop lines' assertions are as they
+were. Seen red first: a tab, a bullet and an accented letter through a
+tail, a last line, a log, a dirty row and an argv. Reason: the entry
+"Echoed output is folded onto printable ASCII in the text form" rested
+on the output law's "every output is ASCII", a law inherited from the
+owner's terminal rule, which the owner's read of pull request 1
+(2026-12-17) set aside: the reader of this output is an agent, and the
+ASCII rule is the tool's own choice for its own words (deterministic,
+grep-able). That entry's doubt (an indented compiler message loses its
+shape in a wait's tail) was the cost, and a non-ASCII path read as a row
+of `?`. This supersedes that entry.
+
+Refused: escaping each character as its code point, as before (longer,
+and a reader of a tail wants the line's shape); folding U+FFFD (it is
+the one honest mark of a byte the decoder could not read); folding the
+tab (the shape of an indented message is what the tail is for).
+
+Doubts: a terminal that lacks a glyph shows a fallback; not the tool's
+concern. A bidirectional format character (U+202E) is not a control and
+passes, so a line can read reversed; the JSON form shows it exact.

@@ -1,20 +1,20 @@
 {- | The text helpers every renderer and reader shares: a value shown as
 'Text', the first line of a text, a count with its noun, a number from
 decimal digits (read as an unbounded 'Integer', then bounded by 'Int'),
-a text folded onto printable ASCII, and bytes decoded leniently. Each
-has one home here so no module spells its own.
+an echoed line with the controls that break a line folded, and bytes
+decoded leniently. Each has one home here so no module spells its own.
 -}
 module AgentSessionTools.Text
     ( showText
     , firstLine
     , count
     , readDecimal
-    , plainAscii
+    , plainText
     , decodeLenient
     ) where
 
 import Data.ByteString (ByteString)
-import Data.Char (isDigit)
+import Data.Char (isControl, isDigit)
 import Data.Text (Text)
 import Text.Read (readMaybe)
 
@@ -56,14 +56,19 @@ readDecimal digits
     unbounded = readMaybe (T.unpack digits) :: Maybe Integer
 
 
--- | The text with every character replaced by @?@ unless it is printable
--- ASCII (space to tilde) or the newline, so a line the tool echoes but
--- did not write (a log's tail, a process's argv) stays within the
--- character set every output keeps; a report's JSON form keeps the text
--- exact. From @"a\\x2022b"@ (a bullet between two letters) it is @"a?b"@.
-plainAscii :: Text -> Text
-plainAscii = T.map $ \character ->
-    if character == '\n' || (character >= ' ' && character <= '~') then character else '?'
+-- | A line the tool echoes but did not write (a log's tail, a process's
+-- argv), with the characters that would break a line folded to @?@: every
+-- control but the tab and the newline ('isControl': C0, DEL and the C1
+-- controls), the line separator (U+2028) and the paragraph separator
+-- (U+2029). Printable text, ASCII or not, stays as it is, the U+FFFD a
+-- lenient decode leaves included; the tab keeps an indented line's shape,
+-- and the newline keeps a log whole. A report's JSON form keeps the text
+-- exact. From @"a\\tb\\rc\\x2022d"@ it is @"a\\tb?c\\x2022d"@.
+plainText :: Text -> Text
+plainText = T.map $ \character -> if breaksLine character then '?' else character
+  where
+    breaksLine character =
+        character `notElem` ['\t', '\n'] && (isControl character || character `elem` ['\x2028', '\x2029'])
 
 
 -- | Bytes read as UTF-8, an invalid sequence replaced by U+FFFD rather

@@ -1,9 +1,9 @@
 {- | The text of every report and every stop line: the per-command
 renderers composed (scan's, 'renderScan', is still inside the composer
 rather than beside its command), text only. The tool's own words are
-ASCII; a line it
-echoes but did not write (a log's tail, a process's argv) is folded onto
-printable ASCII, a character outside it shown as @?@. A report's first
+ASCII; a line it echoes but did not write (a log's tail, a process's
+argv) keeps its characters, a control that would break the line shown as
+@?@. A report's first
 line is the verdict; the lines after it are one item each, in aligned
 columns. The JSON form of a report is the typed report itself through
 aeson's generic encoding (the goldens pin it), which keeps every echoed
@@ -94,7 +94,7 @@ import AgentSessionTools.Scan
     , ScanReport (..)
     )
 import AgentSessionTools.State (StateFailure (..), StateProblem (..), describeStateProblem)
-import AgentSessionTools.Text (count, plainAscii, showText)
+import AgentSessionTools.Text (count, plainText, showText)
 import AgentSessionTools.Token (TokenError, describeTokenError)
 
 
@@ -295,7 +295,7 @@ tokenStop command failure =
 -- another launch's, names @gate forget@ on its gate; a file still there
 -- after its removal names @rm -f@ on it; a supervisor that wrote no
 -- record carries its standing, the wait, and the log's last lines
--- folded onto ASCII and joined by @ | @, and when it still runs names
+-- their controls folded and joined by @ | @, and when it still runs names
 -- @ps@ as the next command.
 gateErrorStop :: Text -> Maybe ProfileName -> GateError -> Stop
 gateErrorStop command profile failure = case failure.why of
@@ -339,7 +339,7 @@ gateErrorStop command profile failure = case failure.why of
         Live -> Just psNext
     tailWords = \case
         [] -> "; the log is empty"
-        lines' -> "; the log ends: " <> T.intercalate " | " (map plainAscii lines')
+        lines' -> "; the log ends: " <> T.intercalate " | " (map plainText lines')
 
 
 -- | The supervisor could not run the command to its end; its stderr is

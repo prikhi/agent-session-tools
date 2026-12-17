@@ -43,7 +43,7 @@ import Data.Text.IO qualified as T
 import Hedgehog.Gen qualified as Gen
 import Hedgehog.Range qualified as Range
 
-import AgentSessionTools.Assert (assertPlainAscii, assertRight)
+import AgentSessionTools.Assert (assertRight, assertVerdictAscii)
 import AgentSessionTools.Build
     ( childIdentity
     , code3
@@ -245,7 +245,7 @@ launchTests =
         assertEqual "the record landed" (Just $ recordBytes launched) $ Map.lookup recordFile ran.world.disk
         assertEqual "two polls before the record" (replicate 2 0.2) ran.waits
         exitCode (launchedExit launched) @?= exitCode Done
-        assertPlainAscii $ renderLaunched launched
+        assertVerdictAscii $ renderLaunched launched
         assertGolden "gate-launched.json" launched
     , testCase "a stale record of the same name is passed over: supervisor live, no own record, the bound elapses" $ do
         let ran = run (worldWith [record stale, stat 7 100]) $ launch $ launchInput $ Seconds 2
@@ -436,7 +436,7 @@ waitTests =
         ran.waits @?= []
         report <- assertRight =<< assertRight ran.got
         exitCode (waitedExit report) @?= exitCode Done
-        assertPlainAscii $ renderWaited Nothing report
+        assertVerdictAscii $ renderWaited Nothing report
         assertGolden "gate-waited.json" report
     , testCase "EXIT=3 last: failed with 3, exit 1, whatever the supervisor's standing once the line is there" $ do
         let ran = run (worldWith [record launched, logEntry $ logOf "hello\nEXIT=3\n"]) $ waitOn waitInput
@@ -527,7 +527,7 @@ statusTests =
                     ]
                 )
         report <- assertRight ran.got
-        assertPlainAscii $ renderGateStatus report
+        assertVerdictAscii $ renderGateStatus report
         assertGolden "gate-status.json" report
     , testCase "status lists the records named with recordExtension, the one source, and no other file in gates/" $ do
         let world =

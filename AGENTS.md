@@ -317,7 +317,9 @@ bodies).
 The rules in full, with the exit table, are in `docs/agents/cli.md`.
 
 - ASCII markers in every output: `OK`, `FAIL`, `WARN`, `SKIP`, `[x]`, `->`;
-  no emoji, no box drawing.
+  no emoji, no box drawing. The tool's own words are ASCII; an echoed line
+  (a log's tail, a dirty-tree row, an argv) keeps its characters except
+  the controls that break a line, shown as `?`.
 - In text written for the owner, `&` is preferred over "and".
 - A refusal names the fact it found and the next command, whole (runnable as
   is, no placeholder).

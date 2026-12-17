@@ -7,6 +7,7 @@ module AgentSessionTools.Assert
     , assertContains
     , assertNotContains
     , assertPlainAscii
+    , assertVerdictAscii
     , notPlainAscii
     ) where
 
@@ -47,12 +48,20 @@ assertNotContains fragment text =
     when (fragment `T.isInfixOf` text) $ assertFailure $ "did not expect " <> show fragment <> " in " <> show text
 
 
--- | A line prints printable ASCII and newlines only: no emoji, check marks,
--- box drawing, tabs or carriage returns.
+-- | A text the tool wrote itself prints printable ASCII and newlines
+-- only: no emoji, check marks, box drawing, tabs or carriage returns. A
+-- line the tool echoes keeps its characters, so a text that holds one is
+-- asserted through 'assertVerdictAscii'.
 assertPlainAscii :: (HasCallStack) => Text -> IO ()
 assertPlainAscii text = case notPlainAscii text of
     [] -> pure ()
     bad -> assertFailure $ "not printable ASCII (offset, character): " <> show bad <> " in " <> show text
+
+
+-- | The first line of a text, the tool's own verdict, prints printable
+-- ASCII only; the lines after it may echo text the tool did not write.
+assertVerdictAscii :: (HasCallStack) => Text -> IO ()
+assertVerdictAscii = assertPlainAscii . T.takeWhile (/= '\n')
 
 
 -- | Each character outside printable ASCII and the newline, with its

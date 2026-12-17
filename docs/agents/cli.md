@@ -10,10 +10,12 @@ here, and each says where the repository checks it.
   was asked for. The rest is detail, one item per line, in aligned columns,
   ASCII only: `OK`, `FAIL`, `WARN`, `SKIP`, `[x]`, `->`. The tool's own
   words are ASCII. A line it echoes but did not write (a log's tail, a
-  dirty-tree row, a process's argv) is folded onto printable ASCII in the
-  text form, a character outside it shown as `?`; the `--json` form keeps
-  the text exact. Checked by every render test, which asserts printable
-  ASCII over the whole text output.
+  dirty-tree row, a process's argv) keeps its characters in the text form,
+  ASCII or not, except a control that would break the line (every control
+  but the tab; the line and paragraph separators too), shown as `?`; the
+  `--json` form keeps the text exact. Checked by the render tests, which
+  assert printable ASCII over the tool's own lines and pass a tab, a
+  bullet and an accented letter through an echoed line unchanged.
 - A refusal or an error is one line on stderr, the stop line (`Stop` in
   `AgentSessionTools.Render`, rendered once by `renderStop`), in this form:
   `agent-session-tools: <command>: <what> (<where>); <why>.` When a next

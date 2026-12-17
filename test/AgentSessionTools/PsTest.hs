@@ -29,7 +29,7 @@ import Data.Map.Strict qualified as Map
 import Data.Text qualified as T
 import Data.Text.Encoding qualified as TE
 
-import AgentSessionTools.Assert (assertPlainAscii, assertRight)
+import AgentSessionTools.Assert (assertRight, assertVerdictAscii)
 import AgentSessionTools.Build (anyAddress6, header, port, root, row, statLine)
 import AgentSessionTools.Cli.Gate (psExitHelp, psRequests)
 import AgentSessionTools.Exit (Exit (..), exitCode)
@@ -72,7 +72,7 @@ fakeTests =
         report <- assertRight $ run fakeTable
         report @?= PsReport {root, processes = [underRootProcess], unreadable = 3}
         exitCode (psExit report) @?= exitCode Done
-        assertPlainAscii $ renderPs report
+        assertVerdictAscii $ renderPs report
         assertGolden "ps.json" report
     , testCase "an fd link that cannot be followed is skipped, and the other fds' ports kept" $ do
         report <- assertRight $ run fakeTable {readRefused = refuse "/proc/100/fd/4"}

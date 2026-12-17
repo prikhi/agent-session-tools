@@ -1,6 +1,6 @@
-{- | The renderers: the first line is the verdict, every line is ASCII
-(a character the tool did not write itself, outside printable ASCII,
-is shown as @?@), the columns align, every skip reason and failure
+{- | The renderers: the first line is the verdict, the tool's own lines
+are ASCII (a line it echoes keeps its characters, a control that would
+break it shown as @?@), the columns align, every skip reason and failure
 reason renders through the doctor renderer, every liveness through the
 gate renderers, the process listing's counts and columns through the ps
 renderer, and a stop line has the one form every command uses, with its
@@ -19,7 +19,7 @@ import Data.List qualified as List
 import Data.List.NonEmpty qualified as NE
 import Data.Text qualified as T
 
-import AgentSessionTools.Assert (assertContains, assertNotContains, assertPlainAscii)
+import AgentSessionTools.Assert (assertContains, assertNotContains, assertPlainAscii, assertVerdictAscii)
 import AgentSessionTools.Build
     ( code3
     , demo
@@ -200,7 +200,7 @@ reportTests =
             @?= "OK: no private term in 3 files and 2 commits"
     , testCase "ps: the verdict with the counts, then one aligned line per process: pid, the ports or -, the argv" $ do
         let text = renderPs listing
-        assertPlainAscii text
+        assertVerdictAscii text
         T.lines text
             @?= [ "OK: 2 processes under /srv/example-repo, 3 could not be read"
                 , "70     8080,9090  sh -c exec sleep 30"
@@ -238,7 +238,7 @@ gateReportTests =
         clean @?= "launched demo pid=8 log=/tmp/agent-session-tools/example/-srv-example-repo/demo.log\n"
     , testCase "launched: a dirty tree adds WARN with the row count, then one row per path in git's short form" $ do
         let dirty = renderLaunched exited {tree = Dirty [modifiedRow, renamedRow]}
-        assertPlainAscii dirty
+        assertVerdictAscii dirty
         drop 1 (T.lines dirty) @?= ["WARN dirty tree: 2 rows", " M src/a.hs", "R  new.hs (from old.hs)"]
     , testCase "launched: twelve dirty rows show ten and how many more; ten rows show all ten and no more line" $ do
         let twelve = renderLaunched exited {tree = Dirty $ map numberedRow [1 .. 12]}
@@ -247,7 +247,7 @@ gateReportTests =
             drop 1 (T.lines twelve)
         assertEqual "ten rows" (["WARN dirty tree: 10 rows"] <> map numberedLine [1 .. 10]) $ drop 1 (T.lines ten)
     , testCase "waited: the verdict names the liveness and the elapsed seconds, the tail follows" $ do
-        mapM_ (assertPlainAscii . render) everyLiveness
+        mapM_ (assertVerdictAscii . render) everyLiveness
         T.lines (render Passed) @?= ["OK: demo passed after 12 s", "hello", "EXIT=3"]
         T.lines (render $ Failed code3) @?= ["FAIL: demo failed with exit 3 after 12 s", "hello", "EXIT=3"]
         take 1 (T.lines $ render Vanished)
@@ -261,7 +261,7 @@ gateReportTests =
         let report =
                 GateStatusReport [GateStatusLine demo Passed "EXIT=0", GateStatusLine longer Running "building..."]
             text = renderGateStatus report
-        assertPlainAscii text
+        assertVerdictAscii text
         -- Each column is as wide as its widest entry (WARN, longname,
         -- running), two spaces apart; the last line is not padded.
         T.lines text
@@ -272,7 +272,7 @@ gateReportTests =
         T.lines (renderGateStatus $ GateStatusReport [GateStatusLine demo Passed "EXIT=0"])
             @?= ["OK: 1 gate", "OK  demo  passed  EXIT=0"]
         mapM_
-            (\liveness -> assertPlainAscii $ renderGateStatus $ GateStatusReport [GateStatusLine demo liveness ""])
+            (\liveness -> assertVerdictAscii $ renderGateStatus $ GateStatusReport [GateStatusLine demo liveness ""])
             everyLiveness
     , testCase "status: OK with the count when none runs or failed; WARN when any runs; FAIL when any failed" $ do
         assertEqual "no gates" "OK: no gates\n" $ renderGateStatus $ GateStatusReport []
@@ -288,27 +288,33 @@ gateReportTests =
         let text = renderForgotten Forgotten {name = demo, removed = ["/state/gates/demo.json", "/tmp/demo.log"]}
         assertPlainAscii text
         T.lines text @?= ["OK: demo forgotten", "removed /state/gates/demo.json", "removed /tmp/demo.log"]
-    , testCase "echoed text outside printable ASCII shows as ?: a tail, a last line, a log, a dirty row, an argv" $ do
+    , testCase "an echoed bullet and accent come out unchanged: a tail, a last line, a log, a dirty row, an argv" $ do
         let bullet = "a\x2022\&b" :: Text
-            tail' = renderWaited Nothing $ waitedWith Passed [bullet]
-            status = renderGateStatus $ GateStatusReport [GateStatusLine demo Passed bullet]
-            logText = renderGateLog GateLogReport {name = demo, logPath = "/tmp/demo.log", text = bullet <> "\n"}
-            dirty = renderLaunched exited {tree = Dirty [rowAt $ T.unpack bullet]}
+            accent = "caf\x00e9" :: Text
+            echoed = bullet <> " " <> accent
+            tail' = renderWaited Nothing $ waitedWith Passed [echoed]
+            status = renderGateStatus $ GateStatusReport [GateStatusLine demo Passed echoed]
+            logText = renderGateLog GateLogReport {name = demo, logPath = "/tmp/demo.log", text = echoed <> "\n"}
+            dirty = renderLaunched exited {tree = Dirty [rowAt $ T.unpack echoed]}
             argv =
-                renderPs listing {processes = [RunningProcess supervisorIdentity (Argv (T.unpack bullet) [bullet]) []]}
-        mapM_ assertPlainAscii [tail', status, logText, dirty, argv]
-        assertEqual "the tail" (Just "a?b") $ List.find (== "a?b") $ T.lines tail'
-        assertContains "a?b" status
-        assertEqual "the log" "a?b\n" logText
-        assertContains " M a?b" dirty
-        assertContains "a?b a?b" argv
-    , testCase "a tab and a carriage return in echoed text show as ?: a<tab>b<cr>c is a?b?c in a tail and a log" $ do
-        let control = "a\tb\rc" :: Text
+                renderPs listing {processes = [RunningProcess supervisorIdentity (Argv (T.unpack bullet) [accent]) []]}
+        -- The verdict, the tool's own line, stays ASCII; the echoed line keeps its characters.
+        mapM_ assertVerdictAscii [tail', status, dirty, argv]
+        assertEqual "the tail" (Just echoed) $ List.find (== echoed) $ T.lines tail'
+        assertContains echoed status
+        assertEqual "the log" (echoed <> "\n") logText
+        assertContains (" M " <> echoed) dirty
+        assertContains echoed argv
+    , testCase "a tab in echoed text stays; a carriage return, DEL, a C1 control and a line separator become ?" $ do
+        -- a<tab>b<cr>c<del>d<NEL>e<LS>f<U+FFFD>g: the tab and the replacement
+        -- character pass, the four that break or hide a line fold.
+        let control = "a\tb\rc\x7f\&d\x85\&e\x2028\&f\xfffd\&g" :: Text
+            folded = "a\tb?c?d?e?f\xfffd\&g" :: Text
             tail' = renderWaited Nothing $ waitedWith Passed [control]
             logText = renderGateLog GateLogReport {name = demo, logPath = "/tmp/demo.log", text = control <> "\n"}
-        mapM_ assertPlainAscii [tail', logText]
-        assertEqual "the tail" (Just "a?b?c") $ List.find (== "a?b?c") $ T.lines tail'
-        assertEqual "the log" "a?b?c\n" logText
+        assertVerdictAscii tail'
+        assertEqual "the tail" (Just folded) $ List.find (== folded) $ T.lines tail'
+        assertEqual "the log" (folded <> "\n") logText
     ]
   where
     exited = launched {exited = Just Exited {at = utc 8 1, code = 3}}
