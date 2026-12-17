@@ -28,7 +28,9 @@ The practice, descriptive; `AGENTS.md` carries each line with its reason:
   moves it to In Progress and leaves a first comment naming the block it
   starts from, so a second session does not take it. A session that stops
   before Done leaves a handoff comment (what landed, the branch, what is
-  next) and moves the ticket back to Ready.
+  next), adds the label `Handed off` and leaves the ticket In Progress; the
+  pickup takes such a ticket first and removes the label (the entry "A
+  handoff is a label on an In Progress ticket, not a move back to Ready").
 - Work: from the ticket's block and the design document's section; the
   review table filled in the pull request body as the process receipt; a
   ruling about the repository written here, in the same pull request, dated,
@@ -2038,3 +2040,33 @@ Doubts: a distillate of twenty lines can hide what the asking session
 needed; the file is one read away. A session that ends at a handoff
 leaves the next pickup with only the record, which is both the point
 and the risk.
+
+## 2026-12-17: A handoff is a label on an In Progress ticket, not a move back to Ready
+
+The pickup-and-claim row said a session that stops before Done moves the
+ticket back to Ready. The tracker has three jobs between sessions that
+never meet: ownership (which ticket a session may take), order (which
+comes first) and truth (what the board says about the work). Ready says
+unstarted, and a handed-off ticket has a branch with commits; In Progress
+says held, and a handed-off ticket is free. Neither state says both
+"started" and "available". The label `Handed off` on an In Progress ticket
+says both: the state stays true to the work, the label says a session may
+take it, the pickup filters on the label with the list call it already
+makes and removes it at pickup, and the handoff comment carries what
+landed, the branch and what is next. The project's rule in the tracker and
+the first entry of this file say the same; the first entry's line was
+rewritten in place, as its own opening allows.
+
+Refused: a workflow state for the handoff (the cleanest form, since a
+state is both ownership and truth; this team's states are synced from a
+parent team, and a new state would mean turning that sync off for the
+whole team, for a benefit inside this project alone); a fixed first word
+in the handoff comment as the signal (a comment is not a field the
+tracker filters on, so every pickup would read every comment of every In
+Progress ticket); Ready as the only intake with the handoff comment as
+the tiebreak (the board would show started work as unstarted).
+
+Doubts: a label comes off by hand and no check reads it, so a session
+that forgets the label leaves a ticket held until the owner's read; the
+first handoff under this rule (four tickets, one branch) is the only
+receipt so far.
