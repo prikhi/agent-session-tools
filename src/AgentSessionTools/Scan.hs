@@ -41,8 +41,6 @@ import GHC.Generics (Generic)
 import System.FilePath ((</>))
 
 import Data.ByteString qualified as BS
-import Data.Text.Encoding qualified as TE
-import Data.Text.Encoding.Error qualified as TE
 
 import AgentSessionTools.Exit (Exit (..))
 import AgentSessionTools.Files (FileFailure (..), FileProblem (..), Files, describeFileFailure, readBytes)
@@ -63,6 +61,7 @@ import AgentSessionTools.Git
 import AgentSessionTools.GitHub.Types (Sha)
 import AgentSessionTools.Private (Hit (..), Term, everyHit, everyTerm, within)
 import AgentSessionTools.Profile (PrivateProfile (..), Profile (..), ProfileEntry (..))
+import AgentSessionTools.Text (decodeLenient)
 
 
 -- | What the scan read, and every hit.
@@ -270,7 +269,7 @@ scanFile input sofar entry = case entry.kind of
                 | otherwise -> pure sofar {scanned = sofar.scanned + 1, hits = sofar.hits <> fileHits bytes}
     fileHits bytes =
         [ PrivateTermHit {site = InFile InFileData {file = entry.path, lineNumber = hit.line}, term = hit.term}
-        | hit <- everyHit input.terms $ TE.decodeUtf8With TE.lenientDecode bytes
+        | hit <- everyHit input.terms $ decodeLenient bytes
         ]
 
 

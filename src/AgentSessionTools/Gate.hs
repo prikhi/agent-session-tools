@@ -12,12 +12,14 @@ when its line of the process table carries the start ticks the record
 holds. Every read and write goes through the effects, every wait
 through 'Clock'. The types, the reports and the exit functions are
 "AgentSessionTools.Gate.Types" and "AgentSessionTools.Gate.Failure",
-re-exported here.
+re-exported here, with the log's header line from
+"AgentSessionTools.Gate.Internal.Run".
 -}
 module AgentSessionTools.Gate
     ( -- * The types and the reports
       GateName (unGateName)
     , parseGateName
+    , gateNameLengthLimit
     , TreeState (..)
     , ProcessStanding (..)
     , Launched (..)
@@ -28,10 +30,10 @@ module AgentSessionTools.Gate
     , Liveness (..)
     , Waited (..)
     , waitedExit
-    , GateStatus (..)
+    , GateStatusLine (..)
     , GateStatusReport (..)
     , gateStatusExit
-    , GateLog (..)
+    , GateLogReport (..)
     , gateLogExit
     , Forgotten (..)
     , forgottenExit
@@ -51,12 +53,8 @@ module AgentSessionTools.Gate
     , gateWaitNext
     , gateStatusNext
     , gateForgetNext
-
-      -- * Where the files are
-    , gatesDirectory
-    , recordPath
-    , logPath
-    , supervisorArgv
+    , HeaderLine (..)
+    , headerLine
 
       -- * The commands
     , LaunchInput (..)
@@ -71,6 +69,12 @@ module AgentSessionTools.Gate
     , gateLog
     , ForgetInput (..)
     , forget
+
+      -- * Where the files are
+    , gatesDirectory
+    , recordPath
+    , logPath
+    , supervisorArgv
     ) where
 
 import Control.Monad (filterM, when)
@@ -90,7 +94,6 @@ import AgentSessionTools.Files
     , FileProblem (..)
     , Files
     , appendBytes
-    , describeFileFailure
     , listEntries
     , pathExists
     , readBytes
@@ -125,7 +128,6 @@ import AgentSessionTools.Gate.Internal.Launch
     )
 import AgentSessionTools.Gate.Internal.Read
     ( GateReading (..)
-    , decode
     , gatesDirectory
     , logPath
     , readGate
@@ -153,18 +155,20 @@ import AgentSessionTools.Gate.Internal.Wait
 import AgentSessionTools.Gate.Types
     ( Exited (..)
     , Forgotten (..)
-    , GateLog (..)
+    , GateLogReport (..)
     , GateName (unGateName)
-    , GateStatus (..)
+    , GateStatusLine (..)
     , GateStatusReport (..)
     , Launched (..)
     , Liveness (..)
+    , NamedGate (..)
     , ProcessStanding (..)
     , TreeState (..)
     , Waited (..)
     , exitedExit
     , forgottenExit
     , gateLogExit
+    , gateNameLengthLimit
     , gateStatusExit
     , launchedCodec
     , launchedExit
@@ -188,15 +192,15 @@ import AgentSessionTools.Process
     , startDetached
     )
 import AgentSessionTools.State (writeState)
-import AgentSessionTools.Text (firstLine)
+import AgentSessionTools.Text (decodeLenient, firstLine)
 
 
 -- | What @launch@ needs.
 data LaunchInput = LaunchInput
     { name :: GateName
     -- ^ The gate's name.
-    , supervisor :: Argv
-    -- ^ The supervisor's argv ('supervisorArgv').
+    , supervisorArgv :: Argv
+    -- ^ The supervisor's argv, as 'supervisorArgv' builds it.
     , recordFile :: FilePath
     -- ^ The record's path ('recordPath').
     , logFile :: FilePath
@@ -228,11 +232,11 @@ launch input = runExceptT $ do
             lift $ removeFile input.logFile
             stillThere <- lift $ pathExists input.logFile
             when stillThere $ throwE GateError {file = input.logFile, why = NotRemoved}
-            started <- lift (startDetached input.supervisor input.logFile) >>= except . first notStarted
+            started <- lift (startDetached input.supervisorArgv input.logFile) >>= except . first notStarted
             began <- lift now
             Right <$> awaitRecord input started began
   where
-    notStarted failure = GateError {file = input.supervisor.program, why = SupervisorNotStarted failure}
+    notStarted failure = GateError {file = input.supervisorArgv.program, why = SupervisorNotStarted failure}
 
 
 -- | Whether a log left with no record refuses the launch: its header's
@@ -241,10 +245,11 @@ launch input = runExceptT $ do
 startingRefusalOf :: (Files :> es) => LaunchInput -> Eff es (Maybe LaunchRefusal)
 startingRefusalOf input = do
     logBytes <- readBytes input.logFile
-    case parseHeaderLine . firstLine . decode =<< either (const Nothing) Just logBytes of
+    case parseHeaderLine . firstLine . decodeLenient =<< either (const Nothing) Just logBytes of
         Nothing -> pure Nothing
         Just header ->
-            startingRefusal input.name header.supervisor . pidStanding <$> readBytes (procStatPath header.supervisor)
+            startingRefusal input.name header.supervisorPid . pidStanding
+                <$> readBytes (procStatPath header.supervisorPid)
 
 
 -- | Poll for the started supervisor's record every 'recordPollInterval'
@@ -273,7 +278,7 @@ awaitRecord input started began = go
                                     { supervisor = started
                                     , standing = supervisorStanding
                                     , waited = elapsedSince began moment
-                                    , logTail = either (const []) (logTail . decode) logBytes
+                                    , logTail = either (const []) (logTail . decodeLenient) logBytes
                                     }
                         }
 
@@ -304,8 +309,8 @@ supervise
     :: (Files :> es, Process :> es, Git :> es, Clock :> es, Log :> es)
     => SuperviseInput -> Eff es (Either SupervisorError Exited)
 supervise input = runExceptT $ do
-    ownLine <- lift (readBytes ownProcStatPath) >>= except . first (OwnIdentityUnread . describeFileFailure)
-    own <- except $ first OwnIdentityUnread $ parseProcessIdentity $ decode ownLine
+    ownLine <- lift (readBytes ownProcStatPath) >>= except . first OwnLineUnread
+    own <- except $ first OwnLineUnparsed $ parseProcessIdentity $ decodeLenient ownLine
     rows <- lift (statusRows input.root) >>= except . first TreeStateUnread
     startedAt <- lift now
     let record child =
@@ -320,33 +325,23 @@ supervise input = runExceptT $ do
                 , tree = treeState rows
                 , exited = Nothing
                 }
-    append $ TE.encodeUtf8 (headerLine HeaderLine {name = input.name, startedAt, supervisor = own.pid}) <> "\n"
+    append $ TE.encodeUtf8 (headerLine HeaderLine {name = input.name, startedAt, supervisorPid = own.pid}) <> "\n"
     logged <-
         lift (runLogged run $ \child -> (child,) <$> writeState input.recordFile launchedCodec (record child))
             >>= except . first CommandNotStarted
-    at <- lift now
+    exitedAt <- lift now
     let code = programExitCode logged.exit
         (child, written) = logged.atStart
     soFar <- lift $ readBytes input.logFile
     append $ (if either (const False) endsInNewline soFar then "" else "\n") <> TE.encodeUtf8 (exitLine code) <> "\n"
     except $ first RecordUnwritable written
-    let exited = Exited {at, code}
+    let exited = Exited {at = exitedAt, code}
     lift (writeState input.recordFile launchedCodec (record child) {exited = Just exited})
         >>= except . first RecordUnwritable
     pure exited
   where
     run = LoggedRun {argv = input.command, directory = input.root, logFile = input.logFile}
     append bytes = lift (appendBytes input.logFile bytes) >>= except . first LogUnappendable
-
-
--- | A gate named on the command line, and where its record is.
-data NamedGate = NamedGate
-    { name :: GateName
-    -- ^ The gate's name.
-    , recordFile :: FilePath
-    -- ^ The record's path ('recordPath').
-    }
-    deriving stock (Eq, Show)
 
 
 -- | What @wait@ needs.
@@ -369,24 +364,27 @@ waitOn :: (Files :> es, Clock :> es) => WaitInput -> Eff es (Either GateError (E
 waitOn input =
     runExceptT $
         readRecord input.gate.recordFile >>= \case
-            Nothing -> pure $ Left $ NoSuchGate input.gate.name
+            Nothing -> pure $ Left $ NoSuchGate input.gate
             Just record -> do
                 began <- lift now
-                let go = do
-                        supervisorStanding <- lift $ standingOf record.supervisor
-                        reading <- readGate input.gate.recordFile supervisorStanding record
-                        moment <- lift now
-                        case nextWaitStep input.bound input.pollSeconds began moment reading.liveness of
-                            PollAfter duration -> lift (wait duration) >> go
-                            ReportNow ->
-                                pure
-                                    Waited
-                                        { name = record.name
-                                        , liveness = reading.liveness
-                                        , elapsed = elapsedSince record.startedAt moment
-                                        , logTail = logTail reading.text
-                                        }
-                Right <$> go
+                Right <$> go record began
+  where
+    -- One poll of the record's gate, from when the wait began: the
+    -- standing, the log, the next step; a poll waits and reads again.
+    go record began = do
+        supervisorStanding <- lift $ standingOf record.supervisor
+        reading <- readGate input.gate.recordFile supervisorStanding record
+        moment <- lift now
+        case nextWaitStep input.bound input.pollSeconds began moment reading.liveness of
+            PollAfter duration -> lift (wait duration) >> go record began
+            ReportNow ->
+                pure
+                    Waited
+                        { name = record.name
+                        , liveness = reading.liveness
+                        , elapsed = elapsedSince record.startedAt moment
+                        , logTail = logTail reading.text
+                        }
 
 
 -- | What @status@ needs.
@@ -420,11 +418,16 @@ status input = runExceptT $ do
         supervisorStanding <- lift $ standingOf record.supervisor
         lift (runExceptT $ readGate file supervisorStanding record) >>= \case
             Right reading ->
-                pure GateStatus {name = record.name, liveness = reading.liveness, lastLine = lastLine reading.text}
+                pure
+                    GateStatusLine
+                        { name = record.name
+                        , liveness = reading.liveness
+                        , lastLine = lastLine reading.text
+                        }
             Left failure
                 | logFault failure.why ->
                     pure
-                        GateStatus
+                        GateStatusLine
                             { name = record.name
                             , liveness = livenessWithoutLog supervisorStanding record.exited
                             , lastLine = ""
@@ -433,14 +436,14 @@ status input = runExceptT $ do
 
 
 -- | Log: the record's log, whole.
-gateLog :: (Files :> es) => NamedGate -> Eff es (Either GateError (Either NamedGateRefusal GateLog))
+gateLog :: (Files :> es) => NamedGate -> Eff es (Either GateError (Either NamedGateRefusal GateLogReport))
 gateLog input =
     runExceptT $
         readRecord input.recordFile >>= \case
-            Nothing -> pure $ Left $ NoSuchGate input.name
+            Nothing -> pure $ Left $ NoSuchGate input
             Just record -> do
                 bytes <- lift (readBytes record.logPath) >>= except . first (unreadable record)
-                pure $ Right GateLog {name = record.name, logPath = record.logPath, text = decode bytes}
+                pure $ Right GateLogReport {name = record.name, logPath = record.logPath, text = decodeLenient bytes}
   where
     unreadable record failure =
         GateError
@@ -469,7 +472,7 @@ forget input =
         readRecord input.gate.recordFile >>= \case
             Nothing -> do
                 there <- lift $ filterM pathExists [input.logFile]
-                if null there then pure $ Left $ NoSuchGate input.gate.name else Right <$> remove there
+                if null there then pure $ Left $ NoSuchGate input.gate else Right <$> remove there
             Just record ->
                 lift (standingOf record.supervisor) >>= \case
                     Live -> pure $ Left $ StillRunning $ running record

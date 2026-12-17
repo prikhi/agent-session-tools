@@ -1,14 +1,17 @@
 {- | The @gate@ types: a gate's name, the launch record every gate command
-reads (the state file @gates/\<name\>.json@, through its codec), and the
-reports of @launch@, @wait@, @status@, @log@ and @forget@ with the exit
-function beside each. The identities are the process table's
-('ProcessIdentity'), and a dirty tree keeps its status rows. Why a gate
-command refuses or could not read or write is "AgentSessionTools.Gate.Failure".
+reads (the state file @gates/\<name\>.json@, through its codec), the gate
+a named command acts on, and the reports of @launch@, @wait@, @status@,
+@log@ and @forget@ with the exit function beside each. The identities
+are the process table's ('ProcessIdentity'), and a dirty tree keeps its
+status rows. Why a gate command refuses or could not read or write is
+"AgentSessionTools.Gate.Failure".
 -}
 module AgentSessionTools.Gate.Types
     ( -- * Names and standings
       GateName (unGateName)
     , parseGateName
+    , gateNameLengthLimit
+    , recordExtension
     , TreeState (..)
     , ProcessStanding (..)
 
@@ -19,15 +22,18 @@ module AgentSessionTools.Gate.Types
     , launchedExit
     , exitedExit
 
+      -- * The gate a named command acts on
+    , NamedGate (..)
+
       -- * Reports
     , Liveness (..)
     , Waited (..)
     , tailLength
     , waitedExit
-    , GateStatus (..)
+    , GateStatusLine (..)
     , GateStatusReport (..)
     , gateStatusExit
-    , GateLog (..)
+    , GateLogReport (..)
     , gateLogExit
     , Forgotten (..)
     , forgottenExit
@@ -42,17 +48,19 @@ import GHC.Generics (Generic)
 import Data.Text qualified as T
 
 import AgentSessionTools.Exit (Exit (..))
+import AgentSessionTools.Files (nameLengthMax, temporarySuffix)
 import AgentSessionTools.Git (StatusRow)
 import AgentSessionTools.GitHub.Types (NonZeroExit, Seconds)
 import AgentSessionTools.Process (Argv, ProcessIdentity)
 import AgentSessionTools.State (StateCodec (..))
+import AgentSessionTools.Text (showText)
 
 
 -- | A gate's name; one running gate per name per checkout. It names the
 -- record and the log, and is typed into @gate wait NAME@ as one word, so
 -- it is built by its parser.
 newtype GateName = GateName {unGateName :: Text}
-    deriving stock (Eq, Ord, Show)
+    deriving stock (Eq, Show)
     deriving newtype (ToJSON)
 
 
@@ -60,20 +68,43 @@ newtype GateName = GateName {unGateName :: Text}
 -- empty; not @.@ or @..@; letters, digits, dot, underscore and dash
 -- alone (ASCII), so the name is one word to the header line's parser,
 -- a file name, and one word to the shell that runs a pasted next
--- command; not starting with a dash. From @build@ the name is @build@;
--- @a/b@, @a b@, @a;b@ and @-x@ are refused.
+-- command; not starting with a dash; at most 'gateNameLengthLimit'
+-- characters, so every file named after the gate fits the file system.
+-- From @build@ the name is @build@; @a/b@, @a b@, @a;b@, @-x@ and a name
+-- past the limit are refused.
 parseGateName :: Text -> Either Text GateName
 parseGateName raw
     | T.null raw = Left "give a name, not an empty one"
     | raw `elem` [".", ".."] = Left $ "a gate name is not " <> raw
     | not (T.all nameCharacter raw) = Left $ "a gate name has only letters, digits, dot, underscore and dash: " <> raw
     | "-" `T.isPrefixOf` raw = Left $ "a gate name does not start with a dash: " <> raw
+    | T.length raw > gateNameLengthLimit = Left tooLong
     | otherwise = Right $ GateName raw
   where
     nameCharacter character =
         isAscii character
             && (isAsciiLower character || isAsciiUpper character || isDigit character || punctuation character)
     punctuation character = character `elem` ['.', '_', '-']
+    tooLong =
+        "a gate name has at most "
+            <> showText gateNameLengthLimit
+            <> " characters, not "
+            <> showText (T.length raw)
+
+
+-- | How long a gate name may be: the file system's limit on one file
+-- name ('nameLengthMax') less the longest name a gate's files take
+-- beyond the name, the record's temporary file
+-- @\<name\>\<recordExtension\>\<temporarySuffix\>@ (@.json.new@, nine
+-- characters; the log's @.log@ is shorter): 246 on Linux. A longer name
+-- reaches the disk and fails there as "File name too long".
+gateNameLengthLimit :: Int
+gateNameLengthLimit = nameLengthMax - length (recordExtension <> temporarySuffix)
+
+
+-- | The record's file extension under @gates/@: @.json@.
+recordExtension :: FilePath
+recordExtension = ".json"
 
 
 -- | A gate name through its parser; a file that holds another text is
@@ -106,10 +137,7 @@ data ProcessStanding
       Live
     | -- | No process, or another process under the same pid.
       Gone
-    deriving stock (Eq, Show, Bounded, Enum, Generic)
-
-
-instance ToJSON ProcessStanding
+    deriving stock (Eq, Show)
 
 
 -- | The launch record: what @gate wait@, @gate status@, @gate forget@
@@ -196,6 +224,16 @@ exitedExit exited
     | otherwise = SubjectFailed
 
 
+-- | A gate named on the command line, and where its record is.
+data NamedGate = NamedGate
+    { name :: GateName
+    -- ^ The gate's name.
+    , recordFile :: FilePath
+    -- ^ The record's path ('AgentSessionTools.Gate.recordPath').
+    }
+    deriving stock (Eq, Show)
+
+
 -- | A gate's state, read by @wait@ and @status@ alike from the
 -- supervisor's standing, the log's last line and the record's exit.
 data Liveness
@@ -253,7 +291,7 @@ waitedExit waited = case waited.liveness of
 
 
 -- | One line of @gate status@.
-data GateStatus = GateStatus
+data GateStatusLine = GateStatusLine
     { name :: GateName
     -- ^ The gate's name.
     , liveness :: Liveness
@@ -264,12 +302,12 @@ data GateStatus = GateStatus
     deriving stock (Eq, Show, Generic)
 
 
-instance ToJSON GateStatus
+instance ToJSON GateStatusLine
 
 
 -- | Every gate with a record, in name order.
 newtype GateStatusReport = GateStatusReport
-    { gates :: [GateStatus]
+    { gates :: [GateStatusLine]
     -- ^ One per record under @gates/@; none when there is no record.
     }
     deriving stock (Eq, Show, Generic)
@@ -287,7 +325,7 @@ gateStatusExit report
 
 
 -- | A gate's log, whole.
-data GateLog = GateLog
+data GateLogReport = GateLogReport
     { name :: GateName
     -- ^ The gate's name.
     , logPath :: FilePath
@@ -299,11 +337,11 @@ data GateLog = GateLog
     deriving stock (Eq, Show, Generic)
 
 
-instance ToJSON GateLog
+instance ToJSON GateLogReport
 
 
 -- | A log printed is done.
-gateLogExit :: GateLog -> Exit
+gateLogExit :: GateLogReport -> Exit
 gateLogExit _ = Done
 
 

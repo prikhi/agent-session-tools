@@ -15,20 +15,16 @@ module AgentSessionTools.Gate.Internal.Read
     , readGate
     , readRecord
     , standingOf
-    , decode
     ) where
 
 import Control.Monad.Trans.Class (lift)
 import Control.Monad.Trans.Except (ExceptT, except)
 import Data.Bifunctor (first)
-import Data.ByteString (ByteString)
 import Data.Text (Text)
 import Effectful (Eff, (:>))
 import System.FilePath ((</>))
 
 import Data.Text qualified as T
-import Data.Text.Encoding qualified as TE
-import Data.Text.Encoding.Error qualified as TE
 
 import AgentSessionTools.Files (FileFailure (..), Files, readBytes)
 import AgentSessionTools.Gate.Failure (GateError (..), GateErrorKind (..), LogUnreadableData (..))
@@ -39,10 +35,12 @@ import AgentSessionTools.Gate.Types
     , Liveness (..)
     , ProcessStanding
     , launchedCodec
+    , recordExtension
     )
 import AgentSessionTools.Process (ProcessIdentity (..), procStatPath)
 import AgentSessionTools.Profile (LogDir (..), ProfileName (..))
 import AgentSessionTools.State (StateDir, StateFailure (..), checkoutKey, readState, stateFilePath)
+import AgentSessionTools.Text (decodeLenient)
 
 
 -- | Where a checkout's gate records live: @gates/@ under the state dir.
@@ -52,7 +50,7 @@ gatesDirectory stateDir = stateFilePath stateDir "gates"
 
 -- | A gate's record: @gates/\<name\>.json@ under the state dir.
 recordPath :: StateDir -> GateName -> FilePath
-recordPath stateDir name = gatesDirectory stateDir </> T.unpack name.unGateName <> ".json"
+recordPath stateDir name = gatesDirectory stateDir </> T.unpack name.unGateName <> recordExtension
 
 
 -- | A gate's log:
@@ -90,10 +88,10 @@ readGate
     :: (Files :> es) => FilePath -> ProcessStanding -> Launched -> ExceptT GateError (Eff es) GateReading
 readGate recordFile supervisorStanding record = do
     bytes <- lift (readBytes record.logPath) >>= except . first unreadable
-    let text = decode bytes
+    let text = decodeLenient bytes
     liveness <-
         except $
-            first (GateError record.logPath) $
+            first (\why -> GateError {file = record.logPath, why}) $
                 livenessOf record.name record.supervisor.pid supervisorStanding text
     settled <- case liveness of
         Vanished -> livenessFromExited . (>>= (.exited)) <$> readRecord recordFile
@@ -119,8 +117,3 @@ readRecord file =
 -- table, read and compared.
 standingOf :: (Files :> es) => ProcessIdentity -> Eff es ProcessStanding
 standingOf identity = standing identity <$> readBytes (procStatPath identity.pid)
-
-
--- | Bytes as text, an invalid sequence replaced.
-decode :: ByteString -> Text
-decode = TE.decodeUtf8With TE.lenientDecode

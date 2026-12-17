@@ -46,21 +46,20 @@ module AgentSessionTools.Git
     , GitOutputUnexpectedData (..)
     , GitRead (..)
     , describeGitFailure
+    , gitFailureExit
     , runGitProcess
     ) where
 
 import Data.Aeson (ToJSON)
 import Data.Bifunctor (first)
-import Data.ByteString (ByteString)
 import Data.Text (Text)
 import Effectful (Dispatch (Dynamic), DispatchOf, Eff, Effect, (:>))
 import Effectful.Dispatch.Dynamic (interpret_, send)
 import GHC.Generics (Generic)
 
 import Data.Text qualified as T
-import Data.Text.Encoding qualified as TE
-import Data.Text.Encoding.Error qualified as TE
 
+import AgentSessionTools.Exit (Exit (..))
 import AgentSessionTools.Git.Internal.Output
     ( AddedLine (..)
     , Commit (..)
@@ -86,7 +85,7 @@ import AgentSessionTools.Process
     , describeProcessFailure
     , runProgram
     )
-import AgentSessionTools.Text (firstLine, showText)
+import AgentSessionTools.Text (decodeLenient, firstLine, showText)
 
 
 -- | The git reads.
@@ -298,6 +297,15 @@ describeGitFailure = \case
         ReadAddedLines -> "reading the commits' added lines"
 
 
+-- | A git failure is a read the tool could not make, whichever way git
+-- gave no answer.
+gitFailureExit :: GitFailure -> Exit
+gitFailureExit = \case
+    GitUnavailable _ -> Unreachable
+    GitExited _ -> Unreachable
+    GitOutputUnexpected _ -> Unreachable
+
+
 -- | The real git, run as @git -C <directory> ...@ through the Process
 -- effect.
 runGitProcess :: (Process :> es) => Eff (Git : es) a -> Eff es a
@@ -336,7 +344,7 @@ runGitProcess = interpret_ $ \case
         run root arguments >>= \case
             Left failure -> pure $ Left failure
             Right finished -> pure $ case finished.exit of
-                ExitedZero -> Right $ decode finished.stdout
+                ExitedZero -> Right $ decodeLenient finished.stdout
                 ExitedNonZero code -> Left $ exited which code finished.stderr
     -- @rev-parse --verify --quiet@: the object the ref names, or Nothing
     -- when the ref does not exist (exit 1, as git-rev-parse(1) documents
@@ -345,7 +353,7 @@ runGitProcess = interpret_ $ \case
     -- A read whose exit 1 is an answer (nothing there) and whose exit 0
     -- prints a commit id.
     zeroOrOne which finished = case finished.exit of
-        ExitedZero -> Just <$> parsed which parseSha (firstLine $ decode finished.stdout)
+        ExitedZero -> Just <$> parsed which parseSha (firstLine $ decodeLenient finished.stdout)
         ExitedNonZero code
             | code.unNonZeroExit == 1 -> Right Nothing
             | otherwise -> Left $ exited which code finished.stderr
@@ -353,8 +361,6 @@ runGitProcess = interpret_ $ \case
         first GitUnavailable <$> runProgram Argv {program = "git", arguments = "-C" : T.pack root : arguments}
     parsed which parse = first (\why -> GitOutputUnexpected GitOutputUnexpectedData {read = which, why}) . parse
     exited which code err = GitExited GitExitedData {read = which, code, line = errorLine err}
-    errorLine out = case filter (not . T.null) $ T.lines $ decode out of
+    errorLine out = case filter (not . T.null) $ T.lines $ decodeLenient out of
         line : _ -> line
         [] -> "(no message)"
-    decode :: ByteString -> Text
-    decode = TE.decodeUtf8With TE.lenientDecode

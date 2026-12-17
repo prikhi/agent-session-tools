@@ -32,10 +32,10 @@ import Data.Text qualified as T
 import AgentSessionTools.Cli.Internal.Spec (Node, Parse, Spec (..), group, leaf, nonEmptyText, valued)
 import AgentSessionTools.Cli.Types (Command (..), GateCommandOptions (..), WaitOptions (..))
 import AgentSessionTools.Exit (Exit (..))
-import AgentSessionTools.Gate.Types (GateName, parseGateName)
-import AgentSessionTools.GitHub.Types (Seconds)
+import AgentSessionTools.Gate.Types (GateName, parseGateName, tailLength)
+import AgentSessionTools.GitHub.Types (Seconds (..))
 import AgentSessionTools.Process (Argv (..))
-import AgentSessionTools.Profile (parseBound)
+import AgentSessionTools.Profile (harnessCeiling, parseBound)
 
 
 -- | @gate@: the six commands.
@@ -80,7 +80,7 @@ launch =
                     <> "--profile and --json go before --; every word after -- belongs to CMD."
             , exits = launchExitHelp
             , requests = gateRequests
-            , stateFiles = recordFile
+            , stateFiles = recordStateFile
             , start = startLine
             , flags = []
             , arguments = ([nameArgument], Just commandArgument)
@@ -100,7 +100,7 @@ run =
                     <> "and write the exit into the record; print nothing."
             , exits = runExitHelp
             , requests = gateRequests
-            , stateFiles = recordFile
+            , stateFiles = recordStateFile
             , start = startLine
             , flags = []
             , arguments = ([nameArgument], Just commandArgument)
@@ -116,17 +116,20 @@ wait =
             { name = "wait"
             , help =
                 "Wait on the gate NAME: every poll-seconds read its log whole and inspect the last line; "
-                    <> "print the liveness, the seconds since the launch and the last 20 lines; "
-                    <> "after the bound still running, exit 4 and call again."
+                    <> "print the liveness, the seconds since the launch and the last "
+                    <> show tailLength
+                    <> " lines; after the bound still running, exit 4 and call again."
             , exits = waitExitHelp
             , requests = gateRequests
-            , stateFiles = recordFile
+            , stateFiles = recordStateFile
             , start = startLine
             , flags =
                 [ valued
                     ["bound"]
                     "SECS"
-                    "Give up after this many seconds instead of the profile's bound-seconds; under 600"
+                    ( "Give up after this many seconds instead of the profile's bound-seconds; under "
+                        <> show harnessCeiling.unSeconds
+                    )
                     parseBoundFlag
                     $ \value line -> GateLine {name = line.name, command = line.command, bound = Just value}
                 ]
@@ -165,7 +168,7 @@ gateLog =
                     <> "once it has exited; a command that wrote nothing leaves the header and the EXIT line."
             , exits = logExitHelp
             , requests = gateRequests
-            , stateFiles = recordFile
+            , stateFiles = recordStateFile
             , start = startLine
             , flags = []
             , arguments = ([nameArgument], Nothing)
@@ -182,7 +185,7 @@ forget =
             , help = "Remove the gate's record and its log, once it is not running; say what was removed."
             , exits = forgetExitHelp
             , requests = gateRequests
-            , stateFiles = recordFile
+            , stateFiles = recordStateFile
             , start = startLine
             , flags = []
             , arguments = ([nameArgument], Nothing)
@@ -210,9 +213,9 @@ ps =
             }
 
 
--- | The state file every named gate command reads.
-recordFile :: String
-recordFile = "gates/<name>.json"
+-- | The state file every named gate command reads, as the help names it.
+recordStateFile :: String
+recordStateFile = "gates/<name>.json"
 
 
 -- | The requests one run of any gate command makes: none.
@@ -223,60 +226,6 @@ gateRequests = 0
 -- | The requests one @ps@ run makes: none.
 psRequests :: Int
 psRequests = 0
-
-
--- | @NAME@, through the gate name's parser. Not required at cmdargs'
--- level: cmdargs checks a required argument before it honours @--help@,
--- and in its own words; 'nameOf' requires it at the line's end instead.
-nameArgument :: Arg GateLine
-nameArgument =
-    Arg
-        { argValue = \raw line ->
-            (\name -> GateLine {name = Just name, command = line.command, bound = line.bound}) <$> parseGateNameRaw raw
-        , argType = "NAME"
-        , argRequire = False
-        }
-
-
--- | The words after @--@, each kept in order.
-commandArgument :: Arg GateLine
-commandArgument =
-    Arg
-        { argValue = \raw line -> Right GateLine {name = line.name, command = line.command <> [raw], bound = line.bound}
-        , argType = "-- CMD ARGS..."
-        , argRequire = False
-        }
-
-
--- | A gate name from the command line, refused in the parser's words,
--- which carry the value.
-parseGateNameRaw :: Parse GateName
-parseGateNameRaw raw = first T.unpack $ parseGateName $ T.pack raw
-
-
--- | @--bound@'s value: not empty, then whole seconds through the
--- profile's bound rule.
-parseBoundFlag :: Parse Seconds
-parseBoundFlag raw = do
-    text <- nonEmptyText raw
-    case readMaybe $ T.unpack text of
-        Just number -> first T.unpack $ parseBound number
-        Nothing -> Left $ "give whole seconds, not " <> raw
-
-
--- | The name, which every named command needs.
-nameOf :: GateLine -> Either String GateName
-nameOf line = maybe (Left "give NAME, the gate's name") Right line.name
-
-
--- | The name and the command, which @launch@ and @run@ need.
-namedCommand :: GateLine -> Either String GateCommandOptions
-namedCommand line = do
-    name <- nameOf line
-    command <- case line.command of
-        program : arguments -> Right Argv {program, arguments = map T.pack arguments}
-        [] -> Left "give the command after --, as -- CMD ARGS..."
-    Right GateCommandOptions {name, command}
 
 
 -- | @launch@'s exits with what each means here: the one list, which
@@ -338,3 +287,57 @@ forgetExitHelp =
 -- 'AgentSessionTools.Ps.psExit' ranges over.
 psExitHelp :: [(Exit, String)]
 psExitHelp = [(Done, "every process under the root listed")]
+
+
+-- | @NAME@, through the gate name's parser. Not required at cmdargs'
+-- level: cmdargs checks a required argument before it honours @--help@,
+-- and in its own words; 'nameOf' requires it at the line's end instead.
+nameArgument :: Arg GateLine
+nameArgument =
+    Arg
+        { argValue = \raw line ->
+            (\name -> GateLine {name = Just name, command = line.command, bound = line.bound}) <$> parseGateNameRaw raw
+        , argType = "NAME"
+        , argRequire = False
+        }
+
+
+-- | The words after @--@, each kept in order.
+commandArgument :: Arg GateLine
+commandArgument =
+    Arg
+        { argValue = \raw line -> Right GateLine {name = line.name, command = line.command <> [raw], bound = line.bound}
+        , argType = "-- CMD ARGS..."
+        , argRequire = False
+        }
+
+
+-- | A gate name from the command line, refused in the parser's words,
+-- which carry the value.
+parseGateNameRaw :: Parse GateName
+parseGateNameRaw raw = first T.unpack $ parseGateName $ T.pack raw
+
+
+-- | @--bound@'s value: not empty, then whole seconds through the
+-- profile's bound rule.
+parseBoundFlag :: Parse Seconds
+parseBoundFlag raw = do
+    text <- nonEmptyText raw
+    case readMaybe $ T.unpack text of
+        Just number -> first T.unpack $ parseBound number
+        Nothing -> Left $ "give whole seconds, not " <> raw
+
+
+-- | The name, which every named command needs.
+nameOf :: GateLine -> Either String GateName
+nameOf line = maybe (Left "give NAME, the gate's name") Right line.name
+
+
+-- | The name and the command, which @launch@ and @run@ need.
+namedCommand :: GateLine -> Either String GateCommandOptions
+namedCommand line = do
+    name <- nameOf line
+    command <- case line.command of
+        program : arguments -> Right Argv {program, arguments = map T.pack arguments}
+        [] -> Left "give the command after --, as -- CMD ARGS..."
+    Right GateCommandOptions {name, command}

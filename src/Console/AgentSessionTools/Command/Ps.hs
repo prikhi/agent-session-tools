@@ -12,8 +12,7 @@ import Effectful (liftIO)
 import System.Directory (getCurrentDirectory)
 
 import AgentSessionTools.Cli.Types (Shared)
-import AgentSessionTools.Exit (Exit (Unreachable))
-import AgentSessionTools.Git (checkoutRoot)
+import AgentSessionTools.Git (checkoutRoot, gitFailureExit)
 import AgentSessionTools.Ps (PsInput (..), ps, psErrorExit, psExit)
 import AgentSessionTools.Render (checkoutStop, psStop, renderPs)
 import Console.AgentSessionTools.Finish (finish, orStop)
@@ -27,7 +26,7 @@ runPs :: Shared -> IO ()
 runPs shared = do
     cwd <- getCurrentDirectory
     runLocal $ do
-        root <- checkoutRoot cwd >>= orStop (checkoutStop "ps" cwd) (const Unreachable)
+        root <- checkoutRoot cwd >>= orStop (checkoutStop "ps" cwd) gitFailureExit
         report <- ps PsInput {root} >>= orStop psStop psErrorExit
         liftIO $ printReport shared renderPs report
         liftIO $ finish $ psExit report

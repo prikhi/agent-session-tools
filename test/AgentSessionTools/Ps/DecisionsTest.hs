@@ -1,12 +1,14 @@
 {- | The @ps@ decisions, under the command's own module name so the suite
 may import the Internal module (the fence admits a test named under
-@AgentSessionTools.Ps@): the pid an entry names; the working-directory
-test by path segments; the cmdline split, an argument with spaces inside
-it kept whole; the port's range; a socket-table row in LISTEN state and
-one not, an IPv6 row, a port past 65535 refused; the inode an fd link
-names; the join of the listeners to a process's fds. The process-table
-line itself is read by the core's 'parseProcessIdentity', tested beside
-it in "AgentSessionTools.ProcessTest".
+@AgentSessionTools.Ps@): where the tables are; the pid an entry names;
+the working-directory test by path segments; the cmdline split, an
+argument with spaces inside it kept whole; the port's range; a
+socket-table row in LISTEN state and one not, an IPv6 row, a port past
+65535 refused; the inode an fd link names; the join of the listeners to
+a process's fds; the reading a failed read settles to, and the process
+a reading lists. The process-table line itself is read by the core's
+'parseProcessIdentity', tested beside it in
+"AgentSessionTools.ProcessTest".
 -}
 module AgentSessionTools.Ps.DecisionsTest
     ( tests
@@ -19,19 +21,26 @@ import Data.Text qualified as T
 
 import AgentSessionTools.Assert (assertContains, assertLeft)
 import AgentSessionTools.Build (anyAddress6, header, port, root, row)
-import AgentSessionTools.Process (Argv (..), Pid (..))
+import AgentSessionTools.Files (FileFailure (..), FileProblem (..))
+import AgentSessionTools.Process (Argv (..), Pid (..), ProcessIdentity (..), StartTicks (..))
 import AgentSessionTools.Ps.Internal.Proc
     ( Listener (..)
     , Port (unPort)
+    , ProcessReading (..)
+    , RunningProcess (..)
     , SocketInode (..)
     , entryPid
+    , listedProcess
     , listenState
     , listeners
     , listeningPorts
     , parseCmdline
     , parseListener
     , parsePort
+    , processTable
+    , readingOf
     , socketInode
+    , socketTables
     , underRoot
     )
 
@@ -41,7 +50,10 @@ tests :: TestTree
 tests =
     testGroup
         "Ps decisions"
-        [ testCase "a process-table entry of digits alone names a pid; net, self, an empty name and 12a name none" $ do
+        [ testCase "the process table is /proc, and the socket tables are its net/tcp and net/tcp6" $ do
+            processTable @?= "/proc"
+            socketTables @?= ["/proc/net/tcp", "/proc/net/tcp6"]
+        , testCase "a process-table entry of digits alone names a pid; net, self, an empty name and 12a name none" $ do
             entryPid "1234" @?= Just (Pid 1234)
             mapM_ (\name -> assertEqual name Nothing $ entryPid name) ["net", "self", "thread-self", "", "12a"]
         , testCase "a cwd is under the root by segments: the root and below, not a sibling with the root's prefix" $ do
@@ -87,11 +99,33 @@ tests =
                 (\target -> assertEqual target Nothing $ socketInode target)
                 ["/dev/null", "pipe:[8]", "socket:[x]", "anon_inode:[eventpoll]", "socket:[]"]
         , testCase "the ports a process listens on: its fds' listeners, each once, ascending; no fds is no port" $ do
-            let held = [listener 1 9090, listener 2 8080, listener 3 9090, listener 4 7070]
-            listeningPorts held (map SocketInode [3, 1, 2, 2, 9]) @?= [port 8080, port 9090]
-            listeningPorts held [] @?= []
+            let listening = [listener 1 9090, listener 2 8080, listener 3 9090, listener 4 7070]
+            listeningPorts listening (map SocketInode [3, 1, 2, 2, 9]) @?= [port 8080, port 9090]
+            listeningPorts listening [] @?= []
             listeningPorts [] [SocketInode 1] @?= []
+        , testCase "a failed read settles the reading: a missing file is the process gone, left out; else unreadable" $
+            mapM_
+                (\(problem, reading) -> assertEqual (show problem) reading $ readingOf $ FileFailure cwdOf7 problem)
+                [ (Missing, LeftOut)
+                , (NoPermission, Unreadable)
+                , (WrongKind, Unreadable)
+                , (AlreadyThere, Unreadable)
+                , (DiskFull, Unreadable)
+                , (OtherIO "x", Unreadable)
+                ]
+        , testCase "a reading lists its process when it is listed, and nothing when left out or unreadable" $ do
+            listedProcess (Listed process) @?= Just process
+            listedProcess LeftOut @?= Nothing
+            listedProcess Unreadable @?= Nothing
         ]
+  where
+    cwdOf7 = "/proc/7/cwd"
+    process =
+        RunningProcess
+            { identity = ProcessIdentity {pid = Pid 7, startTicks = StartTicks 100}
+            , argv = Argv "sleep" ["30"]
+            , ports = [port 8080]
+            }
 
 
 -- | A listener on the port under the inode.

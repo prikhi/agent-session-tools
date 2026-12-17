@@ -1192,6 +1192,25 @@ Doubts: a name with a shell metacharacter still breaks a pasted next
 command, and the parser does not refuse those; the first such name adds
 its rule.
 
+Amended 2026-12-17, the doubt engaged a second time: a name of 251
+characters reached the disk and failed there as a 6, "File name too
+long" (the review's adversarial reader typed it; 200 worked), a usage
+fact reported as a read failure. `parseGateName` now refuses a name
+over `gateNameLengthLimit`: `Files.nameLengthMax` (`NAME_MAX`, the
+file system's limit on one file name, 255 on Linux in `limits.h`;
+`pathconf(3)` reads it as `_PC_NAME_MAX`) less the longest name a
+gate's files take beyond the name, the record's temporary file
+`<name>.json.new` (`Files.temporarySuffix`, which the whole write lands
+in before the rename): 246. The review's arithmetic, 250 for `.json`
+alone, was wrong by that suffix: a 250-character name launched, and the
+supervisor's record write failed "File name too long" in the live run
+that first carried the rule. The limit is computed from the extension
+and the suffix, so a change to either moves it. The refusal names the
+limit and the length given. Refused: reading the limit from the state
+dir at run time (`pathconf` on a directory that may not exist yet; the
+rule is one number on Linux, and the name is one word for the shell,
+not a path); a hand-spelled 246 (a second spelling of the suffix).
+
 ## 2026-12-17: The detached start makes the log's directory, and launch's record wait is the profile's bound
 
 `startDetached` makes the log's directories as `writeBytes` and
@@ -1630,3 +1649,48 @@ both); a landing by wall-clock time (the fake has no clock to read).
 
 Doubts: the landing counts reads of its own path, so a test that reads
 the record for another reason moves the landing earlier.
+
+## 2026-12-17: The status line is `GateStatusLine`, and the log report `GateLogReport`
+
+The design's gate block (its Haskell declarations) names the per-gate
+line of `gate status` `GateStatus`, which is also the `Command`
+constructor for `gate status`, and the log's report `GateLog`, also the
+`Command` constructor for `gate log`; a module reading both has two
+meanings for one word. The line is `GateStatusLine` (as the doctor's
+is `DoctorLine`; the whole stays `GateStatusReport`) and the report
+`GateLogReport`; the `Command` constructors keep their words, since they
+are the command line's. The design is patched after the merge. Beside
+it, `NoSuchGate` carries the `NamedGate` (the name and the record path
+read), so the stop line's site is the file the command read, not a
+second spelling of `gates/<name>.json` in the renderer.
+
+Refused: renaming the `Command` constructors (the command line's words
+are read by the dispatch table, and the parse table pins them); a
+qualified import at each site (the collision would stay for every new
+reader).
+
+Doubts: the JSON keys are unchanged, so the golden files do not show
+the rename; a reader of the goldens alone sees the design's name.
+
+## 2026-12-17: A record the tool cannot read, and a file still there after its removal, name `rm -f` as next
+
+The `RecordUnreadable` stop for a record that does not decode, or is of
+a version this tool does not read, names `rm -f '<record path>'` as its
+next command; the tool itself never removes what it cannot read (the
+State law: a file that does not decode stops the command by name, never
+silently replaced), so the agent clears it knowingly, and `gate forget`
+is not the way through, since it reads the record first. A record the
+disk refused to read or write names no next command: its content is not
+at fault. The `NotRemoved` next line is `rm -f '<file>'` too. The `-f`:
+under GNU rm the last flag wins, so the line holds under an `rm -i`
+alias, where a call without a terminal would otherwise swallow the
+prompt and fail silently (the owner's shell aliases `rm` so).
+
+Refused: `gate forget` removing an undecodable record (the State law);
+a `--force` on `forget` (a second flag for one case, and a removal the
+tool cannot read back as its own); `rm` without `-f` (the alias
+footgun, seen on the owner's machine).
+
+Doubts: `rm -f` on a path the agent did not read is a removal the tool
+asked for by name; the stop line says why first, and the path is the
+record's alone.

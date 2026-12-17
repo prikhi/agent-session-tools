@@ -12,8 +12,6 @@ module AgentSessionTools.Gate.Render
     , renderGateStatus
     , renderGateLog
     , renderForgotten
-    , livenessMark
-    , livenessWords
     , dirtyRowsShown
     ) where
 
@@ -24,9 +22,9 @@ import Data.Text qualified as T
 import AgentSessionTools.Gate.Failure (gateWaitNext)
 import AgentSessionTools.Gate.Types
     ( Forgotten (..)
-    , GateLog (..)
+    , GateLogReport (..)
     , GateName (unGateName)
-    , GateStatus (..)
+    , GateStatusLine (..)
     , GateStatusReport (..)
     , Launched (..)
     , Liveness (..)
@@ -101,13 +99,14 @@ renderWaited profile waited = T.unlines $ verdict : map plainAscii waited.logTai
 
 
 -- | The verdict, then one line per gate: the mark, the name, the
--- liveness and the log's last line folded onto ASCII, in aligned
--- columns. The verdict is from the worst liveness, running first since
--- the agent must wait: @WARN: M of N running@ when any runs,
+-- liveness and the log's last line folded onto ASCII, in columns as
+-- wide as the widest mark, name and words listed, two spaces apart.
+-- The verdict is from the worst liveness, running first since the
+-- agent must wait: @WARN: M of N running@ when any runs,
 -- @FAIL: K of N failed@ when any failed or vanished and none runs,
 -- @OK: N gates@ when none runs or failed, @OK: no gates@ for none. From
 -- one gate @build@ passed whose log ends @EXIT=0@ the text is
--- @OK: 1 gate@, then @OK    build  passed                EXIT=0@.
+-- @OK: 1 gate@, then @OK  build  passed  EXIT=0@.
 renderGateStatus :: GateStatusReport -> Text
 renderGateStatus report = T.unlines $ verdict : map gateLine report.gates
   where
@@ -117,23 +116,29 @@ renderGateStatus report = T.unlines $ verdict : map gateLine report.gates
         | failed > 0 = "FAIL: " <> showText failed <> " of " <> total <> " failed"
         | otherwise = "OK: " <> total <> (if length report.gates == 1 then " gate" else " gates")
     total = showText $ length report.gates
-    running = length [() | gate <- report.gates, gate.liveness == Running]
-    failed = length [() | gate <- report.gates, isFailed gate.liveness]
+    running = length $ filter ((== Running) . (.liveness)) report.gates
+    failed = length $ filter (isFailed . (.liveness)) report.gates
     isFailed = \case
         Running -> False
         Passed -> False
         Failed _ -> True
         Vanished -> True
     gateLine gate =
-        T.justifyLeft 6 ' ' (livenessMark gate.liveness)
-            <> T.justifyLeft (width + 2) ' ' gate.name.unGateName
-            <> T.justifyLeft 22 ' ' (livenessWords gate.liveness)
+        T.justifyLeft markWidth ' ' (livenessMark gate.liveness)
+            <> "  "
+            <> T.justifyLeft nameWidth ' ' gate.name.unGateName
+            <> "  "
+            <> T.justifyLeft wordsWidth ' ' (livenessWords gate.liveness)
+            <> "  "
             <> plainAscii gate.lastLine
-    width = maximum $ 1 : map (\gate -> T.length gate.name.unGateName) report.gates
+    markWidth = widest $ livenessMark . (.liveness)
+    nameWidth = widest (.name.unGateName)
+    wordsWidth = widest $ livenessWords . (.liveness)
+    widest column = maximum $ 1 : map (T.length . column) report.gates
 
 
 -- | The log as it is on disk, folded onto ASCII.
-renderGateLog :: GateLog -> Text
+renderGateLog :: GateLogReport -> Text
 renderGateLog gateLog = plainAscii gateLog.text
 
 

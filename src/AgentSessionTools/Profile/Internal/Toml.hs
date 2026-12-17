@@ -6,6 +6,7 @@ a value that breaks its rule is an error naming the key. The
 -}
 module AgentSessionTools.Profile.Internal.Toml
     ( parseProfile
+    , gateKeys
     , harnessCeiling
     , parseBound
     ) where
@@ -119,10 +120,31 @@ checksTable = do
 -- | @[gate]@: @log-dir@ an absolute path.
 gateTable :: ParseTable l GateProfile
 gateTable = do
-    logDir <- reqKeyOf "log-dir" $ validated "log-dir" parseLogDir
-    pollSeconds <- reqKeyOf "poll-seconds" $ whole "poll-seconds" positiveSeconds
-    boundSeconds <- reqKeyOf "bound-seconds" $ whole "bound-seconds" parseBound
+    logDir <- reqKeyOf logDirKey $ validated logDirKey parseLogDir
+    pollSeconds <- reqKeyOf pollSecondsKey $ whole pollSecondsKey positiveSeconds
+    boundSeconds <- reqKeyOf boundSecondsKey $ whole boundSecondsKey parseBound
     pure GateProfile {logDir, pollSeconds, boundSeconds}
+
+
+-- | The @[gate]@ table's keys, in the example file's order: what the
+-- table's parser reads, and what a missing table's error names.
+gateKeys :: [Text]
+gateKeys = [logDirKey, pollSecondsKey, boundSecondsKey]
+
+
+-- | @[gate]@'s @log-dir@.
+logDirKey :: Text
+logDirKey = "log-dir"
+
+
+-- | @[gate]@'s @poll-seconds@.
+pollSecondsKey :: Text
+pollSecondsKey = "poll-seconds"
+
+
+-- | @[gate]@'s @bound-seconds@.
+boundSecondsKey :: Text
+boundSecondsKey = "bound-seconds"
 
 
 -- | @[transcript]@ and its @prices@ table, one row per model.

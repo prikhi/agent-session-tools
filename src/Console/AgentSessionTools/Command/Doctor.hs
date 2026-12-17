@@ -12,8 +12,7 @@ import System.Directory (getCurrentDirectory)
 
 import AgentSessionTools.Cli.Types (Shared (..))
 import AgentSessionTools.Doctor (DoctorInput (..), ProfileFound (..), Timed (..), doctor, doctorExit)
-import AgentSessionTools.Exit (Exit (Unreachable))
-import AgentSessionTools.Git (defaultBaseRef)
+import AgentSessionTools.Git (defaultBaseRef, gitFailureExit)
 import AgentSessionTools.Profile
     ( Profile (..)
     , ProfileEntry (..)
@@ -63,7 +62,7 @@ runScan shared = do
     profilesDir <- profilesDirectory
     runLocal $ do
         setting <- locate profilesDir shared.profile cwd >>= orStop (profileStop "scan") profileErrorExit
-        checkout <- orStop (checkoutStop "scan" cwd) (const Unreachable) setting.checkout.value
+        checkout <- orStop (checkoutStop "scan" cwd) gitFailureExit setting.checkout.value
         report <-
             scan
                 ScanInput

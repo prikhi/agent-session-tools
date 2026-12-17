@@ -31,7 +31,7 @@ import AgentSessionTools.Build
     , modifiedRow
     , stale
     , statLine
-    , supervisorId
+    , supervisorIdentity
     , times
     , utc
     )
@@ -76,6 +76,7 @@ import AgentSessionTools.Gate.Types
     , Liveness (..)
     , ProcessStanding (..)
     , TreeState (..)
+    , gateNameLengthLimit
     , parseGateName
     , tailLength
     )
@@ -102,7 +103,25 @@ tests =
             )
             $ mapM_
                 (\raw -> assertContains "letters, digits, dot, underscore and dash" =<< assertLeft (parseGateName raw))
-                ["a/b", "a b", "a\0b", "a;b", "x*", "a$b", "it's", "a|b", "a&b", "a`b", "a(b", "a<b", "a?b", "a[b"]
+                [ "a/b"
+                , "a b"
+                , "a\0b"
+                , "a;b"
+                , "x*"
+                , "a$b"
+                , "it's"
+                , "a|b"
+                , "a&b"
+                , "a`b"
+                , "a(b"
+                , "a<b"
+                , "a?b"
+                , "a[b"
+                ]
+        , testCase "a name of 246 characters is itself; 247 is refused naming the limit (NAME_MAX less .json.new)" $ do
+            gateNameLengthLimit @?= 246
+            fmap (.unGateName) (parseGateName $ T.replicate 246 "a") @?= Right (T.replicate 246 "a")
+            assertContains "246" =<< assertLeft (parseGateName $ T.replicate 247 "a")
         , testCase "the header line has the design's form, and parses back; another line is no header" $ do
             headerLine header @?= "# agent-session-tools gate demo started 2026-12-08T08:00:00Z supervisor 7"
             parseHeaderLine (headerLine header) @?= Just header
@@ -127,10 +146,10 @@ tests =
             treeState [] @?= Clean
             treeState [modifiedRow] @?= Dirty [modifiedRow]
         , testCase "a process is live when its line is there with the identity's start ticks; else gone" $ do
-            standing supervisorId (Right $ statLine 7 100) @?= Live
-            standing supervisorId (Right $ statLine 7 101) @?= Gone
-            standing supervisorId (Left $ FileFailure (procStatPath $ Pid 7) Missing) @?= Gone
-            standing supervisorId (Right "garbage") @?= Gone
+            standing supervisorIdentity (Right $ statLine 7 100) @?= Live
+            standing supervisorIdentity (Right $ statLine 7 101) @?= Gone
+            standing supervisorIdentity (Left $ FileFailure (procStatPath $ Pid 7) Missing) @?= Gone
+            standing supervisorIdentity (Right "garbage") @?= Gone
         , testCase "a pid alone is live when its line is there and parses; a missing or unparseable line is gone" $ do
             pidStanding (Right $ statLine 7 100) @?= Live
             pidStanding (Right $ statLine 7 101) @?= Live
@@ -194,8 +213,8 @@ tests =
     ended = [Passed, Failed code3, Vanished]
     exitedWith code = Exited {at = utc 8 1, code}
     stepAt = nextWaitStep (Seconds 60) (Seconds 15) (utc 8 0)
-    step = recordWaitStep supervisorId (Seconds 60) (utc 8 0)
-    stillRunning = GateStillRunningData {name = demo, supervisor = supervisorId}
+    step = recordWaitStep supervisorIdentity (Seconds 60) (utc 8 0)
+    stillRunning = GateStillRunningData {name = demo, supervisor = supervisorIdentity}
 
 
 -- | The demo gate's log: the header for supervisor 7, then the text.
@@ -205,7 +224,7 @@ logOf text = headerLine header <> "\n" <> text
 
 -- | The demo gate's header: supervisor 7, started at 08:00.
 header :: HeaderLine
-header = HeaderLine {name = demo, startedAt = utc 8 0, supervisor = Pid 7}
+header = HeaderLine {name = demo, startedAt = utc 8 0, supervisorPid = Pid 7}
 
 
 -- | Generated header lines.
@@ -213,5 +232,5 @@ headerLines :: Gen HeaderLine
 headerLines = do
     name <- gateNames
     startedAt <- times
-    supervisor <- Pid <$> Gen.int (Range.linear 1 99999)
-    pure HeaderLine {name, startedAt, supervisor}
+    supervisorPid <- Pid <$> Gen.int (Range.linear 1 99999)
+    pure HeaderLine {name, startedAt, supervisorPid}

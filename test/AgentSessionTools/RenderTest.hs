@@ -29,7 +29,7 @@ import AgentSessionTools.Build
     , modifiedRow
     , port
     , renamedRow
-    , supervisorId
+    , supervisorIdentity
     , utc
     )
 import AgentSessionTools.Cli.Types (CommandLineError (..))
@@ -51,8 +51,8 @@ import AgentSessionTools.Gate
     , Forgotten (..)
     , GateError (..)
     , GateErrorKind (..)
-    , GateLog (..)
-    , GateStatus (..)
+    , GateLogReport (..)
+    , GateStatusLine (..)
     , GateStatusReport (..)
     , GateStillRunningData (..)
     , GateStillStartingData (..)
@@ -60,6 +60,7 @@ import AgentSessionTools.Gate
     , Launched (..)
     , Liveness (..)
     , LogUnreadableData (..)
+    , NamedGate (..)
     , NamedGateRefusal (..)
     , ProcessStanding (..)
     , RecordNotWrittenData (..)
@@ -256,17 +257,22 @@ gateReportTests =
             @?= ["WARN: demo running after 12 s", "hello", "EXIT=3", "next: agent-session-tools gate wait demo"]
         T.lines (renderWaited (Just $ ProfileName "example") $ waitedWith Running ["hello"])
             @?= ["WARN: demo running after 12 s", "hello", "next: agent-session-tools --profile example gate wait demo"]
-    , testCase "status: the verdict first, then one aligned line per gate: its mark, name, liveness and last line" $ do
-        let report = GateStatusReport [GateStatus demo Passed "EXIT=0", GateStatus longer Running "building..."]
+    , testCase "status: the verdict first, then one line per gate in columns: mark, name, liveness, last line" $ do
+        let report =
+                GateStatusReport [GateStatusLine demo Passed "EXIT=0", GateStatusLine longer Running "building..."]
             text = renderGateStatus report
         assertPlainAscii text
+        -- Each column is as wide as its widest entry (WARN, longname,
+        -- running), two spaces apart; the last line is not padded.
         T.lines text
             @?= [ "WARN: 1 of 2 running"
-                , "OK" <> spaces 4 <> "demo" <> spaces 6 <> "passed" <> spaces 16 <> "EXIT=0"
-                , "WARN" <> spaces 2 <> "longname" <> spaces 2 <> "running" <> spaces 15 <> "building..."
+                , "OK" <> spaces 4 <> "demo" <> spaces 6 <> "passed" <> spaces 3 <> "EXIT=0"
+                , "WARN" <> spaces 2 <> "longname" <> spaces 2 <> "running" <> spaces 2 <> "building..."
                 ]
+        T.lines (renderGateStatus $ GateStatusReport [GateStatusLine demo Passed "EXIT=0"])
+            @?= ["OK: 1 gate", "OK  demo  passed  EXIT=0"]
         mapM_
-            (\liveness -> assertPlainAscii $ renderGateStatus $ GateStatusReport [GateStatus demo liveness ""])
+            (\liveness -> assertPlainAscii $ renderGateStatus $ GateStatusReport [GateStatusLine demo liveness ""])
             everyLiveness
     , testCase "status: OK with the count when none runs or failed; WARN when any runs; FAIL when any failed" $ do
         assertEqual "no gates" "OK: no gates\n" $ renderGateStatus $ GateStatusReport []
@@ -276,7 +282,7 @@ gateReportTests =
         assertEqual "one vanished" "FAIL: 1 of 2 failed" $ verdictOf [Passed, Vanished]
         assertEqual "running outranks failed" "WARN: 1 of 3 running" $ verdictOf [Passed, Failed code3, Running]
     , testCase "log: the text as it is" $
-        renderGateLog GateLog {name = demo, logPath = "/tmp/demo.log", text = "# header\nout\nEXIT=0\n"}
+        renderGateLog GateLogReport {name = demo, logPath = "/tmp/demo.log", text = "# header\nout\nEXIT=0\n"}
             @?= "# header\nout\nEXIT=0\n"
     , testCase "forgotten: the verdict then one removed line per file" $ do
         let text = renderForgotten Forgotten {name = demo, removed = ["/state/gates/demo.json", "/tmp/demo.log"]}
@@ -285,10 +291,11 @@ gateReportTests =
     , testCase "echoed text outside printable ASCII shows as ?: a tail, a last line, a log, a dirty row, an argv" $ do
         let bullet = "a\x2022\&b" :: Text
             tail' = renderWaited Nothing $ waitedWith Passed [bullet]
-            status = renderGateStatus $ GateStatusReport [GateStatus demo Passed bullet]
-            logText = renderGateLog GateLog {name = demo, logPath = "/tmp/demo.log", text = bullet <> "\n"}
+            status = renderGateStatus $ GateStatusReport [GateStatusLine demo Passed bullet]
+            logText = renderGateLog GateLogReport {name = demo, logPath = "/tmp/demo.log", text = bullet <> "\n"}
             dirty = renderLaunched exited {tree = Dirty [rowAt $ T.unpack bullet]}
-            argv = renderPs listing {processes = [RunningProcess supervisorId (Argv (T.unpack bullet) [bullet]) []]}
+            argv =
+                renderPs listing {processes = [RunningProcess supervisorIdentity (Argv (T.unpack bullet) [bullet]) []]}
         mapM_ assertPlainAscii [tail', status, logText, dirty, argv]
         assertEqual "the tail" (Just "a?b") $ List.find (== "a?b") $ T.lines tail'
         assertContains "a?b" status
@@ -303,7 +310,7 @@ gateReportTests =
     verdictOf livenesses =
         T.takeWhile (/= '\n') $
             renderGateStatus $
-                GateStatusReport [GateStatus demo liveness "" | liveness <- livenesses]
+                GateStatusReport [GateStatusLine demo liveness "" | liveness <- livenesses]
     numberedRow number = rowAt $ "src/" <> show (number :: Int) <> ".hs"
     numberedLine number = " M src/" <> T.pack (show (number :: Int)) <> ".hs"
     rowAt path = StatusRow {index = Unmodified, workTree = Modified, path, renamedFrom = Nothing}
@@ -348,10 +355,9 @@ stopTests =
         let running = renderStop $ launchRefusalStop Nothing $ GateStillRunning stillRunning
         assertContains "(supervisor pid 7)" running
         assertContains "next: agent-session-tools gate wait demo\n" running
-        assertContains "next: agent-session-tools gate status\n" $
-            renderStop $
-                namedGateRefusalStop "gate log" Nothing $
-                    NoSuchGate demo
+        let noSuchGate = renderStop $ namedGateRefusalStop "gate log" Nothing $ NoSuchGate namedGate
+        assertContains "no gate named demo (/state/gates/demo.json)" noSuchGate
+        assertContains "next: agent-session-tools gate status\n" noSuchGate
         let gone = renderStop $ gateErrorStop "gate launch" Nothing $ GateError "/r" $ RecordNotWritten notWritten
         assertContains "supervisor pid 7 exited before writing it; the log ends: # header | sh: x: not found" gone
         assertContains "the record could not be used (/f); the state file does not decode (x)" $
@@ -391,18 +397,40 @@ stopTests =
                 gateErrorStop "gate wait" Nothing $
                     GateError "/l" $
                         LogNotThisLaunch demo
-    , testCase "a file still there after its removal names rm on it, the path quoted so a shell reads it whole" $ do
-        assertContains "next: rm '/f'\n" $ renderStop $ gateErrorStop "gate launch" Nothing $ GateError "/f" NotRemoved
-        assertContains "next: rm '/a'\\''b c'\n" $
+    , testCase "a file still there after its removal names rm -f on it, the path quoted so a shell reads it whole" $ do
+        assertContains "next: rm -f '/f'\n" $
+            renderStop $
+                gateErrorStop "gate launch" Nothing $
+                    GateError "/f" NotRemoved
+        assertContains "next: rm -f '/a'\\''b c'\n" $
             renderStop $
                 gateErrorStop "gate launch" Nothing $
                     GateError "/a'b c" NotRemoved
+    , testCase "a record that does not decode, or is of a version this tool does not read, names rm -f on it" $ do
+        assertContains "next: rm -f '/f'\n" $
+            renderStop $
+                gateErrorStop "gate wait" Nothing $
+                    GateError "/f" $
+                        RecordUnreadable $
+                            StateUndecodable "x"
+        assertContains "next: rm -f '/f'\n" $
+            renderStop $
+                gateErrorStop "gate wait" Nothing $
+                    GateError "/f" $
+                        RecordUnreadable $
+                            StateUnknownVersion 2
+        assertNotContains "next:" $
+            renderStop $
+                gateErrorStop "gate wait" Nothing $
+                    GateError "/f" $
+                        RecordUnreadable $
+                            StateUnreadable NoPermission
     , testCase "a gate command's next line carries --profile NAME when the run named a profile, and not otherwise" $ do
         let named = Just $ ProfileName "example"
         assertContains "next: agent-session-tools --profile example gate status\n" $
             renderStop $
                 namedGateRefusalStop "gate log" named $
-                    NoSuchGate demo
+                    NoSuchGate namedGate
         assertContains "next: agent-session-tools --profile example gate wait demo\n" $
             renderStop $
                 launchRefusalStop named $
@@ -412,13 +440,15 @@ stopTests =
                 gateErrorStop "gate wait" named $
                     GateError "/l" $
                         LogNotThisLaunch demo
-        assertNotContains "--profile" $ renderStop $ namedGateRefusalStop "gate log" Nothing $ NoSuchGate demo
+        assertNotContains "--profile" $ renderStop $ namedGateRefusalStop "gate log" Nothing $ NoSuchGate namedGate
     ]
   where
     doctorNext = Just $ NextCommand "agent-session-tools doctor"
-    stillRunning = GateStillRunningData {name = demo, supervisor = supervisorId}
+    namedGate = NamedGate {name = demo, recordFile = "/state/gates/demo.json"}
+    stillRunning = GateStillRunningData {name = demo, supervisor = supervisorIdentity}
     starting = GateStillStartingData {name = demo, supervisor = Pid 7}
-    stillLive = RecordNotWrittenData {supervisor = supervisorId, standing = Live, waited = Seconds 540, logTail = []}
+    stillLive =
+        RecordNotWrittenData {supervisor = supervisorIdentity, standing = Live, waited = Seconds 540, logTail = []}
     everyStop =
         [ StopCase (usageStop $ CommandLineError ["doctor"] "--profile: give a value") "doctor" "--profile: give"
         , StopCase (usageStop $ CommandLineError [] "Missing mode") "usage" "Missing mode"
@@ -440,7 +470,7 @@ stopTests =
         , StopCase (tokenStop "watch" $ GhNotStarted "why") "watch" "no token"
         , StopCase (launchRefusalStop Nothing $ GateStillRunning stillRunning) "gate launch" "demo is still running"
         , StopCase (launchRefusalStop Nothing $ GateStillStarting starting) "gate launch" "demo is still starting"
-        , StopCase (namedGateRefusalStop "gate log" Nothing $ NoSuchGate demo) "gate log" "no gate named demo"
+        , StopCase (namedGateRefusalStop "gate log" Nothing $ NoSuchGate namedGate) "gate log" "no gate named demo"
         , StopCase (namedGateRefusalStop "gate forget" Nothing $ StillRunning stillRunning) "gate forget" "is still"
         , gateStop (RecordUnreadable $ StateUndecodable "name") "the record could not be used"
         , gateStop (LogUnreadable LogUnreadableData {name = demo, problem = NoPermission}) "the log could not be read"
@@ -449,7 +479,8 @@ stopTests =
         , gateStop NotRemoved "the file is still there after its removal"
         , gateStop (SupervisorNotStarted $ LogFileUnopened unopened) "the supervisor could not be started"
         , gateStop (RecordNotWritten notWritten) "the supervisor wrote no record"
-        , supervisorStop (OwnIdentityUnread "no pid") "own process table line could not be read"
+        , supervisorStop (OwnLineUnread $ FileFailure "/proc/self/stat" NoPermission) "own process table line could"
+        , supervisorStop (OwnLineUnparsed "no pid") "own process table line does not parse"
         , supervisorStop (TreeStateUnread notARepository) "the tree state could not be read"
         , supervisorStop (LogUnappendable $ FileFailure "/l" DiskFull) "the log could not be appended to"
         , supervisorStop (CommandNotStarted $ ProgramNotFound "x") "the command could not be started"
@@ -468,7 +499,7 @@ stopTests =
     unopened = LogFileUnopenedData {path = "/l", problem = NoPermission}
     notWritten =
         RecordNotWrittenData
-            { supervisor = supervisorId
+            { supervisor = supervisorIdentity
             , standing = Gone
             , waited = Seconds 540
             , logTail = ["# header", "sh: x: not found"]

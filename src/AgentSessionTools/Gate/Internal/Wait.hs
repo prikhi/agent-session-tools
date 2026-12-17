@@ -23,8 +23,6 @@ import Data.Text (Text)
 import Data.Time (NominalDiffTime, UTCTime, diffUTCTime)
 
 import Data.Text qualified as T
-import Data.Text.Encoding qualified as TE
-import Data.Text.Encoding.Error qualified as TE
 
 import AgentSessionTools.Files (FileFailure)
 import AgentSessionTools.Gate.Failure (GateErrorKind (..))
@@ -32,6 +30,7 @@ import AgentSessionTools.Gate.Internal.Run (HeaderLine (..), parseExitLine, pars
 import AgentSessionTools.Gate.Types (Exited (..), GateName, Liveness (..), ProcessStanding (..), tailLength)
 import AgentSessionTools.GitHub.Types (Seconds (..), parseNonZeroExit)
 import AgentSessionTools.Process (Pid, ProcessIdentity (..), parseProcessIdentity, startTicksField)
+import AgentSessionTools.Text (decodeLenient, firstLine)
 
 
 -- | Whether the identity names a live process, from the read of its
@@ -42,7 +41,7 @@ import AgentSessionTools.Process (Pid, ProcessIdentity (..), parseProcessIdentit
 standing :: ProcessIdentity -> Either FileFailure ByteString -> ProcessStanding
 standing identity = \case
     Right line
-        | startTicksField (decode line) == Right identity.startTicks -> Live
+        | startTicksField (decodeLenient line) == Right identity.startTicks -> Live
     _ -> Gone
 
 
@@ -55,32 +54,28 @@ standing identity = \case
 pidStanding :: Either FileFailure ByteString -> ProcessStanding
 pidStanding = \case
     Right line
-        | Right _ <- parseProcessIdentity (decode line) -> Live
+        | Right _ <- parseProcessIdentity (decodeLenient line) -> Live
     _ -> Gone
 
 
 -- | A gate's liveness from the log and the supervisor's standing, the
 -- first clause that fits winning: a log whose header is missing or names
 -- another supervisor pid is not this launch's (the gate named); a last
--- line @EXIT=0@ is passed; @EXIT=\<n\>@ is failed with n; no @EXIT=@
+-- line @EXIT=\<n\>@ is failed with n; @EXIT=0@ is passed; no @EXIT=@
 -- line with the supervisor live is running, and with it gone, vanished.
 -- From supervisor 7 live and a log of the header for pid 7, @hello@ and
 -- @EXIT=3@ the gate failed with 3.
 livenessOf :: GateName -> Pid -> ProcessStanding -> Text -> Either GateErrorKind Liveness
-livenessOf name supervisor supervisorStanding logText =
-    case parseHeaderLine firstLine' of
-        Just header
-            | header.supervisor == supervisor -> Right $ fromLastLine $ parseExitLine $ lastLine logText
-        _ -> Left $ LogNotThisLaunch name
+livenessOf name supervisor supervisorStanding logText
+    | fmap (.supervisorPid) (parseHeaderLine $ firstLine logText) /= Just supervisor = Left $ LogNotThisLaunch name
+    | otherwise = Right $ fromExitLine (parseExitLine $ lastLine logText) supervisorStanding
   where
-    firstLine' = case T.lines logText of
-        line : _ -> line
-        [] -> ""
-    fromLastLine = \case
-        Just code -> maybe Passed Failed $ parseNonZeroExit code
-        Nothing -> case supervisorStanding of
-            Live -> Running
-            Gone -> Vanished
+    -- Over the pair (the exit line's code, the standing), in order; the
+    -- EXIT line carries 0 to 255, so a code that is not nonzero is 0.
+    fromExitLine (Just code) _ | Just failed <- parseNonZeroExit code = Failed failed
+    fromExitLine (Just _) _ = Passed
+    fromExitLine Nothing Live = Running
+    fromExitLine Nothing Gone = Vanished
 
 
 -- | A gate's liveness from the exit its record holds, for a gate whose
@@ -150,8 +145,3 @@ nextWaitStep bound poll began now liveness
     | otherwise = ReportNow
   where
     remaining = fromIntegral bound.unSeconds - diffUTCTime now began
-
-
--- | Bytes as text, an invalid sequence replaced.
-decode :: ByteString -> Text
-decode = TE.decodeUtf8With TE.lenientDecode

@@ -397,7 +397,7 @@ entryUnder directory path = case takeWhile (/= '/') <$> stripPrefix (directory <
 -- scripted identity to the callback, appends its output to the log and
 -- answers its exit.
 runProcessFake :: (FakeState es) => Eff (Process : es) a -> Eff es a
-runProcessFake = interpret $ \env -> \case
+runProcessFake = interpret $ \environment -> \case
     RunProgram _ argv -> do
         modify (RanProgram argv :)
         world :: World <- get
@@ -410,7 +410,7 @@ runProcessFake = interpret $ \env -> \case
             Right reply -> do
                 modify $ \held -> held {disk = appendTo logFile reply.output held.disk, pending = reply.lands}
                 pure $ Right reply.identity
-    RunLogged run onStarted -> localSeqUnlift env $ \unlift -> do
+    RunLogged run onStarted -> localSeqUnlift environment $ \unlift -> do
         modify (RanLogged run.argv run.logFile :)
         world :: World <- get
         case Map.lookup run.argv world.loggedRuns of

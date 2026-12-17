@@ -17,6 +17,8 @@ module AgentSessionTools.Files
     , listEntries
     , readLink
     , removeFile
+    , temporarySuffix
+    , nameLengthMax
     , FileFailure (..)
     , FileProblem (..)
     , fileProblem
@@ -71,9 +73,23 @@ readBytes = send . ReadBytes
 
 
 -- | Write a file whole (its directories made as needed); what was there
--- is replaced.
+-- is replaced. The bytes land in the file @\<path\>\<temporarySuffix\>@
+-- beside the target, renamed over it.
 writeBytes :: (Files :> es) => FilePath -> ByteString -> Eff es (Either FileFailure ())
 writeBytes path bytes = send $ WriteBytes path bytes
+
+
+-- | The suffix of the file a whole write lands in before the rename:
+-- @.new@, so a path's longest name on the disk is the path's plus it.
+temporarySuffix :: FilePath
+temporarySuffix = ".new"
+
+
+-- | The most characters one file name may hold: @NAME_MAX@, 255 on
+-- Linux (@limits.h@; @pathconf(3)@ reads it for a directory as
+-- @_PC_NAME_MAX@). A longer name fails as "File name too long".
+nameLengthMax :: Int
+nameLengthMax = 255
 
 
 -- | Append the bytes at the file's end (its directories made as needed);
@@ -185,7 +201,7 @@ runFilesIO = interpret_ $ \case
     ReadBytes path -> liftIO $ caught path $ BS.readFile path
     WriteBytes path bytes -> liftIO $ caught path $ do
         Directory.createDirectoryIfMissing True $ takeDirectory path
-        let temporary = path <> ".new"
+        let temporary = path <> temporarySuffix
         BS.writeFile temporary bytes
         Directory.renameFile temporary path
     AppendBytes path bytes -> liftIO $ caught path $ do

@@ -37,7 +37,7 @@ import Data.Text qualified as T
 
 import AgentSessionTools.Exit (Exit (..))
 import AgentSessionTools.Files (FileFailure, FileProblem)
-import AgentSessionTools.Gate.Types (GateName (unGateName), ProcessStanding)
+import AgentSessionTools.Gate.Types (GateName (unGateName), NamedGate, ProcessStanding)
 import AgentSessionTools.Git (GitFailure)
 import AgentSessionTools.GitHub.Types (NextCommand (..), Seconds)
 import AgentSessionTools.Process (Pid, ProcessFailure, ProcessIdentity)
@@ -83,8 +83,9 @@ launchRefusalExit _ = Refused
 
 -- | Why @gate wait@, @gate log@ or @gate forget@ refused.
 data NamedGateRefusal
-    = -- | No record of that name.
-      NoSuchGate GateName
+    = -- | No record of that name: the gate, with the record path that
+      -- was read.
+      NoSuchGate NamedGate
     | -- | @forget@ on a gate whose supervisor is live: which.
       StillRunning GateStillRunningData
     deriving stock (Eq, Show)
@@ -183,8 +184,12 @@ gateErrorExit failure = case failure.why of
 
 -- | Why the supervisor could not run the command to its end.
 data SupervisorError
-    = -- | Its own line of the process table could not be read: why.
-      OwnIdentityUnread Text
+    = -- | Its own line of the process table could not be read: the
+      -- file and why.
+      OwnLineUnread FileFailure
+    | -- | Its own line of the process table does not parse: what the
+      -- parser refused.
+      OwnLineUnparsed Text
     | -- | The tree state could not be read.
       TreeStateUnread GitFailure
     | -- | The log could not be appended to: the header, or the @EXIT=@
@@ -200,7 +205,8 @@ data SupervisorError
 -- | A supervisor error is a file or a program the tool could not reach.
 supervisorErrorExit :: SupervisorError -> Exit
 supervisorErrorExit = \case
-    OwnIdentityUnread _ -> Unreachable
+    OwnLineUnread _ -> Unreachable
+    OwnLineUnparsed _ -> Unreachable
     TreeStateUnread _ -> Unreachable
     LogUnappendable _ -> Unreachable
     CommandNotStarted _ -> Unreachable

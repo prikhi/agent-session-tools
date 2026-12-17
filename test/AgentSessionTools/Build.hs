@@ -20,8 +20,8 @@ module AgentSessionTools.Build
       -- * The demo gate
     , gateName
     , demo
-    , supervisorId
-    , childId
+    , supervisorIdentity
+    , childIdentity
     , command
     , root
     , logFile
@@ -148,13 +148,13 @@ demo = gateName "demo"
 
 
 -- | The demo gate's supervisor: pid 7 at ticks 100.
-supervisorId :: ProcessIdentity
-supervisorId = ProcessIdentity {pid = Pid 7, startTicks = StartTicks 100}
+supervisorIdentity :: ProcessIdentity
+supervisorIdentity = ProcessIdentity {pid = Pid 7, startTicks = StartTicks 100}
 
 
 -- | The demo gate's command as a process: pid 8 at ticks 101.
-childId :: ProcessIdentity
-childId = ProcessIdentity {pid = Pid 8, startTicks = StartTicks 101}
+childIdentity :: ProcessIdentity
+childIdentity = ProcessIdentity {pid = Pid 8, startTicks = StartTicks 101}
 
 
 -- | The command the demo gate runs: it prints @hello@ and exits 3.
@@ -174,14 +174,14 @@ logFile = logPath (LogDir "/tmp") (ProfileName "example") root demo
 
 
 -- | The demo gate's fresh record: launched at 08:00 over a clean tree
--- under 'supervisorId', the command running as 'childId', its log at
--- 'logFile', not exited.
+-- under 'supervisorIdentity', the command running as 'childIdentity',
+-- its log at 'logFile', not exited.
 launched :: Launched
 launched =
     Launched
         { name = demo
-        , supervisor = supervisorId
-        , process = childId
+        , supervisor = supervisorIdentity
+        , process = childIdentity
         , cwd = root
         , command
         , logPath = logFile

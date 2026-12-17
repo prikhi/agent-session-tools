@@ -62,7 +62,7 @@ import AgentSessionTools.Gate.Failure
     , psNext
     )
 import AgentSessionTools.Gate.Render (renderForgotten, renderGateLog, renderGateStatus, renderLaunched, renderWaited)
-import AgentSessionTools.Gate.Types (GateName (unGateName), ProcessStanding (..))
+import AgentSessionTools.Gate.Types (GateName (unGateName), NamedGate (..), ProcessStanding (..))
 import AgentSessionTools.Git (GitFailure, describeGitFailure)
 import AgentSessionTools.GitHub.Types (NextCommand (..), Seconds (..), Sha (..))
 import AgentSessionTools.Private (renderTerm)
@@ -76,6 +76,7 @@ import AgentSessionTools.Profile
     , ProfileTableAbsentData (..)
     , ProfileUnreadableData (..)
     , ProfilesUnlistedData (..)
+    , describeProfileError
     )
 import AgentSessionTools.Ps (PsError (..))
 import AgentSessionTools.Ps.Render (renderPs)
@@ -88,7 +89,7 @@ import AgentSessionTools.Scan
     , ScanError (..)
     , ScanReport (..)
     )
-import AgentSessionTools.State (StateFailure (..), describeStateProblem)
+import AgentSessionTools.State (StateFailure (..), StateProblem (..), describeStateProblem)
 import AgentSessionTools.Text (count, plainAscii, showText)
 import AgentSessionTools.Token (TokenError, describeTokenError)
 
@@ -190,7 +191,8 @@ usageStop usage =
         }
 
 
--- | A profile could not be used.
+-- | A profile could not be used; for no profile naming the origin and
+-- for a missing table, the why is the error's own line.
 profileStop :: Text -> ProfileError -> Stop
 profileStop command = \case
     ProfilesUnlisted unlisted ->
@@ -210,14 +212,13 @@ profileStop command = \case
             { command
             , what = "no profile names the origin " <> none.origin
             , site = T.pack none.directory
-            , why = "doctor writes the smallest one"
+            , why = describeProfileError $ OriginHasNoProfile none
             , next = Just $ NextCommand "agent-session-tools doctor"
             }
     ProfileTableAbsent absent ->
-        stop
-            ("no [" <> absent.table <> "] table")
-            (T.pack absent.file)
-            ("add it with " <> T.intercalate ", " absent.keys <> ", as profiles/example.toml shows")
+        stop ("no [" <> absent.table <> "] table") (T.pack absent.file) $
+            describeProfileError $
+                ProfileTableAbsent absent
   where
     stop what site why = Stop {command, what, site, why, next = Nothing}
 
@@ -283,15 +284,18 @@ tokenStop command failure =
 
 
 -- | A gate command could not read, remove or get a file: the file is
--- the site, the kind says what and why. A log that could not be read, or
--- is another launch's, names @gate forget@ on its gate as the next
--- command; a file still there after its removal names @rm@ on it; a
--- supervisor that wrote no record carries its standing, the wait, and
--- the log's last lines folded onto ASCII and joined by @ | @, and when
--- it still runs names @ps@ as the next command.
+-- the site, the kind says what and why. A record that does not decode,
+-- or is of a version this tool does not read, names @rm -f@ on it as
+-- the next command (the tool never removes what it cannot read; the
+-- agent clears it knowingly); a log that could not be read, or is
+-- another launch's, names @gate forget@ on its gate; a file still there
+-- after its removal names @rm -f@ on it; a supervisor that wrote no
+-- record carries its standing, the wait, and the log's last lines
+-- folded onto ASCII and joined by @ | @, and when it still runs names
+-- @ps@ as the next command.
 gateErrorStop :: Text -> Maybe ProfileName -> GateError -> Stop
 gateErrorStop command profile failure = case failure.why of
-    RecordUnreadable problem -> stop "the record could not be used" (describeStateProblem problem) Nothing
+    RecordUnreadable problem -> stop "the record could not be used" (describeStateProblem problem) (clearNext problem)
     LogUnreadable unreadable ->
         stop "the log could not be read" (describeFileProblem unreadable.problem) $
             Just $
@@ -302,15 +306,21 @@ gateErrorStop command profile failure = case failure.why of
             "its header names another supervisor than the record does, or is missing; the log was replaced or truncated"
             (Just $ gateForgetNext profile name)
     GatesUnlisted problem -> stop "the gates directory could not be listed" (describeFileProblem problem) Nothing
-    NotRemoved ->
-        stop "the file is still there after its removal" "remove it by hand" $
-            Just $
-                NextCommand $
-                    "rm " <> quoted failure.file
+    NotRemoved -> stop "the file is still there after its removal" "remove it by hand" (Just removeNext)
     SupervisorNotStarted problem -> stop "the supervisor could not be started" (describeProcessFailure problem) Nothing
     RecordNotWritten missing -> stop "the supervisor wrote no record" (notWritten missing) (notWrittenNext missing)
   where
     stop what why next = Stop {command, what, site = T.pack failure.file, why, next}
+    -- rm -f: the last flag wins under GNU rm, so the line holds under an
+    -- rm -i alias, where a non-TTY call would fail silently.
+    removeNext = NextCommand $ "rm -f " <> quoted failure.file
+    -- A record whose content the tool cannot use is cleared by hand; one
+    -- the disk refused to read or write is not the content's fault.
+    clearNext = \case
+        StateUndecodable _ -> Just removeNext
+        StateUnknownVersion _ -> Just removeNext
+        StateUnreadable _ -> Nothing
+        StateUnwritable _ -> Nothing
     notWritten missing = standingWords missing <> tailWords missing.logTail
     standingWords missing = case missing.standing of
         Gone -> "supervisor pid " <> showText missing.supervisor.pid.unPid <> " exited before writing it"
@@ -333,8 +343,10 @@ gateErrorStop command profile failure = case failure.why of
 -- show.
 supervisorErrorStop :: SupervisorError -> Stop
 supervisorErrorStop = \case
-    OwnIdentityUnread why ->
-        stop "the supervisor's own process table line could not be read" (T.pack ownProcStatPath) why
+    OwnLineUnread failure ->
+        stop "the supervisor's own process table line could not be read" (T.pack failure.path) $
+            describeFileProblem failure.problem
+    OwnLineUnparsed why -> stop "the supervisor's own process table line does not parse" (T.pack ownProcStatPath) why
     TreeStateUnread failure -> stop "the tree state could not be read" "the checkout" (describeGitFailure failure)
     LogUnappendable failure ->
         stop "the log could not be appended to" (T.pack failure.path) (describeFileProblem failure.problem)
@@ -372,11 +384,11 @@ launchRefusalStop profile = \case
 -- next command.
 namedGateRefusalStop :: Text -> Maybe ProfileName -> NamedGateRefusal -> Stop
 namedGateRefusalStop command profile = \case
-    NoSuchGate name ->
+    NoSuchGate gate ->
         Stop
             { command
-            , what = "no gate named " <> name.unGateName
-            , site = "gates/" <> name.unGateName <> ".json"
+            , what = "no gate named " <> gate.name.unGateName
+            , site = T.pack gate.recordFile
             , why = "nothing was launched under that name here, or it was forgotten"
             , next = Just $ gateStatusNext profile
             }

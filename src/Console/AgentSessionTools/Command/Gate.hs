@@ -33,7 +33,7 @@ import AgentSessionTools.Gate
     , WaitInput (..)
     )
 import AgentSessionTools.Gate qualified as Gate
-import AgentSessionTools.Profile (GateProfile (..), ProfileEntry (..))
+import AgentSessionTools.Profile (GateProfile (..))
 import AgentSessionTools.Render qualified as Render
 import Console.AgentSessionTools.Finish (finish, orStop)
 import Console.AgentSessionTools.Print (printReport)
@@ -50,7 +50,7 @@ runLaunch shared options = runLocal $ do
         Gate.launch
             LaunchInput
                 { name = options.name
-                , supervisor = Gate.supervisorArgv executable shared.profile options.name options.command
+                , supervisorArgv = Gate.supervisorArgv executable shared.profile options.name options.command
                 , recordFile = Gate.recordPath found.stateDir options.name
                 , logFile = logOf found options.name
                 , bound = found.table.boundSeconds
@@ -140,4 +140,4 @@ runNamed command run render exit shared name = runLocal $ do
 
 -- | The gate's log path under the setting.
 logOf :: GateSetting -> GateName -> FilePath
-logOf found = Gate.logPath found.table.logDir found.entry.name found.root
+logOf found = Gate.logPath found.table.logDir found.profileName found.root

@@ -75,12 +75,11 @@ import Text.Read (readMaybe)
 import Data.ByteString qualified as BS
 import Data.ByteString.Lazy qualified as LBS
 import Data.Text qualified as T
-import Data.Text.Encoding qualified as TE
-import Data.Text.Encoding.Error qualified as TE
 import System.Process qualified as P
 
 import AgentSessionTools.Files (FileProblem, describeFileProblem, fileProblem, ioDescription)
 import AgentSessionTools.GitHub.Types (NonZeroExit (unNonZeroExit), parseNonZeroExit)
+import AgentSessionTools.Text (decodeLenient)
 
 
 -- | The process operations.
@@ -366,10 +365,10 @@ describeProcessFailure = \case
 -- a logged run through the process library itself, which reaps the child
 -- only when asked, so its process-table line is read before that.
 runProcessIO :: (IOE :> es) => Eff (Process : es) a -> Eff es a
-runProcessIO = interpret $ \env -> \case
+runProcessIO = interpret $ \environment -> \case
     RunProgram edit argv -> liftIO $ do
-        environment <- getEnvironment
-        let kept = [(name, value) | (name, value) <- environment, T.pack name `notElem` edit.removed]
+        inherited <- getEnvironment
+        let kept = [(name, value) | (name, value) <- inherited, T.pack name `notElem` edit.removed]
             setNames = map fst edit.set
             edited = [(name, value) | (name, value) <- kept, T.pack name `notElem` setNames]
             final = edited <> [(T.unpack name, T.unpack value) | (name, value) <- edit.set]
@@ -401,7 +400,7 @@ runProcessIO = interpret $ \env -> \case
                         getPid process >>= \case
                             Nothing -> pure $ Left $ ChildIdentityUnread "the child has no pid; it exited at once"
                             Just rawPid -> identity $ Pid $ fromIntegral rawPid
-    RunLogged run onStarted -> localSeqUnlift env $ \unlift -> do
+    RunLogged run onStarted -> localSeqUnlift environment $ \unlift -> do
         opened <- liftIO $ openLog run.logFile
         case opened of
             Left failure -> pure $ Left failure
@@ -466,5 +465,4 @@ runProcessIO = interpret $ \env -> \case
         pure $ case stat of
             Left (failure :: IOException) -> Left $ ChildIdentityUnread $ T.pack $ show failure.ioe_type
             Right line ->
-                ProcessIdentity pid <$> either (Left . ChildIdentityUnread) Right (startTicksField $ decode line)
-    decode = TE.decodeUtf8With TE.lenientDecode
+                ProcessIdentity pid <$> either (Left . ChildIdentityUnread) Right (startTicksField $ decodeLenient line)

@@ -1,14 +1,18 @@
-{- | What @/proc@ says, parsed, for @ps@: the pid a process-table entry
-names; whether a working directory is at or under the checkout root; the
-argv a @cmdline@ file holds; the listening sockets of a TCP socket table
+{- | What @/proc@ says, parsed, for @ps@: where the process table and
+the socket tables are; the pid a process-table entry names; whether a
+working directory is at or under the checkout root; the argv a
+@cmdline@ file holds; the listening sockets of a TCP socket table
 (@/proc/net/tcp@ and @tcp6@), each with its inode and the port it
-listens on; the socket inode an @fd@ link names; and the ports a
-process's sockets listen on. Pure; the reads are in
-"AgentSessionTools.Ps". 'Port' lives here, beside the row parser that
-builds it, and is re-exported by "AgentSessionTools.Ps".
+listens on; the socket inode an @fd@ link names; the ports a process's
+sockets listen on; and what reading one process found, with the reading
+a failed read settles to. Pure; the reads are in "AgentSessionTools.Ps".
+'Port' and 'RunningProcess' live here, beside the parsers that build
+them, and are re-exported by "AgentSessionTools.Ps".
 -}
 module AgentSessionTools.Ps.Internal.Proc
-    ( entryPid
+    ( processTable
+    , socketTables
+    , entryPid
     , underRoot
     , parseCmdline
     , Port (unPort)
@@ -20,6 +24,10 @@ module AgentSessionTools.Ps.Internal.Proc
     , listeners
     , socketInode
     , listeningPorts
+    , RunningProcess (..)
+    , ProcessReading (..)
+    , readingOf
+    , listedProcess
     ) where
 
 import Data.Aeson (ToJSON)
@@ -28,18 +36,29 @@ import Data.Char (isDigit, isHexDigit)
 import Data.List (isPrefixOf)
 import Data.Maybe (mapMaybe)
 import Data.Text (Text)
+import GHC.Generics (Generic)
 import Numeric (readHex)
-import System.FilePath (splitDirectories)
+import System.FilePath (splitDirectories, (</>))
 import Text.Read (readMaybe)
 
 import Data.ByteString qualified as BS
 import Data.Set qualified as Set
 import Data.Text qualified as T
-import Data.Text.Encoding qualified as TE
-import Data.Text.Encoding.Error qualified as TE
 
-import AgentSessionTools.Process (Argv (..), Pid (..))
-import AgentSessionTools.Text (showText)
+import AgentSessionTools.Files (FileFailure (..), FileProblem (..))
+import AgentSessionTools.Process (Argv (..), Pid (..), ProcessIdentity)
+import AgentSessionTools.Text (decodeLenient, showText)
+
+
+-- | The process table: @/proc@, the directory under which
+-- 'AgentSessionTools.Process.procStatPath' names each process's line.
+processTable :: FilePath
+processTable = "/proc"
+
+
+-- | The TCP socket tables under the process table: IPv4, then IPv6.
+socketTables :: [FilePath]
+socketTables = [processTable </> "net" </> "tcp", processTable </> "net" </> "tcp6"]
 
 
 -- | The pid a process-table entry names: a name of digits alone. From
@@ -66,7 +85,7 @@ underRoot root cwd = splitDirectories root `isPrefixOf` splitDirectories cwd
 -- @-c@ and @exec sleep 30@; a process that rewrote its argv without
 -- NULs is one word.
 parseCmdline :: ByteString -> Maybe Argv
-parseCmdline bytes = case map decode $ withoutTrailing $ BS.split 0 bytes of
+parseCmdline bytes = case map decodeLenient $ withoutTrailing $ BS.split 0 bytes of
     program : arguments -> Just Argv {program = T.unpack program, arguments}
     [] -> Nothing
   where
@@ -128,13 +147,13 @@ parseListener :: Text -> Maybe Listener
 parseListener row = case T.words row of
     _slot : local : _remote : state : _queues : _timer : _retransmits : _uid : _timeout : rawInode : _
         | state == listenState -> do
-            port <- either (const Nothing) Just . parsePort =<< hexPort local
+            port <- either (const Nothing) Just . parsePort =<< portFromHexadecimal local
             inode <- SocketInode <$> readDecimal rawInode
             pure Listener {inode, port}
     _ -> Nothing
   where
     -- The port is the hex after the last colon.
-    hexPort local = case T.breakOnEnd ":" local of
+    portFromHexadecimal local = case T.breakOnEnd ":" local of
         (_, hex)
             | not (T.null hex) && T.all isHexDigit hex
             , [(number, "")] <- readHex (T.unpack hex) ->
@@ -161,10 +180,62 @@ socketInode target =
 -- 8080 (inode 1) and 9090 (inode 2) and fds holding inodes 2 and 3 the
 -- ports are 9090.
 listeningPorts :: [Listener] -> [SocketInode] -> [Port]
-listeningPorts held inodes =
-    Set.toAscList $ Set.fromList [listener.port | listener <- held, listener.inode `Set.member` wanted]
+listeningPorts listening inodes =
+    Set.toAscList $ Set.fromList [listener.port | listener <- listening, listener.inode `Set.member` wanted]
   where
     wanted = Set.fromList inodes
+
+
+-- | One line of @ps@: a process whose working directory is at or under
+-- the checkout root.
+data RunningProcess = RunningProcess
+    { identity :: ProcessIdentity
+    -- ^ Its pid and start ticks, as the process table identifies it.
+    , argv :: Argv
+    -- ^ Its program and arguments, as its @cmdline@ holds them.
+    , ports :: [Port]
+    -- ^ The TCP ports it listens on, ascending, from the socket tables.
+    }
+    deriving stock (Eq, Show, Generic)
+
+
+instance ToJSON RunningProcess
+
+
+-- | What reading one process found.
+data ProcessReading
+    = -- | It runs at or under the root: its line.
+      Listed RunningProcess
+    | -- | Its working directory is elsewhere, it is a kernel thread, or
+      -- it exited between the listing and its reads.
+      LeftOut
+    | -- | The account may not read it: another user's.
+      Unreadable
+    deriving stock (Eq, Show)
+
+
+-- | The reading a failed read of one of a process's files settles to: a
+-- file that is missing is the process gone between the listing and the
+-- read, left out; any other problem (permission denied, above all) is
+-- the account's, unreadable. From @/proc/7/cwd@ missing the reading is
+-- left out; from it refused by permission, unreadable.
+readingOf :: FileFailure -> ProcessReading
+readingOf failure = case failure.problem of
+    Missing -> LeftOut
+    NoPermission -> Unreadable
+    WrongKind -> Unreadable
+    AlreadyThere -> Unreadable
+    DiskFull -> Unreadable
+    OtherIO _ -> Unreadable
+
+
+-- | The process a reading lists, if it lists one: from a listed process
+-- the process; from a reading left out or unreadable, 'Nothing'.
+listedProcess :: ProcessReading -> Maybe RunningProcess
+listedProcess = \case
+    Listed process -> Just process
+    LeftOut -> Nothing
+    Unreadable -> Nothing
 
 
 -- | A number from decimal digits alone.
@@ -172,8 +243,3 @@ readDecimal :: Text -> Maybe Int
 readDecimal digits
     | not (T.null digits) && T.all isDigit digits = readMaybe $ T.unpack digits
     | otherwise = Nothing
-
-
--- | Bytes as text, an invalid sequence replaced.
-decode :: ByteString -> Text
-decode = TE.decodeUtf8With TE.lenientDecode

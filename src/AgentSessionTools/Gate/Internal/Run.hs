@@ -36,7 +36,7 @@ data HeaderLine = HeaderLine
     -- ^ The gate's name.
     , startedAt :: UTCTime
     -- ^ When the supervisor wrote the line.
-    , supervisor :: Pid
+    , supervisorPid :: Pid
     -- ^ The supervisor's own pid.
     }
     deriving stock (Eq, Show)
@@ -57,7 +57,7 @@ headerLine header =
         , "started"
         , T.pack $ iso8601Show header.startedAt
         , "supervisor"
-        , showText header.supervisor.unPid
+        , showText header.supervisorPid.unPid
         ]
 
 
@@ -68,8 +68,8 @@ parseHeaderLine line = case T.words line of
     ["#", "agent-session-tools", "gate", rawName, "started", rawTime, "supervisor", rawPid] -> do
         name <- either (const Nothing) Just $ parseGateName rawName
         startedAt <- iso8601ParseM $ T.unpack rawTime
-        supervisor <- Pid <$> readMaybe (T.unpack rawPid)
-        pure HeaderLine {name, startedAt, supervisor}
+        supervisorPid <- Pid <$> readMaybe (T.unpack rawPid)
+        pure HeaderLine {name, startedAt, supervisorPid}
     _ -> Nothing
 
 

@@ -11,7 +11,7 @@ module Console.AgentSessionTools.Setup
     , locate
     , profileInUse
     , profileRequired
-    , gateTable
+    , gateTableRequired
     , GateSetting (..)
     , gateSetting
     , gitHubClient
@@ -27,9 +27,8 @@ import Data.Text qualified as T
 import AgentSessionTools.Cli.Types (Shared (..))
 import AgentSessionTools.Clock (Clock)
 import AgentSessionTools.Doctor (Timed (..), timed)
-import AgentSessionTools.Exit (Exit (Unreachable))
 import AgentSessionTools.Files (Files)
-import AgentSessionTools.Git (Git, GitFailure, checkoutRoot, originUrl)
+import AgentSessionTools.Git (Git, GitFailure, checkoutRoot, gitFailureExit, originUrl)
 import AgentSessionTools.GitHub.Client (Client, ClientSettings (..), githubApi, newClient, toolUserAgent)
 import AgentSessionTools.Process (Process)
 import AgentSessionTools.Profile
@@ -41,6 +40,7 @@ import AgentSessionTools.Profile
     , ProfileName (..)
     , ProfileNotFoundData (..)
     , ProfileTableAbsentData (..)
+    , gateKeys
     , profileErrorExit
     , profileForOrigin
     , profileNamed
@@ -119,21 +119,21 @@ profileRequired setting checkout =
 
 -- | The profile's @[gate]@ table, which every gate command reads: the
 -- table, or the error naming the file, the table and its keys.
-gateTable :: Setting -> ProfileEntry -> Either ProfileError GateProfile
-gateTable setting entry = maybe (Left $ ProfileTableAbsent absent) Right entry.profile.gate
+gateTableRequired :: Setting -> ProfileEntry -> Either ProfileError GateProfile
+gateTableRequired setting entry = maybe (Left $ ProfileTableAbsent absent) Right entry.profile.gate
   where
     absent =
         ProfileTableAbsentData
             { file = setting.profilesDir </> T.unpack entry.name.unProfileName <> ".toml"
             , table = "gate"
-            , keys = ["log-dir", "poll-seconds", "bound-seconds"]
+            , keys = gateKeys
             }
 
 
 -- | What every gate command reads first.
 data GateSetting = GateSetting
-    { entry :: ProfileEntry
-    -- ^ The profile in use.
+    { profileName :: ProfileName
+    -- ^ The name of the profile in use, which the log path carries.
     , table :: GateProfile
     -- ^ Its @[gate]@ table.
     , root :: FilePath
@@ -150,11 +150,11 @@ gateSetting command shared = do
     cwd <- liftIO getCurrentDirectory
     profilesDir <- liftIO profilesDirectory
     setting <- locate profilesDir shared.profile cwd >>= orStop (profileStop command) profileErrorExit
-    checkout <- orStop (checkoutStop command cwd) (const Unreachable) setting.checkout.value
+    checkout <- orStop (checkoutStop command cwd) gitFailureExit setting.checkout.value
     entry <- orStop (profileStop command) profileErrorExit $ profileRequired setting checkout
-    table <- orStop (profileStop command) profileErrorExit $ gateTable setting entry
+    table <- orStop (profileStop command) profileErrorExit $ gateTableRequired setting entry
     stateDir <- liftIO $ stateDirectory entry.name checkout.root
-    pure GateSetting {entry, table, root = checkout.root, stateDir}
+    pure GateSetting {profileName = entry.name, table, root = checkout.root, stateDir}
 
 
 -- | The client for a GitHub command: the token from gh, which the

@@ -9,8 +9,8 @@ wait: one case per liveness, per refusal and per error constructor,
 through the command; the exits the reports and refusals produce tied to
 each command's help list; a golden per report's JSON form; and one real
 supervisor run of a command killed by a signal. The header lines are
-spelled here as literals, a second spelling of the form the decisions
-test pins.
+built through 'headerLine', which 'AgentSessionTools.Gate' re-exports;
+the rendered text is pinned in "AgentSessionTools.RenderTest".
 
 Coverage gap: 'launchedCodec' traps a record whose generic encoding is
 not an object with a pure @error@; a record's generic encoding is always
@@ -45,9 +45,9 @@ import Data.Text.IO qualified as T
 import Hedgehog.Gen qualified as Gen
 import Hedgehog.Range qualified as Range
 
-import AgentSessionTools.Assert (assertContains, assertPlainAscii, assertRight)
+import AgentSessionTools.Assert (assertPlainAscii, assertRight)
 import AgentSessionTools.Build
-    ( childId
+    ( childIdentity
     , code3
     , command
     , demo
@@ -61,7 +61,7 @@ import AgentSessionTools.Build
     , root
     , stale
     , statLine
-    , supervisorId
+    , supervisorIdentity
     , times
     , utc
     , word
@@ -101,12 +101,13 @@ import AgentSessionTools.Gate
     , Forgotten (..)
     , GateError (..)
     , GateErrorKind (..)
-    , GateLog (..)
+    , GateLogReport (..)
     , GateName
-    , GateStatus (..)
+    , GateStatusLine (..)
     , GateStatusReport (..)
     , GateStillRunningData (..)
     , GateStillStartingData (..)
+    , HeaderLine (..)
     , LaunchInput (..)
     , LaunchRefusal (..)
     , Launched (..)
@@ -130,6 +131,7 @@ import AgentSessionTools.Gate
     , gateLogExit
     , gateStatusExit
     , gatesDirectory
+    , headerLine
     , launch
     , launchRefusalExit
     , launchedCodec
@@ -161,7 +163,7 @@ import AgentSessionTools.Process
     , runProcessIO
     )
 import AgentSessionTools.Profile (LogDir (..), ProfileName (..))
-import AgentSessionTools.Render (gateErrorStop, renderGateStatus, renderLaunched, renderStop, renderWaited)
+import AgentSessionTools.Render (renderGateStatus, renderLaunched, renderWaited)
 import AgentSessionTools.Scratch (withScratchRepo)
 import AgentSessionTools.State (StateDir (..), StateFailure (..), StateProblem (..), decodeStateFile, encodeStateFile)
 
@@ -194,9 +196,9 @@ recordTests =
         file <- maybe (assertFailure "the record's file is not JSON") pure decoded
         assertGolden "gate-record.json" (file :: Value)
     , testCase "the supervisor's argv is the executable, the profile when named, then gate run NAME -- CMD ARGS..." $ do
-        assertEqual "with a profile" (Argv "/opt/bin/ast" $ ["--profile", "example"] <> runWords) $
-            supervisorArgv "/opt/bin/ast" (Just $ ProfileName "example") demo command
-        assertEqual "without one" (Argv "/opt/bin/ast" runWords) $ supervisorArgv "/opt/bin/ast" Nothing demo command
+        assertEqual "with a profile" (Argv executable $ ["--profile", "example"] <> runWords) $
+            supervisorArgv executable (Just $ ProfileName "example") demo command
+        assertEqual "without one" (Argv executable runWords) $ supervisorArgv executable Nothing demo command
     , testCase "the paths: gates/ under the state dir, <name>.json in it, the log by profile and checkout key" $ do
         assertEqual "the gates directory" "/state/agent-session-tools/example/-srv-example-repo/gates" $
             gatesDirectory stateDir
@@ -224,16 +226,16 @@ launchTests =
         exitCode (launchRefusalExit $ GateStillStarting starting) @?= exitCode Refused
     , testCase "a log with a gone supervisor's header and no record refuses nothing: the supervisor is started" $ do
         let ran = run (worldWith [logEntry (logOf "")]) $ launch input
-        ran.calls @?= [StartedDetached input.supervisor logFile]
+        ran.calls @?= [StartedDetached input.supervisorArgv logFile]
     , testCase "starts the supervisor once the old log is removed, then polls until it lands the record" $ do
         let landing = Landing {afterReads = 3, path = recordFile, bytes = recordBytes launched}
             world =
                 (worldWith [logEntry "old\nEXIT=1\n", stat 7 100])
-                    { detached = Right DetachedReply {identity = supervisorId, output = "", lands = Just landing}
+                    { detached = Right DetachedReply {identity = supervisorIdentity, output = "", lands = Just landing}
                     }
             ran = run world $ launch input
         ran.got @?= Right (Right launched)
-        ran.calls @?= [StartedDetached input.supervisor logFile]
+        ran.calls @?= [StartedDetached input.supervisorArgv logFile]
         length (filter isGitHubCall ran.calls) @?= gateRequests
         assertEqual "the log remade empty by the start" (Just "") $ Map.lookup logFile ran.world.disk
         assertEqual "the record landed" (Just $ recordBytes launched) $ Map.lookup recordFile ran.world.disk
@@ -251,7 +253,7 @@ launchTests =
                     <> "x is not installed.\n"
             world =
                 (worldWith [])
-                    { detached = Right DetachedReply {identity = supervisorId, output = stopLine, lands = Nothing}
+                    { detached = Right DetachedReply {identity = supervisorIdentity, output = stopLine, lands = Nothing}
                     }
             ran = run world $ launch input
         ran.got
@@ -267,9 +269,9 @@ launchTests =
         ran.calls @?= []
         exitCode (gateErrorExit $ GateError logFile NotRemoved) @?= exitCode ReadBackDiffers
     , testCase "a supervisor that could not be started is its own error, naming the executable" $ do
-        let failure = ProgramNotFound "/opt/bin/ast"
+        let failure = ProgramNotFound executable
             ran = run (worldWith []) {detached = Left failure} $ launch input
-        ran.got @?= Left GateError {file = "/opt/bin/ast", why = SupervisorNotStarted failure}
+        ran.got @?= Left GateError {file = executable, why = SupervisorNotStarted failure}
     , testCase "a record that does not decode stops the launch by name" $ do
         let ran = run (worldWith [(recordFile, "{not json")]) $ launch input
         case ran.got of
@@ -294,13 +296,13 @@ launchTests =
     launchInput bound =
         LaunchInput
             { name = demo
-            , supervisor = supervisorArgv "/opt/bin/ast" Nothing demo command
+            , supervisorArgv = supervisorArgv executable Nothing demo command
             , recordFile
             , logFile
             , bound
             }
     notWritten standing waited logTail' =
-        RecordNotWrittenData {supervisor = supervisorId, standing, waited, logTail = logTail'}
+        RecordNotWrittenData {supervisor = supervisorIdentity, standing, waited, logTail = logTail'}
     starting = GateStillStartingData {name = demo, supervisor = Pid 7}
 
 
@@ -318,13 +320,13 @@ superviseTests =
         events @?= [StateWritten recordFile, StateWritten recordFile]
         exitCode (exitedExit exited3) @?= exitCode SubjectFailed
     , testCase "a command whose output ends without a newline gets the EXIT line on a fresh line; exit 0 is done" $ do
-        let reply = LoggedReply {identity = childId, output = "partial", exit = ExitedZero}
+        let reply = LoggedReply {identity = childIdentity, output = "partial", exit = ExitedZero}
             (got, _, world', _) = runSupervise supervisorWorld {loggedRuns = Map.singleton command reply}
         got @?= Right exited0
         Map.lookup logFile world'.disk @?= Just (supervisedLog "partial" <> "\nEXIT=0\n")
         exitCode (exitedExit exited0) @?= exitCode Done
     , testCase "a command killed by a signal (137 from the logged run): EXIT=137 last, waited on as failed 137" $ do
-        let reply = LoggedReply {identity = childId, output = "", exit = ExitedNonZero code137}
+        let reply = LoggedReply {identity = childIdentity, output = "", exit = ExitedNonZero code137}
             (got, _, world', _) = runSupervise supervisorWorld {loggedRuns = Map.singleton command reply}
         fmap (.code) got @?= Right 137
         Map.lookup logFile world'.disk @?= Just (supervisedLog "" <> "EXIT=137\n")
@@ -341,13 +343,15 @@ superviseTests =
         Map.lookup logFile world'.disk @?= Just (supervisedLog "")
         Map.member recordFile world'.disk @?= False
         exitCode (supervisorErrorExit $ CommandNotStarted $ ProgramNotFound "sh") @?= exitCode Unreachable
-    , testCase "the own process-table line unreadable is its own error before anything is written" $ do
+    , testCase "the own process-table line unreadable, or not parsing, is its own error before anything is written" $ do
         let noOwnLine = supervisorWorld {disk = Map.delete ownProcStatPath supervisorWorld.disk}
             (noLine, _, world', _) = runSupervise noOwnLine
-        case noLine of
-            Left (OwnIdentityUnread _) -> pure ()
-            other -> assertFailure $ "expected the own line unread, got " <> show other
+        noLine @?= Left (OwnLineUnread $ FileFailure ownProcStatPath Missing)
         Map.member logFile world'.disk @?= False
+        let garbage = supervisorWorld {disk = Map.insert ownProcStatPath "garbage\n" supervisorWorld.disk}
+            (noParse, _, world'', _) = runSupervise garbage
+        noParse @?= Left (OwnLineUnparsed "no pid in field 1 of: garbage")
+        Map.member logFile world''.disk @?= False
     , testCase "git failing on the tree state is its own error before anything is written" $ do
         let (noGit, _, world', _) = runSupervise supervisorWorld {checkout = Nothing}
         case noGit of
@@ -366,7 +370,8 @@ superviseTests =
     , testCase "every supervisor error exits 6, by enumeration" $
         mapM_
             (\failure -> assertEqual (show failure) Unreachable $ supervisorErrorExit failure)
-            [ OwnIdentityUnread "no pid"
+            [ OwnLineUnread $ FileFailure ownProcStatPath Missing
+            , OwnLineUnparsed "no pid"
             , TreeStateUnread $ GitUnavailable $ ProgramNotFound "git"
             , LogUnappendable $ FileFailure logFile DiskFull
             , CommandNotStarted $ ProgramNotFound "sh"
@@ -386,12 +391,12 @@ superviseTests =
     exited0 = Exited {at = clockStart, code = 0}
     -- The supervisor's clock starts at clockStart, so its header and its
     -- record say so.
-    supervisedLog output = TE.encodeUtf8 (headerTextFor "demo" 7 "2026-12-08T08:01:00Z" <> "\n") <> output
+    supervisedLog output = TE.encodeUtf8 (headerFor demo 7 clockStart <> "\n") <> output
     supervised tree exited =
         Launched
             { name = demo
-            , supervisor = supervisorId
-            , process = childId
+            , supervisor = supervisorIdentity
+            , process = childIdentity
             , cwd = root
             , command
             , logPath = logFile
@@ -411,7 +416,7 @@ supervisorWorld =
         }
   where
     dirtyCheckout = fakeCheckout root "git@github.com:example-org/example-repo.git" (fullSha "2")
-    reply = LoggedReply {identity = childId, output = "hello\n", exit = ExitedNonZero code3}
+    reply = LoggedReply {identity = childIdentity, output = "hello\n", exit = ExitedNonZero code3}
 
 
 -- | @gate wait@ on the fakes.
@@ -419,8 +424,8 @@ waitTests :: [TestTree]
 waitTests =
     [ testCase "no record: refused, exit 3" $ do
         let ran = run (worldWith []) $ waitOn waitInput
-        ran.got @?= Right (Left (NoSuchGate demo))
-        exitCode (namedGateRefusalExit $ NoSuchGate demo) @?= exitCode Refused
+        ran.got @?= Right (Left (NoSuchGate namedGate))
+        exitCode (namedGateRefusalExit $ NoSuchGate namedGate) @?= exitCode Refused
     , testCase "EXIT=0 last: passed at once, the elapsed seconds since the launch, the tail; exit 0" $ do
         let ran = run (worldWith [record launched, logEntry $ logOf "hello\nEXIT=0\n", stat 7 100]) $ waitOn waitInput
         ran.got @?= Right (Right $ waited Passed (Seconds 60) [headerText, "hello", "EXIT=0"])
@@ -451,33 +456,24 @@ waitTests =
         ran.waits @?= replicate 4 15
         report <- assertRight =<< assertRight ran.got
         exitCode (waitedExit report) @?= exitCode NotFinished
-        T.lines (renderWaited Nothing report)
-            @?= ["WARN: demo running after 120 s", headerText, "hello", "next: agent-session-tools gate wait demo"]
     , testCase "a bound shorter than the poll ends the wait at the bound: one wait of the bound's length, exit 4" $ do
         let shortBound = WaitInput {gate = namedGate, pollSeconds = Seconds 15, bound = Seconds 10}
             ran = run (worldWith [record launched, logEntry $ logOf "hello\n", stat 7 100]) $ waitOn shortBound
         fmap (fmap (.liveness)) ran.got @?= Right (Right Running)
         fmap (fmap (.elapsed)) ran.got @?= Right (Right (Seconds 70))
         ran.waits @?= [10]
-    , testCase "a header naming another supervisor stops the wait as another launch's log: exit 6, next forget" $ do
-        let other = headerTextFor "demo" 9 "2026-12-08T08:00:00Z" <> "\nEXIT=0\n"
+    , testCase "a header naming another supervisor stops the wait as another launch's log: exit 6" $ do
+        let other = headerFor demo 9 (utc 8 0) <> "\nEXIT=0\n"
             ran = run (worldWith [record launched, logEntry other, stat 7 100]) $ waitOn waitInput
         ran.got @?= Left GateError {file = logFile, why = LogNotThisLaunch demo}
         failure <- either pure (assertFailure . ("expected an error, got " <>) . show) ran.got
         exitCode (gateErrorExit failure) @?= exitCode Unreachable
-        assertContains "next: agent-session-tools gate forget demo\n" $
-            renderStop $
-                gateErrorStop "gate wait" Nothing failure
     , testCase "no header stops the wait as another launch's log: exit 6" $ do
         let ran = run (worldWith [record launched, logEntry "hello\nEXIT=0\n"]) $ waitOn waitInput
         ran.got @?= Left GateError {file = logFile, why = LogNotThisLaunch demo}
-    , testCase "a log that cannot be read stops the wait by name: exit 6, next gate forget" $ do
+    , testCase "a log that cannot be read stops the wait by name: exit 6" $ do
         let ran = run (worldWith [record launched, stat 7 100]) $ waitOn waitInput
         ran.got @?= Left GateError {file = logFile, why = logMissing}
-        failure <- either pure (assertFailure . ("expected an error, got " <>) . show) ran.got
-        assertContains "next: agent-session-tools gate forget demo\n" $
-            renderStop $
-                gateErrorStop "gate wait" Nothing failure
     , testCase "the tail is the last 20 lines of a longer log" $ do
         let long = logOf $ T.unlines (map (T.pack . show) [1 .. 30 :: Int]) <> "EXIT=0\n"
             ran = run (worldWith [record launched, logEntry long]) $ waitOn waitInput
@@ -485,7 +481,7 @@ waitTests =
     , testCase "the exits the reports and refusals of wait produce are exactly its help's list, both ways" $ do
         let produced =
                 [waitedExit $ waited liveness (Seconds 0) [] | liveness <- [Running, Passed, Failed code3, Vanished]]
-                    <> [namedGateRefusalExit $ NoSuchGate demo]
+                    <> [namedGateRefusalExit $ NoSuchGate namedGate]
         sortOn fromEnum (nub produced) @?= sortOn fromEnum (map fst waitExitHelp)
     ]
   where
@@ -497,10 +493,9 @@ waitTests =
 -- | @gate status@ on the fakes.
 statusTests :: [TestTree]
 statusTests =
-    [ testCase "no gates directory is a report with no lines, exit 0, and the verdict alone" $ do
+    [ testCase "no gates directory is a report with no lines, exit 0" $ do
         let ran = run (worldWith []) $ status statusInput
         ran.got @?= Right (GateStatusReport [])
-        fmap renderGateStatus ran.got @?= Right "OK: no gates\n"
         exitCode (gateStatusExit $ GateStatusReport []) @?= exitCode Done
     , testCase "every .json at the top of gates/, in name order, with its liveness and last line; others ignored" $ do
         let world =
@@ -521,10 +516,10 @@ statusTests =
         ran.got
             @?= Right
                 ( GateStatusReport
-                    [ GateStatus {name = demo, liveness = Passed, lastLine = "EXIT=0"}
-                    , GateStatus {name = fourthName, liveness = Failed code3, lastLine = "EXIT=3"}
-                    , GateStatus {name = otherName, liveness = Running, lastLine = "building..."}
-                    , GateStatus {name = thirdName, liveness = Vanished, lastLine = thirdHeader}
+                    [ GateStatusLine {name = demo, liveness = Passed, lastLine = "EXIT=0"}
+                    , GateStatusLine {name = fourthName, liveness = Failed code3, lastLine = "EXIT=3"}
+                    , GateStatusLine {name = otherName, liveness = Running, lastLine = "building..."}
+                    , GateStatusLine {name = thirdName, liveness = Vanished, lastLine = thirdHeader}
                     ]
                 )
         report <- assertRight ran.got
@@ -538,15 +533,15 @@ statusTests =
                     , logEntry $ logOf "hello\nEXIT=0\n"
                     , (recordPath stateDir otherName, recordBytes $ launchedFor otherName otherId otherLog)
                     , (recordPath stateDir thirdName, recordBytes thirdExited)
-                    , (thirdLog, TE.encodeUtf8 $ headerTextFor "third" 99 "2026-12-08T08:00:00Z" <> "\nhello\n")
+                    , (thirdLog, TE.encodeUtf8 $ headerFor thirdName 99 (utc 8 0) <> "\nhello\n")
                     ]
             ran = run world $ status statusInput
         ran.got
             @?= Right
                 ( GateStatusReport
-                    [ GateStatus {name = demo, liveness = Passed, lastLine = "EXIT=0"}
-                    , GateStatus {name = otherName, liveness = Vanished, lastLine = ""}
-                    , GateStatus {name = thirdName, liveness = Failed code3, lastLine = ""}
+                    [ GateStatusLine {name = demo, liveness = Passed, lastLine = "EXIT=0"}
+                    , GateStatusLine {name = otherName, liveness = Vanished, lastLine = ""}
+                    , GateStatusLine {name = thirdName, liveness = Failed code3, lastLine = ""}
                     ]
                 )
     , testCase "a record that does not decode stops the listing by name" $ do
@@ -572,7 +567,7 @@ statusTests =
   where
     gatesDir = gatesDirectory stateDir
     statusInput = StatusInput {gatesDir}
-    exitOf livenesses = gateStatusExit $ GateStatusReport [GateStatus demo liveness "" | liveness <- livenesses]
+    exitOf livenesses = gateStatusExit $ GateStatusReport [GateStatusLine demo liveness "" | liveness <- livenesses]
     expectedExit liveness = if liveness == Running then NotFinished else Done
     exited3 = Exited {at = clockStart, code = 3}
     fourthName = gateName "fourth"
@@ -584,9 +579,9 @@ statusTests =
     fourthLog = logPath (LogDir "/tmp") (ProfileName "example") root fourthName
     otherLog = logPath (LogDir "/tmp") (ProfileName "example") root otherName
     thirdLog = logPath (LogDir "/tmp") (ProfileName "example") root thirdName
-    fourthHeader = headerTextFor "fourth" 10 "2026-12-08T08:00:00Z"
-    otherHeader = headerTextFor "other" 8 "2026-12-08T08:00:00Z"
-    thirdHeader = headerTextFor "third" 9 "2026-12-08T08:00:00Z"
+    fourthHeader = headerFor fourthName 10 (utc 8 0)
+    otherHeader = headerFor otherName 8 (utc 8 0)
+    thirdHeader = headerFor thirdName 9 (utc 8 0)
 
 
 -- | @gate log@ on the fakes.
@@ -594,20 +589,20 @@ logTests :: [TestTree]
 logTests =
     [ testCase "the log whole, with its path; exit 0" $ do
         let ran = run (worldWith [record launched, logEntry $ logOf "hello\nEXIT=0\n"]) $ gateLog namedGate
-        ran.got @?= Right (Right GateLog {name = demo, logPath = logFile, text = logOf "hello\nEXIT=0\n"})
+        ran.got @?= Right (Right GateLogReport {name = demo, logPath = logFile, text = logOf "hello\nEXIT=0\n"})
         report <- assertRight =<< assertRight ran.got
         exitCode (gateLogExit report) @?= exitCode Done
         assertGolden "gate-log.json" report
     , testCase "no record: refused" $ do
         let ran = run (worldWith []) $ gateLog namedGate
-        ran.got @?= Right (Left (NoSuchGate demo))
+        ran.got @?= Right (Left (NoSuchGate namedGate))
     , testCase "a log that cannot be read: an error naming it" $ do
         let ran = run (worldWith [record launched]) $ gateLog namedGate
         ran.got @?= Left GateError {file = logFile, why = logMissing}
     , testCase "the exits the reports and refusals of log produce are exactly its help's list, both ways" $ do
         let produced =
-                [ gateLogExit GateLog {name = demo, logPath = logFile, text = ""}
-                , namedGateRefusalExit $ NoSuchGate demo
+                [ gateLogExit GateLogReport {name = demo, logPath = logFile, text = ""}
+                , namedGateRefusalExit $ NoSuchGate namedGate
                 ]
         sortOn fromEnum (nub produced) @?= sortOn fromEnum (map fst logExitHelp)
     ]
@@ -637,7 +632,7 @@ forgetTests =
         Map.keys ran.world.disk @?= []
     , testCase "neither a record nor a log: refused as no such gate" $ do
         let ran = run (worldWith []) $ forget forgetInput
-        ran.got @?= Right (Left (NoSuchGate demo))
+        ran.got @?= Right (Left (NoSuchGate namedGate))
     , testCase "a record still there after its removal is an error naming it, exit 5" $ do
         let ran = run (worldWith [record launched]) {removeRefused = (== recordFile)} $ forget forgetInput
         ran.got @?= Left GateError {file = recordFile, why = NotRemoved}
@@ -649,13 +644,13 @@ forgetTests =
             , LogNotThisLaunch demo
             , GatesUnlisted NoPermission
             , NotRemoved
-            , SupervisorNotStarted $ ProgramNotFound "/opt/bin/ast"
+            , SupervisorNotStarted $ ProgramNotFound executable
             , RecordNotWritten notWritten
             ]
     , testCase "the exits forget's reports, refusals and errors produce are exactly its help's list, both ways" $ do
         let produced =
                 [ forgottenExit Forgotten {name = demo, removed = []}
-                , namedGateRefusalExit $ NoSuchGate demo
+                , namedGateRefusalExit $ NoSuchGate namedGate
                 , namedGateRefusalExit $ StillRunning stillRunning
                 , exitOf NotRemoved
                 ]
@@ -665,7 +660,8 @@ forgetTests =
     forgetInput = ForgetInput {gate = namedGate, logFile}
     exitOf kind = gateErrorExit $ GateError recordFile kind
     expectedExit kind = if kind == NotRemoved then ReadBackDiffers else Unreachable
-    notWritten = RecordNotWrittenData {supervisor = supervisorId, standing = Gone, waited = Seconds 0, logTail = []}
+    notWritten =
+        RecordNotWrittenData {supervisor = supervisorIdentity, standing = Gone, waited = Seconds 0, logTail = []}
 
 
 -- | The supervisor on the real machine, serialized by the suite's one
@@ -742,7 +738,7 @@ worldWith :: [(FilePath, ByteString)] -> World
 worldWith files =
     emptyWorld
         { disk = Map.fromList files
-        , detached = Right DetachedReply {identity = supervisorId, output = "", lands = Nothing}
+        , detached = Right DetachedReply {identity = supervisorIdentity, output = "", lands = Nothing}
         }
 
 
@@ -773,14 +769,13 @@ logOf text = headerText <> "\n" <> text
 
 -- | The demo gate's header line: supervisor 7, started at 08:00.
 headerText :: Text
-headerText = headerTextFor "demo" 7 "2026-12-08T08:00:00Z"
+headerText = headerFor demo 7 (utc 8 0)
 
 
--- | A header line as the supervisor writes it, spelled here as a literal:
--- the gate, the supervisor's pid, the start as ISO 8601 UTC.
-headerTextFor :: Text -> Int -> Text -> Text
-headerTextFor name supervisor startedAt =
-    "# agent-session-tools gate " <> name <> " started " <> startedAt <> " supervisor " <> T.pack (show supervisor)
+-- | The header line of a gate started at the time under the supervisor
+-- pid, as the supervisor writes it.
+headerFor :: GateName -> Int -> UTCTime -> Text
+headerFor name supervisor startedAt = headerLine HeaderLine {name, startedAt, supervisorPid = Pid supervisor}
 
 
 -- | When the fake clock starts: a minute after the launch.
@@ -798,9 +793,15 @@ recordFile :: FilePath
 recordFile = recordPath stateDir demo
 
 
+-- | The tool's own executable on the fake machine, which the supervisor
+-- is started as.
+executable :: FilePath
+executable = "/opt/bin/agent-session-tools"
+
+
 -- | The demo gate still running under its supervisor.
 stillRunning :: GateStillRunningData
-stillRunning = GateStillRunningData {name = demo, supervisor = supervisorId}
+stillRunning = GateStillRunningData {name = demo, supervisor = supervisorIdentity}
 
 
 -- | A fresh record of a gate launched at 08:00 over a clean tree, under
@@ -810,7 +811,7 @@ launchedFor name supervisor logPath' =
     Launched
         { name
         , supervisor
-        , process = childId
+        , process = childIdentity
         , cwd = root
         , command
         , logPath = logPath'

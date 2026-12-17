@@ -55,17 +55,7 @@ import AgentSessionTools.Process
     , runProcessIO
     , runProgram
     )
-import AgentSessionTools.Ps
-    ( PsError (..)
-    , PsInput (..)
-    , PsReport (..)
-    , RunningProcess (..)
-    , processTable
-    , ps
-    , psErrorExit
-    , psExit
-    , socketTables
-    )
+import AgentSessionTools.Ps (PsError (..), PsInput (..), PsReport (..), RunningProcess (..), ps, psErrorExit, psExit)
 import AgentSessionTools.Render (renderPs)
 
 
@@ -113,9 +103,8 @@ fakeTests =
             tablesOnly = emptyWorld {disk = Map.fromList [(tcp4, tcpTable), (tcp6, tcp6Table), ownLine]}
         run tablesOnly @?= Right PsReport {root, processes = [], unreadable = 0}
     , testCase "a table unlisted or unreadable stops the listing by name; a missing tcp6 is no rows" $ do
-        socketTables @?= [tcp4, tcp6]
-        run fakeTable {readRefused = refuse processTable}
-            @?= Left (ProcessTableUnlisted $ FileFailure processTable NoPermission)
+        run fakeTable {readRefused = refuse processTablePath}
+            @?= Left (ProcessTableUnlisted $ FileFailure processTablePath NoPermission)
         run fakeTable {readRefused = refuse tcp6} @?= Left (SocketTableUnread $ FileFailure tcp6 NoPermission)
         fmap (map (.ports) . (.processes)) (run fakeTable {disk = Map.delete tcp6 fakeTable.disk})
             @?= Right [[port 8080]]
@@ -127,7 +116,7 @@ fakeTests =
     , testCase "every listing error exits 6, by enumeration" $
         mapM_
             (\failure -> assertEqual (show failure) (exitCode Unreachable) $ exitCode $ psErrorExit failure)
-            [ ProcessTableUnlisted $ FileFailure processTable NoPermission
+            [ ProcessTableUnlisted $ FileFailure processTablePath NoPermission
             , SocketTableUnread $ FileFailure tcp6 WrongKind
             , OwnPidUnread $ FileFailure ownProcStatPath NoPermission
             , OwnPidUnparsed "no pid"
@@ -192,6 +181,12 @@ ownIdentity = assertRight . parseProcessIdentity . TE.decodeUtf8 =<< BS.readFile
 -- | The link to the running process's own working directory.
 ownCwdPath :: FilePath
 ownCwdPath = "/proc/self/cwd"
+
+
+-- | The process table's path, which the error cases refuse; spelled
+-- here, outside the fence, as the decisions test pins it.
+processTablePath :: FilePath
+processTablePath = "/proc"
 
 
 -- | The IPv4 socket table's path.

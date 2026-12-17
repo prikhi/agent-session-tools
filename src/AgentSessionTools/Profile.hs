@@ -18,6 +18,7 @@ module AgentSessionTools.Profile
     , GateProfile (..)
     , LogDir (..)
     , parseLogDir
+    , gateKeys
     , harnessCeiling
     , parseBound
     , TranscriptProfile (..)
@@ -74,7 +75,7 @@ import Data.Text.Encoding qualified as TE
 import AgentSessionTools.Exit (Exit (UsageError))
 import AgentSessionTools.Files (FileFailure (..), FileProblem (..), Files, describeFileProblem, listFiles, readBytes)
 import AgentSessionTools.GitHub.Types (Repository, parseRepository)
-import AgentSessionTools.Profile.Internal.Toml (harnessCeiling, parseBound, parseProfile)
+import AgentSessionTools.Profile.Internal.Toml (gateKeys, harnessCeiling, parseBound, parseProfile)
 import AgentSessionTools.Profile.Types
     ( CensusProfile (..)
     , ChecksProfile (..)
@@ -275,7 +276,11 @@ describeProfileError = \case
             <> T.pack (notFound.directory </> T.unpack notFound.name.unProfileName <> ".toml")
             <> ")"
     OriginHasNoProfile none ->
-        "no profile in " <> T.pack none.directory <> " names the checkout's origin " <> none.origin
+        "no profile in "
+            <> T.pack none.directory
+            <> " names the checkout's origin "
+            <> none.origin
+            <> "; doctor writes the smallest one"
     ProfileTableAbsent absent ->
         T.pack absent.file
             <> ": no ["
