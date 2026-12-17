@@ -1,7 +1,7 @@
-{- | The text of the @doctor@ report, composed by "AgentSessionTools.Render":
-the verdict with the counts, then one aligned line per check: the mark,
-the check, where it ran, what it cost, and what it found or why it did
-not run. ASCII only; the first line answers.
+{- | The text of the @doctor@ report: the verdict with the counts, then
+one aligned line per check: the mark, the check, where it ran, what it
+cost, and what it found or why it did not run. ASCII only; the first
+line answers.
 -}
 module AgentSessionTools.Doctor.Render
     ( renderDoctor

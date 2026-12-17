@@ -1,5 +1,5 @@
-{- | GitHub's rate limits, as a reply states them, and when a read that hit
-one is tried again. GitHub answers a spent limit with 403 or 429: with a
+{- | GitHub's rate limits: what a reply states, and when a read that hit one
+is tried again. GitHub answers a spent limit with 403 or 429: with a
 @retry-after@ header the wait is that many seconds; with
 @x-ratelimit-remaining: 0@ nothing may be sent before @x-ratelimit-reset@
 (UTC epoch seconds); else the wait is at least a minute ("Rate limits for

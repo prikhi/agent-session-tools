@@ -1,11 +1,10 @@
-{- | Where a gate's files are, and the reads every gate command shares,
-over 'Files': the record through its codec, the supervisor's standing
-from its line of the process table, the log whole with the liveness
-read from it (a vanished reading settled by the record's exit, read once
-more), and whether a log's header names a gate still starting (its
-supervisor live, by pid, its record not written yet), which @launch@ and
-@forget@ both refuse on once no record refuses them. The commands are in
-"AgentSessionTools.Gate", which re-exports the paths.
+{- | Where a gate's files are, and the reads every gate command shares.
+The reads go over 'Files': the record through its codec, the supervisor's
+standing from its line of the process table, the log whole with the
+liveness read from it (a vanished reading settled by the record's exit,
+read once more), and whether a log's header names a gate still starting
+(its supervisor live, by pid, its record not written yet). The commands
+are in "AgentSessionTools.Gate", which re-exports the paths.
 -}
 module AgentSessionTools.Gate.Internal.Read
     ( -- * Where the files are

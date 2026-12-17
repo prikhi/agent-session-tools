@@ -1,5 +1,5 @@
-{- | The command line, parsed purely with cmdargs' Explicit interface into
-an 'Invocation'. Each command is defined once, beside its mode: its flags
+{- | The command line, parsed purely into an 'Invocation'. Each command is
+defined once, beside its mode (cmdargs' Explicit interface): its flags
 and arguments parse into their types as they are read, and its required
 values are checked in one place when the line ends, giving the typed
 'Command'. The program lists the command groups; the suite counts the

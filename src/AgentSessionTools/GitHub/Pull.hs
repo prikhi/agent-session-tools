@@ -1,8 +1,6 @@
-{- | A pull request as GitHub shows it, decoded by
-"AgentSessionTools.GitHub.Internal.Wire": the whole record read by
-number, the summary a search lists, the files it changes, and the pull
-request the tool opens. Each vendor enum has its spelling and its parser
-beside it.
+{- | A pull request as GitHub shows it: the whole record read by number,
+the summary a search lists, the files it changes, and the pull request
+the tool opens. Each vendor enum has its spelling and its parser beside it.
 -}
 module AgentSessionTools.GitHub.Pull
     ( PullState (..)

@@ -1,12 +1,9 @@
 {- | The profile's typed values: one record per table of the file, each
 key read once into its type. A value with a rule (a price, a pattern,
-the gate's log dir, an absolute path) has its parser beside it. The transcript's projects
-dir, the census's notes root and the eval's marker and first path are
-stored as the text the file gives, checked non-empty; each becomes its
-own type when the command that consumes it lands (the trigger: that
-command's ticket, which adds the type beside the command).
-"AgentSessionTools.Profile" re-exports these with the file's reader and
-the profiles on the machine.
+the gate's log dir, which must be an absolute path) has its parser
+beside it. The transcript's projects dir, the census's notes root and
+the eval's marker and first path are stored as the text the file gives,
+checked non-empty.
 -}
 module AgentSessionTools.Profile.Types
     ( Profile (..)

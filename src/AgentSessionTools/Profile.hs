@@ -9,11 +9,10 @@ refuses by name. The profile for a checkout is the one whose
 @repository.origin@ matches the checkout's origin URL in any of the
 spellings git uses for GitHub; @--profile NAME@ names one instead. Also
 here: the profiles on the machine, listed from the profiles directory;
-the bound's one rule ('parseBound', under 'harnessCeiling'), which
-@--bound@ shares; and why a profile could not be used (@ProfileError@:
-the directory unlisted, a file unreadable or invalid, the named one not
-found, no profile for the origin, a table the command needs absent),
-with its exit function beside it.
+the bound's one rule ('parseBound', under 'harnessCeiling'); and why a
+profile could not be used (@ProfileError@: the directory unlisted, a
+file unreadable or invalid, the named one not found, no profile for the
+origin, a table the command needs absent), with its exit function beside it.
 -}
 module AgentSessionTools.Profile
     ( -- * The profile

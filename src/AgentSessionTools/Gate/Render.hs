@@ -1,10 +1,9 @@
-{- | The text of the @gate@ reports, composed by "AgentSessionTools.Render":
-a launch's one line and its dirty-tree warning, a wait's verdict and
-tail, a verdict and one line per gate for status, the log whole, what
-forget removed. The tool's own words are ASCII; a line it echoes but did
-not write (a tail, a last line, the log, a dirty row) keeps its
-characters, a control that would break the line shown as @?@, while the
-JSON form keeps it exact. The first line answers.
+{- | The text of the @gate@ reports: a launch's one line and its
+dirty-tree warning, a wait's verdict and tail, a verdict and one line per
+gate for status, the log whole, what forget removed. The tool's own words
+are ASCII; a line it echoes but did not write (a tail, a last line, the
+log, a dirty row) keeps its characters, a control that would break the
+line shown as @?@, while the JSON form keeps it exact. The first line answers.
 -}
 module AgentSessionTools.Gate.Render
     ( renderLaunched

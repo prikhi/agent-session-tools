@@ -1,8 +1,8 @@
-{- | A reply's status and headers sorted, before anything decodes the
-body: ok ('Nothing'), else the 'ApiFailure' it is (not found, rate
-limited, challenged, a server error, an unexpected status). A rate limit
-is read first, since GitHub answers it with a 403 that would otherwise
-read as a refusal of the token.
+{- | A reply's status and headers sorted, before anything decodes the body:
+ok ('Nothing'), else the 'ApiFailure' it is (not found, rate limited,
+challenged, a server error, an unexpected status). A rate limit is read
+first, since GitHub answers it with a 403 that would otherwise read as a
+refusal of the token.
 -}
 module AgentSessionTools.GitHub.Internal.Http.Status
     ( Reply (..)

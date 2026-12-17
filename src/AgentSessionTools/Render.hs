@@ -1,16 +1,14 @@
 {- | The text of every report and every stop line: the per-command
-renderers composed (scan's, 'renderScan', is still inside the composer
-rather than beside its command), text only. The tool's own words are
-ASCII; a line it echoes but did not write (a log's tail, a process's
-argv) keeps its characters, a control that would break the line shown as
-@?@. A report's first
-line is the verdict; the lines after it are one item each, in aligned
-columns. The JSON form of a report is the typed report itself through
-aeson's generic encoding (the goldens pin it), which keeps every echoed
-text exact, so nothing parses the text.
-A stop line is the one stderr line a
-command prints when it refuses or errors, in the one form every command
-uses, with the next command on its own line when there is one.
+renderers composed, text only. The tool's own words are ASCII; a line it
+echoes but did not write (a log's tail, a process's argv) keeps its
+characters, a control that would break the line shown as @?@. A report's
+first line is the verdict; the lines after it are one item each, in
+aligned columns. The JSON form of a report is the typed report itself
+through aeson's generic encoding (the goldens pin it), which keeps every
+echoed text exact, so nothing parses the text. A stop line is the one
+stderr line a command prints when it refuses or errors, in the one form
+every command uses, with the next command on its own line when there is
+one.
 -}
 module AgentSessionTools.Render
     ( -- * Reports
@@ -294,9 +292,9 @@ tokenStop command failure =
 -- agent clears it knowingly); a log that could not be read, or is
 -- another launch's, names @gate forget@ on its gate; a file still there
 -- after its removal names @rm -f@ on it; a supervisor that wrote no
--- record carries its standing, the wait, and the log's last lines
--- their controls folded and joined by @ | @, and when it still runs names
--- @ps@ as the next command.
+-- record carries its standing, the wait, and the log's last lines (their
+-- controls folded) joined by @ | @, and when it still runs names @ps@ as
+-- the next command.
 gateErrorStop :: Text -> Maybe ProfileName -> GateError -> Stop
 gateErrorStop command profile failure = case failure.why of
     RecordUnreadable problem -> stop "the record could not be used" (describeStateProblem problem) (clearNext problem)

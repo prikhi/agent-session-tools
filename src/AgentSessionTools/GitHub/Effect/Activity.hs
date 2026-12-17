@@ -6,12 +6,12 @@ older than the window), reviews, review threads, timeline items since
 the window, the head's rollup with the required flag and run attempt,
 and whether it is mergeable; each connection is paged on its own cursor
 and checked against its stated count. A function whose effects include
-'Activity' and no write effect can only read. The query and its variables are beside the interpreter; the
-decoders of its reply and the window cut are
-"AgentSessionTools.GitHub.Internal.Wire.Activity". The requests one read
-makes are a constant beside it, plus one per page past the first of any
-connection, which the parity test checks against the fixture server's
-count.
+'Activity' and no write effect can only read. The query and its
+variables are beside the interpreter; the decoders of its reply and the
+window cut are "AgentSessionTools.GitHub.Internal.Wire.Activity". The
+requests one read makes are a constant beside it, plus one per page past
+the first of any connection, which the parity test checks against the
+fixture server's count.
 -}
 module AgentSessionTools.GitHub.Effect.Activity
     ( Activity (..)
