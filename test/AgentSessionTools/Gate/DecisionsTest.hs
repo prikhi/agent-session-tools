@@ -122,7 +122,7 @@ tests =
             gateNameLengthLimit @?= 246
             fmap (.unGateName) (parseGateName $ T.replicate 246 "a") @?= Right (T.replicate 246 "a")
             assertContains "246" =<< assertLeft (parseGateName $ T.replicate 247 "a")
-        , testCase "the header line has the design's form, and parses back; another line is no header" $ do
+        , testCase "the header line has its one form, and parses back; another line is no header" $ do
             headerLine header @?= "# agent-session-tools gate demo started 2026-12-08T08:00:00Z supervisor 7"
             parseHeaderLine (headerLine header) @?= Just header
             parseHeaderLine "hello" @?= Nothing

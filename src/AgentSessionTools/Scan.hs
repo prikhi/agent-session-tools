@@ -196,7 +196,8 @@ binaryWindow = 8000
 
 
 -- | Scan the tracked files, then the commits since the merge base: each
--- commit's message and the lines it added.
+-- commit's message and the lines it added. Answers a 'ScanError' when
+-- git gave no answer or a tracked file could not be read.
 scan :: (Git :> es, Files :> es) => ScanInput -> Eff es (Either ScanError ScanReport)
 scan input = runExceptT $ do
     files <- git $ trackedFiles input.root

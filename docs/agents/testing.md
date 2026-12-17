@@ -94,7 +94,17 @@
   arguments parses back to itself (`CliTest`); a success is no failure, and a
   rate-limited reply is rate limited for the stated time (`StatusTest`); any
   number of entries comes back whole and in order through the paging
-  (`HttpTest`).
+  (`HttpTest`); a launch record encoded and decoded through its codec is
+  itself (`GateTest`); a log's header line rendered and parsed is itself
+  (`Gate.DecisionsTest`).
+- The gate and ps groups: `AgentSessionTools.GateTest` and
+  `AgentSessionTools.PsTest` run each command on the fakes through its
+  public surface (one case per liveness, refusal and error constructor; the
+  goldens of every report and of the launch record), plus one real run each
+  on the suite's one thread (a supervised command killed by a signal; a
+  child listed from the real `/proc`). `AgentSessionTools.Gate.DecisionsTest`
+  and `AgentSessionTools.Ps.DecisionsTest`, named under the trees they test
+  so the fences admit them, cover the pure decisions.
 - `ModuleRulesTest`: the module rules over the real tree, and over decoys
   that break each one (a Main too long or importing a command; a suite Main
   importing a wiring module; an Internal module with no fence; an unmapped
@@ -104,5 +114,6 @@
   reasons and the measurement each was set from.
 - `AgentSessionTools.ExitTest`: the seven exits through `exitCode`, by
   enumeration. Each command's exit list (`doctorExitHelp`, `scanExitHelp`,
-  in the command's spec module) is tied by tests to the help it prints and
-  to the exits the command's reports produce.
+  the six gate lists and `psExitHelp`, in the command's spec module) is tied
+  by tests to the help it prints and to the exits the command's reports
+  produce.

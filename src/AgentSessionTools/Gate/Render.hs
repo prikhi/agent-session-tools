@@ -3,8 +3,8 @@ a launch's one line and its dirty-tree warning, a wait's verdict and
 tail, a verdict and one line per gate for status, the log whole, what
 forget removed. The tool's own words are ASCII; a line it echoes but did
 not write (a tail, a last line, the log, a dirty row) is folded onto
-printable ASCII, a character outside it shown as @?@. The first line
-answers.
+printable ASCII, a character outside it shown as @?@, while the JSON
+form keeps it exact. The first line answers.
 -}
 module AgentSessionTools.Gate.Render
     ( renderLaunched

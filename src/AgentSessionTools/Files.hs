@@ -93,9 +93,11 @@ nameLengthMax = 255
 
 
 -- | Append the bytes at the file's end (its directories made as needed);
--- the file is made when it is not there. The system puts every append
--- after what other writers of the same file appended, so a line lands
--- whole after a child's output.
+-- the file is made when it is not there. The file is opened with
+-- @O_APPEND@ (@open(2)@: before each write the offset is set to the end
+-- of the file, as one step with the write), so every append lands after
+-- what other writers of the same file appended, and a line lands whole
+-- after a child's output.
 appendBytes :: (Files :> es) => FilePath -> ByteString -> Eff es (Either FileFailure ())
 appendBytes path bytes = send $ AppendBytes path bytes
 

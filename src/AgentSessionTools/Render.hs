@@ -4,7 +4,8 @@ echoes but did not write (a log's tail, a process's argv) is folded onto
 printable ASCII, a character outside it shown as @?@. A report's first
 line is the verdict; the lines after it are one item each, in aligned
 columns. The JSON form of a report is the typed report itself through
-aeson, so nothing parses the text. A stop line is the one stderr line a
+aeson, which keeps every echoed text exact, so nothing parses the text.
+A stop line is the one stderr line a
 command prints when it refuses or errors, in the one form every command
 uses, with the next command on its own line when there is one.
 -}
@@ -344,9 +345,9 @@ gateErrorStop command profile failure = case failure.why of
 supervisorErrorStop :: SupervisorError -> Stop
 supervisorErrorStop = \case
     OwnLineUnread failure ->
-        stop "the supervisor's own process table line could not be read" (T.pack failure.path) $
+        stop "the supervisor's own process-table line could not be read" (T.pack failure.path) $
             describeFileProblem failure.problem
-    OwnLineUnparsed why -> stop "the supervisor's own process table line does not parse" (T.pack ownProcStatPath) why
+    OwnLineUnparsed why -> stop "the supervisor's own process-table line does not parse" (T.pack ownProcStatPath) why
     TreeStateUnread failure -> stop "the tree state could not be read" "the checkout" (describeGitFailure failure)
     LogUnappendable failure ->
         stop "the log could not be appended to" (T.pack failure.path) (describeFileProblem failure.problem)
@@ -379,9 +380,9 @@ launchRefusalStop profile = \case
             }
 
 
--- | A named command refused: no gate of the name, with the listing as
--- the next command; or @forget@ on a running gate, with the wait as the
--- next command.
+-- | A command given @NAME@ refused: no gate of the name, with the listing
+-- as the next command; or @forget@ on a running gate, with the wait as
+-- the next command.
 namedGateRefusalStop :: Text -> Maybe ProfileName -> NamedGateRefusal -> Stop
 namedGateRefusalStop command profile = \case
     NoSuchGate gate ->

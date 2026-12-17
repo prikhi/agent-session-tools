@@ -2,18 +2,14 @@
 at or under the checkout root, with its identity (its pid and start
 ticks, from its line of the process table), its argv and the TCP ports
 it listens on, so a pause or a kill decision reads from one typed
-report. Every read is of @/proc@ through 'Files': the listing's own
-line (@self/stat@, for the pid it leaves out: its own), the table's
-listing, then the socket tables (@net/tcp@ and @net/tcp6@) for the
-listening sockets, then per process its @cmdline@, its @cwd@ link, its
-@stat@ line and its @fd@ links, whose @socket:[N]@ targets are joined to
-the listeners. A process the account may not read (another user's) is
-left out and counted, so an empty list is not read as nothing running; a
-kernel thread (an empty cmdline), a process gone between the listing
-and its reads, and the listing itself are left out. Nothing is killed;
-nothing is written. What @/proc@ says is parsed by
-"AgentSessionTools.Ps.Internal.Proc", whose 'Port' and 'RunningProcess'
-are re-exported here.
+report. Every read is of @/proc@ through 'Files'; the reads and their
+order are 'ps' and 'readProcess'. The one choice here: a process the
+account may not read (another user's) is left out and counted, so an
+empty @processes@ list beside a nonzero count does not mean nothing runs
+under the root; a kernel thread, a process gone mid-read and the listing
+itself are left out uncounted. Nothing is killed; nothing is written.
+What @/proc@ says is parsed by "AgentSessionTools.Ps.Internal.Proc",
+whose 'Port' and 'RunningProcess' are re-exported here.
 -}
 module AgentSessionTools.Ps
     ( -- * The report
@@ -74,9 +70,10 @@ data PsReport = PsReport
     , processes :: [RunningProcess]
     -- ^ Every process at or under the root, in pid order.
     , unreadable :: Int
-    -- ^ Processes whose files the account may not read (another
-    -- user's): each may run anywhere, so an empty list beside a count
-    -- is not nothing running.
+    -- ^ Processes whose files the account may not read (another user's),
+    -- or whose @stat@ line does not parse: the working directory of each
+    -- may be anywhere, the root included, so an empty list beside a
+    -- nonzero count does not mean nothing runs under the root.
     }
     deriving stock (Eq, Show, Generic)
 
@@ -101,6 +98,8 @@ newtype PsInput = PsInput
 -- the table's entries, the listeners of both socket tables (a table
 -- that is not there, as @tcp6@ is not on a kernel without IPv6, holds
 -- none), then each process but the listing's own read in pid order.
+-- Answers a 'PsError' when the own line, the table's listing or a socket
+-- table that is there could not be read.
 ps :: (Files :> es) => PsInput -> Eff es (Either PsError PsReport)
 ps input = runExceptT $ do
     ownLine <- lift (readBytes ownProcStatPath) >>= except . first OwnPidUnread
@@ -124,15 +123,19 @@ ps input = runExceptT $ do
             Right bytes -> pure $ listeners $ decodeLenient bytes
 
 
--- | One process read in order, the first read that settles it ending
--- the reading: its @cmdline@ (empty: a kernel thread, left out), its
--- @cwd@ link (elsewhere: left out), its @stat@ line (its identity), then
--- its @fd@ links, whose socket inodes are joined to the listeners. A
--- read that fails settles as 'readingOf' says; an fd link gone between
--- the listing and its read is skipped.
+-- | The reads of one process, in order, stopped at the first that
+-- settles it: its @cmdline@ (empty: a kernel thread or a zombie, left
+-- out), its @cwd@ link (@proc_pid_cwd(5)@; elsewhere: left out), its
+-- @stat@ line (its identity; a line that does not parse: unreadable,
+-- since one process's line is not every process's), then its @fd@ links,
+-- whose socket inodes are joined to the listeners. A read that fails
+-- settles as 'readingOf' says; an fd link that cannot be read, gone or
+-- refused, is skipped and the others kept.
 readProcess :: (Files :> es) => FilePath -> [Listener] -> Pid -> Eff es ProcessReading
 readProcess root listening pid = either id id <$> runExceptT reading
   where
+    -- The error channel carries the early outcomes (left out, unreadable)
+    -- and the value the listed one, so both sides are the reading.
     reading = do
         cmdline <- file $ directory </> "cmdline"
         argv <- maybe (throwE LeftOut) pure $ parseCmdline cmdline
@@ -144,6 +147,8 @@ readProcess root listening pid = either id id <$> runExceptT reading
         targets <- lift $ traverse (readLink . (fdDirectory </>)) fds
         let ports = listeningPorts listening $ mapMaybe socketInode $ rights targets
         pure $ Listed RunningProcess {identity, argv, ports}
+    -- /proc/<pid>, from the one place that spells a process's path
+    -- (procStatPath), so the table's spelling has one source.
     directory = takeDirectory $ procStatPath pid
     fdDirectory = directory </> "fd"
     file path = lift (readBytes path) >>= except . first readingOf

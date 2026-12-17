@@ -1,16 +1,14 @@
 {- | The gate commands on the fakes, through the public surface alone
 (the pure decisions are "AgentSessionTools.Gate.DecisionsTest", inside
-the fence): the record through its codec, with a property where it
-round-trips and the golden of its file; the supervisor's argv and the
-paths; and each command on the fakes, whose disk holds the records, the
-logs and the process-table lines, whose process answers the detached
-start and the logged run from scripts, and whose clock advances by each
-wait: one case per liveness, per refusal and per error constructor,
-through the command; the exits the reports and refusals produce tied to
-each command's help list; a golden per report's JSON form; and one real
-supervisor run of a command killed by a signal. The header lines are
-built through 'headerLine', which 'AgentSessionTools.Gate' re-exports;
-the rendered text is pinned in "AgentSessionTools.RenderTest".
+the fence): the record's codec, with a property where it round-trips
+and the golden of its file; the supervisor's argv and the paths; each
+command on the fakes, one case per liveness, per refusal and per error
+constructor, the exits tied to each command's help list, a golden per
+report; and one real supervisor run of a command killed by a signal.
+The one choice here: the header lines are built through 'headerLine',
+which 'AgentSessionTools.Gate' re-exports, and the rendered text is
+pinned in "AgentSessionTools.RenderTest", so no test spells either
+twice.
 
 Coverage gap: 'launchedCodec' traps a record whose generic encoding is
 not an object with a pure @error@; a record's generic encoding is always
@@ -694,7 +692,7 @@ realTests =
     onReal = runEff . runLogNowhere . runClockIO . runFilesIO . runProcessIO . runGitProcess
 
 
--- | The gate the named commands act on.
+-- | The gate the commands given NAME (wait, log, forget) act on.
 namedGate :: NamedGate
 namedGate = NamedGate {name = demo, recordFile}
 

@@ -1,9 +1,13 @@
-{- | The @gate@ types: a gate's name, the launch record every gate command
-reads (the state file @gates/\<name\>.json@, through its codec), the gate
-a named command acts on, and the reports of @launch@, @wait@, @status@,
-@log@ and @forget@ with the exit function beside each. The identities
-are the process table's ('ProcessIdentity'), and a dirty tree keeps its
-status rows. Why a gate command refuses or could not read or write is
+{- | The @gate@ types: a gate's name, a process's standing (whether it is
+live or gone), the launch record every gate command reads (the state
+file @gates/\<name\>.json@, through its codec; the record keeps a dirty
+tree's status rows), the gate a command given @NAME@ acts on (@wait@,
+@log@, @forget@), and the reports of @launch@ (the record itself), @run@
+(how the command exited), @wait@, @status@, @log@ and @forget@ with the
+exit function beside each; the reports of @wait@ and @status@ carry the
+gate's liveness (whether it is running, passed, failed or vanished). The
+identities are the process table's ('ProcessIdentity'). Why a gate
+command refuses or could not read or write is
 "AgentSessionTools.Gate.Failure".
 -}
 module AgentSessionTools.Gate.Types
@@ -12,17 +16,17 @@ module AgentSessionTools.Gate.Types
     , parseGateName
     , gateNameLengthLimit
     , recordExtension
-    , TreeState (..)
     , ProcessStanding (..)
 
       -- * The launch record
+    , TreeState (..)
     , Launched (..)
     , Exited (..)
     , launchedCodec
     , launchedExit
     , exitedExit
 
-      -- * The gate a named command acts on
+      -- * The gate a command given NAME acts on
     , NamedGate (..)
 
       -- * Reports
@@ -64,7 +68,7 @@ newtype GateName = GateName {unGateName :: Text}
     deriving newtype (ToJSON)
 
 
--- | A gate name from its text, the first rule that fits refusing: not
+-- | A gate name from its text, the first rule broken refusing: not
 -- empty; not @.@ or @..@; letters, digits, dot, underscore and dash
 -- alone (ASCII), so the name is one word to the header line's parser,
 -- a file name, and one word to the shell that runs a pasted next
@@ -129,9 +133,11 @@ instance ToJSON TreeState
 instance FromJSON TreeState
 
 
--- | Whether an identity names a process that is running now: its line of
--- the process table is there and carries its start ticks. A reused pid
--- carries other ticks, so it is gone.
+-- | A process's standing: whether an identity names a process that is
+-- running now. Its line of the process table (@\/proc\/\<pid\>\/stat@) is
+-- there and carries its start ticks; a reused pid carries other ticks, so
+-- it is gone. The supervisor's standing feeds a gate's liveness
+-- ('Liveness').
 data ProcessStanding
     = -- | The process is running.
       Live
@@ -158,8 +164,8 @@ data Launched = Launched
     , logPath :: FilePath
     -- ^ The log the command's output and its @EXIT=@ line are in.
     , startedAt :: UTCTime
-    -- ^ When the supervisor wrote the log's header, before the command
-    -- started.
+    -- ^ The header's write: when the supervisor wrote the log's first
+    -- line, before the command started.
     , tree :: TreeState
     -- ^ The working tree at launch.
     , exited :: Maybe Exited
@@ -174,7 +180,8 @@ instance ToJSON Launched
 instance FromJSON Launched
 
 
--- | How the command ended, written by the supervisor.
+-- | How the command ended, written by the supervisor into the record;
+-- also @gate run@'s own report, whose exit 'exitedExit' gives.
 data Exited = Exited
     { at :: UTCTime
     -- ^ When the supervisor saw it exit.
@@ -224,7 +231,8 @@ exitedExit exited
     | otherwise = SubjectFailed
 
 
--- | A gate named on the command line, and where its record is.
+-- | A gate named on the command line (@wait@, @log@ and @forget@ take
+-- @NAME@), and where its record is.
 data NamedGate = NamedGate
     { name :: GateName
     -- ^ The gate's name.
@@ -234,8 +242,9 @@ data NamedGate = NamedGate
     deriving stock (Eq, Show)
 
 
--- | A gate's state, read by @wait@ and @status@ alike from the
--- supervisor's standing, the log's last line and the record's exit.
+-- | A gate's liveness: whether it is running, passed, failed or vanished,
+-- read by @wait@ and @status@ alike from the supervisor's standing
+-- ('ProcessStanding'), the log's last line and the record's exit.
 data Liveness
     = -- | The supervisor is live and the log has no @EXIT=@ line yet.
       Running
@@ -261,7 +270,7 @@ data Waited = Waited
     -- ^ The gate's name, repeated so several waits' JSON stay
     -- self-describing.
     , liveness :: Liveness
-    -- ^ The gate's state when the wait ended.
+    -- ^ The gate's liveness when the wait ended.
     , elapsed :: Seconds
     -- ^ Since the launch record's start.
     , logTail :: [Text]
@@ -274,8 +283,8 @@ data Waited = Waited
 instance ToJSON Waited
 
 
--- | How many lines a report's tail holds: 20, the design's number, enough
--- for a compiler's error and the lines that led to it.
+-- | How many lines a report's tail holds: 20, enough for a compiler's
+-- error and the lines that led to it.
 tailLength :: Int
 tailLength = 20
 
@@ -295,7 +304,7 @@ data GateStatusLine = GateStatusLine
     { name :: GateName
     -- ^ The gate's name.
     , liveness :: Liveness
-    -- ^ Its state now.
+    -- ^ Its liveness now.
     , lastLine :: Text
     -- ^ The log's last line; empty when the log could not be used.
     }

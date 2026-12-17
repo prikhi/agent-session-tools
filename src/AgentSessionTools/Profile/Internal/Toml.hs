@@ -104,8 +104,8 @@ repositoryTable = do
 watchTable :: ParseTable l WatchProfile
 watchTable = do
     bots <- reqKeyOf "bots" $ validatedList "bots" parseLogin
-    pollSeconds <- reqKeyOf "poll-seconds" $ whole "poll-seconds" positiveSeconds
-    boundSeconds <- reqKeyOf "bound-seconds" $ whole "bound-seconds" parseBound
+    pollSeconds <- reqKeyOf pollSecondsKey $ whole pollSecondsKey positiveSeconds
+    boundSeconds <- reqKeyOf boundSecondsKey $ whole boundSecondsKey parseBound
     pure WatchProfile {bots, pollSeconds, boundSeconds}
 
 
@@ -137,12 +137,12 @@ logDirKey :: Text
 logDirKey = "log-dir"
 
 
--- | @[gate]@'s @poll-seconds@.
+-- | The @poll-seconds@ key, of @[gate]@ and @[watch]@ alike.
 pollSecondsKey :: Text
 pollSecondsKey = "poll-seconds"
 
 
--- | @[gate]@'s @bound-seconds@.
+-- | The @bound-seconds@ key, of @[gate]@ and @[watch]@ alike.
 boundSecondsKey :: Text
 boundSecondsKey = "bound-seconds"
 

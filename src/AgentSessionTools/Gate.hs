@@ -1,18 +1,15 @@
 {- | @agent-session-tools gate@: a build or test command started detached
-from the session and waited on by its log. @launch@ starts the
-supervisor (@gate run@, this same executable) in its own session and
-waits, bounded, for the record it writes; the supervisor writes the
-log's header, runs the command with its output appended to the log,
-writes the record, waits, ends the log with @EXIT=\<code\>@ and writes
-the exit into the record; @wait@ polls the log whole until its last line
-is that or the supervisor is gone, under a bound; @status@ lists every
-record with its liveness; @log@ prints the log whole; @forget@ removes a
-record that is not running, and its log. A process is the gate's only
-when its line of the process table carries the start ticks the record
-holds. Every read and write goes through the effects, every wait
-through 'Clock'. The types, the reports and the exit functions are
-"AgentSessionTools.Gate.Types" and "AgentSessionTools.Gate.Failure",
-re-exported here, with the log's header line from
+from the session and waited on by its log. The six commands: @launch@,
+which starts the supervisor (the @gate run@ command of this same
+executable, run by 'supervise') and waits for the record (a 'Launched')
+it writes; @wait@, @status@, @log@ and @forget@. Two words recur: a
+process's standing is whether it is live or gone ('ProcessStanding'),
+and a gate's liveness is whether it is running, passed, failed or
+vanished ('Liveness'). The one choice here: a process is the gate's only
+when its @\/proc\/\<pid\>\/stat@ line carries the start time (in clock
+ticks) the record holds, so a reused pid is gone. The types are
+re-exported from "AgentSessionTools.Gate.Types",
+"AgentSessionTools.Gate.Failure" and, for the log's header line,
 "AgentSessionTools.Gate.Internal.Run".
 -}
 module AgentSessionTools.Gate
@@ -50,13 +47,17 @@ module AgentSessionTools.Gate
     , gateErrorExit
     , SupervisorError (..)
     , supervisorErrorExit
+
+      -- * The next commands a stop line or a running wait's report prints
     , gateWaitNext
     , gateStatusNext
     , gateForgetNext
+
+      -- * The log's header line
     , HeaderLine (..)
     , headerLine
 
-      -- * The commands
+      -- * The commands; 'waitOn' and 'gateLog' are named apart from 'Clock.wait' and 'Prelude.log'
     , LaunchInput (..)
     , launch
     , SuperviseInput (..)
@@ -70,7 +71,7 @@ module AgentSessionTools.Gate
     , ForgetInput (..)
     , forget
 
-      -- * Where the files are
+      -- * Where the files are, and the supervisor's argv
     , gatesDirectory
     , recordPath
     , logPath
@@ -87,6 +88,8 @@ import Effectful (Eff, (:>))
 import System.FilePath (takeExtension, (</>))
 
 import Data.Text.Encoding qualified as TE
+
+import AgentSessionTools.Gate.Internal.Wait qualified as Wait
 
 import AgentSessionTools.Clock (Clock, now, wait)
 import AgentSessionTools.Files
@@ -146,9 +149,7 @@ import AgentSessionTools.Gate.Internal.Run
 import AgentSessionTools.Gate.Internal.Wait
     ( WaitNext (..)
     , elapsedSince
-    , lastLine
     , livenessWithoutLog
-    , logTail
     , nextWaitStep
     , pidStanding
     )
@@ -214,10 +215,11 @@ data LaunchInput = LaunchInput
 -- | Launch: refuse when the record's supervisor is live, or, with no
 -- record, when the log's header names a live supervisor (one still
 -- starting the gate); remove the old log and confirm it is gone; start
--- the supervisor detached; wait, bounded, for the record whose
--- supervisor is the one started. The old record stays until the
--- supervisor replaces it: the supervisor identity tells the new record
--- from the old.
+-- the supervisor detached, its own stdout and stderr going to the log;
+-- wait, bounded, for the record whose supervisor is the one started. The
+-- old record stays until the supervisor replaces it: the supervisor
+-- identity tells the new record from the old. Answers a 'LaunchRefusal'
+-- or a 'GateError', else the record.
 launch
     :: (Files :> es, Process :> es, Clock :> es)
     => LaunchInput -> Eff es (Either GateError (Either LaunchRefusal Launched))
@@ -252,10 +254,10 @@ startingRefusalOf input = do
                 <$> readBytes (procStatPath header.supervisorPid)
 
 
--- | Poll for the started supervisor's record every 'recordPollInterval'
--- until it is there, the supervisor is gone, or the bound elapses; the
--- standing is read before the record, so a supervisor that wrote and
--- exited between the two reads is still found.
+-- | The started supervisor's record, polled for every
+-- 'recordPollInterval' until it is there, the supervisor is gone, or the
+-- bound elapses; the standing is read before the record, so a supervisor
+-- that wrote and exited between the two reads is still found.
 awaitRecord
     :: (Files :> es, Clock :> es) => LaunchInput -> ProcessIdentity -> UTCTime -> ExceptT GateError (Eff es) Launched
 awaitRecord input started began = go
@@ -278,7 +280,7 @@ awaitRecord input started began = go
                                     { supervisor = started
                                     , standing = supervisorStanding
                                     , waited = elapsedSince began moment
-                                    , logTail = either (const []) (logTail . decodeLenient) logBytes
+                                    , logTail = either (const []) (Wait.logTail . decodeLenient) logBytes
                                     }
                         }
 
@@ -305,6 +307,9 @@ data SuperviseInput = SuperviseInput
 -- the record once it runs, wait, append the @EXIT=@ line on a fresh
 -- line, write the exit into the record. The @EXIT=@ line is appended
 -- even when the record could not be written, so the log stays whole.
+-- Answers a 'SupervisorError' when a read or a write failed, else the
+-- 'Exited' it wrote. The 'Log' constraint is 'writeState''s, which logs
+-- each state write; the wiring drops the supervisor's log events.
 supervise
     :: (Files :> es, Process :> es, Git :> es, Clock :> es, Log :> es)
     => SuperviseInput -> Eff es (Either SupervisorError Exited)
@@ -326,6 +331,8 @@ supervise input = runExceptT $ do
                 , exited = Nothing
                 }
     append $ TE.encodeUtf8 (headerLine HeaderLine {name = input.name, startedAt, supervisorPid = own.pid}) <> "\n"
+    -- The record write's outcome rides in atStart, so the EXIT= line is
+    -- appended before a failed write is raised.
     logged <-
         lift (runLogged run $ \child -> (child,) <$> writeState input.recordFile launchedCodec (record child))
             >>= except . first CommandNotStarted
@@ -356,10 +363,11 @@ data WaitInput = WaitInput
     deriving stock (Eq, Show)
 
 
--- | Wait: read the record once; then, every poll, read the supervisor's
--- standing and the log whole and decide the liveness; report when the
--- gate has ended or the bound has elapsed since the wait began, the last
--- poll cut to the bound so the wait ends on it.
+-- | The gate's liveness once it has ended or the bound has elapsed since
+-- the wait began, with the log's tail: the record read once, then every
+-- poll the supervisor's standing and the log whole, the last poll cut to
+-- the bound so the wait ends on it. Answers a 'NamedGateRefusal' when no
+-- record of the name exists, a 'GateError' for a file it could not use.
 waitOn :: (Files :> es, Clock :> es) => WaitInput -> Eff es (Either GateError (Either NamedGateRefusal Waited))
 waitOn input =
     runExceptT $
@@ -383,7 +391,7 @@ waitOn input =
                         { name = record.name
                         , liveness = reading.liveness
                         , elapsed = elapsedSince record.startedAt moment
-                        , logTail = logTail reading.text
+                        , logTail = Wait.logTail reading.text
                         }
 
 
@@ -398,10 +406,11 @@ newtype StatusInput = StatusInput
 -- | Status: every @.json@ record one level under the gates directory, in
 -- name order, each with its liveness and its log's last line; no
 -- directory is no gates; a record that does not decode stops the
--- listing by name; a record gone between the listing and its read is
--- left out; a record whose log cannot be used (missing, unreadable, or
--- another launch's) is listed by its supervisor's standing and the exit
--- it holds, with an empty last line, never stopped on.
+-- listing, naming the record's path; a record gone between the listing
+-- and its read is left out; a record whose log cannot be used (missing,
+-- unreadable, or another launch's) is listed by its supervisor's standing
+-- and the exit it holds, with an empty last line, never stopped on. A
+-- 'GateError' is the directory or a record that could not be used.
 status :: (Files :> es) => StatusInput -> Eff es (Either GateError GateStatusReport)
 status input = runExceptT $ do
     listed <- lift $ listEntries input.gatesDir
@@ -422,7 +431,7 @@ status input = runExceptT $ do
                     GateStatusLine
                         { name = record.name
                         , liveness = reading.liveness
-                        , lastLine = lastLine reading.text
+                        , lastLine = Wait.lastLine reading.text
                         }
             Left failure
                 | logFault failure.why ->
@@ -435,7 +444,8 @@ status input = runExceptT $ do
                 | otherwise -> throwE failure
 
 
--- | Log: the record's log, whole.
+-- | The record's log, whole. Answers a 'NamedGateRefusal' when no record
+-- of the name exists, a 'GateError' when the log could not be read.
 gateLog :: (Files :> es) => NamedGate -> Eff es (Either GateError (Either NamedGateRefusal GateLogReport))
 gateLog input =
     runExceptT $
@@ -465,7 +475,8 @@ data ForgetInput = ForgetInput
 -- | Forget: refuse while the record's supervisor is live; else remove
 -- whatever is there under the name (the record and its log, or the log
 -- alone when no record exists), confirm each is gone, and say what was
--- removed; with neither there, refuse as no such gate.
+-- removed; with neither there, refuse as no such gate. Answers a
+-- 'NamedGateRefusal' or a 'GateError', else what was removed.
 forget :: (Files :> es) => ForgetInput -> Eff es (Either GateError (Either NamedGateRefusal Forgotten))
 forget input =
     runExceptT $

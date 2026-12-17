@@ -2,7 +2,8 @@
 the verdict with the counts, then one aligned line per process: its
 pid, the ports it listens on, its argv. The tool's own words are ASCII;
 the argv, which it echoes, is folded onto printable ASCII, a character
-outside it shown as @?@. The first line answers.
+outside it shown as @?@, while the JSON form keeps it exact. The first
+line answers.
 -}
 module AgentSessionTools.Ps.Render
     ( renderPs

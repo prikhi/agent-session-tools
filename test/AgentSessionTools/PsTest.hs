@@ -1,18 +1,14 @@
-{- | @ps@ on the fakes, whose disk holds a process table (each process's
-@stat@ line and @cmdline@, the two socket tables) and whose links hold
-each process's @cwd@ and @fd@ targets: one process under the root with
-two ports, one elsewhere, two the account may not read, one kernel
-thread and three gone mid-read; the errors, naming the table; the exits
-tied to the help's list; no GitHub call; the golden of the @--json@
-form. Then the real @/proc@, serialized by the suite's one thread: a
-child started in a temporary directory through the logged run, whose
-real interpreter sets the child's directory before it starts (a @cd@ in
-a detached shell would race the read), is listed with its argv and the
-identity @/proc@ holds while the suite's own process is not; and with
-the suite's own working directory as the root, the suite's own process
-is left out, as the listing leaves itself out. The live-port join is
-seen on the fakes alone: a listener the suite could start is its own
-socket, on the one process the listing leaves out.
+{- | @ps@ on the fakes, whose disk holds a process table and the two
+socket tables and whose links hold each process's @cwd@ and @fd@
+targets: one case per reading (listed with two ports, elsewhere,
+unreadable, a kernel thread, gone mid-read), per error constructor and
+per exit, no GitHub call, and the golden of the @--json@ form. Then the
+real @/proc@, on the suite's one thread: a child started in a temporary
+directory through the logged run is listed with its argv and identity,
+and the suite's own process is left out. The one choice here: the
+live-port join is seen on the fakes alone, since a listener the suite
+could start is its own socket, on the one process the listing leaves
+out.
 -}
 module AgentSessionTools.PsTest
     ( tests

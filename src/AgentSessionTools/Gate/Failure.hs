@@ -1,9 +1,12 @@
-{- | Why a @gate@ command stops: why @launch@ and the named commands
-(@wait@, @log@, @forget@) refuse, why a gate command could not read,
-remove or get a file, and why the supervisor (@gate run@) could not run
-the command to its end, each with the exit function beside it; and the
-next commands a stop line names, whole, under the profile the run named.
-The types the sums carry are "AgentSessionTools.Gate.Types".
+{- | Why a @gate@ command stops: why @launch@ and the commands given
+@NAME@ (@wait@, @log@, @forget@) refuse, why a gate command could not
+read, list, remove, start or wait for a file, and why the supervisor
+(@gate run@) could not run the command to its end, each with the exit
+function beside it; and the next commands a stop line names, whole,
+under the profile the run named. The types the sums carry are
+"AgentSessionTools.Gate.Types". A @\<Thing\>Failure@ carries the path
+and why; a @\<Thing\>Problem@ is the why alone, so a sum that carries a
+Problem names the file beside it.
 -}
 module AgentSessionTools.Gate.Failure
     ( -- * Refusals
@@ -81,33 +84,35 @@ launchRefusalExit :: LaunchRefusal -> Exit
 launchRefusalExit _ = Refused
 
 
--- | Why @gate wait@, @gate log@ or @gate forget@ refused.
+-- | Why a command given @NAME@ (@wait@, @log@, @forget@) refused.
 data NamedGateRefusal
     = -- | No record of that name: the gate, with the record path that
       -- was read.
       NoSuchGate NamedGate
-    | -- | @forget@ on a gate whose supervisor is live: which.
+    | -- | @forget@ on a gate whose supervisor is live: the same running
+      -- gate 'GateStillRunning' names for @launch@.
       StillRunning GateStillRunningData
     deriving stock (Eq, Show)
 
 
--- | A named command refused is refused.
+-- | A refusal of a command given @NAME@ is refused.
 namedGateRefusalExit :: NamedGateRefusal -> Exit
 namedGateRefusalExit _ = Refused
 
 
--- | Why a gate command could not read, remove or get a file.
+-- | Why a gate command could not read, list, remove, start or wait for a
+-- file.
 data GateError = GateError
     { file :: FilePath
     -- ^ The file: a record, a log, the gates directory, or the
-    -- supervisor's program.
+    -- supervisor's program; the path the kind's Problem lacks.
     , why :: GateErrorKind
-    -- ^ What was wrong with it.
+    -- ^ Why it could not be used.
     }
     deriving stock (Eq, Show)
 
 
--- | What was wrong with the file.
+-- | Why the file could not be used.
 data GateErrorKind
     = -- | The record is there but could not be read or decoded: why.
       RecordUnreadable StateProblem
@@ -148,8 +153,8 @@ data RecordNotWrittenData = RecordNotWrittenData
     , waited :: Seconds
     -- ^ How long @launch@ waited for the record.
     , logTail :: [Text]
-    -- ^ The last lines of the log, where a supervisor that stopped says
-    -- why.
+    -- ^ The last 'AgentSessionTools.Gate.Types.tailLength' lines of the
+    -- log, where a supervisor that stopped says why.
     }
     deriving stock (Eq, Show)
 
@@ -170,7 +175,7 @@ logFault = \case
 
 -- | A file still there after its removal is a write whose read-back
 -- differs from the plan; every other kind is a file the tool could not
--- read or get.
+-- read, list, start or wait for.
 gateErrorExit :: GateError -> Exit
 gateErrorExit failure = case failure.why of
     RecordUnreadable _ -> Unreachable

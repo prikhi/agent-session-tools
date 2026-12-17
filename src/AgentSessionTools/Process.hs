@@ -1,17 +1,16 @@
 {-# LANGUAGE TypeFamilies #-}
 
 {- | Running a program as an argv: a program and its arguments, never a
-shell, so no argument is interpreted. A run waits for the program with
-its stdin closed and its stdout and stderr captured, and returns a typed
-exit. A detached start puts the child in its own POSIX session with its
-stdin closed and its stdout and stderr in a file, and returns at once
-with the child's identity: its pid and the start ticks the kernel
-recorded for it, which a later read of the process table compares. A
-logged run starts the child with its output appended to a file, hands
-its identity to a callback while it runs, and waits for its exit; the
-child's line of the process table stays readable until that wait, so a
-child that exits at once still has an identity. Tests script the
-replies.
+shell, so no argument is interpreted. Three operations: a run to the
+program's end with its stdin closed and its output captured; a detached
+start, the child in its own POSIX session with its output in a file,
+answered at once with the child's identity; and a logged run, the
+child's output appended to a file and its identity handed to a callback
+while it runs. A process's identity is its pid and the start ticks the
+kernel recorded for it, so a reused pid is told from the process that
+held it. The one choice here: the logged run reaps the child only after
+the callback, so a child that exits at once still has its line of the
+process table read. Tests script the replies.
 -}
 module AgentSessionTools.Process
     ( Process (..)
@@ -167,8 +166,10 @@ data LoggedRun = LoggedRun
 
 -- | Run the program in the directory with its stdin closed and its
 -- stdout and stderr appended to the file; once it has started, run the
--- callback with its identity; then wait for its exit. The callback's
--- answer and the exit come back together.
+-- callback with its identity; then wait for its exit. The callback runs
+-- once, on the caller's thread, before the wait; an exception in it
+-- leaves the child running, unwaited. The callback's answer and the
+-- exit come back together.
 runLogged :: (Process :> es) => LoggedRun -> (ProcessIdentity -> Eff es r) -> Eff es (Either ProcessFailure (Logged r))
 runLogged run onStarted = send $ RunLogged run onStarted
 
@@ -358,7 +359,7 @@ describeProcessFailure = \case
     ProgramNotStarted failure -> T.pack failure.program <> " could not be started: " <> failure.why
     LogFileUnopened failure ->
         "the log file " <> T.pack failure.path <> " could not be opened: " <> describeFileProblem failure.problem
-    ChildIdentityUnread why -> "the child's process table line could not be read: " <> why
+    ChildIdentityUnread why -> "the child's process-table line could not be read: " <> why
 
 
 -- | The real programs: a run and a detached start through typed-process;

@@ -5,9 +5,10 @@ with the log's events dropped, since its stderr is the gate's log. A
 GitHub command runs on 'GitHubStack': the same, with the pull-request
 and activity reads over the client the wiring built with the token. A
 command asks only for the effects it uses; running it here gives it no
-more than its own constraints allow. A write effect, when the first one
-lands, gets its printing interpreter here under @--dry-run@: a
-@runGitHubDry@ beside 'runGitHub'.
+more than its own constraints allow. A posting effect (a write to
+GitHub), when the first one lands, gets its printing interpreter here
+under @--dry-run@: a @runGitHubDry@ beside 'runGitHub'; the local
+effects' writes (a state file, a gate's log) have none.
 -}
 module Console.AgentSessionTools.Stack
     ( LocalStack

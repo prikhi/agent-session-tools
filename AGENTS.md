@@ -26,6 +26,17 @@ Words these docs use, each defined once:
 - A gate: a build or test command a session starts and waits on; detached:
   started as a child in its own process session, so it outlives the
   harness's 600 s foreground command.
+- The supervisor: the detached `gate run` process that `gate launch` starts;
+  it runs the gate's command, writes the record and ends the log with the
+  `EXIT=<code>` line. The record: a gate's launch record, the state file
+  `gates/<name>.json`, which the supervisor writes and `gate wait`,
+  `gate status` and `gate forget` read.
+- A gate's liveness: whether it is running, passed, failed or vanished, as
+  `gate wait` and `gate status` read it (the type `Liveness`). Vanished: its
+  supervisor gone with no `EXIT=` line in the log and no exit in the record.
+- A process's standing: whether it is live or gone, read from its line of
+  the process table, `/proc/<pid>/stat` (the type `ProcessStanding`); the
+  supervisor's standing feeds the gate's liveness.
 - A profile: the one file holding a project's facts, under
   `~/.config/agent-session-tools/profiles/<name>.toml`, picked by the
   checkout's origin URL or by `--profile NAME`; `profiles/example.toml`
@@ -311,7 +322,8 @@ The rules in full, with the exit table, are in `docs/agents/cli.md`.
   is, no placeholder).
 - `--help` states a command's measured cost: its request count per run.
 - One new option or flag at most per change.
-- `--dry-run` on every command that writes.
+- `--dry-run` on every command that posts (a write to GitHub); a local write
+  (a state file, a gate's log) has none.
 - The exit codes in every `--help`.
 - Every wait goes through the `Clock` effect.
 - No AI attribution trailer or attribution line anywhere: not in a commit, a
@@ -445,7 +457,7 @@ src/Console/                the library's wiring modules: Main's dispatch table,
 test/                       one tasty suite; test/Main.hs lists the groups
 test/ModuleRulesTest.hs     the module rules: the map both ways, the fences, the limits
 test/fixtures/github/       captured GitHub replies with neutral values, one per decoder; the fixture server serves them
-test/golden/                the stored JSON form of each report, which the suite compares and never writes
+test/golden/                the stored JSON form of each report and each state file, which the suite compares and never writes
 ```
 
 ## What a change adds, and where
@@ -467,7 +479,8 @@ command's module.
     the effects it requires, no more, and returns a typed report, with the
     exit function `<report>Exit` beside the report, its pure decisions under
     `AgentSessionTools.<Command>.Internal.*` and its text renderer in
-    `AgentSessionTools.Render`, which composes the per-command renderers;
+    `AgentSessionTools.<Command>.Render`, composed by
+    `AgentSessionTools.Render`;
   - the wiring module `Console.AgentSessionTools.Command.<Group>`, plus the
     dispatch-table line in `Console.AgentSessionTools.Main`;
   - a row in the parse table (`AgentSessionTools.CliTest`); a golden for the
@@ -484,9 +497,11 @@ command's module.
   GitHub effect, or `AgentSessionTools.<Name>` for a local one (`Files`, `Log`,
   `Clock`, `Process`, `Git`; `State` is a codec over `Files`, not an
   effect), with its real interpreter and its fake;
-  `Console.AgentSessionTools.Stack` is the one place it is wired. A write
-  effect is its own effect, apart from the reads, so a read-only command
-  cannot write; it gets a printing interpreter for `--dry-run`.
+  `Console.AgentSessionTools.Stack` is the one place it is wired. A posting
+  effect (a write to GitHub) is its own effect, apart from the reads, so a
+  command that only reads GitHub cannot post; it gets a printing
+  interpreter for `--dry-run`. A local effect (`Files`, `Process`) holds
+  its reads and its writes together.
 - A profile key: the keys are closed, so the table parser in
   `AgentSessionTools.Profile.Internal.Toml` (toml-parser's `ParseTable`), the
   record in `AgentSessionTools.Profile.Types`, `profiles/example.toml` and
@@ -528,7 +543,9 @@ command's module.
 ## Short names
 
 A new name is spelled out, except these: `argv`, `cwd`, `pid`, `cli`, `url`,
-`http`, `json`, `jsonl`, `toml`, `sha`, `api`, `io`; `pull` (the design's own
+`http`, `json`, `jsonl`, `toml`, `sha`, `api`, `io`; `proc`, `stat`, `fd`,
+`cmdline` (the kernel's own names under `/proc`); `tcp` (a protocol name,
+beside `http`); `pull` (the design's own
 type names: `PullRequest`, `PullNumber`); `dir` (the design's keys: `log-dir`,
 `projects-dir`, `state dir`); `spec` (the ticket's word for a command's
 definition); the command words `pr`, `ps`; and `gh`, the CLI the tool runs.

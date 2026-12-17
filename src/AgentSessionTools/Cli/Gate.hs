@@ -1,13 +1,10 @@
 {- | The @gate@ group's specs: @launch@, @run@ (internal: the supervisor
 @launch@ starts), @wait@, @status@, @log@ and @forget@, each with its
-help, the one exit list the suite ties to the report's exit function
-and to the exits the reports and refusals produce, and the request
-count, none for every one. @NAME@ is a gate name through its parser;
-the command comes after @--@, as cmdargs reads every word after it as
-an argument; @--bound SECS@ is the one flag, through the profile's own
-bound rule. The @ps@ spec sits beside the group, as "AgentSessionTools.Cli.Doctor"
-holds @scan@ beside @doctor@: the ticket's one process listing, with
-its exit list and its request count, none.
+help, its exit list and its request count (none); and the @ps@ spec
+beside the group, as "AgentSessionTools.Cli.Doctor" holds @scan@ beside
+@doctor@. The one choice here: @NAME@ goes through the gate name's
+parser, and the command comes after @--@, since cmdargs reads every
+word after it as an argument.
 -}
 module AgentSessionTools.Cli.Gate
     ( gate
@@ -43,8 +40,9 @@ gate :: Node
 gate =
     group
         "gate"
-        ( "A build or test command started detached from the session, with its log ended by its exit, "
-            <> "and waited on under a bound."
+        ( "A build or test command started detached from the session by a supervisor (gate run, this same "
+            <> "program), which runs it, writes its record and ends its log with EXIT=<code>; waited on under "
+            <> "a bound."
         )
         "give a command (launch, run, wait, status, log, forget)"
         [launch, run, wait, status, gateLog, forget]
@@ -115,8 +113,9 @@ wait =
         Spec
             { name = "wait"
             , help =
-                "Wait on the gate NAME: every poll-seconds read its log whole and inspect the last line; "
-                    <> "print the liveness, the seconds since the launch and the last "
+                "Wait on the gate NAME: every poll-seconds of the profile's [gate] table, read its log whole "
+                    <> "and inspect its last line; print whether it is running, passed, failed or vanished, the "
+                    <> "seconds since the launch and the last "
                     <> show tailLength
                     <> " lines; after the bound still running, exit 4 and call again."
             , exits = waitExitHelp
@@ -129,6 +128,7 @@ wait =
                     "SECS"
                     ( "Give up after this many seconds instead of the profile's bound-seconds; under "
                         <> show harnessCeiling.unSeconds
+                        <> " (the harness's ceiling on one foreground command), else refused as a usage error, exit 2"
                     )
                     parseBoundFlag
                     $ \value line -> GateLine {name = line.name, command = line.command, bound = Just value}
@@ -145,8 +145,9 @@ status =
         Spec
             { name = "status"
             , help =
-                "Every gate with a record here, one line each: running, passed, failed or vanished, "
-                    <> "and its log's last line; no gates prints nothing."
+                "Every gate with a record here: a verdict line first (WARN while any runs, FAIL when any failed or "
+                    <> "vanished, else OK), then one line each: running, passed, failed with its exit, or vanished "
+                    <> "(its supervisor gone with no EXIT line), and its log's last line."
             , exits = statusExitHelp
             , requests = gateRequests
             , stateFiles = "every gates/<name>.json"
@@ -328,7 +329,8 @@ parseBoundFlag raw = do
         Nothing -> Left $ "give whole seconds, not " <> raw
 
 
--- | The name, which every named command needs.
+-- | The name, which every command given @NAME@ (@wait@, @log@, @forget@)
+-- needs.
 nameOf :: GateLine -> Either String GateName
 nameOf line = maybe (Left "give NAME, the gate's name") Right line.name
 

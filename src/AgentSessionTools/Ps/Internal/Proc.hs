@@ -50,19 +50,25 @@ import AgentSessionTools.Process (Argv (..), Pid (..), ProcessIdentity)
 import AgentSessionTools.Text (decodeLenient, showText)
 
 
--- | The process table: @/proc@, the directory under which
+-- | The process table: @/proc@ (@proc(5)@), the directory under which
 -- 'AgentSessionTools.Process.procStatPath' names each process's line.
 processTable :: FilePath
 processTable = "/proc"
 
 
--- | The TCP socket tables under the process table: IPv4, then IPv6.
+-- | The TCP socket tables under the process table (@proc_pid_net(5)@):
+-- IPv4, then IPv6. A @/proc@ with no @net@ at all (a container that
+-- hides it) has neither; the listing then reads both as missing and
+-- lists every process with no port, which the report cannot tell from
+-- no listener.
 socketTables :: [FilePath]
 socketTables = [processTable </> "net" </> "tcp", processTable </> "net" </> "tcp6"]
 
 
--- | The pid a process-table entry names: a name of digits alone. From
--- @1234@ the pid is 1234; @net@, @self@ and @thread-self@ name none.
+-- | The pid a process-table entry names: a name of digits alone
+-- (@proc_pid(5)@: one numerical subdirectory per running process, named
+-- by its pid). From @1234@ the pid is 1234; @net@, @self@ and
+-- @thread-self@ name none.
 entryPid :: FilePath -> Maybe Pid
 entryPid name
     | not (null name) && all isDigit name = Pid <$> readMaybe name
@@ -78,9 +84,11 @@ underRoot :: FilePath -> FilePath -> Bool
 underRoot root cwd = splitDirectories root `isPrefixOf` splitDirectories cwd
 
 
--- | The argv a @/proc/<pid>/cmdline@ file holds: the words between its
--- NUL bytes, decoded leniently, the first the program; 'Nothing' for an
--- empty file, which a kernel thread's and a zombie's are. From
+-- | The argv a @/proc/<pid>/cmdline@ file holds (@proc_pid_cmdline(5)@:
+-- the strings separated by NUL bytes, with a further NUL after the
+-- last): the words between its NUL bytes, decoded leniently, the first
+-- the program; 'Nothing' for an empty file, which a zombie's is by that
+-- page and a kernel thread's is too. From
 -- @sh\\0-c\\0exec sleep 30\\0@ the program is @sh@ with the arguments
 -- @-c@ and @exec sleep 30@; a process that rewrote its argv without
 -- NULs is one word.
@@ -102,9 +110,10 @@ newtype Port = Port {unPort :: Int}
     deriving newtype (ToJSON)
 
 
--- | A port from a number: 1 to 65535, what a TCP header's 16 bits hold
--- less 0, which no socket listens on. From 8080 the port is 8080; 0 and
--- 65536 are refused.
+-- | A port from a number: 1 to 65535, what a TCP header's 16-bit port
+-- field holds (RFC 9293, section 3.1: "Source Port: 16 bits") less 0,
+-- which no socket listens on. From 8080 the port is 8080; 0 and 65536
+-- are refused.
 parsePort :: Int -> Either Text Port
 parsePort number
     | number >= 1 && number <= 65535 = Right $ Port number
@@ -135,11 +144,13 @@ listenState = "0A"
 
 -- | The listener a row of @/proc/net/tcp@ or @/proc/net/tcp6@ describes,
 -- or 'Nothing' for the header line, a socket in another state, or a row
--- in another form. The row's words, as the columns @proc_pid_net(5)@
--- names them: the slot, the local address and port (@ADDR:PORT@, both
--- hex, the address 8 digits or 32), the remote pair, the state as two
--- hex digits, the queues, the timer, the retransmits, the uid, the
--- timeout, then the inode in decimal. From
+-- in another form. The row's words, as the table's own header line names
+-- them (@sl local_address rem_address st tx_queue rx_queue tr tm->when
+-- retrnsmt uid timeout inode@, written by the kernel's
+-- @net\/ipv4\/tcp_ipv4.c@): the slot, the local address and port
+-- (@ADDR:PORT@, both hex, the address 8 digits or 32), the remote pair,
+-- the state as two hex digits, the queues, the timer, the retransmits,
+-- the uid, the timeout, then the inode in decimal. From
 -- @0: 0100007F:1F90 00000000:0000 0A 00000000:00000000 00:00000000 00000000 1000 0 12345 1@
 -- the listener is inode 12345 on port 8080; the same row in state @01@
 -- is 'Nothing'.
@@ -167,9 +178,10 @@ listeners :: Text -> [Listener]
 listeners = mapMaybe parseListener . T.lines
 
 
--- | The socket inode an fd link names, or 'Nothing' for a link to
--- anything else. From @socket:[12345]@ it is 12345; @/dev/null@ and
--- @pipe:[8]@ name none.
+-- | The socket inode an fd link names (@proc_pid_fd(5)@: a link to a
+-- socket reads @socket:[inode]@), or 'Nothing' for a link to anything
+-- else. From @socket:[12345]@ it is 12345; @/dev/null@ and @pipe:[8]@
+-- name none.
 socketInode :: FilePath -> Maybe SocketInode
 socketInode target =
     SocketInode <$> (T.stripPrefix "socket:[" (T.pack target) >>= T.stripSuffix "]" >>= readDecimal)
@@ -204,12 +216,14 @@ instance ToJSON RunningProcess
 
 -- | What reading one process found.
 data ProcessReading
-    = -- | It runs at or under the root: its line.
+    = -- | It runs at or under the root: its row of the listing, a
+      -- 'RunningProcess'.
       Listed RunningProcess
     | -- | Its working directory is elsewhere, it is a kernel thread, or
       -- it exited between the listing and its reads.
       LeftOut
-    | -- | The account may not read it: another user's.
+    | -- | The account may not read it (another user's), or its @stat@
+      -- line does not parse.
       Unreadable
     deriving stock (Eq, Show)
 

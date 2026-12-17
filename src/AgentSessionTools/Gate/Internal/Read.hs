@@ -54,8 +54,9 @@ recordPath stateDir name = gatesDirectory stateDir </> T.unpack name.unGateName 
 
 
 -- | A gate's log:
--- @\<log-dir\>/agent-session-tools/\<profile\>/\<checkout-key\>/\<name\>.log@,
--- the key the state dir's own. From log dir @/tmp@, profile @example@,
+-- @\<log-dir\>/agent-session-tools/\<profile\>/\<checkout-key\>/\<name\>.log@;
+-- the checkout key is 'checkoutKey' of the root, the same key the state
+-- dir uses. From log dir @/tmp@, profile @example@,
 -- root @/srv/example-repo@ and gate @build@ it is
 -- @/tmp/agent-session-tools/example/-srv-example-repo/build.log@.
 logPath :: LogDir -> ProfileName -> FilePath -> GateName -> FilePath
@@ -78,11 +79,11 @@ data GateReading = GateReading
 
 
 -- | The log whole, then the liveness from it and the supervisor's
--- standing; the caller reads the standing first, so a supervisor that
--- appended @EXIT=@ and exited between the two reads is read from the
--- log, and one gone before the log read has written its last line
--- already. A reading with the supervisor gone and no @EXIT=@ line reads
--- the record at the path once more: the exit the supervisor wrote there
+-- standing. The caller reads the standing first. So a supervisor live at
+-- the standing's read and gone by the log's has appended @EXIT=@, and the
+-- log decides; one gone at the standing's read finished its log before
+-- it. A reading with the supervisor gone and no @EXIT=@ line reads the
+-- record at the path once more: the exit the supervisor wrote there
 -- decides, and only a record with none is vanished.
 readGate
     :: (Files :> es) => FilePath -> ProcessStanding -> Launched -> ExceptT GateError (Eff es) GateReading
@@ -106,7 +107,7 @@ readGate recordFile supervisorStanding record = do
 
 
 -- | The record at the path, 'Nothing' when there is none; one that
--- cannot be used stops the command by name.
+-- cannot be used stops the command, naming the record's path.
 readRecord :: (Files :> es) => FilePath -> ExceptT GateError (Eff es) (Maybe Launched)
 readRecord file =
     lift (readState file launchedCodec)
@@ -114,6 +115,7 @@ readRecord file =
 
 
 -- | Whether the identity names a live process: its line of the process
--- table, read and compared.
+-- table (@\/proc\/\<pid\>\/stat@), read and its start ticks compared with
+-- the identity's.
 standingOf :: (Files :> es) => ProcessIdentity -> Eff es ProcessStanding
 standingOf identity = standing identity <$> readBytes (procStatPath identity.pid)
