@@ -147,6 +147,14 @@ lawTests =
             assertContains "gates/<name>.json" $ T.unwords $ T.words help
         runHelp <- maybe (assertFailure "no help") pure $ helpOf ["gate", "run"]
         assertContains "Internal" runHelp
+    , testCase "the gate group's help names the typical use, and ps's help says when to run it" $ do
+        gateHelp <- maybe (assertFailure "no help") pure $ helpOf ["gate"]
+        -- cmdargs wraps the help at its own width: the check reads it as one line.
+        assertContains
+            ("Typical use: gate launch NAME -- CMD; gate wait NAME --bound 540; " <> "exit 4 means call wait again.")
+            (T.unwords $ T.words gateHelp)
+        psHelp <- maybe (assertFailure "no help") pure $ helpOf ["ps"]
+        assertContains "Run it before a pause and at a resume; nothing is killed." $ T.unwords $ T.words psHelp
     ]
   where
     noCodes = ["its help gives no exit codes (\"Exits: N meaning, ...\")"]

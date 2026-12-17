@@ -449,6 +449,7 @@ the scope is fixed in the close.
 AGENTS.md                   this file
 README.md                   the introduction for people: purpose, install, license
 docs/agents/                the topic files of the table above
+docs/use/                   the pages for a session using the tool, not changing it: gate-and-ps.md, one session with real output
 LICENSE                     GPL-3.0-or-later
 package.yaml                hpack's input; agent-session-tools.cabal is generated from it and committed
 agent-session-tools.cabal   generated; the hpack check fails when it is stale

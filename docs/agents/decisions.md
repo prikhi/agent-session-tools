@@ -1964,3 +1964,31 @@ tab (the shape of an indented message is what the tail is for).
 Doubts: a terminal that lacks a glyph shows a fallback; not the tool's
 concern. A bidirectional format character (U+202E) is not a control and
 passes, so a line can read reversed; the JSON form shows it exact.
+
+## 2026-12-17: A usage page for gate and ps shows one real session beside the help
+
+`docs/use/gate-and-ps.md` shows one session start to end (a launch, ps
+while the command runs, a wait that hits its bound, a wait to the end,
+status, log, forget, ps again), pasted from a run in a sandbox with each
+command's exit on the line after its output; then the three rules a
+session needs under the harness's 600 s tool timeout; then where the
+files are. The README's gate, ps and doctor lines link to its sections,
+`gate --help` names the typical use and `ps --help` says when to run it.
+Reason: a consuming agent met the gate commands through the README's
+five lines and `gate --help`'s 55 lines, which are the contract (every
+exit, every state file) and show no run; the owner's read of pull
+request 1 (2026-12-17) asked whether the introduction keeps a consumer
+out of the source, and it did not. The page carries the version and the
+date its outputs came from, and stands three placeholders, named once at
+its top, for the sandbox's paths.
+
+Refused: more help text (the help is the contract, read whole on every
+call; a run belongs beside it, not in it); the run in the README (the
+README is for people and stays short); a page under `docs/agents/`
+(those files are law for a session changing the tool; this one is for a
+session using it, and the Read-first table sends no change there).
+
+Doubts: pasted output ages with the tool, and nothing checks the page
+against a fresh run; the version and the date on the page say how old
+it is, and a change to a gate or ps report's text is the signal to run
+the sandbox again.
