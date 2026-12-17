@@ -389,9 +389,14 @@ reasons are argued in the first entry of `docs/agents/decisions.md`.
 | reading | an entry is a reason, never an order; a number is a signal for a reader, never a target; a session that reshapes code to pass a limit has made a miss of its own class | a limit exists to be read, not satisfied |
 
 The owner's line, which no session changes: the repository's visibility,
-every push and pull request (the owner's word first), and the owner's own
-rule store and skills. An item routed to the owner quotes the ruling that
-makes it the owner's; without one it is the project's call.
+and the owner's own rule store and skills. The push, the pull request
+(ready, not draft) and the merge are the session's once the required
+check is green and the review table in the pull request body has no blank
+row; the owner reads after the fact (the owner's ruling at the gate
+ticket's start, the entry "The push, the pull request and the merge are
+the session's on green" in `docs/agents/decisions.md`). An item routed to
+the owner quotes the ruling that makes it the owner's; without one it is
+the project's call.
 
 ## Close checklist
 

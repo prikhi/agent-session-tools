@@ -1876,3 +1876,26 @@ Doubts: the two reads of the own process-table line in
 the start ticks in field 22) keep `readMaybe` at `Int`; the kernel
 writes that line and no stray hand appends to it, so no test asks for
 the bound there; the first that does moves them to `readDecimal`.
+
+## 2026-12-17: The push, the pull request and the merge are the session's on green
+
+The owner's line in `AGENTS.md` loses "every push and pull request (the
+owner's word first)": a session pushes its branch, opens a ready pull
+request and merges it once the required check is green and the review
+table in the body has no blank row, and the owner reads after the fact.
+Reason: the owner's ruling at the gate ticket's start, which conceded
+the push and placed the burden of the merge on the session; a session
+that stops at a push deadlocks when the owner is away, and a push is the
+irreversible half (the repository is public and pushed history is never
+rewritten), while a merge is one revert commit away.
+
+Refused: a draft pull request (the repository has no code owners file and
+the owner is its one reader, so a draft only adds a step); waiting for
+the owner's word at each push (the deadlock above); a merge before the
+review table is full (a blank row is a skipped duty).
+
+Doubts: the owner's read now comes after the merge, so a shape the owner
+would not have chosen can reach master first; the first milestone audit
+asks whether sessions merged carefully when nothing watched. The harness
+a session runs under may refuse the merge or the push on its own; such a
+refusal is held for the owner, never worked around.
