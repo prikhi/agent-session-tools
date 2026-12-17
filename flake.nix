@@ -130,6 +130,9 @@
         # value is written only when it differs. Entered from another
         # checkout, the shell touches nothing there.
         shellHook = ''
+          # The pre-push hook takes its cabal path only under this marker: any
+          # nix shell sets IN_NIX_SHELL, another project's included.
+          export AGENT_SESSION_TOOLS_DEV_SHELL=1
           if toplevel=$(git rev-parse --show-toplevel 2>/dev/null) \
             && [ -f "$toplevel/.githooks/pre-push" ] \
             && [ -f "$toplevel/agent-session-tools.cabal" ] \

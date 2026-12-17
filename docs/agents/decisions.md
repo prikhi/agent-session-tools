@@ -1055,3 +1055,26 @@ command cannot match the cause); a skip reason per failing program run
 Doubts: `ls -ld` shows, it does not mend, so the reader still picks the
 fix; a `--version` that exits nonzero and writes nothing to stderr gives a
 line with the code alone.
+
+## 2026-12-16: The pre-push hook trusts only this tool's own dev shell
+
+The hook took its `cabal run` path whenever `IN_NIX_SHELL` was set. Any
+nix shell sets that variable, another project's dev shell included, so
+the first push of this repository, made from a session living inside
+another project's shell, ran the host's cabal and GHC against this tree
+and was refused by a compile error that no gate here had seen. Now the
+tool's own dev shell exports `AGENT_SESSION_TOOLS_DEV_SHELL`, and the
+hook takes the cabal path only under that marker; any other shell goes
+through `nix run`, which builds with the flake's pinned toolchain.
+
+Refused: dropping the cabal path and always running `nix run` (a push
+from the dev shell would then wait on a flake build the shell had already
+done); testing `cabal --version` for the pinned version (a second shell
+can carry the same version and a different package set).
+
+The miss and its loop: the guard was checked only by a push from this
+tool's own shell, which passes under either rule; the loop that catches
+the class is this entry's receipt, a push made from another project's
+shell, and the marker that makes a shell say whose it is. Doubts: a user
+who exports the marker by hand gets the old behaviour back; the marker's
+name says whose it is, which is the only defence a variable has.
