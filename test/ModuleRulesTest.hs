@@ -99,16 +99,19 @@ tests =
             unfenced modules fence @?= ["D"]
             unfenced modules (fence <> loose) @?= ["D"]
             unfenced (filter (/= "D.Internal.E") modules) fence @?= []
-        , testCase "a module with no header haddock, or one opening on an empty line, is found; a headed one passes" $ do
-            let headed opening = Module {name = "A.B", text = T.unlines $ opening <> body}
-                body = ["module A.B (b) where", "", "-- | A thing.", "b :: Int", "b = 1"]
-                none = ["A.B has no header haddock before its module line: " <> headerAsks]
-            headerProblems [headed ["{- | What A.B holds, in a block.", "-}"]] @?= []
-            headerProblems [headed ["{-# LANGUAGE TypeFamilies #-}", "", "-- | What A.B holds, on one line."]] @?= []
-            headerProblems [headed []] @?= none
-            headerProblems [headed ["-- A plain comment is no haddock."]] @?= none
-            headerProblems [headed ["{- |", "What A.B holds, a line too late.", "-}"]]
-                @?= ["A.B's header haddock opens on an empty line: " <> headerAsks]
+        , testCase
+            "a module with no header haddock, or one opening on an empty line, is found; a headed one passes"
+            $ do
+                let headed opening = Module {name = "A.B", text = T.unlines $ opening <> body}
+                    body = ["module A.B (b) where", "", "-- | A thing.", "b :: Int", "b = 1"]
+                    none = ["A.B has no header haddock before its module line: " <> headerAsks]
+                headerProblems [headed ["{- | What A.B holds, in a block.", "-}"]] @?= []
+                headerProblems [headed ["{-# LANGUAGE TypeFamilies #-}", "", "-- | What A.B holds, on one line."]]
+                    @?= []
+                headerProblems [headed []] @?= none
+                headerProblems [headed ["-- A plain comment is no haddock."]] @?= none
+                headerProblems [headed ["{- |", "What A.B holds, a line too late.", "-}"]]
+                    @?= ["A.B's header haddock opens on an empty line: " <> headerAsks]
         , testCase "a wiring module and a module past their limits are found" $ do
             let small = Module {name = "AgentSessionTools.Exit", text = padding 10}
                 wide =
@@ -189,9 +192,10 @@ sizeLimit = 500
 -- outside its own tree than this, and a change to it reaches most of the
 -- program. Measured at the first command line: the widest module was the
 -- shared types at 16 importers outside its tree; re-measured in the fix
--- pass after b964e28: 22. So the one line this prints is that module's,
--- for review. Printed, never failed: a shared type or the exit sum is
--- meant to be imported widely.
+-- pass after b964e28: 22; at the follow-ups: the shared GitHub types at
+-- 32. So the one line this prints is that module's, for review. Printed,
+-- never failed: a shared type or the exit sum is meant to be imported
+-- widely.
 fanInLimit :: Int
 fanInLimit = 10
 
@@ -388,7 +392,9 @@ headerProblems modules = [held.name <> problem | held <- modules, Just problem <
 
 -- | What is wrong with a module text's header, if anything. From a text
 -- opening @{- | What it holds.@ it is 'Nothing'; from one whose first
--- line is @module A (a) where@ it names the missing header.
+-- line is @module A (a) where@ it is @Just " has no header haddock before
+-- its module line: ..."@, the dots 'headerAsks' and the module's name
+-- left for 'headerProblems' to put in front.
 headerProblem :: Text -> Maybe Text
 headerProblem text = case mapMaybe opener $ takeWhile (not . T.isPrefixOf "module ") $ T.lines text of
     [] -> Just $ " has no header haddock before its module line: " <> headerAsks
@@ -399,9 +405,13 @@ headerProblem text = case mapMaybe opener $ takeWhile (not . T.isPrefixOf "modul
     opener line = listToMaybe $ mapMaybe (`T.stripPrefix` line) ["{- |", "-- |"]
 
 
--- | What a header problem asks for.
+-- | What a header problem asks for: the map entry, and the opener's
+-- spelling, which is the formatter's (it writes a @{-|@ as @{- |@, and a
+-- @--|@ is no comment to GHC), so no other spelling reaches this check.
 headerAsks :: Text
-headerAsks = "its first line is the module's map entry (docs/agents/architecture.md, The map)"
+headerAsks =
+    "its first line is the module's map entry (docs/agents/architecture.md, The map); "
+        <> "the opener is {- | or -- |, as the formatter writes it"
 
 
 -- | The wiring modules (Console.AgentSessionTools.Command.*) over the wiring

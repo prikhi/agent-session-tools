@@ -43,7 +43,7 @@ gate =
         ( "A build or test command started detached from the session by a supervisor (gate run, this same "
             <> "program), which runs it, writes its record and ends its log with EXIT=<code>; waited on under "
             <> "a bound. Typical use: gate launch NAME -- CMD; gate wait NAME --bound 540; exit 4 means call "
-            <> "wait again."
+            <> "wait again. One command's flags: gate COMMAND --help."
         )
         "give a command (launch, run, wait, status, log, forget)"
         [launch, run, wait, status, gateLog, forget]
