@@ -125,6 +125,12 @@ Each law is one bullet. Each group ends with where the repository checks it;
 - An abstraction is introduced at the second real instance, not the first.
 - A shared component takes a record of what it needs, never the whole
   profile.
+- For every parse or decode in a plan, the design names the library that
+  owns it, with that library's edge cases read, before a hand-written one
+  is allowed (`Data.Text.Read.decimal` at a fixed-width type wraps on
+  overflow, 2^64 reading as 0; a hand parse to `Integer` with a bound
+  check is right there); "no library does this" is a claim and gets the
+  dependency read as its receipt.
 
 Checked by: the ticket's design note; review.
 
@@ -361,6 +367,13 @@ required checks on master.
 A ticket's close fills this table in the pull request body; it is the
 process receipt the milestone audit reads. A blank row is a skipped duty.
 
+A reader (the fresh agent a row starts) or a builder (an agent given one
+ticket's build) writes its whole report to a file of its own outside the
+tree and returns at most twenty lines; the session that asked opens the
+file only when a disposition needs it, and never reads a report whole by
+default. The whole report is kept; the asking session's context is not
+where it lives.
+
 | pass | what it checks |
 | --- | --- |
 | law pass | one fresh reader (an agent with no context of the change) per law document (this file and each `docs/agents/` file), read whole |
@@ -387,6 +400,7 @@ reasons are argued in the first entry of `docs/agents/decisions.md`.
 | pickup and claim | the next ticket by the project's rule in the tracker; move it to In Progress and leave a first comment naming the block (the ticket's code block, which declares what the ticket adds) it starts from; a session that stops before Done leaves a handoff comment (what landed, the branch, what is next) and moves the ticket back to Ready | sessions never meet, so the comment is the only thing that keeps a second session off the same ticket |
 | work | from the ticket's block and the design document's section; the review table filled in the pull request body; a ruling about the repository written in `docs/agents/decisions.md` in the same pull request, dated, as a reason | the next session has only the record; the body is the receipt the milestone audit reads |
 | close | the close checklist below; the census when the command exists; findings become tickets, never fixes inside another ticket | a ticket that grew a second concern cannot be reviewed against its own text |
+| one run per session | a session runs one ticket's work (or one bundled pull request's) from pickup to Done or to a handoff, then ends; the next pickup is a new session | the window a finished run leaves behind is re-read on every call of the next one, and a run that resumes from its durable homes (the tracker, the run notes, the memory) proves those homes are enough; a run started inside the previous run's window skips that proof |
 | change and revert | any practice, limit, row or line of this file or of `docs/agents/` may be changed by any session in its pull request, with its reason in the decisions log; no permission, no waiting; a revert is a change like any other and engages the reason it reverts; a disagreement between two entries becomes a ticket; the owner's read is the last resort | many sessions are not many eyes: the only independence is a different context reading recorded reasons, so the log accumulates the argument instead of the state flipping |
 | incident | a red master or a secret in a commit gives the session in it the authority to revert, rotate or stop first and write the entry after; master takes no red, by its required checks, which no session talks past | reality outranks the record |
 | reading | an entry is a reason, never an order; a number is a signal for a reader, never a target; a session that reshapes code to pass a limit has made a miss of its own class | a limit exists to be read, not satisfied |
@@ -423,6 +437,11 @@ the scope is fixed in the close.
       submodules, as a ticket.
 - [ ] Debt: the census findings; any test marked expected to fail, and any
       TODO older than one milestone, each with a ticket or a removal.
+- [ ] The time table: from the session's log of the run, one row per stage
+      (kickoff and spike, build lanes, review round, fix lanes, re-pass,
+      gate to green) with its wall time, and one named change for the next
+      ticket under it, kept with the session's notes of the run. A close
+      without the table is not a close.
 - [ ] Census: once `census commands` exists, run it and file one ticket per
       procedure that two or more sessions typed and no command covers; until
       it exists, the architecture conformance row says

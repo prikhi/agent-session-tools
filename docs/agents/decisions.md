@@ -1992,3 +1992,49 @@ Doubts: pasted output ages with the tool, and nothing checks the page
 against a fresh run; the version and the date on the page say how old
 it is, and a change to a gate or ps report's text is the signal to run
 the sandbox again.
+
+## 2026-12-17: A close has a time table, a reader files its own report, a parse names its library, and a run gets its own session
+
+Four lines join the run conduct in `AGENTS.md`. The close checklist
+gains the time table: from the session's log of the run, one row per
+stage with its wall time and one named change for the next ticket under
+it, kept with the session's notes of the run; a close without it is not
+a close. The review table gains the rule that a reader or a builder
+writes its whole report to a file of its own and returns at most twenty
+lines, which the asking session reads in place of the report, opening
+the file only when a disposition needs it. The design laws gain the
+library line: every parse or decode in a plan names the library that
+owns it, with that library's edge cases read, before a hand-written one
+is allowed, and "no library does this" gets the dependency read as its
+receipt. The session process table gains the row "one run per session":
+a session runs one ticket's work from pickup to Done or to a handoff,
+then ends, and the next pickup is a new session. Reason: the gate
+ticket's run took 6 h 23 min from session start to the pull request
+green, of which the build lanes took 2 h 12 min and the review round
+with its three serial fix lanes and the re-pass about 3 h 50 min, with
+two compactions and about thirty reader and lane reports read whole into
+the asking session's context; the owner's read of pull request 1
+(2026-12-17) asked whether a loop exists for the slow parts and for the
+context growth, and none did, while the run's log had the data unread.
+The same read asked why the next run had not started in a new session;
+the table's "short-lived, independent" line implied it without stopping
+it. The library line's example is `Data.Text.Read.decimal`, which at
+`Int` reads 2^64 as 0 and 2^63 as the negative bound (run in the dev
+shell on text-2.1.4, whose haddock for `decimal` says that for
+fixed-width integer types it does not attempt to detect overflow, so a
+sufficiently long input may give incorrect results); the hand parse to
+`Integer` with a
+bound check that `Text.readDecimal` is was the first instance. The gate
+ticket's run notes, outside the tree, hold the first time table; the
+next ticket's close fills the second.
+
+Refused: a per-stage time budget that stops a run (the table informs
+the next ticket; it does not police this one); a reader's report in the
+pull request body (the body is the process receipt, not the archive);
+a session that carries several tickets while its window holds (the
+proof that the durable homes are enough is the point of ending).
+
+Doubts: a distillate of twenty lines can hide what the asking session
+needed; the file is one read away. A session that ends at a handoff
+leaves the next pickup with only the record, which is both the point
+and the risk.
