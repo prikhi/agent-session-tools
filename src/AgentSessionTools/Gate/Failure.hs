@@ -1,7 +1,8 @@
 {- | Why a @gate@ command stops: why @launch@ and the commands given
 @NAME@ (@wait@, @log@, @forget@) refuse, why a gate command could not
-read, list, remove, start or wait for a file, and why the supervisor
-(@gate run@) could not run the command to its end, each with the exit
+read, list, remove, start or wait for a file (which kinds are the log's
+fault alone), and why the supervisor (@gate run@) could not run the
+command to its end, each with the exit
 function beside it; and the next commands a stop line names, whole,
 under the profile the run named. The types the sums carry are
 "AgentSessionTools.Gate.Types". A @\<Thing\>Failure@ carries the path

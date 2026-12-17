@@ -10,7 +10,12 @@ while it runs. A process's identity is its pid and the start ticks the
 kernel recorded for it, so a reused pid is told from the process that
 held it. The one choice here: the logged run reaps the child only after
 the callback, so a child that exits at once still has its line of the
-process table read. Tests script the replies.
+process table read; it runs over the process library, which reaps only
+when asked, while the other two run over typed-process. Also here:
+where a process's line of the process table is (@\/proc\/\<pid\>\/stat@;
+the own line @\/proc\/self\/stat@) and the identity a stat line
+describes, read by @gate@ and @ps@; and the shell's exit code for a
+child a signal ended (128 plus the signal). Tests script the replies.
 -}
 module AgentSessionTools.Process
     ( Process (..)

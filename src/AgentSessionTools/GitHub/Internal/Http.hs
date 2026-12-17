@@ -1,10 +1,14 @@
 {- | The one place requests to GitHub are made, with req, for REST and
 GraphQL alike: every request goes under the client's base URL with the
 tool's headers and the token (redacted from anything shown), keeps its
-distance from the previous request, follows no redirect, and has its
-reply classified by "AgentSessionTools.GitHub.Internal.Http.Status"
-before anything decodes it. What a request may do (retry, wait a rate
-limit out, how close it may follow the last) is decided by its
+distance from the previous request (300 ms; a second before a write),
+follows no redirect, and has its reply classified by
+"AgentSessionTools.GitHub.Internal.Http.Status" before anything decodes
+it. A read alone is retried (a gateway error or a broken connection,
+twice), and a rate-limit reply is read for its wait. A listing is paged
+(the @Link@ header for REST, cursors for GraphQL) and its count checked
+against the total GitHub stated. What a request may do (retry, wait a
+rate limit out, how close it may follow the last) is decided by its
 'RequestKind', never its verb. Every wait goes through the 'Clock'
 effect.
 -}

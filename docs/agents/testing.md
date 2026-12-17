@@ -49,10 +49,10 @@
 - `nix flake check` runs the suite inside the package build, under
   `-Werror`, with git added to the build (the sandbox has none); in the dev
   shell, `cabal test`.
-- The suite reads `docs/agents/architecture.md`, `.hlint.yaml`,
-  `profiles/example.toml`, `test/fixtures/github/` and `test/golden/` from
-  the working directory; the flake's file set carries them, so the check
-  sees the same files as the dev shell.
+- The suite reads `.hlint.yaml`, `profiles/example.toml`,
+  `test/fixtures/github/` and `test/golden/` from the working directory;
+  the flake's file set carries them, so the check sees the same files as
+  the dev shell.
 - The fake World (`test/AgentSessionTools/Fake.hs`): in-memory interpreters
   of the local effects (`Files`, `Process`, `Git`, `Clock`, `Log`) over one
   `World` record: a disk, the programs the fake machine has with their
@@ -107,8 +107,9 @@
   so the fences admit them, cover the pure decisions.
 - `ModuleRulesTest`: the module rules over the real tree, and over decoys
   that break each one (a Main too long or importing a command; a suite Main
-  importing a wiring module; an Internal module with no fence; an unmapped
-  module and a stale map line; a wiring module and a module past their
+  importing a wiring module; an Internal module with no fence; a module
+  with no header haddock, or one opening on an empty line; a wiring module
+  and a module past their
   limits; fan-in past its limit; a line past the length limit; command words
   and flags past their budgets). The limits are named constants with their
   reasons and the measurement each was set from.

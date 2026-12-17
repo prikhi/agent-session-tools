@@ -1899,3 +1899,34 @@ would not have chosen can reach master first; the first milestone audit
 asks whether sessions merged carefully when nothing watched. The harness
 a session runs under may refuse the merge or the push on its own; such a
 refusal is held for the owner, never worked around.
+
+## 2026-12-17: The module map goes; a module's header is its map entry
+
+`docs/agents/architecture.md` loses its module map, the block of one
+line per module that `ModuleRulesTest` checked both ways, and gains "The
+map": a module's first haddock line is its map entry, and the map is a
+grep over the headers. `ModuleRulesTest` now checks that every `src`
+module opens with a header haddock whose first line is not empty.
+Reason: every one of the gate ticket's eight commits edited the map (26,
+10, 6, 3, 18, 5 and 4 lines changed), and each map line restated the
+module's own header; the owner's read of pull request 1 (2026-12-17)
+asked whether the file was useful or maintained noise, and the layers
+and the rules are what readers are sent to, while the map was the noise.
+Before the cut every map line was read against its module's header, and
+a header that said less than its line took the line's facts: thirty-one
+headers grew by a sentence or a clause, so the map is cut and what it
+knew is not. This engages the entry "The module map lists shipped
+modules only", whose subject is gone. The flake's file set for the
+package keeps `docs/agents`: its comment said the suite read the map
+there, but the package's `extra-doc-files` list the docs, and the build
+failed without them when the directory was dropped on that comment's
+word; the comment now says the real reason.
+
+Refused: keeping the map and generating it into the file at commit time
+(a generated file nobody reads is the same noise with a hook); a parser
+for the header's wording (that the line names the module's one topic is
+a rule for the writer and the reader, not a check).
+
+Doubts: a reader who wants the whole tree at a glance runs the grep
+rather than opening a file; a header's first line can drift from the
+module as a map line could, and only a reader catches it.

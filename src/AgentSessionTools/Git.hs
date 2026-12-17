@@ -2,12 +2,14 @@
 
 {- | Asking git about a checkout, through the @git@ program run as an
 argv over the 'Process' effect: the checkout root and its origin URL
-from a directory, @HEAD@, whether a branch is pushed and at a commit,
-the rows of @git status@, the tracked entries, the merge base with the
-default branch, and the commit messages and the added lines since it.
-Every read is local: nothing here touches the network or writes to the
-checkout. The remote is the one named @origin@. What git prints is
-parsed by "AgentSessionTools.Git.Internal.Output", re-exported here.
+(less an http(s) userinfo) from a directory, @HEAD@, whether a branch is
+pushed and at a commit, the rows of @git status@, the tracked entries
+with their kinds, the merge base with the default branch, and the commit
+messages and the added lines since it. Every read is local: nothing here
+touches the network or writes to the checkout. The remote is the one
+named @origin@. What git prints is parsed by
+"AgentSessionTools.Git.Internal.Output", re-exported here. Why git gave
+no answer is 'GitFailure', with its exit function beside it.
 -}
 module AgentSessionTools.Git
     ( Git (..)

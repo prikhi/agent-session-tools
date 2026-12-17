@@ -20,8 +20,9 @@
           ./agent-session-tools.cabal
           ./LICENSE
           ./AGENTS.md
-          # ModuleRulesTest reads the module map and the fences.
+          # The package's extra-doc-files (package.yaml lists docs/agents/*.md).
           ./docs/agents
+          # ModuleRulesTest reads the fences.
           ./.hlint.yaml
           ./profiles
           ./app

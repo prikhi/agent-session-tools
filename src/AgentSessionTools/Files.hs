@@ -1,7 +1,8 @@
 {-# LANGUAGE TypeFamilies #-}
 
-{- | The local files a command reads, writes, appends to, lists (a tree
-whole, or one level) or removes. Commands reach the disk only through
+{- | The local files a command reads, writes, appends to, tests for,
+lists (a tree whole, or one level, for @\/proc@), reads as a link, or
+removes. Commands reach the disk only through
 this effect, so tests run them on an in-memory disk. A write is whole: the bytes land in a file
 beside the target, renamed over it, so a reader never sees half a file.
 An append lands at the file's end, after whatever other writers put

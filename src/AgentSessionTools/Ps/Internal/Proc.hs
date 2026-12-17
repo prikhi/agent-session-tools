@@ -2,8 +2,9 @@
 the socket tables are; the pid a process-table entry names; whether a
 working directory is at or under the checkout root; the argv a
 @cmdline@ file holds; the listening sockets of a TCP socket table
-(@/proc/net/tcp@ and @tcp6@), each with its inode and the port it
-listens on; the socket inode an @fd@ link names; the ports a process's
+(@/proc/net/tcp@ and @tcp6@; the state @0A@), each with its inode and
+the port it listens on; the socket inode an @fd@ link names; the ports a
+process's
 sockets listen on; and what reading one process found, with the reading
 a failed read settles to. Pure; the reads are in "AgentSessionTools.Ps".
 'Port' and 'RunningProcess' live here, beside the parsers that build

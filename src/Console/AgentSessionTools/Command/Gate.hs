@@ -1,7 +1,8 @@
 {- | The wiring for the @gate@ commands: read the checkout, the profile
 and its @[gate]@ table, the state dir and the paths, run the command
 under the local stack, print, exit. The supervisor runs on the silent
-stack and prints no report. A read that fails stops the run with its
+stack and prints no report; the commands given @NAME@ (@wait@, @log@,
+@forget@) go through one runner. A read that fails stops the run with its
 stop line and exit, through 'orStop'.
 -}
 module Console.AgentSessionTools.Command.Gate

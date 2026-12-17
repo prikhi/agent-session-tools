@@ -1,6 +1,6 @@
 {- | The profile's typed values: one record per table of the file, each
 key read once into its type. A value with a rule (a price, a pattern,
-the gate's log dir) has its parser beside it. The transcript's projects
+the gate's log dir, an absolute path) has its parser beside it. The transcript's projects
 dir, the census's notes root and the eval's marker and first path are
 stored as the text the file gives, checked non-empty; each becomes its
 own type when the command that consumes it lands (the trigger: that

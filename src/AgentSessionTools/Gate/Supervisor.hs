@@ -1,9 +1,11 @@
 {- | @agent-session-tools gate run@: the supervisor, this same executable
-started detached by @launch@, which writes the log's header, runs the
-gate's command with its output appended to the log, writes the record
-once the command runs, and ends the log with the @EXIT=@ line, the exit
-written into the record too. The commands that read what it writes are
-in "AgentSessionTools.Gate", which re-exports 'supervise' and its input.
+started detached by @launch@, the one gate command that writes where the
+five others read. It reads its own identity, writes the log's header
+first, then the tree state, runs the gate's command with its output
+appended to the log, writes the record once the command runs, and ends
+the log with the @EXIT=@ line, last, the exit written into the record
+too. The commands that read what it writes are in
+"AgentSessionTools.Gate", which re-exports 'supervise' and its input.
 -}
 module AgentSessionTools.Gate.Supervisor
     ( SuperviseInput (..)

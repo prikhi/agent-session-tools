@@ -86,14 +86,14 @@ read its file too, where the rules and facts of that topic live.
 
 | The change | Read first |
 | --- | --- |
-| the layers; a module; an effect and its interpreters; a failure, error or refusal type; the module map | `docs/agents/architecture.md` |
+| the layers; a module; an effect and its interpreters; a failure, error or refusal type; a module's header (its map entry) | `docs/agents/architecture.md` |
 | a command's flags, its output, its messages, its exit codes, how it waits, a write, or a state file | `docs/agents/cli.md` |
 | a haddock, a name, a comment, a doc | `docs/agents/writing.md` |
 | a test case; a fake interpreter; a fixture or a golden | `docs/agents/testing.md` |
 | a practice, a limit, a row or a line of this file or of `docs/agents/` | `docs/agents/decisions.md`, then add your entry there |
 
-- A doc changes in the same commit as the code it describes; the module map
-  and `ModuleRulesTest` never disagree for a commit.
+- A doc changes in the same commit as the code it describes; a module's
+  header (its map entry) says what the module holds now.
 - A new `docs/agents/` file adds its row above in the commit that adds it.
 
 ## Laws
@@ -210,7 +210,8 @@ coverage check; the fourmolu config; review.
 
 ### Modules
 
-The layers, the fences and the map are in `docs/agents/architecture.md`.
+The layers, the fences and the map (a module's header is its entry) are in
+`docs/agents/architecture.md`.
 
 - Three layers: wiring, commands over effects, pure decisions; a decision
   never lives inside IO.
@@ -219,8 +220,8 @@ The layers, the fences and the map are in `docs/agents/architecture.md`.
 - An `X.Internal.*` module is imported only by `X`'s own modules, and by a
   test only when the test's module name sits under `X`; it has its fence
   (the hlint rule naming who may import it) in `.hlint.yaml`.
-- Every `src` module has its line in the module map, and the map changes in
-  the same commit as the module.
+- Every `src` module opens with a header haddock, its map entry, which
+  changes in the same commit as the module.
 - Size and fan-in limits are named constants in `ModuleRulesTest`, each with
   its reason; the size limit binds `src` modules only, and the test tree
   carries none.
@@ -413,8 +414,9 @@ the scope is fixed in the close.
       project fact is profile data). A ticket that grew a second concern is
       split; one that strayed is re-scoped or cancelled, with the reason in a
       comment.
-- [ ] Modules against the map: `ModuleRulesTest` is the mechanical half; the
-      reading half is each module's map line against what it holds now. A
+- [ ] Modules against their headers: `ModuleRulesTest` is the mechanical
+      half (every module has one); the reading half is each module's header
+      against what it holds now. A
       module that accumulated unrelated code gets its boundary and
       submodules, as a ticket.
 - [ ] Debt: the census findings; any test marked expected to fail, and any
@@ -457,19 +459,19 @@ fourmolu.yaml               the formatter's settings (column limit 120)
 .gitignore                  cabal's build directory and nix's result links
 profiles/example.toml       every profile key with its meaning; the suite's fixture and CI's profile
 app/Main.hs                 the executable: calls Console.AgentSessionTools.Main.run and nothing else
-src/AgentSessionTools/      the library's AgentSessionTools.* modules; the module map says what each holds
+src/AgentSessionTools/      the library's AgentSessionTools.* modules; each module's header says what it holds
 src/Console/                the library's wiring modules: Main's dispatch table, one module per command group
 test/                       one tasty suite; test/Main.hs lists the groups
-test/ModuleRulesTest.hs     the module rules: the map both ways, the fences, the limits
+test/ModuleRulesTest.hs     the module rules: the headers, the fences, the limits
 test/fixtures/github/       captured GitHub replies with neutral values, one per decoder; the fixture server serves them
 test/golden/                the stored JSON form of each report and each state file, which the suite compares and never writes
 ```
 
 ## What a change adds, and where
 
-The module names are the module map's (`docs/agents/architecture.md`).
-`agent-session-tools --help` lists the commands; the module map names each
-command's module.
+The module names are the tree's; the map is the headers' first lines
+(`docs/agents/architecture.md`, The map). `agent-session-tools --help`
+lists the commands; a command's module is `AgentSessionTools.<Command>`.
 
 - A command, one artifact per line:
   - a constructor of the `Command` sum (`AgentSessionTools.Cli.Types`)
@@ -489,7 +491,8 @@ command's module.
   - the wiring module `Console.AgentSessionTools.Command.<Group>`, plus the
     dispatch-table line in `Console.AgentSessionTools.Main`;
   - a row in the parse table (`AgentSessionTools.CliTest`); a golden for the
-    `--json` form; a line in the module map per new module.
+    `--json` form; a header haddock per new module, its first line the
+    module's map entry.
 - An endpoint (a new read of the API): a constructor in one of the effects
   under `AgentSessionTools.GitHub.Effect.*` (`Pulls`, `Activity`), or a new
   one; its case in the real interpreter over

@@ -1,5 +1,7 @@
 {- | What a command remembers between runs: versioned JSON files under the
-state dir, read and written whole through the 'Files' effect. A file
+state dir (@$XDG_STATE_HOME\/agent-session-tools\/\<profile\>\/\<checkout-key\>\/@,
+under @~\/.local\/state@ when the variable is unset), read and written
+whole through the 'Files' effect. A file
 carries its @version@ first; a version the codec does not know is refused
 by name, and a file that does not decode stops the command by name, never
 silently replaced. A missing file is nothing yet. A write goes through

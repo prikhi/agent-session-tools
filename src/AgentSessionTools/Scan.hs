@@ -5,8 +5,8 @@ every profile's terms plus the terms held in "AgentSessionTools.Private".
 A binary file, a symbolic link and a submodule are skipped and counted;
 a tracked file gone from the disk is not scanned. With no merge base (a
 ref never fetched, as the tool's own checkout before its first push),
-every commit @HEAD@ reaches is scanned. The pre-push hook's check; exit
-1 when any term is found.
+every commit @HEAD@ reaches is scanned. The pre-push hook's check; the
+report's exit function is beside it, exit 1 when any term is found.
 -}
 module AgentSessionTools.Scan
     ( -- * The report

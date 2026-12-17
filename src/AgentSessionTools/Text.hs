@@ -1,7 +1,8 @@
 {- | The text helpers every renderer and reader shares: a value shown as
 'Text', the first line of a text, a count with its noun, a number from
-decimal digits, a text folded onto printable ASCII, and bytes decoded
-leniently. Each has one home here so no module spells its own.
+decimal digits (read as an unbounded 'Integer', then bounded by 'Int'),
+a text folded onto printable ASCII, and bytes decoded leniently. Each
+has one home here so no module spells its own.
 -}
 module AgentSessionTools.Text
     ( showText

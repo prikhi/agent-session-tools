@@ -1,4 +1,5 @@
-{- | The check types the GitHub modules and their callers share: a check's
+{- | The check types the GitHub modules and their callers share (the
+design document's Shared types block, its check types): a check's
 names and ids on the rollup (GitHub's @StatusCheckRollup@: every check
 run and status context on a commit), the vendor enums of a check run's
 status and conclusion and of a commit status, the tool's bucket over

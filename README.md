@@ -21,8 +21,8 @@ The commands to come will answer what is new on a pull request, which
 required check is red and why, and what a session cost. Every command
 prints a typed report, means one thing per exit code, and keeps the token
 out of every output. Agents are the readers: the rules, the layout and the
-checks are in [AGENTS.md](AGENTS.md); the module map is in
-[docs/agents/architecture.md](docs/agents/architecture.md).
+checks are in [AGENTS.md](AGENTS.md); a module's header is its map entry;
+see [docs/agents/architecture.md](docs/agents/architecture.md).
 
 ## Install
 
