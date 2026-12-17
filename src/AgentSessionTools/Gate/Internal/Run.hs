@@ -15,11 +15,9 @@ module AgentSessionTools.Gate.Internal.Run
     ) where
 
 import Data.ByteString (ByteString)
-import Data.Char (isDigit)
 import Data.Text (Text)
 import Data.Time (UTCTime)
 import Data.Time.Format.ISO8601 (iso8601ParseM, iso8601Show)
-import Text.Read (readMaybe)
 
 import Data.ByteString qualified as BS
 import Data.Text qualified as T
@@ -27,7 +25,7 @@ import Data.Text qualified as T
 import AgentSessionTools.Gate.Types (GateName (unGateName), TreeState (..), parseGateName)
 import AgentSessionTools.Git (StatusRow)
 import AgentSessionTools.Process (Pid (..))
-import AgentSessionTools.Text (showText)
+import AgentSessionTools.Text (readDecimal, showText)
 
 
 -- | What the log's first line says.
@@ -68,7 +66,7 @@ parseHeaderLine line = case T.words line of
     ["#", "agent-session-tools", "gate", rawName, "started", rawTime, "supervisor", rawPid] -> do
         name <- either (const Nothing) Just $ parseGateName rawName
         startedAt <- iso8601ParseM $ T.unpack rawTime
-        supervisorPid <- Pid <$> readMaybe (T.unpack rawPid)
+        supervisorPid <- Pid <$> readDecimal rawPid
         pure HeaderLine {name, startedAt, supervisorPid}
     _ -> Nothing
 
@@ -81,13 +79,13 @@ exitLine code = "EXIT=" <> showText code
 
 
 -- | The exit code a line carries, or 'Nothing' for any other line: from
--- @EXIT=3@ it is 3; @EXIT=@, @EXIT=-1@ and @EXIT=256@ are not exit
--- lines, since the supervisor writes 0 to 255 alone (a command killed by
--- a signal as 128 plus the signal).
+-- @EXIT=3@ it is 3; @EXIT=@, @EXIT=-1@, @EXIT=256@ and a number past
+-- 'Int' (which 'readDecimal' refuses, where a read at 'Int' would wrap
+-- it to 0) are not exit lines, since the supervisor writes 0 to 255
+-- alone (a command killed by a signal as 128 plus the signal).
 parseExitLine :: Text -> Maybe Int
 parseExitLine line = do
-    digits <- T.stripPrefix "EXIT=" line
-    code <- if not (T.null digits) && T.all isDigit digits then readMaybe $ T.unpack digits else Nothing
+    code <- readDecimal =<< T.stripPrefix "EXIT=" line
     if code <= 255 then Just code else Nothing
 
 

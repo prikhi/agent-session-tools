@@ -57,6 +57,7 @@ library
       AgentSessionTools.Gate.Internal.Run
       AgentSessionTools.Gate.Internal.Wait
       AgentSessionTools.Gate.Render
+      AgentSessionTools.Gate.Supervisor
       AgentSessionTools.Gate.Types
       AgentSessionTools.Git
       AgentSessionTools.Git.Internal.Output

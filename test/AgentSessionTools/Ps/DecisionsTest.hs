@@ -53,9 +53,11 @@ tests =
         [ testCase "the process table is /proc, and the socket tables are its net/tcp and net/tcp6" $ do
             processTable @?= "/proc"
             socketTables @?= ["/proc/net/tcp", "/proc/net/tcp6"]
-        , testCase "a process-table entry of digits alone names a pid; net, self, an empty name and 12a name none" $ do
+        , testCase "an entry of digits alone names a pid; net, self, an empty name, 12a and 2^64 name none" $ do
             entryPid "1234" @?= Just (Pid 1234)
-            mapM_ (\name -> assertEqual name Nothing $ entryPid name) ["net", "self", "thread-self", "", "12a"]
+            mapM_
+                (\name -> assertEqual name Nothing $ entryPid name)
+                ["net", "self", "thread-self", "", "12a", "18446744073709551616"]
         , testCase "a cwd is under the root by segments: the root and below, not a sibling with the root's prefix" $ do
             mapM_ (\cwd -> assertEqual cwd True $ underRoot root cwd) [root, root <> "/", root <> "/src/deep"]
             mapM_

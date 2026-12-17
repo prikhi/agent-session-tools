@@ -1,18 +1,21 @@
 {- | The text helpers every renderer and reader shares: a value shown as
-'Text', the first line of a text, a count with its noun, a text folded
-onto printable ASCII, and bytes decoded leniently. Each has one home
-here so no module spells its own.
+'Text', the first line of a text, a count with its noun, a number from
+decimal digits, a text folded onto printable ASCII, and bytes decoded
+leniently. Each has one home here so no module spells its own.
 -}
 module AgentSessionTools.Text
     ( showText
     , firstLine
     , count
+    , readDecimal
     , plainAscii
     , decodeLenient
     ) where
 
 import Data.ByteString (ByteString)
+import Data.Char (isDigit)
 import Data.Text (Text)
+import Text.Read (readMaybe)
 
 import Data.Text qualified as T
 import Data.Text.Encoding qualified as TE
@@ -33,6 +36,23 @@ firstLine = T.strip . T.takeWhile (/= '\n')
 -- | A count with its noun: @1 file@, @2 files@.
 count :: Int -> Text -> Text
 count number noun = showText number <> " " <> noun <> (if number == 1 then "" else "s")
+
+
+-- | The number a text of decimal digits alone spells, when it fits an
+-- 'Int': the digits are read as an unbounded 'Integer' first, since a
+-- read at 'Int' wraps a number past its range ('readMaybe' reads
+-- @18446744073709551616@, 2^64, as 0); a sign, a space or a letter is
+-- refused. From @"255"@ it is 255; @""@, @"-1"@, @" 3"@, @"3a"@ and
+-- @"18446744073709551616"@ are 'Nothing'.
+readDecimal :: Text -> Maybe Int
+readDecimal digits
+    | not (T.null digits) && T.all isDigit digits
+    , Just number <- unbounded
+    , number <= fromIntegral (maxBound :: Int) =
+        Just $ fromIntegral number
+    | otherwise = Nothing
+  where
+    unbounded = readMaybe (T.unpack digits) :: Maybe Integer
 
 
 -- | The text with every character replaced by @?@ unless it is printable

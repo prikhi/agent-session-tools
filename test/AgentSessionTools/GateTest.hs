@@ -226,6 +226,11 @@ launchTests =
     , testCase "a log with a gone supervisor's header and no record refuses nothing: the supervisor is started" $ do
         let ran = run (worldWith [logEntry (logOf "")]) $ launch input
         ran.calls @?= [StartedDetached input.supervisorArgv logFile]
+    , testCase "a stale record beside a live supervisor's header refuses as still starting: nothing started" $ do
+        let ran = run (worldWith [record stale, logEntry (logOf ""), stat 7 100]) $ launch input
+        ran.got @?= Right (Left (GateStillStarting starting))
+        [() | StartedDetached _ _ <- ran.calls] @?= []
+        Map.member logFile ran.world.disk @?= True
     , testCase "starts the supervisor once the old log is removed, then polls until it lands the record" $ do
         let landing = Landing {afterReads = 3, path = recordFile, bytes = recordBytes launched}
             world =
@@ -350,12 +355,13 @@ superviseTests =
             (noParse, _, world'', _) = runSupervise garbage
         noParse @?= Left (OwnLineUnparsed "no pid in field 1 of: garbage")
         Map.member logFile world''.disk @?= False
-    , testCase "git failing on the tree state is its own error before anything is written" $ do
+    , testCase "git failing on the tree state is its own error after the header: the log holds the header alone" $ do
         let (noGit, _, world', _) = runSupervise supervisorWorld {checkout = Nothing}
         case noGit of
             Left (TreeStateUnread _) -> pure ()
             other -> assertFailure $ "expected the tree state unread, got " <> show other
-        Map.member logFile world'.disk @?= False
+        Map.lookup logFile world'.disk @?= Just (supervisedLog "")
+        Map.member recordFile world'.disk @?= False
     , testCase "the record refused: EXIT still appended, the error names the record" $ do
         let (noRecord, _, world', _) = runSupervise supervisorWorld {writeRefused = refuse recordFile NoPermission}
         case noRecord of
@@ -647,6 +653,10 @@ forgetTests =
         let ran = run (worldWith [logEntry (logOf "")]) $ forget forgetInput
         ran.got @?= Right (Right Forgotten {name = demo, removed = [logFile]})
         Map.keys ran.world.disk @?= []
+    , testCase "a stale record beside a live supervisor's header: refused as still starting, nothing removed" $ do
+        let ran = run (worldWith [record stale, logEntry (logOf ""), stat 7 100]) $ forget forgetInput
+        ran.got @?= Right (Left (StillStarting starting))
+        Map.keys ran.world.disk @?= [procStatPath $ Pid 7, recordFile, logFile]
     , testCase "neither a record nor a log: refused as no such gate" $ do
         let ran = run (worldWith []) $ forget forgetInput
         ran.got @?= Right (Left (NoSuchGate namedGate))

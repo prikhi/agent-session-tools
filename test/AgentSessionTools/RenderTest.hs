@@ -302,6 +302,13 @@ gateReportTests =
         assertEqual "the log" "a?b\n" logText
         assertContains " M a?b" dirty
         assertContains "a?b a?b" argv
+    , testCase "a tab and a carriage return in echoed text show as ?: a<tab>b<cr>c is a?b?c in a tail and a log" $ do
+        let control = "a\tb\rc" :: Text
+            tail' = renderWaited Nothing $ waitedWith Passed [control]
+            logText = renderGateLog GateLogReport {name = demo, logPath = "/tmp/demo.log", text = control <> "\n"}
+        mapM_ assertPlainAscii [tail', logText]
+        assertEqual "the tail" (Just "a?b?c") $ List.find (== "a?b?c") $ T.lines tail'
+        assertEqual "the log" "a?b?c\n" logText
     ]
   where
     exited = launched {exited = Just Exited {at = utc 8 1, code = 3}}

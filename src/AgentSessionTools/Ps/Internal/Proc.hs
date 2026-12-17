@@ -32,14 +32,13 @@ module AgentSessionTools.Ps.Internal.Proc
 
 import Data.Aeson (ToJSON)
 import Data.ByteString (ByteString)
-import Data.Char (isDigit, isHexDigit)
+import Data.Char (isHexDigit)
 import Data.List (isPrefixOf)
 import Data.Maybe (mapMaybe)
 import Data.Text (Text)
 import GHC.Generics (Generic)
 import Numeric (readHex)
 import System.FilePath (splitDirectories, (</>))
-import Text.Read (readMaybe)
 
 import Data.ByteString qualified as BS
 import Data.Set qualified as Set
@@ -47,7 +46,7 @@ import Data.Text qualified as T
 
 import AgentSessionTools.Files (FileFailure (..), FileProblem (..))
 import AgentSessionTools.Process (Argv (..), Pid (..), ProcessIdentity)
-import AgentSessionTools.Text (decodeLenient, showText)
+import AgentSessionTools.Text (decodeLenient, readDecimal, showText)
 
 
 -- | The process table: @/proc@ (@proc(5)@), the directory under which
@@ -67,12 +66,10 @@ socketTables = [processTable </> "net" </> "tcp", processTable </> "net" </> "tc
 
 -- | The pid a process-table entry names: a name of digits alone
 -- (@proc_pid(5)@: one numerical subdirectory per running process, named
--- by its pid). From @1234@ the pid is 1234; @net@, @self@ and
--- @thread-self@ name none.
+-- by its pid), read through 'readDecimal'. From @1234@ the pid is 1234;
+-- @net@, @self@ and @thread-self@ name none.
 entryPid :: FilePath -> Maybe Pid
-entryPid name
-    | not (null name) && all isDigit name = Pid <$> readMaybe name
-    | otherwise = Nothing
+entryPid name = Pid <$> readDecimal (T.pack name)
 
 
 -- | Whether a working directory is the root or under it, compared by
@@ -250,10 +247,3 @@ listedProcess = \case
     Listed process -> Just process
     LeftOut -> Nothing
     Unreadable -> Nothing
-
-
--- | A number from decimal digits alone.
-readDecimal :: Text -> Maybe Int
-readDecimal digits
-    | not (T.null digits) && T.all isDigit digits = readMaybe $ T.unpack digits
-    | otherwise = Nothing

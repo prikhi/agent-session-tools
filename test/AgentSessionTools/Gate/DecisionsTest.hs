@@ -122,22 +122,42 @@ tests =
             gateNameLengthLimit @?= 246
             fmap (.unGateName) (parseGateName $ T.replicate 246 "a") @?= Right (T.replicate 246 "a")
             assertContains "246" =<< assertLeft (parseGateName $ T.replicate 247 "a")
-        , testCase "the header line has its one form, and parses back; another line is no header" $ do
-            headerLine header @?= "# agent-session-tools gate demo started 2026-12-08T08:00:00Z supervisor 7"
-            parseHeaderLine (headerLine header) @?= Just header
-            parseHeaderLine "hello" @?= Nothing
-            parseHeaderLine "# agent-session-tools gate a/b started 2026-12-08T08:00:00Z supervisor 7" @?= Nothing
+        , testCase
+            ( "the header line has its one form, and parses back; another line, or a pid past Int or negative, "
+                <> "is no header"
+            )
+            $ do
+                headerLine header @?= "# agent-session-tools gate demo started 2026-12-08T08:00:00Z supervisor 7"
+                parseHeaderLine (headerLine header) @?= Just header
+                parseHeaderLine "hello" @?= Nothing
+                parseHeaderLine "# agent-session-tools gate a/b started 2026-12-08T08:00:00Z supervisor 7" @?= Nothing
+                fmap (.supervisorPid) (parseHeaderLine $ withPid "9223372036854775807") @?= Just (Pid maxBound)
+                mapM_
+                    (\raw -> assertEqual (show raw) Nothing $ parseHeaderLine $ withPid raw)
+                    ["9223372036854775808", "18446744073709551616", "-7"]
         , testProperty "a header line rendered and parsed is itself" $ property $ do
             line <- forAll headerLines
             parseHeaderLine (headerLine line) === Just line
-        , testCase "the EXIT line is EXIT=<code>, read back as the code; EXIT=, EXIT=-1 and other lines are not it" $ do
-            exitLine 3 @?= "EXIT=3"
-            parseExitLine "EXIT=3" @?= Just 3
-            parseExitLine "EXIT=0" @?= Just 0
-            parseExitLine "EXIT=255" @?= Just 255
-            mapM_
-                (\line -> assertEqual (show line) Nothing $ parseExitLine line)
-                ["EXIT=", "EXIT=-1", "EXIT=256", "hello", " EXIT=3", "EXIT=3 "]
+        , testCase
+            ( "the EXIT line is EXIT=<code>, read back as the code; EXIT=, EXIT=-1, EXIT=256, a number past Int "
+                <> "(2^63 and 2^64, which a read at Int wraps to 0) and other lines are not it"
+            )
+            $ do
+                exitLine 3 @?= "EXIT=3"
+                parseExitLine "EXIT=3" @?= Just 3
+                parseExitLine "EXIT=0" @?= Just 0
+                parseExitLine "EXIT=255" @?= Just 255
+                mapM_
+                    (\line -> assertEqual (show line) Nothing $ parseExitLine line)
+                    [ "EXIT="
+                    , "EXIT=-1"
+                    , "EXIT=256"
+                    , "EXIT=9223372036854775808"
+                    , "EXIT=18446744073709551616"
+                    , "hello"
+                    , " EXIT=3"
+                    , "EXIT=3 "
+                    ]
         , testCase "a log ends in a newline when its last byte is one, or when it is empty" $ do
             endsInNewline "out\n" @?= True
             endsInNewline "" @?= True
@@ -225,6 +245,12 @@ logOf text = headerLine header <> "\n" <> text
 -- | The demo gate's header: supervisor 7, started at 08:00.
 header :: HeaderLine
 header = HeaderLine {name = demo, startedAt = utc 8 0, supervisorPid = Pid 7}
+
+
+-- | The demo gate's header line with the supervisor spelled as given,
+-- for a pid 'headerLine' cannot render.
+withPid :: Text -> Text
+withPid raw = "# agent-session-tools gate demo started 2026-12-08T08:00:00Z supervisor " <> raw
 
 
 -- | Generated header lines.

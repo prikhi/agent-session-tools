@@ -1589,6 +1589,36 @@ through a reused pid (`gate forget NAME` removes the log alone) is
 closed by the next entry's amendment: `forget` reads the header too, so
 a reused pid refuses it, and the log is then removed by hand.
 
+Amended 2026-12-17 (the adversarial re-pass): the refusal had a window
+and a gap. The window: the supervisor appended its header after `git
+status` (570 ms warm on a 140k-file checkout; 6 s with a slow
+`core.fsmonitor` hook), so a second `launch` inside it found no header
+and started a second supervisor. The gap: the header was read only when
+no record existed; a record of an earlier launch, its supervisor gone,
+refused nothing, so a second `launch` inside the window started a second
+supervisor there too. Seen live: two supervisors, two header lines in
+one log, `gate wait` 6 forever while `gate status` said passed. Now the
+supervisor reads its own identity, appends the header, then reads the
+tree state (a tree state it cannot read leaves a header-only log, its
+stop line after the header); and `launch` reads the header through
+`Gate.Internal.Read.stillStartingOf` whenever no record refuses it, an
+earlier launch's record included. `forget` had the same gap on the same
+path (a record whose supervisor is gone let the log go from under a
+live header) and is closed the same way; its entry below is amended.
+Seen red on the fakes first: a stale record beside a live header started
+a second supervisor (`launch`) and removed the log (`forget`); a
+tree-state failure left no log. Refused: a lock file beside the log (one
+more file for `forget` to remove, with the same window at its own
+creation); `launch` writing the header itself (the header carries the
+supervisor's pid, which `launch` has only after the start); a record
+written before the command runs (the record carries the command's
+identity, so the state file's shape would change).
+
+Doubts: the window is now the supervisor's read of its own
+process-table line and the append, milliseconds, and a second `launch`
+inside it still starts a second supervisor; the slow hook's seconds were
+the case in hand.
+
 ## 2026-12-17: `gate forget` removes whatever is under the name
 
 `forget` removes the record and its log, or the log alone when no
@@ -1622,6 +1652,13 @@ a live header and no record was removed. Doubt: the header carries the
 pid alone, so a pid reused by another process refuses `forget` too,
 where this entry let `forget` clear it; `ps` shows what the pid runs,
 and the log is then removed by hand.
+
+Amended 2026-12-17 (the adversarial re-pass): the amendment above closed
+the no-record path alone; a record of an earlier launch whose supervisor
+is gone still let the log go from under a live header, inside the window
+the entry above describes. `forget` now reads the header on that path
+too, before the removal, and refuses the same way. Seen red on the fakes
+first: a stale record beside a live header was removed with the log.
 
 ## 2026-12-17: Echoed output is folded onto printable ASCII in the text form
 
@@ -1686,6 +1723,14 @@ a raised limit.
 Doubts: `Gate` re-exports two modules' types, so a reader of a stop
 builder looks in `Gate.Types` first; the map lines say where each sum
 lives.
+
+Amended 2026-12-17 (the adversarial re-pass): the still-starting guard's
+fix took `Gate` to 509, and the signal was right: `Gate` held the one
+command that writes the log and the record (`gate run`, the supervisor)
+beside the five that read them. The supervisor and its input move to
+`Gate.Supervisor`, re-exported by `Gate` so the wiring and the suite
+import as before; `Gate` is at 417. Refused again: a raised limit;
+trimming the comments the fix added.
 
 ## 2026-12-17: The fake World holds empty directories and a landing record
 
@@ -1804,3 +1849,30 @@ effects for one disk).
 
 Doubts: a local write that is hard to undo (none today) would argue for a
 dry run of its own; the first one engages this entry.
+
+## 2026-12-17: A number read from digits is read as `Integer`, then bounded by `Int`
+
+`readMaybe` at `Int` wraps a number past its range: the line
+`EXIT=18446744073709551616` (2^64) read as `EXIT=0`, so a stray line
+appended to a log after the supervisor's own `EXIT=` line read as passed
+and overrode the record; `EXIT=9223372036854775808` (2^63) read as the
+negative `minBound`; a `/proc` entry named `18446744073709551616` read as
+pid 0. One reader, `AgentSessionTools.Text.readDecimal`, now reads digits
+alone (no sign, no space, no letter) as an unbounded `Integer` and
+refuses a number past `Int`'s largest; `parseExitLine` (its own 0 to 255
+bound after it), the header's pid in `parseHeaderLine`, the socket
+table's inode and the fd link's inode in `Ps.Internal.Proc`, and
+`entryPid` read through it. Seen red first: the 2^63 and 2^64 exit lines
+and the header pid in `Gate.DecisionsTest`, the 2^64 entry in
+`Ps.DecisionsTest`.
+
+Refused: a cap on the digit count (nineteen digits still pass `Int`'s
+largest); a `Natural` or `Word64` pid (every consumer compares the pid
+with the `Int` the process library and the process table give, and the
+bound is the same one).
+
+Doubts: the two reads of the own process-table line in
+`AgentSessionTools.Process` (`parseProcessIdentity`: the pid in field 1,
+the start ticks in field 22) keep `readMaybe` at `Int`; the kernel
+writes that line and no stray hand appends to it, so no test asks for
+the bound there; the first that does moves them to `readDecimal`.

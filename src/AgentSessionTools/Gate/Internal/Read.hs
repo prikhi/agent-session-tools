@@ -1,9 +1,9 @@
 {- | Where a gate's files are, and the reads every gate command shares,
 over 'Files': the record through its codec, the supervisor's standing
 from its line of the process table, the log whole with the liveness
-read from it, and whether a log left with no record is a gate still
-starting. The commands are in "AgentSessionTools.Gate", which
-re-exports the paths.
+read from it, and whether a log's header names a gate still starting.
+The commands are in "AgentSessionTools.Gate", which re-exports the
+paths.
 -}
 module AgentSessionTools.Gate.Internal.Read
     ( -- * Where the files are
@@ -130,11 +130,12 @@ standingOf :: (Files :> es) => ProcessIdentity -> Eff es ProcessStanding
 standingOf identity = standing identity <$> readBytes (procStatPath identity.pid)
 
 
--- | The gate the log at the path is still starting, if it is: the log
--- exists with no record, and its header's supervisor, read from the
--- process table by pid, is live. No log, no header or a gone supervisor
--- is 'Nothing'. The read @launch@ and @forget@ share before either
--- touches the log.
+-- | The gate the log at the path is still starting, if it is: its
+-- header's supervisor, read from the process table by pid, is live. No
+-- log, no header or a gone supervisor is 'Nothing'. The read @launch@
+-- and @forget@ share once no record refuses them, before either touches
+-- the log: the record a live supervisor is about to write is not there
+-- yet, or an earlier launch's is.
 stillStartingOf :: (Files :> es) => GateName -> FilePath -> Eff es (Maybe GateStillStartingData)
 stillStartingOf name logFile = do
     logBytes <- readBytes logFile

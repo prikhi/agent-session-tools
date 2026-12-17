@@ -52,8 +52,9 @@ import AgentSessionTools.State (StateFailure, StateProblem)
 data LaunchRefusal
     = -- | A record of that name has a live supervisor.
       GateStillRunning GateStillRunningData
-    | -- | No record of that name, but the log's header names a supervisor
-      -- that is live: it is still starting the gate.
+    | -- | The log's header names a supervisor that is live and has not
+      -- written its record (none is there, or an earlier launch's is):
+      -- it is still starting the gate.
       GateStillStarting GateStillStartingData
     deriving stock (Eq, Show)
 
@@ -68,7 +69,8 @@ data GateStillRunningData = GateStillRunningData
     deriving stock (Eq, Show)
 
 
--- | The starting gate @launch@ found: a log with a header and no record.
+-- | The starting gate @launch@ found: a log whose header names a live
+-- supervisor that has not written its record yet.
 data GateStillStartingData = GateStillStartingData
     { name :: GateName
     -- ^ The gate's name.
@@ -92,9 +94,9 @@ data NamedGateRefusal
     | -- | @forget@ on a gate whose supervisor is live: the same running
       -- gate 'GateStillRunning' names for @launch@.
       StillRunning GateStillRunningData
-    | -- | @forget@ with no record, on a log whose header names a live
-      -- supervisor: the same starting gate 'GateStillStarting' names for
-      -- @launch@; its record is to come.
+    | -- | @forget@ on a log whose header names a live supervisor that has
+      -- not written its record yet: the same starting gate
+      -- 'GateStillStarting' names for @launch@; its record is to come.
       StillStarting GateStillStartingData
     deriving stock (Eq, Show)
 
