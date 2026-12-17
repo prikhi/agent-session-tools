@@ -2,7 +2,7 @@
 {
   "globs": ["**/*.md"],
   "ignores": [
-    // cabal's build folder and nix's result links, present in a checkout
+    // cabal's build directory and nix's result links, present in a checkout
     "dist-newstyle/**",
     "result/**",
     "result-*/**"

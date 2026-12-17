@@ -27,5 +27,5 @@ program =
     group
         "agent-session-tools"
         "One command per question a coding agent keeps asking of a GitHub repository, its checkout and its session."
-        "give a command (doctor, scan); --help lists them"
+        "give a command (doctor, scan)"
         [doctor, scan]

@@ -7,6 +7,8 @@ not run costs 0. The checks run through the effects, so the fakes answer
 them in tests; the clock is read through 'Clock' only. The checkout's
 origin comes in the input, timed by the wiring through 'timed'. The
 token is read through 'Token' and never kept: doctor runs without one.
+The report and its exit function are "AgentSessionTools.Doctor.Types",
+exported from here as well.
 -}
 module AgentSessionTools.Doctor
     ( -- * The report
@@ -19,6 +21,7 @@ module AgentSessionTools.Doctor
     , SkipReason (..)
     , DoctorFailure (..)
     , DoctorFailureReason (..)
+    , ProgramExitedData (..)
     , doctorExit
 
       -- * Running the checks
@@ -32,13 +35,11 @@ module AgentSessionTools.Doctor
     , gitVersionArgv
     ) where
 
-import Data.Aeson (ToJSON)
 import Data.Functor (void)
 import Data.Maybe (fromMaybe)
 import Data.Text (Text)
 import Data.Time (diffUTCTime)
 import Effectful (Eff, (:>))
-import GHC.Generics (Generic)
 import System.FilePath (takeDirectory, takeFileName, (</>))
 
 import Data.Text qualified as T
@@ -46,7 +47,19 @@ import Data.Text.Encoding qualified as TE
 import Data.Text.Encoding.Error qualified as TE
 
 import AgentSessionTools.Clock (Clock, now)
-import AgentSessionTools.Exit (Exit (..))
+import AgentSessionTools.Doctor.Types
+    ( DoctorCheck (..)
+    , DoctorFailure (..)
+    , DoctorFailureReason (..)
+    , DoctorLine (..)
+    , DoctorReport (..)
+    , ProgramExitedData (..)
+    , Ran (..)
+    , Result (..)
+    , SkipReason (..)
+    , Spent (..)
+    , doctorExit
+    )
 import AgentSessionTools.Files (FileFailure (..), FileProblem (..), Files, pathExists, removeFile, writeBytes)
 import AgentSessionTools.Git (GitExitedData (..), GitFailure (..), GitOutputUnexpectedData (..), GitRead (..))
 import AgentSessionTools.GitHub.Types (NextCommand (..), renderRepository)
@@ -56,6 +69,8 @@ import AgentSessionTools.Process
     , Process
     , ProcessFailure (..)
     , ProgramExit (..)
+    , ProgramNotStartedData (..)
+    , describeProcessFailure
     , runProgram
     , runProgramWithout
     )
@@ -69,153 +84,6 @@ import AgentSessionTools.Profile
 import AgentSessionTools.State (StateDir (..), stateFilePath)
 import AgentSessionTools.Text (firstLine)
 import AgentSessionTools.Token (TokenError (..), ghHost, ghProgram, ghTokenVariables, readGhToken)
-
-
--- | The six lines, in check order.
-newtype DoctorReport = DoctorReport
-    { lines :: [DoctorLine]
-    -- ^ One per check, in the checks' order.
-    }
-    deriving stock (Eq, Show, Generic)
-
-
-instance ToJSON DoctorReport
-
-
--- | One doctor line; every line says where it ran and what it cost.
-data DoctorLine = DoctorLine
-    { check :: DoctorCheck
-    -- ^ Which check.
-    , ran :: Ran
-    -- ^ Where it ran.
-    , spent :: Spent
-    -- ^ What it cost; 0 for a check that did not run.
-    , result :: Result
-    -- ^ What it found.
-    , note :: Maybe Text
-    -- ^ What the check found when there is something to show: a
-    -- program's version, the profile's name, the state dir.
-    }
-    deriving stock (Eq, Show, Generic)
-
-
-instance ToJSON DoctorLine
-
-
--- | The checks, in order.
-data DoctorCheck
-    = -- | A profile matches the checkout's origin.
-      ProfileMatchesOrigin
-    | -- | gh is logged in to github.com.
-      GhLoggedIn
-    | -- | gh prints a token.
-      TokenReadable
-    | -- | The state dir takes a file.
-      StateDirWritable
-    | -- | git answers @--version@.
-      GitPresent
-    | -- | gh answers @--version@.
-      GhPresent
-    deriving stock (Eq, Show, Bounded, Enum, Generic)
-
-
-instance ToJSON DoctorCheck
-
-
--- | Where a check ran.
-data Ran
-    = -- | On this machine only.
-      Local
-    | -- | One request to GitHub.
-      AtGitHub
-    deriving stock (Eq, Show, Bounded, Enum, Generic)
-
-
-instance ToJSON Ran
-
-
--- | What a check cost.
-newtype Spent = Milliseconds {unMilliseconds :: Int}
-    deriving stock (Eq, Show)
-    deriving newtype (ToJSON)
-
-
--- | A check's outcome; Broken exits 1.
-data Result
-    = -- | The check passed.
-      Ok
-    | -- | The check did not run: why.
-      Skip SkipReason
-    | -- | The check failed: what, and what to do.
-      Broken DoctorFailure
-    deriving stock (Eq, Show, Generic)
-
-
-instance ToJSON Result
-
-
--- | Why a check did not run.
-data SkipReason
-    = -- | The state check needs a profile.
-      NoProfileForOrigin
-    | -- | The login and token checks need gh.
-      GhMissing
-    | -- | The profile and state checks need git.
-      GitMissing
-    deriving stock (Eq, Show, Bounded, Enum, Generic)
-
-
-instance ToJSON SkipReason
-
-
--- | What failed and what to do.
-data DoctorFailure = DoctorFailure
-    { reason :: DoctorFailureReason
-    -- ^ What failed.
-    , next :: NextCommand
-    -- ^ The command that mends it, or diagnoses it.
-    }
-    deriving stock (Eq, Show, Generic)
-
-
-instance ToJSON DoctorFailure
-
-
--- | The ways a check fails.
-data DoctorFailureReason
-    = -- | No profile names the checkout's repository: the origin as the
-      -- checkout spells it.
-      OriginMatchesNoProfile Text
-    | -- | The checkout's origin could not be read: the current directory
-      -- is in no checkout, the checkout has no @origin@, or git failed
-      -- some other way; why, as git said it.
-      OriginUnreadable GitFailure
-    | -- | @gh auth status@ exited nonzero.
-      NotLoggedIn
-    | -- | gh printed no token.
-      TokenUnreadable
-    | -- | gh is installed but could not be started: the system's reason.
-      GhNotStartable Text
-    | -- | The state dir refused a probe file: the dir.
-      StateDirNotWritable FilePath
-    | -- | git or gh is not installed: which.
-      ProgramMissing Text
-    deriving stock (Eq, Show, Generic)
-
-
-instance ToJSON DoctorFailureReason
-
-
--- | Done when no line is broken; the subject failed when one is.
-doctorExit :: DoctorReport -> Exit
-doctorExit report
-    | any (isBroken . (.result)) report.lines = SubjectFailed
-    | otherwise = Done
-  where
-    isBroken = \case
-        Broken _ -> True
-        Ok -> False
-        Skip _ -> False
 
 
 -- | What the checks read before they run: the facts the wiring gathered.
@@ -268,9 +136,9 @@ doctor :: (Process :> es, Files :> es, Clock :> es) => DoctorInput -> Eff es Doc
 doctor input = do
     gh <- timed $ runProgram ghVersionArgv
     git <- timed $ runProgram gitVersionArgv
-    let ghAnswered = answered gh.value
-    login <- whenPresent ghAnswered $ timed $ runProgramWithout ghTokenVariables ghStatusArgv
-    token <- whenPresent ghAnswered $ timed $ void <$> readGhToken ghProgram
+    let ghSkip = ghSkipReason gh.value
+    login <- whenAnswered ghSkip $ timed $ runProgramWithout ghTokenVariables ghStatusArgv
+    token <- whenAnswered ghSkip $ timed $ void <$> readGhToken ghProgram
     state <- case (input.origin.value, input.profile) of
         (Right _, Just found) -> Just <$> timed (probe found.stateDir)
         _ -> pure Nothing
@@ -286,7 +154,7 @@ doctor input = do
                 ]
             }
   where
-    whenPresent present action = if present then Just <$> action else pure Nothing
+    whenAnswered skip action = maybe (Right <$> action) (pure . Left) skip
     probe directory = do
         let file = stateFilePath directory ".doctor-probe"
         written <- writeBytes file ""
@@ -312,11 +180,16 @@ gitVersionArgv :: Argv
 gitVersionArgv = Argv {program = "git", arguments = ["--version"]}
 
 
--- | Whether a program answered @--version@ with exit zero.
-answered :: Either ProcessFailure Finished -> Bool
-answered = \case
-    Right finished -> finished.exit == ExitedZero
-    Left _ -> False
+-- | Why the login and token checks skip, from gh's answer to
+-- @--version@: nothing when it exited zero, missing when the system could
+-- not find it, could not start for any other outcome.
+ghSkipReason :: Either ProcessFailure Finished -> Maybe SkipReason
+ghSkipReason = \case
+    Right finished
+        | finished.exit == ExitedZero -> Nothing
+        | otherwise -> Just GhCouldNotStart
+    Left (ProgramNotFound _) -> Just GhMissing
+    Left _ -> Just GhCouldNotStart
 
 
 -- | A profile matches the origin: the profile in use names the
@@ -349,7 +222,7 @@ profileLine input = case input.origin.value of
 -- read that failed, or @git --version@ when git itself did not start.
 originNext :: GitFailure -> NextCommand
 originNext = \case
-    GitUnavailable _ -> NextCommand "git --version"
+    GitUnavailable _ -> versionNext "git"
     GitExited exited -> readCommand exited.read
     GitOutputUnexpected unexpected -> readCommand unexpected.read
   where
@@ -360,36 +233,45 @@ originNext = \case
 
 
 -- | gh is logged in: @gh auth status@ exited zero. Not run when gh did
--- not answer @--version@.
-loginLine :: Maybe (Timed (Either ProcessFailure Finished)) -> DoctorLine
+-- not answer @--version@; the skip says why.
+loginLine :: Either SkipReason (Timed (Either ProcessFailure Finished)) -> DoctorLine
 loginLine = \case
-    Nothing -> skipped GhLoggedIn (Milliseconds 0) GhMissing
-    Just status -> case status.value of
+    Left reason -> skipped GhLoggedIn (Milliseconds 0) reason
+    Right status -> case status.value of
         Right finished
             | finished.exit == ExitedZero -> line GhLoggedIn AtGitHub status.spent Ok Nothing
             | otherwise -> line GhLoggedIn AtGitHub status.spent (broken NotLoggedIn ghLogin) Nothing
-        Left _ -> skipped GhLoggedIn status.spent GhMissing
+        Left (ProgramNotFound _) -> skipped GhLoggedIn status.spent GhMissing
+        Left _ -> skipped GhLoggedIn status.spent GhCouldNotStart
 
 
 -- | The token is readable: gh printed one. Not run when gh did not
--- answer @--version@.
-tokenLine :: Maybe (Timed (Either TokenError ())) -> DoctorLine
+-- answer @--version@; the skip says why.
+tokenLine :: Either SkipReason (Timed (Either TokenError ())) -> DoctorLine
 tokenLine = \case
-    Nothing -> skipped TokenReadable (Milliseconds 0) GhMissing
-    Just token -> case token.value of
+    Left reason -> skipped TokenReadable (Milliseconds 0) reason
+    Right token -> case token.value of
         Right () -> line TokenReadable Local token.spent Ok Nothing
         Left GhNotInstalled -> skipped TokenReadable token.spent GhMissing
         Left (GhNotStarted why) ->
-            line TokenReadable Local token.spent (broken (GhNotStartable why) $ NextCommand "gh --version") Nothing
+            line
+                TokenReadable
+                Local
+                token.spent
+                (broken (ProgramNotStartable ProgramNotStartedData {program = ghProgram, why}) $ versionNext "gh")
+                Nothing
         Left (GhNoToken _) -> line TokenReadable Local token.spent (broken TokenUnreadable ghLogin) Nothing
 
 
 -- | The state dir is writable: a probe file landed in it and was removed.
+-- Not run with git missing, with the profile line broken, or with no
+-- profile for the origin; the skip says which.
 stateLine :: DoctorInput -> Maybe (Timed (Either DoctorFailure ())) -> DoctorLine
 stateLine input = \case
     Nothing -> case input.origin.value of
         Left (GitUnavailable (ProgramNotFound _)) -> skipped StateDirWritable (Milliseconds 0) GitMissing
-        _ -> skipped StateDirWritable (Milliseconds 0) NoProfileForOrigin
+        Left _ -> skipped StateDirWritable (Milliseconds 0) ProfileLineBroken
+        Right _ -> skipped StateDirWritable (Milliseconds 0) NoProfileForOrigin
     Just probe -> case (input.profile, probe.value) of
         (Just found, Right ()) ->
             line StateDirWritable Local probe.spent Ok $ Just $ T.pack found.stateDir.unStateDir
@@ -397,14 +279,32 @@ stateLine input = \case
         (Nothing, _) -> skipped StateDirWritable probe.spent NoProfileForOrigin
 
 
--- | A program is present: @--version@ exited zero; its first line is the
--- note.
+-- | A program is present: @--version@ exited zero, and its first line is
+-- the note. A program the system could not find is missing, with the
+-- install command next; one that exited nonzero, or could not be started,
+-- is broken with how, and its @--version@ next.
 presentLine :: DoctorCheck -> Text -> Timed (Either ProcessFailure Finished) -> DoctorLine
 presentLine check program version = case version.value of
-    Right finished
-        | finished.exit == ExitedZero ->
-            line check Local version.spent Ok $ Just $ firstLine $ TE.decodeUtf8With TE.lenientDecode finished.stdout
-    _ -> line check Local version.spent (broken (ProgramMissing program) $ install program) Nothing
+    Right finished -> case finished.exit of
+        ExitedZero -> line check Local version.spent Ok $ Just $ firstLine $ decode finished.stdout
+        ExitedNonZero code ->
+            brokenLine (ProgramExited ProgramExitedData {program, code, line = firstLine $ decode finished.stderr}) $
+                versionNext program
+    Left (ProgramNotFound _) -> brokenLine (ProgramMissing program) $ install program
+    Left (ProgramNotStarted notStarted) -> brokenLine (ProgramNotStartable notStarted) $ versionNext program
+    -- A detached start's failures never come from a run; the type admits
+    -- them, so they read as a start failure carrying the failure's own line.
+    Left failure -> brokenLine (ProgramNotStartable notStarted) $ versionNext program
+      where
+        notStarted = ProgramNotStartedData {program = T.unpack program, why = describeProcessFailure failure}
+  where
+    brokenLine reason next = line check Local version.spent (broken reason next) Nothing
+    decode = TE.decodeUtf8With TE.lenientDecode
+
+
+-- | Run the program's @--version@ by hand, so its failure shows.
+versionNext :: Text -> NextCommand
+versionNext program = NextCommand $ program <> " --version"
 
 
 -- | A line.
@@ -434,19 +334,21 @@ install program = NextCommand $ "nix profile install 'nixpkgs#" <> program <> "'
 
 
 -- | The state dir's failure, with the command that mends or diagnoses
--- it: for a permission problem, @chmod@ on the nearest ancestor that
--- exists (the dir itself may not yet); for a full disk, @df@ on that
--- ancestor; for anything else, @mkdir -p@ on the dir.
+-- it, each on the nearest ancestor that exists (the dir itself may not
+-- yet): for a permission problem, @chmod@; for a full disk, @df@; for a
+-- path of the wrong kind or any other IO failure, @ls -ld@, which shows
+-- the kind and the permissions behind it; for a missing dir, or one
+-- reported as already there, @mkdir -p@ on the dir.
 stateFailure :: (Files :> es) => StateDir -> FileProblem -> Eff es DoctorFailure
 stateFailure directory problem = do
     ancestor <- nearestExisting directory.unStateDir
     let next = NextCommand $ case problem of
             NoPermission -> "chmod u+w " <> quoted ancestor
             DiskFull -> "df -h " <> quoted ancestor
+            WrongKind -> "ls -ld " <> quoted ancestor
+            OtherIO _ -> "ls -ld " <> quoted ancestor
             Missing -> "mkdir -p " <> quoted directory.unStateDir
-            WrongKind -> "mkdir -p " <> quoted directory.unStateDir
             AlreadyThere -> "mkdir -p " <> quoted directory.unStateDir
-            OtherIO _ -> "mkdir -p " <> quoted directory.unStateDir
     pure DoctorFailure {reason = StateDirNotWritable directory.unStateDir, next}
 
 

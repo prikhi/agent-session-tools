@@ -25,6 +25,7 @@ import AgentSessionTools.Doctor
     , DoctorFailureReason (..)
     , DoctorLine (..)
     , DoctorReport (..)
+    , ProgramExitedData (..)
     , Ran (..)
     , Result (..)
     , SkipReason (..)
@@ -34,6 +35,7 @@ import AgentSessionTools.Files (FileFailure (..), FileProblem (..))
 import AgentSessionTools.Git (GitExitedData (..), GitFailure (..), GitOutputUnexpectedData (..), GitRead (..))
 import AgentSessionTools.GitHub.Types (NextCommand (..), Sha (..), parseNonZeroExit)
 import AgentSessionTools.Private (Term, parseTerm)
+import AgentSessionTools.Process (ProgramNotStartedData (..))
 import AgentSessionTools.Profile
     ( ProfileError (..)
     , ProfileInvalidData (..)
@@ -97,7 +99,9 @@ tests =
                 (`assertContains` text)
                 [ "no profile for this origin"
                 , "gh is missing"
+                , "gh could not start"
                 , "git is missing"
+                , "the profile line is broken"
                 , "no profile matches origin git@github.com:example-org/example-repo.git"
                 , "the origin could not be read: git exited 128 finding the checkout root: fatal: not a repository"
                 , "gh is not logged in"
@@ -105,6 +109,7 @@ tests =
                 , "gh could not be started: a fault"
                 , "not writable: /state/x"
                 , "git is not installed or not on the PATH"
+                , "gh --version exited 3: boom"
                 ]
         , testCase "scan: the verdict first, then one line per hit: its kind, its site and the term as configured" $ do
             let text = renderScan hits
@@ -161,14 +166,16 @@ tests =
     doctorNext = Just $ NextCommand "agent-session-tools doctor"
     notARepository = GitExited GitExitedData {read = ReadRoot, code = code128, line = "fatal: not a repository"}
     code128 = fromMaybe (error "nonzero") $ parseNonZeroExit 128
+    code3 = fromMaybe (error "nonzero") $ parseNonZeroExit 3
     everyReason =
         [ OriginMatchesNoProfile "git@github.com:example-org/example-repo.git"
         , OriginUnreadable notARepository
         , NotLoggedIn
         , TokenUnreadable
-        , GhNotStartable "a fault"
         , StateDirNotWritable "/state/x"
         , ProgramMissing "git"
+        , ProgramExited ProgramExitedData {program = "gh", code = code3, line = "boom"}
+        , ProgramNotStartable ProgramNotStartedData {program = "gh", why = "a fault"}
         ]
 
 

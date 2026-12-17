@@ -30,6 +30,7 @@ import AgentSessionTools.Doctor
     , DoctorLine (..)
     , DoctorReport (..)
     , ProfileFound (..)
+    , ProgramExitedData (..)
     , Ran (..)
     , Result (..)
     , SkipReason (..)
@@ -94,6 +95,29 @@ tests =
             exitCode (doctorExit report) @?= exitCode SubjectFailed
             [() | RanProgram argv <- calls, argv `elem` [ghStatusArgv, ghTokenArgv ghProgram]] @?= []
             assertGolden "doctor.json" report
+        , testCase
+            "gh on the PATH but --version fails: gh present is broken with how, next gh --version; its dependents say gh could not start"
+            $ do
+                input <- healthyInput
+                let exited3 = exitedWith 3 "" "gh: a plugin failed to load\nmore\n"
+                (exited, calls) <- runDoctor healthy {programs = Map.insert ghVersionArgv exited3 healthy.programs} input
+                resultOf GhPresent exited
+                    @?= Broken
+                        ( DoctorFailure
+                            (ProgramExited ProgramExitedData {program = "gh", code = nonZero 3, line = "gh: a plugin failed to load"})
+                            (NextCommand "gh --version")
+                        )
+                resultOf GhLoggedIn exited @?= Skip GhCouldNotStart
+                resultOf TokenReadable exited @?= Skip GhCouldNotStart
+                [() | RanProgram argv <- calls, argv `elem` [ghStatusArgv, ghTokenArgv ghProgram]] @?= []
+                exitCode (doctorExit exited) @?= exitCode SubjectFailed
+                let notStarted = ProgramNotStartedData {program = "gh", why = "why"}
+                    crashing = Map.insert ghVersionArgv (Left $ ProgramNotStarted notStarted) healthy.programs
+                (crashed, _) <- runDoctor healthy {programs = crashing} input
+                resultOf GhPresent crashed
+                    @?= Broken (DoctorFailure (ProgramNotStartable notStarted) (NextCommand "gh --version"))
+                resultOf GhLoggedIn crashed @?= Skip GhCouldNotStart
+                resultOf TokenReadable crashed @?= Skip GhCouldNotStart
         , testCase "not logged in and no token: both lines are broken and name gh auth login as the next command" $ do
             input <- healthyInput
             (report, _) <-
@@ -109,10 +133,11 @@ tests =
             exitCode (doctorExit report) @?= exitCode SubjectFailed
         , testCase "a gh that cannot start: the token line is broken with the system's reason, not with gh auth login" $ do
             input <- healthyInput
-            let notStarted = Left $ ProgramNotStarted ProgramNotStartedData {program = "gh", why = "why"}
-            (report, _) <-
-                runDoctor healthy {programs = Map.insert (ghTokenArgv ghProgram) notStarted healthy.programs} input
-            resultOf TokenReadable report @?= Broken (DoctorFailure (GhNotStartable "why") (NextCommand "gh --version"))
+            let notStarted = ProgramNotStartedData {program = "gh", why = "why"}
+                crashing = Map.insert (ghTokenArgv ghProgram) (Left $ ProgramNotStarted notStarted) healthy.programs
+            (report, _) <- runDoctor healthy {programs = crashing} input
+            resultOf TokenReadable report
+                @?= Broken (DoctorFailure (ProgramNotStartable notStarted) (NextCommand "gh --version"))
         , testCase
             "no profile matches the origin: the first line is broken, with a command that writes the smallest profile"
             $ do
@@ -139,7 +164,7 @@ tests =
                 other -> assertFailure $ "expected a broken line, got " <> show other
             resultOf StateDirWritable report @?= Ok
         , testCase
-            "outside a checkout, or in one with no origin: the profile line is broken, git's own read as the next command; the state check skips"
+            "outside a checkout, or in one with no origin: the profile line is broken, git's own read as the next command; the state check skips as the profile line broken"
             $ do
                 input <- healthyInput
                 let notRepo = gitExited ReadRoot 128 "fatal: not a git repository"
@@ -147,10 +172,11 @@ tests =
                     noRepo = withoutProfile input
                 (outside, _) <- runDoctor healthy noRepo {origin = Timed (Left notRepo) (Milliseconds 0)}
                 resultOf ProfileMatchesOrigin outside @?= brokenOrigin notRepo "git rev-parse --show-toplevel"
-                resultOf StateDirWritable outside @?= Skip NoProfileForOrigin
+                resultOf StateDirWritable outside @?= Skip ProfileLineBroken
                 exitCode (doctorExit outside) @?= exitCode SubjectFailed
                 (remoteless, _) <- runDoctor healthy noRepo {origin = Timed (Left noOrigin) (Milliseconds 0)}
                 resultOf ProfileMatchesOrigin remoteless @?= brokenOrigin noOrigin "git remote get-url origin"
+                resultOf StateDirWritable remoteless @?= Skip ProfileLineBroken
         , testCase "git missing: the profile and state checks are skipped, git present broken with the install command" $ do
             input <- healthyInput
             let noGitAtAll = GitUnavailable $ ProgramNotFound "git"
@@ -168,10 +194,12 @@ tests =
                 garbled = GitOutputUnexpected GitOutputUnexpectedData {read = ReadOrigin, why = "nope"}
             (crashed, _) <- runDoctor healthy (withoutProfile input) {origin = Timed (Left notStarted) (Milliseconds 0)}
             resultOf ProfileMatchesOrigin crashed @?= brokenOrigin notStarted "git --version"
+            resultOf StateDirWritable crashed @?= Skip ProfileLineBroken
             (unread, _) <- runDoctor healthy (withoutProfile input) {origin = Timed (Left garbled) (Milliseconds 0)}
             resultOf ProfileMatchesOrigin unread @?= brokenOrigin garbled "git remote get-url origin"
+            resultOf StateDirWritable unread @?= Skip ProfileLineBroken
         , testCase
-            "the state dir refuses the probe: broken; chmod on the nearest existing ancestor for a permission problem, df for a full disk"
+            "the state dir refuses the probe: broken; on the nearest existing ancestor, chmod for a permission problem, df for a full disk, ls -ld for a wrong kind or another IO failure"
             $ do
                 input <- healthyInput
                 let existing = healthy {disk = Map.fromList [("/state/agent-session-tools/other/x", "")]}
@@ -182,6 +210,12 @@ tests =
                 resultOf StateDirWritable full
                     @?= Broken (DoctorFailure unwritable (NextCommand "df -h '/state/agent-session-tools'"))
                 Map.keys world.disk @?= ["/state/agent-session-tools/other/x"]
+                (wrongKind, _) <- runDoctor existing {writeRefused = const $ Just WrongKind} input
+                resultOf StateDirWritable wrongKind
+                    @?= Broken (DoctorFailure unwritable (NextCommand "ls -ld '/state/agent-session-tools'"))
+                (otherIO, _) <- runDoctor existing {writeRefused = const $ Just $ OtherIO "nope"} input
+                resultOf StateDirWritable otherIO
+                    @?= Broken (DoctorFailure unwritable (NextCommand "ls -ld '/state/agent-session-tools'"))
         , testCase "the probe file is removed after a passing check, so the state dir holds only state" $ do
             input <- healthyInput
             (_, world) <- runDoctorWorld healthy input
@@ -202,8 +236,8 @@ tests =
     unwritable = StateDirNotWritable $ T.unpack stateDir
     gitVersion = "git version 2.49.0"
     ghVersion = "gh version 2.74.2"
-    gitExited which code line =
-        GitExited GitExitedData {read = which, code = fromMaybe (error "nonzero") $ parseNonZeroExit code, line}
+    gitExited which code line = GitExited GitExitedData {read = which, code = nonZero code, line}
+    nonZero code = fromMaybe (error "nonzero") $ parseNonZeroExit code
     brokenOrigin failure next = Broken $ DoctorFailure (OriginUnreadable failure) $ NextCommand next
 
 

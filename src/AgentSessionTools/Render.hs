@@ -38,6 +38,7 @@ import AgentSessionTools.Doctor
     , DoctorFailureReason (..)
     , DoctorLine (..)
     , DoctorReport (..)
+    , ProgramExitedData (..)
     , Ran (..)
     , Result (..)
     , SkipReason (..)
@@ -45,8 +46,9 @@ import AgentSessionTools.Doctor
     )
 import AgentSessionTools.Files (FileFailure (..), describeFileProblem)
 import AgentSessionTools.Git (GitFailure, describeGitFailure)
-import AgentSessionTools.GitHub.Types (NextCommand (..), Sha (..))
+import AgentSessionTools.GitHub.Types (NextCommand (..), NonZeroExit (unNonZeroExit), Sha (..))
 import AgentSessionTools.Private (renderTerm)
+import AgentSessionTools.Process (ProgramNotStartedData (..))
 import AgentSessionTools.Profile
     ( ProfileError (..)
     , ProfileInvalidData (..)
@@ -131,7 +133,9 @@ skipWords :: SkipReason -> Text
 skipWords = \case
     NoProfileForOrigin -> "no profile for this origin"
     GhMissing -> "gh is missing"
+    GhCouldNotStart -> "gh could not start"
     GitMissing -> "git is missing"
+    ProfileLineBroken -> "the profile line is broken"
 
 
 -- | Why a check is broken, as words.
@@ -141,9 +145,15 @@ reasonWords = \case
     OriginUnreadable failure -> "the origin could not be read: " <> describeGitFailure failure
     NotLoggedIn -> "gh is not logged in"
     TokenUnreadable -> "gh printed no token"
-    GhNotStartable why -> "gh could not be started: " <> why
     StateDirNotWritable directory -> "not writable: " <> T.pack directory
     ProgramMissing program -> program <> " is not installed or not on the PATH"
+    ProgramExited exited ->
+        exited.program <> " --version exited " <> showText exited.code.unNonZeroExit <> stderrLine exited.line
+    ProgramNotStartable notStarted -> T.pack notStarted.program <> " could not be started: " <> notStarted.why
+  where
+    -- The first stderr line follows a colon; a program that wrote none
+    -- gets no colon.
+    stderrLine written = if T.null written then "" else ": " <> written
 
 
 -- | The verdict, then one line per hit: where, and the term. From a

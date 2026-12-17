@@ -4,8 +4,9 @@ validated flag, a round trip from generated invocations to arguments and
 back, and the laws of docs/agents/cli.md over every command the
 program's help lists, read through 'parseArgv': every help is ASCII,
 says what its exit codes mean, states its request count and its state
-files; the exits in a help are the one list beside the report's exit
-function; every command has a row in the parse table.
+files; the exits in a help are the one list in the command's spec module,
+tied to the report's exit function; every command has a row in the parse
+table.
 -}
 module AgentSessionTools.CliTest
     ( tests
@@ -89,7 +90,7 @@ lawTests =
     , testCase "the request count in each help is the command's constant, the one checked against the fake" $ do
         requestsIn <$> helpOf ["doctor"] @?= Just doctorRequests
         requestsIn <$> helpOf ["scan"] @?= Just scanRequests
-    , testCase "the exits each help lists are the one list beside the report's exit function, in order" $ do
+    , testCase "the exits each help lists are the one list in the command's spec module, in order" $ do
         (helpOf ["doctor"] >>= codesIn) @?= Just (map (codeOf . fst) doctorExitHelp)
         (helpOf ["scan"] >>= codesIn) @?= Just (map (codeOf . fst) scanExitHelp)
         map (codeOf . fst) doctorExitHelp @?= [0, 1]

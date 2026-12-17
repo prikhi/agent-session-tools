@@ -263,8 +263,8 @@ One cabal package with a library, an executable and a test component. The
 wiring modules, `Console.*`, compile in the library (`src/`); the executable
 is `app/Main.hs`, which calls `run` and nothing else. The design's package
 table said two packages, with the executable holding `Console.*`; it is
-diverged from. Reasons: each component has its own source folders, so a
-`Console.*` module in the executable's folder would be outside the library
+diverged from. Reasons: each component has its own source directories, so a
+`Console.*` module in the executable's directory would be outside the library
 and the suite could not import it; and a second package would need its own
 dependency list and a `cabal.project` for a boundary the hlint fence
 (`Console.**` within `Console.**` and `Main`) already draws. No test imports
@@ -302,7 +302,7 @@ learned once.
 The pre-push hook runs `scan` through cabal only inside the dev shell
 (`IN_NIX_SHELL` set and cabal on the path); outside it, through
 `nix run .#agent-session-tools`. Reason: a cabal found outside the shell
-built the package with another compiler into the build folder, seen during
+built the package with another compiler into the build directory, seen during
 the scaffold. CI runs on a push to master and on a pull request, one run per
 event.
 
@@ -315,7 +315,7 @@ from outside the shell waits on that build.
 
 ## 2026-12-16: Line length is checked in two halves
 
-Decided: fourmolu's `column-limit` stays at 120, and a line-length rule in
+fourmolu's `column-limit` stays at 120, and a line-length rule in
 `ModuleRulesTest` fails a line past 120. Reason: the 80, 100, 120 law needs
 a check on its forced limit, and the formatter alone lets a string literal
 through, since it does not wrap one.
@@ -408,7 +408,8 @@ readable, this entry is the one to engage.
 ## 2026-12-16: The errors law restated to the tree's taxonomy
 
 The tree holds five `*Failure` sums (`GitFailure`, `FileFailure`,
-`ProcessFailure`, `StateFailure`, `ApiFailure`), four `*Problem` sums below
+`ProcessFailure` and `ApiFailure` for the effects; `StateFailure` for the
+state codec over `Files`, which is no effect), four `*Problem` sums below
 them (`TransportProblem`, `PagingProblem`, `FileProblem`, `StateProblem`),
 four `*Error` sums (`ProfileError`, `TokenError`, `CommandLineError`,
 `ScanError`) and no `*Refusal`; the design's errors law named only
@@ -834,13 +835,17 @@ every build that is unmeasured and so far unnoticed.
 ## 2026-12-16: CI fetches the whole history and sets `origin/HEAD`
 
 The workflow's checkout step sets `fetch-depth: 0`, then runs
-`git remote set-head origin --auto`, and every run step uses `shell: bash`
-with `set -o pipefail`. Reason: actions/checkout fetches one commit by
-default (its README: "Number of commits to fetch. 0 indicates all history
-for all branches and tags. Default: 1"), so the merge base with the default
-branch could not resolve, and scan's commit halves had nothing to read on a
-pull-request run; GitHub's default shell has no pipefail, so a failing
-`nix run` in a pipe would have passed.
+`git remote set-head origin --auto`; every run step uses `shell: bash`,
+which GitHub runs as `bash --noprofile --norc -eo pipefail {0}`, and the
+scan step, the one that runs `nix run`, writes `set -o pipefail` itself as
+well. Reason: actions/checkout fetches one commit by default (its README:
+"Number of commits to fetch. 0 indicates all history for all branches and
+tags. Default: 1"), so the merge base with the default branch could not
+resolve, and scan's commit halves had nothing to read on a pull-request
+run; a step with no `shell` runs as `bash -e {0}`, with no pipefail, so a
+failing `nix run` in a pipe would have passed (both commands are in the
+shell table of the workflow-syntax page, under `defaults.run.shell`:
+<https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax>).
 
 Refused: a shallow fetch with a depth guessed to reach the base (a guess
 that fails on a long branch); scan over files only in CI (the commit halves
@@ -1000,7 +1005,8 @@ auditing the first. The edits a plain-words restatement allowed are in the
 file; the findings that touch a law's substance, a review row or the
 owner's line are the design's to change, and are recorded here so they are
 not lost: the errors law named shapes the tree did not have (restated, in
-the entry above); "per command group" against sums named per command; no
+the entry "The errors law restated to the tree's taxonomy"); "per command
+group" against sums named per command; no
 listed check covers the conduct half of the git-and-gates group (its
 "Checked by" names the hook and the flake, which check neither); the four
 names for a ticket's design text (the design note, the design document's
@@ -1014,3 +1020,38 @@ reason in its own pull request).
 
 Doubts: a finding left for the design can wait past the audit that would
 act on it; the first milestone audit reads this entry.
+
+## 2026-12-16: Doctor tells a program that does not answer from one that is missing
+
+The present lines read the `--version` run clause by clause, the first
+that fits winning: a program the system could not find is missing, with
+its install command as the next command; one that exited nonzero is broken
+with the code and the first line of its stderr; one that could not be
+started is broken with the system's reason; the last two name
+`<program> --version` as the next command. The login and token checks,
+which need gh, skip as "gh could not start" in those two cases, not as "gh
+is missing"; the token line's reason for a gh that could not be started is
+the same `ProgramNotStartable` reason, which carries the program, so the
+two lines share one constructor. The state check skips as "the profile
+line is broken" when the origin could not be read, and as "no profile for
+this origin" only when it was read and no profile matches. For the state
+dir, a path of the wrong kind or any other IO failure names `ls -ld` on
+the nearest existing ancestor as the next command, where `mkdir -p` on the
+dir stood. The two reasons took `Doctor` past the size limit, and it split
+at its one seam: the report and its exit function are
+`AgentSessionTools.Doctor.Types`, re-exported by `Doctor`, as `Profile`
+re-exports `Profile.Types`. Reason: a gh on the PATH that exited 3 read as
+"not installed",
+and its next command would have installed what was there; a skip that
+names the wrong cause sends the reader to the wrong line; `mkdir -p` on a
+path whose ancestor is a file, or one the system refused for a reason the
+tool does not classify, fails the same way again, and `ls -ld` on the
+ancestor shows the kind and the permissions behind it.
+
+Refused: one broken reason for every outcome but exit zero (the next
+command cannot match the cause); a skip reason per failing program run
+(the gh present line already says which).
+
+Doubts: `ls -ld` shows, it does not mend, so the reader still picks the
+fix; a `--version` that exits nonzero and writes nothing to stderr gives a
+line with the code alone.

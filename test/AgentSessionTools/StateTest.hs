@@ -108,7 +108,7 @@ tests =
             let refusing = emptyWorld {readRefused = \p -> if p == path then Just NoPermission else Nothing}
                 (got, _, _) = runPureEff $ runFake refusing $ runFilesFake $ readState path memoCodec
             got @?= Left (StateFailure path (StateUnreadable NoPermission))
-        , testCase "the real disk: write then read back, the folder made as needed" $
+        , testCase "the real disk: write then read back, the directory made as needed" $
             withSystemTempDirectory "state" $ \dir -> do
                 let file = dir </> "watch" </> "12.json"
                     memo = Memo "real" 7
@@ -135,7 +135,7 @@ tests =
     path = "/state/memo.json"
 
 
--- | Run with @XDG_STATE_HOME@ set to the folder, the variable restored
+-- | Run with @XDG_STATE_HOME@ set to the directory, the variable restored
 -- after.
 withStateHome :: FilePath -> IO a -> IO a
 withStateHome dir action =

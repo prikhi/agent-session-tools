@@ -45,6 +45,7 @@ library
       AgentSessionTools.Cli.Types
       AgentSessionTools.Clock
       AgentSessionTools.Doctor
+      AgentSessionTools.Doctor.Types
       AgentSessionTools.Exit
       AgentSessionTools.Files
       AgentSessionTools.Git

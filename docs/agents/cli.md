@@ -43,8 +43,9 @@ here, and each says where the repository checks it.
 Exit codes mean one thing each across every command. Every command can
 return 2 and 6, so a command's own list shows only the others. `--help`
 lists them, and the request count per run. Checked by derivation: `--help`
-is built from the command's exit list (one list per command, beside the
-report's exit function: `doctorExitHelp` beside `doctorExit`) and the count
+is built from the command's exit list (one list per command, in the
+command's spec module: `doctorExitHelp` in `AgentSessionTools.Cli.Doctor`,
+tied to `doctorExit` by tests) and the count
 constant; a test ties the help to the list, and the exits the command's
 reports produce to the same list, both ways; `ExitTest` pins the seven
 codes; the parse-table test reads every command's `--help`.
@@ -60,7 +61,7 @@ codes; the parse-table test reads every command's `--help`.
 | 6 | the tool could not reach or read (GitHub, the network, a file it was told to read) | `doctor`, then retry |
 
 The sum is `Exit` in `AgentSessionTools.Exit`, seven constructors in this
-order; each report, stop cause and error type carries an exit function named
+order; each report, refusal and error type carries an exit function named
 `<report>Exit` beside it (`doctorExit`); `exitCode` is the one place it
 becomes a process code.
 
@@ -77,8 +78,9 @@ becomes a process code.
 - PROPOSED, pending the gate ticket's spike: the agent calls a waiting
   command with the harness's command timeout at 600000 ms and calls again
   on 4.
-- A log is read whole, never cut while being written; `gate wait` reads the
-  file whole and inspects its header and its last line. Checked by review.
+- A log is read whole, never cut while being written; `gate wait`, once its
+  ticket lands, will read the file whole and inspect its header and its last
+  line. Checked by review.
 
 ## Writes
 

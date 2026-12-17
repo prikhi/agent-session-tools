@@ -14,10 +14,11 @@ The same three layers at every level:
    return a typed report.
 3. Pure decisions, in modules named for what they decide
    (`<Command>.Internal.*`, `GitHub.Internal.Http.*`, `Git.Internal.Output`,
-   the wire decoders, `Render`, `Exit`): what counts as news, which bucket a
-   check falls in, whether a rerun is allowed, the next state of a watch, the
-   exit code, the rendering. No IO; the properties and most unit tests live
-   here.
+   the wire decoders, `Render`, `Exit`): which bucket (gh's word for a
+   check's reading) a check falls in, the exit code and the rendering today;
+   what counts as news, whether a rerun is allowed and the next state of a
+   watch when their tickets land. No IO; the properties and most unit tests
+   live here.
 
 Why these layers and not a flat script: a decision inside IO cannot be tested
 without GitHub; the layers are what let the GitHub fake and the fixed clock
@@ -60,10 +61,11 @@ The rules the map below rides on, each with what checks it:
 - Explicit export and import lists; every export documented (the haddock
   coverage check); a value with rules gets a type with its parser beside it; a
   closed set is a type, never a string.
-- Exits: `Exit` is the closed exit sum; each report, stop cause and error
-  type carries an exit function into it, named `<report>Exit` beside the
-  report (`doctorExit`); a command's exit list for `--help` sits beside that
-  function, and tests tie the help to the list and the reports' exits to it.
+- Exits: `Exit` is the closed exit sum; each report, refusal and error type
+  carries an exit function into it, named `<report>Exit` beside the report
+  (`doctorExit`); a command's exit list for `--help` lives in the command's
+  spec module, tied to that function by tests (the help to the list, and
+  the reports' exits to it).
 
 ## Module map
 
@@ -77,7 +79,7 @@ AgentSessionTools.Profile.Types           -- the profile's typed values: one rec
 AgentSessionTools.Profile.Internal.Toml   -- the profile file's decoder: every table & key read once with toml-parser's ParseTable; an unknown key, a missing required key or a broken rule is an error naming the key
 AgentSessionTools.Private                 -- the private terms of every profile on the machine plus the terms held in code (the attribution trailer, the attribution line), unioned by everyTerm; the pure scan: the first hit in a text & every hit in a text
 AgentSessionTools.Token                   -- the token from `gh auth token` run as an argv through Process; a type with no Show, Eq or JSON instance; its one use is the Authorization header; imitated from gh's own token handling, which its test file names
-AgentSessionTools.Text                    -- the two text helpers every renderer & reader shares: a value shown as Text, the first line of a text
+AgentSessionTools.Text                    -- the two text helpers: a value shown as Text, the first line of a text
 AgentSessionTools.GitHub.Types            -- the document's Shared types block, as written: the values, the vendor enums, the repository & the path a request names; its check types, its failures & its pull-request records are the three modules beside it
 AgentSessionTools.GitHub.Checks           -- the document's Shared types block, its check types: a check's names & ids on the rollup, the status, conclusion & commit-status enums, the bucket, & what a check on the rollup is
 AgentSessionTools.GitHub.Failure          -- the document's Shared types block, its failures: why a request to GitHub failed (ApiFailure, TransportProblem, PagingProblem) & one line for each
@@ -99,17 +101,18 @@ AgentSessionTools.GitHub.Effect.Activity  -- read effect, one GraphQL query per 
 AgentSessionTools.Process                 -- effect: run a program as an argv & wait, never a shell, stdin closed, a typed exit; start a detached child in its own session & return its identity (pid & start ticks); the real interpreter over typed-process
 AgentSessionTools.Git                     -- effect over Process: the checkout root & origin URL (less an http(s) userinfo) from a directory, HEAD, whether a branch is pushed & at a commit, the status rows, the tracked entries with their kinds, the merge base with the default branch, & the commit messages & added lines since it
 AgentSessionTools.Git.Internal.Output     -- pure: what git prints, parsed: the status rows, the index entries, the commit records & the added lines of a patch, each beside the type it reads into; re-exported by Git
-AgentSessionTools.Files                   -- effect: read whole, write whole, exists, list, read a symlink, remove; the real interpreter & a fake
+AgentSessionTools.Files                   -- effect: read whole, write whole, exists, list, read a symlink, remove; the real interpreter
 AgentSessionTools.Log                     -- effect: one stderr line per event, never a token
 AgentSessionTools.Clock                   -- effect: now & a wait; injected, so tests never sleep
 AgentSessionTools.State                   -- $XDG_STATE_HOME/agent-session-tools/<profile>/<checkout-key>/ (fallback ~/.local/state): versioned JSON files read & written whole; a file that does not decode stops the command by name
-AgentSessionTools.Doctor                  -- the document's doctor block: the six checks in order, each with where it ran & its cost; the input record of what the wiring read first; the exit function beside the report
+AgentSessionTools.Doctor                  -- the document's doctor block: the six checks in order, each with where it ran & its cost; the input record of what the wiring read first; re-exports the report from Doctor.Types
+AgentSessionTools.Doctor.Types            -- the doctor report: one line per check (where it ran, what it cost, what it found), the skip reasons, the broken reasons with their next command, & the exit function beside the report
 AgentSessionTools.Scan                    -- the document's scan block: the private-terms scan over the tracked files, the commit messages since the merge base & the lines those commits added, with the union of every profile's terms plus the terms held in code; the exit function beside the report
 AgentSessionTools.Render                  -- composes the per-command renderers & the one stderr-line form of every stop line (a refusal or an error); text only, ASCII only; the JSON form is the typed report itself (aeson's generic encoding; goldens pin it)
-AgentSessionTools.Exit                    -- the closed exit-code type, one meaning each; each report, stop cause & error type carries an exit function named <report>Exit beside it (doctorExit); exitCode is the one place it becomes a process code
+AgentSessionTools.Exit                    -- the closed exit-code type, one meaning each; each report, refusal & error type carries an exit function named <report>Exit beside it (doctorExit); exitCode is the one place it becomes a process code
 AgentSessionTools.Cli                     -- program: the command groups listed; parse to Invocation; the suite counts the command words & flags from its --help
 AgentSessionTools.Cli.Types               -- Invocation: the shared options (--profile, --json) & the Command sum; the command line error
-AgentSessionTools.Cli.Doctor              -- the doctor & scan specs: help text, one exit list per command beside the report's exit function (tests tie the help & the reports' exits to it), the request count (a constant with a test against the fake's call count)
+AgentSessionTools.Cli.Doctor              -- the doctor & scan specs: help text, one exit list per command, tied to the report's exit function by tests (the help & the reports' exits to it), the request count (a constant with a test against the fakes' call count)
 AgentSessionTools.Cli.Internal.Spec       -- the cmdargs Explicit machinery: a Spec per command, leaf & group nodes, the shared flags, the help built from the spec's exits, request count & state files
 -- Wiring (Console.AgentSessionTools.*, the library's wiring modules; app/Main.hs calls them)
 Console.AgentSessionTools.Main            -- call the parser & dispatch to the wiring module, nothing else (at most 150 lines)

@@ -14,7 +14,7 @@ code, and keeps the token out of every output. This file is for agents: the
 rules every change obeys, the review table, the session process, the layout
 and the checks. `README.md` is for people and holds no rules.
 
-Words this file uses, each defined once:
+Words these docs use, each defined once:
 
 - A session: one run of an agent in a checkout. The harness: the agent
   runtime that runs the session's commands, with a 600 s timeout on one
@@ -45,16 +45,19 @@ Words this file uses, each defined once:
   the miss's class (every miss of the same kind, not this one alone).
 - A golden: a stored expected value a test compares a fresh value against.
 - A refusal: a command declining before any write, returned, exit 3, the
-  caller's to fix. A fault: the tool's own failure (a read it could not
-  make), returned in `Either` and rendered once by the wiring.
+  caller's to fix. A failure: a read or a write the tool could not make,
+  returned in `Either` and rendered once by the wiring. The stop line: the
+  one stderr line a command prints when it refuses or errors, in the one
+  form every command uses, with the next command on its own line when there
+  is one.
 - A state file: a versioned JSON file under the state dir
   (`$XDG_STATE_HOME/agent-session-tools/<profile>/<checkout-key>/`, the
   path in `docs/agents/cli.md`), one per command subject.
 - A milestone: a group of tickets the tracker closes together; its close
   runs the audit.
 - The census: the count of what sessions typed by hand instead of running a
-  command; `census` is the command group that counts (`census commands`,
-  `census scripts`).
+  command; `census` will be the command group that counts (`census
+  commands`, `census scripts`), once its tickets land.
 - The rollup: GitHub's word for the set of checks on a commit (the
   `statusCheckRollup`), one entry per check run or status context.
 - A window: the span of time a read covers; the activity read's comments and
@@ -211,11 +214,11 @@ The layers, the fences and the map are in `docs/agents/architecture.md`.
   its reason; the size limit binds `src` modules only, and the test tree
   carries none.
 - Derive before hand-keeping: `--help` is built from the command's spec; the
-  exit codes it lists are one list per command beside the report's exit
-  function, and tests tie the help to the list and the reports' exits to it;
-  a request count (API requests per run) is a constant with a test against
-  the call count of the fake (the suite's fake GitHub interpreter,
-  `test/AgentSessionTools/GitHub/Fake.hs`).
+  exit codes it lists are one list per command in the command's spec
+  module, tied to the report's exit function by tests (the help to the
+  list, and the reports' exits to it); a request count (API requests per
+  run) is a constant with a test against the call count in the fakes' logs
+  (a call through the client, or a program run that itself asks GitHub).
 
 Checked by: `ModuleRulesTest`; the hlint fences.
 
@@ -434,7 +437,7 @@ fourmolu.yaml               the formatter's settings (column limit 120)
 .markdownlint.jsonc         the Markdown rules, tuned for raw-text readers; .markdownlint-cli2.jsonc names the files
 .githooks/pre-push          runs scan before a push; the dev shell installs it
 .github/workflows/ci.yml    CI: nix flake check, then scan with the example profile
-.gitignore                  cabal's build folder and nix's result links
+.gitignore                  cabal's build directory and nix's result links
 profiles/example.toml       every profile key with its meaning; the suite's fixture and CI's profile
 app/Main.hs                 the executable: calls Console.AgentSessionTools.Main.run and nothing else
 src/AgentSessionTools/      the library's AgentSessionTools.* modules; the module map says what each holds
@@ -455,9 +458,9 @@ command's module.
   - a constructor of the `Command` sum (`AgentSessionTools.Cli.Types`)
     carrying the command's options as a record;
   - the command's cmdargs spec in the group's `AgentSessionTools.Cli.<Group>`
-    module: its help text, its flags and arguments, its exit list beside the
-    report's exit function, the request count (API requests per run) as a
-    constant with a test against the fake's call count;
+    module: its help text, its flags and arguments, its exit list, tied to
+    the report's exit function by tests, the request count (API requests
+    per run) as a constant with a test against the fakes' call count;
   - the group listed in `AgentSessionTools.Cli`'s program (the cmdargs
     program);
   - a module `AgentSessionTools.<Command>` whose function is written over
@@ -498,7 +501,7 @@ command's module.
 - `nix flake check` runs: the package build, which runs the suite under
   `-Werror` and fails when haddock coverage is below 100%; `hlint` over `app`, `src`
   and `test` with the fences and bans of `.hlint.yaml`; `fourmolu --mode
-  check` over the same folders; hpack freshness (hpack regenerates the
+  check` over the same directories; hpack freshness (hpack regenerates the
   `.cabal` file and diffs it against the committed one); `nixfmt --check
   flake.nix`; `markdownlint-cli2` over every `.md` file.
 - `-Werror` is set only in the flake build, so a warning never blocks
@@ -519,7 +522,7 @@ command's module.
   `nix run .#agent-session-tools`.
 - CI (`.github/workflows/ci.yml`) runs on a push to master and on a pull
   request: `nix flake check -L`, then `scan --profile example` with
-  `profiles/example.toml` copied to the profile folder. Master takes no red
+  `profiles/example.toml` copied to the profiles directory. Master takes no red
   by these checks.
 
 ## Short names

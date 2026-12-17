@@ -81,8 +81,9 @@
 - Scratch repositories (`test/AgentSessionTools/Scratch.hs`): a real git
   checkout under a temporary directory with a bare `origin` beside it and one
   commit pushed, made through the tool's own `Process` effect; every git call
-  carries a fixed identity and an empty `core.hooksPath`, so the machine's
-  git config and hooks never reach a test.
+  carries a fixed identity and a `core.hooksPath` pointing at an empty
+  directory made for the call, so the machine's git config and hooks never
+  reach a test.
 - Builders and assertions: `test/AgentSessionTools/Build.hs` makes the
   values tests put in worlds (a repository, a login, a pull request) from
   what the test varies; `test/AgentSessionTools/Assert.hs` holds the
@@ -102,6 +103,6 @@
   and flags past their budgets). The limits are named constants with their
   reasons and the measurement each was set from.
 - `AgentSessionTools.ExitTest`: the seven exits through `exitCode`, by
-  enumeration. Each command's exit list (`doctorExitHelp`, `scanExitHelp`)
-  is tied by tests to the help it prints and to the exits the command's
-  reports produce.
+  enumeration. Each command's exit list (`doctorExitHelp`, `scanExitHelp`,
+  in the command's spec module) is tied by tests to the help it prints and
+  to the exits the command's reports produce.

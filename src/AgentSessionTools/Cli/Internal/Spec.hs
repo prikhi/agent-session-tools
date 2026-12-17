@@ -3,8 +3,8 @@
 ('group'); every command takes the shared flags, @--help@ and
 @--version@, and a group takes the shared flags before its command word
 and carries them into the command. A command's help is built from its
-spec: what it does, then its exit codes from the list beside the report's
-exit function, its request count and the state files it reads. Only
+spec: what it does, then its exit codes from the spec's own list, its
+request count and the state files it reads. Only
 "AgentSessionTools.Cli" and its modules use it.
 -}
 module AgentSessionTools.Cli.Internal.Spec

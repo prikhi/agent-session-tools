@@ -1,5 +1,5 @@
 {- | The exit of every command: one meaning each, the same across every
-command. A report, a stop line's cause or an error type carries its own
+command. A report, a refusal or an error type carries its own
 exit function beside it, named @<report>Exit@ (@doctorExit@); the process
 exits through 'exitCode'.
 -}
