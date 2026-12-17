@@ -7,13 +7,12 @@ module Console.AgentSessionTools.Command.Doctor
     , runScan
     ) where
 
-import Effectful (Eff, IOE, liftIO, (:>))
+import Effectful (liftIO)
 import System.Directory (getCurrentDirectory)
 
 import AgentSessionTools.Cli.Types (Shared (..))
 import AgentSessionTools.Doctor (DoctorInput (..), ProfileFound (..), Timed (..), doctor, doctorExit)
-import AgentSessionTools.Exit (Exit (Unreachable))
-import AgentSessionTools.Git (defaultBaseRef)
+import AgentSessionTools.Git (defaultBaseRef, gitFailureExit)
 import AgentSessionTools.Profile
     ( Profile (..)
     , ProfileEntry (..)
@@ -21,10 +20,10 @@ import AgentSessionTools.Profile
     , profileErrorExit
     , profilesDirectory
     )
-import AgentSessionTools.Render (Stop, checkoutStop, profileStop, renderDoctor, renderScan, scanStop)
+import AgentSessionTools.Render (checkoutStop, profileStop, renderDoctor, renderScan, scanStop)
 import AgentSessionTools.Scan (ScanInput (..), scan, scanErrorExit, scanExit, scanTerms)
 import AgentSessionTools.State (stateDirectory)
-import Console.AgentSessionTools.Finish (finish, stop)
+import Console.AgentSessionTools.Finish (finish, orStop)
 import Console.AgentSessionTools.Print (printReport)
 import Console.AgentSessionTools.Setup (Checkout (..), Setting (..), locate, profileInUse)
 import Console.AgentSessionTools.Stack (runLocal)
@@ -63,7 +62,7 @@ runScan shared = do
     profilesDir <- profilesDirectory
     runLocal $ do
         setting <- locate profilesDir shared.profile cwd >>= orStop (profileStop "scan") profileErrorExit
-        checkout <- orStop (checkoutStop "scan" cwd) (const Unreachable) setting.checkout.value
+        checkout <- orStop (checkoutStop "scan" cwd) gitFailureExit setting.checkout.value
         report <-
             scan
                 ScanInput
@@ -74,8 +73,3 @@ runScan shared = do
                 >>= orStop scanStop scanErrorExit
         liftIO $ printReport shared renderScan report
         liftIO $ finish $ scanExit report
-
-
--- | The value, or the stop line and the exit the failure stands for.
-orStop :: (IOE :> es) => (e -> Stop) -> (e -> Exit) -> Either e a -> Eff es a
-orStop toStop toExit = either (\failure -> liftIO $ stop (toStop failure) (toExit failure)) pure

@@ -143,18 +143,21 @@ newtype Seconds = Seconds {unSeconds :: Int}
     deriving newtype (ToJSON)
 
 
--- | A process exit code other than zero, from a child the tool ran;
--- built by its parser, which refuses zero.
+-- | A process exit code other than zero, 1 to 255 as the shell shows it
+-- (a child a signal ended as 128 plus the signal), from a child the tool
+-- ran; built by its parser, which refuses zero and anything outside the
+-- shell's range.
 newtype NonZeroExit = NonZeroExit {unNonZeroExit :: Int}
     deriving stock (Eq, Ord, Show)
     deriving newtype (ToJSON)
 
 
--- | A nonzero exit from an exit code; 'Nothing' for zero.
+-- | A nonzero exit from an exit code: 1 to 255; 'Nothing' for zero, a
+-- negative number or a number past 255.
 parseNonZeroExit :: Int -> Maybe NonZeroExit
-parseNonZeroExit = \case
-    0 -> Nothing
-    code -> Just $ NonZeroExit code
+parseNonZeroExit code
+    | code >= 1 && code <= 255 = Just $ NonZeroExit code
+    | otherwise = Nothing
 
 
 -- | Whether a pull request is a draft.

@@ -1078,3 +1078,824 @@ the class is this entry's receipt, a push made from another project's
 shell, and the marker that makes a shell say whose it is. Doubts: a user
 who exports the marker by hand gets the old behaviour back; the marker's
 name says whose it is, which is the only defence a variable has.
+
+## 2026-12-17: The gate's supervisor starts its command through the process library, not typed-process
+
+The supervisor's child (`Process.runLogged`) is started with
+`System.Process.createProcess` and waited on with `waitForProcess`; the
+other two operations stay on typed-process. Reason: the record needs the
+command's identity (its pid and start ticks, from `/proc/<pid>/stat`),
+read while the command runs; typed-process's `startProcess` forks a
+thread that reaps the child the moment it exits (`System.Process.Typed`,
+0.2.13.0: `waitingThread <- asyncWithUnmask ... P.waitForProcess
+pHandle`), so a command that exits at once (`sh -c 'exit 0'`) has no line
+left to read, which is the race `test/Main.hs` records at 6 of 10 runs;
+the process library reaps only on `waitForProcess`, so the line (a
+zombie's, when the command has already exited) is read first, the record
+written in the callback, then the exit waited for. `process` is a boot
+package and typed-process's own dependency, so the closure does not grow.
+
+Refused: typed-process with the race accepted (a record with no identity,
+or a launch that fails by timing); a wrapper around the command that holds
+it until the line is read (a second process in every gate, and the
+identity would be the wrapper's).
+
+Doubts: two libraries for one effect's interpreter; the detached start
+keeps typed-process on purpose, since its reaper makes an exited
+supervisor vanish from the process table at once, which `launch` reads as
+gone. When the child's line cannot be read, the interpreter waits for the
+child to its end before answering the failure, so a long-running child
+holds the supervisor for its whole run; the path is guarded by the order
+of the reads (the line is read before the child can be reaped, so only a
+`/proc` that refuses the read reaches it), and no run has reached it.
+
+## 2026-12-17: The supervisor's stdout and stderr are the gate's log, and its log events go nowhere
+
+`launch` starts the supervisor through `startDetached` with the gate's
+log as its file, so a supervisor that stops before writing its record
+(the command could not be started, the profile is broken) prints its
+stop line into the log, and `launch`'s error carries that line in the
+log's tail. The supervisor's stack (`runLocalSilent`) drops the `Log`
+effect's events: a `state written` line would otherwise sit between the
+command's output and the `EXIT=` line, and the last line would not be the
+exit. Reason: the stop line is the one receipt a reader has of a
+supervisor that never wrote its record, and the log is where every reader
+looks.
+
+Refused: a second file for the supervisor's own output (one more file for
+`forget` to remove, and a reader who does not know to look); the events
+in the log with the `EXIT=` line written before the record (the order of
+the design's gate block, its Haskell declarations, which is kept).
+
+Doubts: a crash of the runtime itself lands in the log as text no reader
+parses; the tail shows it, which is enough to act on.
+
+## 2026-12-17: `GateError`'s kinds carry their facts, and four kinds join the three of the design's gate block
+
+`RecordUnreadable` carries the state problem and `LogUnreadable` the file
+problem; `GatesUnlisted` (the gates directory refused the listing),
+`NotRemoved` (a file still there after its removal: the old log is removed
+in its own step and confirmed gone before the supervisor starts, so a stale
+`EXIT=` line is never read as the new run's, and the confirmation's
+failure needs a name), `SupervisorNotStarted` (the detached
+start failed; the file is the executable) and `RecordNotWritten` (the
+supervisor's standing, how long `launch` waited, the log's last lines)
+join `LogNotThisLaunch`. Reason: the stop line says why, and each kind is
+a failure the hand-typed procedure met.
+
+Refused: nullary kinds (a stop line that cannot say why); one catch-all
+with text (a reader branching on words).
+
+Doubts: seven kinds on one `file` field, whose meaning the kind sets; the
+design block is patched at close.
+
+## 2026-12-17: The gate types reuse the core's
+
+The design's gate block (its Haskell declarations) declares an `Argv`; it
+is `Process.Argv` (a program and its arguments: the same information, and
+the block's newtype would collide with the core's name);
+`ProcessIdentity` is the core's `ChildIdentity` renamed, its fields
+kept; `Exited.code` stays an `Int`, since the record's JSON then reads as
+the shell's `$?`; `GateStillRunningData`'s identity field is
+`supervisor`, since the identity found live is the supervisor's, and
+`forget` reads that standing alone, so a record is never removed under a
+supervisor that may still write it. `Seconds` and `NonZeroExit` are
+`GitHub.Types`'s.
+
+Refused: a second `Argv`; a typed exit in the record (a tagged object
+where a reader expects a number); a field named `process` holding the
+supervisor.
+
+Doubts: a reader of the design document sees the block's spellings until
+its patch at close.
+
+## 2026-12-17: The gate stop builders live in `Render`; `Gate.Render` holds the report renderers
+
+`Stop` and `renderStop` are `Render`'s, and `Render` composes
+`Gate.Render`, so a stop builder under `Gate.Render` would import `Render`
+in a cycle. Reason: the one stop-line form stays where it is; the map
+line for `Gate.Render` names the text of the gate reports, and the gate's
+stops sit in `Render` beside every other command's.
+
+Refused: `Stop` moved to its own module for one importer (the second
+renderer module is the second instance; a third decides).
+
+Doubts: a reader who expects a command's stops beside its report
+renderers looks in `Gate.Render` first; the map line says where they are.
+
+## 2026-12-17: A gate name is one word
+
+The name's rule (not empty, no slash or NUL, not `.` or `..`) gains no
+whitespace and no leading dash. Reason: the log's header line is parsed
+by words, and the next command `gate wait NAME` is runnable as is only
+when the name is one word that is not a flag. The header's TIME is
+written with `iso8601Show`, the form aeson writes for the record's
+`startedAt` (ISO 8601, UTC, fractional seconds:
+`2026-12-17T08:00:00.123456789Z`), so the header and the record spell
+the one instant one way.
+
+Refused: quoting the name in the next command (every next command is
+pasted whole; a quote is a second spelling to get right).
+
+Doubts: a name with a shell metacharacter still breaks a pasted next
+command, and the parser does not refuse those; the first such name adds
+its rule.
+
+Amended 2026-12-17, the doubt engaged a second time: a name of 251
+characters reached the disk and failed there as a 6, "File name too
+long" (the review's adversarial reader typed it; 200 worked), a usage
+fact reported as a read failure. `parseGateName` now refuses a name
+over `gateNameLengthLimit`: `Files.nameLengthMax` (`NAME_MAX`, the
+file system's limit on one file name, 255 on Linux in `limits.h`;
+`pathconf(3)` reads it as `_PC_NAME_MAX`) less the longest name a
+gate's files take beyond the name, the record's temporary file
+`<name>.json.new` (`Files.temporarySuffix`, which the whole write lands
+in before the rename): 246. The review's arithmetic, 250 for `.json`
+alone, was wrong by that suffix: a 250-character name launched, and the
+supervisor's record write failed "File name too long" in the live run
+that first carried the rule. The limit is computed from the extension
+and the suffix, so a change to either moves it. The refusal names the
+limit and the length given. Refused: reading the limit from the state
+dir at run time (`pathconf` on a directory that may not exist yet; the
+rule is one number on Linux, and the name is one word for the shell,
+not a path); a hand-spelled 246 (a second spelling of the suffix).
+
+Amended 2026-12-17, a second time: `status` hand-spelled `.json` beside
+the constant (`takeExtension name == ".json"`), so a change to the
+extension would have moved the limit and the record's path but not the
+listing; it filters by `recordExtension` now, and a status case places
+its record by the constant and pins the listing, seen red with the
+constant set to another spelling against the hand-spelled filter.
+
+## 2026-12-17: The detached start makes the log's directory, and launch's record wait is the profile's bound
+
+`startDetached` makes the log's directories as `writeBytes` and
+`appendBytes` do, since it is the first thing that opens a gate's log.
+`launch` polls for the record every 0.2 s (a constant beside the step)
+and reads the supervisor's standing before the record, so a supervisor
+that exited stops the wait at once with the log's tail, and a live one
+gets the profile's `bound-seconds`, the one bound the agent sets under the
+harness's ceiling.
+
+Refused: a fourth `[gate]` key for the record wait (a knob no one asked
+for); a constant bound (a second number to explain); the record read
+before the standing (a supervisor that wrote and exited between the two
+reads would read as gone).
+
+Doubts: a supervisor alive but stuck before its record (a `git status`
+that hangs) holds `launch` for the whole bound; the tail then shows the
+header alone.
+
+## 2026-12-17: The command runs in the checkout root
+
+The supervisor's logged run takes the checkout root as the command's
+directory, and the record's `cwd` is that root, as the design's gate
+block (its Haskell declarations) says.
+Reason: every hand-typed gate began with `cd` to the root, and a gate
+launched from a subdirectory would otherwise run another directory's
+`make`.
+
+Refused: the agent's own directory (the record would then say a root the
+command did not run in).
+
+Doubts: a command that wants a subdirectory spells it (`sh -c 'cd sub &&
+make'`).
+
+## 2026-12-17: No profile for the origin, and no `[gate]` table, are profile errors naming what to add
+
+A gate command in a checkout whose origin no profile names stops with
+exit 2 and doctor as the next command (doctor's broken line writes the
+smallest profile); one whose profile lacks `[gate]` stops with exit 2
+naming the file, the table and its three keys, pointing at
+`profiles/example.toml` for the values. Reason: the state dir is keyed by
+the profile's name, so a profile is needed anyway, and a default log dir
+would be a hidden knob; the values stay in the example file rather than
+in a message (one source).
+
+Refused: a default log dir; the example's numbers in the message (a
+second copy to keep in step).
+
+Doubts: an agent reading the message still opens the example file; the
+keys' names in the message are enough to find them by.
+
+## 2026-12-17: `ps` counts the processes it may not read, and leaves out kernel threads and processes gone mid-read
+
+`ps` reads each process's `cmdline` first, then its `cwd` link, its
+`stat` line and its `fd` links, and the report carries, beside the
+processes under the root, a count of those whose files the account may
+not read. The design's ps block (its Haskell declarations) declares
+`RunningProcess`, the one line; the count is a field the block does not
+have. Reason: a session's own processes are readable, so an empty list
+means nothing of the session's runs under the checkout only when the
+count says what was not seen. The order of the reads keeps the count a
+signal. A kernel thread's `cmdline` is empty, so it is left out before
+its `cwd` is asked for; a normal user may not read a kernel thread's
+`cwd` (`Permission denied` on `/proc/2/cwd`, probed; the same on pid 1's
+`cwd` and `fd`). A process gone between the listing and a read (a
+missing file) is left out, not counted. A `stat` line that does not parse
+counts as unreadable rather than stopping the listing: one process's line
+is not every process's. The design block is patched at close.
+
+Refused: an error on a refused read (another user's daemon would stop
+every listing); the `cwd` read first (every kernel thread would then be
+counted, and the count would say nothing); no count (an empty list read
+as an empty checkout).
+
+Doubts: the tool lists itself when run from inside the checkout, since
+its own working directory is under the root; the argv column makes the
+line plain. A checkout reached through a symbolic link is no doubt: git's
+root and the kernel's `cwd` links both spell the physical path (probed:
+`git rev-parse --show-toplevel` under a link to this checkout, and
+`/proc/self/cwd` of a shell that entered through the link, agree), so
+the root needs no resolving first.
+
+## 2026-12-17: `ps`'s decisions live in `Ps.Internal.Proc`, and its text in `Ps.Render`
+
+The ticket names one module, `AgentSessionTools.Ps`. The pure decisions
+(the pid an entry names, the working-directory test, the cmdline split,
+the socket-table row, the fd link's inode, the join) are
+`AgentSessionTools.Ps.Internal.Proc`, fenced, with `Port` beside the row
+parser that builds it, as `Git` keeps its parsed shapes beside
+`Git.Internal.Output`'s parsers and re-exports them; the text renderer is
+`AgentSessionTools.Ps.Render`, composed by `Render`, the second instance
+of the per-command renderer module `Gate.Render` began. Reason: a
+decision never lives inside IO (the three layers of the modules law), and
+the command module would otherwise hold the reads and the parsers both;
+`Render` holds the stop lines, which cannot move (the import cycle the
+gate entry records), and the per-command text moves out beside its
+command. The `ps` spec sits in `Cli.Gate` beside the gate group, as
+`Cli.Doctor` holds `scan` beside `doctor`: one spec module per command
+group, and a lone command joins the module of the group it landed with
+rather than opening a module of its own.
+
+Refused: everything in `Ps` (the module would mix reads and decisions);
+`renderPs` in `Render` (the composition module would grow by every
+command's text).
+
+Doubts: a reader following the ticket looks for the decisions in `Ps`;
+its header names the Internal module.
+
+## 2026-12-17: `Files` lists one level for the process table
+
+`Files.listEntries` answers a directory's entries by name, one level,
+sorted, beside `listFiles`, which walks a tree. Reason: `/proc` must
+never be walked (every process's `fd`, `task` and `net` trees, and links
+back into itself), and `ps` needs the table's entries and one process's
+`fd` names alone. The fake answers from the first path segment under the
+directory of what its disk and links hold; a directory that is not there
+is `Missing`, and one with nothing under it is `[]`, as the real disk
+answers.
+
+Refused: `listFiles` with a depth (a knob on an operation that has one
+consumer per shape).
+
+Doubts: the fake has no empty directory, so an empty real directory and a
+missing one answer differently on the fake; no caller reads an empty one
+yet.
+
+## 2026-12-17: A missing socket table is an empty one
+
+`ps` reads `/proc/net/tcp` and `/proc/net/tcp6`; a table that is not
+there holds no listener, and any other read failure stops the listing by
+name. Reason: a table that is not there holds no listener, so its absence
+is no failure; a kernel built without `CONFIG_IPV6` has no `tcp6`, since
+the kernel's `net/ipv6/tcp_ipv6.c` (`tcp6_proc_init`), which registers
+the table, is built under that option alone, and a listing that stopped
+on the missing table would never run on such a machine.
+
+Refused: an error on either table missing (the tool fails where the
+kernel has nothing to say).
+
+Doubts: a `/proc` with no `net` at all (a container that hides it) reads
+as no listener anywhere, which the report cannot tell from no listener;
+the first such report adds a word.
+
+## 2026-12-17: `ps`'s real-child test starts the child in its directory through the logged run
+
+The suite's real-process case for `ps` starts `sleep` with the temporary
+directory as its working directory through `Process.runLogged`, whose
+real interpreter sets the directory before the program starts, and lists
+from the callback while the child runs. Reason: a detached
+`sh -c 'cd DIR && exec sleep 30'` reaches `cd` some time after the start
+returns, so a listing before it reads the shell's inherited directory
+(the checkout) and the case fails by timing; the logged run's callback
+sees the child with its directory set and its line of the process table
+still there.
+
+Refused: the detached start with a marker the child writes after `cd` (a
+wait in the suite, with no clock to fake); the detached start with the
+race accepted (a flaky case).
+
+Doubts: the child is killed from the callback and the logged run then
+reports a signal exit, which the case does not read; a `sleep` that
+survives a failed kill ends on its own after 30 s.
+
+## 2026-12-17: A gate name's characters are letters, digits, dot, underscore and dash
+
+`parseGateName` admits `[A-Za-z0-9._-]` alone, keeping the earlier rules
+(not empty, not `.` or `..`, no leading dash), and its message says the
+charset. This engages the entry "A gate name is one word", whose doubt
+(a name with a shell metacharacter still breaks a pasted next command;
+the first such name adds its rule) the review's probes closed before any
+such name was typed: under bash and zsh a `*` in the pasted line aborts
+or rewrites it, a `$` expands, a `;` runs a second command, and a `'`
+breaks the quoted `rm` line. One rule now serves the file name, the
+header line's word and the pasted next command. `Render.quoted`, which
+quotes the paths the tool does not choose (the checkout key can carry a
+quote), writes an embedded `'` as `'\''`, which sh reads as the one
+character.
+
+Refused: quoting the name in the next command (kept from the earlier
+entry: every next command is pasted whole, and a quote is a second
+spelling to get right); a wider charset behind a quoting layer (two
+rules where one holds).
+
+Doubts: a name an agent wants with a colon or a plus is refused; the
+rule is one line to widen, and the message names the charset.
+
+## 2026-12-17: A bad positional argument is reported in the parser's words alone
+
+A positional argument the command's parser refuses (a bad `NAME`) is
+held in the line until cmdargs has read the whole of it, then reported
+as the parser's own text; `--help` on the same line wins over it, as it
+wins over a missing value. Reason: cmdargs wraps an argument's refusal
+as `Unhandled argument, <refusal>: <value>`
+(`System.Console.CmdArgs.Explicit.Process`, `processArg`), so the stop
+line read `Unhandled argument, NAME: a gate name has no slash, NUL or
+space: a/b: a/b`, a line in the library's words with the value twice.
+The parser's text carries the value, so the `NAME: ` prefix the spec
+added went with the wrapping. `--bound=` with an empty value goes
+through `nonEmptyText` first, as `--profile` does, so the refusal names
+the flag instead of ending in "not ".
+
+Refused: stripping the wrapping after the fact (the value would have to
+be matched back out of the text).
+
+Doubts: a second refused argument on one line is never reported; the
+first wins, as the first refused flag does.
+
+## 2026-12-17: A next command carries the run's `--profile`
+
+The next commands of the gate stops and of a running wait's report
+(`gate wait NAME`, `gate status`, `gate forget NAME`) carry
+`--profile NAME` before the group word when the run named a profile.
+Reason: the state dir is the profile's, so a next command without the
+flag reads another profile's gates and answers "no gate named NAME";
+the form `--profile NAME gate wait NAME` is the parse table's.
+
+Refused: quoting the profile name (a profile is a file's stem the owner
+chose; the gate name's one-word rule has no counterpart here, so a stem
+with a space would need a quote the other next commands never carry).
+
+Doubts: a profile stem with a space breaks the pasted line; none exists.
+
+## 2026-12-17: A dirty tree prints its count and ten rows
+
+`launched`'s `WARN dirty tree` line carries the row count and is followed
+by the first ten rows and `... and N more` when more exist; the record
+keeps every row. Reason: the sandbox's dirty checkout printed 47 rows
+under the one line the agent needs (`launched NAME pid=N log=PATH`),
+and ten rows show what kind of change is uncommitted.
+
+Refused: every row (the launched line buried); no rows (the warning
+would say dirty without a receipt).
+
+Doubts: ten is a number read, not measured; the constant is named
+beside the renderer.
+
+## 2026-12-17: The record is the typed source of a gate's exit; the EXIT line is for readers and greps
+
+`gate wait`, on the path where the supervisor is gone and the log's last
+line is no `EXIT=` line, reads the record once more: a set `exited`
+decides passed or failed from its code, with the tail still printed, and
+only an unset `exited` is vanished. `gate status` lists every record
+whatever its log says: a record whose supervisor is gone and whose log
+is missing, unreadable or another launch's is listed with the liveness
+its `exited` gives, else vanished, and an empty last line; a live
+supervisor with such a log is running. `gate wait` keeps exit 6 for a
+foreign header, since the agent asked for that one log, and its stop
+line, as the unreadable log's, names `gate forget NAME` as the next
+command. Reason: the log is the command's output with two lines of the
+tool's around it, and a command that leaves a writer behind appends
+after `EXIT=`; a tmpfs `log-dir` cleared by a reboot leaves every record
+without its log, and a listing that stopped on the first of them showed
+none. This replaces the earlier entry's doubt ("a dead supervisor with
+no EXIT line is Vanished even when the record's `exited` is set") with
+the rule.
+
+Refused: searching the log for an `EXIT=` line anywhere (the command's
+own output can spell one); removing the record with the log (the exit
+would be lost with it).
+
+Doubts: a record from before the signal mapping below may hold a
+negative code, which reads as vanished.
+
+## 2026-12-17: A signal-killed command exits as the shell shows it, 128 plus the signal
+
+The process library reports a child a signal ended as
+`ExitFailure (-signal)` (`System.Process.waitForProcess`'s haddock: "a
+negative value ExitFailure -signum indicates that the child was
+terminated by signal signum"); `shellExitCode` maps it to 128 plus the
+signal, the number sh reports for such a command (POSIX.1-2017, XCU
+2.8.2 "Exit Status for Commands"), so the `EXIT=` line, the record's
+`exited.code` and `Liveness.Failed` all carry the one number an agent
+reads from a hand-typed `echo EXIT=$?`. `parseNonZeroExit` admits 1 to
+255 alone, and `parseExitLine` 0 to 255: the library yields 0 to 255 or
+a negated signal, so a code outside that after the mapping is the real
+interpreter's bug trap, which names both impossibilities. Seen red
+first: a real `sh -c 'kill -9 $$'` supervised to `EXIT=-9`, which
+`parseExitLine` refused, so the wait read the gate as running or
+vanished.
+
+Refused: a `Signalled` constructor on `ProgramExit` with its own line
+form (a second `EXIT=` form for every reader and grep to know, and a
+liveness constructor the design's gate block lacks); leaving the
+negative number (an `EXIT=` line no reader of the log parses).
+
+Doubts: a record from an older tool holding a negative or a large code
+is read as vanished rather than failed with it.
+
+## 2026-12-17: `gate status` exits 4 while a gate runs, and prints a verdict line first
+
+`gateStatusExit` is `NotFinished` when any gate is running and `Done`
+otherwise, and `statusExitHelp` lists 4; the text form opens with a
+verdict from the worst liveness, running first since the agent must
+wait: `WARN: M of N running`, else `FAIL: K of N failed` when any failed
+or vanished, else `OK: N gates`, and `OK: no gates` for none. Reason:
+the exit table gives 4 one meaning across every command ("a status
+read found it pending"), and the first stdout line answers the
+question; the design's gate block gives status `(0)` alone, which is
+diverged from, and the design is patched at close.
+
+Refused: exit 0 whatever runs (the table's 4 would then mean two things);
+FAIL outranking WARN (a failed gate is read after the running one ends).
+
+Doubts: an agent glancing at status while anything runs gets 4, and
+must read the verdict to tell a running gate from a bound.
+
+## 2026-12-17: A file still there after its removal exits 5
+
+`GateErrorKind.NotRemoved` exits `ReadBackDiffers`: the tool asked for a
+removal, read the path back, and found the file still there, which is
+the table's row 5 ("written, but the read-back differs from the plan;
+check by hand"); `launchExitHelp` and `forgetExitHelp` list 5, a
+divergence from the design's `(0, 3)` lists, patched at close. Reason:
+the kind's words and next command (`rm` the file by hand) were row 5's
+while its exit was 6, whose meaning ("doctor, then retry") does not fit
+a write that landed differently.
+
+Refused: 6 (nothing was unreachable: the removal ran and the read-back
+answered).
+
+Doubts: none.
+
+## 2026-12-17: launch's record wait ends in 6, not 4, and a live supervisor without a record refuses a second launch
+
+`launch`'s pre-check, when no record exists but the log's header names a
+supervisor pid whose line of the process table is there, refuses with
+exit 3 ("gate NAME is still starting"), next `gate wait NAME`; the
+bound-elapsed stop (`RecordNotWritten` with the supervisor live) names
+the pid, says a second launch is refused while it lives, and names
+`agent-session-tools ps` as the next command. This engages the entry
+"The detached start makes the log's directory, and launch's record wait
+is the profile's bound", whose doubt (a supervisor alive but stuck
+holds `launch` for the whole bound) is now the reason: a retry after
+that stop started a second supervisor under the name, since no record
+refused it. Why the stop is 6 and not the Waiting rule's 4: nothing
+resumes a record wait; `gate wait` has no record to read, so "call
+again" would be a second launch, and 6's "check what is there, then
+retry" is what the agent must do. `LaunchRefusal` was a newtype over its
+one constructor (hlint asks `Use newtype instead of data` for a
+one-constructor type, and its haddock said a second reason would make it
+a sum); the still-starting refusal is that second reason, and it is a
+sum.
+
+Refused: exit 4 for the record wait (a resumable wait with nothing to
+resume it); removing the log and starting over (two supervisors under
+one name).
+
+Doubts: the header carries the supervisor's pid alone, so a pid reused
+by another process reads as live and refuses the launch; `gate forget
+NAME` removes the log alone and the next launch proceeds.
+
+Amended 2026-12-17: the still-starting refusal named `gate wait NAME` as
+its next command, which in that state has no record to read and refuses
+with 3, naming `gate status`, which lists no record either; it now names
+`agent-session-tools ps`, as the bound-elapsed stop of the same state
+does, so the agent sees the supervisor it is waiting on. Refused:
+keeping `gate wait` with "until the record lands" in the why (two next
+commands for one state, one of them not runnable yet). The doubt's way
+through a reused pid (`gate forget NAME` removes the log alone) is
+closed by the next entry's amendment: `forget` reads the header too, so
+a reused pid refuses it, and the log is then removed by hand.
+
+Amended 2026-12-17 (the adversarial re-pass): the refusal had a window
+and a gap. The window: the supervisor appended its header after `git
+status` (570 ms warm on a 140k-file checkout; 6 s with a slow
+`core.fsmonitor` hook), so a second `launch` inside it found no header
+and started a second supervisor. The gap: the header was read only when
+no record existed; a record of an earlier launch, its supervisor gone,
+refused nothing, so a second `launch` inside the window started a second
+supervisor there too. Seen live: two supervisors, two header lines in
+one log, `gate wait` 6 forever while `gate status` said passed. Now the
+supervisor reads its own identity, appends the header, then reads the
+tree state (a tree state it cannot read leaves a header-only log, its
+stop line after the header); and `launch` reads the header through
+`Gate.Internal.Read.stillStartingOf` whenever no record refuses it, an
+earlier launch's record included. `forget` had the same gap on the same
+path (a record whose supervisor is gone let the log go from under a
+live header) and is closed the same way; its entry below is amended.
+Seen red on the fakes first: a stale record beside a live header started
+a second supervisor (`launch`) and removed the log (`forget`); a
+tree-state failure left no log. Refused: a lock file beside the log (one
+more file for `forget` to remove, with the same window at its own
+creation); `launch` writing the header itself (the header carries the
+supervisor's pid, which `launch` has only after the start); a record
+written before the command runs (the record carries the command's
+identity, so the state file's shape would change).
+
+Doubts: the window is now the supervisor's read of its own
+process-table line and the append, milliseconds, and a second `launch`
+inside it still starts a second supervisor; the slow hook's seconds were
+the case in hand.
+
+## 2026-12-17: `gate forget` removes whatever is under the name
+
+`forget` removes the record and its log, or the log alone when no
+record exists, and refuses only while the record's supervisor is live,
+naming its pid as `launch`'s refusal does; "no gate named NAME" is for
+neither being there. Reason: a launch whose supervisor never wrote its
+record leaves its log and no record, and `forget` then refused as "no
+gate named NAME" with nothing to remove it; the float of the gate
+build's report is closed this way rather than by `launch` removing the
+log on `RecordNotWritten`.
+
+Refused: `launch` removing the log on a record not written (the tail's
+receipt on disk, which its stop line shows, would be lost).
+
+Doubts: a log left by a supervisor that is still starting is removed
+from under it when no record exists yet and its pid is gone; a live one
+refuses, by the header's pid.
+
+Amended 2026-12-17: the doubt claimed a guard the code lacked ("a live
+one refuses, by the header's pid"): the no-record path removed the log
+without reading its header, so a `forget` after a still-starting refusal
+took the log from under the live supervisor, which then appended its
+`EXIT=` line to a fresh header-less file, and `wait` answered 6.
+`forget` with no record now reads the log's header first, through the
+read `launch` makes (`Gate.Internal.Read.stillStartingOf`): a header
+naming a live supervisor pid refuses as still starting
+(`NamedGateRefusal.StillStarting`, exit 3, the pid in the line, `ps` as
+the next command, as `launch`'s refusal names them), and only a dead or
+absent header lets the log go. Seen red on the fakes first: a log with
+a live header and no record was removed. Doubt: the header carries the
+pid alone, so a pid reused by another process refuses `forget` too,
+where this entry let `forget` clear it; `ps` shows what the pid runs,
+and the log is then removed by hand.
+
+Amended 2026-12-17 (the adversarial re-pass): the amendment above closed
+the no-record path alone; a record of an earlier launch whose supervisor
+is gone still let the log go from under a live header, inside the window
+the entry above describes. `forget` now reads the header on that path
+too, before the removal, and refuses the same way. Seen red on the fakes
+first: a stale record beside a live header was removed with the log.
+
+## 2026-12-17: Echoed output is folded onto printable ASCII in the text form
+
+One fold (`Text.plainAscii`: a character outside printable ASCII, or a
+tab or carriage return, becomes `?`) is applied by the renderers to
+every line the tool did not write itself (a wait's tail, status's last
+line, the log whole, a dirty row, an argv) and by the stop builder to
+the echoed tail of a supervisor that wrote no record; the JSON form
+keeps the text exact. Reason: the output law says every output is
+ASCII, checked by every render test over the whole output, and the
+command-line law pass ruled the law stands over the coherence reader's
+softening of it to the tool's own words.
+
+Refused: softening the law to the tool's own words; escaping each
+character as its code point, such as `U+2022` for a bullet (longer, and
+a reader of a tail wants the line's shape, not a code point).
+
+Doubts: a tab in a command's output becomes `?` in the tail, so an
+indented compiler message loses its shape there; the JSON form and
+`gate log`'s file keep it.
+
+## 2026-12-17: `ps` leaves its own process out, and its real-port case goes
+
+`ps` reads its own line of the process table (`/proc/self/stat`) first
+and leaves that pid out of the listing, which closes the doubt of the
+entry "`ps` counts the processes it may not read, and leaves out kernel
+threads and processes gone mid-read" (the tool listed itself when run
+from inside the checkout); the read failing or the line
+not parsing are two `PsError` constructors, exit 6, since a swallowed
+read would hide a failure the law says reaches stderr. The suite's real
+case for the live-port join is dropped: the port it checked was the
+fixture server's, a socket of the suite's own process, which the listing
+now leaves out; the join is covered on the fakes (two ports, one held
+under two fds), and the own-pid absence is the real case kept.
+
+Refused: an own pid as a `Maybe` that swallows the read (a typed failure
+that reaches no stderr); a detached listener in the suite (a listener
+program the flake's build sandbox may lack, unprobed).
+
+Doubts: no real kernel table proves the port join in the suite; the ps
+build's sandbox transcript (a perl listener on 35043, shown) is the
+receipt.
+
+## 2026-12-17: `Gate`, `Gate.Types` and `Render` split by topic at the size limit
+
+The fix pass took `Gate` to 515 lines, `Gate.Types` to 522 and `Render`
+to 506 against the 500 limit, and each split by topic rather than by
+trimming: `Gate.Failure` holds why a gate command refuses or could not
+read, remove or get a file, why the supervisor could not run the
+command, the exit function beside each, and the next commands;
+`Gate.Internal.Read` holds the record and log paths and the reads every
+gate command shares (the record, the supervisor's standing, the log with
+its liveness); `Doctor.Render` holds the doctor report's text, the third
+per-command renderer, so the entry "The gate stop builders live in
+`Render`" is decided as it said a third instance would: the per-command
+text moves out beside its command, and `Stop` stays in `Render`.
+`count` moved to `Text` beside the other shared helpers.
+
+Refused: trimming haddocks to pass (the reading row's own miss class);
+a raised limit.
+
+Doubts: `Gate` re-exports two modules' types, so a reader of a stop
+builder looks in `Gate.Types` first; the map lines say where each sum
+lives.
+
+Amended 2026-12-17 (the adversarial re-pass): the still-starting guard's
+fix took `Gate` to 509, and the signal was right: `Gate` held the one
+command that writes the log and the record (`gate run`, the supervisor)
+beside the five that read them. The supervisor and its input move to
+`Gate.Supervisor`, re-exported by `Gate` so the wiring and the suite
+import as before; `Gate` is at 417. Refused again: a raised limit;
+trimming the comments the fix added.
+
+## 2026-12-17: The fake World holds empty directories and a landing record
+
+The fake disk gains `directories`, the directories the world holds with
+nothing under them, so both listings answer `Right []` for one and
+`Left Missing` for a directory that is not there, as the real disk
+does, with a parity case for each; `Gate.status` lists `gates/` with
+`listEntries`. This closes the doubt of "`Files` lists one level for the
+process table" (the fake had no empty directory, so an empty real
+directory and a missing one answered differently on it). The detached
+reply gains a landing: a file the child writes once the reads of its
+path count down, so `launch`'s happy case seeds no record and runs the
+poll until the supervisor lands it; the earlier case seeded the record
+before the start, so the composition never ran. The suite's flag count
+reads the help's flag table alone (a flag then its help after cmdargs'
+two-space column), since `gate launch`'s help now spells `--profile`
+and `--json` in prose, which the reader counted as a fourth flag.
+
+Refused: a World field per empty directory's listing (one list serves
+both); a landing by wall-clock time (the fake has no clock to read).
+
+Doubts: the landing counts reads of its own path, so a test that reads
+the record for another reason moves the landing earlier.
+
+## 2026-12-17: The status line is `GateStatusLine`, and the log report `GateLogReport`
+
+The design's gate block (its Haskell declarations) names the per-gate
+line of `gate status` `GateStatus`, which is also the `Command`
+constructor for `gate status`, and the log's report `GateLog`, also the
+`Command` constructor for `gate log`; a module reading both has two
+meanings for one word. The line is `GateStatusLine` (as the doctor's
+is `DoctorLine`; the whole stays `GateStatusReport`) and the report
+`GateLogReport`; the `Command` constructors keep their words, since they
+are the command line's. The design is patched after the merge. Beside
+it, `NoSuchGate` carries the `NamedGate` (the name and the record path
+read), so the stop line's site is the file the command read, not a
+second spelling of `gates/<name>.json` in the renderer.
+
+Refused: renaming the `Command` constructors (the command line's words
+are read by the dispatch table, and the parse table pins them); a
+qualified import at each site (the collision would stay for every new
+reader).
+
+Doubts: the JSON keys are unchanged, so the golden files do not show
+the rename; a reader of the goldens alone sees the design's name.
+
+## 2026-12-17: A record the tool cannot read, and a file still there after its removal, name `rm -f` as next
+
+The `RecordUnreadable` stop for a record that does not decode, or is of
+a version this tool does not read, names `rm -f '<record path>'` as its
+next command; the tool itself never removes what it cannot read (the
+State law: a file that does not decode stops the command by name, never
+silently replaced), so the agent clears it knowingly, and `gate forget`
+is not the way through, since it reads the record first. A record the
+disk refused to read or write names no next command: its content is not
+at fault. The `NotRemoved` next line is `rm -f '<file>'` too. The `-f`:
+under GNU rm the last flag wins, so the line holds under an `rm -i`
+alias, where a call without a terminal would otherwise swallow the
+prompt and fail silently (the owner's shell aliases `rm` so).
+
+Refused: `gate forget` removing an undecodable record (the State law);
+a `--force` on `forget` (a second flag for one case, and a removal the
+tool cannot read back as its own); `rm` without `-f` (the alias
+footgun, seen on the owner's machine).
+
+Doubts: `rm -f` on a path the agent did not read is a removal the tool
+asked for by name; the stop line says why first, and the path is the
+record's alone.
+
+## 2026-12-17: The waiting rule is settled by a spike
+
+The Waiting rule of `docs/agents/cli.md` (one foreground command with the
+harness's timeout at 600000 ms, called again on 4) rests on two probes of
+the harness's Bash tool, not on the tool's description of itself. A
+program that blocks inside itself for 75 s, run as one foreground command
+with the timeout at 600000 ms, returned normally with its output, exit 0;
+the same program blocking for 540 s, the example profile's bound, returned
+normally the same way, exit 0. The harness's monitor tool was not tried,
+since the foreground call held. A hand-typed loop that pauses with the
+shell's `sleep` is another thing: a short `sleep` (0.2 s, 3 s) runs; a bare
+long one is refused before it starts, with the harness's own text,
+"Blocked: standalone sleep 30. To wait for a condition, use Monitor with
+an until-loop (e.g. `until <check>; do sleep 2; done`)"; a `sleep` inside
+a loop runs. The earlier sentence in `cli.md`, "the harness refuses a
+foreground `sleep`", took the tool's description as the fact and was wrong
+for the short and the looped cases; this entry carries the probes, and the
+rule's sentence stays in `cli.md` without the story.
+
+Refused: the monitor tool as the rule (untried, and a second mechanism for
+a wait the foreground call already holds); the `sleep` claim kept as
+written (a claim no probe made).
+
+Doubts: the ceiling and the refusal text are the harness's as probed on one
+day; a harness that changes either changes this entry.
+
+## 2026-12-17: `--dry-run` and the printing interpreter are for what posts to GitHub
+
+Two lines of `AGENTS.md` said every command that writes has `--dry-run`,
+and that a write effect is its own effect so a read-only command cannot
+write. The gate commands write locally (the record, the log, their
+removal) with no `--dry-run`, and `ps` reads `/proc` over `Files`, the
+effect that also writes; neither line held. Both now say what the design
+says in its Agent UX section, "anything that posts": `--dry-run` is on
+every command that posts to GitHub, and a posting effect is apart from the
+reads, so a command that only reads GitHub cannot post; a local effect
+(`Files`, `Process`) holds its reads and its writes together. Reason: a
+remote write has no transaction and no undo, which is what `--dry-run` and
+the read-back guard; a local write is the command's own file, removed by
+its sibling command (`gate forget`), and a printing interpreter for it
+would double every local effect for a receipt the file itself gives.
+
+Refused: `--dry-run` on the gate commands (a launch that prints what it
+would start proves nothing `--help` does not); a local write effect apart
+from `Files` (every command that writes a state file would carry two
+effects for one disk).
+
+Doubts: a local write that is hard to undo (none today) would argue for a
+dry run of its own; the first one engages this entry.
+
+## 2026-12-17: A number read from digits is read as `Integer`, then bounded by `Int`
+
+`readMaybe` at `Int` wraps a number past its range: the line
+`EXIT=18446744073709551616` (2^64) read as `EXIT=0`, so a stray line
+appended to a log after the supervisor's own `EXIT=` line read as passed
+and overrode the record; `EXIT=9223372036854775808` (2^63) read as the
+negative `minBound`; a `/proc` entry named `18446744073709551616` read as
+pid 0. One reader, `AgentSessionTools.Text.readDecimal`, now reads digits
+alone (no sign, no space, no letter) as an unbounded `Integer` and
+refuses a number past `Int`'s largest; `parseExitLine` (its own 0 to 255
+bound after it), the header's pid in `parseHeaderLine`, the socket
+table's inode and the fd link's inode in `Ps.Internal.Proc`, and
+`entryPid` read through it. Seen red first: the 2^63 and 2^64 exit lines
+and the header pid in `Gate.DecisionsTest`, the 2^64 entry in
+`Ps.DecisionsTest`.
+
+Refused: a cap on the digit count (nineteen digits still pass `Int`'s
+largest); a `Natural` or `Word64` pid (every consumer compares the pid
+with the `Int` the process library and the process table give, and the
+bound is the same one).
+
+Doubts: the two reads of the own process-table line in
+`AgentSessionTools.Process` (`parseProcessIdentity`: the pid in field 1,
+the start ticks in field 22) keep `readMaybe` at `Int`; the kernel
+writes that line and no stray hand appends to it, so no test asks for
+the bound there; the first that does moves them to `readDecimal`.
+
+## 2026-12-17: The push, the pull request and the merge are the session's on green
+
+The owner's line in `AGENTS.md` loses "every push and pull request (the
+owner's word first)": a session pushes its branch, opens a ready pull
+request and merges it once the required check is green and the review
+table in the body has no blank row, and the owner reads after the fact.
+Reason: the owner's ruling at the gate ticket's start, which conceded
+the push and placed the burden of the merge on the session; a session
+that stops at a push deadlocks when the owner is away, and a push is the
+irreversible half (the repository is public and pushed history is never
+rewritten), while a merge is one revert commit away.
+
+Refused: a draft pull request (the repository has no code owners file and
+the owner is its one reader, so a draft only adds a step); waiting for
+the owner's word at each push (the deadlock above); a merge before the
+review table is full (a blank row is a skipped duty).
+
+Doubts: the owner's read now comes after the merge, so a shape the owner
+would not have chosen can reach master first; the first milestone audit
+asks whether sessions merged carefully when nothing watched. The harness
+a session runs under may refuse the merge or the push on its own; such a
+refusal is held for the owner, never worked around.

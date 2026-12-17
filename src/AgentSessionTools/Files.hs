@@ -1,18 +1,24 @@
 {-# LANGUAGE TypeFamilies #-}
 
-{- | The local files a command reads, writes, lists or removes. Commands
-reach the disk only through this effect, so tests run them on an
-in-memory disk. A write is whole: the bytes land in a file beside the
-target, renamed over it, so a reader never sees half a file.
+{- | The local files a command reads, writes, appends to, lists (a tree
+whole, or one level) or removes. Commands reach the disk only through
+this effect, so tests run them on an in-memory disk. A write is whole: the bytes land in a file
+beside the target, renamed over it, so a reader never sees half a file.
+An append lands at the file's end, after whatever other writers put
+there.
 -}
 module AgentSessionTools.Files
     ( Files (..)
     , readBytes
     , writeBytes
+    , appendBytes
     , pathExists
     , listFiles
+    , listEntries
     , readLink
     , removeFile
+    , temporarySuffix
+    , nameLengthMax
     , FileFailure (..)
     , FileProblem (..)
     , fileProblem
@@ -44,10 +50,14 @@ data Files :: Effect where
     ReadBytes :: FilePath -> Files m (Either FileFailure ByteString)
     -- | Write a file whole; what was there is replaced.
     WriteBytes :: FilePath -> ByteString -> Files m (Either FileFailure ())
+    -- | Append to a file; a file not there is made.
+    AppendBytes :: FilePath -> ByteString -> Files m (Either FileFailure ())
     -- | Whether anything is at the path.
     PathExists :: FilePath -> Files m Bool
     -- | Every file under a directory.
     ListFiles :: FilePath -> Files m (Either FileFailure [FilePath])
+    -- | Every entry one level under a directory.
+    ListEntries :: FilePath -> Files m (Either FileFailure [FilePath])
     -- | Where a symbolic link points.
     ReadLink :: FilePath -> Files m (Either FileFailure FilePath)
     -- | Remove a file the tool made.
@@ -63,9 +73,33 @@ readBytes = send . ReadBytes
 
 
 -- | Write a file whole (its directories made as needed); what was there
--- is replaced.
+-- is replaced. The bytes land in the file @\<path\>\<temporarySuffix\>@
+-- beside the target, renamed over it.
 writeBytes :: (Files :> es) => FilePath -> ByteString -> Eff es (Either FileFailure ())
 writeBytes path bytes = send $ WriteBytes path bytes
+
+
+-- | The suffix of the file a whole write lands in before the rename:
+-- @.new@, so a path's longest name on the disk is the path's plus it.
+temporarySuffix :: FilePath
+temporarySuffix = ".new"
+
+
+-- | The most characters one file name may hold: @NAME_MAX@, 255 on
+-- Linux (@limits.h@; @pathconf(3)@ reads it for a directory as
+-- @_PC_NAME_MAX@). A longer name fails as "File name too long".
+nameLengthMax :: Int
+nameLengthMax = 255
+
+
+-- | Append the bytes at the file's end (its directories made as needed);
+-- the file is made when it is not there. The file is opened with
+-- @O_APPEND@ (@open(2)@: before each write the offset is set to the end
+-- of the file, as one step with the write), so every append lands after
+-- what other writers of the same file appended, and a line lands whole
+-- after a child's output.
+appendBytes :: (Files :> es) => FilePath -> ByteString -> Eff es (Either FileFailure ())
+appendBytes path bytes = send $ AppendBytes path bytes
 
 
 -- | Whether anything (a file, a directory, a link) is at the path.
@@ -76,6 +110,13 @@ pathExists = send . PathExists
 -- | Every file under a directory, as paths relative to it, sorted.
 listFiles :: (Files :> es) => FilePath -> Eff es (Either FileFailure [FilePath])
 listFiles = send . ListFiles
+
+
+-- | Every entry one level under a directory, by name, sorted: files,
+-- directories and links alike, so a tree that is never walked (@/proc@)
+-- is read one level at a time.
+listEntries :: (Files :> es) => FilePath -> Eff es (Either FileFailure [FilePath])
+listEntries = send . ListEntries
 
 
 -- | Where a symbolic link points (@/proc/<pid>/cwd@, say), as the link
@@ -162,11 +203,15 @@ runFilesIO = interpret_ $ \case
     ReadBytes path -> liftIO $ caught path $ BS.readFile path
     WriteBytes path bytes -> liftIO $ caught path $ do
         Directory.createDirectoryIfMissing True $ takeDirectory path
-        let temporary = path <> ".new"
+        let temporary = path <> temporarySuffix
         BS.writeFile temporary bytes
         Directory.renameFile temporary path
+    AppendBytes path bytes -> liftIO $ caught path $ do
+        Directory.createDirectoryIfMissing True $ takeDirectory path
+        BS.appendFile path bytes
     PathExists path -> liftIO $ Directory.doesPathExist path
     ListFiles directory -> liftIO $ caught directory $ sort <$> walk directory ""
+    ListEntries directory -> liftIO $ caught directory $ sort <$> Directory.listDirectory directory
     ReadLink path -> liftIO $ caught path $ Directory.getSymbolicLinkTarget path
     RemoveFile path -> liftIO $ do
         _ <- try @IOException $ Directory.removeFile path

@@ -1,12 +1,12 @@
 {- | The command line: a table of argument lists and the commands they
 parse to, help and version at every level, the refusals of each
-validated flag, a round trip from generated invocations to arguments and
-back, and the laws of docs/agents/cli.md over every command the
-program's help lists, read through 'parseArgv': every help is ASCII,
-says what its exit codes mean, states its request count and its state
-files; the exits in a help are the one list in the command's spec module,
-tied to the report's exit function; every command has a row in the parse
-table.
+validated flag and argument, a round trip from generated invocations to
+arguments and back, and the laws of docs/agents/cli.md over every
+command the program's help lists, read through 'parseArgv': every help
+is ASCII, says what its exit codes mean, states its request count and
+its state files; the exits in a help are the one list in the command's
+spec module, tied to the report's exit function; every command has a
+row in the parse table.
 -}
 module AgentSessionTools.CliTest
     ( tests
@@ -18,7 +18,7 @@ import Data.Text (Text)
 import Hedgehog (Gen, forAll, property, (===))
 import System.Exit (ExitCode (..))
 import Test.Tasty (TestTree, testGroup)
-import Test.Tasty.HUnit (assertFailure, testCase, (@?=))
+import Test.Tasty.HUnit (assertEqual, assertFailure, testCase, (@?=))
 import Test.Tasty.Hedgehog (testProperty)
 
 import Data.Text qualified as T
@@ -26,11 +26,34 @@ import Hedgehog.Gen qualified as Gen
 import Hedgehog.Range qualified as Range
 
 import AgentSessionTools.Assert (assertContains, assertLeft, assertPlainAscii)
+import AgentSessionTools.Build (gateName, gateNames, word)
 import AgentSessionTools.Cli (parseArgv)
 import AgentSessionTools.Cli.Doctor (doctorExitHelp, doctorRequests, scanExitHelp, scanRequests)
-import AgentSessionTools.Cli.Types (Command (..), CommandLineError (..), Invocation (..), Parsed (..), Shared (..))
-import AgentSessionTools.Exit (exitCode)
-import AgentSessionTools.HelpText (commandWords, helpOf, programCommands)
+import AgentSessionTools.Cli.Gate
+    ( forgetExitHelp
+    , gateRequests
+    , launchExitHelp
+    , logExitHelp
+    , psExitHelp
+    , psRequests
+    , runExitHelp
+    , statusExitHelp
+    , waitExitHelp
+    )
+import AgentSessionTools.Cli.Types
+    ( Command (..)
+    , CommandLineError (..)
+    , GateCommandOptions (..)
+    , Invocation (..)
+    , Parsed (..)
+    , Shared (..)
+    , WaitOptions (..)
+    )
+import AgentSessionTools.Exit (Exit, exitCode)
+import AgentSessionTools.Gate.Types (GateName (unGateName))
+import AgentSessionTools.GitHub.Types (Seconds (..))
+import AgentSessionTools.HelpText (commandWords, flagWords, helpOf, programCommands, programFlags)
+import AgentSessionTools.Process (Argv (..))
 import AgentSessionTools.Profile (ProfileName (..))
 
 
@@ -50,9 +73,16 @@ tests =
             none.commandWords @?= []
             assertContains "doctor" $ T.pack none.problem
             unknown <- assertLeft $ parseArgv ["bogus"]
-            unknown.problem @?= "unknown command bogus; give one of: doctor, scan"
+            unknown.problem @?= "unknown command bogus; give one of: doctor, scan, gate, ps"
             lateUnknown <- assertLeft $ parseArgv ["--json", "bogus"]
-            lateUnknown.problem @?= "unknown command bogus; give one of: doctor, scan"
+            lateUnknown.problem @?= "unknown command bogus; give one of: doctor, scan, gate, ps"
+            inGroup <- assertLeft $ parseArgv ["gate", "bogus"]
+            inGroup.commandWords @?= ["gate"]
+            inGroup.problem @?= "unknown command bogus; give one of: launch, run, wait, status, log, forget"
+        , testCase "a bad NAME is a usage error in the parser's words alone, with no wrapping around them" $ do
+            usage <- assertLeft $ parseArgv ["gate", "launch", "a/b", "--", "true"]
+            usage.commandWords @?= ["gate", "launch"]
+            usage.problem @?= "a gate name has only letters, digits, dot, underscore and dash: a/b"
         , testGroup "laws" lawTests
         ]
 
@@ -62,15 +92,23 @@ tests =
 lawTests :: [TestTree]
 lawTests =
     [ testCase "every command has a row in the parse table" $
-        [unwords path | path <- programCommands, path `notElem` map (take 1 . fst) table] @?= []
-    , testCase "the help's command list is read (positive control: the same case made valid, proving the check can pass)" $ do
+        [unwords path | path <- programCommands, path `notElem` map (commandPath . fst) table] @?= []
+    , testCase "the help's command list is read (positive control: the same case made valid, so the check passes)" $ do
         commandWords
             ( "t [COMMAND] ... [OPTIONS]\n  Tools.\n\nCommands:\n  post   Post it, at length\n"
                 <> "         and on.\n  list   List them\n\n  -? --help  Help\n"
             )
             @?= ["post", "list"]
         commandWords "t post [OPTIONS]\n  Post it.\n\nCommon flags:\n  -v --verbose  Log\n" @?= []
-        programCommands @?= [["doctor"], ["scan"]]
+        programCommands @?= [["doctor"], ["scan"]] <> map (\commandWord -> ["gate", commandWord]) gateWords <> [["ps"]]
+    , testCase "the help's flags are read from its flag table alone: a flag spelled in the description is not one" $ do
+        flagWords
+            ( "t post [OPTIONS]\n  Post it; --profile and --json go before --; every word\n"
+                <> "  after -- belongs to CMD.\n\nCommon flags:\n     --profile=NAME  Use this\n"
+                <> "     --json          JSON\n  -? --help          Help\n"
+            )
+            @?= ["profile", "json"]
+        programFlags @?= ["profile", "json", "bound"]
     , testGroup
         "a command's help is ASCII, says what its exit codes mean, and states its request count and state files"
         [ testCase (unwords path) $ do
@@ -90,17 +128,48 @@ lawTests =
     , testCase "the request count in each help is the command's constant, the one checked against the fake" $ do
         requestsIn <$> helpOf ["doctor"] @?= Just doctorRequests
         requestsIn <$> helpOf ["scan"] @?= Just scanRequests
+        forM_ gateWords $ \commandWord ->
+            assertEqual commandWord (Just gateRequests) $ requestsIn <$> helpOf ["gate", commandWord]
+        requestsIn <$> helpOf ["ps"] @?= Just psRequests
     , testCase "the exits each help lists are the one list in the command's spec module, in order" $ do
         (helpOf ["doctor"] >>= codesIn) @?= Just (map (codeOf . fst) doctorExitHelp)
         (helpOf ["scan"] >>= codesIn) @?= Just (map (codeOf . fst) scanExitHelp)
+        forM_ gateLists $ \(commandWord, list) ->
+            assertEqual commandWord (Just $ map (codeOf . fst) list) $ helpOf ["gate", commandWord] >>= codesIn
+        (helpOf ["ps"] >>= codesIn) @?= Just (map (codeOf . fst) psExitHelp)
         map (codeOf . fst) doctorExitHelp @?= [0, 1]
         map (codeOf . fst) scanExitHelp @?= [0, 1]
+        map (codeOf . fst) psExitHelp @?= [0]
+        map (map (codeOf . fst) . snd) gateLists @?= [[0, 3, 5], [0, 1], [0, 1, 3, 4], [0, 4], [0, 3], [0, 3, 5]]
+    , testCase "every gate command's state file is named in its help, and gate run says it is internal" $ do
+        forM_ gateWords $ \commandWord -> do
+            help <- maybe (assertFailure "no help") pure $ helpOf ["gate", commandWord]
+            assertContains "gates/<name>.json" $ T.unwords $ T.words help
+        runHelp <- maybe (assertFailure "no help") pure $ helpOf ["gate", "run"]
+        assertContains "Internal" runHelp
     ]
   where
     noCodes = ["its help gives no exit codes (\"Exits: N meaning, ...\")"]
-    codeOf exit = case exitCode exit of
-        ExitSuccess -> 0 :: Int
-        ExitFailure number -> number
+    gateLists =
+        [ ("launch", launchExitHelp)
+        , ("run", runExitHelp)
+        , ("wait", waitExitHelp)
+        , ("status", statusExitHelp)
+        , ("log", logExitHelp)
+        , ("forget", forgetExitHelp)
+        ]
+
+
+-- | The gate group's command words, in help order.
+gateWords :: [String]
+gateWords = ["launch", "run", "wait", "status", "log", "forget"]
+
+
+-- | The exit code of an exit, as the help prints it.
+codeOf :: Exit -> Int
+codeOf exit = case exitCode exit of
+    ExitSuccess -> 0
+    ExitFailure number -> number
 
 
 -- | Why a command's help leaves its exit codes unsaid: no @Exits:@
@@ -141,9 +210,20 @@ parsesTo :: ([String], Invocation) -> TestTree
 parsesTo (argv, expected) = testCase (unwords argv) $ parseArgv argv @?= Right (Run expected)
 
 
+-- | The command words a row's arguments start with: the words before the
+-- first flag or argument, @gate@'s second word included.
+commandPath :: [String] -> [String]
+commandPath = \case
+    "gate" : commandWord : _ -> ["gate", commandWord]
+    commandWord : _ -> [commandWord]
+    [] -> []
+
+
 -- | Every command with representative arguments: long flags, @--flag=value@,
 -- unique prefixes of command names, a boolean flag given a value, the
--- shared flags before the command word.
+-- shared flags before the command word and between a group's word and
+-- its command's, the command after @--@ with a shared flag's spelling
+-- inside it.
 table :: [([String], Invocation)]
 table =
     [ (["doctor"], plain Doctor)
@@ -157,9 +237,39 @@ table =
     , (["--json", "doctor"], Invocation (Shared Nothing True) Doctor)
     , (["--profile", "p", "scan", "--json"], Invocation (Shared (Just $ ProfileName "p") True) Scan)
     , (["--profile=p", "--json", "sc"], Invocation (Shared (Just $ ProfileName "p") True) Scan)
+    , (["gate", "launch", "demo", "--", "sh", "-c", "exit 3"], plain $ GateLaunch $ named "demo" "sh" ["-c", "exit 3"])
+    ,
+        ( ["gate", "launch", "demo", "--json", "--", "make", "check", "--json"]
+        , Invocation (Shared Nothing True) $ GateLaunch $ named "demo" "make" ["check", "--json"]
+        )
+    , (["gate", "run", "demo", "--", "true"], plain $ GateRun $ named "demo" "true" [])
+    , (["gate", "wait", "demo"], plain $ GateWait WaitOptions {name = gateName "demo", bound = Nothing})
+    ,
+        ( ["gate", "wait", "demo", "--bound", "30"]
+        , plain $ GateWait WaitOptions {name = gateName "demo", bound = Just $ Seconds 30}
+        )
+    ,
+        ( ["gate", "wait", "--bound=5", "demo"]
+        , plain $ GateWait WaitOptions {name = gateName "demo", bound = Just $ Seconds 5}
+        )
+    , (["gate", "status"], plain GateStatus)
+    , (["gate", "status", "--json"], Invocation (Shared Nothing True) GateStatus)
+    , (["gate", "log", "demo"], plain $ GateLog $ gateName "demo")
+    , (["gate", "forget", "demo"], plain $ GateForget $ gateName "demo")
+    ,
+        ( ["--profile", "p", "gate", "wait", "demo"]
+        , Invocation (Shared (Just $ ProfileName "p") False) $ GateWait $ waitFor "demo"
+        )
+    , (["gate", "--json", "status"], Invocation (Shared Nothing True) GateStatus)
+    , (["ga", "wa", "demo"], plain $ GateWait $ waitFor "demo")
+    , (["ps"], plain Ps)
+    , (["ps", "--json"], Invocation (Shared Nothing True) Ps)
+    , (["--profile", "p", "ps"], Invocation (Shared (Just $ ProfileName "p") False) Ps)
     ]
   where
     plain = Invocation (Shared Nothing False)
+    named name program arguments = GateCommandOptions {name = gateName name, command = Argv {program, arguments}}
+    waitFor name = WaitOptions {name = gateName name, bound = Nothing}
 
 
 -- | Every mode, the program included: @--help@ and @-?@ print help and
@@ -174,9 +284,18 @@ helpTests =
     ]
         <> [ testCase "the program's help lists its commands; a command's help its flags" $ do
                 text <- shown ["--help"]
-                mapM_ (`assertContains` text) ["doctor", "scan"]
+                mapM_ (`assertContains` text) ["doctor", "scan", "gate", "ps"]
                 doctorHelp <- shown ["doctor", "--help"]
                 mapM_ (`assertContains` doctorHelp) ["--profile=NAME", "--json"]
+                waitHelp <- shown ["gate", "wait", "--help"]
+                mapM_ (`assertContains` waitHelp) ["--profile=NAME", "--json", "--bound=SECS", "NAME"]
+                launchHelp <- shown ["gate", "launch", "--help"]
+                mapM_ (`assertContains` launchHelp) ["NAME", "-- CMD ARGS..."]
+           , testCase "gate launch's help says the shared flags go before --, the rest is CMD's, names its wait" $ do
+                launchHelp <- T.unwords . T.words <$> shown ["gate", "launch", "--help"]
+                assertContains "--profile and --json go before --" launchHelp
+                assertContains "every word after -- belongs to CMD" launchHelp
+                assertContains "wait up to the profile's bound-seconds for its record" launchHelp
            , testCase "--version is the tool's name and version at every level" $
                 forM_ modePaths $ \path -> do
                     text <- shown $ path <> ["--version"]
@@ -190,56 +309,94 @@ helpTests =
 
 -- | The words that lead to each mode.
 modePaths :: [[String]]
-modePaths = [[], ["doctor"], ["scan"]]
+modePaths = [[], ["doctor"], ["scan"], ["gate"]] <> map (\commandWord -> ["gate", commandWord]) gateWords <> [["ps"]]
 
 
--- | Each validated flag refuses a bad value, naming it; each row's
--- positive control is in the table above.
+-- | Each validated flag and argument refuses a bad value, naming it;
+-- each row's positive control is in the table above.
 refusals :: [TestTree]
 refusals =
-    [ refused "--profile not empty" "--profile" ["doctor", "--profile", ""]
-    , refused "--profile needs a value" "--profile" ["scan", "--profile"]
-    , refused "a boolean flag's value" "--json" ["doctor", "--json=maybe"]
-    , refused "doctor takes no argument" "extra" ["doctor", "extra"]
-    , refused "scan takes no argument" "extra" ["scan", "--json", "extra"]
-    , refused "an unknown flag" "--bogus" ["doctor", "--bogus"]
+    [ refused "--profile not empty" "--profile" ["doctor", "--profile", ""] ["doctor"]
+    , refused "--profile needs a value" "--profile" ["scan", "--profile"] ["scan"]
+    , refused "a boolean flag's value" "--json" ["doctor", "--json=maybe"] ["doctor"]
+    , refused "doctor takes no argument" "extra" ["doctor", "extra"] ["doctor"]
+    , refused "scan takes no argument" "extra" ["scan", "--json", "extra"] ["scan"]
+    , refused "an unknown flag" "--bogus" ["doctor", "--bogus"] ["doctor"]
+    , refused "a gate name with a slash" "letters, digits" ["gate", "launch", "a/b", "--", "true"] ["gate", "launch"]
+    , refused "a gate name that is .." "not .." ["gate", "wait", ".."] ["gate", "wait"]
+    , refused "launch needs NAME" "NAME" ["gate", "launch"] ["gate", "launch"]
+    , refused "launch needs the command after --" "--" ["gate", "launch", "demo"] ["gate", "launch"]
+    , refused "run needs the command after --" "--" ["gate", "run", "demo", "--"] ["gate", "run"]
+    , refused "wait needs NAME" "NAME" ["gate", "wait"] ["gate", "wait"]
+    , refused "log needs NAME" "NAME" ["gate", "log", "--json"] ["gate", "log"]
+    , refused "forget needs NAME" "NAME" ["gate", "forget"] ["gate", "forget"]
+    , refused "--bound at the ceiling" "600" ["gate", "wait", "demo", "--bound", "600"] ["gate", "wait"]
+    , refused "--bound zero" "--bound" ["gate", "wait", "demo", "--bound", "0"] ["gate", "wait"]
+    , refused "--bound not a number" "--bound" ["gate", "wait", "demo", "--bound", "soon"] ["gate", "wait"]
+    , refused "--bound empty" "--bound: give a value, not an empty one" ["gate", "wait", "demo", "--bound="] gateWait
+    , refused "status takes no argument" "extra" ["gate", "status", "extra"] ["gate", "status"]
+    , refused "gate needs a command" "launch" ["gate"] ["gate"]
+    , refused "ps takes no argument" "extra" ["ps", "extra"] ["ps"]
     ]
+  where
+    gateWait = ["gate", "wait"]
 
 
 -- | The arguments are a usage error whose problem names the fragment and
 -- whose words are the command's.
-refused :: String -> Text -> [String] -> TestTree
-refused name fragment argv = testCase name $ do
+refused :: String -> Text -> [String] -> [String] -> TestTree
+refused name fragment argv words' = testCase name $ do
     usage <- assertLeft $ parseArgv argv
     assertContains fragment $ T.pack usage.problem
-    usage.commandWords @?= take 1 argv
+    usage.commandWords @?= words'
 
 
 -- | Generated invocations, within what the command line can say.
 invocations :: Gen Invocation
 invocations = do
-    command <- Gen.enumBounded
-    profile <- Gen.maybe $ ProfileName <$> word
+    command <-
+        Gen.choice
+            [ pure Doctor
+            , pure Scan
+            , GateLaunch <$> gateCommand
+            , GateRun <$> gateCommand
+            , GateWait <$> (WaitOptions <$> gateNames <*> Gen.maybe (Seconds <$> Gen.int (Range.linear 1 599)))
+            , pure GateStatus
+            , GateLog <$> gateNames
+            , GateForget <$> gateNames
+            , pure Ps
+            ]
+    profile <- Gen.maybe $ ProfileName . T.pack <$> word
     json <- Gen.bool
     pure Invocation {shared = Shared {profile, json}, command}
-
-
--- | A value safe as a flag's value: it does not start with a dash.
-word :: Gen Text
-word =
-    T.pack
-        <$> ((:) <$> Gen.alphaNum <*> Gen.string (Range.linear 0 12) (Gen.element wordChars))
   where
-    wordChars = ['a' .. 'z'] <> ['0' .. '9'] <> "._-"
+    gateCommand = do
+        name <- gateNames
+        program <- word
+        arguments <- Gen.list (Range.linear 0 3) (T.pack <$> word)
+        pure GateCommandOptions {name, command = Argv {program, arguments}}
 
 
--- | The arguments that say this invocation, flags in their long form.
+-- | The arguments that say this invocation, flags in their long form,
+-- the shared flags before the command word: every word after @--@
+-- belongs to a gate's command.
 render :: Invocation -> [String]
 render invocation =
-    [commandWord invocation.command]
-        <> maybe [] (\profile -> ["--profile", T.unpack profile.unProfileName]) invocation.shared.profile
+    maybe [] (\profile -> ["--profile", T.unpack profile.unProfileName]) invocation.shared.profile
         <> ["--json" | invocation.shared.json]
+        <> commandArguments invocation.command
   where
-    commandWord = \case
-        Doctor -> "doctor"
-        Scan -> "scan"
+    commandArguments = \case
+        Doctor -> ["doctor"]
+        Scan -> ["scan"]
+        GateLaunch options -> ["gate", "launch"] <> withCommand options
+        GateRun options -> ["gate", "run"] <> withCommand options
+        GateWait options ->
+            ["gate", "wait", T.unpack options.name.unGateName]
+                <> maybe [] (\bound -> ["--bound", show bound.unSeconds]) options.bound
+        GateStatus -> ["gate", "status"]
+        GateLog name -> ["gate", "log", T.unpack name.unGateName]
+        GateForget name -> ["gate", "forget", T.unpack name.unGateName]
+        Ps -> ["ps"]
+    withCommand options =
+        [T.unpack options.name.unGateName, "--", options.command.program] <> map T.unpack options.command.arguments

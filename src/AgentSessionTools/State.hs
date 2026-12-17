@@ -21,6 +21,7 @@ module AgentSessionTools.State
     , StateFailure (..)
     , StateProblem (..)
     , describeStateFailure
+    , describeStateProblem
     ) where
 
 import Data.Aeson (Object, withObject, (.:))
@@ -154,13 +155,16 @@ data StateProblem
 
 -- | One line: the file, why, and the next step.
 describeStateFailure :: StateFailure -> Text
-describeStateFailure failure = T.pack failure.path <> ": " <> why
-  where
-    why = case failure.problem of
-        StateUnreadable problem -> describeFileProblem problem
-        StateUnwritable problem -> describeFileProblem problem
-        StateUndecodable what -> "the state file does not decode (" <> what <> "); move it away to start over"
-        StateUnknownVersion version ->
-            "the state file is version "
-                <> showText version
-                <> ", which this tool does not read; a newer tool wrote it"
+describeStateFailure failure = T.pack failure.path <> ": " <> describeStateProblem failure.problem
+
+
+-- | Why, and the next step; the caller names the file.
+describeStateProblem :: StateProblem -> Text
+describeStateProblem = \case
+    StateUnreadable problem -> describeFileProblem problem
+    StateUnwritable problem -> describeFileProblem problem
+    StateUndecodable what -> "the state file does not decode (" <> what <> "); move it away to start over"
+    StateUnknownVersion version ->
+        "the state file is version "
+            <> showText version
+            <> ", which this tool does not read; a newer tool wrote it"

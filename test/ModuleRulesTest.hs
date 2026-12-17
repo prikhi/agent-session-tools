@@ -213,8 +213,7 @@ lineLengthLimit = 120
 -- left for a later pass that wraps them by hand.
 knownLongLines :: [FilePath]
 knownLongLines =
-    [ "test/AgentSessionTools/CliTest.hs"
-    , "test/AgentSessionTools/ClockTest.hs"
+    [ "test/AgentSessionTools/ClockTest.hs"
     , "test/AgentSessionTools/DoctorTest.hs"
     , "test/AgentSessionTools/FilesTest.hs"
     , "test/AgentSessionTools/GitHub/ActivityTest.hs"
@@ -229,9 +228,7 @@ knownLongLines =
     , "test/AgentSessionTools/GitTest.hs"
     , "test/AgentSessionTools/LogTest.hs"
     , "test/AgentSessionTools/PrivateTest.hs"
-    , "test/AgentSessionTools/ProcessTest.hs"
     , "test/AgentSessionTools/ProfileTest.hs"
-    , "test/AgentSessionTools/RenderTest.hs"
     , "test/AgentSessionTools/ScanTest.hs"
     , "test/AgentSessionTools/Scratch.hs"
     , "test/AgentSessionTools/StateTest.hs"

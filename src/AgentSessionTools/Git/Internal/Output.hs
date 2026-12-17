@@ -8,6 +8,7 @@ module AgentSessionTools.Git.Internal.Output
     ( StatusRow (..)
     , StatusLetter (..)
     , statusLetter
+    , statusLetterChar
     , parseStatusRows
     , TrackedFile (..)
     , TrackedKind (..)
@@ -19,7 +20,9 @@ module AgentSessionTools.Git.Internal.Output
     , parseAddedLines
     ) where
 
+import Data.Aeson (FromJSON, ToJSON)
 import Data.Text (Text)
+import GHC.Generics (Generic)
 import Text.Read (readMaybe)
 
 import Data.Text qualified as T
@@ -27,7 +30,8 @@ import Data.Text qualified as T
 import AgentSessionTools.GitHub.Types (Sha, parseSha)
 
 
--- | One row of @git status@: the two status columns and the path.
+-- | One row of @git status@: the two status columns and the path. Its
+-- JSON form is the gate record's, which keeps the rows of a dirty tree.
 data StatusRow = StatusRow
     { index :: StatusLetter
     -- ^ The first column: the index against @HEAD@.
@@ -39,7 +43,13 @@ data StatusRow = StatusRow
     , renamedFrom :: Maybe FilePath
     -- ^ The old path of a rename or a copy.
     }
-    deriving stock (Eq, Show)
+    deriving stock (Eq, Show, Generic)
+
+
+instance ToJSON StatusRow
+
+
+instance FromJSON StatusRow
 
 
 -- | A status column's value; the letter is git's (@git-status(1)@, the
@@ -65,7 +75,13 @@ data StatusLetter
       Untracked
     | -- | @!@
       Ignored
-    deriving stock (Eq, Show, Bounded, Enum)
+    deriving stock (Eq, Show, Bounded, Enum, Generic)
+
+
+instance ToJSON StatusLetter
+
+
+instance FromJSON StatusLetter
 
 
 -- | A status column from git's letter; a letter git does not document is
@@ -83,6 +99,22 @@ statusLetter = \case
     '?' -> Right Untracked
     '!' -> Right Ignored
     other -> Left $ "not a status letter: " <> T.singleton other
+
+
+-- | A status column as git's letter: 'statusLetter' read back, so
+-- 'Modified' is @M@ and 'Unmodified' a space.
+statusLetterChar :: StatusLetter -> Char
+statusLetterChar = \case
+    Unmodified -> ' '
+    Modified -> 'M'
+    TypeChanged -> 'T'
+    Added -> 'A'
+    Deleted -> 'D'
+    Renamed -> 'R'
+    Copied -> 'C'
+    Unmerged -> 'U'
+    Untracked -> '?'
+    Ignored -> '!'
 
 
 -- | The rows of @git status --porcelain=v1 -z@, which stands for the

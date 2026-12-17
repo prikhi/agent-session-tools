@@ -1,29 +1,68 @@
 {- | Small builders for the values tests put in worlds: the repository,
-logins, branches, commit ids, times, pull requests and their summaries.
-Each takes only what tests vary and fills the rest with plain defaults; a
-builder over a parsed type errors on a refusal, since its input is the
-test's own literal.
+logins, branches, commit ids, times, pull requests and their summaries;
+the demo gate's name, identities, command, paths and records; a
+process-table line; a socket table's header and rows; and the generators
+the properties share. Each takes only what tests vary and fills the rest
+with plain defaults; a builder over a parsed type errors on a refusal,
+since its input is the test's own literal. A value spelled here is
+spelled nowhere else in the suite.
 -}
 module AgentSessionTools.Build
-    ( repository
+    ( -- * GitHub's values
+      repository
     , login
     , branch
     , fullSha
     , utc
     , pull
     , summary
+
+      -- * The demo gate
+    , gateName
+    , demo
+    , supervisorIdentity
+    , childIdentity
+    , command
+    , root
+    , logFile
+    , launched
+    , stale
+    , code3
+    , modifiedRow
+    , renamedRow
+
+      -- * The process table and the socket tables
+    , statLine
+    , port
+    , header
+    , row
+    , anyAddress6
+
+      -- * Generators
+    , gateNames
+    , times
+    , word
     ) where
 
+import Data.ByteString (ByteString)
+import Data.Maybe (fromMaybe)
 import Data.Text (Text)
 import Data.Time (UTCTime (..), fromGregorian)
+import Hedgehog (Gen)
 
 import Data.Text qualified as T
+import Data.Text.Encoding qualified as TE
+import Hedgehog.Gen qualified as Gen
+import Hedgehog.Range qualified as Range
 
+import AgentSessionTools.Gate (GateName, Launched (..), TreeState (..), logPath, parseGateName)
+import AgentSessionTools.Git (StatusLetter (..), StatusRow (..))
 import AgentSessionTools.GitHub.Pull (PullHead (..), PullRequest (..), PullState, PullSummary (..))
 import AgentSessionTools.GitHub.Types
     ( Branch
     , Login
     , MergeableState (..)
+    , NonZeroExit
     , PullNumber (..)
     , Readiness (..)
     , Repository (..)
@@ -33,8 +72,12 @@ import AgentSessionTools.GitHub.Types
     , Url (..)
     , parseBranch
     , parseLogin
+    , parseNonZeroExit
     , parseSha
     )
+import AgentSessionTools.Process (Argv (..), Pid (..), ProcessIdentity (..), StartTicks (..))
+import AgentSessionTools.Profile (LogDir (..), ProfileName (..))
+import AgentSessionTools.Ps (Port, parsePort)
 
 
 -- | The repository tests use: @example-org/example-repo@.
@@ -92,3 +135,140 @@ summary number author state updatedAt =
         , url = Url $ "https://github.test/example-org/example-repo/pull/" <> T.pack (show number)
         , updatedAt
         }
+
+
+-- | A gate name from a literal.
+gateName :: Text -> GateName
+gateName = either (error . T.unpack) id . parseGateName
+
+
+-- | The gate the gate tests name.
+demo :: GateName
+demo = gateName "demo"
+
+
+-- | The demo gate's supervisor: pid 7 at ticks 100.
+supervisorIdentity :: ProcessIdentity
+supervisorIdentity = ProcessIdentity {pid = Pid 7, startTicks = StartTicks 100}
+
+
+-- | The demo gate's command as a process: pid 8 at ticks 101.
+childIdentity :: ProcessIdentity
+childIdentity = ProcessIdentity {pid = Pid 8, startTicks = StartTicks 101}
+
+
+-- | The command the demo gate runs: it prints @hello@ and exits 3.
+command :: Argv
+command = Argv "sh" ["-c", "echo hello; exit 3"]
+
+
+-- | The checkout root on the fake machine.
+root :: FilePath
+root = "/srv/example-repo"
+
+
+-- | The demo gate's log path: under the log dir @/tmp@, the profile
+-- @example@ and the checkout key of 'root'.
+logFile :: FilePath
+logFile = logPath (LogDir "/tmp") (ProfileName "example") root demo
+
+
+-- | The demo gate's fresh record: launched at 08:00 over a clean tree
+-- under 'supervisorIdentity', the command running as 'childIdentity',
+-- its log at 'logFile', not exited.
+launched :: Launched
+launched =
+    Launched
+        { name = demo
+        , supervisor = supervisorIdentity
+        , process = childIdentity
+        , cwd = root
+        , command
+        , logPath = logFile
+        , startedAt = utc 8 0
+        , tree = Clean
+        , exited = Nothing
+        }
+
+
+-- | An earlier launch's record of the demo gate: another supervisor (pid
+-- 5) and another child (pid 6), started at 07:00.
+stale :: Launched
+stale =
+    launched
+        { supervisor = ProcessIdentity {pid = Pid 5, startTicks = StartTicks 50}
+        , process = ProcessIdentity {pid = Pid 6, startTicks = StartTicks 51}
+        , startedAt = utc 7 0
+        }
+
+
+-- | Exit code 3.
+code3 :: NonZeroExit
+code3 = fromMaybe (error "nonzero") $ parseNonZeroExit 3
+
+
+-- | A file modified in the work tree: @src/a.hs@.
+modifiedRow :: StatusRow
+modifiedRow = StatusRow {index = Unmodified, workTree = Modified, path = "src/a.hs", renamedFrom = Nothing}
+
+
+-- | A file renamed in the index: @new.hs@ from @old.hs@.
+renamedRow :: StatusRow
+renamedRow = StatusRow {index = Renamed, workTree = Unmodified, path = "new.hs", renamedFrom = Just "old.hs"}
+
+
+-- | A @/proc/<pid>/stat@ line for the pid whose field 22 (the start
+-- ticks) is the ticks, the other fields a plain sleeping process's.
+statLine :: Int -> Int -> ByteString
+statLine pid ticks =
+    TE.encodeUtf8 $
+        T.pack (show pid) <> " (x) S 1 7 7 0 -1 4194560 0 0 0 0 0 0 0 0 20 0 1 0 " <> T.pack (show ticks) <> " 1000 0\n"
+
+
+-- | A port from a literal.
+port :: Int -> Port
+port = either (error . T.unpack) id . parsePort
+
+
+-- | A socket table's header line, as the kernel prints it.
+header :: Text
+header = "  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode"
+
+
+-- | A socket table's row for the local and remote pairs, the state and
+-- the inode, the other columns as a plain listener's.
+row :: Text -> Text -> Text -> Text -> Text
+row local remote state inode =
+    "   0: "
+        <> local
+        <> " "
+        <> remote
+        <> " "
+        <> state
+        <> " 00000000:00000000 00:00000000 00000000  1000        0 "
+        <> inode
+        <> " 1 0000000000000000 100 0 0 10 0"
+
+
+-- | The unspecified IPv6 address as a socket table spells it: 32 zeros.
+anyAddress6 :: Text
+anyAddress6 = T.replicate 32 "0"
+
+
+-- | Generated gate names: a 'word', which starts with a letter or digit.
+gateNames :: Gen GateName
+gateNames = gateName . T.pack <$> word
+
+
+-- | Generated times in December 2026, to the millisecond.
+times :: Gen UTCTime
+times = do
+    day <- fromGregorian 2026 12 <$> Gen.int (Range.linear 1 28)
+    milliseconds <- Gen.int (Range.linear 0 86399999)
+    pure $ UTCTime day $ fromIntegral milliseconds / 1000
+
+
+-- | A word of letters, digits, dots, dashes and underscores, starting
+-- with a letter or digit: a gate name, and safe as a flag's value.
+word :: Gen String
+word = (:) <$> Gen.alphaNum <*> Gen.string (Range.linear 0 12) (Gen.element $ ['a' .. 'z'] <> ['0' .. '9'] <> "._-")

@@ -62,11 +62,16 @@ commandWords help = mapMaybe wordOf listed
 
 
 -- | The long flags a help names, cmdargs' own (@--help@, @--version@,
--- @--numeric-version@) left out: on each flag line, the first word
--- starting with @--@, up to its @=@.
+-- @--numeric-version@) left out: on each line of the flag table, the
+-- first word starting with @--@, up to its @=@. A flag table line is
+-- one cmdargs lays out as a flag then its help: it starts with a dash
+-- and holds a run of two or more spaces (the help column); a flag
+-- spelled in the prose of a description, which cmdargs reflows with
+-- single spaces, is not one the help provides.
 flagWords :: Text -> [String]
-flagWords help = nub $ mapMaybe flagOf $ T.lines help
+flagWords help = nub $ mapMaybe flagOf $ filter tableLine $ map T.stripStart $ T.lines help
   where
+    tableLine line = "-" `T.isPrefixOf` line && "  " `T.isInfixOf` line
     flagOf line = case filter ("--" `T.isPrefixOf`) $ take 2 $ T.words line of
         word : _
             | name <- T.unpack $ T.drop 2 $ T.takeWhile (/= '=') word

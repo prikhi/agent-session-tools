@@ -6,7 +6,9 @@ a value that breaks its rule is an error naming the key. The
 -}
 module AgentSessionTools.Profile.Internal.Toml
     ( parseProfile
+    , gateKeys
     , harnessCeiling
+    , parseBound
     ) where
 
 import Data.List.NonEmpty (NonEmpty)
@@ -47,6 +49,7 @@ import AgentSessionTools.Profile.Types
     , RepositoryProfile (..)
     , TranscriptProfile (..)
     , WatchProfile (..)
+    , parseLogDir
     , parsePattern
     , parsePrice
     )
@@ -101,8 +104,8 @@ repositoryTable = do
 watchTable :: ParseTable l WatchProfile
 watchTable = do
     bots <- reqKeyOf "bots" $ validatedList "bots" parseLogin
-    pollSeconds <- reqKeyOf "poll-seconds" $ whole "poll-seconds" positiveSeconds
-    boundSeconds <- reqKeyOf "bound-seconds" $ whole "bound-seconds" bound
+    pollSeconds <- reqKeyOf pollSecondsKey $ whole pollSecondsKey positiveSeconds
+    boundSeconds <- reqKeyOf boundSecondsKey $ whole boundSecondsKey parseBound
     pure WatchProfile {bots, pollSeconds, boundSeconds}
 
 
@@ -114,13 +117,34 @@ checksTable = do
     pure ChecksProfile {recentRuns, setupSteps}
 
 
--- | @[gate]@.
+-- | @[gate]@: @log-dir@ an absolute path.
 gateTable :: ParseTable l GateProfile
 gateTable = do
-    logDir <- reqKeyOf "log-dir" $ validated "log-dir" path
-    pollSeconds <- reqKeyOf "poll-seconds" $ whole "poll-seconds" positiveSeconds
-    boundSeconds <- reqKeyOf "bound-seconds" $ whole "bound-seconds" bound
+    logDir <- reqKeyOf logDirKey $ validated logDirKey parseLogDir
+    pollSeconds <- reqKeyOf pollSecondsKey $ whole pollSecondsKey positiveSeconds
+    boundSeconds <- reqKeyOf boundSecondsKey $ whole boundSecondsKey parseBound
     pure GateProfile {logDir, pollSeconds, boundSeconds}
+
+
+-- | The @[gate]@ table's keys, in the example file's order: what the
+-- table's parser reads, and what a missing table's error names.
+gateKeys :: [Text]
+gateKeys = [logDirKey, pollSecondsKey, boundSecondsKey]
+
+
+-- | @[gate]@'s @log-dir@.
+logDirKey :: Text
+logDirKey = "log-dir"
+
+
+-- | The @poll-seconds@ key, of @[gate]@ and @[watch]@ alike.
+pollSecondsKey :: Text
+pollSecondsKey = "poll-seconds"
+
+
+-- | The @bound-seconds@ key, of @[gate]@ and @[watch]@ alike.
+boundSecondsKey :: Text
+boundSecondsKey = "bound-seconds"
 
 
 -- | @[transcript]@ and its @prices@ table, one row per model.
@@ -259,9 +283,10 @@ harnessCeiling :: Seconds
 harnessCeiling = Seconds 600
 
 
--- | A wait's bound: seconds above zero, under 'harnessCeiling'.
-bound :: Integer -> Either Text Seconds
-bound number = do
+-- | A wait's bound: seconds above zero, under 'harnessCeiling'; the one
+-- rule for the profile's @bound-seconds@ keys and for @--bound SECS@.
+parseBound :: Integer -> Either Text Seconds
+parseBound number = do
     seconds <- positive number
     if seconds >= harnessCeiling.unSeconds
         then

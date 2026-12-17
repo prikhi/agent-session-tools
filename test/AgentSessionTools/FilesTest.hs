@@ -1,6 +1,7 @@
 {- | The Files effect: the real disk and the fake answer the same program,
-a write lands whole, a link's target is read, and a missing path is
-named with its problem.
+a write lands whole, an append lands at the end and makes the file, a
+one-level listing names a directory's entries, a link's target is read,
+and a missing path is named with its problem.
 -}
 module AgentSessionTools.FilesTest
     ( tests
@@ -8,7 +9,7 @@ module AgentSessionTools.FilesTest
 
 import Data.ByteString (ByteString)
 import Effectful (Eff, runEff, runPureEff, (:>))
-import System.Directory (createFileLink)
+import System.Directory (createDirectory, createFileLink)
 import System.FilePath ((</>))
 import System.IO.Temp (withSystemTempDirectory)
 import Test.Tasty (TestTree, testGroup)
@@ -22,8 +23,10 @@ import AgentSessionTools.Files
     ( FileFailure (..)
     , FileProblem (..)
     , Files
+    , appendBytes
     , describeFileFailure
     , describeFileProblem
+    , listEntries
     , listFiles
     , pathExists
     , readBytes
@@ -77,6 +80,41 @@ tests =
                     (,) <$> listFiles dir <*> readBytes file
                 listed @?= Right ["state.json"]
                 back @?= Right "{\"v\":2}"
+        , testCase "an append makes the file and its directories, then lands at the end; real disk and fake agree" $
+            withSystemTempDirectory "files" $ \dir -> do
+                let file = dir </> "logs" </> "gate.log"
+                    program :: (Files :> es) => Eff es Appended
+                    program = do
+                        first' <- appendBytes file "one\n"
+                        second <- appendBytes file "two\n"
+                        back <- readBytes file
+                        pure Appended {first = first', second, back}
+                real <- runEff $ runFilesIO program
+                let (onFake, _, _) = runPureEff $ runFake emptyWorld $ runFilesFake program
+                real @?= onFake
+                real @?= Appended {first = Right (), second = Right (), back = Right "one\ntwo\n"}
+        , testCase "a tree listing of a missing directory is Missing, of an empty one no files; the fake agrees" $
+            withSystemTempDirectory "files" $ \dir -> do
+                let empty = dir </> "empty"
+                    none = dir </> "none"
+                    program :: (Files :> es) => Eff es (Either FileFailure [FilePath], Either FileFailure [FilePath])
+                    program = (,) <$> listFiles none <*> listFiles empty
+                createDirectory empty
+                real <- runEff $ runFilesIO program
+                let (onFake, _, _) = runPureEff $ runFake emptyWorld {directories = [empty]} $ runFilesFake program
+                real @?= onFake
+                real @?= (Left (FileFailure none Missing), Right [])
+        , testCase "a one-level listing names the entries, files and directories alike, sorted; a missing one is Missing" $
+            withSystemTempDirectory "files" $ \dir -> do
+                let program :: (Files :> es) => Eff es (Either FileFailure [FilePath], Either FileFailure [FilePath])
+                    program = do
+                        _ <- writeBytes (dir </> "b" </> "deep.txt") "x"
+                        _ <- writeBytes (dir </> "a.txt") "y"
+                        (,) <$> listEntries dir <*> listEntries (dir </> "none")
+                real <- runEff $ runFilesIO program
+                let (onFake, _, _) = runPureEff $ runFake emptyWorld $ runFilesFake program
+                real @?= onFake
+                real @?= (Right ["a.txt", "b"], Left (FileFailure (dir </> "none") Missing))
         , testCase "a link's target is read as the link spells it; the fake's links answer the same; a missing link is Missing" $
             withSystemTempDirectory "files" $ \dir -> do
                 let link = dir </> "cwd"
@@ -97,3 +135,16 @@ tests =
                 assertContains "check the path" $ describeFileFailure $ FileFailure "f" Missing
                 assertContains "f: " $ describeFileFailure $ FileFailure "f" Missing
         ]
+
+
+-- | What the append case reads back: the two appends' answers and the
+-- file after them.
+data Appended = Appended
+    { first :: Either FileFailure ()
+    -- ^ The first append's answer.
+    , second :: Either FileFailure ()
+    -- ^ The second append's answer.
+    , back :: Either FileFailure ByteString
+    -- ^ The file read back after both.
+    }
+    deriving stock (Eq, Show)

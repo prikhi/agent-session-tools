@@ -26,11 +26,11 @@ import AgentSessionTools.Build (branch, fullSha)
 import AgentSessionTools.Cli.Doctor (scanExitHelp, scanRequests)
 import AgentSessionTools.Exit (Exit (..), exitCode)
 import AgentSessionTools.Fake
-    ( FakeCall (..)
-    , FakeCheckout (..)
+    ( FakeCheckout (..)
     , World (..)
     , emptyWorld
     , fakeCheckout
+    , isGitHubCall
     , runFake
     , runFilesFake
     , runGitFake
@@ -234,13 +234,6 @@ tests =
     runScan world input = let (got, _, _) = runPureEff $ runFake world $ runFilesFake $ runGitFake $ scan input in got
     scanReal repo terms =
         runEff $ runFilesIO $ runProcessIO $ runGitProcess $ scan ScanInput {root = repo, base = mainBase, terms}
-    isGitHubCall = \case
-        GotPull _ -> True
-        ListedMyOpenPulls -> True
-        GotFiles _ -> True
-        GotActivity _ _ -> True
-        RanProgram _ -> False
-        StartedDetached _ _ -> False
 
 
 -- | A term from its spelling.

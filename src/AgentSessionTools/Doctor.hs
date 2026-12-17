@@ -43,8 +43,6 @@ import Effectful (Eff, (:>))
 import System.FilePath (takeDirectory, takeFileName, (</>))
 
 import Data.Text qualified as T
-import Data.Text.Encoding qualified as TE
-import Data.Text.Encoding.Error qualified as TE
 
 import AgentSessionTools.Clock (Clock, now)
 import AgentSessionTools.Doctor.Types
@@ -82,7 +80,7 @@ import AgentSessionTools.Profile
     , originRepository
     )
 import AgentSessionTools.State (StateDir (..), stateFilePath)
-import AgentSessionTools.Text (firstLine)
+import AgentSessionTools.Text (decodeLenient, firstLine)
 import AgentSessionTools.Token (TokenError (..), ghHost, ghProgram, ghTokenVariables, readGhToken)
 
 
@@ -286,10 +284,11 @@ stateLine input = \case
 presentLine :: DoctorCheck -> Text -> Timed (Either ProcessFailure Finished) -> DoctorLine
 presentLine check program version = case version.value of
     Right finished -> case finished.exit of
-        ExitedZero -> line check Local version.spent Ok $ Just $ firstLine $ decode finished.stdout
+        ExitedZero -> line check Local version.spent Ok $ Just $ firstLine $ decodeLenient finished.stdout
         ExitedNonZero code ->
-            brokenLine (ProgramExited ProgramExitedData {program, code, line = firstLine $ decode finished.stderr}) $
-                versionNext program
+            brokenLine
+                (ProgramExited ProgramExitedData {program, code, line = firstLine $ decodeLenient finished.stderr})
+                (versionNext program)
     Left (ProgramNotFound _) -> brokenLine (ProgramMissing program) $ install program
     Left (ProgramNotStarted notStarted) -> brokenLine (ProgramNotStartable notStarted) $ versionNext program
     -- A detached start's failures never come from a run; the type admits
@@ -299,7 +298,6 @@ presentLine check program version = case version.value of
         notStarted = ProgramNotStartedData {program = T.unpack program, why = describeProcessFailure failure}
   where
     brokenLine reason next = line check Local version.spent (broken reason next) Nothing
-    decode = TE.decodeUtf8With TE.lenientDecode
 
 
 -- | Run the program's @--version@ by hand, so its failure shows.

@@ -15,12 +15,13 @@ import Effectful (runEff)
 import System.Directory (createFileLink, getPermissions, setOwnerExecutable, setPermissions)
 import System.FilePath (takeDirectory, (</>))
 import Test.Tasty (TestTree, testGroup)
-import Test.Tasty.HUnit (assertFailure, testCase, (@?=))
+import Test.Tasty.HUnit (assertEqual, assertFailure, testCase, (@?=))
 
 import Data.Text qualified as T
 
 import AgentSessionTools.Assert (assertContains, assertPlainAscii, assertRight)
 import AgentSessionTools.Build (branch, fullSha, repository)
+import AgentSessionTools.Exit (Exit (..))
 import AgentSessionTools.Git
     ( AddedLine (..)
     , BaseRef (..)
@@ -40,6 +41,7 @@ import AgentSessionTools.Git
     , commitsSince
     , defaultBaseRef
     , describeGitFailure
+    , gitFailureExit
     , headSha
     , mergeBase
     , originUrl
@@ -50,6 +52,7 @@ import AgentSessionTools.Git
     , parseTrackedKind
     , runGitProcess
     , statusLetter
+    , statusLetterChar
     , statusRows
     , trackedFiles
     , withoutUserInfo
@@ -206,6 +209,9 @@ tests =
                 , ('!', Ignored)
                 ]
             statusLetter 'X' @?= Left "not a status letter: X"
+            mapM_
+                (\letter -> assertEqual (show letter) (Right letter) $ statusLetter $ statusLetterChar letter)
+                [minBound .. maxBound]
             parseStatusRows " M a.txt\0R  new.txt\0old.txt\0?? b\0"
                 @?= Right
                     [ StatusRow Unmodified Modified "a.txt" Nothing
@@ -248,12 +254,7 @@ tests =
             parseAddedLines ("\0" <> sha.unSha <> "\n+++ a.txt\n@@ nonsense @@\n+x\n") @?= Left "not a hunk header: @@ nonsense @@"
             parseAddedLines "garbage" @?= Left "not a patch record: garbage"
         , testCase "every failure's line is ASCII and names what git was doing: each read through each constructor" $ do
-            let code128 = fromMaybe (error "nonzero") $ parseNonZeroExit 128
-                exited which = GitExited GitExitedData {read = which, code = code128, line = "fatal: no"}
-                unexpected which = GitOutputUnexpected GitOutputUnexpectedData {read = which, why = "nope"}
-                notFound = GitUnavailable $ ProgramNotFound "git"
-                notStarted = GitUnavailable $ ProgramNotStarted ProgramNotStartedData {program = "git", why = "a fault"}
-                naming =
+            let naming =
                     [ (ReadRoot, "checkout root")
                     , (ReadOrigin, "origin URL")
                     , (ReadHead, "HEAD")
@@ -267,15 +268,24 @@ tests =
             map fst naming @?= [minBound .. maxBound]
             mapM_
                 ( \(which, fragment) -> do
-                    describes (fragment <> ": fatal: no") $ exited which
-                    describes (fragment <> ": nope") $ unexpected which
+                    describes (fragment <> ": fatal: no") $ exitedOn which
+                    describes (fragment <> ": nope") $ unexpectedOn which
                 )
                 naming
             describes "not installed" notFound
             describes "could not be started: a fault" notStarted
+        , testCase "every git failure exits 6, a read the tool could not make, by enumeration" $
+            mapM_
+                (\failure -> assertEqual (show failure) Unreachable $ gitFailureExit failure)
+                [notFound, notStarted, exitedOn ReadRoot, unexpectedOn ReadRoot]
         ]
   where
     run = runEff . runProcessIO . runGitProcess
+    code128 = fromMaybe (error "nonzero") $ parseNonZeroExit 128
+    exitedOn which = GitExited GitExitedData {read = which, code = code128, line = "fatal: no"}
+    unexpectedOn which = GitOutputUnexpected GitOutputUnexpectedData {read = which, why = "nope"}
+    notFound = GitUnavailable $ ProgramNotFound "git"
+    notStarted = GitUnavailable $ ProgramNotStarted ProgramNotStartedData {program = "git", why = "a fault"}
     describes :: Text -> GitFailure -> IO ()
     describes fragment failure = do
         let line = describeGitFailure failure

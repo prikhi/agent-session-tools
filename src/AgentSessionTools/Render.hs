@@ -1,15 +1,24 @@
 {- | The text of every report and every stop line: the per-command
-renderers composed, text only, ASCII only. A report's first line is the
-verdict; the lines after it are one item each, in aligned columns. The
-JSON form of a report is the typed report itself through aeson, so
-nothing parses the text. A stop line is the one stderr line a command
-prints when it refuses or errors, in the one form every command uses,
-with the next command on its own line when there is one.
+renderers composed, text only. The tool's own words are ASCII; a line it
+echoes but did not write (a log's tail, a process's argv) is folded onto
+printable ASCII, a character outside it shown as @?@. A report's first
+line is the verdict; the lines after it are one item each, in aligned
+columns. The JSON form of a report is the typed report itself through
+aeson, which keeps every echoed text exact, so nothing parses the text.
+A stop line is the one stderr line a
+command prints when it refuses or errors, in the one form every command
+uses, with the next command on its own line when there is one.
 -}
 module AgentSessionTools.Render
     ( -- * Reports
       renderDoctor
     , renderScan
+    , renderLaunched
+    , renderWaited
+    , renderGateStatus
+    , renderGateLog
+    , renderForgotten
+    , renderPs
     , encodeReport
 
       -- * Stop lines
@@ -19,11 +28,15 @@ module AgentSessionTools.Render
     , profileStop
     , checkoutStop
     , scanStop
+    , psStop
     , tokenStop
+    , gateErrorStop
+    , supervisorErrorStop
+    , launchRefusalStop
+    , namedGateRefusalStop
     ) where
 
 import Data.Aeson (ToJSON, encode)
-import Data.Maybe (fromMaybe)
 import Data.Text (Text)
 
 import Data.ByteString.Lazy qualified as LBS
@@ -32,31 +45,42 @@ import Data.Text qualified as T
 import Data.Text.Encoding qualified as TE
 
 import AgentSessionTools.Cli.Types (CommandLineError (..))
-import AgentSessionTools.Doctor
-    ( DoctorCheck (..)
-    , DoctorFailure (..)
-    , DoctorFailureReason (..)
-    , DoctorLine (..)
-    , DoctorReport (..)
-    , ProgramExitedData (..)
-    , Ran (..)
-    , Result (..)
-    , SkipReason (..)
-    , Spent (..)
-    )
+import AgentSessionTools.Doctor.Render (renderDoctor)
 import AgentSessionTools.Files (FileFailure (..), describeFileProblem)
+import AgentSessionTools.Gate.Failure
+    ( GateError (..)
+    , GateErrorKind (..)
+    , GateStillRunningData (..)
+    , GateStillStartingData (..)
+    , LaunchRefusal (..)
+    , LogUnreadableData (..)
+    , NamedGateRefusal (..)
+    , RecordNotWrittenData (..)
+    , SupervisorError (..)
+    , gateForgetNext
+    , gateStatusNext
+    , gateWaitNext
+    , psNext
+    )
+import AgentSessionTools.Gate.Render (renderForgotten, renderGateLog, renderGateStatus, renderLaunched, renderWaited)
+import AgentSessionTools.Gate.Types (GateName (unGateName), NamedGate (..), ProcessStanding (..))
 import AgentSessionTools.Git (GitFailure, describeGitFailure)
-import AgentSessionTools.GitHub.Types (NextCommand (..), NonZeroExit (unNonZeroExit), Sha (..))
+import AgentSessionTools.GitHub.Types (NextCommand (..), Seconds (..), Sha (..))
 import AgentSessionTools.Private (renderTerm)
-import AgentSessionTools.Process (ProgramNotStartedData (..))
+import AgentSessionTools.Process (Pid (..), ProcessIdentity (..), describeProcessFailure, ownProcStatPath)
 import AgentSessionTools.Profile
-    ( ProfileError (..)
+    ( OriginHasNoProfileData (..)
+    , ProfileError (..)
     , ProfileInvalidData (..)
     , ProfileName (..)
     , ProfileNotFoundData (..)
+    , ProfileTableAbsentData (..)
     , ProfileUnreadableData (..)
     , ProfilesUnlistedData (..)
+    , describeProfileError
     )
+import AgentSessionTools.Ps (PsError (..))
+import AgentSessionTools.Ps.Render (renderPs)
 import AgentSessionTools.Scan
     ( HitSite (..)
     , InAddedLineData (..)
@@ -66,94 +90,9 @@ import AgentSessionTools.Scan
     , ScanError (..)
     , ScanReport (..)
     )
-import AgentSessionTools.Text (showText)
+import AgentSessionTools.State (StateFailure (..), StateProblem (..), describeStateProblem)
+import AgentSessionTools.Text (count, plainAscii, showText)
 import AgentSessionTools.Token (TokenError, describeTokenError)
-
-
--- | The verdict, then one line per check: the mark, the check, where it
--- ran, what it cost, and what it found or why it did not run. From a
--- report with one passing line the text is @OK: 1 check passed@, then
--- @OK    profile matches origin  local        6 ms  profile example@.
-renderDoctor :: DoctorReport -> Text
-renderDoctor report = T.unlines $ verdict : map checkLine report.lines
-  where
-    verdict
-        | brokenCount > 0 =
-            "FAIL: " <> count brokenCount "check" <> " broken, " <> count okCount "check" <> " passed" <> skips
-        | otherwise = "OK: " <> count okCount "check" <> " passed" <> skips
-    skips = if skipCount > 0 then ", " <> count skipCount "check" <> " skipped" else ""
-    brokenCount = length $ filter (isBroken . (.result)) report.lines
-    skipCount = length $ filter (isSkip . (.result)) report.lines
-    okCount = length $ filter ((== Ok) . (.result)) report.lines
-    isBroken = \case
-        Broken _ -> True
-        Ok -> False
-        Skip _ -> False
-    isSkip = \case
-        Skip _ -> True
-        Ok -> False
-        Broken _ -> False
-    checkLine entry =
-        T.justifyLeft 6 ' ' (mark entry.result)
-            <> T.justifyLeft 24 ' ' (checkWords entry.check)
-            <> T.justifyLeft 8 ' ' (ranWord entry.ran)
-            <> T.justifyRight 6 ' ' (showText entry.spent.unMilliseconds)
-            <> " ms  "
-            <> detail entry
-    mark = \case
-        Ok -> "OK"
-        Skip _ -> "SKIP"
-        Broken _ -> "FAIL"
-    detail entry = case entry.result of
-        Ok -> fromMaybe "" entry.note
-        Skip reason -> "skipped: " <> skipWords reason
-        Broken failure -> reasonWords failure.reason <> "; next: " <> failure.next.unNextCommand
-
-
--- | A check as words.
-checkWords :: DoctorCheck -> Text
-checkWords = \case
-    ProfileMatchesOrigin -> "profile matches origin"
-    GhLoggedIn -> "gh logged in"
-    TokenReadable -> "token readable"
-    StateDirWritable -> "state dir writable"
-    GitPresent -> "git present"
-    GhPresent -> "gh present"
-
-
--- | Where a check ran, as a word.
-ranWord :: Ran -> Text
-ranWord = \case
-    Local -> "local"
-    AtGitHub -> "github"
-
-
--- | Why a check did not run, as words.
-skipWords :: SkipReason -> Text
-skipWords = \case
-    NoProfileForOrigin -> "no profile for this origin"
-    GhMissing -> "gh is missing"
-    GhCouldNotStart -> "gh could not start"
-    GitMissing -> "git is missing"
-    ProfileLineBroken -> "the profile line is broken"
-
-
--- | Why a check is broken, as words.
-reasonWords :: DoctorFailureReason -> Text
-reasonWords = \case
-    OriginMatchesNoProfile url -> "no profile matches origin " <> url
-    OriginUnreadable failure -> "the origin could not be read: " <> describeGitFailure failure
-    NotLoggedIn -> "gh is not logged in"
-    TokenUnreadable -> "gh printed no token"
-    StateDirNotWritable directory -> "not writable: " <> T.pack directory
-    ProgramMissing program -> program <> " is not installed or not on the PATH"
-    ProgramExited exited ->
-        exited.program <> " --version exited " <> showText exited.code.unNonZeroExit <> stderrLine exited.line
-    ProgramNotStartable notStarted -> T.pack notStarted.program <> " could not be started: " <> notStarted.why
-  where
-    -- The first stderr line follows a colon; a program that wrote none
-    -- gets no colon.
-    stderrLine written = if T.null written then "" else ": " <> written
 
 
 -- | The verdict, then one line per hit: where, and the term. From a
@@ -194,11 +133,6 @@ renderScan report = T.unlines $ verdict : map hitLine report.hits
         InFile inFile -> T.pack inFile.file <> ":" <> showText inFile.lineNumber
         InCommit inCommit -> inCommit.commit.unSha <> ":" <> showText inCommit.lineNumber
         InAddedLine inLine -> inLine.commit.unSha <> ":" <> T.pack inLine.file <> ":" <> showText inLine.lineNumber
-
-
--- | A count with its noun: @1 file@, @2 files@.
-count :: Int -> Text -> Text
-count number noun = showText number <> " " <> noun <> (if number == 1 then "" else "s")
 
 
 -- | The typed report as JSON, one line.
@@ -258,7 +192,8 @@ usageStop usage =
         }
 
 
--- | A profile could not be used.
+-- | A profile could not be used; for no profile naming the origin and
+-- for a missing table, the why is the error's own line.
 profileStop :: Text -> ProfileError -> Stop
 profileStop command = \case
     ProfilesUnlisted unlisted ->
@@ -273,6 +208,18 @@ profileStop command = \case
             ("no profile named " <> notFound.name.unProfileName)
             (T.pack notFound.directory)
             "name a .toml file in the directory, without the extension"
+    OriginHasNoProfile none ->
+        Stop
+            { command
+            , what = "no profile names the origin " <> none.origin
+            , site = T.pack none.directory
+            , why = describeProfileError $ OriginHasNoProfile none
+            , next = Just $ NextCommand "agent-session-tools doctor"
+            }
+    ProfileTableAbsent absent ->
+        stop ("no [" <> absent.table <> "] table") (T.pack absent.file) $
+            describeProfileError $
+                ProfileTableAbsent absent
   where
     stop what site why = Stop {command, what, site, why, next = Nothing}
 
@@ -310,6 +257,21 @@ scanStop = \case
             }
 
 
+-- | The process listing could not read a table, or its own line of the
+-- process table: the file is the site.
+psStop :: PsError -> Stop
+psStop = \case
+    ProcessTableUnlisted failure ->
+        stop "the process table could not be listed" failure.path (describeFileProblem failure.problem)
+    SocketTableUnread failure ->
+        stop "a socket table could not be read" failure.path (describeFileProblem failure.problem)
+    OwnPidUnread failure ->
+        stop "the own process-table line could not be read" failure.path (describeFileProblem failure.problem)
+    OwnPidUnparsed why -> stop "the own process-table line does not parse" ownProcStatPath why
+  where
+    stop what path why = Stop {command = "ps", what, site = T.pack path, why, next = Nothing}
+
+
 -- | No token for a command that needs one.
 tokenStop :: Text -> TokenError -> Stop
 tokenStop command failure =
@@ -320,3 +282,141 @@ tokenStop command failure =
         , why = describeTokenError failure
         , next = Just $ NextCommand "agent-session-tools doctor"
         }
+
+
+-- | A gate command could not read, remove or get a file: the file is
+-- the site, the kind says what and why. A record that does not decode,
+-- or is of a version this tool does not read, names @rm -f@ on it as
+-- the next command (the tool never removes what it cannot read; the
+-- agent clears it knowingly); a log that could not be read, or is
+-- another launch's, names @gate forget@ on its gate; a file still there
+-- after its removal names @rm -f@ on it; a supervisor that wrote no
+-- record carries its standing, the wait, and the log's last lines
+-- folded onto ASCII and joined by @ | @, and when it still runs names
+-- @ps@ as the next command.
+gateErrorStop :: Text -> Maybe ProfileName -> GateError -> Stop
+gateErrorStop command profile failure = case failure.why of
+    RecordUnreadable problem -> stop "the record could not be used" (describeStateProblem problem) (clearNext problem)
+    LogUnreadable unreadable ->
+        stop "the log could not be read" (describeFileProblem unreadable.problem) $
+            Just $
+                gateForgetNext profile unreadable.name
+    LogNotThisLaunch name ->
+        stop
+            "the log is not this launch's"
+            "its header names another supervisor than the record does, or is missing; the log was replaced or truncated"
+            (Just $ gateForgetNext profile name)
+    GatesUnlisted problem -> stop "the gates directory could not be listed" (describeFileProblem problem) Nothing
+    NotRemoved -> stop "the file is still there after its removal" "remove it by hand" (Just removeNext)
+    SupervisorNotStarted problem -> stop "the supervisor could not be started" (describeProcessFailure problem) Nothing
+    RecordNotWritten missing -> stop "the supervisor wrote no record" (notWritten missing) (notWrittenNext missing)
+  where
+    stop what why next = Stop {command, what, site = T.pack failure.file, why, next}
+    -- rm -f: the last flag wins under GNU rm, so the line holds under an
+    -- rm -i alias, where a non-TTY call would fail silently.
+    removeNext = NextCommand $ "rm -f " <> quoted failure.file
+    -- A record whose content the tool cannot use is cleared by hand; one
+    -- the disk refused to read or write is not the content's fault.
+    clearNext = \case
+        StateUndecodable _ -> Just removeNext
+        StateUnknownVersion _ -> Just removeNext
+        StateUnreadable _ -> Nothing
+        StateUnwritable _ -> Nothing
+    notWritten missing = standingWords missing <> tailWords missing.logTail
+    standingWords missing = case missing.standing of
+        Gone -> "supervisor pid " <> showText missing.supervisor.pid.unPid <> " exited before writing it"
+        Live ->
+            "supervisor pid "
+                <> showText missing.supervisor.pid.unPid
+                <> " is still running after "
+                <> showText missing.waited.unSeconds
+                <> " s without writing it, and a second launch is refused while it lives"
+    notWrittenNext missing = case missing.standing of
+        Gone -> Nothing
+        Live -> Just psNext
+    tailWords = \case
+        [] -> "; the log is empty"
+        lines' -> "; the log ends: " <> T.intercalate " | " (map plainAscii lines')
+
+
+-- | The supervisor could not run the command to its end; its stderr is
+-- the gate's log, so the line lands there for @launch@ and @wait@ to
+-- show.
+supervisorErrorStop :: SupervisorError -> Stop
+supervisorErrorStop = \case
+    OwnLineUnread failure ->
+        stop "the supervisor's own process-table line could not be read" (T.pack failure.path) $
+            describeFileProblem failure.problem
+    OwnLineUnparsed why -> stop "the supervisor's own process-table line does not parse" (T.pack ownProcStatPath) why
+    TreeStateUnread failure -> stop "the tree state could not be read" "the checkout" (describeGitFailure failure)
+    LogUnappendable failure ->
+        stop "the log could not be appended to" (T.pack failure.path) (describeFileProblem failure.problem)
+    CommandNotStarted failure -> stop "the command could not be started" "the command" (describeProcessFailure failure)
+    RecordUnwritable failure ->
+        stop "the record could not be written" (T.pack failure.path) (describeStateProblem failure.problem)
+  where
+    stop what site why = Stop {command = "gate run", what, site, why, next = Nothing}
+
+
+-- | A launch refused: the gate is still running, with the wait as the
+-- next command; or its supervisor is still starting it, with @ps@ as
+-- the next command, since no record exists yet for the wait to read.
+launchRefusalStop :: Maybe ProfileName -> LaunchRefusal -> Stop
+launchRefusalStop profile = \case
+    GateStillRunning running ->
+        Stop
+            { command = "gate launch"
+            , what = "gate " <> running.name.unGateName <> " is still running"
+            , site = "supervisor pid " <> showText running.supervisor.pid.unPid
+            , why = "one running gate per name; wait for it, or launch under another name"
+            , next = Just $ gateWaitNext profile running.name
+            }
+    GateStillStarting starting ->
+        Stop
+            { command = "gate launch"
+            , what = "gate " <> starting.name.unGateName <> " is still starting"
+            , site = "supervisor pid " <> showText starting.supervisor.unPid
+            , why = "it has not written its record yet, and a second launch is refused while it lives"
+            , next = Just psNext
+            }
+
+
+-- | A command given @NAME@ refused: no gate of the name, with the listing
+-- as the next command; @forget@ on a running gate, with the wait as the
+-- next command; or @forget@ on a starting gate (a log whose header names
+-- a live supervisor, and no record yet), with @ps@ as the next command,
+-- since there is no record for the wait to read.
+namedGateRefusalStop :: Text -> Maybe ProfileName -> NamedGateRefusal -> Stop
+namedGateRefusalStop command profile = \case
+    NoSuchGate gate ->
+        Stop
+            { command
+            , what = "no gate named " <> gate.name.unGateName
+            , site = T.pack gate.recordFile
+            , why = "nothing was launched under that name here, or it was forgotten"
+            , next = Just $ gateStatusNext profile
+            }
+    StillRunning running ->
+        Stop
+            { command
+            , what = "gate " <> running.name.unGateName <> " is still running"
+            , site = "supervisor pid " <> showText running.supervisor.pid.unPid
+            , why = "a running gate is not forgotten; wait for it"
+            , next = Just $ gateWaitNext profile running.name
+            }
+    StillStarting starting ->
+        Stop
+            { command
+            , what = "gate " <> starting.name.unGateName <> " is still starting"
+            , site = "supervisor pid " <> showText starting.supervisor.unPid
+            , why = "it has not written its record yet, and a starting gate is not forgotten while its supervisor lives"
+            , next = Just psNext
+            }
+
+
+-- | A path in single quotes, so a space in it survives a shell; a single
+-- quote inside it is written @'\\''@ (the quote closed, escaped, and
+-- opened again), which sh reads as the one character. From @/a'b c@ it
+-- is @'/a'\\''b c'@.
+quoted :: FilePath -> Text
+quoted path = "'" <> T.replace "'" "'\\''" (T.pack path) <> "'"

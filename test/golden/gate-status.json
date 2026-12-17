@@ -1,0 +1,12 @@
+{
+  "gates": [
+    {"name": "demo", "liveness": {"tag": "Passed"}, "lastLine": "EXIT=0"},
+    {"name": "fourth", "liveness": {"tag": "Failed", "contents": 3}, "lastLine": "EXIT=3"},
+    {"name": "other", "liveness": {"tag": "Running"}, "lastLine": "building..."},
+    {
+      "name": "third",
+      "liveness": {"tag": "Vanished"},
+      "lastLine": "# agent-session-tools gate third started 2026-12-08T08:00:00Z supervisor 9"
+    }
+  ]
+}

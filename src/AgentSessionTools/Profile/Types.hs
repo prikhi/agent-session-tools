@@ -1,10 +1,12 @@
 {- | The profile's typed values: one record per table of the file, each
-key read once into its type. A value with a rule (a price, a pattern)
-has its parser beside it. A path or a marker is stored as the text the
-file gives, checked non-empty; each becomes its own type when the
-command that consumes it lands (the trigger: that command's ticket, which
-adds the type beside the command). "AgentSessionTools.Profile" re-exports
-these with the file's reader and the profiles on the machine.
+key read once into its type. A value with a rule (a price, a pattern,
+the gate's log dir) has its parser beside it. The transcript's projects
+dir, the census's notes root and the eval's marker and first path are
+stored as the text the file gives, checked non-empty; each becomes its
+own type when the command that consumes it lands (the trigger: that
+command's ticket, which adds the type beside the command).
+"AgentSessionTools.Profile" re-exports these with the file's reader and
+the profiles on the machine.
 -}
 module AgentSessionTools.Profile.Types
     ( Profile (..)
@@ -12,6 +14,8 @@ module AgentSessionTools.Profile.Types
     , WatchProfile (..)
     , ChecksProfile (..)
     , GateProfile (..)
+    , LogDir (..)
+    , parseLogDir
     , TranscriptProfile (..)
     , ModelName (..)
     , ModelPrices (..)
@@ -107,7 +111,7 @@ data ChecksProfile = ChecksProfile
 
 -- | @[gate]@.
 data GateProfile = GateProfile
-    { logDir :: FilePath
+    { logDir :: LogDir
     -- ^ Where gate logs live (@log-dir@).
     , pollSeconds :: Seconds
     -- ^ Between polls under @gate wait@ (@poll-seconds@).
@@ -116,6 +120,22 @@ data GateProfile = GateProfile
     -- ceiling as the watch's.
     }
     deriving stock (Eq, Show)
+
+
+-- | The directory gate logs live under: an absolute path, built by its
+-- parser, so the supervisor and every later command find the same log
+-- whatever directory each runs in.
+newtype LogDir = LogDir {unLogDir :: FilePath}
+    deriving stock (Eq, Show)
+
+
+-- | A log dir from its text: not empty, and absolute (@~@ is not
+-- expanded). From @/tmp@ the dir is @/tmp@; @logs@ is refused.
+parseLogDir :: Text -> Either Text LogDir
+parseLogDir raw
+    | T.null raw = Left "give a path, not an empty one"
+    | not ("/" `T.isPrefixOf` raw) = Left $ "give an absolute path, not " <> raw
+    | otherwise = Right $ LogDir $ T.unpack raw
 
 
 -- | @[transcript]@.

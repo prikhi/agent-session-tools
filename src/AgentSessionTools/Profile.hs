@@ -16,6 +16,11 @@ module AgentSessionTools.Profile
     , WatchProfile (..)
     , ChecksProfile (..)
     , GateProfile (..)
+    , LogDir (..)
+    , parseLogDir
+    , gateKeys
+    , harnessCeiling
+    , parseBound
     , TranscriptProfile (..)
     , ModelName (..)
     , ModelPrices (..)
@@ -47,6 +52,8 @@ module AgentSessionTools.Profile
     , ProfileUnreadableData (..)
     , ProfileInvalidData (..)
     , ProfileNotFoundData (..)
+    , OriginHasNoProfileData (..)
+    , ProfileTableAbsentData (..)
     , describeProfileError
     , profileErrorExit
     ) where
@@ -68,13 +75,14 @@ import Data.Text.Encoding qualified as TE
 import AgentSessionTools.Exit (Exit (UsageError))
 import AgentSessionTools.Files (FileFailure (..), FileProblem (..), Files, describeFileProblem, listFiles, readBytes)
 import AgentSessionTools.GitHub.Types (Repository, parseRepository)
-import AgentSessionTools.Profile.Internal.Toml (parseProfile)
+import AgentSessionTools.Profile.Internal.Toml (gateKeys, harnessCeiling, parseBound, parseProfile)
 import AgentSessionTools.Profile.Types
     ( CensusProfile (..)
     , ChecksProfile (..)
     , DiagramProfile (..)
     , EvalProfile (..)
     , GateProfile (..)
+    , LogDir (..)
     , ModelName (..)
     , ModelPrices (..)
     , Pattern
@@ -87,6 +95,7 @@ import AgentSessionTools.Profile.Types
     , RepositoryProfile (..)
     , TranscriptProfile (..)
     , WatchProfile (..)
+    , parseLogDir
     , parsePattern
     , parsePrice
     , patternMatches
@@ -183,6 +192,11 @@ data ProfileError
       ProfileInvalid ProfileInvalidData
     | -- | @--profile NAME@ names no file in the directory.
       ProfileNotFound ProfileNotFoundData
+    | -- | No profile names the checkout's origin, and the command needs
+      -- one.
+      OriginHasNoProfile OriginHasNoProfileData
+    | -- | The profile in use lacks a table the command needs.
+      ProfileTableAbsent ProfileTableAbsentData
     deriving stock (Eq, Show)
 
 
@@ -226,6 +240,28 @@ data ProfileNotFoundData = ProfileNotFoundData
     deriving stock (Eq, Show)
 
 
+-- | The origin no profile names, and where the profiles were looked for.
+data OriginHasNoProfileData = OriginHasNoProfileData
+    { origin :: Text
+    -- ^ The checkout's origin URL as the checkout spells it.
+    , directory :: FilePath
+    -- ^ The profiles directory.
+    }
+    deriving stock (Eq, Show)
+
+
+-- | The profile that lacks a table, the table, and the keys it takes.
+data ProfileTableAbsentData = ProfileTableAbsentData
+    { file :: FilePath
+    -- ^ The profile file.
+    , table :: Text
+    -- ^ The table's name, without brackets.
+    , keys :: [Text]
+    -- ^ The keys the table takes, as @profiles/example.toml@ shows them.
+    }
+    deriving stock (Eq, Show)
+
+
 -- | One line per problem, naming the file.
 describeProfileError :: ProfileError -> Text
 describeProfileError = \case
@@ -239,6 +275,19 @@ describeProfileError = \case
             <> " ("
             <> T.pack (notFound.directory </> T.unpack notFound.name.unProfileName <> ".toml")
             <> ")"
+    OriginHasNoProfile none ->
+        "no profile in "
+            <> T.pack none.directory
+            <> " names the checkout's origin "
+            <> none.origin
+            <> "; doctor writes the smallest one"
+    ProfileTableAbsent absent ->
+        T.pack absent.file
+            <> ": no ["
+            <> absent.table
+            <> "] table; add it with "
+            <> T.intercalate ", " absent.keys
+            <> ", as profiles/example.toml shows"
 
 
 -- | A profile error is a usage or profile error: nothing ran.
@@ -248,3 +297,5 @@ profileErrorExit = \case
     ProfileUnreadable _ -> UsageError
     ProfileInvalid _ -> UsageError
     ProfileNotFound _ -> UsageError
+    OriginHasNoProfile _ -> UsageError
+    ProfileTableAbsent _ -> UsageError

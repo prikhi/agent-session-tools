@@ -1,0 +1,5 @@
+{
+  "name": "demo",
+  "logPath": "/tmp/agent-session-tools/example/-srv-example-repo/demo.log",
+  "text": "# agent-session-tools gate demo started 2026-12-08T08:00:00Z supervisor 7\nhello\nEXIT=0\n"
+}

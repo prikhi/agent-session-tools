@@ -68,6 +68,11 @@ library:
         - http-link-header >= 1.2 && < 2
         - http-types < 1
         - modern-uri >= 0.3 && < 0.4
+        # The gate's supervisor starts its child through process itself:
+        # typed-process reaps a child in its own thread the moment it
+        # exits, so a child that exits at once has no process-table line
+        # left to read; process reaps only on waitForProcess.
+        - process >= 1.6.3 && < 2
         - regex-tdfa >= 1.3 && < 2
         - req >= 3.13 && < 4
         - stm < 3

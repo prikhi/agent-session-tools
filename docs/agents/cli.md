@@ -8,8 +8,12 @@ here, and each says where the repository checks it.
 
 - The first line of stdout answers the question: the verdict, or whatever
   was asked for. The rest is detail, one item per line, in aligned columns,
-  ASCII only: `OK`, `FAIL`, `WARN`, `SKIP`, `[x]`, `->`. Checked by every
-  render test, which asserts printable ASCII over the whole output.
+  ASCII only: `OK`, `FAIL`, `WARN`, `SKIP`, `[x]`, `->`. The tool's own
+  words are ASCII. A line it echoes but did not write (a log's tail, a
+  dirty-tree row, a process's argv) is folded onto printable ASCII in the
+  text form, a character outside it shown as `?`; the `--json` form keeps
+  the text exact. Checked by every render test, which asserts printable
+  ASCII over the whole text output.
 - A refusal or an error is one line on stderr, the stop line (`Stop` in
   `AgentSessionTools.Render`, rendered once by `renderStop`), in this form:
   `agent-session-tools: <command>: <what> (<where>); <why>.` When a next
@@ -56,7 +60,7 @@ codes; the parse-table test reads every command's `--help`.
 | 1 | the subject failed: a red required check, a gate that exited nonzero or vanished, a broken doctor line, a private term found | read the report and fix the subject |
 | 2 | usage or profile error; nothing ran | fix the call or the profile |
 | 3 | refused before any write, by a pre-check or by GitHub's own refusal (a 422); the message names the next command when one exists | run the next command, or fix what the refusal names |
-| 4 | not finished: the subject is still running (a wait's bound elapsed, or a status read found it pending); state saved | call again, or wait |
+| 4 | not finished: the subject is still running (a wait's bound elapsed, or a status read found it pending); state saved where the command keeps state | call again, or wait |
 | 5 | written, but the read-back differs from the plan | check by hand before anything else |
 | 6 | the tool could not reach or read (GitHub, the network, a file it was told to read) | `doctor`, then retry |
 
@@ -67,20 +71,45 @@ becomes a process code.
 
 ## Waiting
 
-- A wait names the event it waits for, has a bound (the profile's, or
-  `--bound SECS`) under the harness's 600 s ceiling on one foreground
-  command (the harness's Bash tool documents its `timeout` parameter as at
-  most 600000 ms for a foreground command), ends on the event, and on the
-  bound exits 4 with the state saved so the next call resumes. Checked
-  through the `Clock` effect:
-  `.hlint.yaml` lets only `AgentSessionTools.Clock` call `threadDelay`, so
-  a test runs every wait on a fixed clock and nothing sleeps.
-- PROPOSED, pending the gate ticket's spike: the agent calls a waiting
-  command with the harness's command timeout at 600000 ms and calls again
-  on 4.
-- A log is read whole, never cut while being written; `gate wait`, once its
-  ticket lands, will read the file whole and inspect its header and its last
-  line. Checked by review.
+- The one waiting command so far is
+  `agent-session-tools [--profile PROFILE] gate wait NAME [--bound SECS]`;
+  `gate wait --help` lists its flag and its exits.
+- A wait names the event it waits for, has a bound (the profile's
+  `[gate] bound-seconds`, or `--bound SECS`) under the harness's 600 s
+  ceiling on one foreground command, ends on the event, and on the bound
+  exits 4 with the state saved, where the command keeps state, so the next
+  call resumes. The ceiling is the harness's own: its Bash tool documents
+  its `timeout` parameter as at most 600000 ms for a foreground command. A
+  bound at or over the
+  ceiling is refused as a usage error (exit 2) naming the ceiling, whether
+  the profile or `--bound` gave it; `--bound`'s help says so. Checked
+  through the `Clock` effect: `.hlint.yaml` lets only
+  `AgentSessionTools.Clock` call `threadDelay`, so a test runs every wait
+  on a fixed clock and nothing sleeps.
+- The agent calls a waiting command as one foreground command with the
+  harness's command timeout at 600000 ms, and calls again on 4. Settled by
+  a spike; its receipts are the entry "The waiting rule is settled by a
+  spike" in `docs/agents/decisions.md`.
+- One wait ends in 6, not 4: `gate launch`'s wait for the record its
+  supervisor writes. Nothing resumes that wait (`gate wait` has no record
+  to read), so on the bound with the supervisor still live `launch` stops
+  with 6, names the supervisor's pid, says a second launch is refused while
+  it lives, and names `agent-session-tools ps` as the next command.
+- A log is read whole, never cut while being written: `gate wait` reads the
+  file whole through `Files.readBytes` every poll (every
+  `[gate] poll-seconds`) and inspects its header (the supervisor's pid must
+  be the record's) and its last line (`EXIT=<code>` once the command has
+  exited). The outcomes are the table below. Checked by `GateTest`; review.
+
+What a poll of `gate wait` sees, the first row that fits winning:
+
+| the poll sees | the outcome | exit |
+| --- | --- | --- |
+| a header naming another supervisor, or no header | the log is not this launch's; next `gate forget NAME` | 6 |
+| the last line `EXIT=0` | passed | 0 |
+| the last line `EXIT=<code>`, the code nonzero | failed with the code | 1 |
+| no `EXIT=` line, the supervisor live | running: poll again; on the bound, report it | 4 |
+| no `EXIT=` line, the supervisor gone | the record's `exited` decides passed or failed; with none, vanished | 0 or 1 |
 
 ## Writes
 
@@ -89,7 +118,7 @@ becomes a process code.
   because a remote write has no transaction and the read-back is the
   receipt. Checked by the parse-table row of every writer with `--dry-run`
   added, and by the read-back case in the writer's tests.
-- A writing command's pre-checks refuse a private term, the attribution
+- A posting command's pre-checks refuse a private term, the attribution
   trailer and the attribution line: the terms are every profile's plus the
   two held in code (`AgentSessionTools.Private`), the same terms `scan`
   runs with over the tree. Checked by the scan tests over the held terms,
@@ -100,6 +129,15 @@ becomes a process code.
 - State is on disk as readable JSON, under
   `$XDG_STATE_HOME/agent-session-tools/<profile>/<checkout-key>/`
   (`~/.local/state` when the variable is unset; the checkout key is the
-  checkout root's path with every `/` as `-`), and named in `--help`. An
-  agent may read it; nothing edits it by hand. Checked by the goldens that
-  pin each state file's shape.
+  checkout root's path with every `/` as `-`). Each state file is named in
+  its command's `--help`. The one so far: `gates/<name>.json`, a gate's
+  launch record, which the supervisor writes and every gate command reads.
+  An agent may read it; nothing edits it by hand. Checked by the goldens
+  that pin each state file's shape.
+- A gate's log is not state: it lives under the profile's `log-dir` as
+  `agent-session-tools/<profile>/<checkout-key>/<name>.log`, and holds the
+  supervisor's header line (the gate's name, when it started, the
+  supervisor's pid), the command's output, the `EXIT=<code>` line once the
+  command has exited, and, when the supervisor stopped before writing its
+  record or its exit, the supervisor's own stop line; `gate forget` removes
+  it with the record.

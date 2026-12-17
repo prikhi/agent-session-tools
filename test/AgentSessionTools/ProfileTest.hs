@@ -10,7 +10,7 @@ module AgentSessionTools.ProfileTest
 import Data.Text (Text)
 import Effectful (runPureEff)
 import Test.Tasty (TestTree, testGroup)
-import Test.Tasty.HUnit (assertFailure, testCase, (@?=))
+import Test.Tasty.HUnit (assertEqual, assertFailure, testCase, (@?=))
 
 import Data.List.NonEmpty qualified as NE
 import Data.Map.Strict qualified as Map
@@ -20,6 +20,7 @@ import Data.Text.IO qualified as T
 
 import AgentSessionTools.Assert (assertContains, assertLeft, assertPlainAscii, assertRight)
 import AgentSessionTools.Build (branch, login, repository)
+import AgentSessionTools.Exit (Exit (..))
 import AgentSessionTools.Fake (World (..), emptyWorld, runFake, runFilesFake)
 import AgentSessionTools.Files (FileProblem (..))
 import AgentSessionTools.GitHub.Types (Repository (..), RepositoryName (..), Seconds (..))
@@ -31,8 +32,10 @@ import AgentSessionTools.Profile
     , DiagramProfile (..)
     , EvalProfile (..)
     , GateProfile (..)
+    , LogDir (..)
     , ModelName (..)
     , ModelPrices (..)
+    , OriginHasNoProfileData (..)
     , Price (unPrice)
     , PrivateProfile (..)
     , Procedure (..)
@@ -43,6 +46,7 @@ import AgentSessionTools.Profile
     , ProfileInvalidData (..)
     , ProfileName (..)
     , ProfileNotFoundData (..)
+    , ProfileTableAbsentData (..)
     , ProfileUnreadableData (..)
     , ProfilesUnlistedData (..)
     , Puppeteer (..)
@@ -51,11 +55,13 @@ import AgentSessionTools.Profile
     , WatchProfile (..)
     , describeProfileError
     , originRepository
+    , parseLogDir
     , parsePattern
     , parsePrice
     , parseProfile
     , patternMatches
     , patternSource
+    , profileErrorExit
     , profileForOrigin
     , profileNamed
     , readProfiles
@@ -79,7 +85,8 @@ tests =
                         }
             fmap (.recentRuns) profile.checks @?= Just 5
             fmap (.setupSteps) profile.checks @?= Just []
-            profile.gate @?= Just GateProfile {logDir = "/tmp", pollSeconds = Seconds 15, boundSeconds = Seconds 540}
+            profile.gate
+                @?= Just GateProfile {logDir = LogDir "/tmp", pollSeconds = Seconds 15, boundSeconds = Seconds 540}
             fmap (.projectsDir) profile.transcript @?= Just "~/.claude/projects"
             fmap (Map.toList . (.prices)) profile.transcript
                 @?= Just [(ModelName "claude-fable-5-1", ModelPrices zero zero zero zero)]
@@ -128,6 +135,14 @@ tests =
                 refusedWith "terms" $ withTable "[private]\nterms = [\"\"]\n"
                 refusedWith "wait" $ withTable "[eval]\nmarker = \"m\"\nwait = []\nfirst-path = \"f\"\n"
                 refusedWith "log-dir" $ withTable "[gate]\nlog-dir = \"\"\npoll-seconds = 15\nbound-seconds = 540\n"
+                refusedWith "log-dir" $ withTable "[gate]\nlog-dir = \"logs\"\npoll-seconds = 15\nbound-seconds = 540\n"
+                refusedWith "bound-seconds" $
+                    withTable "[gate]\nlog-dir = \"/tmp\"\npoll-seconds = 15\nbound-seconds = 600\n"
+        , testCase "a log dir is an absolute path: /tmp is one; logs, ~/logs and the empty text are refused, named" $ do
+            parseLogDir "/tmp" @?= Right (LogDir "/tmp")
+            assertContains "absolute" =<< assertLeft (parseLogDir "logs")
+            assertContains "absolute" =<< assertLeft (parseLogDir "~/logs")
+            assertContains "empty" =<< assertLeft (parseLogDir "")
         , testCase "a price may be whole or decimal; a pattern compiles once and matches; a term keeps its text" $ do
             profile <-
                 assertRight $
@@ -149,7 +164,7 @@ tests =
             "the origin match: ssh, https with and without .git, and ssh:// spellings name the repository; others not"
             $ do
                 mapM_
-                    (\url -> originRepository url @?= Just repository)
+                    (\url -> assertEqual (T.unpack url) (Just repository) $ originRepository url)
                     [ "git@github.com:example-org/example-repo.git"
                     , "https://github.com/example-org/example-repo"
                     , "https://github.com/example-org/example-repo.git"
@@ -197,18 +212,34 @@ tests =
                     assertPlainAscii line
                     assertContains about line
                 )
-                [ (ProfilesUnlisted ProfilesUnlistedData {directory, problem = NoPermission}, directory')
-                , (ProfileUnreadable ProfileUnreadableData {file = directory <> "/x.toml", problem = NoPermission}, "x.toml")
-                ,
-                    ( ProfileInvalid ProfileInvalidData {file = directory <> "/x.toml", problems = pure "origin: not owner/name: nope"}
-                    , "origin"
-                    )
-                , (ProfileNotFound ProfileNotFoundData {name = ProfileName "x", directory}, "x.toml")
+                [ (ProfilesUnlisted unlisted, directory')
+                , (ProfileUnreadable unreadable, "x.toml")
+                , (ProfileInvalid notToml, "origin")
+                , (ProfileNotFound notFound, "x.toml")
+                , (OriginHasNoProfile noProfile, directory')
+                , (ProfileTableAbsent absent, "[gate]")
+                ]
+        , testCase "every profile error exits 2, a usage or profile error, by enumeration" $
+            mapM_
+                (\failure -> assertEqual (show failure) UsageError $ profileErrorExit failure)
+                [ ProfilesUnlisted unlisted
+                , ProfileUnreadable unreadable
+                , ProfileInvalid notToml
+                , ProfileNotFound notFound
+                , OriginHasNoProfile noProfile
+                , ProfileTableAbsent absent
                 ]
         ]
   where
     directory = "/config/agent-session-tools/profiles"
     directory' = T.pack directory
+    file = directory <> "/x.toml"
+    unlisted = ProfilesUnlistedData {directory, problem = NoPermission}
+    unreadable = ProfileUnreadableData {file, problem = NoPermission}
+    notToml = ProfileInvalidData {file, problems = pure "origin: not owner/name: nope"}
+    notFound = ProfileNotFoundData {name = ProfileName "x", directory}
+    noProfile = OriginHasNoProfileData {origin = "git@github.com:example-org/x.git", directory}
+    absent = ProfileTableAbsentData {file, table = "gate", keys = ["log-dir"]}
     zero = either (error . T.unpack) id $ parsePrice 0
     prices row = (row.input.unPrice, row.cacheWrite.unPrice, row.cacheRead.unPrice, row.output.unPrice)
     transcriptWith row = "[transcript]\nprojects-dir = \"p\"\n[transcript.prices]\n" <> row

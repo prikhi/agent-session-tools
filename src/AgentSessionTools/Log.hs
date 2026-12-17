@@ -3,7 +3,9 @@
 {- | What the tool reports about its own doings, as typed events: one
 stderr line each. An event holds paths, counts and durations only, never
 a header or a token, so logging cannot leak a secret. Tests collect the
-events instead of printing them.
+events instead of printing them; a detached process whose stderr is a
+gate's log drops them, so the log holds the command's output and the
+stop lines alone.
 -}
 module AgentSessionTools.Log
     ( Log (..)
@@ -12,6 +14,7 @@ module AgentSessionTools.Log
     , RateLimitWaitData (..)
     , logEvent
     , runLogStderr
+    , runLogNowhere
     , renderLogEvent
     ) where
 
@@ -80,6 +83,14 @@ logEvent = send . Emit
 runLogStderr :: (IOE :> es) => Eff (Log : es) a -> Eff es a
 runLogStderr = interpret_ $ \case
     Emit event -> liftIO $ T.hPutStrLn stderr $ renderLogEvent event
+
+
+-- | Drop every event: for the supervisor of a gate, whose stderr is the
+-- gate's log, where a line about a state file would sit between the
+-- command's output and its @EXIT=@ line.
+runLogNowhere :: Eff (Log : es) a -> Eff es a
+runLogNowhere = interpret_ $ \case
+    Emit _ -> pure ()
 
 
 -- | One line, prefixed with @agent-session-tools:@. From a first retry of
