@@ -57,8 +57,8 @@ it holds.
 
 Left out on purpose: a core no single session may change, and ratification
 of a change by a second session. A core needs a defender, an amendment
-clause and a tripwire against being routed around: machinery that exists
-only to defend itself. A practice whose absence hurts the next session is
+clause and a check that fires when it is routed around: machinery that
+exists only to defend itself. A practice whose absence hurts the next session is
 restored by the next session, because it needs it. Kept on purpose, against
 the pull of that argument: an explicit, visible process, because a project
 with no stated structure is run by whichever early session's habits reached
@@ -77,10 +77,10 @@ is the first receipt against this entry and changes it. Whether "no core"
 holds once a session has a reason to route around a practice; the next
 session's need is the only defender, by design.
 
-## 2026-12-16: What the first build lifted from the forge client, and what it wrote fresh
+## 2026-12-16: What the first build lifted from the client this code was extracted from, and what it wrote fresh
 
-The spike that preceded the first build had a rule: a module of the forge
-client this code was extracted from is lifted whole when it compiles with
+The spike that preceded the first build had a rule: a module of the client
+this code was extracted from is lifted whole when it compiles with
 the profile type in place of the client's config, else written fresh. The
 condition held vacuously: the client keeps its config out of its modules by
 its own rule, so every module compiled. So the lift-or-write call read each
@@ -103,14 +103,14 @@ cost in a layer a second consumer would feel first.
 ## 2026-12-16: The token comes from gh for github.com, with no account flag and no profile key
 
 The token is read by running `gh auth token --hostname github.com` as an
-argv, with no account flag and no profile key for the account. The forge
-client this code was extracted from passes an account flag because its
-config names several accounts on several hosts. Here the profile's
-`repo.origin` is a slug with no host, so github.com is the tool's host
-everywhere, and gh's active account for that host is the one the agent is
-signed in as. A profile key for the account is minted at the second real
-instance (a machine with two github.com accounts), as the abstraction law
-says.
+argv, with no account flag and no profile key for the account. The client
+this code was extracted from passes an account flag because its config
+names several accounts on several hosts. Here the profile's
+`repository.origin` is an `owner/name` with no host, so github.com is the
+tool's host everywhere, and gh's active account for that host is the one
+the agent is logged in as. A profile key for the account is added at the
+second real instance (a machine with two github.com accounts), as the
+abstraction law says.
 
 Refused: a profile key now (a key no profile fills is a claim with no
 consumer); the account flag (it needs a value no profile carries).
@@ -128,10 +128,11 @@ repeated link, an incomplete search, and a page count off the stated last
 page), and `GraphQLErrors [Text]` (an HTTP 200 whose body carries `errors`,
 after the classified ones are read out). A GraphQL error is classified by
 its `type` field first: `NOT_FOUND` is not found, `FORBIDDEN` and
-`INSUFFICIENT_SCOPES` are challenged, `RATE_LIMITED` is rate limited; the
-decoder cites GitHub's page for the field. Reason: those three name facts
-none of the six carries; folded into text they would lose their typed JSON
-form and put a false word in the stderr line ("server error" for a 301).
+`INSUFFICIENT_SCOPES` are challenged, `RATE_LIMITED` is rate limited (what
+each value rests on is the entry on the `type` field, below). Reason: those
+three name facts none of the six carries; merged into text they would lose
+their typed JSON form and put a false word in the stderr line ("server
+error" for a 301).
 Receipt: a GraphQL query for a pull request that does not exist answered
 HTTP 200 with the pull request `null` and `errors[0].type` `NOT_FOUND`.
 
@@ -155,8 +156,8 @@ nodes collected with `totalCount`. A mismatch ends in `PagingBroken`.
 Reason: a listing that stops early looks complete, and the count is the only
 signal the API gives. Receipt: the open-pull listing of a large repository
 carries `rel="last"` with page 47, its links spelled
-`/repositories/<id>/pulls?...` under the API root rather than the slug form,
-so the link check accepts that spelling.
+`/repositories/<id>/pulls?...` under the API root rather than the
+`owner/name` form, so the link check accepts that spelling.
 
 Refused: trusting the absence of a next link (a page dropped by a transient
 error reads as the end).
@@ -164,10 +165,10 @@ error reads as the end).
 Doubts: a listing that grows while it is walked can end a page past the
 stated last; that reads as broken paging, and the command is run again.
 
-## 2026-12-16: The core reads nothing about the signed-in user
+## 2026-12-16: The core reads nothing about the logged-in user
 
 The listing of the user's open pull requests is GitHub's search with
-`author:@me`, one request. The client's read of the signed-in user has no
+`author:@me`, one request. The client's read of the logged-in user has no
 consumer here: the check that a pull request is ours belongs to the
 pull-request ticket, which adds the one line then. The client's server
 effect is not lifted; its other read is the version of a host this tool
@@ -225,9 +226,9 @@ with no module, and a skipped line is a line nobody reads).
 Doubts: until the commands land, the map has no overview to give; the design
 document carries it.
 
-## 2026-12-16: The toolchain follows the forge client, with four default extensions
+## 2026-12-16: The toolchain follows the client this code was extracted from, with four default extensions
 
-The toolchain follows the forge client this code was extracted from: its
+The toolchain follows the client this code was extracted from: its
 nixpkgs pin (the lock file's node copied, so the cached toolchain is
 reused), `GHC2024`, effectful for the effects, cmdargs for the command line,
 toml-parser for the profile, req for HTTP, tasty with hedgehog and
@@ -248,8 +249,8 @@ set said three, and its text is patched to four.
 
 `package.yaml`'s `author` is the account that owns the repository, already
 public as its owner; not a person's name. Reason: nothing in the tree names
-a person; the forge client this code was extracted from sets its account the
-same way.
+a person; the client this code was extracted from sets its account the same
+way.
 
 Refused: a person's name (the nothing-internal law); an empty field.
 
@@ -262,13 +263,16 @@ One cabal package with a library, an executable and a test component. The
 wiring modules, `Console.*`, compile in the library (`src/`); the executable
 is `app/Main.hs`, which calls `run` and nothing else. The design's package
 table said two packages, with the executable holding `Console.*`; it is
-diverged from. Reasons: hpack maps one source folder per component; a
-second package would need its own dependency list and a `cabal.project` for
-a boundary the hlint fence (`Console.**` within `Console.**` and `Main`)
-already draws; and the suite can test the wiring modules (the profile's
-origin match in Setup) only from the library. The executable is named
-`agent-session-tools`, the name the design's usage lines use; the `-cli`
-name had no referent.
+diverged from. Reasons: each component has its own source folders, so a
+`Console.*` module in the executable's folder would be outside the library
+and the suite could not import it; and a second package would need its own
+dependency list and a `cabal.project` for a boundary the hlint fence
+(`Console.**` within `Console.**` and `Main`) already draws. No test imports
+`Console.*` today, and the fence would refuse one not named under
+`Console`; the commit that adds the first test of `Setup` names its test
+module under `Console` or widens the fence, and says which here. The
+executable is named `agent-session-tools`, the name the design's usage lines
+use; the `-cli` name had no referent.
 
 Refused: two packages.
 
@@ -280,11 +284,12 @@ Doubts: the fence is the only wall between the layers now; an import of
 
 A constructor's haddock is `-- |` on the line before the constructor; a
 field's haddock is `-- ^` on the line after the field. Reason: this is the
-pinned fourmolu's form; it rewrites a `-- ^` after a constructor into a
-`-- |` before it, so any other form is undone by `nix fmt`, and the
-formatter is the checker the bindings-and-docs law names. The design's law,
-"a `-- ^` on every constructor and field", reads as "every constructor and
-field documented".
+pinned fourmolu's form (fourmolu 0.19.0.1, the version the flake.lock's
+nixpkgs pin gives: `fourmolu --version` in the dev shell); it rewrites a
+`-- ^` after a constructor into a `-- |` before it, so any other form is
+undone by `nix fmt`, and the formatter is the checker the bindings-and-docs
+law names. The design's law, "`-- ^` on every constructor & field", reads
+as every constructor and field documented.
 
 Refused: the `-- ^` form after each constructor (a diff that never settles).
 
@@ -355,3 +360,657 @@ no receipt).
 Doubts: a second host would make the name wrong, and renaming back would
 touch every module of the layer; the first real second host is the trigger,
 and the TODO already names it.
+
+## 2026-12-16: The GraphQL error `type` field, and what each classified value rests on
+
+A GraphQL reply with HTTP 200 and an `errors` list is classified by each
+error's `type` field: `NOT_FOUND` is not found at the GraphQL path (the
+Activity interpreter re-tags it to the pull request's path), `FORBIDDEN` and
+`INSUFFICIENT_SCOPES` are challenged, `RATE_LIMITED` is rate limited, and
+any other value is a `GraphQLErrors` text. GitHub has no documentation page
+for the field (github/docs issue #11071 asks for one), so each value rests
+on what it can: `RATE_LIMITED` is named by the GraphQL rate-limits page;
+`NOT_FOUND` was read from a live reply for a pull request that does not
+exist, and `FORBIDDEN` from a live reply during the first build;
+`INSUFFICIENT_SCOPES` has no receipt, and is read as the token's problem
+(challenged) from its name alone. The probe that would receipt it: a token
+lacking a scope the query needs, read once and recorded here.
+
+Refused: dropping `INSUFFICIENT_SCOPES` until probed (a token short of a
+scope would then surface as a `GraphQLErrors` text with no next command,
+where challenged says "run doctor"); treating the field as a closed enum
+(GitHub does not document it as one, so a new value must not fail the
+decoding).
+
+Doubts: the unreceipted value may carry a message a reader needs more than
+the classification; the first live hit decides, and this entry changes with
+it.
+
+## 2026-12-16: Failures are returned in `Either`, never thrown
+
+An effect's operation answers `Either <Failure> a`, a command answers
+`Either <Command>Error Report`, and the wiring renders the failure once: the
+stop line on stderr and the exit. The design's errors law said the fault sum
+is "thrown and typed". Reason: the GitHub layer, lifted, and every local
+effect already return `Either`; a thrown fault would add effectful's `Error`
+effect as a second mechanism on every signature and in every fake, for one
+catch site that already exists, the wiring. One mechanism, one catch site.
+The errors law in `AGENTS.md` is amended.
+
+Refused: effectful's `Error` effect on every signature and every fake (two
+mechanisms for one thing); throwing in the wiring alone (a throw with one
+catcher is an `Either` with extra steps).
+
+Doubts: a deep chain threads `Either` by hand or through `ExceptT` (`Scan`
+uses the latter); the day a command's chain grows past what `ExceptT` keeps
+readable, this entry is the one to engage.
+
+## 2026-12-16: The errors law restated to the tree's taxonomy
+
+The tree holds five `*Failure` sums (`GitFailure`, `FileFailure`,
+`ProcessFailure`, `StateFailure`, `ApiFailure`), four `*Problem` sums below
+them (`TransportProblem`, `PagingProblem`, `FileProblem`, `StateProblem`),
+four `*Error` sums (`ProfileError`, `TokenError`, `CommandLineError`,
+`ScanError`) and no `*Refusal`; the design's errors law named only
+`<Op>Refusal` and a `<Command>Error` "per command group". The law now says
+what the tree does: a failure sum per effect, named `<Effect>Failure`, its
+constructors naming the operation and why; a problem below the effect as its
+own `<Thing>Problem`, wrapped; an error sum per command, `<Command>Error`,
+wrapping the failures of the reads it makes, and one each for the reads the
+wiring makes before a command (the profile, the token, the command line); a
+refusal sum per pre-check of a writing command, `<Op>Refusal`, which arrives
+with the first writer. "Per command group" is read as "per command":
+`ScanError` is scan's, not the doctor group's. Reason: a law that names
+shapes the tree does not have teaches a reader the wrong names; the
+restatement names what exists and where the missing kind will go.
+
+Refused: renaming the tree to the law's two words (five effects would share
+one `Error` suffix with four commands, and the reader would lose which layer
+a sum belongs to); leaving the law as written (the readability audit found
+no `*Refusal` and asked what the law meant).
+
+Doubts: `DoctorFailure` is named like an effect's failure sum but is a
+doctor line's broken result, carried in the report; it reads fine beside
+`DoctorLine` and is left. The design document's law is patched at the
+ticket's close.
+
+## 2026-12-16: One failure sum per effect, not per operation
+
+`GitFailure` covers git's nine reads with a `GitRead` tag naming the read;
+`FileFailure` covers the file operations the same way; `ApiFailure` covers
+every GitHub call. The design's `ApiFailure` chose this shape. Reason: the
+reads of one effect fail in the same ways (the program did not start, it
+exited nonzero, its output was not the shape), and a sum per read would
+repeat those constructors nine times with the read's name baked in; the tag
+carries the name once. The departure from the per-operation wording of the
+errors law is this entry.
+
+Refused: a sum per read (nine copies of three constructors); one failure sum
+for the whole tool (the layer a failure came from would be lost, and the
+exit it maps to with it).
+
+Doubts: a read with a failure of its own would stretch the shared sum (a
+merge base that does not exist is a `Maybe`, not a failure, today); the
+first such read adds a constructor or splits the sum, and says which here.
+
+## 2026-12-16: The shared types are four modules, and `NotFound` carries the request's path
+
+The design's one shared-types module is four by topic: `GitHub.Types` (the
+values, the vendor enums, the repository, the path a request names),
+`GitHub.Checks` (the check types), `GitHub.Failure` (why a request failed)
+and `GitHub.Pull` (the pull request's records), with
+`GitHub.Internal.Http.Types` holding the values only the request layer
+takes. Reason: the one module measured 696 lines against the 500 limit, and
+the cadence rule splits by topic, never by count. `NotFound` carries an
+`ApiPath` (the surface, REST or GraphQL, and its segments), not the design's
+repository `Path`: the thing not found is the request's path, and a GraphQL
+`NOT_FOUND` is re-tagged by the Activity interpreter to the pull request's
+path, so the stop line names what the agent asked for.
+
+Refused: one module past the limit with the limit raised (a number read as
+a target); `NotFound` with the repository path (a file path is not what a
+404 names).
+
+Doubts: four modules share one lineage ("the document's Shared types
+block"), and a reader of one may miss the other three; each map line names
+its siblings.
+
+## 2026-12-16: `GitHub.Client` is the public module through which the wiring and the fixture build the client
+
+The request layer is `GitHub.Internal.Http`, fenced to the GitHub tree; the
+wiring (`Console.AgentSessionTools.Setup`) and the suite's fixture server
+sit outside it and must build the client. `GitHub.Client` re-exports what
+they need: the client, its settings, the base URL, the User-Agent and the
+constructor. Reason: the fence leaves no other way in, and a second way in
+would be a second place to keep in step.
+
+Refused: widening the fence to admit `Console.*` (the fence is the wall
+between the layers); moving the constructor out of the request layer (it is
+the request layer's own value).
+
+Doubts: the module re-exports Internal names rather than owning a shape of
+its own; it keeps that until it needs its own shape, as the law pass ruled.
+
+## 2026-12-16: `[repository]` is the only required table, and the default base falls back to `origin/HEAD`
+
+A profile needs `[repository]` with `origin`; every other table is read when
+present, and `default-base` is optional, the merge base taken against
+`origin/HEAD` without it. Reason: doctor's next command for a missing
+profile writes a two-line profile that must parse, and a command reads only
+the tables it uses, so a required table nobody reads is a claim with no
+consumer; `origin/HEAD` is what git itself names as the remote's default
+branch, and the tool's own checkout has no profile line for it.
+
+Refused: every table required (a watch table for a scan); a required
+`default-base` (the tool's own checkout, and any checkout whose default is
+what the remote says).
+
+Doubts: `origin/HEAD` is unset in a clone made without it (a CI runner's
+checkout; `git remote set-head origin --auto` sets it, and CI's workflow
+does); a checkout with neither a base nor `origin/HEAD` scans every commit,
+as the next entry says.
+
+## 2026-12-16: The merge base is a `Maybe`: with none, every commit is scanned
+
+`Git.mergeBase` answers `Nothing` when the base ref does not exist in the
+checkout (never fetched) or shares no history, and `scan` then reads every
+commit `HEAD` reaches. Reason: the tool's own first push had no
+`origin/HEAD` and no base, and the alternative, a failure with exit 6, would
+have made the pre-push hook refuse the first push of every new repository.
+
+Refused: a failure on no base (the first push could never pass its own
+hook); an empty scan on no base (a term in the first commits would leave
+unseen).
+
+Doubts: on a large repository with a stale remote, "every commit" is the
+whole history, slow; the report says how many commits it read, and nothing
+yet suggests a fetch.
+
+## 2026-12-16: `scan` reads the tracked files as they are on disk
+
+`scan` lists the tracked files with `git ls-files -z --stage` and reads each
+from the working tree, so an unstaged edit of a tracked file is scanned and
+an untracked file is not; a tracked file gone from the disk is skipped; a
+binary file (git's own test, a NUL byte in the first 8000 bytes), a
+symbolic link and a submodule are skipped and counted in the report.
+Reason: the pre-push hook guards what the push would carry, and a session
+also runs `scan` by hand before committing, when the edit on disk is what
+it wants checked; the tracked set is the one list both readings share. A
+symbolic link's target may lie outside the tree, and a submodule's content
+is another repository's.
+
+Refused: reading blobs from the index (the on-disk edit a session is about
+to commit would be missed); every file under the root (the build directory
+and the result links); following links and submodules (a scan of another
+tree, which has its own profile).
+
+Doubts: a term in an untracked file that is about to be added is missed
+until it is added; the commit-message and added-line halves catch it once
+committed, before the push.
+
+## 2026-12-16: `scan` reads the lines every commit since the merge base added
+
+Beside the tracked files and the commit messages, `scan` reads `git log -p`
+over the range from the merge base to `HEAD` and scans each commit's added
+lines, each hit naming the commit, the file and the line number as the
+commit left it in the file. Reason: a term that entered and left history
+inside the unpushed range is in no file and no message, yet the push carries
+it; a scratch repository where a term was committed and then removed was
+the red seen first.
+
+Refused: a scan of the diff from the base to `HEAD` (a term added and
+removed within the range nets to nothing); the patch offset as the line
+number (a reader opens the commit's file, not the patch).
+
+Doubts: a rewrite of a large file adds every line, so one commit can hold
+thousands of candidate lines; the scan's cost grows with them, and the
+report counts the commits, not the lines.
+
+## 2026-12-16: `scan` runs with every profile's terms; `--profile` picks the base only
+
+The terms a scan runs with are the union of every profile's `[private]`
+list on the machine plus the terms held in code, whichever profile
+`--profile` names; the named profile decides the default base, nothing
+else. Reason: a term is private wherever it appears, and a session in one
+project's checkout may paste another project's term; the red seen first was
+`--profile a` passing a term the plain run found.
+
+Refused: the named profile's terms alone (the flag became a way to narrow
+the scan by accident); a flag to narrow on purpose (no consumer asked for a
+scan that sees less).
+
+Doubts: a machine with many profiles scans every file against every term,
+and a term that is a common word in another project is a false hit here;
+the `\b` suffix narrows a term to a word's end, and the hit names the term,
+so the profile's owner can sharpen it.
+
+## 2026-12-16: The attribution line joins the trailer as a term held in code, each pinned against an independent spelling
+
+Two terms live in code beside the profiles' lists: the attribution
+trailer's key and the attribution line's phrase (the line an agent harness
+writes into a commit or pull request body to name the model), both spelled
+in pieces so the tree never carries either contiguously and the scan over
+this tree does not find them in their own definition. `PrivateTest` and
+`ScanTest` assert each against a spelling built independently (a
+replacement over a differently punctuated form), so a misspelt key fails
+the suite; the mutation receipts (`By -> Bx`, `Generated -> Generatd`) were
+seen red. Reason: the owner's law bans both, whoever they name; a term in a
+profile would be one profile's, and these are everyone's.
+
+Refused: the terms in the example profile (CI's scan would find them
+there); one contiguous spelling with the tree's own scan told to skip the
+file (a skip is a hole the next term finds).
+
+Doubts: a harness that changes its phrase is not caught until someone reads
+a commit; the phrase is a vendor fact with no page, and the first such miss
+adds the new spelling here.
+
+## 2026-12-16: Line length as shipped: `src` clean under 120, the test tree's long literals grandfathered by file
+
+`ModuleRulesTest` fails any line past 120 characters, literals included;
+`knownLongLines` names the test files whose long literals (case names,
+assertions) are not yet split, and an entry passes its file while the file
+still breaks the limit and fails it once clean, so the entry comes off with
+the fix. The `src` tree is clean, and its lines in the 100 to 120 band were
+brought under 100 where a break existed. Reason: this is the form the
+earlier line-length entry left open ("the first such literal decides the
+form"): a fixture line that must stay whole is JSON, not Haskell, so the
+question became test literals, and a grandfather list that retires itself
+was the smallest mechanism.
+
+Refused: a per-line marker comment (one more token on every long line, and
+a marker that never comes off); wrapping the test literals by hand now (24
+files of case names, for no reader's gain this pass).
+
+Doubts: a list of 24 files is a list nobody reads; the first pass that
+wraps one file shows whether the self-retiring entry is noticed or left.
+
+## 2026-12-16: The suite runs on one tasty thread
+
+`test/Main.hs` sets `NumThreads 1`. Two races stood behind it. The first, a
+fake-gh script still being written when another test forked a child (the
+child, between fork and exec, held the script's handle: "text file busy"),
+was fixed at its cause: the scripts are written and closed by
+`TokenTest.setup` before any test runs, each in a directory of its own. Ten
+parallel runs then surfaced a real defect behind the second (a lazy read of
+a child's process-table line under `try`, raising after the child had
+exited), fixed with a strict read; what remains is a race of the test's
+own, the detached child's exit against the read of its process-table line
+(6 of 10 runs red on the default thread count), and a test of a real OS
+child has no clock to fake. Reason: the suite takes under a second on one
+thread; a flaky case is serialized at once, with its evidence, and the
+evidence is the ten-run log.
+
+Refused: the default thread count with the Process cases marked expected to
+fail (a test that may fail tests nothing); a sleep in the test (a wait with
+no event).
+
+Doubts: a later suite that takes minutes on one thread will want the
+threads back; the Process cases would then move to their own serialized
+group, and this entry is the one to engage.
+
+## 2026-12-16: No review-level line comments: a line comment is read from its thread
+
+The activity query asks for a review's state, body and commit, not its line
+comments; every line comment is read from its review thread, which carries
+the file, the line, the side and the resolution once. Reason: the schema's
+`PullRequestReviewComment` has no `diffSide`, so a line comment can be
+placed only by its thread; and every line comment is in a thread (probed:
+the reviews' comment totals and the threads' comment totals agree on three
+pull requests).
+
+Refused: comments under both the review and the thread (the same comment
+twice, with the side on one copy only).
+
+Doubts: a comment's review (which submission it belongs to) is not on the
+thread's comment; a consumer that needs it adds the review's id there.
+
+## 2026-12-16: The timeline's count is `filteredCount`
+
+The timeline connection's stated size is `filteredCount`, the count after
+`since` and the item types are applied; `totalCount` ignores both (probed: 6
+under every filter, against 10, 4, 1 and 0 nodes), and on a page after a
+cursor `filteredCount` counts the items after that cursor (142 on the first
+page, 42 on the second), so only the first page's count is the whole
+listing's. `Paging.decodeConnection` takes its count key as an argument, so
+one decoder serves both keys.
+
+Refused: `totalCount` (a count mismatch on every filtered timeline); a
+second connection decoder for the timeline (the same shape with one key
+renamed).
+
+Doubts: the page-after count's meaning is a probe's reading, not a page's;
+a later page whose count disagrees reads as broken paging, and the command
+is run again.
+
+## 2026-12-16: `Check.url` is nullable
+
+A check on the rollup carries `url :: Maybe Url`: a check run's details
+page, or a status context's target, which a context may lack (one captured
+status context had no url). Reason: the vendor sends null, and a decoder
+that refuses null would fail the whole activity read over one context's
+missing link.
+
+Refused: a placeholder URL (a value the vendor did not send); dropping the
+field (the details page is what a reader opens on a red check).
+
+Doubts: the design's check block says `url`, not `Maybe Url`; the design is
+patched at the ticket's close.
+
+## 2026-12-16: A deleted account decodes as the `ghost` login
+
+A null `author` or `actor` in the activity query decodes as the login
+`ghost`, the account GitHub itself shows in place of a deleted one ("I take
+the place of user accounts that have been deleted", github.com/ghost).
+Reason: a comment with no author is still a comment, and `Login` is parsed,
+so the value must be one the parser accepts; GitHub's own stand-in is the
+one a reader meets on the site.
+
+Refused: `Maybe Login` on every author field (every consumer would unwrap a
+case GitHub has already named); failing the decode (one deleted account
+would hide a pull request's whole activity).
+
+Doubts: a real account named `ghost` is indistinguishable from the stand-in;
+GitHub reserves the name, which is the receipt this rests on.
+
+## 2026-12-16: `reviews(states:)` leaves PENDING out
+
+The activity query asks for reviews in the states `COMMENTED`, `APPROVED`,
+`CHANGES_REQUESTED` and `DISMISSED`. Reason: a pending review is seen by
+its author alone and has no `submittedAt`, so for every other reader it
+does not exist, and its decoder would have no time to order it by.
+
+Refused: every state with `submittedAt` as a `Maybe` (a field that is
+`Nothing` only for a review nobody else can see).
+
+Doubts: the agent whose own pending review it is would not see it either; a
+consumer that drafts reviews through the tool is the trigger to revisit.
+
+## 2026-12-16: A request's read/write kind, not its verb, decides retry, the rate-limit wait and the spacing
+
+Every outgoing request carries a `RequestKind`, `Read` or `Write`: a REST
+GET and a GraphQL query read; a REST POST or PATCH and a GraphQL mutation
+write. Only a read is sent again after a gateway error or a broken
+connection, only a read waits a rate limit out, and only a write keeps the
+one-second spacing. Reason: a GraphQL query is a POST, so the verb cannot
+say what the request does, and the earlier rule by verb refused to retry
+every query and spaced it like a write; GitHub's best-practices page asks
+the one-second wait of requests that create content, and the GraphQL
+rate-limits page asks no spacing of queries.
+
+Refused: the verb (wrong for every GraphQL request); a per-call flag (the
+kind is a fact of the document, so it is read from the document).
+
+Doubts: a mutation that is idempotent on GitHub's side could be retried,
+and is not; the first write that needs a retry argues for its own kind.
+
+## 2026-12-16: The origin URL loses its userinfo before it reaches anything
+
+`Git.originUrl` strips a `userinfo@` part from an http(s) origin before the
+URL reaches the profile match, the doctor line or any output: a CI runner
+spells its origin `https://x-access-token:TOKEN@github.com/o/r.git`. An ssh
+URL's `git@` is how git names the host, and stays. Reason: the token law
+says the token reaches no output, and the origin is printed by doctor's
+broken line; the stripped URL still matches its profile, and the test for
+both was seen red first.
+
+Refused: stripping in the renderer (every reader of the origin would have
+to strip again); refusing an origin with userinfo (CI could never run
+doctor).
+
+Doubts: an origin that carries a secret in its path or query is not
+stripped; no runner spells one that way today.
+
+## 2026-12-16: The token is read through the `Process` effect, inside the command that needs it
+
+`Token.readGhToken` runs `gh auth token` through the `Process` effect with
+the token variables removed and `GH_PROMPT_DISABLED=1` set, and doctor's
+token check runs inside `doctor` through `Token` on the fake, timed like
+its siblings; the wiring no longer reads the token first and passes a
+pre-read status in. Reason: the design's Process line says the token is
+read through it, so a test can script gh's reply; a check that did not run
+reports a cost of 0.
+
+Refused: a direct process call in `Token` (a second way to start a program,
+invisible to the fakes); the wiring's pre-read (a timed value the wiring
+measured for a check doctor owns).
+
+Doubts: gh needs `GH_PROMPT_DISABLED` set, not only the token variables
+removed, so the environment edit is a record of removals and additions; a
+third variable gh learns to read is a change here.
+
+## 2026-12-16: The open-pull listing pages the search by its Link header
+
+The logged-in user's open pull requests come from one search request per
+100 matches, the pages followed by the Link header and the items collected
+compared with `total_count`; `listMyOpenPullsRequests` is a function of the
+match count. Reason: a search with more than 100 matches is a true listing
+that is large, not a broken one, and the first build read it as a count
+mismatch; the parity test covers two pages over 150 matches.
+
+Refused: `per_page` raised (100 is the API's ceiling, per the REST
+pagination page); a count mismatch past 100 (a large listing failed by its
+size).
+
+Doubts: `total_count` is the search's own estimate under its timeout, and
+`incomplete_results` is the only word it gives; the search endpoint returns
+the first 1,000 results only (the REST search page), and no profile's user
+has that many open pull requests.
+
+## 2026-12-16: The dev shell writes `core.hooksPath` only inside this checkout
+
+The flake's `shellHook` sets `core.hooksPath` to `.githooks` only when the
+toplevel holds `.githooks/pre-push` and `agent-session-tools.cabal`, and
+only when the value differs. Reason: the hook ran once in another
+repository's checkout, because `nix develop <this checkout> -c ...` from
+another directory runs the hook with that directory's git, and the earlier
+guard ("inside a work tree") was true there; that repository's own hooks
+were bypassed until the value was unset. The spike receipt: entering the
+shell from a scratch repository leaves its config unchanged.
+
+Refused: no hook (the pre-push scan would depend on each machine
+remembering to install it); a hook that warns instead of writing (a warning
+in a shell banner is read once).
+
+Doubts: a checkout of this repository that is itself inside another
+repository's work tree (a submodule) would see its own toplevel first,
+which is the right one; untested.
+
+## 2026-12-16: `-haddock` and `-Winvalid-haddock` join the warning set
+
+`package.yaml`'s shared `ghc-options` carry `-haddock` and
+`-Winvalid-haddock`, so a haddock the compiler would discard (one on a
+`let` or `where` binding) is a warning, and an error in the flake build.
+Reason: the haddock coverage check counts top-level declarations only, and
+a misplaced haddock passed it in silence; the tree was clean under the
+flags when they landed.
+
+Refused: a coverage check that parses the source (a second parser for one
+warning GHC already has).
+
+Doubts: `-haddock` keeps the haddocks in the interface files, a cost on
+every build that is unmeasured and so far unnoticed.
+
+## 2026-12-16: CI fetches the whole history and sets `origin/HEAD`
+
+The workflow's checkout step sets `fetch-depth: 0`, then runs
+`git remote set-head origin --auto`, and every run step uses `shell: bash`
+with `set -o pipefail`. Reason: actions/checkout fetches one commit by
+default (its README: "Number of commits to fetch. 0 indicates all history
+for all branches and tags. Default: 1"), so the merge base with the default
+branch could not resolve, and scan's commit halves had nothing to read on a
+pull-request run; GitHub's default shell has no pipefail, so a failing
+`nix run` in a pipe would have passed.
+
+Refused: a shallow fetch with a depth guessed to reach the base (a guess
+that fails on a long branch); scan over files only in CI (the commit halves
+are what the hook guards).
+
+Doubts: the whole history of a large repository is a slow checkout; this
+repository is small, and a `fetch-depth` tuned later is a workflow change,
+not a code one.
+
+## 2026-12-16: The GitHub fakes live inside the GitHub fence
+
+The fake interpreters of the GitHub effects are
+`test/AgentSessionTools/GitHub/Fake.hs`, a module named under
+`AgentSessionTools.GitHub`, so it may import `GitHub.Internal.Wire.Activity`
+and reach the window cut as the real interpreter does; the local fakes and
+the `World` stay in `test/AgentSessionTools/Fake.hs`. `ModuleRulesTest`
+counts the command words and flags from `--help` through `HelpText`, as
+`CliTest` does. Reason: two exports existed only for tests (`cutAtWindow`
+from the Activity effect, `programMode` from `Cli`), because the fences
+admit `X.**` only and the suite's shared modules sat outside; a test-only
+export is a public export with one visitor.
+
+Refused: the fences widened to admit the suite (every test could then reach
+every Internal); the exports kept with a "tests only" haddock (a haddock is
+not a fence).
+
+Doubts: a suite module named under a tree it does not test reads as odd;
+the module's header says why it sits there.
+
+## 2026-12-16: The fix pass's renames
+
+One pass renamed what the reader test and the plain-words law found, each
+name checked for collisions first: `Repository {owner, name}` with
+`RepositoryOwner` and `RepositoryName` for the design's `RepoRef` ("the
+owner" is the person in `AGENTS.md`), and the TOML table `[repo]` to
+`[repository]`; `Stop` with `renderStop` and the `*Stop` builders for the
+stderr line (a "refusal" is exit 3's meaning only); `LineSoFar` for the
+command line read so far (`Draft` collided with a draft pull request);
+`ApiSurface = Rest | GraphQL`, so "the API root" means the base URL
+everywhere; "the request layer" for the Http module ("the request path" is
+`ApiPath`); `parse*` for every parser (`mk*` said nothing); `arguments` and
+`parseArgv`; "segment" for a path piece; "reply" for what GitHub sends back
+and "answer" as a verb; `StatusLetter` and `RemoteStanding` in Git;
+`ReviewThread`; "the logged-in user" (gh's words); `CommandLineError`;
+"`owner/name`" for "slug"; `commandPattern` for the procedure's field
+holding the `pattern` key's value (`pattern` is a keyword to hlint's
+parser, which fails to parse a field by that name); and the one-letter and
+abbreviated locals spelled out. Reason: a lifted name was evidence of the
+client's convention, not a ruling, and each of these failed the "what is
+X?" test in review.
+
+Refused: keeping the lifted names for the diff's sake (a name read a
+hundred times costs more than one rename); the field named `pattern` as the
+design says (hlint's parser refuses it).
+
+Doubts: the design document carries the old names until its patch at the
+close, so a reader of both sees two spellings for a day; the module map
+carries the new ones.
+
+## 2026-12-16: A refused exit code is a loud bug trap
+
+`parseNonZeroExit` answers `Nothing` for 0, and the one place that could
+meet a refusal (the real `Process` interpreter mapping an `ExitFailure`) is
+an `error` naming the code and why it is unreachable: `ExitFailure` never
+carries 0. Reason: the earlier branch mapped a refused code to
+`ExitedZero`, a lie about the child's exit; a bug trap that cannot fire
+costs one line and says so.
+
+Refused: a `ProcessFailure` constructor for the case (a constructor every
+consumer would handle for a thing that cannot happen); silence (a wrong
+exit reported as success).
+
+Doubts: a library change that let `ExitFailure 0` through would crash the
+tool with a message instead of a typed failure; the message names why.
+
+## 2026-12-16: Doctor's lines and next commands when the machine is off the happy path
+
+Outside a checkout, or in one with no origin, doctor's profile line is
+broken with a reason naming the fact and a runnable diagnostic as the next
+command (`git rev-parse --show-toplevel`, `git remote get-url origin`,
+`git --version`), and the token and state checks skip by that line's
+reason; a git that cannot start or prints unexpected output is a broken
+origin line with its reason, never "not in a checkout"; a gh that cannot
+start is a broken token line with the system's reason, never "gh auth
+login". For the state dir, a permission failure names `chmod u+w` on the
+nearest existing ancestor, and a full disk names `df -h` on it. A missing
+program's next command single-quotes its flake reference
+(`nix profile install 'nixpkgs#gh'`: under zsh's extended globbing `#` is a
+glob operator), and the profile-writing command quotes both paths. Reason:
+exit 6 says "doctor, then retry", which converges only when doctor's next
+command mends the fact doctor found; a catch-all that named the wrong
+cause sent the agent to a login prompt for a missing binary.
+
+Refused: one catch-all per check (a next command that does not match the
+cause); `chmod` on the missing directory itself (it fails, probed).
+
+Doubts: the ancestor walk uses `pathExists`, which cannot tell a directory
+the user may not list from one that is not there; the next command then
+names a directory one level too high, which a `chmod` on the parent still
+mends.
+
+## 2026-12-16: A shared flag typed before the command word is read by the group
+
+`--profile NAME` and `--json` typed before the command word
+(`agent-session-tools --json doctor`) are carried into the command; a word
+that is a unique prefix of a command is accepted, and an ambiguous one is
+refused naming the candidates; the refusal is in the tool's words, never
+cmdargs'. Reason: cmdargs drops a leading flag of a group silently
+(spiked), and an agent that writes the shared flag first got a run without
+it; the parse table pins the line.
+
+Refused: cmdargs' own group flags (dropped, the spike's finding); refusing
+a leading flag (an agent does not learn the order from a refusal whose
+reason it cannot see).
+
+Doubts: a command word that becomes a prefix of a later command changes
+what an abbreviation means; the parse table's row for the abbreviation is
+where that shows.
+
+## 2026-12-16: Profile values stay `Text` until each consumer lands
+
+A profile's paths and markers (the log dir, the notes root, the eval
+marker, the transcript's projects dir) are checked non-empty and stored as
+the text the file gives; each becomes its own type when the command that
+consumes it lands, and `Profile.Types`'s header names that trigger. Reason:
+a type with rules needs a consumer to say what the rules are (a log dir's
+rule is the gate command's; a marker's is eval's), and a rule guessed ahead
+of its consumer is a claim with no receipt.
+
+Refused: a newtype per value now (a wrapper with no rule is `Text` with a
+longer name); dropping the keys until their commands land (the example
+profile is the design's whole key set, and the parse table pins it).
+
+Doubts: a session that adds a consumer may overlook the header's trigger;
+the close checklist's TODO sweep is the loop.
+
+## 2026-12-16: Three budgets of the milestone audit wait for the first audit
+
+The close checklist's audit names budgets for the lines of `AGENTS.md`, the
+rows of the review table and the lines of `docs/agents/`, and no budget
+exists for them yet; the module, fan-in, command-word and flag budgets are
+the named constants in `ModuleRulesTest`. Reason: a budget set before a
+measurement is a number with no reason, and the first audit is the first
+measurement of how the docs grow under use.
+
+Refused: budgets guessed now from the first commit's sizes (the first
+commit is the floor, not a trend).
+
+Doubts: a budget set at the first audit is set by the session that just
+grew the docs; the second audit reads the first's number as a signal, not a
+target.
+
+## 2026-12-16: What the readability pass over `AGENTS.md` left for the design
+
+Two readers went over `AGENTS.md` at the end of the first build, the second
+auditing the first. The edits a plain-words restatement allowed are in the
+file; the findings that touch a law's substance, a review row or the
+owner's line are the design's to change, and are recorded here so they are
+not lost: the errors law named shapes the tree did not have (restated, in
+the entry above); "per command group" against sums named per command; no
+listed check covers the conduct half of the git-and-gates group (its
+"Checked by" names the hook and the flake, which check neither); the four
+names for a ticket's design text (the design note, the design document's
+section, the ticket's block, a design text) stay four, glossed at first
+use; the owner's line's wording ("rule store and skills"), the incident
+row's "talks past", the reading row's "a miss of its own class", and
+whether every ticket is re-read at every close or at milestone closes only.
+
+Refused: editing the laws' substance in a docs pass (a law changes with its
+reason in its own pull request).
+
+Doubts: a finding left for the design can wait past the audit that would
+act on it; the first milestone audit reads this entry.

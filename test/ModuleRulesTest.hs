@@ -180,7 +180,7 @@ wiringLimit = 150
 -- size limit). Measured at the first command line: the largest module was
 -- the request layer at 453 lines and the median about 115; re-measured in
 -- the fix pass after b964e28, with git's output parsers and the check types
--- split out: the largest is the request layer at 487 and the median 155 over
+-- split out: the largest is the request layer at 496 and the median 155 over
 -- 45 modules. A module past this holds more than one topic and is split by
 -- topic.
 sizeLimit :: Int

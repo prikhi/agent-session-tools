@@ -20,11 +20,17 @@ this file.
 
 - Every declaration has a `-- |` haddock before it.
 - Every constructor has a `-- |` haddock before it; every field has a
-  `-- ^` haddock after it. This is the pinned fourmolu's form: it rewrites a
-  `-- ^` after a constructor into a `-- |` before it, so the other form
-  never survives `nix fmt`. Checked by fourmolu and by the haddock coverage
-  check.
-- One clause per sentence.
+  `-- ^` haddock after it. This is the pinned fourmolu's form (fourmolu
+  0.19.0.1, the version the flake's nixpkgs pin gives; `fourmolu --version`
+  in the dev shell): it rewrites a `-- ^` after a constructor into a `-- |`
+  before it, so the other form never survives `nix fmt`. Checked by fourmolu
+  and by the haddock coverage check.
+- One clause per sentence. A colon or a semicolon joining two clauses, the
+  second explaining or following from the first, is this project's voice
+  and counts as two sentences; this file's own examples do it.
+- A read's haddock says what it answers, as a noun phrase (`getPull`: "One
+  pull request by number."); a write's says what it does, with a verb
+  (`writeState`: "Write the state whole, and log it.").
 - Intrinsic facts: what the value is, or what a caller observes; not how it
   is used elsewhere. One sentence naming a specific consumer may stay when
   that consumer is the reason the value exists and the sentence cannot
@@ -48,7 +54,7 @@ data Exit
       -- planned.
       Done
     | -- | The subject failed: a red required check, a gate that exited nonzero
-      -- or vanished, a failed doctor line, or a private term found.
+      -- or vanished, a broken doctor line, or a private term found.
       SubjectFailed
 ```
 
@@ -99,9 +105,8 @@ nextPage :: Text -> Maybe Int
 ## Names
 
 - A new name is spelled out: `repository`, not `repo`; `request`, not
-  `req`. The short names allowed: `argv`, `cwd`, `pid`, `cli`, `url`,
-  `http`, `json`, `jsonl`, `toml`, `sha`, `api`, `io`; and the command words
-  `pr`, `ps`, `gh`.
+  `req`. The short names allowed are the list under Short names in
+  `AGENTS.md`, kept there alone.
 - Ordinary words: a name says what the thing is, with no metaphor.
 - A name is checked for collisions (in the tree and in the libraries the
   module imports) before it is offered.
@@ -115,8 +120,9 @@ Accepted: `checkoutKey`, `mergeBase`, `headSha`. Rejected: `ckKey`, `mb`,
 
 - Control flow never spells prose: a decision is a closed sum, and one
   renderer at the boundary turns it into text. The exit code is `Exit`;
-  `exitCode` is the one place it becomes a number, and a stderr line is
-  rendered once from the typed refusal.
+  `exitCode` is the one place it becomes a number, and the stop line (the
+  one stderr line of a refusal or an error) is rendered once from the typed
+  value, by `renderStop`.
 - A classification over several conditions is written as ordered
   alternatives: one clause per condition, tried in order, the first match
   winning. Never nested `if`s, and never guards that repeat each other's
@@ -152,7 +158,11 @@ sortReply status retryAfter =
 
 - 80 columns ideal, 100 considered, 120 forced. fourmolu's `column-limit`
   is 120 (`fourmolu.yaml`); it does not wrap a string literal, so a long
-  literal is split by hand.
+  literal is split by hand, and `ModuleRulesTest` fails a line past 120. A
+  test file whose long literals are not yet split is named in that test's
+  `knownLongLines` list, which passes the file while it still breaks the
+  limit and fails it once it is clean, so the entry comes off with the fix;
+  the `src` tree is clean.
 
 ## Prose
 

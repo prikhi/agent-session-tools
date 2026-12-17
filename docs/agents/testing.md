@@ -35,19 +35,73 @@
 ## The suite, as it is
 
 - One tasty suite, `agent-session-tools-test` (`package.yaml`), with
-  tasty-hunit. `test/Main.hs` lists the groups; a new test module adds its
-  group there.
+  tasty-hunit and tasty-hedgehog, built `-threaded` because the fixture
+  server answers from its own threads. `test/Main.hs` lists the groups; a
+  new test module adds its group there.
+- The suite runs on one tasty thread (`NumThreads 1` in `test/Main.hs`, the
+  reason in its header): on the default thread count the detached-child
+  cases of the Process tests race the child's exit against the read of its
+  process-table line (6 of 10 runs red), and a test of a real OS child has
+  no clock to fake. The fake-gh scripts the token tests run are written and
+  closed by `TokenTest.setup`, each in a directory of its own, before any
+  test starts, so the race that first forced one thread is gone; the Process
+  race alone keeps the option.
 - `nix flake check` runs the suite inside the package build, under
-  `-Werror`; in the dev shell, `cabal test`.
-- The suite reads `docs/agents/architecture.md` and `.hlint.yaml` from the
-  working directory; the flake's file set carries them, so the check sees
-  the same files as the dev shell.
+  `-Werror`, with git added to the build (the sandbox has none); in the dev
+  shell, `cabal test`.
+- The suite reads `docs/agents/architecture.md`, `.hlint.yaml`,
+  `profiles/example.toml`, `test/fixtures/github/` and `test/golden/` from
+  the working directory; the flake's file set carries them, so the check
+  sees the same files as the dev shell.
+- The fake World (`test/AgentSessionTools/Fake.hs`): in-memory interpreters
+  of the local effects (`Files`, `Process`, `Git`, `Clock`, `Log`) over one
+  `World` record: a disk, the programs the fake machine has with their
+  scripted replies, one checkout, what the fake GitHub holds, and a clock
+  that never waits. The world lives in a state effect, so what a program
+  writes it reads back; every GitHub call and every program run is logged as
+  a typed `FakeCall`, which the request-count tests read. The GitHub fakes
+  (`Pulls`, `Activity`) are `test/AgentSessionTools/GitHub/Fake.hs`, inside
+  the GitHub fence, so the window cut is reached as the real interpreter
+  reaches it.
+- The fixture server (`test/AgentSessionTools/Fixture.hs`): a local warp
+  server the real request layer talks to; each test gives a handler, and the
+  server records every request it receives with its body, so a test checks
+  headers, payloads and counts without timing or shared state; spacing and
+  retries run on the fake clock. The parity cases
+  (`test/AgentSessionTools/GitHub/EffectsTest.hs`) run the same program
+  through the real interpreter against the server and through the fake, and
+  demand the same result and the same request count from each.
+- Goldens (`test/AgentSessionTools/Golden.hs`; the files under
+  `test/golden/`): `assertGolden` compares a report's JSON form with the
+  stored value as JSON, so the file's layout is free; a missing golden fails
+  with the value to store, and the suite never writes one.
+- Fixtures (`test/fixtures/github/`): one captured reply per decoder, its
+  keys and shape kept and every value neutral; a decoder test reads one
+  through `fixtureFile`, and the fixture server serves it in a parity case.
+- Scratch repositories (`test/AgentSessionTools/Scratch.hs`): a real git
+  checkout under a temporary directory with a bare `origin` beside it and one
+  commit pushed, made through the tool's own `Process` effect; every git call
+  carries a fixed identity and an empty `core.hooksPath`, so the machine's
+  git config and hooks never reach a test.
+- Builders and assertions: `test/AgentSessionTools/Build.hs` makes the
+  values tests put in worlds (a repository, a login, a pull request) from
+  what the test varies; `test/AgentSessionTools/Assert.hs` holds the
+  assertions that name what they expected (`assertRight`, `assertContains`,
+  `assertPlainAscii`); `test/AgentSessionTools/HelpText.hs` reads the command
+  words and the flags from the program's own `--help`.
+- Hedgehog properties, beside the unit cases: an invocation rendered as
+  arguments parses back to itself (`CliTest`); a success is no failure, and a
+  rate-limited reply is rate limited for the stated time (`StatusTest`); any
+  number of entries comes back whole and in order through the paging
+  (`HttpTest`).
 - `ModuleRulesTest`: the module rules over the real tree, and over decoys
-  that break each one (a Main too long or importing a command; an Internal
-  module with no fence; an unmapped module and a stale map line; a wiring
-  module and a module past their limits; fan-in past its limit). The limits
-  are named constants with their reasons.
+  that break each one (a Main too long or importing a command; a suite Main
+  importing a wiring module; an Internal module with no fence; an unmapped
+  module and a stale map line; a wiring module and a module past their
+  limits; fan-in past its limit; a line past the length limit; command words
+  and flags past their budgets). The limits are named constants with their
+  reasons and the measurement each was set from.
 - `AgentSessionTools.ExitTest`: the seven exits through `exitCode`, by
-  enumeration.
-- Test machinery added later (a GitHub fake, a fixture server, a fixture
-  folder, a parity harness) is described here in the commit that adds it.
+  enumeration. Each command's exit list (`doctorExitHelp`, `scanExitHelp`)
+  is tied by tests to the help it prints and to the exits the command's
+  reports produce.
