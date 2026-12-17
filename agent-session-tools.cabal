@@ -46,11 +46,14 @@ library
       AgentSessionTools.Cli.Types
       AgentSessionTools.Clock
       AgentSessionTools.Doctor
+      AgentSessionTools.Doctor.Render
       AgentSessionTools.Doctor.Types
       AgentSessionTools.Exit
       AgentSessionTools.Files
       AgentSessionTools.Gate
+      AgentSessionTools.Gate.Failure
       AgentSessionTools.Gate.Internal.Launch
+      AgentSessionTools.Gate.Internal.Read
       AgentSessionTools.Gate.Internal.Run
       AgentSessionTools.Gate.Internal.Wait
       AgentSessionTools.Gate.Render

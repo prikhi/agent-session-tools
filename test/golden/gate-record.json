@@ -7,6 +7,12 @@
   "command": {"program": "sh", "arguments": ["-c", "echo hello; exit 3"]},
   "logPath": "/tmp/agent-session-tools/example/-srv-example-repo/demo.log",
   "startedAt": "2026-12-08T08:00:00Z",
-  "tree": {"tag": "Clean"},
+  "tree": {
+    "tag": "Dirty",
+    "contents": [
+      {"index": "Unmodified", "workTree": "Modified", "path": "src/a.hs", "renamedFrom": null},
+      {"index": "Renamed", "workTree": "Unmodified", "path": "new.hs", "renamedFrom": "old.hs"}
+    ]
+  },
   "exited": {"at": "2026-12-08T08:01:00Z", "code": 3}
 }

@@ -9,24 +9,24 @@ child started in a temporary directory through the logged run, whose
 real interpreter sets the child's directory before it starts (a @cd@ in
 a detached shell would race the read), is listed with its argv and the
 identity @/proc@ holds while the suite's own process is not; and with
-the suite's own working directory as the root, the fixture server's
-listening port is among the suite's own ports.
+the suite's own working directory as the root, the suite's own process
+is left out, as the listing leaves itself out. The live-port join is
+seen on the fakes alone: a listener the suite could start is its own
+socket, on the one process the listing leaves out.
 -}
 module AgentSessionTools.PsTest
     ( tests
     ) where
 
 import Data.ByteString (ByteString)
-import Data.List (find, nub)
+import Data.List (nub)
 import Data.Text (Text)
 import Effectful (runEff, runPureEff)
-import Network.HTTP.Types (status200)
-import Network.Wai (responseLBS)
 import System.Directory (canonicalizePath)
 import System.FilePath ((</>))
 import System.IO.Temp (withSystemTempDirectory)
 import Test.Tasty (TestTree, testGroup)
-import Test.Tasty.HUnit (assertBool, assertFailure, testCase, (@?=))
+import Test.Tasty.HUnit (assertBool, assertEqual, testCase, (@?=))
 
 import Data.ByteString qualified as BS
 import Data.Map.Strict qualified as Map
@@ -34,11 +34,11 @@ import Data.Text qualified as T
 import Data.Text.Encoding qualified as TE
 
 import AgentSessionTools.Assert (assertPlainAscii, assertRight)
+import AgentSessionTools.Build (anyAddress6, header, port, root, row, statLine)
 import AgentSessionTools.Cli.Gate (psExitHelp, psRequests)
 import AgentSessionTools.Exit (Exit (..), exitCode)
 import AgentSessionTools.Fake (World (..), emptyWorld, isGitHubCall, runFake, runFilesFake)
 import AgentSessionTools.Files (FileFailure (..), FileProblem (..), readLink, runFilesIO)
-import AgentSessionTools.Fixture (withFixture)
 import AgentSessionTools.GitHub.Fake (runActivityFake, runPullsFake)
 import AgentSessionTools.Golden (assertGolden)
 import AgentSessionTools.Process
@@ -56,12 +56,10 @@ import AgentSessionTools.Process
     , runProgram
     )
 import AgentSessionTools.Ps
-    ( Port (unPort)
-    , PsError (..)
+    ( PsError (..)
     , PsInput (..)
     , PsReport (..)
     , RunningProcess (..)
-    , parsePort
     , processTable
     , ps
     , psErrorExit
@@ -93,8 +91,26 @@ fakeTests =
     , testCase "an fd link that cannot be followed is skipped, and the other fds' ports kept" $ do
         report <- assertRight $ run fakeTable {readRefused = refuse "/proc/100/fd/4"}
         map (.ports) report.processes @?= [[port 8080]]
+    , testCase "the listing's own process, the pid its own process-table line names, is left out; the others stay" $ do
+        let ownIs100 =
+                fakeTable
+                    { disk =
+                        Map.union
+                            ( Map.fromList
+                                [ (ownProcStatPath, statLine 100 1000)
+                                , (procStatPath $ Pid 101, statLine 101 1010)
+                                , (cmdlineOf 101, cmdline ["sleep", "101"])
+                                ]
+                            )
+                            fakeTable.disk
+                    , links = Map.union links101 fakeTable.links
+                    }
+            links101 = Map.fromList [("/proc/101/cwd", root), ("/proc/101/fd/0", "/dev/null")]
+        report <- assertRight $ run ownIs100
+        map (.identity.pid) report.processes @?= [Pid 101]
     , testCase "a process table with no process is an empty listing with no count" $ do
-        let tablesOnly = emptyWorld {disk = Map.fromList [(tcp4, tcpTable), (tcp6, tcp6Table)]}
+        let ownLine = (ownProcStatPath, statLine 999 9)
+            tablesOnly = emptyWorld {disk = Map.fromList [(tcp4, tcpTable), (tcp6, tcp6Table), ownLine]}
         run tablesOnly @?= Right PsReport {root, processes = [], unreadable = 0}
     , testCase "a table unlisted or unreadable stops the listing by name; a missing tcp6 is no rows" $ do
         socketTables @?= [tcp4, tcp6]
@@ -103,10 +119,18 @@ fakeTests =
         run fakeTable {readRefused = refuse tcp6} @?= Left (SocketTableUnread $ FileFailure tcp6 NoPermission)
         fmap (map (.ports) . (.processes)) (run fakeTable {disk = Map.delete tcp6 fakeTable.disk})
             @?= Right [[port 8080]]
+    , testCase "the own process-table line unreadable, or not parsing, stops the listing naming it" $ do
+        run fakeTable {readRefused = refuse ownProcStatPath}
+            @?= Left (OwnPidUnread $ FileFailure ownProcStatPath NoPermission)
+        run fakeTable {disk = Map.insert ownProcStatPath "garbage\n" fakeTable.disk}
+            @?= Left (OwnPidUnparsed "no pid in field 1 of: garbage")
+    , testCase "every listing error exits 6, by enumeration" $
         mapM_
-            (\failure -> exitCode (psErrorExit failure) @?= exitCode Unreachable)
+            (\failure -> assertEqual (show failure) (exitCode Unreachable) $ exitCode $ psErrorExit failure)
             [ ProcessTableUnlisted $ FileFailure processTable NoPermission
             , SocketTableUnread $ FileFailure tcp6 WrongKind
+            , OwnPidUnread $ FileFailure ownProcStatPath NoPermission
+            , OwnPidUnparsed "no pid"
             ]
     , testCase "the listing makes no GitHub call, as psRequests says" $ do
         let (_, _, calls) =
@@ -149,16 +173,12 @@ realTests =
             map (.ports) report.processes @?= [[]]
             assertBool "the suite's own process, whose working directory is elsewhere, is not listed" $
                 own `notElem` map (.identity) report.processes
-    , testCase "a port this process listens on is among its own line's ports, the own working directory as the root" $
-        withFixture (\_ -> pure $ responseLBS status200 [] "") $ \listening _ -> do
-            own <- ownIdentity
-            cwd <- assertRight =<< runEff (runFilesIO $ readLink ownCwdPath)
-            report <- assertRight =<< runEff (runFilesIO $ ps PsInput {root = cwd})
-            ownLine <-
-                maybe (assertFailure $ "the suite's own process is not listed under " <> cwd) pure $
-                    find ((== own) . (.identity)) report.processes
-            assertBool ("port " <> show listening <> " among " <> show (map (.unPort) ownLine.ports)) $
-                listening `elem` map (.unPort) ownLine.ports
+    , testCase "with the own working directory as the root, the suite's own process is left out of the listing" $ do
+        own <- ownIdentity
+        cwd <- assertRight =<< runEff (runFilesIO $ readLink ownCwdPath)
+        report <- assertRight =<< runEff (runFilesIO $ ps PsInput {root = cwd})
+        assertBool ("the suite's own pid " <> show own.pid.unPid <> " among the listing under its own directory") $
+            own `notElem` map (.identity) report.processes
     ]
   where
     child = Argv "sleep" ["30"]
@@ -172,11 +192,6 @@ ownIdentity = assertRight . parseProcessIdentity . TE.decodeUtf8 =<< BS.readFile
 -- | The link to the running process's own working directory.
 ownCwdPath :: FilePath
 ownCwdPath = "/proc/self/cwd"
-
-
--- | The checkout root on the fake machine.
-root :: FilePath
-root = "/srv/example-repo"
 
 
 -- | The IPv4 socket table's path.
@@ -272,31 +287,6 @@ tcp6Table :: ByteString
 tcp6Table = TE.encodeUtf8 $ T.unlines [header, row (anyAddress6 <> ":2382") (anyAddress6 <> ":0000") "0A" "222"]
 
 
--- | A socket table's header line, as the kernel prints it.
-header :: Text
-header = "  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode"
-
-
--- | A socket table's row for the local and remote pairs, the state and
--- the inode, the other columns as a plain listener's.
-row :: Text -> Text -> Text -> Text -> Text
-row local remote state inode =
-    "   0: "
-        <> local
-        <> " "
-        <> remote
-        <> " "
-        <> state
-        <> " 00000000:00000000 00:00000000 00000000  1000        0 "
-        <> inode
-        <> " 1 0000000000000000 100 0 0 10 0"
-
-
--- | The unspecified IPv6 address as a socket table spells it: 32 zeros.
-anyAddress6 :: Text
-anyAddress6 = T.replicate 32 "0"
-
-
 -- | A process's @cmdline@ path.
 cmdlineOf :: Int -> FilePath
 cmdlineOf pid = "/proc/" <> show pid <> "/cmdline"
@@ -305,15 +295,3 @@ cmdlineOf pid = "/proc/" <> show pid <> "/cmdline"
 -- | A @cmdline@ file's bytes: each word followed by a NUL.
 cmdline :: [Text] -> ByteString
 cmdline = BS.concat . map ((<> "\0") . TE.encodeUtf8)
-
-
--- | A @/proc/<pid>/stat@ line whose field 22 is the ticks.
-statLine :: Int -> Int -> ByteString
-statLine pid ticks =
-    TE.encodeUtf8 $
-        T.pack (show pid) <> " (x) S 1 7 7 0 -1 4194560 0 0 0 0 0 0 0 0 20 0 1 0 " <> T.pack (show ticks) <> " 1000 0\n"
-
-
--- | A port from a literal.
-port :: Int -> Port
-port = either (error . T.unpack) id . parsePort

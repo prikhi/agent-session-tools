@@ -29,7 +29,7 @@ import Text.Read (readMaybe)
 
 import Data.Text qualified as T
 
-import AgentSessionTools.Cli.Internal.Spec (Node, Parse, Spec (..), group, leaf, valued)
+import AgentSessionTools.Cli.Internal.Spec (Node, Parse, Spec (..), group, leaf, nonEmptyText, valued)
 import AgentSessionTools.Cli.Types (Command (..), GateCommandOptions (..), WaitOptions (..))
 import AgentSessionTools.Exit (Exit (..))
 import AgentSessionTools.Gate.Types (GateName, parseGateName)
@@ -74,8 +74,10 @@ launch =
             { name = "launch"
             , help =
                 "Start CMD detached in the checkout root under the name NAME, its output in a log that ends with "
-                    <> "EXIT=<code> when it exits; refuse while a gate of that name is still running; "
-                    <> "print the command's pid and the log's path, and WARN when the tree was dirty."
+                    <> "EXIT=<code> when it exits; refuse while a gate of that name is still running or still "
+                    <> "starting; wait up to the profile's bound-seconds for its record; "
+                    <> "print the command's pid and the log's path, and WARN when the tree was dirty. "
+                    <> "--profile and --json go before --; every word after -- belongs to CMD."
             , exits = launchExitHelp
             , requests = gateRequests
             , stateFiles = recordFile
@@ -246,16 +248,20 @@ commandArgument =
         }
 
 
--- | A gate name from the command line; an error names the argument.
+-- | A gate name from the command line, refused in the parser's words,
+-- which carry the value.
 parseGateNameRaw :: Parse GateName
-parseGateNameRaw raw = first (("NAME: " <>) . T.unpack) $ parseGateName $ T.pack raw
+parseGateNameRaw raw = first T.unpack $ parseGateName $ T.pack raw
 
 
--- | @--bound@'s value: whole seconds through the profile's bound rule.
+-- | @--bound@'s value: not empty, then whole seconds through the
+-- profile's bound rule.
 parseBoundFlag :: Parse Seconds
-parseBoundFlag raw = case readMaybe raw of
-    Just number -> first T.unpack $ parseBound number
-    Nothing -> Left $ "give whole seconds, not " <> raw
+parseBoundFlag raw = do
+    text <- nonEmptyText raw
+    case readMaybe $ T.unpack text of
+        Just number -> first T.unpack $ parseBound number
+        Nothing -> Left $ "give whole seconds, not " <> raw
 
 
 -- | The name, which every named command needs.
@@ -274,12 +280,14 @@ namedCommand line = do
 
 
 -- | @launch@'s exits with what each means here: the one list, which
--- 'AgentSessionTools.Gate.launchedExit' and
--- 'AgentSessionTools.Gate.launchRefusalExit' range over.
+-- 'AgentSessionTools.Gate.launchedExit',
+-- 'AgentSessionTools.Gate.launchRefusalExit' and
+-- 'AgentSessionTools.Gate.gateErrorExit' range over.
 launchExitHelp :: [(Exit, String)]
 launchExitHelp =
     [ (Done, "the gate started; its record and log are written")
-    , (Refused, "a gate of that name is still running")
+    , (Refused, "a gate of that name is still running or still starting")
+    , (ReadBackDiffers, "the old log is still there after its removal; check by hand")
     ]
 
 
@@ -304,7 +312,7 @@ waitExitHelp =
 -- | @status@'s exits with what each means here: the one list, which
 -- 'AgentSessionTools.Gate.gateStatusExit' ranges over.
 statusExitHelp :: [(Exit, String)]
-statusExitHelp = [(Done, "every record listed")]
+statusExitHelp = [(Done, "every record listed, none running"), (NotFinished, "a gate is still running")]
 
 
 -- | @log@'s exits with what each means here: the one list, which
@@ -315,10 +323,15 @@ logExitHelp = [(Done, "the log printed"), (Refused, "no gate of that name")]
 
 
 -- | @forget@'s exits with what each means here: the one list, which
--- 'AgentSessionTools.Gate.forgottenExit' and
--- 'AgentSessionTools.Gate.namedGateRefusalExit' range over.
+-- 'AgentSessionTools.Gate.forgottenExit',
+-- 'AgentSessionTools.Gate.namedGateRefusalExit' and
+-- 'AgentSessionTools.Gate.gateErrorExit' range over.
 forgetExitHelp :: [(Exit, String)]
-forgetExitHelp = [(Done, "the record and the log removed"), (Refused, "no gate of that name, or it is still running")]
+forgetExitHelp =
+    [ (Done, "the record and the log removed")
+    , (Refused, "no gate of that name, or it is still running")
+    , (ReadBackDiffers, "a file is still there after its removal; check by hand")
+    ]
 
 
 -- | @ps@'s exits with what each means here: the one list, which

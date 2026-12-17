@@ -15,7 +15,7 @@ import Effectful (runEff)
 import System.Directory (createFileLink, getPermissions, setOwnerExecutable, setPermissions)
 import System.FilePath (takeDirectory, (</>))
 import Test.Tasty (TestTree, testGroup)
-import Test.Tasty.HUnit (assertFailure, testCase, (@?=))
+import Test.Tasty.HUnit (assertEqual, assertFailure, testCase, (@?=))
 
 import Data.Text qualified as T
 
@@ -50,6 +50,7 @@ import AgentSessionTools.Git
     , parseTrackedKind
     , runGitProcess
     , statusLetter
+    , statusLetterChar
     , statusRows
     , trackedFiles
     , withoutUserInfo
@@ -206,6 +207,9 @@ tests =
                 , ('!', Ignored)
                 ]
             statusLetter 'X' @?= Left "not a status letter: X"
+            mapM_
+                (\letter -> assertEqual (show letter) (Right letter) $ statusLetter $ statusLetterChar letter)
+                [minBound .. maxBound]
             parseStatusRows " M a.txt\0R  new.txt\0old.txt\0?? b\0"
                 @?= Right
                     [ StatusRow Unmodified Modified "a.txt" Nothing

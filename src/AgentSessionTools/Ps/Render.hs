@@ -1,7 +1,8 @@
 {- | The text of the @ps@ report, composed by "AgentSessionTools.Render":
 the verdict with the counts, then one aligned line per process: its
-pid, the ports it listens on, its argv. ASCII only; the first line
-answers.
+pid, the ports it listens on, its argv. The tool's own words are ASCII;
+the argv, which it echoes, is folded onto printable ASCII, a character
+outside it shown as @?@. The first line answers.
 -}
 module AgentSessionTools.Ps.Render
     ( renderPs
@@ -13,7 +14,7 @@ import Data.Text qualified as T
 
 import AgentSessionTools.Process (Argv (..), Pid (..), ProcessIdentity (..))
 import AgentSessionTools.Ps (Port (unPort), PsReport (..), RunningProcess (..))
-import AgentSessionTools.Text (showText)
+import AgentSessionTools.Text (plainAscii, showText)
 
 
 -- | The verdict (@OK: 2 processes under /srv/example-repo@, then
@@ -42,7 +43,7 @@ renderPs report = T.unlines $ verdict : map processLine report.processes
     portsText process = case process.ports of
         [] -> "-"
         ports -> T.intercalate "," $ map (showText . (.unPort)) ports
-    argvText argv = T.unwords $ T.pack argv.program : argv.arguments
+    argvText argv = plainAscii $ T.unwords $ T.pack argv.program : argv.arguments
 
 
 -- | @1 process@, @2 processes@.

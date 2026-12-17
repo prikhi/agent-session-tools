@@ -12,13 +12,13 @@ module AgentSessionTools.Ps.DecisionsTest
     ( tests
     ) where
 
-import Data.Text (Text)
 import Test.Tasty (TestTree, testGroup)
-import Test.Tasty.HUnit (testCase, (@?=))
+import Test.Tasty.HUnit (assertEqual, testCase, (@?=))
 
 import Data.Text qualified as T
 
 import AgentSessionTools.Assert (assertContains, assertLeft)
+import AgentSessionTools.Build (anyAddress6, header, port, root, row)
 import AgentSessionTools.Process (Argv (..), Pid (..))
 import AgentSessionTools.Ps.Internal.Proc
     ( Listener (..)
@@ -43,10 +43,12 @@ tests =
         "Ps decisions"
         [ testCase "a process-table entry of digits alone names a pid; net, self, an empty name and 12a name none" $ do
             entryPid "1234" @?= Just (Pid 1234)
-            mapM_ (\name -> entryPid name @?= Nothing) ["net", "self", "thread-self", "", "12a"]
+            mapM_ (\name -> assertEqual name Nothing $ entryPid name) ["net", "self", "thread-self", "", "12a"]
         , testCase "a cwd is under the root by segments: the root and below, not a sibling with the root's prefix" $ do
-            mapM_ (\cwd -> underRoot root cwd @?= True) [root, root <> "/", root <> "/src/deep"]
-            mapM_ (\cwd -> underRoot root cwd @?= False) ["/srv", "/srv/example-repo-2", "/", "/srv/example-repo-2/src"]
+            mapM_ (\cwd -> assertEqual cwd True $ underRoot root cwd) [root, root <> "/", root <> "/src/deep"]
+            mapM_
+                (\cwd -> assertEqual cwd False $ underRoot root cwd)
+                ["/srv", "/srv/example-repo-2", "/", "/srv/example-repo-2/src"]
             underRoot (root <> "/") root @?= True
         , testCase "a cmdline splits at NULs, spaces in an argument kept; empty is no argv; no NULs is one word" $ do
             parseCmdline "sh\0-c\0cd /srv && exec sleep 30\0" @?= Just (Argv "sh" ["-c", "cd /srv && exec sleep 30"])
@@ -82,7 +84,7 @@ tests =
         , testCase "an fd link to socket:[N] names inode N; /dev/null, a pipe and an unnumbered socket name none" $ do
             socketInode "socket:[12345]" @?= Just (SocketInode 12345)
             mapM_
-                (\target -> socketInode target @?= Nothing)
+                (\target -> assertEqual target Nothing $ socketInode target)
                 ["/dev/null", "pipe:[8]", "socket:[x]", "anon_inode:[eventpoll]", "socket:[]"]
         , testCase "the ports a process listens on: its fds' listeners, each once, ascending; no fds is no port" $ do
             let held = [listener 1 9090, listener 2 8080, listener 3 9090, listener 4 7070]
@@ -92,41 +94,6 @@ tests =
         ]
 
 
--- | The checkout root the cases use.
-root :: FilePath
-root = "/srv/example-repo"
-
-
--- | A socket table's header line, as the kernel prints it.
-header :: Text
-header = "  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode"
-
-
--- | A socket table's row for the local and remote pairs, the state and
--- the inode, the other columns as a plain listener's.
-row :: Text -> Text -> Text -> Text -> Text
-row local remote state inode =
-    "   0: "
-        <> local
-        <> " "
-        <> remote
-        <> " "
-        <> state
-        <> " 00000000:00000000 00:00000000 00000000  1000        0 "
-        <> inode
-        <> " 1 0000000000000000 100 0 0 10 0"
-
-
--- | The unspecified IPv6 address as a socket table spells it: 32 zeros.
-anyAddress6 :: Text
-anyAddress6 = T.replicate 32 "0"
-
-
 -- | A listener on the port under the inode.
 listener :: Int -> Int -> Listener
 listener inode number = Listener {inode = SocketInode inode, port = port number}
-
-
--- | A port from a literal.
-port :: Int -> Port
-port = either (error . T.unpack) id . parsePort

@@ -7,10 +7,12 @@ and whether a wait polls again or reports. Pure; the reads are in
 -}
 module AgentSessionTools.Gate.Internal.Wait
     ( standing
+    , pidStanding
     , livenessOf
+    , livenessFromExited
+    , livenessWithoutLog
     , lastLine
     , logTail
-    , tailLength
     , elapsedSince
     , WaitNext (..)
     , nextWaitStep
@@ -25,10 +27,11 @@ import Data.Text.Encoding qualified as TE
 import Data.Text.Encoding.Error qualified as TE
 
 import AgentSessionTools.Files (FileFailure)
+import AgentSessionTools.Gate.Failure (GateErrorKind (..))
 import AgentSessionTools.Gate.Internal.Run (HeaderLine (..), parseExitLine, parseHeaderLine)
-import AgentSessionTools.Gate.Types (GateErrorKind (..), Liveness (..), ProcessStanding (..))
+import AgentSessionTools.Gate.Types (Exited (..), GateName, Liveness (..), ProcessStanding (..), tailLength)
 import AgentSessionTools.GitHub.Types (Seconds (..), parseNonZeroExit)
-import AgentSessionTools.Process (Pid, ProcessIdentity (..), startTicksField)
+import AgentSessionTools.Process (Pid, ProcessIdentity (..), parseProcessIdentity, startTicksField)
 
 
 -- | Whether the identity names a live process, from the read of its
@@ -43,19 +46,32 @@ standing identity = \case
     _ -> Gone
 
 
+-- | Whether a pid alone names a live process, from the read of its line
+-- of the process table: live when the line is there and parses; gone
+-- when the read failed or the line does not parse. A reused pid reads
+-- as live, since there are no start ticks to compare: the log's header
+-- carries the supervisor's pid alone. From a line whose field 1 is @7@
+-- and field 22 @12345@ the process is live.
+pidStanding :: Either FileFailure ByteString -> ProcessStanding
+pidStanding = \case
+    Right line
+        | Right _ <- parseProcessIdentity (decode line) -> Live
+    _ -> Gone
+
+
 -- | A gate's liveness from the log and the supervisor's standing, the
 -- first clause that fits winning: a log whose header is missing or names
--- another supervisor pid is not this launch's; a last line @EXIT=0@ is
--- passed; @EXIT=\<n\>@ is failed with n; no @EXIT=@ line with the
--- supervisor live is running, and with it gone, vanished. From
--- supervisor 7 live and a log of the header for pid 7, @hello@ and
+-- another supervisor pid is not this launch's (the gate named); a last
+-- line @EXIT=0@ is passed; @EXIT=\<n\>@ is failed with n; no @EXIT=@
+-- line with the supervisor live is running, and with it gone, vanished.
+-- From supervisor 7 live and a log of the header for pid 7, @hello@ and
 -- @EXIT=3@ the gate failed with 3.
-livenessOf :: Pid -> ProcessStanding -> Text -> Either GateErrorKind Liveness
-livenessOf supervisor supervisorStanding logText =
+livenessOf :: GateName -> Pid -> ProcessStanding -> Text -> Either GateErrorKind Liveness
+livenessOf name supervisor supervisorStanding logText =
     case parseHeaderLine firstLine' of
         Just header
             | header.supervisor == supervisor -> Right $ fromLastLine $ parseExitLine $ lastLine logText
-        _ -> Left LogNotThisLaunch
+        _ -> Left $ LogNotThisLaunch name
   where
     firstLine' = case T.lines logText of
         line : _ -> line
@@ -65,6 +81,31 @@ livenessOf supervisor supervisorStanding logText =
         Nothing -> case supervisorStanding of
             Live -> Running
             Gone -> Vanished
+
+
+-- | A gate's liveness from the exit its record holds, for a gate whose
+-- supervisor is gone and whose log has no @EXIT=@ line: the record is
+-- the typed source of the exit, so an exit of 0 is passed and 1 to 255
+-- is failed with it; no exit, or one outside what the supervisor writes
+-- (a record from an older tool), is vanished. From a record exited 3
+-- the gate failed with 3.
+livenessFromExited :: Maybe Exited -> Liveness
+livenessFromExited = \case
+    Just exited
+        | exited.code == 0 -> Passed
+        | Just code <- parseNonZeroExit exited.code -> Failed code
+    _ -> Vanished
+
+
+-- | A gate's liveness when its log cannot be used (missing, unreadable,
+-- or another launch's), from the supervisor's standing and the exit the
+-- record holds: a live supervisor is running; a gone one is read from
+-- the record as 'livenessFromExited' reads it. From a gone supervisor
+-- and a record exited 0 the gate passed.
+livenessWithoutLog :: ProcessStanding -> Maybe Exited -> Liveness
+livenessWithoutLog supervisorStanding exited = case supervisorStanding of
+    Live -> Running
+    Gone -> livenessFromExited exited
 
 
 -- | The log's last line, or the empty text for an empty log. From
@@ -79,12 +120,6 @@ lastLine logText = case reverse $ T.lines logText of
 -- a second command. From a log of 25 lines, lines 6 to 25.
 logTail :: Text -> [Text]
 logTail logText = reverse $ take tailLength $ reverse $ T.lines logText
-
-
--- | How many lines a report's tail holds: 20, the design's number, enough
--- for a compiler's error and the lines that led to it.
-tailLength :: Int
-tailLength = 20
 
 
 -- | The whole seconds from one time to a later one: from 08:00:00 to

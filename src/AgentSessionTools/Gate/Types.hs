@@ -1,10 +1,9 @@
 {- | The @gate@ types: a gate's name, the launch record every gate command
-reads (the state file @gates/\<name\>.json@, through its codec), the
+reads (the state file @gates/\<name\>.json@, through its codec), and the
 reports of @launch@, @wait@, @status@, @log@ and @forget@ with the exit
-function beside each, why @launch@ and the named commands refuse, why a
-gate command could not read or write, and why the supervisor (@gate run@)
-could not run the command to its end. The identities are the process
-table's ('ProcessIdentity'), and a dirty tree keeps its status rows.
+function beside each. The identities are the process table's
+('ProcessIdentity'), and a dirty tree keeps its status rows. Why a gate
+command refuses or could not read or write is "AgentSessionTools.Gate.Failure".
 -}
 module AgentSessionTools.Gate.Types
     ( -- * Names and standings
@@ -23,6 +22,7 @@ module AgentSessionTools.Gate.Types
       -- * Reports
     , Liveness (..)
     , Waited (..)
+    , tailLength
     , waitedExit
     , GateStatus (..)
     , GateStatusReport (..)
@@ -31,29 +31,10 @@ module AgentSessionTools.Gate.Types
     , gateLogExit
     , Forgotten (..)
     , forgottenExit
-
-      -- * Refusals
-    , LaunchRefusal (..)
-    , GateStillRunningData (..)
-    , launchRefusalExit
-    , NamedGateRefusal (..)
-    , namedGateRefusalExit
-
-      -- * Errors
-    , GateError (..)
-    , GateErrorKind (..)
-    , RecordNotWrittenData (..)
-    , gateErrorExit
-    , SupervisorError (..)
-    , supervisorErrorExit
-
-      -- * Next commands
-    , gateWaitNext
-    , gateStatusNext
     ) where
 
 import Data.Aeson (FromJSON (..), ToJSON (..), Value (..), withText)
-import Data.Char (isSpace)
+import Data.Char (isAscii, isAsciiLower, isAsciiUpper, isDigit)
 import Data.Text (Text)
 import Data.Time (UTCTime)
 import GHC.Generics (Generic)
@@ -61,11 +42,10 @@ import GHC.Generics (Generic)
 import Data.Text qualified as T
 
 import AgentSessionTools.Exit (Exit (..))
-import AgentSessionTools.Files (FileFailure, FileProblem)
-import AgentSessionTools.Git (GitFailure, StatusRow)
-import AgentSessionTools.GitHub.Types (NextCommand (..), NonZeroExit, Seconds)
-import AgentSessionTools.Process (Argv, ProcessFailure, ProcessIdentity)
-import AgentSessionTools.State (StateCodec (..), StateFailure, StateProblem)
+import AgentSessionTools.Git (StatusRow)
+import AgentSessionTools.GitHub.Types (NonZeroExit, Seconds)
+import AgentSessionTools.Process (Argv, ProcessIdentity)
+import AgentSessionTools.State (StateCodec (..))
 
 
 -- | A gate's name; one running gate per name per checkout. It names the
@@ -77,16 +57,23 @@ newtype GateName = GateName {unGateName :: Text}
 
 
 -- | A gate name from its text, the first rule that fits refusing: not
--- empty; not @.@ or @..@; no slash, NUL or space; not starting with a
--- dash. From @build@ the name is @build@; @a/b@ and @-x@ are refused.
+-- empty; not @.@ or @..@; letters, digits, dot, underscore and dash
+-- alone (ASCII), so the name is one word to the header line's parser,
+-- a file name, and one word to the shell that runs a pasted next
+-- command; not starting with a dash. From @build@ the name is @build@;
+-- @a/b@, @a b@, @a;b@ and @-x@ are refused.
 parseGateName :: Text -> Either Text GateName
 parseGateName raw
     | T.null raw = Left "give a name, not an empty one"
     | raw `elem` [".", ".."] = Left $ "a gate name is not " <> raw
-    | T.any (\character -> character `elem` ['/', '\0'] || isSpace character) raw =
-        Left $ "a gate name has no slash, NUL or space: " <> raw
+    | not (T.all nameCharacter raw) = Left $ "a gate name has only letters, digits, dot, underscore and dash: " <> raw
     | "-" `T.isPrefixOf` raw = Left $ "a gate name does not start with a dash: " <> raw
     | otherwise = Right $ GateName raw
+  where
+    nameCharacter character =
+        isAscii character
+            && (isAsciiLower character || isAsciiUpper character || isDigit character || punctuation character)
+    punctuation character = character `elem` ['.', '_', '-']
 
 
 -- | A gate name through its parser; a file that holds another text is
@@ -164,7 +151,8 @@ data Exited = Exited
     { at :: UTCTime
     -- ^ When the supervisor saw it exit.
     , code :: Int
-    -- ^ Its exit code, as the shell's @$?@ shows it.
+    -- ^ Its exit code, as the shell's @$?@ shows it: 0 to 255, a
+    -- command killed by a signal as 128 plus the signal's number.
     }
     deriving stock (Eq, Show, Generic)
 
@@ -177,7 +165,9 @@ instance FromJSON Exited
 
 -- | The record's file: version 1, then the record's fields as its JSON
 -- form has them. From a fresh record the file reads
--- @{"version":1,"name":"build",...,"exited":null}@.
+-- @{"version":1,"name":"build",...,"exited":null}@. A record whose
+-- generic encoding is not an object cannot happen (a record's generic
+-- encoding is always one), so that case is a bug trap, not a file.
 launchedCodec :: StateCodec Launched
 launchedCodec =
     StateCodec
@@ -207,15 +197,18 @@ exitedExit exited
 
 
 -- | A gate's state, read by @wait@ and @status@ alike from the
--- supervisor's standing and the log's last line.
+-- supervisor's standing, the log's last line and the record's exit.
 data Liveness
     = -- | The supervisor is live and the log has no @EXIT=@ line yet.
       Running
-    | -- | The log ends in @EXIT=0@.
+    | -- | The log ends in @EXIT=0@, or the record says the command
+      -- exited 0.
       Passed
-    | -- | The log ends in @EXIT=\<n\>@: the code.
+    | -- | The log ends in @EXIT=\<n\>@, or the record says the command
+      -- exited n: the code.
       Failed NonZeroExit
-    | -- | The supervisor is gone and the log has no @EXIT=@ line.
+    | -- | The supervisor is gone, the log has no @EXIT=@ line and the
+      -- record holds no exit.
       Vanished
     deriving stock (Eq, Show, Generic)
 
@@ -234,13 +227,19 @@ data Waited = Waited
     , elapsed :: Seconds
     -- ^ Since the launch record's start.
     , logTail :: [Text]
-    -- ^ The last 20 lines of the log, so a red is readable without a
-    -- second command.
+    -- ^ The last 'tailLength' lines of the log, so a red is readable
+    -- without a second command.
     }
     deriving stock (Eq, Show, Generic)
 
 
 instance ToJSON Waited
+
+
+-- | How many lines a report's tail holds: 20, the design's number, enough
+-- for a compiler's error and the lines that led to it.
+tailLength :: Int
+tailLength = 20
 
 
 -- | Passed is done; failed and vanished are the subject failing; running
@@ -260,7 +259,7 @@ data GateStatus = GateStatus
     , liveness :: Liveness
     -- ^ Its state now.
     , lastLine :: Text
-    -- ^ The log's last line.
+    -- ^ The log's last line; empty when the log could not be used.
     }
     deriving stock (Eq, Show, Generic)
 
@@ -279,9 +278,12 @@ newtype GateStatusReport = GateStatusReport
 instance ToJSON GateStatusReport
 
 
--- | A listing is done, whatever it lists.
+-- | A listing with a running gate is not finished (the agent waits);
+-- any other listing is done.
 gateStatusExit :: GateStatusReport -> Exit
-gateStatusExit _ = Done
+gateStatusExit report
+    | any ((== Running) . (.liveness)) report.gates = NotFinished
+    | otherwise = Done
 
 
 -- | A gate's log, whole.
@@ -310,7 +312,7 @@ data Forgotten = Forgotten
     { name :: GateName
     -- ^ The gate's name.
     , removed :: [FilePath]
-    -- ^ The record, and the log when it was there.
+    -- ^ The record and the log, whichever were there.
     }
     deriving stock (Eq, Show, Generic)
 
@@ -321,124 +323,3 @@ instance ToJSON Forgotten
 -- | A record forgotten is done.
 forgottenExit :: Forgotten -> Exit
 forgottenExit _ = Done
-
-
--- | Why @gate launch@ refused: one reason today, so a newtype, as hlint
--- asks; a second reason makes it a sum.
-newtype LaunchRefusal
-    = -- | A record of that name has a live supervisor.
-      GateStillRunning GateStillRunningData
-    deriving stock (Eq, Show)
-
-
--- | The running gate @launch@ found.
-data GateStillRunningData = GateStillRunningData
-    { name :: GateName
-    -- ^ The gate's name.
-    , supervisor :: ProcessIdentity
-    -- ^ Its supervisor, the process found live.
-    }
-    deriving stock (Eq, Show)
-
-
--- | A launch refused is refused.
-launchRefusalExit :: LaunchRefusal -> Exit
-launchRefusalExit _ = Refused
-
-
--- | Why @gate wait@, @gate log@ or @gate forget@ refused.
-data NamedGateRefusal
-    = -- | No record of that name.
-      NoSuchGate GateName
-    | -- | @forget@ on a gate whose supervisor is live.
-      StillRunning GateName
-    deriving stock (Eq, Show)
-
-
--- | A named command refused is refused.
-namedGateRefusalExit :: NamedGateRefusal -> Exit
-namedGateRefusalExit _ = Refused
-
-
--- | Why a gate command could not read, remove or get a file.
-data GateError = GateError
-    { file :: FilePath
-    -- ^ The file: a record, a log, the gates directory, or the
-    -- supervisor's program.
-    , why :: GateErrorKind
-    -- ^ What was wrong with it.
-    }
-    deriving stock (Eq, Show)
-
-
--- | What was wrong with the file.
-data GateErrorKind
-    = -- | The record is there but could not be read or decoded: why.
-      RecordUnreadable StateProblem
-    | -- | The log could not be read: why.
-      LogUnreadable FileProblem
-    | -- | The log's header names another supervisor than the record does,
-      -- or there is no header.
-      LogNotThisLaunch
-    | -- | The gates directory could not be listed: why.
-      GatesUnlisted FileProblem
-    | -- | The file is still there after its removal.
-      NotRemoved
-    | -- | The supervisor could not be started: why.
-      SupervisorNotStarted ProcessFailure
-    | -- | The supervisor wrote no record: it exited first, or the bound
-      -- elapsed while it ran.
-      RecordNotWritten RecordNotWrittenData
-    deriving stock (Eq, Show)
-
-
--- | A supervisor that wrote no record: which, whether it still runs, how
--- long @launch@ waited, and what its log ends with.
-data RecordNotWrittenData = RecordNotWrittenData
-    { supervisor :: ProcessIdentity
-    -- ^ The supervisor @launch@ started.
-    , standing :: ProcessStanding
-    -- ^ Whether it was running when @launch@ gave up.
-    , waited :: Seconds
-    -- ^ How long @launch@ waited for the record.
-    , logTail :: [Text]
-    -- ^ The last lines of the log, where a supervisor that stopped says
-    -- why.
-    }
-    deriving stock (Eq, Show)
-
-
--- | A gate error is a file the tool could not read or get.
-gateErrorExit :: GateError -> Exit
-gateErrorExit _ = Unreachable
-
-
--- | Why the supervisor could not run the command to its end.
-data SupervisorError
-    = -- | Its own line of the process table could not be read: why.
-      OwnIdentityUnread Text
-    | -- | The tree state could not be read.
-      TreeStateUnread GitFailure
-    | -- | The log could not be appended to: the header, or the @EXIT=@
-      -- line.
-      LogUnappendable FileFailure
-    | -- | The command could not be started.
-      CommandNotStarted ProcessFailure
-    | -- | The record could not be written.
-      RecordUnwritable StateFailure
-    deriving stock (Eq, Show)
-
-
--- | A supervisor error is a file or a program the tool could not reach.
-supervisorErrorExit :: SupervisorError -> Exit
-supervisorErrorExit _ = Unreachable
-
-
--- | Wait on the gate: @agent-session-tools gate wait NAME@.
-gateWaitNext :: GateName -> NextCommand
-gateWaitNext name = NextCommand $ "agent-session-tools gate wait " <> name.unGateName
-
-
--- | List the gates: @agent-session-tools gate status@.
-gateStatusNext :: NextCommand
-gateStatusNext = NextCommand "agent-session-tools gate status"

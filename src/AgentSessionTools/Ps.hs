@@ -2,16 +2,17 @@
 at or under the checkout root, with its identity (its pid and start
 ticks, from its line of the process table), its argv and the TCP ports
 it listens on, so a pause or a kill decision reads from one typed
-report. Every read is of @/proc@ through 'Files': the table's listing,
-then the socket tables (@net/tcp@ and @net/tcp6@) for the listening
-sockets, then per process its @cmdline@, its @cwd@ link, its @stat@
-line and its @fd@ links, whose @socket:[N]@ targets are joined to the
-listeners. A process the account may not read (another user's) is left
-out and counted, so an empty list is not read as nothing running; a
-kernel thread (an empty cmdline) and a process gone between the listing
-and its reads are left out. Nothing is killed; nothing is written. What
-@/proc@ says is parsed by "AgentSessionTools.Ps.Internal.Proc", whose
-'Port' is re-exported here.
+report. Every read is of @/proc@ through 'Files': the listing's own
+line (@self/stat@, for the pid it leaves out: its own), the table's
+listing, then the socket tables (@net/tcp@ and @net/tcp6@) for the
+listening sockets, then per process its @cmdline@, its @cwd@ link, its
+@stat@ line and its @fd@ links, whose @socket:[N]@ targets are joined to
+the listeners. A process the account may not read (another user's) is
+left out and counted, so an empty list is not read as nothing running; a
+kernel thread (an empty cmdline), a process gone between the listing
+and its reads, and the listing itself are left out. Nothing is killed;
+nothing is written. What @/proc@ says is parsed by
+"AgentSessionTools.Ps.Internal.Proc", whose 'Port' is re-exported here.
 -}
 module AgentSessionTools.Ps
     ( -- * The report
@@ -49,7 +50,7 @@ import Data.Text.Encoding.Error qualified as TE
 
 import AgentSessionTools.Exit (Exit (..))
 import AgentSessionTools.Files (FileFailure (..), FileProblem (..), Files, listEntries, readBytes, readLink)
-import AgentSessionTools.Process (Argv, Pid, ProcessIdentity, parseProcessIdentity, procStatPath)
+import AgentSessionTools.Process (Argv, Pid, ProcessIdentity (..), ownProcStatPath, parseProcessIdentity, procStatPath)
 import AgentSessionTools.Ps.Internal.Proc
     ( Listener
     , Port (unPort)
@@ -121,14 +122,17 @@ socketTables :: [FilePath]
 socketTables = [processTable </> "net" </> "tcp", processTable </> "net" </> "tcp6"]
 
 
--- | List: the process table's entries, the listeners of both socket
--- tables (a table that is not there, as @tcp6@ is not on a kernel
--- without IPv6, holds none), then each process read in pid order.
+-- | List: the own pid from the listing's own line of the process table,
+-- the table's entries, the listeners of both socket tables (a table
+-- that is not there, as @tcp6@ is not on a kernel without IPv6, holds
+-- none), then each process but the listing's own read in pid order.
 ps :: (Files :> es) => PsInput -> Eff es (Either PsError PsReport)
 ps input = runExceptT $ do
+    ownLine <- lift (readBytes ownProcStatPath) >>= except . first OwnPidUnread
+    own <- except $ first OwnPidUnparsed $ parseProcessIdentity $ decode ownLine
     entries <- lift (listEntries processTable) >>= except . first ProcessTableUnlisted
     held <- concat <$> traverse socketTable socketTables
-    readings <- lift $ traverse (readProcess input.root held) $ sort $ mapMaybe entryPid entries
+    readings <- lift $ traverse (readProcess input.root held) $ filter (/= own.pid) $ sort $ mapMaybe entryPid entries
     pure
         PsReport
             { root = input.root
@@ -190,6 +194,12 @@ data PsError
       ProcessTableUnlisted FileFailure
     | -- | A socket table that is there could not be read.
       SocketTableUnread FileFailure
+    | -- | The listing's own line of the process table, which names the
+      -- pid it leaves out, could not be read.
+      OwnPidUnread FileFailure
+    | -- | The listing's own line of the process table does not parse:
+      -- why.
+      OwnPidUnparsed Text
     deriving stock (Eq, Show)
 
 
@@ -198,6 +208,8 @@ psErrorExit :: PsError -> Exit
 psErrorExit = \case
     ProcessTableUnlisted _ -> Unreachable
     SocketTableUnread _ -> Unreachable
+    OwnPidUnread _ -> Unreachable
+    OwnPidUnparsed _ -> Unreachable
 
 
 -- | Bytes as text, an invalid sequence replaced.

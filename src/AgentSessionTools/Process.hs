@@ -28,6 +28,7 @@ module AgentSessionTools.Process
     , Finished (..)
     , ProgramExit (..)
     , programExitCode
+    , shellExitCode
     , ProcessIdentity (..)
     , Pid (..)
     , StartTicks (..)
@@ -210,6 +211,22 @@ programExitCode :: ProgramExit -> Int
 programExitCode = \case
     ExitedZero -> 0
     ExitedNonZero code -> code.unNonZeroExit
+
+
+-- | The exit code as the shell's @$?@ shows it, from the code the process
+-- library reports: a code of 0 to 255 as it is; a negative code is the
+-- signal that killed the child (@System.Process.waitForProcess@'s
+-- haddock: "a negative value ExitFailure -signum indicates that the
+-- child was terminated by signal signum"), shown as 128 plus the signal,
+-- as sh reports a command that a signal ended (POSIX.1-2017, XCU 2.8.2
+-- "Exit Status for Commands": "greater than 128"). From @ExitFailure (-9)@
+-- it is 137.
+shellExitCode :: ExitCode -> Int
+shellExitCode = \case
+    ExitSuccess -> 0
+    ExitFailure code
+        | code < 0 -> 128 - code
+        | otherwise -> code
 
 
 -- | A process as the process table identifies it: a pid is reused after
@@ -422,12 +439,17 @@ runProcessIO = interpret $ \env -> \case
     notStarted program (failure :: IOException) = case failure.ioe_type of
         NoSuchThing -> ProgramNotFound program
         _ -> ProgramNotStarted ProgramNotStartedData {program, why = ioDescription failure}
-    programExit = \case
-        ExitSuccess -> ExitedZero
-        -- waitForProcess never yields ExitFailure 0 (the process library
-        -- maps a zero exit to ExitSuccess), so a refused code is a bug.
-        ExitFailure code -> maybe (error $ impossibleExit code) ExitedNonZero $ parseNonZeroExit code
-    impossibleExit code = "a child exited with ExitFailure " <> show code <> ", which waitForProcess never yields"
+    -- waitForProcess yields ExitSuccess, ExitFailure 1 to 255, or the
+    -- negated signal (1 to 127, so 129 to 255 as the shell shows it);
+    -- never ExitFailure 0 (a zero exit is ExitSuccess) and never a code
+    -- past 255, so a refused code is a bug.
+    programExit code = case shellExitCode code of
+        0 -> ExitedZero
+        shown -> maybe (error $ impossibleExit code) ExitedNonZero $ parseNonZeroExit shown
+    impossibleExit code =
+        "a child exited with "
+            <> show code
+            <> ", which waitForProcess never yields: it yields ExitSuccess, ExitFailure 1 to 255, or a negated signal"
     -- The log, opened for appending, its directories made as needed.
     openLog logFile = do
         opened <- try $ do

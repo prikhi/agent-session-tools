@@ -5,7 +5,20 @@ program is its own failure; a detached child runs in its own session
 with its output in the file, whose directory is made as needed, and its
 identity reads back from @/proc@; a logged run appends the child's
 output to the file, hands its identity to the callback while the
-child's process-table line is still readable, and returns its exit.
+child's process-table line is still readable, and returns its exit; a
+child killed by a signal exits as the shell shows it, 128 plus the
+signal.
+
+Coverage gaps, each a path of the real interpreter no test reaches:
+the bug trap on an exit code @waitForProcess@ never yields (an
+@ExitFailure 0@, or one outside 1 to 255 once a signal is mapped): the
+library's own contract keeps it out, and no child can produce it; the
+logged run's branch where the child started but its process-table line
+could not be read (the line is read before the child is reaped, so a
+real child always has one); and the logged run's branch where the
+started child has no pid (@getPid@ answers @Nothing@ only for a handle
+whose process was already reaped, which never holds right after
+@createProcess@).
 -}
 module AgentSessionTools.ProcessTest
     ( tests
@@ -16,17 +29,18 @@ import Data.Maybe (fromMaybe)
 import Effectful (liftIO, runEff)
 import System.Directory (canonicalizePath)
 import System.Environment (setEnv, unsetEnv)
+import System.Exit (ExitCode (..))
 import System.FilePath ((</>))
 import System.IO.Temp (withSystemTempDirectory)
 import Test.Tasty (TestTree, testGroup)
-import Test.Tasty.HUnit (assertFailure, testCase, (@?=))
+import Test.Tasty.HUnit (assertEqual, assertFailure, testCase, (@?=))
 
 import Data.Text qualified as T
 import Data.Text.IO qualified as T
 
 import AgentSessionTools.Assert (assertContains, assertPlainAscii, assertRight)
 import AgentSessionTools.Files (FileProblem (..))
-import AgentSessionTools.GitHub.Types (parseNonZeroExit)
+import AgentSessionTools.GitHub.Types (NonZeroExit (unNonZeroExit), parseNonZeroExit)
 import AgentSessionTools.Process
     ( Argv (..)
     , EnvironmentEdit (..)
@@ -50,6 +64,7 @@ import AgentSessionTools.Process
     , runProgram
     , runProgramIn
     , runProgramWithout
+    , shellExitCode
     , startDetached
     , startTicksField
     )
@@ -67,6 +82,26 @@ tests =
             fmap (.exit) zero @?= Right ExitedZero
             programExitCode ExitedZero @?= 0
             programExitCode (ExitedNonZero $ nonZero 3) @?= 3
+        , testCase "a nonzero exit is 1 to 255: zero, 256 and a negative number are refused" $ do
+            fmap (.unNonZeroExit) (parseNonZeroExit 1) @?= Just 1
+            fmap (.unNonZeroExit) (parseNonZeroExit 255) @?= Just 255
+            mapM_ (\code -> assertEqual (show code) Nothing $ parseNonZeroExit code) [0, 256, -9]
+        , testCase "the shell's exit code from the library's: 0 to 255 as they are, a negated signal as 128 plus it" $
+            mapM_
+                (\(code, shown) -> assertEqual (show code) shown $ shellExitCode code)
+                [ (ExitSuccess, 0)
+                , (ExitFailure 1, 1)
+                , (ExitFailure 255, 255)
+                , (ExitFailure (-9), 137)
+                , (ExitFailure (-15), 143)
+                ]
+        , testCase "a child killed by a signal exits as the shell shows it: kill -9 is 137, typed and as a code" $
+            withSystemTempDirectory "logged" $ \directory -> do
+                let logFile = directory </> "child.log"
+                    argv = Argv "sh" ["-c", "kill -9 $$"]
+                logged <- assertRight =<< logRun LoggedRun {argv, directory, logFile} (const $ pure ())
+                logged.exit @?= ExitedNonZero (nonZero 137)
+                programExitCode logged.exit @?= 137
         , testCase "an argument reaches the program as one word, however it is spelled" $ do
             finished <- run $ Argv "sh" ["-c", "printf '<%s>' \"$1\"", "sh", "two words; $HOME *"]
             fmap (.stdout) finished @?= Right "<two words; $HOME *>"
@@ -78,10 +113,11 @@ tests =
                     runProcessIO $
                         runProgramWithout ["AST_TEST_REMOVED"] $
                             Argv "sh" ["-c", "printf '%s|%s' \"$AST_TEST_REMOVED\" \"$AST_TEST_KEPT\""]
+            let edit = EnvironmentEdit {removed = [], set = [("AST_TEST_KEPT", "replaced"), ("AST_TEST_NEW", "new")]}
             set <-
                 runEff $
                     runProcessIO $
-                        runProgramIn EnvironmentEdit {removed = [], set = [("AST_TEST_KEPT", "replaced"), ("AST_TEST_NEW", "new")]} $
+                        runProgramIn edit $
                             Argv "sh" ["-c", "printf '%s|%s' \"$AST_TEST_KEPT\" \"$AST_TEST_NEW\""]
             unsetEnv "AST_TEST_REMOVED"
             unsetEnv "AST_TEST_KEPT"
@@ -106,7 +142,7 @@ tests =
                 startTicksField stat @?= Right child.startTicks
                 _ <- run $ Argv "sh" ["-c", "kill " <> T.pack (show child.pid.unPid)]
                 pure ()
-        , testCase "a detached child's stdin is closed, its stdout and stderr land in the file, and the file's directory is made" $
+        , testCase "a detached child's stdin is closed, its output lands in the file, whose directory is made" $
             withSystemTempDirectory "detached" $ \directory -> do
                 let logFile = directory </> "deep" </> "child.log"
                 child <- assertRight =<< start (Argv "sh" ["-c", "cat; echo out; echo err >&2"]) logFile
@@ -119,41 +155,37 @@ tests =
                 case started of
                     Left (LogFileUnopened unopened) -> (unopened.path, unopened.problem) @?= (directory, WrongKind)
                     other -> assertFailure $ "expected the log file to be refused, got " <> show other
-        , testCase "a logged run: the output lands in the file, the callback gets the identity /proc holds, the exit is typed" $
+        , testCase "a logged run: the output lands in the file, the callback gets the identity /proc holds, the exit" $
             withSystemTempDirectory "logged" $ \directory -> do
                 let logFile = directory </> "child.log"
-                logged <-
-                    assertRight
-                        =<< logRun
-                            LoggedRun {argv = Argv "sh" ["-c", "cat; echo out; echo err >&2; exit 3"], directory, logFile}
-                            (\child -> (child,) <$> liftIO (parseProcessIdentity <$> T.readFile (procStatPath child.pid)))
+                    argv = Argv "sh" ["-c", "cat; echo out; echo err >&2; exit 3"]
+                logged <- assertRight =<< logRun LoggedRun {argv, directory, logFile} ownLineOf
                 logged.exit @?= ExitedNonZero (nonZero 3)
                 snd logged.atStart @?= Right (fst logged.atStart)
                 T.readFile logFile >>= (@?= "out\nerr\n")
         , testCase "a logged child that exits at once still has its process-table line read while the callback runs" $
             withSystemTempDirectory "logged" $ \directory -> do
                 let logFile = directory </> "child.log"
-                logged <-
-                    assertRight
-                        =<< logRun
-                            LoggedRun {argv = Argv "sh" ["-c", "exit 0"], directory, logFile}
-                            (\child -> (child,) <$> liftIO (parseProcessIdentity <$> T.readFile (procStatPath child.pid)))
+                    argv = Argv "sh" ["-c", "exit 0"]
+                logged <- assertRight =<< logRun LoggedRun {argv, directory, logFile} ownLineOf
                 logged.exit @?= ExitedZero
                 snd logged.atStart @?= Right (fst logged.atStart)
         , testCase "a logged child runs in the directory given, and its output is appended after what the file held" $
             withSystemTempDirectory "logged" $ \directory -> do
                 let logFile = directory </> "child.log"
                 T.writeFile logFile "before\n"
-                logged <- assertRight =<< logRun LoggedRun {argv = Argv "sh" ["-c", "pwd -P"], directory, logFile} (const $ pure ())
+                let argv = Argv "sh" ["-c", "pwd -P"]
+                logged <- assertRight =<< logRun LoggedRun {argv, directory, logFile} (const $ pure ())
                 logged.exit @?= ExitedZero
                 physical <- canonicalizePath directory
                 T.readFile logFile >>= (@?= "before\n" <> T.pack physical <> "\n")
         , testCase "a logged run of a missing program is its own failure, and the callback never runs" $
             withSystemTempDirectory "logged" $ \directory -> do
                 ran <- newIORef (0 :: Int)
+                let logFile = directory </> "child.log"
                 logged <-
                     logRun
-                        LoggedRun {argv = Argv "/nonexistent/program" [], directory, logFile = directory </> "child.log"}
+                        LoggedRun {argv = Argv "/nonexistent/program" [], directory, logFile}
                         (const $ liftIO $ modifyIORef ran (+ 1))
                 case logged of
                     Left (ProgramNotFound program) -> program @?= "/nonexistent/program"
@@ -178,6 +210,8 @@ tests =
     start argv logFile = runEff $ runProcessIO $ startDetached argv logFile
     logRun logged onStarted = runEff $ runProcessIO $ runLogged logged onStarted
     nonZero = fromMaybe (error "nonzero") . parseNonZeroExit
+    -- The callback that reads the child's own process-table line while it runs, beside the identity it was handed.
+    ownLineOf child = (child,) <$> liftIO (parseProcessIdentity <$> T.readFile (procStatPath child.pid))
     -- A bounded wait for the child to exit, in the shell, not a sleep in the suite.
     untilGone child =
         Argv

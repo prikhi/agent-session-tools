@@ -1,6 +1,7 @@
 {
   "gates": [
     {"name": "demo", "liveness": {"tag": "Passed"}, "lastLine": "EXIT=0"},
+    {"name": "fourth", "liveness": {"tag": "Failed", "contents": 3}, "lastLine": "EXIT=3"},
     {"name": "other", "liveness": {"tag": "Running"}, "lastLine": "building..."},
     {
       "name": "third",

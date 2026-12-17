@@ -80,11 +80,14 @@ exitLine code = "EXIT=" <> showText code
 
 
 -- | The exit code a line carries, or 'Nothing' for any other line: from
--- @EXIT=3@ it is 3; @EXIT=@ and @EXIT=-1@ are not exit lines.
+-- @EXIT=3@ it is 3; @EXIT=@, @EXIT=-1@ and @EXIT=256@ are not exit
+-- lines, since the supervisor writes 0 to 255 alone (a command killed by
+-- a signal as 128 plus the signal).
 parseExitLine :: Text -> Maybe Int
 parseExitLine line = do
     digits <- T.stripPrefix "EXIT=" line
-    if not (T.null digits) && T.all isDigit digits then readMaybe $ T.unpack digits else Nothing
+    code <- if not (T.null digits) && T.all isDigit digits then readMaybe $ T.unpack digits else Nothing
+    if code <= 255 then Just code else Nothing
 
 
 -- | Whether the bytes end in a newline, so the next line appended starts

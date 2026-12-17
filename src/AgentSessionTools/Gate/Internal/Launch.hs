@@ -6,6 +6,7 @@ the record the supervisor writes. Pure; the reads and the start are in
 module AgentSessionTools.Gate.Internal.Launch
     ( supervisorArgv
     , launchRefusal
+    , startingRefusal
     , RecordWaitNext (..)
     , recordWaitStep
     , recordPollInterval
@@ -15,15 +16,10 @@ import Data.Time (NominalDiffTime, UTCTime, diffUTCTime)
 
 import Data.Text qualified as T
 
-import AgentSessionTools.Gate.Types
-    ( GateName (unGateName)
-    , GateStillRunningData (..)
-    , LaunchRefusal (..)
-    , Launched (..)
-    , ProcessStanding (..)
-    )
+import AgentSessionTools.Gate.Failure (GateStillRunningData (..), GateStillStartingData (..), LaunchRefusal (..))
+import AgentSessionTools.Gate.Types (GateName (unGateName), Launched (..), ProcessStanding (..))
 import AgentSessionTools.GitHub.Types (Seconds (..))
-import AgentSessionTools.Process (Argv (..), ProcessIdentity)
+import AgentSessionTools.Process (Argv (..), Pid, ProcessIdentity)
 import AgentSessionTools.Profile (ProfileName (..))
 
 
@@ -49,6 +45,16 @@ supervisorArgv executable profile name command =
 launchRefusal :: Launched -> ProcessStanding -> Maybe LaunchRefusal
 launchRefusal record = \case
     Live -> Just $ GateStillRunning GateStillRunningData {name = record.name, supervisor = record.supervisor}
+    Gone -> Nothing
+
+
+-- | Why a log left with no record refuses a launch, if it does: the
+-- supervisor its header names is live, so it is still starting the gate
+-- and will write the record. A gone one refuses nothing: the log is
+-- replaced.
+startingRefusal :: GateName -> Pid -> ProcessStanding -> Maybe LaunchRefusal
+startingRefusal name supervisor = \case
+    Live -> Just $ GateStillStarting GateStillStartingData {name, supervisor}
     Gone -> Nothing
 
 

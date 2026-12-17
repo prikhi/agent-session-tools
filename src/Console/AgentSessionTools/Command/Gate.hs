@@ -22,7 +22,8 @@ import System.Environment (getExecutablePath)
 import AgentSessionTools.Cli.Types (GateCommandOptions (..), Shared (..), WaitOptions (..))
 import AgentSessionTools.Exit (Exit)
 import AgentSessionTools.Gate
-    ( GateError
+    ( ForgetInput (..)
+    , GateError
     , GateName
     , LaunchInput (..)
     , NamedGate (..)
@@ -54,8 +55,8 @@ runLaunch shared options = runLocal $ do
                 , logFile = logOf found options.name
                 , bound = found.table.boundSeconds
                 }
-            >>= orStop (Render.gateErrorStop "gate launch") Gate.gateErrorExit
-            >>= orStop Render.launchRefusalStop Gate.launchRefusalExit
+            >>= orStop (Render.gateErrorStop "gate launch" shared.profile) Gate.gateErrorExit
+            >>= orStop (Render.launchRefusalStop shared.profile) Gate.launchRefusalExit
     liftIO $ printReport shared Render.renderLaunched report
     liftIO $ finish $ Gate.launchedExit report
 
@@ -80,7 +81,8 @@ runSupervisor shared options = runLocalSilent $ do
 
 -- | Run @gate wait@: the bound from @--bound@, else the profile's.
 runWait :: Shared -> WaitOptions -> IO ()
-runWait shared options = runNamed "gate wait" waitOn Render.renderWaited Gate.waitedExit shared options.name
+runWait shared options =
+    runNamed "gate wait" waitOn (Render.renderWaited shared.profile) Gate.waitedExit shared options.name
   where
     waitOn found gate =
         Gate.waitOn
@@ -97,7 +99,7 @@ runStatus shared = runLocal $ do
     found <- gateSetting "gate status" shared
     report <-
         Gate.status StatusInput {gatesDir = Gate.gatesDirectory found.stateDir}
-            >>= orStop (Render.gateErrorStop "gate status") Gate.gateErrorExit
+            >>= orStop (Render.gateErrorStop "gate status" shared.profile) Gate.gateErrorExit
     liftIO $ printReport shared Render.renderGateStatus report
     liftIO $ finish $ Gate.gateStatusExit report
 
@@ -107,9 +109,12 @@ runLog :: Shared -> GateName -> IO ()
 runLog = runNamed "gate log" (const Gate.gateLog) Render.renderGateLog Gate.gateLogExit
 
 
--- | Run @gate forget@.
+-- | Run @gate forget@: the log's path from the setting, for a log left
+-- behind with no record.
 runForget :: Shared -> GateName -> IO ()
-runForget = runNamed "gate forget" (const Gate.forget) Render.renderForgotten Gate.forgottenExit
+runForget = runNamed "gate forget" forget Render.renderForgotten Gate.forgottenExit
+  where
+    forget found gate = Gate.forget ForgetInput {gate, logFile = logOf found gate.name}
 
 
 -- | Run a command over a named gate: the setting, the command with its
@@ -127,8 +132,8 @@ runNamed command run render exit shared name = runLocal $ do
     found <- gateSetting command shared
     report <-
         run found NamedGate {name, recordFile = Gate.recordPath found.stateDir name}
-            >>= orStop (Render.gateErrorStop command) Gate.gateErrorExit
-            >>= orStop (Render.namedGateRefusalStop command) Gate.namedGateRefusalExit
+            >>= orStop (Render.gateErrorStop command shared.profile) Gate.gateErrorExit
+            >>= orStop (Render.namedGateRefusalStop command shared.profile) Gate.namedGateRefusalExit
     liftIO $ printReport shared render report
     liftIO $ finish $ exit report
 

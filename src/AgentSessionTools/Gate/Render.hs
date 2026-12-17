@@ -1,7 +1,10 @@
 {- | The text of the @gate@ reports, composed by "AgentSessionTools.Render":
 a launch's one line and its dirty-tree warning, a wait's verdict and
-tail, one line per gate for status, the log whole, what forget removed.
-ASCII only; the first line answers.
+tail, a verdict and one line per gate for status, the log whole, what
+forget removed. The tool's own words are ASCII; a line it echoes but did
+not write (a tail, a last line, the log, a dirty row) is folded onto
+printable ASCII, a character outside it shown as @?@. The first line
+answers.
 -}
 module AgentSessionTools.Gate.Render
     ( renderLaunched
@@ -11,12 +14,14 @@ module AgentSessionTools.Gate.Render
     , renderForgotten
     , livenessMark
     , livenessWords
+    , dirtyRowsShown
     ) where
 
 import Data.Text (Text)
 
 import Data.Text qualified as T
 
+import AgentSessionTools.Gate.Failure (gateWaitNext)
 import AgentSessionTools.Gate.Types
     ( Forgotten (..)
     , GateLog (..)
@@ -27,19 +32,19 @@ import AgentSessionTools.Gate.Types
     , Liveness (..)
     , TreeState (..)
     , Waited (..)
-    , gateWaitNext
     )
 import AgentSessionTools.Git (StatusRow (..), statusLetterChar)
 import AgentSessionTools.GitHub.Types (NextCommand (..), NonZeroExit (unNonZeroExit), Seconds (..))
 import AgentSessionTools.Process (Pid (..), ProcessIdentity (..))
-import AgentSessionTools.Text (showText)
+import AgentSessionTools.Profile (ProfileName)
+import AgentSessionTools.Text (count, plainAscii, showText)
 
 
 -- | @launched NAME pid=N log=PATH@, N the command's pid; then, for a
--- dirty tree, @WARN dirty tree@ and one line per status row in git's
--- short form. From gate @build@ running as pid 70 with its log at
--- @/tmp/build.log@ over a clean tree the text is
--- @launched build pid=70 log=/tmp/build.log@.
+-- dirty tree, @WARN dirty tree: N rows@, the first 'dirtyRowsShown'
+-- rows in git's short form, and @... and N more@ when more exist. From
+-- gate @build@ running as pid 70 with its log at @/tmp/build.log@ over
+-- a clean tree the text is @launched build pid=70 log=/tmp/build.log@.
 renderLaunched :: Launched -> Text
 renderLaunched launched = T.unlines $ verdict : dirty
   where
@@ -52,20 +57,30 @@ renderLaunched launched = T.unlines $ verdict : dirty
             <> T.pack launched.logPath
     dirty = case launched.tree of
         Clean -> []
-        Dirty rows -> "WARN dirty tree" : map rowLine rows
+        Dirty rows -> warning rows : map rowLine (take dirtyRowsShown rows) <> more (length rows - dirtyRowsShown)
+    warning rows = "WARN dirty tree: " <> count (length rows) "row"
+    more hidden = ["... and " <> showText hidden <> " more" | hidden > 0]
     rowLine row =
-        T.pack [statusLetterChar row.index, statusLetterChar row.workTree, ' ']
-            <> T.pack row.path
-            <> maybe "" (\old -> " (from " <> T.pack old <> ")") row.renamedFrom
+        plainAscii $
+            T.pack [statusLetterChar row.index, statusLetterChar row.workTree, ' ']
+                <> T.pack row.path
+                <> maybe "" (\old -> " (from " <> T.pack old <> ")") row.renamedFrom
+
+
+-- | How many dirty rows a launch prints: 10, enough to see what kind of
+-- change is uncommitted, where a whole listing of a large checkout
+-- buries the launched line.
+dirtyRowsShown :: Int
+dirtyRowsShown = 10
 
 
 -- | The verdict (@OK: build passed after 12 s@), then the tail's lines
--- as they are, then for a gate still running the next command on its
--- own line. From gate @build@ failed with 3 after 12 s and a tail of
--- @hello@ the text is @FAIL: build failed with exit 3 after 12 s@, then
--- @hello@.
-renderWaited :: Waited -> Text
-renderWaited waited = T.unlines $ verdict : waited.logTail <> next
+-- folded onto ASCII, then for a gate still running the next command on
+-- its own line, under the profile when one was named. From gate
+-- @build@ failed with 3 after 12 s and a tail of @hello@ the text is
+-- @FAIL: build failed with exit 3 after 12 s@, then @hello@.
+renderWaited :: Maybe ProfileName -> Waited -> Text
+renderWaited profile waited = T.unlines $ verdict : map plainAscii waited.logTail <> next
   where
     verdict =
         livenessMark waited.liveness
@@ -79,28 +94,47 @@ renderWaited waited = T.unlines $ verdict : waited.logTail <> next
             <> vanished
     vanished = case waited.liveness of
         Vanished -> ": its supervisor is gone and the log has no EXIT line"
-        _ -> ""
-    next = ["next: " <> (gateWaitNext waited.name).unNextCommand | waited.liveness == Running]
+        Running -> ""
+        Passed -> ""
+        Failed _ -> ""
+    next = ["next: " <> (gateWaitNext profile waited.name).unNextCommand | waited.liveness == Running]
 
 
--- | One line per gate: the mark, the name, the liveness and the log's
--- last line, in aligned columns; no gates is no lines. From one gate
--- @build@ passed whose log ends @EXIT=0@ the text is
--- @OK    build  passed                EXIT=0@.
+-- | The verdict, then one line per gate: the mark, the name, the
+-- liveness and the log's last line folded onto ASCII, in aligned
+-- columns. The verdict is from the worst liveness, running first since
+-- the agent must wait: @WARN: M of N running@ when any runs,
+-- @FAIL: K of N failed@ when any failed or vanished and none runs,
+-- @OK: N gates@ when none runs or failed, @OK: no gates@ for none. From
+-- one gate @build@ passed whose log ends @EXIT=0@ the text is
+-- @OK: 1 gate@, then @OK    build  passed                EXIT=0@.
 renderGateStatus :: GateStatusReport -> Text
-renderGateStatus report = T.unlines $ map gateLine report.gates
+renderGateStatus report = T.unlines $ verdict : map gateLine report.gates
   where
+    verdict
+        | null report.gates = "OK: no gates"
+        | running > 0 = "WARN: " <> showText running <> " of " <> total <> " running"
+        | failed > 0 = "FAIL: " <> showText failed <> " of " <> total <> " failed"
+        | otherwise = "OK: " <> total <> (if length report.gates == 1 then " gate" else " gates")
+    total = showText $ length report.gates
+    running = length [() | gate <- report.gates, gate.liveness == Running]
+    failed = length [() | gate <- report.gates, isFailed gate.liveness]
+    isFailed = \case
+        Running -> False
+        Passed -> False
+        Failed _ -> True
+        Vanished -> True
     gateLine gate =
         T.justifyLeft 6 ' ' (livenessMark gate.liveness)
             <> T.justifyLeft (width + 2) ' ' gate.name.unGateName
             <> T.justifyLeft 22 ' ' (livenessWords gate.liveness)
-            <> gate.lastLine
+            <> plainAscii gate.lastLine
     width = maximum $ 1 : map (\gate -> T.length gate.name.unGateName) report.gates
 
 
--- | The log as it is on disk.
+-- | The log as it is on disk, folded onto ASCII.
 renderGateLog :: GateLog -> Text
-renderGateLog gateLog = gateLog.text
+renderGateLog gateLog = plainAscii gateLog.text
 
 
 -- | @OK: NAME forgotten@, then @removed PATH@ per file.

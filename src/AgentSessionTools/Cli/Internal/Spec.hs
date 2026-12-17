@@ -95,8 +95,9 @@ data Spec b = Spec
     }
 
 
--- | A command's line so far: the shared options, its own value, and the
--- text to print instead of running (help, the version).
+-- | A command's line so far: the shared options, its own value, the
+-- text to print instead of running (help, the version), and the first
+-- positional argument the command's parser refused.
 data LineSoFar b = LineSoFar
     { shared :: Shared
     -- ^ The shared options read so far.
@@ -104,6 +105,9 @@ data LineSoFar b = LineSoFar
     -- ^ The command's own value so far.
     , shown :: Maybe String
     -- ^ Text to print instead of running, once a flag asked for it.
+    , refused :: Maybe String
+    -- ^ The first positional argument's refusal, in the parser's words;
+    -- held until the line's end, so cmdargs never wraps it in its own.
     }
 
 
@@ -123,21 +127,24 @@ noShared = Shared {profile = Nothing, json = False}
 
 
 -- | A command's node. Every error carries the command's words; @--help@
--- wins over a missing value because nothing is required until 'finish'.
+-- wins over a missing value, and over a refused argument, because
+-- nothing is required until 'finish'; a refused argument is reported
+-- in the parser's words alone.
 leaf :: Spec b -> Node
 leaf spec = Node {shape, parse}
   where
     shape = remap2 (const ()) (const $ startLine noShared spec) $ commandMode spec noShared [spec.name]
     parse shared before argv = first (CommandLineError (drop 1 before <> [spec.name])) $ do
         line <- process (commandMode spec shared $ before <> [spec.name]) argv
-        case line.shown of
-            Just text -> Right $ ShowText text
-            Nothing -> Run . Invocation line.shared <$> spec.finish line.shared line.own
+        case (line.shown, line.refused) of
+            (Just text, _) -> Right $ ShowText text
+            (Nothing, Just problem) -> Left problem
+            (Nothing, Nothing) -> Run . Invocation line.shared <$> spec.finish line.shared line.own
 
 
 -- | A command's line before any argument.
 startLine :: Shared -> Spec b -> LineSoFar b
-startLine shared spec = LineSoFar {shared, own = spec.start, shown = Nothing}
+startLine shared spec = LineSoFar {shared, own = spec.start, shown = Nothing, refused = Nothing}
 
 
 -- | A command's mode, named by its words, starting from the shared
@@ -164,10 +171,21 @@ commandMode spec shared commandWords = self
                         ]
                     }
             }
-    ownArg argument = argument {argValue = onUpdate (.own) setOwn argument.argValue}
-    setShared value line = LineSoFar {shared = value, own = line.own, shown = line.shown}
-    setOwn value line = LineSoFar {shared = line.shared, own = value, shown = line.shown}
-    setShown value line = LineSoFar {shared = line.shared, own = line.own, shown = Just value}
+    -- A positional argument's refusal is held in the line, the first
+    -- one kept, instead of returned to cmdargs, which would wrap it as
+    -- "Unhandled argument, <refusal>: <value>".
+    ownArg argument = argument {argValue = \raw line -> Right $ held line $ argument.argValue raw line.own}
+    held line = either (setRefused line) (`setOwn` line)
+    setShared value line = LineSoFar {shared = value, own = line.own, shown = line.shown, refused = line.refused}
+    setOwn value line = LineSoFar {shared = line.shared, own = value, shown = line.shown, refused = line.refused}
+    setShown value line = LineSoFar {shared = line.shared, own = line.own, shown = Just value, refused = line.refused}
+    setRefused line problem =
+        LineSoFar
+            { shared = line.shared
+            , own = line.own
+            , shown = line.shown
+            , refused = Just $ fromMaybe problem line.refused
+            }
 
 
 -- | A command's help, whole: what it does, then @Exits: N meaning, ...@

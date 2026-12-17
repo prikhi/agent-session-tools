@@ -15,6 +15,7 @@ module AgentSessionTools.Fake
     , fakeCheckout
     , exitedWith
     , DetachedReply (..)
+    , Landing (..)
     , LoggedReply (..)
     , FakeCall (..)
     , isGitHubCall
@@ -93,6 +94,14 @@ data World = World
     -- ^ The local disk's files, by path.
     , links :: Map FilePath FilePath
     -- ^ The local disk's symbolic links, by path, with their targets.
+    , directories :: [FilePath]
+    -- ^ Directories the disk holds with nothing under them, so a
+    -- listing answers an empty list where a directory that is not there
+    -- answers Missing, as the real disk does.
+    , pending :: Maybe Landing
+    -- ^ What the detached child started last will write, once the reads
+    -- of its path are counted down: the fake's stand-in for a supervisor
+    -- that writes its record while @launch@ polls.
     , writeRefused :: FilePath -> Maybe FileProblem
     -- ^ A path the disk refuses to write or append to, with why.
     , readRefused :: FilePath -> Maybe FileProblem
@@ -130,13 +139,20 @@ emptyWorld =
         , activity = Map.empty
         , disk = Map.empty
         , links = Map.empty
+        , directories = []
+        , pending = Nothing
         , writeRefused = const Nothing
         , readRefused = const Nothing
         , removeRefused = const False
         , programs = Map.empty
         , loggedRuns = Map.empty
         , detached =
-            Right DetachedReply {identity = ProcessIdentity {pid = Pid 4242, startTicks = StartTicks 1}, output = ""}
+            Right
+                DetachedReply
+                    { identity = ProcessIdentity {pid = Pid 4242, startTicks = StartTicks 1}
+                    , output = ""
+                    , lands = Nothing
+                    }
         , checkout = Nothing
         , blockedBy = Nothing
         , failOn = const Nothing
@@ -189,13 +205,29 @@ exitedWith code stdout stderr =
     Right Finished {exit = maybe ExitedZero ExitedNonZero $ parseNonZeroExit code, stdout, stderr}
 
 
--- | What a detached start answers: the child's identity, and what the
--- child appends to its log at once.
+-- | What a detached start answers: the child's identity, what the
+-- child appends to its log at once, and the file it writes later.
 data DetachedReply = DetachedReply
     { identity :: ProcessIdentity
     -- ^ The child's identity.
     , output :: ByteString
     -- ^ What the child appends to the log before the start returns.
+    , lands :: Maybe Landing
+    -- ^ A file the child writes while the starter polls for it; 'Nothing'
+    -- for a child that writes none.
+    }
+
+
+-- | A file a detached child writes some reads after its start: the
+-- record a supervisor lands while @launch@ polls.
+data Landing = Landing
+    { afterReads :: Int
+    -- ^ The read of the path that finds the file: the reads before it
+    -- miss, this one and those after find it.
+    , path :: FilePath
+    -- ^ The file's path.
+    , bytes :: ByteString
+    -- ^ The file's content.
     }
 
 
@@ -270,6 +302,16 @@ answer call reply = do
 runFilesFake :: (FakeState es) => Eff (Files : es) a -> Eff es a
 runFilesFake = interpret_ $ \case
     ReadBytes path -> do
+        -- A pending landing on this path counts the read down, and lands
+        -- before the read that reaches it is answered.
+        before :: World <- get
+        case before.pending of
+            Just landing
+                | landing.path == path && landing.afterReads <= 1 ->
+                    modify $ \held -> held {disk = Map.insert landing.path landing.bytes held.disk, pending = Nothing}
+                | landing.path == path ->
+                    modify $ \held -> held {pending = Just landing {afterReads = landing.afterReads - 1}}
+            _ -> pure ()
         world :: World <- get
         pure $ case world.readRefused path of
             Just problem -> Left $ FileFailure path problem
@@ -293,13 +335,14 @@ runFilesFake = interpret_ $ \case
         pure $
             Map.member path world.disk
                 || Map.member path world.links
+                || path `elem` world.directories
                 || any (\file -> (path <> "/") `isPrefixOf` file) (Map.keys world.disk)
     ListFiles directory -> do
         world :: World <- get
         pure $ case world.readRefused directory of
             Just problem -> Left $ FileFailure directory problem
             Nothing ->
-                Right
+                listing world directory $
                     [ drop (length directory + 1) path
                     | path <- Map.keys world.disk
                     , (directory <> "/") `isPrefixOf` path
@@ -309,8 +352,11 @@ runFilesFake = interpret_ $ \case
         pure $ case world.readRefused directory of
             Just problem -> Left $ FileFailure directory problem
             Nothing ->
-                let names = nub $ sort $ mapMaybe (entryUnder directory) $ Map.keys world.disk <> Map.keys world.links
-                 in if null names then Left $ FileFailure directory Missing else Right names
+                listing world directory $
+                    nub $
+                        sort $
+                            mapMaybe (entryUnder directory) $
+                                Map.keys world.disk <> Map.keys world.links
     ReadLink path -> do
         world :: World <- get
         pure $ case world.readRefused path of
@@ -327,6 +373,15 @@ appendTo :: FilePath -> ByteString -> Map FilePath ByteString -> Map FilePath By
 appendTo path bytes = Map.alter (Just . maybe bytes (<> bytes)) path
 
 
+-- | A directory's listing as the real disk answers it: the names found
+-- under it; an empty list only for a directory the world holds empty;
+-- Missing for a directory nothing is under and the world does not hold.
+listing :: World -> FilePath -> [FilePath] -> Either FileFailure [FilePath]
+listing world directory names
+    | not (null names) || directory `elem` world.directories = Right names
+    | otherwise = Left $ FileFailure directory Missing
+
+
 -- | The name of the entry under the directory a path lies in, if it
 -- does: @/proc/7/fd/3@ lies under @/proc/7@ in the entry @fd@.
 entryUnder :: FilePath -> FilePath -> Maybe FilePath
@@ -337,7 +392,8 @@ entryUnder directory path = case takeWhile (/= '/') <$> stripPrefix (directory <
 
 -- | The world's programs: each run is logged and answered by its argv; a
 -- detached start is logged and answers the world's detached reply, its
--- output appended to the log; a logged run is logged, hands its
+-- output appended to the log and its landing left pending for the
+-- disk's reads to count down; a logged run is logged, hands its
 -- scripted identity to the callback, appends its output to the log and
 -- answers its exit.
 runProcessFake :: (FakeState es) => Eff (Process : es) a -> Eff es a
@@ -352,7 +408,7 @@ runProcessFake = interpret $ \env -> \case
         case world.detached of
             Left failure -> pure $ Left failure
             Right reply -> do
-                modify $ \held -> held {disk = appendTo logFile reply.output held.disk}
+                modify $ \held -> held {disk = appendTo logFile reply.output held.disk, pending = reply.lands}
                 pure $ Right reply.identity
     RunLogged run onStarted -> localSeqUnlift env $ \unlift -> do
         modify (RanLogged run.argv run.logFile :)
