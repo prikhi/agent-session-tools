@@ -1,4 +1,4 @@
-{- | What a command remembers between runs: versioned JSON files under the
+{- | What a command remembers between invocations: versioned JSON files under the
 state dir (@$XDG_STATE_HOME\/agent-session-tools\/\<profile\>\/\<checkout-key\>\/@,
 under @~\/.local\/state@ when the variable is unset), read and written
 whole through the 'Files' effect. A file

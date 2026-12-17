@@ -2,12 +2,12 @@
 over the source tree: every @X.Internal@ module is fenced in @.hlint.yaml@;
 the executable's Main stays a dispatch table and the suite's Main imports
 no wiring module; every @src@ module opens with a header haddock whose
-first line is its map entry; the wiring modules and every @src@ module stay under their
-limits; a module many others import is printed for review; no line passes
-the line-length limit; the command words and flags, counted from the
-program's @--help@, stay within their budgets. The limits are named
-constants below, each with its reason and the measurement it was set
-from; a number is a signal for a reader, never a target.
+first line is its map entry; the wiring modules and every @src@ module
+stay under their limits; a module many others import is printed for
+review; no line passes the line-length limit; the command words and flags,
+counted from the program's @--help@, stay within their budgets. The limits
+are named constants below, each with its reason and the measurement it was
+set from; a number is a signal for a reader, never a target.
 -}
 module ModuleRulesTest
     ( tests
@@ -193,9 +193,9 @@ sizeLimit = 500
 -- program. Measured at the first command line: the widest module was the
 -- shared types at 16 importers outside its tree; re-measured in the fix
 -- pass after b964e28: 22; at the follow-ups: the shared GitHub types at
--- 32. So the one line this prints is that module's, for review. Printed,
--- never failed: a shared type or the exit sum is meant to be imported
--- widely.
+-- 32. So the line this prints names every module past it (nine at the
+-- follow-ups), for review. Printed, never failed: a shared type or the
+-- exit sum is meant to be imported widely.
 fanInLimit :: Int
 fanInLimit = 10
 

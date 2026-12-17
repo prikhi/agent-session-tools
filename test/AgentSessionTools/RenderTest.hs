@@ -384,6 +384,38 @@ stopTests =
                 <> "next: agent-session-tools doctor\n"
         renderStop (Stop "doctor" "no profile named x" "/p" "name a file." Nothing)
             @?= "agent-session-tools: doctor: no profile named x (/p); name a file.\n"
+    , testCase "a carriage return in a stop's what, path or why becomes ?; the next line is exact" $
+        -- Echoed text reaches all three: a profile name as typed, a path, git's
+        -- own line. The line stays one; the next command is not folded, since
+        -- it runs as is, its path quoted whole. One assertion over the four, so
+        -- a failure shows every line.
+        map
+            (T.lines . renderStop)
+            [ profileStop "doctor" $ ProfileNotFound brokenName
+            , checkoutStop "ps" "/tmp/a\rb" notARepository
+            , scanStop $ ScanGitFailed $ gitPrinted "fatal: not a\rrepository"
+            , gateErrorStop "gate launch" Nothing $ GateError "/a\rb" NotRemoved
+            ]
+            @?= [
+                    [ "agent-session-tools: doctor: no profile named x?y (/p); name a .toml file in the directory,"
+                        <> " without the extension."
+                    ]
+                ,
+                    [ "agent-session-tools: ps: the checkout could not be read (/tmp/a?b); git exited 128 finding"
+                        <> " the checkout root: fatal: not a repository."
+                    , "next: agent-session-tools doctor"
+                    ]
+                ,
+                    [ "agent-session-tools: scan: git could not answer (the checkout); git printed something"
+                        <> " unexpected finding the checkout root: fatal: not a?repository."
+                    , "next: agent-session-tools doctor"
+                    ]
+                ,
+                    [ "agent-session-tools: gate launch: the file is still there after its removal (/a?b);"
+                        <> " remove it by hand."
+                    , "next: rm -f '/a\rb'"
+                    ]
+                ]
     , testCase "every stop builder's own words are ASCII and in the form, name the command and say what it found" $
         mapM_
             ( \held -> do
@@ -551,9 +583,11 @@ stopTests =
     unreadable = ProfileUnreadableData {file = "/p/x.toml", problem = WrongKind}
     invalid = ProfileInvalidData {file = "/p/x.toml", problems = NE.fromList ["origin: nope", "typo"]}
     notFound = ProfileNotFoundData {name = ProfileName "x", directory = "/p"}
+    brokenName = ProfileNotFoundData {name = ProfileName "x\ry", directory = "/p"}
     noProfile = OriginHasNoProfileData {origin = "git@x:o/r", directory = "/p"}
     absent = ProfileTableAbsentData {file = "/p/x.toml", table = "gate", keys = ["log-dir"]}
     unexpected = GitOutputUnexpected GitOutputUnexpectedData {read = ReadCommits, why = "nope"}
+    gitPrinted line = GitOutputUnexpected GitOutputUnexpectedData {read = ReadRoot, why = line}
     unopened = LogFileUnopenedData {path = "/l", problem = NoPermission}
     notWritten = notWrittenWith ["# header", "sh:\tx: not found\r"]
     notWrittenWith logTail' =

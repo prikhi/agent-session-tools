@@ -1,10 +1,10 @@
-{- | The check types the GitHub modules and their callers share: a check's
-names and ids on the rollup (GitHub's @StatusCheckRollup@: every check
-run and status context on a commit), the vendor enums of a check run's
-status and conclusion and of a commit status, the tool's bucket over
-them, and what a check on the rollup is; the design document's Shared
-types block, its check types. Each enum carries its spelling and its
-parser; the conventions are "AgentSessionTools.GitHub.Types"'s.
+{- | A check as GitHub reports it: its names and ids on the rollup
+(GitHub's @StatusCheckRollup@: every check run and status context on a
+commit), the vendor enums of a check run's status and conclusion and of a
+commit status, the tool's bucket over them, and what a check on the
+rollup is; the design document's Shared types block, its check types.
+Each enum carries its spelling and its parser; the conventions are
+"AgentSessionTools.GitHub.Types"'s.
 -}
 module AgentSessionTools.GitHub.Checks
     ( -- * Names and ids

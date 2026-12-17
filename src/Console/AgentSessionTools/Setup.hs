@@ -1,8 +1,8 @@
-{- | What a run reads before its command: the checkout root and origin of
-the current directory, every profile on the machine, and the one the run
-uses (@--profile NAME@, else the one the origin picks); for a command
-with state, that profile as a requirement, and for a gate command its
-@[gate]@ table; for a GitHub command, the token and the client built
+{- | What one invocation reads before its command: the checkout root and
+origin of the current directory, every profile on the machine, and the
+one in use (@--profile NAME@, else the one the origin picks); for a
+command with state, that profile as a requirement, and for a gate command
+its @[gate]@ table; for a GitHub command, the token and the client built
 with it. A local command never asks gh for anything here.
 -}
 module Console.AgentSessionTools.Setup

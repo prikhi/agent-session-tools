@@ -1,18 +1,18 @@
-{- | The types the GitHub modules and their callers share: GitHub's values,
-the repository, the path a request names, and three scalars of the
-tool's own (a next command, seconds, a nonzero exit at 1 to 255); the
-design document's Shared types block, as written. The block's check
-types, its failures and its pull-request records are the three modules
-beside this one ("AgentSessionTools.GitHub.Checks",
-"AgentSessionTools.GitHub.Failure", "AgentSessionTools.GitHub.Pull").
-Every GitHub value is one listed constructor; the decoders under
-"AgentSessionTools.GitHub.Internal.Wire" fail on an unlisted string by
-name, naming the field and the value. A value with rules is parsed here,
-its constructor hidden behind the parser ('Sha', 'NonZeroExit', 'Login',
-'Branch', 'Repository'); the other wrappers state a convention, not a
-check. An enum parser returns 'Nothing' for an unlisted spelling, and the
-decoder adds the field's name. Every wrapper derives 'Ord', so any of
-them can key a Map.
+{- | GitHub's values and the tool's own scalars: a login, a sha, a branch,
+a pull number, a URL, the states of a pull request and of a review, the
+repository, the path a request names, and three of the tool's own (a next
+command, seconds, a nonzero exit at 1 to 255); the design document's
+Shared types block, as written. The block's check types, its failures and
+its pull-request records are the three modules beside this one
+("AgentSessionTools.GitHub.Checks", "AgentSessionTools.GitHub.Failure",
+"AgentSessionTools.GitHub.Pull"). Every GitHub value is one listed
+constructor; the decoders under "AgentSessionTools.GitHub.Internal.Wire"
+fail on an unlisted string by name, naming the field and the value. A
+value with rules is parsed here, its constructor hidden behind the parser
+('Sha', 'NonZeroExit', 'Login', 'Branch', 'Repository'); the other
+wrappers state a convention, not a check. An enum parser returns
+'Nothing' for an unlisted spelling, and the decoder adds the field's
+name. Every wrapper derives 'Ord', so any of them can key a Map.
 -}
 module AgentSessionTools.GitHub.Types
     ( -- * Ids and names

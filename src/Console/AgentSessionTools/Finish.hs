@@ -1,6 +1,6 @@
-{- | How a run ends: the process exits with the report's code through
-'AgentSessionTools.Exit.exitCode'; a stop line (a refusal or an error)
-prints its one stderr line, and its next command, first; a read's
+{- | How one invocation ends: the process exits with the report's code
+through 'AgentSessionTools.Exit.exitCode'; a stop line (a refusal or an
+error) prints its one stderr line, and its next command, first; a read's
 failure becomes that stop line through 'orStop'.
 -}
 module Console.AgentSessionTools.Finish
