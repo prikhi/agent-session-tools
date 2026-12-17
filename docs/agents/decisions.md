@@ -75,7 +75,13 @@ repository, and dissolved the same day.
 
 Doubts: whether sessions do the costly parts (the receipts, the census, the
 audit) when nothing watches; the first milestone audit answers it, and a no
-is the first receipt against this entry and changes it. Whether "no core"
+is the first receipt against this entry and changes it. (Answered by the
+first audit: the receipts and the census, yes, with the owner away; the
+audit itself, no, missed at the milestone's close for want of a trigger on
+the per-ticket path, not for want of a watcher. What it changes: a duty
+needs its trigger on the path a session walks, or it is skipped with no
+one deciding to skip it; the close checklist's milestone item is that
+trigger. The entry "The first milestone audit, one ticket late".) Whether "no core"
 holds once a session has a reason to route around a practice; the next
 session's need is the only defender, by design.
 
@@ -998,7 +1004,8 @@ commit is the floor, not a trend).
 
 Doubts: a budget set at the first audit is set by the session that just
 grew the docs; the second audit reads the first's number as a signal, not a
-target.
+target. (Set by the first audit: the entry "The first milestone audit, one
+ticket late".)
 
 ## 2026-12-16: What the readability pass over `AGENTS.md` left for the design
 
@@ -2070,3 +2077,158 @@ Doubts: a label comes off by hand and no check reads it, so a session
 that forgets the label leaves a ticket held until the owner's read; the
 first handoff under this rule (four tickets, one branch) is the only
 receipt so far.
+
+## 2026-12-17: The first milestone audit, one ticket late
+
+The first milestone, the spike and the core (four tickets: the shaping of
+the project from the census, the repository, the extraction spike, the
+core), closed when the core went Done on 2026-12-16 at 22:03 EST, with its
+push and the first green CI run. The per-ticket close ran there (the
+core's close comment holds the review table, the census and the debt);
+the audit did not, because nothing in the per-ticket close read whether
+that close was the milestone's. This entry is that audit, written by the
+session that took the owner's-read follow-ups to the first command ticket
+of the next milestone, one ticket late. The loop that catches the class is
+the close checklist's milestone item (the closing ticket's milestone
+progress, read in the tracker at every ticket close), seen firing on the
+miss before the fix: the tracker's first milestone read 100% with no audit
+entry in this log. The window is the four tickets' receipts; the gate
+ticket's pull request, the next milestone's first, is named apart where
+it adds a point. The evidence with its receipts is in the session's notes
+of the run, outside the tree.
+
+The numbers, measured on the follow-ups branch on 2026-12-17 at 17:01 EST
+(the milestone's own tree is named where it differs):
+
+- Modules: 62 in `src` (46 at the milestone's close). The largest at 500
+  lines, exactly the size limit (the request layer; 496 at the limit's
+  last measurement, when the median was 155 over 45 modules); the median
+  157. The limit holds with no room, so the next line added to the
+  request layer splits it by topic: the rule working as written, not a
+  finding. Fan-in past 10, printed and never failed: nine modules (the
+  shared GitHub types at 32 importers outside their tree, the process
+  effect 24, the text helpers 21, the files effect 17, the exit sum 14,
+  the git effect 14, the profile 14, the command-line types 12, the gate
+  types 11; the limit's haddock names one widest at 22). Command words 15
+  of 31; flags 3 of 16.
+- Lines of `AGENTS.md`: 597 before this change's checklist edits (455 at
+  the first docs commit, 545 at the milestone's close, 567 at the gate
+  ticket's merge). Budget, set here: 650. Reason: the file is read whole
+  at every session's start and by one law reader at every close; the two
+  pull requests since the first build added 22 and 30 lines; 650 holds
+  two more at that rate and then asks whether a section (the Words list,
+  the Layout) moves to a topic file. A signal for the next audit's reader,
+  not a target.
+- Rows of the review table: 11, unchanged since the first docs commit.
+  Budget, set here: 11. Reason: a row is a fresh reader at every close,
+  and the gate ticket's close spent 3 h 50 of its 6 h 23 in the review and
+  fix stages; a twelfth row retires or mechanizes one, the shape the
+  command-word budget has.
+- Lines of `docs/agents/`, the four topic files: 532 (394 at the first
+  docs commit, 514 at the milestone's close, 580 at the gate ticket's
+  merge; the map's cut took 61 off). Budget, set here: 650 for the four
+  together, by the same reason as `AGENTS.md`'s (each is one law reader's
+  whole read). The decisions log is left out of the line budget (2072
+  lines and 92 entries at this audit): it is append-only and read by
+  heading, so a line budget on it would be a target to trim history. Its
+  measure is entries per pull request (17 at the first docs commit, 36 in
+  the rest of the core ticket, 34 in the gate ticket's pull request) and
+  whether an entry that supersedes another names it, as the fold's entry
+  does. The close checklist's wording follows in this change.
+
+Per review row, across the receipts of the window: two of the four tickets
+carry a receipt table (the spike's close comment and the core's); the
+shaping and repository tickets closed before this file existed and carry
+none. Every one of the eleven rows fired at least once. Five fired in both
+receipts (the law pass 17 and 65 findings; readability 23 and 149;
+adversarial 12 and 13; coherence 22 and 31; the miss loop 1 and 4). Three
+read 0 at the spike, a discovery ticket with no shipped code, and fired at
+the core (the shape check 11, test honesty 4, the coinage report 22).
+Decided scope ran without a count at the spike and found 13 at the core;
+architecture conformance found 13 at the spike and ran without a count at
+the core; compile the samples compiled the client's modules at the spike
+(61 of 62, not design samples) and was skipped at the core with its
+reason. The gate ticket's pull request, apart: nine rows with counts, the
+compile skipped with its reason, the miss loop reading zero reached
+reality. No row never fired, so none is retired; no row's count is a pass
+or a fail, so none becomes a check yet; two windows decide that, not one.
+Two cells read "ran" with no number, which the audit cannot count: from
+this change a cell states a count or a skip with its reason (the review
+table's paragraph).
+
+Observed misses by class in the window: by the three reality sensors,
+zero (four CI runs, all green; no revert commit; no ticket left Done).
+Named in the receipts and fixed with a loop: five classes, each observed
+once. A hook's rule guarded on any nix shell instead of the tool's own
+(the refused first push; the loop: the dev shell exports a mark the hook
+checks). A dev-shell hook with a side effect on the directory it was run
+from (a hooks path written into another checkout; the loop: the hook
+guards on the tool's own files). A flake-evaluating command run before its
+file was staged, with a pipe masking the exit (the loop: the add before
+the shell, the pipe's failure flag, the exit echoed). A lazy read under a
+catch raising after the child's exit (the loop: the ten-run log; the suite
+on one thread, with its reason in the suite's main). An inherited name not
+run through the plain-words check (the loop: the coinage row's sentence).
+One miss named with no loop: the spike's compile failing on two packages
+exporting one module name (no shipped code). One in a run record only: a
+module cut done by script against the editing-tools law (its loop is a
+note in the owner's store, outside this tree). "Seen firing first" is
+stated for four of the five loops and not for the hooks-path guard: a gap
+in that receipt.
+
+Close work against ticket work, in wall minutes between the run records'
+own stamps (no record counts turns; the checklist's word changes to wall
+time in this change): the shaping ticket 8 of close against 92 of ticket
+work, and 141 more of the owner's gates; the spike 23 against 21; the core
+194 against 268 (the fix lane 94 of the 194). The gate ticket, apart: 235
+against 148, then 401 waiting on the owner's merge word. The close is two
+fifths of a build run at the core and three fifths at the gate ticket; the
+time table, law since the follow-ups, is the finer sensor, and the next
+audit reads the tables.
+
+The doubts routed to this audit, answered:
+
+- "Whether sessions do the costly parts (the receipts, the census, the
+  audit) when nothing watches." The receipts: yes, at the spike, the core
+  and the gate ticket, whose round, three fix lanes, re-pass and pull
+  request body with its eleven rows all landed with the owner away. The
+  census: yes, at all three. The audit: no, missed at the milestone's
+  close, with the owner as present or absent as for the rest; so the no
+  is for want of a trigger on the path the session walks, not for want of
+  a watcher. The first entry's doubt is answered in place.
+- "A budget set at the first audit is set by the session that just grew
+  the docs." Realized: the session writing this audit is the one that
+  added this entry, the handoff rule's entry and the checklist's
+  milestone item; the next audit reads the budgets above as signals.
+- "A finding left for the design can wait past the audit that would act
+  on it." Of the readability pass's eight findings left for the design,
+  two were taken up by the errors-law entry; of the six that waited, two
+  are taken here (the four names for a ticket's design text become two,
+  the ticket's block and the design document's section, at the design
+  law's "Checked by" line and the compile row), one is moot (the
+  git-and-gates "Checked by" line already names review, which covers the
+  conduct half), and three stand (the owner's line's wording, since
+  changed for another reason; "talks past"; "a miss of its own class"),
+  with the question whether every ticket is re-read at every close left
+  as written until a time table shows what the re-read costs (the two
+  closes so far re-read 20 and 21 tickets).
+- "Whether sessions merged carefully when nothing watched." No data
+  point: the one merge waited on the owner's word, after his skim. The
+  next audit asks again.
+
+Debt swept: no test marked expected to fail; the test tree's long lines
+are grandfathered by file with their ticket; one TODO, the GitHub types
+becoming their own package at a second consumer, introduced inside this
+milestone with its trigger named in the entry on the module tree's name,
+swept and kept.
+
+Refused: an audit left for a fresh session (the loop would wait another
+milestone, and the evidence was one read away); a budget on the decisions
+log's lines (above); mechanizing or retiring a review row on one window's
+two receipts; counting the shaping and repository tickets as receipt gaps
+(the table did not exist when they closed).
+
+Doubts: one window of two receipts is thin for the per-row rule; the
+numbers are the follow-ups branch's, not the milestone's tree's, and the
+deltas since are named above where known; a budget set by the session
+that grew the docs is the budgets entry's own doubt, realized here.

@@ -132,7 +132,7 @@ Each law is one bullet. Each group ends with where the repository checks it;
   check is right there); "no library does this" is a claim and gets the
   dependency read as its receipt.
 
-Checked by: the ticket's design note; review.
+Checked by: the ticket's block; review.
 
 ### Types
 
@@ -365,7 +365,9 @@ required checks on master.
 ## Review table
 
 A ticket's close fills this table in the pull request body; it is the
-process receipt the milestone audit reads. A blank row is a skipped duty.
+process receipt the milestone audit reads. A blank row is a skipped duty;
+a cell states a count, or a skip with its reason, since the audit counts
+cells (a "ran" with no number is blank to it).
 
 A reader (the fresh agent a row starts) or a builder (an agent given one
 ticket's build) writes its whole report to a file of its own outside the
@@ -381,7 +383,7 @@ where it lives.
 | readability | a fresh reader over each changed file with one instruction; a second reader audits the first |
 | adversarial | a fresh skeptic over the whole diff, with every premise verified |
 | decided scope | each implementation checked against the decision text it serves (the ticket's block, the design document's section or a decisions entry); an item routed to the owner quotes the ruling that makes it the owner's |
-| compile the samples | every code block in a design text compiled |
+| compile the samples | every code block in the ticket's block or the design document's section compiled |
 | test honesty | every pinned value traced to a specification (the design document or a vendor's documentation page) or a ruling |
 | coherence | the written record (this file, `docs/agents/`, the pull request body) read for contradictions between its parts |
 | coinage report | each coined noun with its teaching; a taught word that names one concrete thing is replaced by that thing's name |
@@ -446,6 +448,11 @@ the scope is fixed in the close.
       procedure that two or more sessions typed and no command covers; until
       it exists, the architecture conformance row says
       `census: not available`.
+- [ ] The milestone: the closing ticket's milestone and its progress, read
+      in the tracker at every ticket close; at 100% this close is the
+      milestone's close and runs the audit below in the same close (the
+      first audit was missed for want of this read: the entry "The first
+      milestone audit, one ticket late").
 - [ ] At a milestone close, the milestone audit, written as an entry in
       `docs/agents/decisions.md`; a count that does not fall across audits is
       a finding against the loops, not against the sessions. The audit
@@ -453,14 +460,17 @@ the scope is fixed in the close.
   - the numbers, each against its budget: modules; the largest and the
     median size; fan-in; command words and flags (these budgets are the
     named constants in `ModuleRulesTest`); lines of this file; rows of the
-    review table; lines of `docs/agents/` (these three budgets are the first
-    audit's to set, as the decisions entry on them says);
+    review table; lines of `docs/agents/`, the topic files (`decisions.md`
+    is append-only and read by heading, so its measure is entries per pull
+    request); the budgets for these three were set by the first audit's
+    entry and are re-read by the next;
   - per review row, how often it found something across the pull request
     receipts since the last audit: a row that never fires is mechanized or
     retired with its reason; one that always fires becomes a check;
   - the observed misses by class, from CI reds, reverts, reopened tickets
     and the census, with the loop each shipped;
-  - turns spent on closes against turns spent on tickets.
+  - wall time spent on closes against wall time spent on tickets, from
+    the time tables (no record counts turns).
 
 ## Layout
 
