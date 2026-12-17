@@ -88,8 +88,10 @@
   values tests put in worlds (a repository, a login, a pull request) from
   what the test varies; `test/AgentSessionTools/Assert.hs` holds the
   assertions that name what they expected (`assertRight`, `assertContains`,
-  `assertPlainAscii`); `test/AgentSessionTools/HelpText.hs` reads the command
-  words and the flags from the program's own `--help`.
+  `assertPlainAscii` over a text the tool wrote whole, `assertVerdictAscii`
+  over the first line where an echoed line follows);
+  `test/AgentSessionTools/HelpText.hs` reads the command words and the flags
+  from the program's own `--help`.
 - Hedgehog properties, beside the unit cases: an invocation rendered as
   arguments parses back to itself (`CliTest`); a success is no failure, and a
   rate-limited reply is rate limited for the stated time (`StatusTest`); any
@@ -109,10 +111,10 @@
   that break each one (a Main too long or importing a command; a suite Main
   importing a wiring module; an Internal module with no fence; a module
   with no header haddock, or one opening on an empty line; a wiring module
-  and a module past their
-  limits; fan-in past its limit; a line past the length limit; command words
-  and flags past their budgets). The limits are named constants with their
-  reasons and the measurement each was set from.
+  and a module past their limits; fan-in past its limit; a line past the
+  length limit; command words and flags past their budgets). The limits are
+  named constants with their reasons and the measurement each was set
+  from.
 - `AgentSessionTools.ExitTest`: the seven exits through `exitCode`, by
   enumeration. Each command's exit list (`doctorExitHelp`, `scanExitHelp`,
   the six gate lists and `psExitHelp`, in the command's spec module) is tied

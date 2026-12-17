@@ -67,8 +67,10 @@ with no stated structure is run by whichever early session's habits reached
 the docs, unaccountably.
 
 The owner's line, which no session changes: the repository's visibility,
-every push and pull request (the owner's word first), and the owner's own
-rule store and skills. An item routed to the owner quotes the ruling that
+and the owner's own rule store and skills (the push, the pull request and
+the merge became the session's on green: the entry "The push, the pull
+request and the merge are the session's on green"). An item routed to the
+owner quotes the ruling that
 makes it the owner's; without one it is the project's call. The receipt: an
 approval of the owner's was once invented for a change outside this
 repository, and dissolved the same day.
@@ -232,7 +234,8 @@ Refused: seeding the full map now (the test would have to skip the lines
 with no module, and a skipped line is a line nobody reads).
 
 Doubts: until the commands land, the map has no overview to give; the design
-document carries it.
+document carries it. (Superseded by the entry "The module map goes; a
+module's header is its map entry".)
 
 ## 2026-12-16: The toolchain follows the client this code was extracted from, with four default extensions
 
@@ -995,7 +998,8 @@ the close checklist's TODO sweep is the loop.
 The close checklist's audit names budgets for the lines of `AGENTS.md`, the
 rows of the review table and the lines of `docs/agents/`, and no budget
 exists for them yet; the module, fan-in, command-word and flag budgets are
-the named constants in `ModuleRulesTest`. Reason: a budget set before a
+the named constants in `ModuleRulesTest` (the module count and the median
+have none). Reason: a budget set before a
 measurement is a number with no reason, and the first audit is the first
 measurement of how the docs grow under use.
 
@@ -1020,7 +1024,8 @@ listed check covers the conduct half of the git-and-gates group (its
 "Checked by" names the hook and the flake, which check neither); the four
 names for a ticket's design text (the design note, the design document's
 section, the ticket's block, a design text) stay four, glossed at first
-use; the owner's line's wording ("rule store and skills"), the incident
+use (two since the first milestone audit: the entry "The first milestone
+audit, one ticket late"); the owner's line's wording ("rule store and skills"), the incident
 row's "talks past", the reading row's "a miss of its own class", and
 whether every ticket is re-read at every close or at milestone closes only.
 
@@ -1687,7 +1692,8 @@ a reader of a tail wants the line's shape, not a code point).
 
 Doubts: a tab in a command's output becomes `?` in the tail, so an
 indented compiler message loses its shape there; the JSON form and
-`gate log`'s file keep it.
+`gate log`'s file keep it. (Superseded by the entry "An echoed line keeps
+its characters; only a control that breaks a line is folded".)
 
 ## 2026-12-17: `ps` leaves its own process out, and its real-port case goes
 
@@ -1912,12 +1918,13 @@ refusal is held for the owner, never worked around.
 ## 2026-12-17: The module map goes; a module's header is its map entry
 
 `docs/agents/architecture.md` loses its module map, the block of one
-line per module that `ModuleRulesTest` checked both ways, and gains "The
-map": a module's first haddock line is its map entry, and the map is a
-grep over the headers. `ModuleRulesTest` now checks that every `src`
-module opens with a header haddock whose first line is not empty.
-Reason: every one of the gate ticket's eight commits edited the map (26,
-10, 6, 3, 18, 5 and 4 lines changed), and each map line restated the
+line per module that `ModuleRulesTest` checked both ways (every module
+had a line, every line a module), and gains "The map": a module's first
+haddock line is its map entry, and the map is a grep over the headers.
+`ModuleRulesTest` now checks that every `src` module opens with a header
+haddock whose first line is not empty. Reason: seven of the gate ticket's
+eight commits edited the map (26, 10, 6, 3, 18, 5 and 4 lines added), and
+each map line restated the
 module's own header; the owner's read of pull request 1 (2026-12-17)
 asked whether the file was useful or maintained noise, and the layers
 and the rules are what readers are sent to, while the map was the noise.
@@ -1938,7 +1945,9 @@ a rule for the writer and the reader, not a check).
 
 Doubts: a reader who wants the whole tree at a glance runs the grep
 rather than opening a file; a header's first line can drift from the
-module as a map line could, and only a reader catches it.
+module as a map line could, and only a reader catches it. A header that
+took its map line's facts runs to twenty lines; the first line is still
+the entry, the rest is the module's own doc.
 
 ## 2026-12-17: An echoed line keeps its characters; only a control that breaks a line is folded
 
@@ -1949,8 +1958,11 @@ record) keeps every printable character, ASCII or not, and the tab;
 every other control (`Data.Char.isControl`, which base's documentation
 describes as the non-printing characters of the Latin-1 subset: C0,
 DEL and the C1 controls), the line separator (U+2028) and the paragraph
-separator (U+2029) become `?`, since each breaks or hides a line.
-`decodeLenient` stays, so an invalid UTF-8 byte is U+FFFD, printable,
+separator (U+2029) become `?`, since each breaks or hides a line. The
+newline is folded too; the log, the one echo that is many lines, is
+folded line by line, so its own newlines stay. A path the tool prints
+(the checkout root, a log's path) is echoed text and is folded the same
+way. `decodeLenient` stays, so an invalid UTF-8 byte is U+FFFD, printable,
 and passes. The tool's own words stay ASCII; the render tests assert it
 over the verdict line (`assertVerdictAscii`) where an echoed line
 follows, and the help text's and the stop lines' assertions are as they
@@ -1972,7 +1984,9 @@ tab (the shape of an indented message is what the tail is for).
 
 Doubts: a terminal that lacks a glyph shows a fallback; not the tool's
 concern. A bidirectional format character (U+202E) is not a control and
-passes, so a line can read reversed; the JSON form shows it exact.
+passes, so a line can read reversed; the JSON form shows it exact. A CRLF
+log shows `?` at each line's end and an ANSI colour sequence reads as `?`
+and its letters; both are the rule as written, and the JSON form is exact.
 
 ## 2026-12-17: A usage page for gate and ps shows one real session beside the help
 
@@ -1988,7 +2002,7 @@ five lines and `gate --help`'s 55 lines, which are the contract (every
 exit, every state file) and show no run; the owner's read of pull
 request 1 (2026-12-17) asked whether the introduction keeps a consumer
 out of the source, and it did not. The page carries the version and the
-date its outputs came from, and stands three placeholders, named once at
+date its outputs came from, and uses three placeholders, named once at
 its top, for the sandbox's paths.
 
 Refused: more help text (the help is the contract, read whole on every
@@ -2005,13 +2019,13 @@ the sandbox again.
 ## 2026-12-17: A close has a time table, a reader files its own report, a parse names its library, and a run gets its own session
 
 Four lines join the run conduct in `AGENTS.md`. The close checklist
-gains the time table: from the session's log of the run, one row per
+gains the time table: from the session's transcript, one row per
 stage with its wall time and one named change for the next ticket under
-it, kept with the session's notes of the run; a close without it is not
+it, kept with the run notes; a close without it is not
 a close. The review table gains the rule that a reader or a builder
 writes its whole report to a file of its own and returns at most twenty
 lines, which the asking session reads in place of the report, opening
-the file only when a disposition needs it. The design laws gain the
+the file only when deciding what to do with a finding needs it. The design laws gain the
 library line: every parse or decode in a plan names the library that
 owns it, with that library's edge cases read, before a hand-written one
 is allowed, and "no library does this" gets the dependency read as its
@@ -2019,8 +2033,9 @@ receipt. The session process table gains the row "one run per session":
 a session runs one ticket's work from pickup to Done or to a handoff,
 then ends, and the next pickup is a new session. Reason: the gate
 ticket's run took 6 h 23 min from session start to the pull request
-green, of which the build lanes took 2 h 12 min and the review round
-with its three serial fix lanes and the re-pass about 3 h 50 min, with
+green, of which the build lanes (the builders' runs) took 2 h 12 min and
+the review round with its three serial fix lanes (fix runs) and the
+re-pass (the second review pass) about 3 h 50 min, with
 two compactions and about thirty reader and lane reports read whole into
 the asking session's context; the owner's read of pull request 1
 (2026-12-17) asked whether a loop exists for the slow parts and for the
@@ -2031,9 +2046,9 @@ it. The library line's example is `Data.Text.Read.decimal`, which at
 `Int` reads 2^64 as 0 and 2^63 as the negative bound (run in the dev
 shell on text-2.1.4, whose haddock for `decimal` says that for
 fixed-width integer types it does not attempt to detect overflow, so a
-sufficiently long input may give incorrect results); the hand parse to
-`Integer` with a
-bound check that `Text.readDecimal` is was the first instance. The gate
+sufficiently long input may give incorrect results); `Text.readDecimal`,
+the hand parse to `Integer` with a bound check, was the first instance.
+The gate
 ticket's run notes, outside the tree, hold the first time table; the
 next ticket's close fills the second.
 
@@ -2051,8 +2066,8 @@ and the risk.
 ## 2026-12-17: A handoff is a label on an In Progress ticket, not a move back to Ready
 
 The pickup-and-claim row said a session that stops before Done moves the
-ticket back to Ready. The tracker has three jobs between sessions that
-never meet: ownership (which ticket a session may take), order (which
+ticket back to Ready. Reason: the tracker has three jobs between sessions
+that never meet: ownership (which ticket a session may take), order (which
 comes first) and truth (what the board says about the work). Ready says
 unstarted, and a handed-off ticket has a branch with commits; In Progress
 says held, and a handed-off ticket is free. Neither state says both
@@ -2062,7 +2077,9 @@ take it, the pickup filters on the label with the list call it already
 makes and removes it at pickup, and the handoff comment carries what
 landed, the branch and what is next. The project's rule in the tracker and
 the first entry of this file say the same; the first entry's line was
-rewritten in place, as its own opening allows.
+rewritten in place, as its own opening allows. The pickup takes the
+earliest handoff first, since it has waited longest, and the other tickets
+its comment names with it, since one branch carries them.
 
 Refused: a workflow state for the handoff (the cleanest form, since a
 state is both ownership and truth; this team's states are synced from a
@@ -2092,49 +2109,50 @@ of the next milestone, one ticket late. The loop that catches the class is
 the close checklist's milestone item (the closing ticket's milestone
 progress, read in the tracker at every ticket close), seen firing on the
 miss before the fix: the tracker's first milestone read 100% with no audit
-entry in this log. The window is the four tickets' receipts; the gate
+entry in this log. The audit's span is the four tickets' receipts; the gate
 ticket's pull request, the next milestone's first, is named apart where
-it adds a point. The evidence with its receipts is in the session's notes
-of the run, outside the tree.
+it adds a point. The evidence with its receipts is in the run notes,
+outside the tree.
 
 The numbers, measured on the follow-ups branch on 2026-12-17 at 17:01 EST
-(the milestone's own tree is named where it differs):
+(the milestone's own tree is named where it differs), each budget's reason
+below the table:
 
-- Modules: 62 in `src` (46 at the milestone's close). The largest at 500
-  lines, exactly the size limit (the request layer; 496 at the limit's
-  last measurement, when the median was 155 over 45 modules); the median
-  157. The limit holds with no room, so the next line added to the
-  request layer splits it by topic: the rule working as written, not a
-  finding. Fan-in past 10, printed and never failed: nine modules (the
-  shared GitHub types at 32 importers outside their tree, the process
-  effect 24, the text helpers 21, the files effect 17, the exit sum 14,
-  the git effect 14, the profile 14, the command-line types 12, the gate
-  types 11; the limit's haddock names one widest at 22). Command words 15
-  of 31; flags 3 of 16.
-- Lines of `AGENTS.md`: 597 before this change's checklist edits (455 at
-  the first docs commit, 545 at the milestone's close, 567 at the gate
-  ticket's merge). Budget, set here: 650. Reason: the file is read whole
-  at every session's start and by one law reader at every close; the two
-  pull requests since the first build added 22 and 30 lines; 650 holds
-  two more at that rate and then asks whether a section (the Words list,
-  the Layout) moves to a topic file. A signal for the next audit's reader,
-  not a target.
-- Rows of the review table: 11, unchanged since the first docs commit.
-  Budget, set here: 11. Reason: a row is a fresh reader at every close,
-  and the gate ticket's close spent 3 h 50 of its 6 h 23 in the review and
-  fix stages; a twelfth row retires or mechanizes one, the shape the
-  command-word budget has.
-- Lines of `docs/agents/`, the four topic files: 532 (394 at the first
-  docs commit, 514 at the milestone's close, 580 at the gate ticket's
-  merge; the map's cut took 61 off). Budget, set here: 650 for the four
-  together, by the same reason as `AGENTS.md`'s (each is one law reader's
-  whole read). The decisions log is left out of the line budget (2072
-  lines and 92 entries at this audit): it is append-only and read by
-  heading, so a line budget on it would be a target to trim history. Its
-  measure is entries per pull request (17 at the first docs commit, 36 in
-  the rest of the core ticket, 34 in the gate ticket's pull request) and
-  whether an entry that supersedes another names it, as the fold's entry
-  does. The close checklist's wording follows in this change.
+| measure | now | at the milestone close | budget |
+| --- | --- | --- | --- |
+| modules in `src` | 62 | 46 | none: a signal |
+| the largest module, the request layer | 500 lines | 496 at the limit's last measurement | 500, the size limit |
+| the median module | 157 lines | 155 over 45 modules, at the limit's last measurement | none: a signal |
+| fan-in past 10 | nine modules | - | 10, printed for review, never failed |
+| command words | 15 | - | 31 |
+| flags | 3 | - | 16 |
+| lines of `AGENTS.md` | 592 after the four follow-ups, 602 with this change's handoff rule and checklist items | 545 (455 at the first docs commit, 567 at the gate ticket's merge) | 650, set here |
+| rows of the review table | 11 | 11, unchanged since the first docs commit | 11, set here |
+| lines of `docs/agents/`, the four topic files | 532 | 514 (394 at the first docs commit, 580 at the gate ticket's merge; the map's cut took 53 lines off `architecture.md`) | 650 for the four together, set here |
+| the decisions log | 2072 lines, 92 entries | - | none on its lines; its measures are entries per pull request (17 at the first docs commit, 36 in the rest of the core ticket, 34 in the gate ticket's pull request) and whether an entry that supersedes another names it, as the fold's entry does |
+
+The size limit holds with no room, so the next line added to the request
+layer splits it by topic: the rule working as written, not a finding.
+Fan-in past 10 is printed by `ModuleRulesTest` and fails nothing: nine
+modules (the shared GitHub types at 32 importers outside their tree, the
+process effect 24, the text helpers 21, the files effect 17, the exit sum
+14, the git effect 14, the profile 14, the command-line types 12, the gate
+types 11); the limit's haddock, at this measurement, still named the
+widest as 22, measured before the gate ticket, and the shared GitHub types
+now stand at 32, so the haddock's figure is stale, not the limit broken.
+The 650 for `AGENTS.md`: the file is read whole at every session's start
+and by one law reader at every close, the two pull requests since the
+first build added 22 and 30 lines, and 650 holds two more at that rate
+and then asks whether a section (the Words list, the Layout) moves to a
+topic file; a signal for the next audit's reader, not a target. The 11
+for the review table: a row is a fresh reader at every close, the gate
+ticket's close spent 3 h 50 of its 6 h 23 in the review and fix stages,
+and a twelfth row retires or mechanizes one, the shape the command-word
+budget has. The 650 for the four topic files together: the same reason as
+`AGENTS.md`'s (each is one law reader's whole read). No line budget for
+the decisions log: it is append-only and read by heading, so a line budget
+on it would be a target to trim history. The close checklist's wording
+follows in this change.
 
 Per review row, across the receipts of the window: two of the four tickets
 carry a receipt table (the spike's close comment and the core's); the
@@ -2149,8 +2167,8 @@ architecture conformance found 13 at the spike and ran without a count at
 the core; compile the samples compiled the client's modules at the spike
 (61 of 62, not design samples) and was skipped at the core with its
 reason. The gate ticket's pull request, apart: nine rows with counts, the
-compile skipped with its reason, the miss loop reading zero reached
-reality. No row never fired, so none is retired; no row's count is a pass
+compile skipped with its reason, the miss loop row reading that no miss
+reached reality. No row never fired, so none is retired; no row's count is a pass
 or a fail, so none becomes a check yet; two windows decide that, not one.
 Two cells read "ran" with no number, which the audit cannot count: from
 this change a cell states a count or a skip with its reason (the review
@@ -2166,21 +2184,23 @@ from (a hooks path written into another checkout; the loop: the hook
 guards on the tool's own files). A flake-evaluating command run before its
 file was staged, with a pipe masking the exit (the loop: the add before
 the shell, the pipe's failure flag, the exit echoed). A lazy read under a
-catch raising after the child's exit (the loop: the ten-run log; the suite
-on one thread, with its reason in the suite's main). An inherited name not
+catch raising after the child's exit (the loop: the suite run ten times
+with its log kept as the evidence; the suite on one thread, with its
+reason in the suite's main). An inherited name not
 run through the plain-words check (the loop: the coinage row's sentence).
 One miss named with no loop: the spike's compile failing on two packages
-exporting one module name (no shipped code). One in a run record only: a
+exporting one module name (no shipped code). One in the run notes only: a
 module cut done by script against the editing-tools law (its loop is a
 note in the owner's store, outside this tree). "Seen firing first" is
 stated for four of the five loops and not for the hooks-path guard: a gap
 in that receipt.
 
-Close work against ticket work, in wall minutes between the run records'
+Close work against ticket work, in wall minutes between the run notes'
 own stamps (no record counts turns; the checklist's word changes to wall
 time in this change): the shaping ticket 8 of close against 92 of ticket
-work, and 141 more of the owner's gates; the spike 23 against 21; the core
-194 against 268 (the fix lane 94 of the 194). The gate ticket, apart: 235
+work, and 141 more waiting on the owner's rulings; the spike 23 against
+21; the core 194 against 268 (the fix lane 94 of the 194). The gate
+ticket, apart: 235
 against 148, then 401 waiting on the owner's merge word. The close is two
 fifths of a build run at the core and three fifths at the gate ticket; the
 time table, law since the follow-ups, is the finer sensor, and the next
@@ -2201,17 +2221,19 @@ The doubts routed to this audit, answered:
   added this entry, the handoff rule's entry and the checklist's
   milestone item; the next audit reads the budgets above as signals.
 - "A finding left for the design can wait past the audit that would act
-  on it." Of the readability pass's eight findings left for the design,
-  two were taken up by the errors-law entry; of the six that waited, two
-  are taken here (the four names for a ticket's design text become two,
-  the ticket's block and the design document's section, at the design
-  law's "Checked by" line and the compile row), one is moot (the
-  git-and-gates "Checked by" line already names review, which covers the
-  conduct half), and three stand (the owner's line's wording, since
-  changed for another reason; "talks past"; "a miss of its own class"),
-  with the question whether every ticket is re-read at every close left
-  as written until a time table shows what the re-read costs (the two
-  closes so far re-read 20 and 21 tickets).
+  on it." Of the readability pass's eight findings left for the design:
+  - two: taken by the errors-law entry;
+  - two: taken here (the four names for a ticket's design text become two,
+    the ticket's block and the design document's section, at the design
+    law's "Checked by" line and the compile row);
+  - one: moot (the git-and-gates "Checked by" line already names review,
+    which covers the conduct half);
+  - three: stand (the owner's line's wording, since changed for another
+    reason; "talks past"; "a miss of its own class").
+
+  The question whether every ticket is re-read at every close is left as
+  written until a time table shows what the re-read costs (the two closes
+  so far re-read 20 and 21 tickets).
 - "Whether sessions merged carefully when nothing watched." No data
   point: the one merge waited on the owner's word, after his skim. The
   next audit asks again.
@@ -2231,4 +2253,7 @@ two receipts; counting the shaping and repository tickets as receipt gaps
 Doubts: one window of two receipts is thin for the per-row rule; the
 numbers are the follow-ups branch's, not the milestone's tree's, and the
 deltas since are named above where known; a budget set by the session
-that grew the docs is the budgets entry's own doubt, realized here.
+that grew the docs is the budgets entry's own doubt, realized here. The
+time tables are posted in the ticket's close comment from this change on:
+this audit had to read the time data off one machine's run notes, and the
+close comment is the home the next audit can reach.
