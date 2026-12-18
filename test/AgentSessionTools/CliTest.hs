@@ -172,7 +172,11 @@ lawTests =
         assertContains "Run it before any reply or fix on pull request N" threadsHelp
         assertContains "then its root and every reply in order; then the review bodies" threadsHelp
         assertContains "--unresolved prints only the threads not marked resolved" threadsHelp
-        assertContains "One more request per further page of 100 threads, 100 reviews or 100 comments" threadsHelp
+        assertContains
+            ( "Each further page of 100 threads, 100 reviews or 100 comments adds one request to the"
+                <> " requests per run"
+            )
+            threadsHelp
         assertContains "State files: none" threadsHelp
     ]
   where
@@ -390,7 +394,11 @@ refusals =
         "N is a pull request's number, 1 or more, not x"
         ["threads", "x"]
         ["threads"]
-    , refused "threads -1 is negative" "not -1" ["threads", "--", "-1"] ["threads"]
+    , refused
+        "threads -1 is negative"
+        "N is a pull request's number, 1 or more, not -1"
+        ["threads", "--", "-1"]
+        ["threads"]
     , refused "threads takes one N" "8" ["threads", "7", "8"] ["threads"]
     , refused "--unresolved takes yes or no" "--unresolved" ["threads", "7", "--unresolved=maybe"] ["threads"]
     ]

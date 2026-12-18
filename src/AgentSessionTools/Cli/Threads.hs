@@ -1,10 +1,10 @@
 {- | The @threads@ spec: its help, its one exit list and its request count.
 The suite ties the exit list to the report's exit function and to the
 exits the report produces, and the request count to the fake's call
-count. The one choice here: @N@ goes through the tree's decimal reader,
-then the pull number's parser, and is refused in the parser's words,
-which name @N@; a dash-led @N@ such as @-1@ reaches them after @--@
-alone, since cmdargs reads a dash-led word as a flag first.
+count. The one choice here: @N@ goes through 'readDecimal', then
+'parsePullNumber'. A refusal is the parser's message, which names @N@. A
+dash-led @N@ such as @-1@ reaches them only after @--@, since cmdargs
+reads a dash-led word as a flag first.
 -}
 module AgentSessionTools.Cli.Threads
     ( threads
@@ -38,8 +38,8 @@ threads =
                     <> "when its line moved under a later push, then its root and every reply "
                     <> "in order; then the review bodies with their states; then the "
                     <> "conversation comments; each list oldest first. --unresolved prints only "
-                    <> "the threads not marked resolved. One more request per further page of "
-                    <> "100 threads, 100 reviews or 100 comments."
+                    <> "the threads not marked resolved. Each further page of 100 threads, 100 "
+                    <> "reviews or 100 comments adds one request to the requests per run."
             , exits = threadsExitHelp
             , requests = threadsRequests
             , stateFiles = "none"
@@ -61,7 +61,7 @@ threads =
             }
 
 
--- | A threads line so far.
+-- | A @threads@ command's line so far.
 data ThreadsLine = ThreadsLine
     { number :: Maybe PullNumber
     -- ^ @N@, once read.
@@ -75,8 +75,8 @@ startLine :: ThreadsLine
 startLine = ThreadsLine {number = Nothing, selection = EveryThread}
 
 
--- | The requests one @threads@ run makes: the conversation read's, one
--- while no connection runs past its first page of 100.
+-- | The requests one @threads@ run makes: 'getConversationRequests', one
+-- request while no connection runs past its first page of 100.
 threadsRequests :: Int
 threadsRequests = getConversationRequests
 

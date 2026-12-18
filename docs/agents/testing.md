@@ -26,10 +26,11 @@
 - Security-critical code imitates a named vetted reference: the token code
   follows gh's own token handling, and its test file names it.
 - A fixture is a real reply whose keys and shape are kept while each value
-  is replaced by a neutral one, or is derived from a captured reply when no
-  capture has the read's shape, the derivation named in the decoder's test
-  home (the conversation fixtures: the conversation group's haddock in
-  `GitHub.WireTest`): no actual login, title, body, host or repository
+  is replaced by a neutral one. Or it is derived from a captured reply when
+  no capture has the read's shape, the derivation named in the decoder's
+  test home (the conversation fixtures: the conversation group's haddock in
+  `GitHub.WireTest`; the paged pairs: the `gh` helper's haddock in
+  `GitHub.EffectsTest`). No actual login, title, body, host or repository
   name, because the tree is public.
 - A GitHub effect's fake and its real interpreter agree: a parity test runs
   the same program through both, the real one against a local fixture
@@ -80,10 +81,10 @@
   `test/golden/`): `assertGolden` compares a report's JSON form with the
   stored value as JSON, so the file's layout is free; a missing golden fails
   with the value to store, and the suite never writes one.
-- Fixtures (`test/fixtures/github/`): one captured or derived reply per
-  decoder, its keys and shape kept and every value neutral; a decoder test
-  reads one through `fixtureFile`, and the fixture server serves it in a
-  parity case.
+- Fixtures (`test/fixtures/github/`): a captured or derived reply per
+  decoder, more where paging is tested (a paged read adds its page pair),
+  its keys and shape kept and every value neutral; a decoder test reads one
+  through `fixtureFile`, and the fixture server serves it in a parity case.
 - Scratch repositories (`test/AgentSessionTools/Scratch.hs`): a real git
   checkout under a temporary directory with a bare `origin` beside it and one
   commit pushed, made through the tool's own `Process` effect; every git call
@@ -116,7 +117,8 @@
 - The threads group: `AgentSessionTools.ThreadsTest` runs the command on the
   fakes through its public surface over one pull request's held activity
   (the report and its golden, the comments' order, the selection by
-  enumeration of `ThreadResolution`, the request count, a missing pull
+  enumeration of `ThreadSelection` and of `ThreadResolution`, the request
+  count, a missing pull
   request's error and exit, the exit list tied both ways, the text form's
   fold); the conversation read itself is covered beside the activity read
   (`GitHub.WireTest` for its reply and sort, `GitHub.EffectsTest` for the

@@ -4,11 +4,11 @@ the conversation comments. The tool's own words are ASCII. A body, a
 path and a login, which it echoes, keep their characters; a control that
 would break a line is shown as @?@; the JSON form keeps them exact. The
 @?@ of a site line's @path:?@ is not a folded control: it stands for a
-line GitHub does not name. A body is split on its newlines, a carriage
-return ending a line dropped: a body posted through GitHub's web form
-ends its lines @\\r\\n@ (54 of the last 100 issue comments on GitHub's own
-CLI repository, read 2026-12-18), and prints without a @?@ at each
-line's end. The first line answers.
+line GitHub does not name. A body is split on its newlines. A carriage
+return ending a line is dropped: many bodies arrive with a @\\r@ before
+each @\\n@ (the entry "A body's lines are split on the newline, a
+carriage return before it dropped" in @docs/agents/decisions.md@). The
+first line answers.
 -}
 module AgentSessionTools.Threads.Render
     ( renderThreads
@@ -39,9 +39,10 @@ import AgentSessionTools.Threads (ThreadsReport (..))
 -- | The verdict (@3 threads, 2 unresolved; 2 reviews; 3 comments@), then
 -- one block per thread kept: its site line, then its root and every
 -- reply, each as an author line and its body's lines; then @reviews:@
--- with one review each as its author line (the state and the commit's
--- first seven digits after the time) and its body's lines; then
--- @comments:@, each as an author line and its body's lines; a section
+-- with one review each as its author line, then its state, then @on@
+-- and the first seven characters of its commit's sha, all on one line,
+-- then its body's lines; then @comments:@, each as an author line and
+-- its body's lines; a section
 -- with nothing says @none@ on its heading's line. From a report of one
 -- unresolved thread on @src/a.hs@ line 12 whose root by @example-user@
 -- at 2026-12-08T09:00:00Z says @Rename this.@, with no review and no
@@ -126,16 +127,20 @@ authorLine author at = "  " <> plainText author.unLogin <> " " <> wholeSeconds a
 
 
 -- | A time in ISO 8601 UTC with @Z@ at a fixed width: whole seconds, a
--- fraction of a second dropped, so the author lines keep one column.
--- From 2026-12-08T10:00:00.5 UTC it is @2026-12-08T10:00:00Z@.
+-- fraction of a second dropped, so the author lines keep one column (the
+-- entry "A body's lines are split on the newline, a carriage return
+-- before it dropped" in @docs/agents/decisions.md@). From
+-- 2026-12-08T10:00:00.5 UTC it is @2026-12-08T10:00:00Z@.
 wholeSeconds :: UTCTime -> Text
 wholeSeconds = T.pack . formatTime defaultTimeLocale "%Y-%m-%dT%H:%M:%SZ"
 
 
 -- | A body's lines, each indented four spaces: the body split on the
--- newline, a carriage return ending a line dropped (GitHub's web form
--- posts @\\r\\n@ line ends), then each line folded as an echoed line is;
--- an empty line stays empty, so no line ends in spaces. From
+-- newline, a carriage return ending a line dropped (many bodies arrive
+-- with a @\\r@ before each @\\n@: the entry "A body's lines are split on
+-- the newline, a carriage return before it dropped" in
+-- @docs/agents/decisions.md@), then each line folded as an echoed line
+-- is; an empty line stays empty, so no line ends in spaces. From
 -- @"first\\r\\nsecond"@ the lines are @    first@ and @    second@; from
 -- @"a\\n\\nb"@ they are @    a@, the empty line and @    b@; an empty
 -- body has none.

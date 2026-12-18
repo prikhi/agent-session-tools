@@ -209,7 +209,8 @@ writes =
 
 -- | The conversation reply: its three connections, the sort its
 -- conversation gets, a missing connection refused by name; the fixtures
--- are the activity captures with the timeline and the commits removed.
+-- are the activity captures with the timeline and the checks (the
+-- @commits@ object) removed.
 conversation :: TestTree
 conversation =
     testGroup
@@ -230,20 +231,29 @@ conversation =
                 sameInstant = [comment "example-user" (utc 9 0) "a", comment "example-reviewer" (utc 9 0) "b"]
             map (.body) (conversationOf newestFirst [] []).comments @?= ["10", "11", "12"]
             map (.body) (conversationOf sameInstant [] []).comments @?= ["a", "b"]
-        , testCase "reviews and threads held out of order come out oldest first too: the threads by their root" $ do
-            let reviewAt hour =
-                    review "example-reviewer" (utc hour 0) ReviewCommented (T.pack $ show hour) (fullSha "a")
-                threadAt hour minute =
-                    thread "src/a.hs" OnFile Unresolved Current $
-                        NE.singleton $
-                            comment "example-user" (utc hour minute) (T.pack $ show hour <> ":" <> show minute)
-                rootBody held = (NE.head held.comments).body
-            map (.body) (conversationOf [] (map reviewAt [12, 10, 11]) []).reviews @?= ["10", "11", "12"]
-            map rootBody (conversationOf [] [] [threadAt 12 0, threadAt 10 0, threadAt 11 0]).reviewThreads
-                @?= ["10:0", "11:0", "12:0"]
-            -- Two threads whose roots were created together keep the page's order: the sort is stable.
-            map rootBody (conversationOf [] [] [threadAt 9 0, threadAt 9 0, threadAt 8 0]).reviewThreads
-                @?= ["8:0", "9:0", "9:0"]
+        , testCase
+            ( "reviews and threads held out of order come out oldest first too: the threads by their root;"
+                <> " two created together keep the page's order"
+            )
+            $ do
+                let reviewAt hour = reviewWith hour (T.pack $ show hour)
+                    reviewWith hour body =
+                        review "example-reviewer" (utc hour 0) ReviewCommented body (fullSha "a")
+                    threadAt hour minute = threadWith hour minute (T.pack $ show hour <> ":" <> show minute)
+                    threadWith hour minute body =
+                        thread "src/a.hs" OnFile Unresolved Current $
+                            NE.singleton $
+                                comment "example-user" (utc hour minute) body
+                    rootBody held = (NE.head held.comments).body
+                    -- The tied pairs carry distinct bodies, so a reversed tie order is seen.
+                    tiedThreads = [threadWith 9 0 "first", threadWith 9 0 "second", threadAt 8 0]
+                    tiedReviews = [reviewWith 9 "first", reviewWith 9 "second", reviewAt 8]
+                map (.body) (conversationOf [] (map reviewAt [12, 10, 11]) []).reviews @?= ["10", "11", "12"]
+                map rootBody (conversationOf [] [] [threadAt 12 0, threadAt 10 0, threadAt 11 0]).reviewThreads
+                    @?= ["10:0", "11:0", "12:0"]
+                -- The sort is stable: two whose roots were created together keep the page's order.
+                map rootBody (conversationOf [] [] tiedThreads).reviewThreads @?= ["8:0", "first", "second"]
+                map (.body) (conversationOf [] tiedReviews []).reviews @?= ["8", "first", "second"]
         , testCase "a reply missing one of the three connections fails naming it" $ do
             noReviews <- editFile "conversation.json" ["data", "repository", "pullRequest"] $ KeyMap.delete "reviews"
             failsNaming "reviews" (atData decodeConversationReply) noReviews

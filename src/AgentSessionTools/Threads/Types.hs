@@ -66,13 +66,9 @@ selectThreads = \case
     UnresolvedThreads -> filter ((== Unresolved) . (.resolution))
 
 
--- | Why @threads@ failed.
-newtype ThreadsError
-    = -- | The conversation read failed.
-      ConversationUnread
-      { unConversationUnread :: ApiFailure
-    -- ^ The read's failure.
-      }
+-- | Why @threads@ failed: the conversation read failed
+-- ('ConversationUnread'), with the read's failure.
+newtype ThreadsError = ConversationUnread {unConversationUnread :: ApiFailure}
     deriving stock (Eq, Show)
 
 

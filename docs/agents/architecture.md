@@ -52,8 +52,12 @@ The rules, each with what checks it:
   `AgentSessionTools.GitHub.Internal.Wire.Activity`; `AgentSessionTools.Fake`
   may not); a pure decision called by its public parent lives under
   `X.Internal.*` (a shared piece whose only outside consumer is tests is
-  Internal). `.hlint.yaml` fences each Internal tree, and `ModuleRulesTest`
-  fails when an Internal module has no fence.
+  Internal). The precedence: a helper over one type's constructors lives
+  beside the type even when it decides (`selectThreads` beside
+  `ThreadSelection` in `Threads.Types`, as `exitCode` beside `Exit`);
+  `<Command>.Internal.*` holds the decisions that span types or need their
+  own test module. `.hlint.yaml` fences each Internal tree, and
+  `ModuleRulesTest` fails when an Internal module has no fence.
 - `Main` is a dispatch table: `Console.AgentSessionTools.Main` parses the
   command line and hands each command to its wiring module, nothing else.
   `ModuleRulesTest` fails when it passes the wiring limit or imports any of

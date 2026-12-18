@@ -1,9 +1,10 @@
 {- | Decoders from the conversation read's reply into a 'Conversation'.
-The first reply's three connections, each read by the per-connection
-page decoder of "AgentSessionTools.GitHub.Internal.Wire.Activity", and
-the conversation ("AgentSessionTools.GitHub.Activity") from their nodes
-whole, each of its three lists sorted oldest first. The query is beside
-its interpreter in "AgentSessionTools.GitHub.Effect.Activity".
+'decodeConversationReply' reads the reply to the first page: its three
+connections, each through the per-connection page decoder of
+"AgentSessionTools.GitHub.Internal.Wire.Activity". 'conversationOf'
+builds the conversation ("AgentSessionTools.GitHub.Activity") from their
+nodes whole, each of its three lists sorted oldest first. The query is
+beside its interpreter in "AgentSessionTools.GitHub.Effect.Activity".
 -}
 module AgentSessionTools.GitHub.Internal.Wire.Conversation
     ( ConversationReply (..)
@@ -26,8 +27,8 @@ import AgentSessionTools.GitHub.Internal.Wire.Activity
     )
 
 
--- | The first reply to the conversation read: the first page of each of
--- its three connections.
+-- | The reply to the conversation read's first page: the first page of
+-- each of its three connections.
 data ConversationReply = ConversationReply
     { comments :: Connection Comment
     -- ^ The first page of the conversation comments, newest first by
@@ -56,8 +57,8 @@ decodeConversationReply value = do
 -- sorted oldest first: the comments by their creation time, since the
 -- query yields them newest first by update time; the reviews by their
 -- submission time and the threads by their root comment's creation time,
--- since their connections take no order. The sort is stable: two created
--- in the same second keep the query's order. From comments created at
+-- since the query asks no order of them. The sort is stable: two with
+-- the same timestamp keep the query's order. From comments created at
 -- 12:00, 10:00 and 11:00 the conversation's comments are the ones at
 -- 10:00, 11:00 and 12:00.
 conversationOf :: [Comment] -> [Review] -> [ReviewThread] -> Conversation

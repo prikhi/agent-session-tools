@@ -15,7 +15,7 @@ ends as two lines with no @?@, an escape folded, an empty line of a body
 kept empty, a time with a fraction of a second at the fixed width, an
 empty section saying @none@, and the stop line's next command under the
 run's profile. The stop line's form and every failure's next command
-are "AgentSessionTools.RenderTest"'s.
+live in "AgentSessionTools.RenderTest".
 -}
 module AgentSessionTools.ThreadsTest
     ( tests

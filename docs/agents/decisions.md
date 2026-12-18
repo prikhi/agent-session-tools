@@ -2302,7 +2302,10 @@ haddock for `Data.List.sortOn`: "keeping duplicates in the order they
 appeared in the input"). Its reviews and its threads are sorted the same
 way, the reviews by their submission time and the threads by their root
 comment's creation time: GitHub's `reviews` and `reviewThreads`
-connections take no `orderBy` and no page states their order (the live
+connections take no `orderBy` (the GraphQL reference's `PullRequest`
+object, the two fields' arguments: `reviews` takes `after`, `before`,
+`first`, `last`, `states` and `author`; `reviewThreads` takes `after`,
+`before`, `first` and `last`) and no page states their order (the live
 reads of 2026-12-18 came back ascending), so the order is the function's
 guarantee, not an assumption about the vendor.
 
@@ -2318,9 +2321,10 @@ Reason: the design's Commands table, its requests cell for `threads`, is
 one request per 100 threads, reviews or comments, and the query text,
 the per-connection decoders and the flags were already the shared piece.
 The cost of a request has a live receipt: one request costs one
-rate-limit point, read 2026-12-18 through `rateLimit { cost }` inside
-the GraphQL document on three pull requests (a public repository's pull
-request 2 and two of the owner's), the same for the whole-activity read;
+rate-limit point, read 2026-12-18 through `rateLimit { cost }` added to
+a probe copy of the query (the shipped query carries no `rateLimit`
+field) on three pull requests (a public repository's pull request 2 and
+two of the owner's), the same for the whole-activity read;
 the REST `rate_limit` counter lags across two reset buckets, so a
 before/after delta on it reads flat.
 
@@ -2344,11 +2348,12 @@ under this read as under the activity read.
 so the failure gets its exit function beside its type, `apiFailureExit`
 in `GitHub.Failure` (the helper that knows the constructors lives beside
 the type): `NotFound` is a usage error (exit 2), every other constructor
-unreachable (exit 6), written as ordered alternatives. Reason: a
+unreachable (exit 6), each constructor named, so a tenth constructor
+stops the build. Reason: a
 `NOT_FOUND` re-tagged to the pull request's path means the number names
 no pull request of the profile's repository, and the call is what the
 agent changes; a challenged token, a rate limit, a server error or an
-undecodable reply are reads the tool could not make, and the stop line
+undecodable reply are calls the tool could not make, and the stop line
 says what to do where the line has a step (doctor for `Challenged`, the
 wait for `RateLimited`; for `Undecodable`, `UnexpectedStatus`,
 `PagingBroken` and `GraphQLErrors` the line names the failure alone, and
@@ -2426,6 +2431,12 @@ comments on another repository carried none, since his client sends `\n`
 alone, so the `\r` is the writing client's, not GitHub's. A `\r`
 elsewhere in a line still folds to `?`, as the fold's entry says, and the
 JSON form keeps every body exact.
+
+The author line's time in the same text form has a fixed width: it is
+printed as whole seconds through `formatTime` (`%Y-%m-%dT%H:%M:%SZ`),
+since `iso8601Show`'s width follows the value's fraction of a second and
+GitHub sends whole seconds (every timestamp in the fixtures and in the
+live reads of 2026-12-18), so the author lines keep one column.
 
 Refused: folding the whole body as one echoed line (a body is many lines,
 and its shape is what the reader wants); dropping every `\r` (one inside

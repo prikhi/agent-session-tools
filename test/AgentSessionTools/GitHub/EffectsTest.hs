@@ -436,7 +436,13 @@ fake world program =
      in (result, calls)
 
 
--- | A fixture under @github/@.
+-- | A fixture under @github/@. The paged pairs (@conversation-paged-*@,
+-- @conversation-threads-paged-*@ and @conversation-reviews-paged-*@) are
+-- derived from @activity-paged-1.json@: one connection's first page is
+-- cut in two (the comments 5 and 3, the threads 2 and 2, the reviews 2
+-- and 1), the stated count on both pages, @hasNextPage@ true on the
+-- first, the cursors continuing the captures' numbering; the second page
+-- carries that connection alone.
 gh :: FilePath -> IO LBS.ByteString
 gh name = fixtureFile $ "github/" <> name
 

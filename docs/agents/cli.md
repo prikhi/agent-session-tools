@@ -23,8 +23,9 @@ here, and each says where the repository checks it.
   keeps the text exact.
   Checked by the render tests, which assert printable ASCII over the
   verdict line where an echoed line follows, and over the whole text
-  elsewhere, and pass a tab, a bullet and an accented letter through an
-  echoed line unchanged.
+  elsewhere, pass a tab, a bullet and an accented letter through an
+  echoed line unchanged, and, in `AgentSessionTools.ThreadsTest`, print a
+  body with `\r\n` line ends as two lines with no `?`.
 - A refusal or an error is one line on stderr, the stop line (`Stop` in
   `AgentSessionTools.Render`, rendered once by `renderStop`), in this form:
   `agent-session-tools: <command>: <what> (<where>); <why>.` When a next

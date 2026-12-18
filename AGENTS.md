@@ -530,7 +530,7 @@ src/AgentSessionTools/      the library's AgentSessionTools.* modules; each modu
 src/Console/                the library's wiring modules: Main's dispatch table, one module per command group
 test/                       one tasty suite; test/Main.hs lists the groups
 test/ModuleRulesTest.hs     the module rules: the headers, the fences, the limits
-test/fixtures/github/       captured or derived GitHub replies with neutral values, one per decoder; the fixture server serves them
+test/fixtures/github/       captured or derived GitHub replies with neutral values, one or more per decoder; the fixture server serves them
 test/golden/                the stored JSON form of each report and each state file, which the suite compares and never writes
 ```
 
@@ -552,7 +552,9 @@ lists the commands; a command's module is `AgentSessionTools.<Command>`.
   - a module `AgentSessionTools.<Command>` whose function is written over
     the effects it requires, no more, and returns a typed report, with the
     exit function `<report>Exit` beside the report, its pure decisions under
-    `AgentSessionTools.<Command>.Internal.*` and its text renderer in
+    `AgentSessionTools.<Command>.Internal.*` (a helper over one type's
+    constructors lives beside the type instead, even when it decides:
+    Bindings and docs) and its text renderer in
     `AgentSessionTools.<Command>.Render`, composed by
     `AgentSessionTools.Render`;
   - the wiring module `Console.AgentSessionTools.Command.<Group>`, plus the

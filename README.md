@@ -21,11 +21,12 @@ Five commands exist today:
   its checkout before it pauses; nothing is killed. When to run it:
   [docs/use/gate-and-ps.md](docs/use/gate-and-ps.md#the-three-rules-under-a-tool-timeout).
 - `threads`: prints every review thread of a pull request, whole, with
-  whether it is resolved, and after the threads the review bodies and the
-  conversation comments. Run it before a reply or a fix, so the reply or
-  the fix answers a thread's last reply, not its root. The two forms are
-  `threads N` and `threads N --unresolved`, which prints only the threads
-  not marked resolved; `N` is the pull request's number.
+  whether it is resolved, then, after the threads, the review bodies and
+  the conversation comments, so that a reply or a fix answers a thread's
+  last reply, not its root. The two forms are `threads N` and
+  `threads N --unresolved`, which prints only the threads not marked
+  resolved (the review bodies and the conversation comments still print);
+  `N` is the pull request's number.
 
 The commands to come will answer what is new on a pull request, which
 required check is red and why, and what a session cost. Every command

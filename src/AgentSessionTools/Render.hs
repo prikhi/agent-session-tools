@@ -2,11 +2,12 @@
 renderers composed, text only. The tool's own words are ASCII; a line it
 echoes but did not write (a log's tail, a process's argv, the path and
 the echoed words in a stop line) keeps its characters, a control that
-would break the line shown as @?@. A report's first line is the verdict;
-the lines after it are one item each, in aligned columns, or, for a
-report whose items carry a body, one block per item: a heading line,
-then the body's lines indented. The JSON form
-of a report is the typed report itself through aeson's generic encoding
+would break the line shown as @?@; a carriage return ending a line of a
+body is dropped instead ("AgentSessionTools.Threads.Render"). A report's
+first line is the verdict; the lines after it are one item each, in
+aligned columns, or, for a report whose items carry a body, one block per
+item: a heading line, then the body's lines indented. The JSON form of a
+report is the typed report itself through aeson's generic encoding
 (the goldens pin it), which keeps every echoed text exact, so nothing
 parses the text. A stop line is the one stderr line a command prints
 when it refuses or errors, in the one form every command uses, with the

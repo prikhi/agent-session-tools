@@ -47,10 +47,10 @@ data ThreadsInput = ThreadsInput
     deriving stock (Eq, Show)
 
 
--- | The threads report of one pull request: the conversation read, then
--- the review threads the selection keeps, with the reviews and the
--- comments whole; a 'ThreadsError' when the conversation could not be
--- read.
+-- | The threads report of one pull request: the review threads the
+-- selection keeps, with the reviews and the comments whole; a
+-- 'ThreadsError' when the conversation could not be read. The
+-- conversation is read once, through 'getConversation'.
 threads :: (Activity :> es) => ThreadsInput -> Eff es (Either ThreadsError ThreadsReport)
 threads input = getConversation input.repository input.number <&> bimap ConversationUnread report
   where

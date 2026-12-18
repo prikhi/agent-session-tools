@@ -67,8 +67,8 @@ describeApiFailure = \case
 
 -- | The exit a failure stands for. A path GitHub does not have is the
 -- caller's to fix, since the call named it: 'UsageError'. Every other
--- failure is a read the tool could not make: 'Unreachable'; the stop
--- line says what to do, where the line has a step.
+-- failure is a call the tool could not make: 'Unreachable'; the stop
+-- line says what to do, where there is something to do.
 apiFailureExit :: ApiFailure -> Exit
 apiFailureExit = \case
     NotFound _ -> UsageError
