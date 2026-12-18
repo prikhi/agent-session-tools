@@ -40,6 +40,7 @@ import AgentSessionTools.Cli.Gate
     , statusExitHelp
     , waitExitHelp
     )
+import AgentSessionTools.Cli.Threads (threadsExitHelp, threadsRequests)
 import AgentSessionTools.Cli.Types
     ( Command (..)
     , CommandLineError (..)
@@ -47,14 +48,16 @@ import AgentSessionTools.Cli.Types
     , Invocation (..)
     , Parsed (..)
     , Shared (..)
+    , ThreadsOptions (..)
     , WaitOptions (..)
     )
 import AgentSessionTools.Exit (Exit (NotFinished), exitCode)
 import AgentSessionTools.Gate.Types (GateName (unGateName))
-import AgentSessionTools.GitHub.Types (Seconds (..))
+import AgentSessionTools.GitHub.Types (PullNumber (..), Seconds (..))
 import AgentSessionTools.HelpText (commandWords, flagWords, helpOf, programCommands, programFlags)
 import AgentSessionTools.Process (Argv (..))
 import AgentSessionTools.Profile (ProfileName (..))
+import AgentSessionTools.Threads (ThreadSelection (..))
 
 
 -- | The checks.
@@ -73,9 +76,9 @@ tests =
             none.commandWords @?= []
             assertContains "doctor" $ T.pack none.problem
             unknown <- assertLeft $ parseArgv ["bogus"]
-            unknown.problem @?= "unknown command bogus; give one of: doctor, scan, gate, ps"
+            unknown.problem @?= "unknown command bogus; give one of: doctor, scan, gate, ps, threads"
             lateUnknown <- assertLeft $ parseArgv ["--json", "bogus"]
-            lateUnknown.problem @?= "unknown command bogus; give one of: doctor, scan, gate, ps"
+            lateUnknown.problem @?= "unknown command bogus; give one of: doctor, scan, gate, ps, threads"
             inGroup <- assertLeft $ parseArgv ["gate", "bogus"]
             inGroup.commandWords @?= ["gate"]
             inGroup.problem @?= "unknown command bogus; give one of: launch, run, wait, status, log, forget"
@@ -100,7 +103,8 @@ lawTests =
             )
             @?= ["post", "list"]
         commandWords "t post [OPTIONS]\n  Post it.\n\nCommon flags:\n  -v --verbose  Log\n" @?= []
-        programCommands @?= [["doctor"], ["scan"]] <> map (\commandWord -> ["gate", commandWord]) gateWords <> [["ps"]]
+        programCommands
+            @?= [["doctor"], ["scan"]] <> map (\commandWord -> ["gate", commandWord]) gateWords <> [["ps"], ["threads"]]
     , testCase "the help's flags are read from its flag table alone: a flag spelled in the description is not one" $ do
         flagWords
             ( "t post [OPTIONS]\n  Post it; --profile and --json go before --; every word\n"
@@ -108,7 +112,7 @@ lawTests =
                 <> "     --json          JSON\n  -? --help          Help\n"
             )
             @?= ["profile", "json"]
-        programFlags @?= ["profile", "json", "bound"]
+        programFlags @?= ["profile", "json", "bound", "unresolved"]
     , testGroup
         "a command's help is ASCII, says what its exit codes mean, and states its request count and state files"
         [ testCase (unwords path) $ do
@@ -131,15 +135,18 @@ lawTests =
         forM_ gateWords $ \commandWord ->
             assertEqual commandWord (Just gateRequests) $ requestsIn <$> helpOf ["gate", commandWord]
         requestsIn <$> helpOf ["ps"] @?= Just psRequests
+        requestsIn <$> helpOf ["threads"] @?= Just threadsRequests
     , testCase "the exits each help lists are the one list in the command's spec module, in order" $ do
         (helpOf ["doctor"] >>= codesIn) @?= Just (map (codeOf . fst) doctorExitHelp)
         (helpOf ["scan"] >>= codesIn) @?= Just (map (codeOf . fst) scanExitHelp)
         forM_ gateLists $ \(commandWord, list) ->
             assertEqual commandWord (Just $ map (codeOf . fst) list) $ helpOf ["gate", commandWord] >>= codesIn
         (helpOf ["ps"] >>= codesIn) @?= Just (map (codeOf . fst) psExitHelp)
+        (helpOf ["threads"] >>= codesIn) @?= Just (map (codeOf . fst) threadsExitHelp)
         map (codeOf . fst) doctorExitHelp @?= [0, 1]
         map (codeOf . fst) scanExitHelp @?= [0, 1]
         map (codeOf . fst) psExitHelp @?= [0]
+        map (codeOf . fst) threadsExitHelp @?= [0]
         map (map (codeOf . fst) . snd) gateLists @?= [[0, 3, 5], [0, 1], [0, 1, 3, 4], [0, 4], [0, 3], [0, 3, 5]]
     , testCase "every gate command's state file is named in its help, and gate run says it is internal" $ do
         forM_ gateWords $ \commandWord -> do
@@ -160,6 +167,13 @@ lawTests =
                 (T.unwords $ T.words gateHelp)
             psHelp <- maybe (assertFailure "no help") pure $ helpOf ["ps"]
             assertContains "Run it before a pause and at a resume; nothing is killed." $ T.unwords $ T.words psHelp
+    , testCase "threads's help opens with when to run it, says what it prints, names its flag and its paged cost" $ do
+        threadsHelp <- T.unwords . T.words <$> maybe (assertFailure "no help") pure (helpOf ["threads"])
+        assertContains "Run it before any reply or fix on pull request N" threadsHelp
+        assertContains "then its root and every reply in order; then the review bodies" threadsHelp
+        assertContains "--unresolved keeps the unresolved threads alone" threadsHelp
+        assertContains "plus one per further page of 100 threads, reviews or comments" threadsHelp
+        assertContains "State files: none" threadsHelp
     ]
   where
     noCodes = ["its help gives no exit codes (\"Exits: N meaning, ...\")"]
@@ -278,11 +292,21 @@ table =
     , (["ps"], plain Ps)
     , (["ps", "--json"], Invocation (Shared Nothing True) Ps)
     , (["--profile", "p", "ps"], Invocation (Shared (Just $ ProfileName "p") False) Ps)
+    , (["threads", "7"], plain $ Threads $ threadsOf 7 EveryThread)
+    , (["threads", "7", "--unresolved"], plain $ Threads $ threadsOf 7 UnresolvedThreads)
+    , (["threads", "--unresolved", "7"], plain $ Threads $ threadsOf 7 UnresolvedThreads)
+    , (["threads", "7", "--unresolved=no"], plain $ Threads $ threadsOf 7 EveryThread)
+    ,
+        ( ["--profile", "p", "--json", "threads", "7"]
+        , Invocation (Shared (Just $ ProfileName "p") True) $ Threads $ threadsOf 7 EveryThread
+        )
+    , (["thr", "102190", "--json"], Invocation (Shared Nothing True) $ Threads $ threadsOf 102190 EveryThread)
     ]
   where
     plain = Invocation (Shared Nothing False)
     named name program arguments = GateCommandOptions {name = gateName name, command = Argv {program, arguments}}
     waitFor name = WaitOptions {name = gateName name, bound = Nothing}
+    threadsOf number selection = ThreadsOptions {number = PullNumber number, selection}
 
 
 -- | Every mode, the program included: @--help@ and @-?@ print help and
@@ -297,13 +321,15 @@ helpTests =
     ]
         <> [ testCase "the program's help lists its commands; a command's help its flags" $ do
                 text <- shown ["--help"]
-                mapM_ (`assertContains` text) ["doctor", "scan", "gate", "ps"]
+                mapM_ (`assertContains` text) ["doctor", "scan", "gate", "ps", "threads"]
                 doctorHelp <- shown ["doctor", "--help"]
                 mapM_ (`assertContains` doctorHelp) ["--profile=NAME", "--json"]
                 waitHelp <- shown ["gate", "wait", "--help"]
                 mapM_ (`assertContains` waitHelp) ["--profile=NAME", "--json", "--bound=SECS", "NAME"]
                 launchHelp <- shown ["gate", "launch", "--help"]
                 mapM_ (`assertContains` launchHelp) ["NAME", "-- CMD ARGS..."]
+                threadsHelp <- shown ["threads", "--help"]
+                mapM_ (`assertContains` threadsHelp) ["--profile=NAME", "--json", "--unresolved", " N"]
            , testCase "gate launch's help says the shared flags go before --, the rest is CMD's, names its wait" $ do
                 launchHelp <- T.unwords . T.words <$> shown ["gate", "launch", "--help"]
                 assertContains "--profile and --json go before --" launchHelp
@@ -322,7 +348,10 @@ helpTests =
 
 -- | The words that lead to each mode.
 modePaths :: [[String]]
-modePaths = [[], ["doctor"], ["scan"], ["gate"]] <> map (\commandWord -> ["gate", commandWord]) gateWords <> [["ps"]]
+modePaths =
+    [[], ["doctor"], ["scan"], ["gate"]]
+        <> map (\commandWord -> ["gate", commandWord]) gateWords
+        <> [["ps"], ["threads"]]
 
 
 -- | Each validated flag and argument refuses a bad value, naming it;
@@ -350,6 +379,20 @@ refusals =
     , refused "status takes no argument" "extra" ["gate", "status", "extra"] ["gate", "status"]
     , refused "gate needs a command" "launch" ["gate"] ["gate"]
     , refused "ps takes no argument" "extra" ["ps", "extra"] ["ps"]
+    , refused "threads needs N" "give N, the pull request's number" ["threads"] ["threads"]
+    , refused
+        "threads 0 names no pull request"
+        "N is a pull request's number, 1 or more, not 0"
+        ["threads", "0"]
+        ["threads"]
+    , refused
+        "threads x is no number"
+        "N is a pull request's number, 1 or more, not x"
+        ["threads", "x"]
+        ["threads"]
+    , refused "threads -1 is negative" "not -1" ["threads", "--", "-1"] ["threads"]
+    , refused "threads takes one N" "8" ["threads", "7", "8"] ["threads"]
+    , refused "--unresolved takes yes or no" "--unresolved" ["threads", "7", "--unresolved=maybe"] ["threads"]
     ]
   where
     gateWait = ["gate", "wait"]
@@ -378,6 +421,7 @@ invocations = do
             , GateLog <$> gateNames
             , GateForget <$> gateNames
             , pure Ps
+            , Threads <$> threadsOptions
             ]
     profile <- Gen.maybe $ ProfileName . T.pack <$> word
     json <- Gen.bool
@@ -388,6 +432,10 @@ invocations = do
         program <- word
         arguments <- Gen.list (Range.linear 0 3) (T.pack <$> word)
         pure GateCommandOptions {name, command = Argv {program, arguments}}
+    threadsOptions = do
+        number <- PullNumber <$> Gen.int (Range.linear 1 999999)
+        selection <- Gen.element [minBound .. maxBound]
+        pure ThreadsOptions {number, selection}
 
 
 -- | The arguments that say this invocation, flags in their long form,
@@ -411,5 +459,7 @@ render invocation =
         GateLog name -> ["gate", "log", T.unpack name.unGateName]
         GateForget name -> ["gate", "forget", T.unpack name.unGateName]
         Ps -> ["ps"]
+        Threads options ->
+            ["threads", show options.number.unPullNumber] <> ["--unresolved" | options.selection == UnresolvedThreads]
     withCommand options =
         [T.unpack options.name.unGateName, "--", options.command.program] <> map T.unpack options.command.arguments

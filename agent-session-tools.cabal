@@ -46,6 +46,7 @@ library
       AgentSessionTools.Cli.Doctor
       AgentSessionTools.Cli.Gate
       AgentSessionTools.Cli.Internal.Spec
+      AgentSessionTools.Cli.Threads
       AgentSessionTools.Cli.Types
       AgentSessionTools.Clock
       AgentSessionTools.Doctor
@@ -96,10 +97,14 @@ library
       AgentSessionTools.Scan
       AgentSessionTools.State
       AgentSessionTools.Text
+      AgentSessionTools.Threads
+      AgentSessionTools.Threads.Render
+      AgentSessionTools.Threads.Types
       AgentSessionTools.Token
       Console.AgentSessionTools.Command.Doctor
       Console.AgentSessionTools.Command.Gate
       Console.AgentSessionTools.Command.Ps
+      Console.AgentSessionTools.Command.Threads
       Console.AgentSessionTools.Finish
       Console.AgentSessionTools.Main
       Console.AgentSessionTools.Print
@@ -198,6 +203,7 @@ test-suite agent-session-tools-test
       AgentSessionTools.ScanTest
       AgentSessionTools.Scratch
       AgentSessionTools.StateTest
+      AgentSessionTools.ThreadsTest
       AgentSessionTools.TokenTest
       ModuleRulesTest
       Paths_agent_session_tools

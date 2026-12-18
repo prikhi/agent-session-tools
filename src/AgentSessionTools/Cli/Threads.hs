@@ -1,0 +1,111 @@
+{- | The @threads@ spec: its help, its one exit list (which the suite ties
+to the report's exit function and to the exits the report produces), and
+the requests it makes per run, a constant the suite checks against the
+fake's call count. The one choice here: @N@ goes through the tree's
+decimal reader, then the pull number's parser, and is refused in the
+parser's words, which name @N@.
+-}
+module AgentSessionTools.Cli.Threads
+    ( threads
+    , threadsRequests
+    , threadsExitHelp
+    ) where
+
+import System.Console.CmdArgs.Explicit (Arg (..))
+
+import Data.Text qualified as T
+
+import AgentSessionTools.Cli.Internal.Spec (Node, Parse, Spec (..), leaf, switch)
+import AgentSessionTools.Cli.Types (Command (..), ThreadsOptions (..))
+import AgentSessionTools.Exit (Exit (..))
+import AgentSessionTools.GitHub.Effect.Activity (getConversationRequests)
+import AgentSessionTools.GitHub.Types (PullNumber, parsePullNumber)
+import AgentSessionTools.Text (readDecimal)
+import AgentSessionTools.Threads.Types (ThreadSelection (..))
+
+
+-- | @threads N [--unresolved]@.
+threads :: Node
+threads =
+    leaf
+        Spec
+            { name = "threads"
+            , help =
+                "Run it before any reply or fix on pull request N, so a disposition follows each thread's last "
+                    <> "word. Print every review thread whole: its file and line, resolved or unresolved, and "
+                    <> "outdated when its line moved under a later push, then its root and every reply in order; "
+                    <> "then the review bodies with their states; then the conversation comments; each oldest "
+                    <> "first. --unresolved keeps the unresolved threads alone. One request, plus one per further "
+                    <> "page of 100 threads, reviews or comments."
+            , exits = threadsExitHelp
+            , requests = threadsRequests
+            , stateFiles = "none"
+            , start = startLine
+            , flags =
+                [ switch ["unresolved"] "Keep the unresolved threads alone; the reviews and the comments stay" $
+                    \on line ->
+                        ThreadsLine
+                            { number = line.number
+                            , selection = if on then UnresolvedThreads else EveryThread
+                            }
+                ]
+            , arguments = ([numberArgument], Nothing)
+            , finish = \_ line ->
+                (\number -> Threads ThreadsOptions {number, selection = line.selection}) <$> numberOf line
+            }
+
+
+-- | A threads line so far.
+data ThreadsLine = ThreadsLine
+    { number :: Maybe PullNumber
+    -- ^ @N@, once read.
+    , selection :: ThreadSelection
+    -- ^ Every thread, or the unresolved ones once @--unresolved@ is read.
+    }
+
+
+-- | Before any argument: every thread.
+startLine :: ThreadsLine
+startLine = ThreadsLine {number = Nothing, selection = EveryThread}
+
+
+-- | The requests one @threads@ run makes: the conversation read's, one
+-- while no connection runs past its first page of 100.
+threadsRequests :: Int
+threadsRequests = getConversationRequests
+
+
+-- | @threads@'s exits with what each means here: the one list, which
+-- 'AgentSessionTools.Threads.threadsExit' ranges over; the read's
+-- failures end in 2 and 6, which every command can return.
+threadsExitHelp :: [(Exit, String)]
+threadsExitHelp = [(Done, "the report printed")]
+
+
+-- | @N@, through the pull number's parser. Not required at cmdargs'
+-- level: cmdargs checks a required argument before it honours @--help@,
+-- and in its own words; 'numberOf' requires it at the line's end instead.
+numberArgument :: Arg ThreadsLine
+numberArgument =
+    Arg
+        { argValue = \raw line ->
+            (\number -> ThreadsLine {number = Just number, selection = line.selection}) <$> parsePullNumberRaw raw
+        , argType = "N"
+        , argRequire = False
+        }
+
+
+-- | A pull number from the command line: decimal digits through
+-- 'readDecimal' (which refuses a sign, a space, a letter and a number
+-- past 'Int'), then 'parsePullNumber' (1 or more); refused in the
+-- parser's words, which name @N@ and carry the value. From @7@ it is
+-- pull request 7; @0@, @-1@ and @x@ are refused.
+parsePullNumberRaw :: Parse PullNumber
+parsePullNumberRaw raw = case readDecimal (T.pack raw) >>= parsePullNumber of
+    Just number -> Right number
+    Nothing -> Left $ "N is a pull request's number, 1 or more, not " <> raw
+
+
+-- | The number, which @threads@ needs.
+numberOf :: ThreadsLine -> Either String PullNumber
+numberOf line = maybe (Left "give N, the pull request's number") Right line.number

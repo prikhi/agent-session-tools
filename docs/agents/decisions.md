@@ -2335,3 +2335,41 @@ Doubts: a `NotFound` can also mean the token cannot see a private
 repository (GitHub answers not found, not forbidden, for a repository the
 token has no access to); the stop line names the path, and `doctor` is
 one command away.
+
+## 2026-12-18: The threads report reuses the activity's element types
+
+`ThreadsReport` holds `[ReviewThread]`, `[Review]` and `[Comment]` of
+`GitHub.Activity`; the ticket's block declared `Thread` (a root and its
+replies), `ReviewBody` and a `Comment` of its own, and none is minted.
+Reason: `ReviewThread.comments` already holds the root first then every
+reply, the last the thread's word; `Review` is the block's `ReviewBody`
+plus `url`; the block's `Comment` is the tree's. One source, and the
+abstraction exists at its first instance already: a twin would be a copy.
+The ticket's own line, "shared types as declared in the core", is the
+rule in force; the design document's threads block is patched at the
+close to the shipped shapes.
+
+Refused: the block's types as a public twin over the activity's (two
+names for one thing, and a conversion that can drift).
+
+Doubts: a consumer that wants the root apart from the replies splits the
+`NonEmpty` itself; the first such consumer names a helper beside
+`ReviewThread`.
+
+## 2026-12-18: A body's lines are split on the newline, a carriage return before it dropped
+
+The text form of `threads` prints a comment's or a review's body as its
+lines, each indented under its author line and each through the
+echoed-text fold; the body is split on `\n`, and a `\r` ending a line is
+dropped before the fold. Reason: a body posted through GitHub's web form
+carries CRLF line ends, and the fold shows a `\r` as `?`, so every line
+of such a body would end in `?`; the `\r` before a newline is the line
+end's own and carries nothing. A `\r` elsewhere in a line still folds to
+`?`, as the fold's entry says, and the JSON form keeps every body exact.
+
+Refused: folding the whole body as one echoed line (a body is many lines,
+and its shape is what the reader wants); dropping every `\r` (one inside
+a line is a control that hides text, which the fold exists to show).
+
+Doubts: a body ending in `\r\r\n` keeps one `\r`, folded to `?`; none has
+been seen.

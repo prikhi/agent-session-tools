@@ -8,8 +8,8 @@ The same three layers at every level:
    them): call the parser, load the profile and the token, wire the
    interpreters once, print, exit. No decisions.
 2. Commands over effects (`AgentSessionTools.<Command>`: `Doctor`, `Scan`,
-   `Gate` and `Ps` today; the design's `Pull.*` and `Census.*` groups when their
-   tickets land): gather facts through the effects, decide with a pure
+   `Gate`, `Ps` and `Threads` today; the design's `Pull.*` and `Census.*`
+   groups when their tickets land): gather facts through the effects, decide with a pure
    function over the typed facts (a plan or a verdict), carry the plan out
    through effects, return a typed report. A command's reads that its
    commands share, made through the effects and deciding nothing

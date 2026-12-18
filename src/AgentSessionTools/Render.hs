@@ -20,6 +20,7 @@ module AgentSessionTools.Render
     , renderGateLog
     , renderForgotten
     , renderPs
+    , renderThreads
     , encodeReport
 
       -- * Stop lines
@@ -30,6 +31,7 @@ module AgentSessionTools.Render
     , checkoutStop
     , scanStop
     , psStop
+    , threadsStop
     , tokenStop
     , gateErrorStop
     , supervisorErrorStop
@@ -66,6 +68,7 @@ import AgentSessionTools.Gate.Failure
 import AgentSessionTools.Gate.Render (renderForgotten, renderGateLog, renderGateStatus, renderLaunched, renderWaited)
 import AgentSessionTools.Gate.Types (GateName (unGateName), NamedGate (..), ProcessStanding (..))
 import AgentSessionTools.Git (GitFailure, describeGitFailure)
+import AgentSessionTools.GitHub.Failure (ApiFailure (..), describeApiFailure)
 import AgentSessionTools.GitHub.Types (NextCommand (..), Seconds (..), Sha (..))
 import AgentSessionTools.Private (renderTerm)
 import AgentSessionTools.Process (Pid (..), ProcessIdentity (..), describeProcessFailure, ownProcStatPath)
@@ -93,6 +96,8 @@ import AgentSessionTools.Scan
     )
 import AgentSessionTools.State (StateFailure (..), StateProblem (..), describeStateProblem)
 import AgentSessionTools.Text (count, plainText, showText)
+import AgentSessionTools.Threads (ThreadsError (..))
+import AgentSessionTools.Threads.Render (renderThreads)
 import AgentSessionTools.Token (TokenError, describeTokenError)
 
 
@@ -275,6 +280,33 @@ psStop = \case
     OwnPidUnparsed why -> stop "the own process-table line does not parse" ownProcStatPath why
   where
     stop what path why = Stop {command = "ps", what, site = T.pack path, why, next = Nothing}
+
+
+-- | The conversation could not be read: GitHub is the site, the failure's
+-- own line the why; @doctor@ is the next command, under the profile the
+-- run named, when GitHub refused the token or the account, since doctor
+-- is what reads them.
+threadsStop :: Maybe ProfileName -> ThreadsError -> Stop
+threadsStop profile failure =
+    Stop
+        { command = "threads"
+        , what = "the conversation could not be read"
+        , site = "GitHub"
+        , why = describeApiFailure failure.unThreadsRead
+        , next = case failure.unThreadsRead of
+            Challenged -> Just $ doctorNext profile
+            _ -> Nothing
+        }
+
+
+-- | @agent-session-tools doctor@, under the profile when the run named
+-- one, so doctor reads the profile the run did. From the profile
+-- @example@ it is @agent-session-tools --profile example doctor@.
+doctorNext :: Maybe ProfileName -> NextCommand
+doctorNext profile =
+    NextCommand $
+        T.unwords $
+            ["agent-session-tools"] <> maybe [] (\named -> ["--profile", named.unProfileName]) profile <> ["doctor"]
 
 
 -- | No token for a command that needs one.

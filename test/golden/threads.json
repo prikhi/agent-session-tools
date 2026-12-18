@@ -1,0 +1,108 @@
+{
+  "threads": [
+    {
+      "site": {"path": "src/a.hs", "line": {"tag": "OnNewLine", "contents": 12}},
+      "resolution": "Resolved",
+      "standing": "Current",
+      "comments": [
+        {
+          "by": "example-reviewer",
+          "at": "2026-12-08T09:00:00Z",
+          "updatedAt": "2026-12-08T09:00:00Z",
+          "body": "Rename this.",
+          "url": "https://github.test/example-org/example-repo/pull/7#discussion_r1000000001"
+        },
+        {
+          "by": "example-user",
+          "at": "2026-12-08T09:30:00Z",
+          "updatedAt": "2026-12-08T09:30:00Z",
+          "body": "Done.",
+          "url": "https://github.test/example-org/example-repo/pull/7#discussion_r1000000001"
+        }
+      ]
+    },
+    {
+      "site": {"path": "src/b.hs", "line": {"tag": "OnOldLine", "contents": 3}},
+      "resolution": "Unresolved",
+      "standing": "Current",
+      "comments": [
+        {
+          "by": "example-reviewer",
+          "at": "2026-12-08T09:05:00Z",
+          "updatedAt": "2026-12-08T09:05:00Z",
+          "body": "Why the\ttab • café",
+          "url": "https://github.test/example-org/example-repo/pull/7#discussion_r1000000001"
+        },
+        {
+          "by": "example-user",
+          "at": "2026-12-08T09:35:00Z",
+          "updatedAt": "2026-12-08T09:35:00Z",
+          "body": "first\r\nsecond",
+          "url": "https://github.test/example-org/example-repo/pull/7#discussion_r1000000001"
+        },
+        {
+          "by": "example-reviewer",
+          "at": "2026-12-08T09:40:00Z",
+          "updatedAt": "2026-12-08T09:40:00Z",
+          "body": "\u001b[31mstill red",
+          "url": "https://github.test/example-org/example-repo/pull/7#discussion_r1000000001"
+        }
+      ]
+    },
+    {
+      "site": {"path": "src/c.hs", "line": {"tag": "OnFile"}},
+      "resolution": "Unresolved",
+      "standing": "Outdated",
+      "comments": [
+        {
+          "by": "example-reviewer",
+          "at": "2026-12-08T09:10:00Z",
+          "updatedAt": "2026-12-08T09:10:00Z",
+          "body": "Split this file.",
+          "url": "https://github.test/example-org/example-repo/pull/7#discussion_r1000000001"
+        }
+      ]
+    }
+  ],
+  "reviews": [
+    {
+      "by": "example-reviewer",
+      "at": "2026-12-08T09:15:00Z",
+      "state": "ReviewChangesRequested",
+      "body": "Two things.",
+      "commit": "b000000000000000000000000000000000000001",
+      "url": "https://github.test/example-org/example-repo/pull/7#pullrequestreview-1000000001"
+    },
+    {
+      "by": "example-reviewer",
+      "at": "2026-12-08T09:50:00Z",
+      "state": "ReviewApproved",
+      "body": "",
+      "commit": "c000000000000000000000000000000000000001",
+      "url": "https://github.test/example-org/example-repo/pull/7#pullrequestreview-1000000001"
+    }
+  ],
+  "comments": [
+    {
+      "by": "example-user",
+      "at": "2026-12-08T10:00:00Z",
+      "updatedAt": "2026-12-08T10:00:00Z",
+      "body": "First.",
+      "url": "https://github.test/example-org/example-repo/pull/7#discussion_r1000000001"
+    },
+    {
+      "by": "example-reviewer",
+      "at": "2026-12-08T11:00:00Z",
+      "updatedAt": "2026-12-08T11:00:00Z",
+      "body": "Second.",
+      "url": "https://github.test/example-org/example-repo/pull/7#discussion_r1000000001"
+    },
+    {
+      "by": "example-user",
+      "at": "2026-12-08T12:00:00Z",
+      "updatedAt": "2026-12-08T12:00:00Z",
+      "body": "Third.",
+      "url": "https://github.test/example-org/example-repo/pull/7#discussion_r1000000001"
+    }
+  ]
+}

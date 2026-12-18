@@ -60,9 +60,11 @@
   that never waits. The world lives in a state effect, so what a program
   writes it reads back; every GitHub call and every program run is logged as
   a typed `FakeCall`, which the request-count tests read. The GitHub fakes
-  (`Pulls`, `Activity`) are `test/AgentSessionTools/GitHub/Fake.hs`, inside
-  the GitHub fence, so the window cut is reached as the real interpreter
-  reaches it.
+  (`Pulls`; `Activity`, whose activity read cuts the held comments at the
+  window and whose conversation read answers from the same held activity)
+  are `test/AgentSessionTools/GitHub/Fake.hs`, inside the GitHub fence, so
+  the window cut and the conversation's sort are reached as the real
+  interpreter reaches them.
 - The fixture server (`test/AgentSessionTools/Fixture.hs`): a local warp
   server the real request layer talks to; each test gives a handler, and the
   server records every request it receives with its body, so a test checks
@@ -107,6 +109,14 @@
   child listed from the real `/proc`). `AgentSessionTools.Gate.DecisionsTest`
   and `AgentSessionTools.Ps.DecisionsTest`, named under the trees they test
   so the fences admit them, cover the pure decisions.
+- The threads group: `AgentSessionTools.ThreadsTest` runs the command on the
+  fakes through its public surface over one pull request's held activity
+  (the report and its golden, the comments' order, the selection by
+  enumeration of `ThreadResolution`, the request count, a missing pull
+  request's error and exit, the exit list tied both ways, the text form's
+  fold); the conversation read itself is covered beside the activity read
+  (`GitHub.WireTest` for its reply and sort, `GitHub.EffectsTest` for the
+  parity and the paging).
 - `ModuleRulesTest`: the module rules over the real tree, and over decoys
   that break each one (a Main too long or importing a command; a suite Main
   importing a wiring module; an Internal module with no fence; a module
