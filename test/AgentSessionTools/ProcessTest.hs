@@ -7,7 +7,9 @@ identity reads back from @/proc@; a logged run appends the child's
 output to the file, hands its identity to the callback while the
 child's process-table line is still readable, and returns its exit; a
 child killed by a signal exits as the shell shows it, 128 plus the
-signal.
+signal. Beside them, the two bound-checked number parsers of
+"AgentSessionTools.GitHub.Types": 'parseNonZeroExit', which types a
+child's exit here, and 'parsePullNumber'.
 
 Coverage gaps, each a path of the real interpreter no test reaches:
 the bug trap on an exit code @waitForProcess@ never yields (an

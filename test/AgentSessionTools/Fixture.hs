@@ -17,12 +17,15 @@ module AgentSessionTools.Fixture
     , fixtureStart
     , jsonReply
     , fixtureFile
+    , atData
     , queryOf
     ) where
 
 import Control.Concurrent.STM (TVar, atomically, modifyTVar', newTVarIO, readTVarIO, stateTVar)
 import Control.Exception (bracket)
 import Control.Monad ((>=>))
+import Data.Aeson (Value, withObject, (.:))
+import Data.Aeson.Types (Parser)
 import Data.ByteString (ByteString)
 import Data.Text (Text)
 import Data.Time (UTCTime (..), fromGregorian)
@@ -135,6 +138,12 @@ jsonReply status headers =
 -- | A file under @test/fixtures/@.
 fixtureFile :: FilePath -> IO LBS.ByteString
 fixtureFile name = LBS.readFile $ "test/fixtures/" <> name
+
+
+-- | A decoder of a GraphQL reply's @data@, applied to the whole reply as
+-- a fixture holds it.
+atData :: (Value -> Parser a) -> Value -> Parser a
+atData decode = withObject "reply" (.: "data") >=> decode
 
 
 -- | A recorded request's query, decoded.

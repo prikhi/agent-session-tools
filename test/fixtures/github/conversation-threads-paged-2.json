@@ -1,0 +1,72 @@
+{
+ "data": {
+  "repository": {
+   "pullRequest": {
+    "title": "A title.",
+    "state": "OPEN",
+    "isDraft": false,
+    "headRefOid": "6cbf8296992ed26ef20ef962ce12435dc58acaa9",
+    "baseRefName": "main",
+    "mergeable": "MERGEABLE",
+    "url": "https://github.test/example-org/example-repo/pull/110860",
+    "reviewThreads": {
+     "totalCount": 4,
+     "pageInfo": {
+      "hasNextPage": false,
+      "endCursor": "CURSOR_14"
+     },
+     "nodes": [
+      {
+       "isResolved": false,
+       "isOutdated": false,
+       "resolvedBy": null,
+       "path": "src/Example/File7.hs",
+       "line": 648,
+       "originalLine": 648,
+       "diffSide": "RIGHT",
+       "subjectType": "LINE",
+       "comments": {
+        "totalCount": 1,
+        "nodes": [
+         {
+          "author": {
+           "login": "example-user"
+          },
+          "createdAt": "2026-12-16T22:37:28Z",
+          "updatedAt": "2026-12-16T22:39:56Z",
+          "body": "A comment.",
+          "url": "https://github.test/example-org/example-repo/pull/110860#discussion_r1000000165"
+         }
+        ]
+       }
+      },
+      {
+       "isResolved": false,
+       "isOutdated": false,
+       "resolvedBy": null,
+       "path": "src/Example/File8.hs",
+       "line": 346,
+       "originalLine": 346,
+       "diffSide": "RIGHT",
+       "subjectType": "LINE",
+       "comments": {
+        "totalCount": 1,
+        "nodes": [
+         {
+          "author": {
+           "login": "example-user"
+          },
+          "createdAt": "2026-12-16T22:38:44Z",
+          "updatedAt": "2026-12-16T22:39:56Z",
+          "body": "A comment.",
+          "url": "https://github.test/example-org/example-repo/pull/110860#discussion_r1000000166"
+         }
+        ]
+       }
+      }
+     ]
+    }
+   }
+  }
+ }
+}

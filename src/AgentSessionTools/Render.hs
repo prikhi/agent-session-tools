@@ -3,7 +3,9 @@ renderers composed, text only. The tool's own words are ASCII; a line it
 echoes but did not write (a log's tail, a process's argv, the path and
 the echoed words in a stop line) keeps its characters, a control that
 would break the line shown as @?@. A report's first line is the verdict;
-the lines after it are one item each, in aligned columns. The JSON form
+the lines after it are one item each, in aligned columns, or, for a
+report whose items carry a body, one block per item: a heading line,
+then the body's lines indented. The JSON form
 of a report is the typed report itself through aeson's generic encoding
 (the goldens pin it), which keeps every echoed text exact, so nothing
 parses the text. A stop line is the one stderr line a command prints
@@ -285,28 +287,36 @@ psStop = \case
 -- | The conversation could not be read: GitHub is the site, the failure's
 -- own line the why; @doctor@ is the next command, under the profile the
 -- run named, when GitHub refused the token or the account, since doctor
--- is what reads them.
+-- is what reads them; no other failure has a next command.
 threadsStop :: Maybe ProfileName -> ThreadsError -> Stop
 threadsStop profile failure =
     Stop
         { command = "threads"
         , what = "the conversation could not be read"
         , site = "GitHub"
-        , why = describeApiFailure failure.unThreadsRead
-        , next = case failure.unThreadsRead of
+        , why = describeApiFailure failure.unConversationUnread
+        , next = case failure.unConversationUnread of
             Challenged -> Just $ doctorNext profile
-            _ -> Nothing
+            NotFound _ -> Nothing
+            RateLimited _ -> Nothing
+            ServerError _ -> Nothing
+            NoReply _ -> Nothing
+            Undecodable _ -> Nothing
+            UnexpectedStatus _ -> Nothing
+            PagingBroken _ -> Nothing
+            GraphQLErrors _ -> Nothing
         }
 
 
 -- | @agent-session-tools doctor@, under the profile when the run named
--- one, so doctor reads the profile the run did. From the profile
--- @example@ it is @agent-session-tools --profile example doctor@.
+-- one, so doctor reads the profile the run did; the name in single
+-- quotes through 'quoted', so a name with a space runs as is. From the
+-- profile @example@ it is @agent-session-tools --profile 'example'
+-- doctor@.
 doctorNext :: Maybe ProfileName -> NextCommand
-doctorNext profile =
-    NextCommand $
-        T.unwords $
-            ["agent-session-tools"] <> maybe [] (\named -> ["--profile", named.unProfileName]) profile <> ["doctor"]
+doctorNext profile = NextCommand $ T.unwords $ ["agent-session-tools"] <> profileWords <> ["doctor"]
+  where
+    profileWords = maybe [] (\name -> ["--profile", quoted $ T.unpack name.unProfileName]) profile
 
 
 -- | No token for a command that needs one.
@@ -450,9 +460,9 @@ namedGateRefusalStop command profile = \case
             }
 
 
--- | A path in single quotes, so a space in it survives a shell; a single
--- quote inside it is written @'\\''@ (the quote closed, escaped, and
--- opened again), which sh reads as the one character. From @/a'b c@ it
--- is @'/a'\\''b c'@.
+-- | A path or a name in single quotes, so a space in it survives a
+-- shell; a single quote inside it is written @'\\''@ (the quote closed,
+-- escaped, and opened again), which sh reads as the one character. From
+-- @/a'b c@ it is @'/a'\\''b c'@.
 quoted :: FilePath -> Text
 quoted path = "'" <> T.replace "'" "'\\''" (T.pack path) <> "'"

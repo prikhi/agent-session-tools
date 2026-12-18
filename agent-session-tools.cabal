@@ -25,6 +25,10 @@ extra-source-files:
     test/fixtures/github/activity-paged-2.json
     test/fixtures/github/conversation-paged-1.json
     test/fixtures/github/conversation-paged-2.json
+    test/fixtures/github/conversation-reviews-paged-1.json
+    test/fixtures/github/conversation-reviews-paged-2.json
+    test/fixtures/github/conversation-threads-paged-1.json
+    test/fixtures/github/conversation-threads-paged-2.json
     test/fixtures/github/conversation.json
     test/fixtures/github/pull-draft.json
     test/fixtures/github/pull-files.json

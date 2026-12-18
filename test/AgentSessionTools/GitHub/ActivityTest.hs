@@ -179,28 +179,35 @@ query =
                         <> [(key, if key == "timelineAfter" then String "c1" else Null) | key <- cursors]
                         <> [(key, Bool $ key == "readTimeline") | key <- flags]
                     )
-        , testCase "the conversation's variables: since null; comments, reviews and threads read, the other two not" $ do
-            let facts =
-                    [ "owner" .= ("example-org" :: Text)
-                    , "name" .= ("example-repo" :: Text)
-                    , "number" .= (7 :: Int)
-                    , ("since", Null)
-                    ]
-                cursors = ["commentsAfter", "reviewsAfter", "threadsAfter", "timelineAfter", "checksAfter"]
-                read3 = ["readComments", "readReviews", "readThreads"]
-                flags = [(key, Bool $ key `elem` read3) | key <- read3 <> ["readTimeline", "readChecks"]]
-            activityVariables repository (PullNumber 7) ConversationOnly FirstPage
-                @?= KeyMap.fromList (facts <> [(key, Null) | key <- cursors] <> flags)
-            activityVariables
-                repository
-                (PullNumber 7)
-                ConversationOnly
-                (PageAfter PageAfterData {connection = CommentsConnection, cursor = "c1"})
-                @?= KeyMap.fromList
-                    ( facts
-                        <> [(key, if key == "commentsAfter" then String "c1" else Null) | key <- cursors]
-                        <> [(key, Bool $ key == "readComments") | (key, _) <- flags]
-                    )
+        , testCase
+            ( "the conversation's variables: since null; comments, reviews and threads read, the other"
+                <> " two not"
+            )
+            $ do
+                let facts =
+                        [ "owner" .= ("example-org" :: Text)
+                        , "name" .= ("example-repo" :: Text)
+                        , "number" .= (7 :: Int)
+                        , ("since", Null)
+                        ]
+                    cursors = ["commentsAfter", "reviewsAfter", "threadsAfter", "timelineAfter", "checksAfter"]
+                    conversationFlags = ["readComments", "readReviews", "readThreads"]
+                    flagValues =
+                        [ (key, Bool $ key `elem` conversationFlags)
+                        | key <- conversationFlags <> ["readTimeline", "readChecks"]
+                        ]
+                activityVariables repository (PullNumber 7) ConversationOnly FirstPage
+                    @?= KeyMap.fromList (facts <> [(key, Null) | key <- cursors] <> flagValues)
+                activityVariables
+                    repository
+                    (PullNumber 7)
+                    ConversationOnly
+                    (PageAfter PageAfterData {connection = CommentsConnection, cursor = "c1"})
+                    @?= KeyMap.fromList
+                        ( facts
+                            <> [(key, if key == "commentsAfter" then String "c1" else Null) | key <- cursors]
+                            <> [(key, Bool $ key == "readComments") | (key, _) <- flagValues]
+                        )
         ]
 
 

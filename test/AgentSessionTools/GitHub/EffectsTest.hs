@@ -7,8 +7,8 @@ module AgentSessionTools.GitHub.EffectsTest
     ( tests
     ) where
 
-import Control.Monad (join, (>=>))
-import Data.Aeson (Key, Value (..), eitherDecode, object, (.:), (.=))
+import Control.Monad (join)
+import Data.Aeson (Key, Value (..), eitherDecode, object, (.=))
 import Data.Aeson.Types (Parser, parseEither)
 import Data.Functor (void)
 import Data.List (sort)
@@ -34,6 +34,7 @@ import AgentSessionTools.Fake (FakeCall (..), World (..), emptyWorld, runClockFa
 import AgentSessionTools.Fixture
     ( Handler
     , Recorded (..)
+    , atData
     , fixtureFile
     , fixtureStart
     , jsonReply
@@ -183,7 +184,9 @@ tests =
                         ]
                 length seen @?= 3 * getActivityRequests
         , testCase
-            "getConversation: whole, its comments oldest first, then missing as NotFound at the pull request's path; one request each"
+            ( "getConversation: whole, its comments oldest first, then missing as NotFound at the pull"
+                <> " request's path; one request each"
+            )
             $ do
                 raw <- gh "conversation.json"
                 reply <- decoded (atData decodeConversationReply) raw
@@ -211,7 +214,9 @@ tests =
                 map (variableOf "readTimeline" . (.body)) seen @?= [Just $ Bool False, Just $ Bool False]
                 map (variableOf "readChecks" . (.body)) seen @?= [Just $ Bool False, Just $ Bool False]
         , testCase
-            "getConversation: comments past one page are followed on their cursor, the other connections left out; 2 requests"
+            ( "getConversation: comments past one page are followed on their cursor, the other connections"
+                <> " left out; 2 requests"
+            )
             $ do
                 page1 <- gh "conversation-paged-1.json"
                 page2 <- gh "conversation-paged-2.json"
@@ -228,6 +233,46 @@ tests =
                 length seen @?= getConversationRequests + 1
                 map (variableOf "commentsAfter" . (.body)) seen @?= [Just Null, Just $ String "CURSOR_6"]
                 map (variableOf "readReviews" . (.body)) seen @?= [Just $ Bool True, Just $ Bool False]
+        , testCase
+            ( "getConversation: review threads past one page are followed on their cursor, the other"
+                <> " connections left out; 2 requests"
+            )
+            $ do
+                page1 <- gh "conversation-threads-paged-1.json"
+                page2 <- gh "conversation-threads-paged-2.json"
+                held <- gh "activity-paged-1.json" >>= heldActivity
+                let world = emptyWorld {activity = Map.fromList [((repository, PullNumber 110860), held)]}
+                    handler request = pure $ case variableOf "threadsAfter" request.body of
+                        Just (String "CURSOR_13") -> ok page2
+                        _ -> ok page1
+                    program :: (Activity :> es) => Eff es (Either ApiFailure Conversation)
+                    program = getConversation repository (PullNumber 110860)
+                (real, seen) <- viaServer handler $ \client -> runActivityGitHub client program
+                fmap sizes real @?= Right (8, 3, 4)
+                length seen @?= getConversationRequests + 1
+                map (variableOf "threadsAfter" . (.body)) seen @?= [Just Null, Just $ String "CURSOR_13"]
+                map (variableOf "readComments" . (.body)) seen @?= [Just $ Bool True, Just $ Bool False]
+                real @?= fst (fake world $ runActivityFake program)
+        , testCase
+            ( "getConversation: reviews past one page are followed on their cursor, the other connections"
+                <> " left out; 2 requests"
+            )
+            $ do
+                page1 <- gh "conversation-reviews-paged-1.json"
+                page2 <- gh "conversation-reviews-paged-2.json"
+                held <- gh "activity-paged-1.json" >>= heldActivity
+                let world = emptyWorld {activity = Map.fromList [((repository, PullNumber 110860), held)]}
+                    handler request = pure $ case variableOf "reviewsAfter" request.body of
+                        Just (String "CURSOR_15") -> ok page2
+                        _ -> ok page1
+                    program :: (Activity :> es) => Eff es (Either ApiFailure Conversation)
+                    program = getConversation repository (PullNumber 110860)
+                (real, seen) <- viaServer handler $ \client -> runActivityGitHub client program
+                fmap sizes real @?= Right (8, 3, 4)
+                length seen @?= getConversationRequests + 1
+                map (variableOf "reviewsAfter" . (.body)) seen @?= [Just Null, Just $ String "CURSOR_15"]
+                map (variableOf "readThreads" . (.body)) seen @?= [Just $ Bool True, Just $ Bool False]
+                real @?= fst (fake world $ runActivityFake program)
         , testCase "a blocked world fails every read with its failure, the calls logged in order" $ do
             let world = emptyWorld {blockedBy = Just Challenged}
                 program :: (Pulls :> es, Activity :> es) => Eff es [Either ApiFailure ()]
@@ -263,11 +308,6 @@ heldActivity raw = do
             reply.reviewThreads.nodes
             reply.timeline.nodes
             reply.checks.nodes
-
-
--- | A decoder of a reply's @data@, applied to the whole reply.
-atData :: (Value -> Parser a) -> Value -> Parser a
-atData decode = Aeson.withObject "reply" (.: "data") >=> decode
 
 
 -- | A variable of a GraphQL request body, when the body names it.

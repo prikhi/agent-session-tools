@@ -1,13 +1,15 @@
-{- | The @threads@ types: the report (the review threads kept, the
-reviews and the conversation comments) with its exit function beside
-it, which threads a run keeps ('ThreadSelection'), and why the read
-failed ('ThreadsError') with its exit function beside it. The report's
-element types are "AgentSessionTools.GitHub.Activity"'s.
+{- | The @threads@ types: the report ('ThreadsReport') with its exit
+function 'threadsExit' beside it; which threads a run keeps
+('ThreadSelection') with the selection 'selectThreads' beside it; and why
+the read failed ('ThreadsError') with its exit function 'threadsErrorExit'
+beside it. The report's element types live in
+"AgentSessionTools.GitHub.Activity".
 -}
 module AgentSessionTools.Threads.Types
     ( ThreadsReport (..)
     , threadsExit
     , ThreadSelection (..)
+    , selectThreads
     , ThreadsError (..)
     , threadsErrorExit
     ) where
@@ -16,17 +18,18 @@ import Data.Aeson (ToJSON)
 import GHC.Generics (Generic)
 
 import AgentSessionTools.Exit (Exit (..))
-import AgentSessionTools.GitHub.Activity (Comment, Review, ReviewThread)
+import AgentSessionTools.GitHub.Activity (Comment, Review, ReviewThread (..))
 import AgentSessionTools.GitHub.Failure (ApiFailure, apiFailureExit)
+import AgentSessionTools.GitHub.Types (ThreadResolution (..))
 
 
--- | The whole review conversation of one pull request, as GitHub last
--- showed it: what is read before any reply or fix.
+-- | The @threads@ report: the review threads the selection keeps, with
+-- every submitted review and every conversation comment.
 data ThreadsReport = ThreadsReport
-    { threads :: [ReviewThread]
+    { reviewThreads :: [ReviewThread]
     -- ^ The review threads the selection keeps, oldest first, each with
     -- its comments whole: the root first, then every reply; the last is
-    -- the thread's word.
+    -- the thread's latest reply.
     , reviews :: [Review]
     -- ^ Every submitted review with its state, oldest first.
     , comments :: [Comment]
@@ -38,7 +41,9 @@ data ThreadsReport = ThreadsReport
 instance ToJSON ThreadsReport
 
 
--- | A report is done, whatever it holds.
+-- | A report is done, whatever it holds: every report type carries an
+-- exit function ("AgentSessionTools.Exit"), and a threads report has no
+-- failing state.
 threadsExit :: ThreadsReport -> Exit
 threadsExit _ = Done
 
@@ -47,20 +52,31 @@ threadsExit _ = Done
 data ThreadSelection
     = -- | Every thread.
       EveryThread
-    | -- | The threads not marked resolved: @--unresolved@.
+    | -- | Only the threads not marked resolved: @--unresolved@.
       UnresolvedThreads
     deriving stock (Eq, Show, Bounded, Enum)
 
 
+-- | The threads a selection keeps, in their order: every one, or only
+-- those not marked resolved. From a resolved and an unresolved thread,
+-- 'UnresolvedThreads' keeps the unresolved one and 'EveryThread' both.
+selectThreads :: ThreadSelection -> [ReviewThread] -> [ReviewThread]
+selectThreads = \case
+    EveryThread -> id
+    UnresolvedThreads -> filter ((== Unresolved) . (.resolution))
+
+
 -- | Why @threads@ failed.
-newtype ThreadsError = ThreadsRead
-    { unThreadsRead :: ApiFailure
-    -- ^ The conversation read's failure.
-    }
+newtype ThreadsError
+    = -- | The conversation read failed.
+      ConversationUnread
+      { unConversationUnread :: ApiFailure
+    -- ^ The read's failure.
+      }
     deriving stock (Eq, Show)
 
 
--- | The exit the read's failure stands for, through 'apiFailureExit': a
--- number naming no pull request is the caller's, the rest unreachable.
+-- | The exit the read's failure stands for, through 'apiFailureExit':
+-- 'UsageError' or 'Unreachable'.
 threadsErrorExit :: ThreadsError -> Exit
-threadsErrorExit failure = apiFailureExit failure.unThreadsRead
+threadsErrorExit failure = apiFailureExit failure.unConversationUnread

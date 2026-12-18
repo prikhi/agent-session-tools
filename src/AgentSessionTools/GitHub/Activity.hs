@@ -1,9 +1,9 @@
-{- | A pull request's activity as the one GraphQL query yields it: the
-pull request's own facts, its conversation comments within a window, its
-submitted reviews, its review threads whole, the timeline items since
-the window and the head commit's checks ('PullActivity'); and the
-conversation alone ('Conversation'), the same query's comments, reviews
-and threads whole with no window, the timeline and the checks left out.
+{- | A pull request's activity, and its conversation alone, as one query yields them:
+the pull request's own facts, its conversation comments within a window,
+its submitted reviews, its review threads whole, the timeline items
+since the window and the head commit's checks ('PullActivity'); and the
+same query's comments, reviews and threads whole with no window, the
+timeline and the checks left out ('Conversation').
 The values these records share with the rest of the GitHub layer
 (logins, commit ids, sites, states) are in
 "AgentSessionTools.GitHub.Types". A comment, a review and a thread
@@ -79,17 +79,20 @@ data PullActivity = PullActivity
     deriving stock (Eq, Show)
 
 
--- | The whole review conversation of one pull request, as GitHub last
--- showed it: every conversation comment, every submitted review and
--- every review thread, with nothing of the timeline or the checks.
+-- | The comments, reviews and review threads of one pull request, whole:
+-- the activity query's three conversation connections with no window,
+-- nothing of the timeline or the checks. Each of the three lists is
+-- oldest first by creation (a review's: its submission), the decoder's
+-- own sort, not GitHub's order.
 data Conversation = Conversation
     { comments :: [Comment]
     -- ^ Every conversation comment, oldest first by creation.
     , reviews :: [Review]
-    -- ^ Every submitted review, oldest first. A pending review is seen by
-    -- its author alone and is not here.
+    -- ^ Every submitted review, oldest first by submission; the pending
+    -- state is left out by the query's @states@ filter.
     , reviewThreads :: [ReviewThread]
-    -- ^ Every review thread, oldest first, each with its comments whole.
+    -- ^ Every review thread, oldest first by its root comment's creation,
+    -- each with its comments whole.
     }
     deriving stock (Eq, Show)
 
@@ -145,7 +148,7 @@ data ReviewThread = ReviewThread
     -- ^ Whether its line survived later pushes.
     , comments :: NonEmpty Comment
     -- ^ The root first, then every reply, oldest first; the last is the
-    -- thread's word.
+    -- thread's latest reply.
     }
     deriving stock (Eq, Show, Generic)
 

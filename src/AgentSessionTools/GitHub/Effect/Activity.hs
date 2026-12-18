@@ -1,10 +1,11 @@
 {-# LANGUAGE TypeFamilies #-}
 
-{- | Reading a pull request's activity: one GraphQL query per pull request
-for its comments (newest first by @updatedAt@, read until the first
-older than the window), reviews, review threads, timeline items since
+{- | Reading a pull request's activity, whole or its conversation alone:
+one GraphQL query per pull request. The activity read fetches the
+comments (newest first by @updatedAt@, read until the first older than
+the window), the reviews, the review threads, the timeline items since
 the window, the head's rollup with the required flag and run attempt,
-and whether it is mergeable; and the conversation read, the same query
+and whether it is mergeable. The conversation read asks the same query
 with the timeline and the checks left out and no window, so every
 comment, review and thread comes whole. Each connection is paged on its
 own cursor and checked against its stated count. A function whose
@@ -93,9 +94,10 @@ getActivity
 getActivity repository number since = send $ GetActivity repository number since
 
 
--- | One pull request's conversation, whole: every conversation comment
--- (oldest first by creation), every submitted review and every review
--- thread, with no window.
+-- | One pull request's conversation, whole: every conversation comment,
+-- every submitted review and every review thread, with no window; an
+-- 'ApiFailure' when GitHub could not be read, 'NotFound' at the pull
+-- request's path for one GitHub does not have.
 getConversation :: (Activity :> es) => Repository -> PullNumber -> Eff es (Either ApiFailure Conversation)
 getConversation repository number = send $ GetConversation repository number
 
@@ -125,8 +127,10 @@ getActivityRequests = 1
 
 
 -- | The requests one 'getConversation' makes while no connection runs
--- past its first page; one more per further page of 100 threads, reviews
--- or comments.
+-- past its first page; one more per further page of 100 threads, 100
+-- reviews or 100 comments. The rate-limit cost: one request costs one
+-- point, read 2026-12-18 through @rateLimit { cost }@ in the document on
+-- three pull requests.
 getConversationRequests :: Int
 getConversationRequests = 1
 
@@ -145,28 +149,26 @@ readActivity client repository number since =
         postGraphQL client activityDocument (Object $ variables FirstPage) decodeActivityReply >>= \case
             Left failure -> pure $ Left failure
             Right reply -> do
-                comments <- follow CommentsConnection decodeCommentsPage (cutAtWindow since) reply.comments
-                reviews <- follow ReviewsConnection decodeReviewsPage AllWithin reply.reviews
+                comments <-
+                    followActivity client variables CommentsConnection decodeCommentsPage (cutAtWindow since) $
+                        reply.comments
+                reviews <-
+                    followActivity client variables ReviewsConnection decodeReviewsPage AllWithin reply.reviews
                 reviewThreads <-
-                    follow ReviewThreadsConnection decodeReviewThreadsPage AllWithin reply.reviewThreads
-                timeline <- follow TimelineConnection decodeTimelinePage AllWithin reply.timeline
-                checks <- follow ChecksConnection decodeChecksPage AllWithin reply.checks
+                    followActivity client variables ReviewThreadsConnection decodeReviewThreadsPage AllWithin $
+                        reply.reviewThreads
+                timeline <-
+                    followActivity client variables TimelineConnection decodeTimelinePage AllWithin reply.timeline
+                checks <- followActivity client variables ChecksConnection decodeChecksPage AllWithin reply.checks
                 pure $ activityOf reply.pull <$> comments <*> reviews <*> reviewThreads <*> timeline <*> checks
   where
     variables = activityVariables repository number (WholeActivity since)
-    follow
-        :: (IOE :> es, Log :> es, Clock :> es)
-        => ActivityConnection
-        -> (Value -> Parser (Connection a))
-        -> ([a] -> WindowCut a)
-        -> Connection a
-        -> Eff es (Either ApiFailure [a])
-    follow = followActivity client variables
 
 
 -- | The first page of the three connections, then each followed to its
--- end with no window cut; a @NOT_FOUND@ on the way names the pull
--- request's path.
+-- end with no window cut; an 'ApiFailure' when GitHub could not be read,
+-- a @NOT_FOUND@ on the way re-tagged 'NotFound' at the pull request's
+-- path.
 readConversation
     :: (IOE :> es, Log :> es, Clock :> es)
     => Client
@@ -178,27 +180,26 @@ readConversation client repository number =
         postGraphQL client activityDocument (Object $ variables FirstPage) decodeConversationReply >>= \case
             Left failure -> pure $ Left failure
             Right reply -> do
-                comments <- follow CommentsConnection decodeCommentsPage AllWithin reply.comments
-                reviews <- follow ReviewsConnection decodeReviewsPage AllWithin reply.reviews
+                comments <-
+                    followActivity client variables CommentsConnection decodeCommentsPage AllWithin reply.comments
+                reviews <-
+                    followActivity client variables ReviewsConnection decodeReviewsPage AllWithin reply.reviews
                 reviewThreads <-
-                    follow ReviewThreadsConnection decodeReviewThreadsPage AllWithin reply.reviewThreads
+                    followActivity client variables ReviewThreadsConnection decodeReviewThreadsPage AllWithin $
+                        reply.reviewThreads
                 pure $ conversationOf <$> comments <*> reviews <*> reviewThreads
   where
     variables = activityVariables repository number ConversationOnly
-    follow
-        :: (IOE :> es, Log :> es, Clock :> es)
-        => ActivityConnection
-        -> (Value -> Parser (Connection a))
-        -> ([a] -> WindowCut a)
-        -> Connection a
-        -> Eff es (Either ApiFailure [a])
-    follow = followActivity client variables
 
 
 -- | One connection followed past its first page on its own cursor: each
 -- later page asks the query with the variables for the page after the
 -- cursor (the one connection's flag true), its nodes judged by the
--- window cut.
+-- window cut; the decoder, the cut and the first page are
+-- 'followConnection''s own last three arguments, passed through. From a
+-- comments connection whose first page has a next page after @c1@, the
+-- query is asked once more with @commentsAfter@ @"c1"@ and @readComments@
+-- alone true, and both pages' nodes come back as one list.
 followActivity
     :: (IOE :> es, Log :> es, Clock :> es)
     => Client
@@ -208,13 +209,15 @@ followActivity
     -> ([a] -> WindowCut a)
     -> Connection a
     -> Eff es (Either ApiFailure [a])
-followActivity client variables which =
+followActivity client variables connection =
     followConnection client activityDocument $ \cursor ->
-        variables $ PageAfter PageAfterData {connection = which, cursor}
+        variables $ PageAfter PageAfterData {connection, cursor}
 
 
 -- | A @NOT_FOUND@ re-tagged as the pull request's path, which is what
--- the caller asked for; every other failure as it is.
+-- the caller asked for; every other failure as it is. From 'NotFound' at
+-- @/graphql@ for @example-org/example-repo@ number 7 it is 'NotFound' at
+-- @/repos/example-org/example-repo/pulls/7@; a 'Challenged' is itself.
 notFoundAtPull :: Repository -> PullNumber -> Either ApiFailure a -> Either ApiFailure a
 notFoundAtPull repository number = first $ \case
     NotFound _ -> NotFound $ pullPath repository number
@@ -256,6 +259,10 @@ activityDocument = Query activityQuery
 --   field under @\@include(if: false)@ is absent from the reply (the
 --   GraphQL spec, Directives), while the variable stays used by the
 --   document, as the spec's All Variables Used rule asks.
+-- * A thread's @comments(first: 100)@ inside @reviewThreads@ is a sixth
+--   connection, with a count and no cursor: its decoder reads it whole
+--   and refuses a thread with more comments than the one page holds, by
+--   name.
 -- * @commits(last: 1)@ is the head commit (probed: its @oid@ equals
 --   @headRefOid@); its rollup is @null@ while the commit has no check.
 -- * @isRequired(pullRequestNumber:)@ is the branch protection's word on a
@@ -430,7 +437,7 @@ activityVariables repository number activityRead page =
         [ "owner" .= repository.owner.unRepositoryOwner
         , "name" .= repository.name.unRepositoryName
         , "number" .= number.unPullNumber
-        , ("since", sinceVariable activityRead)
+        , "since" .= sinceVariable activityRead
         ]
             <> concat
                 [ [cursorVariable connection .= cursorOf connection, includeVariable connection .= readOf connection]

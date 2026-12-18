@@ -1,9 +1,10 @@
-{- | The @threads@ spec: its help, its one exit list (which the suite ties
-to the report's exit function and to the exits the report produces), and
-the requests it makes per run, a constant the suite checks against the
-fake's call count. The one choice here: @N@ goes through the tree's
-decimal reader, then the pull number's parser, and is refused in the
-parser's words, which name @N@.
+{- | The @threads@ spec: its help, its one exit list and its request count.
+The suite ties the exit list to the report's exit function and to the
+exits the report produces, and the request count to the fake's call
+count. The one choice here: @N@ goes through the tree's decimal reader,
+then the pull number's parser, and is refused in the parser's words,
+which name @N@; a dash-led @N@ such as @-1@ reaches them after @--@
+alone, since cmdargs reads a dash-led word as a flag first.
 -}
 module AgentSessionTools.Cli.Threads
     ( threads
@@ -31,19 +32,23 @@ threads =
         Spec
             { name = "threads"
             , help =
-                "Run it before any reply or fix on pull request N, so a disposition follows each thread's last "
-                    <> "word. Print every review thread whole: its file and line, resolved or unresolved, and "
-                    <> "outdated when its line moved under a later push, then its root and every reply in order; "
-                    <> "then the review bodies with their states; then the conversation comments; each oldest "
-                    <> "first. --unresolved keeps the unresolved threads alone. One request, plus one per further "
-                    <> "page of 100 threads, reviews or comments."
+                "Run it before any reply or fix on pull request N, so the reply or the fix "
+                    <> "answers each thread's last reply, not its root. Print every review "
+                    <> "thread whole: its file and line, resolved or unresolved, and outdated "
+                    <> "when its line moved under a later push, then its root and every reply "
+                    <> "in order; then the review bodies with their states; then the "
+                    <> "conversation comments; each list oldest first. --unresolved prints only "
+                    <> "the threads not marked resolved. One more request per further page of "
+                    <> "100 threads, 100 reviews or 100 comments."
             , exits = threadsExitHelp
             , requests = threadsRequests
             , stateFiles = "none"
             , start = startLine
             , flags =
-                [ switch ["unresolved"] "Keep the unresolved threads alone; the reviews and the comments stay" $
-                    \on line ->
+                [ switch
+                    ["unresolved"]
+                    "Print only the threads not marked resolved; the reviews and the comments stay"
+                    $ \on line ->
                         ThreadsLine
                             { number = line.number
                             , selection = if on then UnresolvedThreads else EveryThread
@@ -51,7 +56,8 @@ threads =
                 ]
             , arguments = ([numberArgument], Nothing)
             , finish = \_ line ->
-                (\number -> Threads ThreadsOptions {number, selection = line.selection}) <$> numberOf line
+                (\number -> Threads ThreadsOptions {number, selection = line.selection})
+                    <$> numberOf line
             }
 
 
@@ -89,7 +95,8 @@ numberArgument :: Arg ThreadsLine
 numberArgument =
     Arg
         { argValue = \raw line ->
-            (\number -> ThreadsLine {number = Just number, selection = line.selection}) <$> parsePullNumberRaw raw
+            (\number -> ThreadsLine {number = Just number, selection = line.selection})
+                <$> parsePullNumberRaw raw
         , argType = "N"
         , argRequire = False
         }
@@ -99,7 +106,7 @@ numberArgument =
 -- 'readDecimal' (which refuses a sign, a space, a letter and a number
 -- past 'Int'), then 'parsePullNumber' (1 or more); refused in the
 -- parser's words, which name @N@ and carry the value. From @7@ it is
--- pull request 7; @0@, @-1@ and @x@ are refused.
+-- pull request 7; @0@, @x@ and @-1@ after @--@ are refused.
 parsePullNumberRaw :: Parse PullNumber
 parsePullNumberRaw raw = case readDecimal (T.pack raw) >>= parsePullNumber of
     Just number -> Right number

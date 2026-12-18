@@ -171,8 +171,8 @@ lawTests =
         threadsHelp <- T.unwords . T.words <$> maybe (assertFailure "no help") pure (helpOf ["threads"])
         assertContains "Run it before any reply or fix on pull request N" threadsHelp
         assertContains "then its root and every reply in order; then the review bodies" threadsHelp
-        assertContains "--unresolved keeps the unresolved threads alone" threadsHelp
-        assertContains "plus one per further page of 100 threads, reviews or comments" threadsHelp
+        assertContains "--unresolved prints only the threads not marked resolved" threadsHelp
+        assertContains "One more request per further page of 100 threads, 100 reviews or 100 comments" threadsHelp
         assertContains "State files: none" threadsHelp
     ]
   where

@@ -9,8 +9,7 @@ module AgentSessionTools.GitHub.WireTest
     ( tests
     ) where
 
-import Control.Monad ((>=>))
-import Data.Aeson (Value, eitherDecode, object, withObject, (.:), (.=))
+import Data.Aeson (Value, eitherDecode, object, (.=))
 import Data.Aeson.Types (Parser, parseEither)
 import Data.Foldable (toList)
 import Data.List (isInfixOf, sort)
@@ -21,12 +20,13 @@ import Test.Tasty.HUnit (assertFailure, testCase, (@?=))
 
 import Data.Aeson qualified as Aeson
 import Data.Aeson.KeyMap qualified as KeyMap
+import Data.List.NonEmpty qualified as NE
 import Data.Text qualified as T
 
 import AgentSessionTools.Assert (assertContains, assertLeft, assertRight)
-import AgentSessionTools.Build (branch, comment, login, utc)
-import AgentSessionTools.Fixture (fixtureFile)
-import AgentSessionTools.GitHub.Activity (Comment (..), Conversation (..))
+import AgentSessionTools.Build (branch, comment, fullSha, login, review, thread, utc)
+import AgentSessionTools.Fixture (atData, fixtureFile)
+import AgentSessionTools.GitHub.Activity (Comment (..), Conversation (..), Review (..), ReviewThread (..))
 import AgentSessionTools.GitHub.Internal.Http.Paging (Connection (..))
 import AgentSessionTools.GitHub.Internal.Wire
     ( SearchPage (..)
@@ -56,11 +56,15 @@ import AgentSessionTools.GitHub.Pull
     , parseFileStatus
     )
 import AgentSessionTools.GitHub.Types
-    ( MergeableState (..)
+    ( LineRef (..)
+    , LineStanding (..)
+    , MergeableState (..)
     , Path (..)
     , PullNumber (..)
     , Readiness (..)
+    , ReviewState (..)
     , Sha
+    , ThreadResolution (..)
     , Url (..)
     , parseSha
     )
@@ -203,6 +207,9 @@ writes =
         ]
 
 
+-- | The conversation reply: its three connections, the sort its
+-- conversation gets, a missing connection refused by name; the fixtures
+-- are the activity captures with the timeline and the commits removed.
 conversation :: TestTree
 conversation =
     testGroup
@@ -212,7 +219,7 @@ conversation =
             (reply.comments.totalCount, reply.comments.hasNextPage, length reply.comments.nodes) @?= (6, False, 6)
             (reply.reviews.totalCount, reply.reviews.hasNextPage, length reply.reviews.nodes) @?= (19, False, 19)
             (reply.reviewThreads.totalCount, length reply.reviewThreads.nodes) @?= (6, 6)
-        , testCase "the comments come out oldest first by creation; the reviews and the threads as read" $ do
+        , testCase "the comments come out oldest first by creation; the reviews and the threads, held so, as read" $ do
             reply <- decodeFile "conversation.json" $ atData decodeConversationReply
             let held = conversationOf reply.comments.nodes reply.reviews.nodes reply.reviewThreads.nodes
             map (.at) held.comments @?= sort (map (.at) reply.comments.nodes)
@@ -220,18 +227,27 @@ conversation =
             (held.reviews, held.reviewThreads) @?= (reply.reviews.nodes, reply.reviewThreads.nodes)
         , testCase "a page held newest first comes out oldest first; two created together keep the page's order" $ do
             let newestFirst = [comment "example-user" (utc hour 0) (T.pack $ show hour) | hour <- [12, 11, 10 :: Int]]
-                twins = [comment "example-user" (utc 9 0) "a", comment "example-reviewer" (utc 9 0) "b"]
+                sameInstant = [comment "example-user" (utc 9 0) "a", comment "example-reviewer" (utc 9 0) "b"]
             map (.body) (conversationOf newestFirst [] []).comments @?= ["10", "11", "12"]
-            map (.body) (conversationOf twins [] []).comments @?= ["a", "b"]
+            map (.body) (conversationOf sameInstant [] []).comments @?= ["a", "b"]
+        , testCase "reviews and threads held out of order come out oldest first too: the threads by their root" $ do
+            let reviewAt hour =
+                    review "example-reviewer" (utc hour 0) ReviewCommented (T.pack $ show hour) (fullSha "a")
+                threadAt hour minute =
+                    thread "src/a.hs" OnFile Unresolved Current $
+                        NE.singleton $
+                            comment "example-user" (utc hour minute) (T.pack $ show hour <> ":" <> show minute)
+                rootBody held = (NE.head held.comments).body
+            map (.body) (conversationOf [] (map reviewAt [12, 10, 11]) []).reviews @?= ["10", "11", "12"]
+            map rootBody (conversationOf [] [] [threadAt 12 0, threadAt 10 0, threadAt 11 0]).reviewThreads
+                @?= ["10:0", "11:0", "12:0"]
+            -- Two threads whose roots were created together keep the page's order: the sort is stable.
+            map rootBody (conversationOf [] [] [threadAt 9 0, threadAt 9 0, threadAt 8 0]).reviewThreads
+                @?= ["8:0", "9:0", "9:0"]
         , testCase "a reply missing one of the three connections fails naming it" $ do
             noReviews <- editFile "conversation.json" ["data", "repository", "pullRequest"] $ KeyMap.delete "reviews"
             failsNaming "reviews" (atData decodeConversationReply) noReviews
         ]
-
-
--- | A decoder of a reply's @data@, applied to the whole reply.
-atData :: (Value -> Parser a) -> Value -> Parser a
-atData decode = withObject "reply" (.: "data") >=> decode
 
 
 commitId :: Text -> Sha

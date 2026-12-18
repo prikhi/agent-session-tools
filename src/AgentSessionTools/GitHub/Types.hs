@@ -11,8 +11,8 @@ fail on an unlisted string by name, naming the field and the value. A
 value with rules is parsed here, its constructor hidden behind the parser
 ('Sha', 'NonZeroExit', 'Login', 'Branch', 'Repository'); 'PullNumber'
 has its parser for a number typed by hand and keeps its constructor for
-the decoders, since GitHub never sends a number under 1; the other
-wrappers state a convention, not a check. An enum parser returns
+the decoders, which take GitHub's number as given; the other wrappers
+state a convention, not a check. An enum parser returns
 'Nothing' for an unlisted spelling, and the decoder adds the field's
 name. Every wrapper derives 'Ord', so any of them can key a Map. The
 values a report carries (a login, a sha, a url, a path, a comment's site

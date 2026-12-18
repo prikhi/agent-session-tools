@@ -1,26 +1,28 @@
 {- | @threads@ on the fakes, whose world holds one pull request's
-activity with three review threads (resolved and current, with one
-reply; unresolved and current, on the old side, with two replies;
-unresolved and outdated, on the whole file, the root alone), two reviews
-and three conversation comments held newest first: the report and its
-golden, the comments' order, the selection by enumeration of
-'ThreadResolution', the request count against the spec's constant, a
-number not held as 'NotFound' at the pull request's path with its exit,
-a refused token with its exit, and the exit list tied to 'threadsExit'
-both ways; then the text form: the verdict ASCII, the threads and the
-replies in their held order, every site form, a tab, a bullet and an
-accent kept, a CRLF body as two lines with no @?@, an escape folded, an
-empty line of a body kept empty, an empty section saying @none@, and the
-stop line in the one form with doctor as its next command for a refused
-token alone.
+activity with four review threads (resolved and current, with one reply;
+unresolved and current, on the old side, with two replies; unresolved
+and outdated, on the whole file, the root alone; resolved and outdated,
+on a line GitHub does not name, the root alone), four reviews (one per
+submitted state) and three conversation comments held newest first: the
+report and its golden, the comments' order, the selection by enumeration
+of 'ThreadSelection' and of 'ThreadResolution', the request count against
+the spec's constant, a number not held as 'NotFound' at the pull
+request's path with its exit, a refused token with its exit, and the
+exit list tied to 'threadsExit' both ways; then the text form: the
+verdict ASCII, the threads and the replies in their held order, every
+site form, a tab, a bullet and an accent kept, a body with @\\r\\n@ line
+ends as two lines with no @?@, an escape folded, an empty line of a body
+kept empty, a time with a fraction of a second at the fixed width, an
+empty section saying @none@, and the stop line's next command under the
+run's profile. The stop line's form and every failure's next command
+are "AgentSessionTools.RenderTest"'s.
 -}
 module AgentSessionTools.ThreadsTest
     ( tests
     ) where
 
 import Data.List (nub)
-import Data.List.NonEmpty (NonEmpty)
-import Data.Text (Text)
+import Data.Time (UTCTime (..), fromGregorian)
 import Effectful (runPureEff)
 import Test.Tasty (TestTree, testGroup)
 import Test.Tasty.HUnit (assertEqual, testCase, (@?=))
@@ -29,8 +31,8 @@ import Data.List.NonEmpty qualified as NE
 import Data.Map.Strict qualified as Map
 import Data.Text qualified as T
 
-import AgentSessionTools.Assert (assertContains, assertNotContains, assertPlainAscii, assertRight, assertVerdictAscii)
-import AgentSessionTools.Build (branch, comment, fullSha, repository, review, utc)
+import AgentSessionTools.Assert (assertContains, assertNotContains, assertRight, assertVerdictAscii)
+import AgentSessionTools.Build (branch, comment, fullSha, repository, review, thread, utc)
 import AgentSessionTools.Cli.Threads (threadsExitHelp, threadsRequests)
 import AgentSessionTools.Exit (Exit (..), exitCode)
 import AgentSessionTools.Fake (FakeCall (..), World (..), emptyWorld, isGitHubCall, runFake)
@@ -72,38 +74,50 @@ tests =
         "Threads"
         [ testCase "the report: the threads and the reviews as held, the comments oldest first; its golden" $ do
             report <- assertRight $ run EveryThread (PullNumber 7)
-            map (.site.path) report.threads @?= map Path ["src/a.hs", "src/b.hs", "src/c.hs"]
-            map (length . (.comments)) report.threads @?= [2, 3, 1]
-            map (.state) report.reviews @?= [ReviewChangesRequested, ReviewApproved]
+            map (.site.path) report.reviewThreads @?= map Path ["src/a.hs", "src/b.hs", "src/c.hs", "src/d.hs"]
+            map (length . (.comments)) report.reviewThreads @?= [2, 3, 1, 1]
+            map (.state) report.reviews
+                @?= [ReviewChangesRequested, ReviewCommented, ReviewDismissed, ReviewApproved]
             map (.at) report.comments @?= [utc 10 0, utc 11 0, utc 12 0]
             exitCode (threadsExit report) @?= exitCode Done
             assertGolden "threads.json" report
-        , testCase "--unresolved keeps a thread by its resolution, each enumerated; EveryThread keeps all" $ do
+        , testCase "the selection, each constructor enumerated through the command: the threads each keeps" $ do
+            let table =
+                    [ (EveryThread, ["src/a.hs", "src/b.hs", "src/c.hs", "src/d.hs"])
+                    , (UnresolvedThreads, ["src/b.hs", "src/c.hs"])
+                    ]
+            map fst table @?= [minBound .. maxBound]
+            mapM_
+                ( \(selection, kept) -> do
+                    report <- assertRight $ run selection (PullNumber 7)
+                    assertEqual (show selection) (map Path kept) $ map (.site.path) report.reviewThreads
+                )
+                table
+            unresolved <- assertRight $ run UnresolvedThreads (PullNumber 7)
+            every <- assertRight $ run EveryThread (PullNumber 7)
+            (every.reviews, every.comments) @?= (unresolved.reviews, unresolved.comments)
+        , testCase "--unresolved keeps a thread by its resolution, each enumerated" $ do
             let table = [(Resolved, 0), (Unresolved, 1)]
             map fst table @?= [minBound .. maxBound]
             mapM_
                 ( \(resolution, kept) -> do
                     report <- assertRight $ runWith (oneThreadOf resolution) UnresolvedThreads (PullNumber 7)
-                    assertEqual (show resolution) kept $ length report.threads
+                    assertEqual (show resolution) kept $ length report.reviewThreads
                 )
                 table
-            unresolved <- assertRight $ run UnresolvedThreads (PullNumber 7)
-            map (.site.path) unresolved.threads @?= map Path ["src/b.hs", "src/c.hs"]
-            every <- assertRight $ run EveryThread (PullNumber 7)
-            length every.threads @?= 3
-            (every.reviews, every.comments) @?= (unresolved.reviews, unresolved.comments)
         , testCase "one conversation read per run, as threadsRequests says" $ do
             let (_, _, calls) =
                     runPureEff $ runFake world $ runActivityFake $ threads $ input EveryThread (PullNumber 7)
             calls @?= [GotConversation $ PullNumber 7]
             length (filter isGitHubCall calls) @?= threadsRequests
         , testCase "a number GitHub does not have is NotFound at the pull request's path, the caller's usage error" $ do
-            let missing = ThreadsRead $ NotFound $ pullPath repository $ PullNumber 8
+            let missing = ConversationUnread $ NotFound $ pullPath repository $ PullNumber 8
             run EveryThread (PullNumber 8) @?= Left missing
             exitCode (threadsErrorExit missing) @?= exitCode UsageError
         , testCase "a refused token is the read's failure, unreachable" $ do
-            runWith world {blockedBy = Just Challenged} EveryThread (PullNumber 7) @?= Left (ThreadsRead Challenged)
-            exitCode (threadsErrorExit $ ThreadsRead Challenged) @?= exitCode Unreachable
+            runWith world {blockedBy = Just Challenged} EveryThread (PullNumber 7)
+                @?= Left (ConversationUnread Challenged)
+            exitCode (threadsErrorExit $ ConversationUnread Challenged) @?= exitCode Unreachable
         , testCase "the exits the reports of threads produce are exactly its help's list" $ do
             report <- assertRight $ run EveryThread (PullNumber 7)
             nub [threadsExit report, threadsExit emptyReport] @?= map fst threadsExitHelp
@@ -119,7 +133,7 @@ textTests =
         let text = renderThreads report
         assertVerdictAscii text
         T.lines text
-            @?= [ "3 threads, 2 unresolved; 2 reviews; 3 comments"
+            @?= [ "4 threads, 2 unresolved; 4 reviews; 3 comments"
                 , "src/a.hs:12 resolved"
                 , "  example-reviewer 2026-12-08T09:00:00Z"
                 , "    Rename this."
@@ -136,9 +150,15 @@ textTests =
                 , "src/c.hs unresolved outdated"
                 , "  example-reviewer 2026-12-08T09:10:00Z"
                 , "    Split this file."
+                , "src/d.hs:? resolved outdated"
+                , "  example-reviewer 2026-12-08T09:12:00Z"
+                , "    Which line?"
                 , "reviews:"
                 , "  example-reviewer 2026-12-08T09:15:00Z CHANGES_REQUESTED on b000000"
                 , "    Two things."
+                , "  example-user 2026-12-08T09:20:00Z COMMENTED on d000000"
+                , "    Looks fine."
+                , "  example-reviewer 2026-12-08T09:45:00Z DISMISSED on e000000"
                 , "  example-reviewer 2026-12-08T09:50:00Z APPROVED on c000000"
                 , "comments:"
                 , "  example-user 2026-12-08T10:00:00Z"
@@ -158,7 +178,7 @@ textTests =
         assertNotContains "\x1b" text
     , testCase "an empty line of a body is an empty line, not four spaces" $ do
         let blank = comment "example-user" (utc 10 0) "a\n\nb"
-            text = renderThreads ThreadsReport {threads = [], reviews = [], comments = [blank]}
+            text = renderThreads ThreadsReport {reviewThreads = [], reviews = [], comments = [blank]}
         T.lines text
             @?= [ "0 threads, 0 unresolved; 0 reviews; 1 comment"
                 , "reviews: none"
@@ -168,31 +188,27 @@ textTests =
                 , ""
                 , "    b"
                 ]
+    , testCase "a time with a fraction of a second prints at the fixed width, the fraction dropped" $ do
+        let halfPast = comment "example-user" (UTCTime (fromGregorian 2026 12 8) 36000.5) "A."
+            text = renderThreads ThreadsReport {reviewThreads = [], reviews = [], comments = [halfPast]}
+        assertContains "  example-user 2026-12-08T10:00:00Z\n" text
     , testCase "an empty section says none on its heading's line; the verdict's plurals" $ do
         T.lines (renderThreads emptyReport)
             @?= ["0 threads, 0 unresolved; 0 reviews; 0 comments", "reviews: none", "comments: none"]
-        let one = ThreadsReport {threads = [resolvedThread], reviews = [changesRequested], comments = [first]}
+        let one = ThreadsReport {reviewThreads = [resolvedThread], reviews = [changesRequested], comments = [first]}
         T.takeWhile (/= '\n') (renderThreads one) @?= "1 thread, 0 unresolved; 1 review; 1 comment"
     , testCase "every site form: a line of the new side, one of the old side, the whole file, a line left null" $ do
         let sited line = thread "src/x.hs" line Resolved Current root
             root = NE.singleton $ comment "example-reviewer" (utc 9 0) "A."
-            text = renderThreads ThreadsReport {threads = map sited everyLine, reviews = [], comments = []}
+            text = renderThreads ThreadsReport {reviewThreads = map sited everyLine, reviews = [], comments = []}
         filter (T.isPrefixOf "src/x.hs") (T.lines text)
             @?= ["src/x.hs:4 resolved", "src/x.hs:5 (old side) resolved", "src/x.hs resolved", "src/x.hs:? resolved"]
-    , testCase "the stop line: the one form, GitHub the site; doctor next under the profile for Challenged alone" $ do
-        let challenged = renderStop $ threadsStop (Just $ ProfileName "example") $ ThreadsRead Challenged
-            missing = renderStop $ threadsStop Nothing $ ThreadsRead $ NotFound $ pullPath repository $ PullNumber 8
-        assertPlainAscii challenged
-        T.lines challenged
+    , testCase "the stop line's next command carries the run's profile, quoted, for a refused token" $
+        T.lines (renderStop $ threadsStop (Just $ ProfileName "example") $ ConversationUnread Challenged)
             @?= [ "agent-session-tools: threads: the conversation could not be read (GitHub); "
                     <> "GitHub refused the token or the account (401 or 403); run doctor."
-                , "next: agent-session-tools --profile example doctor"
+                , "next: agent-session-tools --profile 'example' doctor"
                 ]
-        T.lines missing
-            @?= [ "agent-session-tools: threads: the conversation could not be read (GitHub); "
-                    <> "/repos/example-org/example-repo/pulls/8: not found."
-                ]
-        assertNotContains "next:" $ renderStop $ threadsStop Nothing $ ThreadsRead $ ServerError 502
     ]
   where
     everyLine = [OnNewLine 4, OnOldLine 5, OnFile, OnUnknownLine]
@@ -224,16 +240,23 @@ world = emptyWorld {activity = Map.fromList [((repository, PullNumber 7), activi
 -- a line of the new side, current, with its root alone.
 oneThreadOf :: ThreadResolution -> World
 oneThreadOf resolution =
-    emptyWorld {activity = Map.fromList [((repository, PullNumber 7), activity {reviewThreads = [one]})]}
+    emptyWorld {activity = Map.fromList [((repository, PullNumber 7), activityWithThreads [one])]}
   where
     one = thread "src/a.hs" (OnNewLine 1) resolution Current $ NE.singleton $ comment "example-reviewer" (utc 9 0) "A."
 
 
--- | Pull request 7's activity: the three threads, the two reviews and
+-- | Pull request 7's activity: the four threads, the four reviews and
 -- the three conversation comments held newest first, as the query yields
 -- them; no timeline item and no check.
 activity :: PullActivity
-activity =
+activity = activityWithThreads [resolvedThread, oldSideThread, fileThread, unknownLineThread]
+
+
+-- | Pull request 7's activity with the review threads given: the four
+-- reviews and the three conversation comments held newest first, as the
+-- query yields them; no timeline item and no check.
+activityWithThreads :: [ReviewThread] -> PullActivity
+activityWithThreads reviewThreads =
     PullActivity
         { title = "Pull request 7"
         , state = Open
@@ -243,17 +266,11 @@ activity =
         , mergeable = Mergeable
         , url = Url "https://github.test/example-org/example-repo/pull/7"
         , comments = [third, second, first]
-        , reviews = [changesRequested, approved]
-        , reviewThreads = [resolvedThread, oldSideThread, fileThread]
+        , reviews = [changesRequested, commented, dismissed, approved]
+        , reviewThreads
         , timeline = []
         , checks = []
         }
-
-
--- | A review thread on the path at the line, with its comments.
-thread :: Text -> LineRef -> ThreadResolution -> LineStanding -> NonEmpty Comment -> ReviewThread
-thread path line resolution standing comments =
-    ReviewThread {site = CommentSite {path = Path path, line}, resolution, standing, comments}
 
 
 -- | A resolved thread on a current line of @src/a.hs@: the root and one
@@ -285,9 +302,28 @@ fileThread =
             comment "example-reviewer" (utc 9 10) "Split this file."
 
 
+-- | A resolved thread on a line of @src/d.hs@ GitHub does not name,
+-- outdated: the root alone.
+unknownLineThread :: ReviewThread
+unknownLineThread =
+    thread "src/d.hs" OnUnknownLine Resolved Outdated $
+        NE.singleton $
+            comment "example-reviewer" (utc 9 12) "Which line?"
+
+
 -- | A review asking for changes, with a body, on commit @b@.
 changesRequested :: Review
 changesRequested = review "example-reviewer" (utc 9 15) ReviewChangesRequested "Two things." (fullSha "b")
+
+
+-- | A comment review, with a body, on commit @d@.
+commented :: Review
+commented = review "example-user" (utc 9 20) ReviewCommented "Looks fine." (fullSha "d")
+
+
+-- | A dismissed review with no body, on commit @e@.
+dismissed :: Review
+dismissed = review "example-reviewer" (utc 9 45) ReviewDismissed "" (fullSha "e")
 
 
 -- | An approval with no body, on commit @c@.
@@ -312,4 +348,4 @@ third = comment "example-user" (utc 12 0) "Third."
 
 -- | A report with nothing in it.
 emptyReport :: ThreadsReport
-emptyReport = ThreadsReport {threads = [], reviews = [], comments = []}
+emptyReport = ThreadsReport {reviewThreads = [], reviews = [], comments = []}

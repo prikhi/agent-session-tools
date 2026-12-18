@@ -1,16 +1,9 @@
-{- | @agent-session-tools threads@: the whole review conversation of one
-pull request, read before any reply or fix so a disposition follows each
-thread's last word: every review thread whole with its resolution and
-its line's standing, the review bodies with their states and the
-conversation comments, each oldest first, in one typed report whose exit
-function ('threadsExit') is beside it; the read takes a 'ThreadsInput'
-(the repository, the number, which threads to keep). The one read is the
-conversation read of the 'Activity' effect; the one decision here is the
-selection ('selectThreads'): @--unresolved@ keeps the threads not marked
-resolved, and the reviews and the comments stay. The report, the
-selection and why the read failed ('ThreadsError', with its exit
-function) are "AgentSessionTools.Threads.Types", exported from here as
-well.
+{- | @agent-session-tools threads@: one pull request's review threads
+whole, its submitted reviews and its conversation comments, each oldest
+first, in one typed report. The one read is 'getConversation' of the
+'Activity' effect. The one decision is the selection: 'UnresolvedThreads'
+(@--unresolved@) keeps the threads not marked resolved. The report, the
+selection and the error live in "AgentSessionTools.Threads.Types".
 -}
 module AgentSessionTools.Threads
     ( -- * The report
@@ -21,7 +14,6 @@ module AgentSessionTools.Threads
     , ThreadsInput (..)
     , ThreadSelection (..)
     , threads
-    , selectThreads
     , ThreadsError (..)
     , threadsErrorExit
     ) where
@@ -30,13 +22,14 @@ import Data.Bifunctor (bimap)
 import Data.Functor ((<&>))
 import Effectful (Eff, (:>))
 
-import AgentSessionTools.GitHub.Activity (Conversation (..), ReviewThread (..))
+import AgentSessionTools.GitHub.Activity (Conversation (..))
 import AgentSessionTools.GitHub.Effect.Activity (Activity, getConversation)
-import AgentSessionTools.GitHub.Types (PullNumber, Repository, ThreadResolution (..))
+import AgentSessionTools.GitHub.Types (PullNumber, Repository)
 import AgentSessionTools.Threads.Types
     ( ThreadSelection (..)
     , ThreadsError (..)
     , ThreadsReport (..)
+    , selectThreads
     , threadsErrorExit
     , threadsExit
     )
@@ -45,7 +38,7 @@ import AgentSessionTools.Threads.Types
 -- | What @threads@ reads.
 data ThreadsInput = ThreadsInput
     { repository :: Repository
-    -- ^ The profile's repository.
+    -- ^ The repository the run's profile names.
     , number :: PullNumber
     -- ^ The pull request's number.
     , selection :: ThreadSelection
@@ -54,25 +47,16 @@ data ThreadsInput = ThreadsInput
     deriving stock (Eq, Show)
 
 
--- | Read the conversation, then keep the threads the selection names;
--- the reviews and the comments stay whole. Answers a 'ThreadsError' when
--- the conversation could not be read.
+-- | The threads report of one pull request: the conversation read, then
+-- the review threads the selection keeps, with the reviews and the
+-- comments whole; a 'ThreadsError' when the conversation could not be
+-- read.
 threads :: (Activity :> es) => ThreadsInput -> Eff es (Either ThreadsError ThreadsReport)
-threads input = getConversation input.repository input.number <&> bimap ThreadsRead report
+threads input = getConversation input.repository input.number <&> bimap ConversationUnread report
   where
     report conversation =
         ThreadsReport
-            { threads = selectThreads input.selection conversation.reviewThreads
+            { reviewThreads = selectThreads input.selection conversation.reviewThreads
             , reviews = conversation.reviews
             , comments = conversation.comments
             }
-
-
--- | The threads a selection keeps, in their order: every one, or those
--- not marked resolved. From a resolved and an unresolved thread,
--- 'UnresolvedThreads' keeps the unresolved one alone and 'EveryThread'
--- both.
-selectThreads :: ThreadSelection -> [ReviewThread] -> [ReviewThread]
-selectThreads = \case
-    EveryThread -> id
-    UnresolvedThreads -> filter ((== Unresolved) . (.resolution))

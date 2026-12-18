@@ -65,15 +65,21 @@ describeApiFailure = \case
     GraphQLErrors messages -> "GraphQL errors: " <> T.intercalate "; " messages
 
 
--- | The exit a failure stands for, the first clause that fits winning: a
--- path GitHub does not have is the caller's usage error, since the
--- number it asked about names no pull request of the profile's
--- repository and the call is what changes; every other failure is a
--- read the tool could not make (the stop line says what to do: doctor,
--- a wait, a retry).
+-- | The exit a failure stands for. A path GitHub does not have is the
+-- caller's to fix, since the call named it: 'UsageError'. Every other
+-- failure is a read the tool could not make: 'Unreachable'; the stop
+-- line says what to do, where the line has a step.
 apiFailureExit :: ApiFailure -> Exit
-apiFailureExit (NotFound _) = UsageError
-apiFailureExit _ = Unreachable
+apiFailureExit = \case
+    NotFound _ -> UsageError
+    RateLimited _ -> Unreachable
+    Challenged -> Unreachable
+    ServerError _ -> Unreachable
+    NoReply _ -> Unreachable
+    Undecodable _ -> Unreachable
+    UnexpectedStatus _ -> Unreachable
+    PagingBroken _ -> Unreachable
+    GraphQLErrors _ -> Unreachable
 
 
 -- | Why the network gave no reply.

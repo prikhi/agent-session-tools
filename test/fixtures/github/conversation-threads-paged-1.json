@@ -1,0 +1,216 @@
+{
+ "data": {
+  "repository": {
+   "pullRequest": {
+    "title": "A title.",
+    "state": "OPEN",
+    "isDraft": false,
+    "headRefOid": "6cbf8296992ed26ef20ef962ce12435dc58acaa9",
+    "baseRefName": "main",
+    "mergeable": "MERGEABLE",
+    "url": "https://github.test/example-org/example-repo/pull/110860",
+    "comments": {
+     "totalCount": 8,
+     "pageInfo": {
+      "hasNextPage": false,
+      "endCursor": "CURSOR_12"
+     },
+     "nodes": [
+      {
+       "author": {
+        "login": "example-reviewer"
+       },
+       "createdAt": "2026-12-16T20:00:22Z",
+       "updatedAt": "2026-12-16T23:05:06Z",
+       "body": "A comment.",
+       "url": "https://github.test/example-org/example-repo/pull/110860#issuecomment-1000000150"
+      },
+      {
+       "author": {
+        "login": "example-reviewer"
+       },
+       "createdAt": "2026-12-16T22:56:38Z",
+       "updatedAt": "2026-12-16T22:56:38Z",
+       "body": "A comment.",
+       "url": "https://github.test/example-org/example-repo/pull/110860#issuecomment-1000000151"
+      },
+      {
+       "author": {
+        "login": "example-user"
+       },
+       "createdAt": "2026-12-16T22:46:07Z",
+       "updatedAt": "2026-12-16T22:46:07Z",
+       "body": "A comment.",
+       "url": "https://github.test/example-org/example-repo/pull/110860#issuecomment-1000000152"
+      },
+      {
+       "author": {
+        "login": "example-reviewer"
+       },
+       "createdAt": "2026-12-16T22:32:38Z",
+       "updatedAt": "2026-12-16T22:32:38Z",
+       "body": "A comment.",
+       "url": "https://github.test/example-org/example-repo/pull/110860#issuecomment-1000000153"
+      },
+      {
+       "author": {
+        "login": "example-user"
+       },
+       "createdAt": "2026-12-16T22:31:23Z",
+       "updatedAt": "2026-12-16T22:31:23Z",
+       "body": "A comment.",
+       "url": "https://github.test/example-org/example-repo/pull/110860#issuecomment-1000000154"
+      },
+      {
+       "author": {
+        "login": "example-reviewer"
+       },
+       "createdAt": "2026-12-16T19:27:52Z",
+       "updatedAt": "2026-12-16T22:18:44Z",
+       "body": "A comment.",
+       "url": "https://github.test/example-org/example-repo/pull/110860#issuecomment-1000000155"
+      },
+      {
+       "author": {
+        "login": "example-reviewer"
+       },
+       "createdAt": "2026-12-16T20:28:01Z",
+       "updatedAt": "2026-12-16T20:28:01Z",
+       "body": "A comment.",
+       "url": "https://github.test/example-org/example-repo/pull/110860#issuecomment-1000000156"
+      },
+      {
+       "author": {
+        "login": "example-reviewer"
+       },
+       "createdAt": "2026-12-16T19:19:42Z",
+       "updatedAt": "2026-12-16T19:19:43Z",
+       "body": "A comment.",
+       "url": "https://github.test/example-org/example-repo/pull/110860#issuecomment-1000000157"
+      }
+     ]
+    },
+    "reviews": {
+     "totalCount": 3,
+     "pageInfo": {
+      "hasNextPage": false,
+      "endCursor": "CURSOR_7"
+     },
+     "nodes": [
+      {
+       "author": {
+        "login": "example-user"
+       },
+       "state": "COMMENTED",
+       "body": "A review.",
+       "submittedAt": "2026-12-16T19:59:41Z",
+       "commit": {
+        "oid": "9d8005854e98629e049e8f04fad5b03be955c3a2"
+       },
+       "url": "https://github.test/example-org/example-repo/pull/110860#pullrequestreview-1000000158"
+      },
+      {
+       "author": {
+        "login": "example-reviewer"
+       },
+       "state": "COMMENTED",
+       "body": "A review.",
+       "submittedAt": "2026-12-16T20:20:27Z",
+       "commit": {
+        "oid": "b60188c139ad1433fadc67d3c7c2d62d85f3533e"
+       },
+       "url": "https://github.test/example-org/example-repo/pull/110860#pullrequestreview-1000000159"
+      },
+      {
+       "author": {
+        "login": "example-user"
+       },
+       "state": "COMMENTED",
+       "body": "A review.",
+       "submittedAt": "2026-12-16T22:39:56Z",
+       "commit": {
+        "oid": "c19b43cd8fd7a5f1d87a1138cc007c2779371dbe"
+       },
+       "url": "https://github.test/example-org/example-repo/pull/110860#pullrequestreview-1000000160"
+      }
+     ]
+    },
+    "reviewThreads": {
+     "totalCount": 4,
+     "pageInfo": {
+      "hasNextPage": true,
+      "endCursor": "CURSOR_13"
+     },
+     "nodes": [
+      {
+       "isResolved": false,
+       "isOutdated": true,
+       "resolvedBy": null,
+       "path": "src/Example/File6.hs",
+       "line": null,
+       "originalLine": 7,
+       "diffSide": "RIGHT",
+       "subjectType": "LINE",
+       "comments": {
+        "totalCount": 2,
+        "nodes": [
+         {
+          "author": {
+           "login": "example-user"
+          },
+          "createdAt": "2026-12-16T19:58:08Z",
+          "updatedAt": "2026-12-16T19:59:41Z",
+          "body": "A comment.",
+          "url": "https://github.test/example-org/example-repo/pull/110860#discussion_r1000000161"
+         },
+         {
+          "author": {
+           "login": "example-reviewer"
+          },
+          "createdAt": "2026-12-16T20:20:27Z",
+          "updatedAt": "2026-12-16T20:20:27Z",
+          "body": "A comment.",
+          "url": "https://github.test/example-org/example-repo/pull/110860#discussion_r1000000162"
+         }
+        ]
+       }
+      },
+      {
+       "isResolved": false,
+       "isOutdated": false,
+       "resolvedBy": null,
+       "path": "src/Example/File7.hs",
+       "line": 549,
+       "originalLine": 549,
+       "diffSide": "RIGHT",
+       "subjectType": "LINE",
+       "comments": {
+        "totalCount": 2,
+        "nodes": [
+         {
+          "author": {
+           "login": "example-user"
+          },
+          "createdAt": "2026-12-16T22:35:31Z",
+          "updatedAt": "2026-12-16T22:39:56Z",
+          "body": "A comment.",
+          "url": "https://github.test/example-org/example-repo/pull/110860#discussion_r1000000163"
+         },
+         {
+          "author": {
+           "login": "example-user"
+          },
+          "createdAt": "2026-12-16T22:37:01Z",
+          "updatedAt": "2026-12-16T22:39:56Z",
+          "body": "A comment.",
+          "url": "https://github.test/example-org/example-repo/pull/110860#discussion_r1000000164"
+         }
+        ]
+       }
+      }
+     ]
+    }
+   }
+  }
+ }
+}

@@ -1,5 +1,5 @@
 {
-  "threads": [
+  "reviewThreads": [
     {
       "site": {"path": "src/a.hs", "line": {"tag": "OnNewLine", "contents": 12}},
       "resolution": "Resolved",
@@ -62,6 +62,20 @@
           "url": "https://github.test/example-org/example-repo/pull/7#discussion_r1000000001"
         }
       ]
+    },
+    {
+      "site": {"path": "src/d.hs", "line": {"tag": "OnUnknownLine"}},
+      "resolution": "Resolved",
+      "standing": "Outdated",
+      "comments": [
+        {
+          "by": "example-reviewer",
+          "at": "2026-12-08T09:12:00Z",
+          "updatedAt": "2026-12-08T09:12:00Z",
+          "body": "Which line?",
+          "url": "https://github.test/example-org/example-repo/pull/7#discussion_r1000000001"
+        }
+      ]
     }
   ],
   "reviews": [
@@ -71,6 +85,22 @@
       "state": "ReviewChangesRequested",
       "body": "Two things.",
       "commit": "b000000000000000000000000000000000000001",
+      "url": "https://github.test/example-org/example-repo/pull/7#pullrequestreview-1000000001"
+    },
+    {
+      "by": "example-user",
+      "at": "2026-12-08T09:20:00Z",
+      "state": "ReviewCommented",
+      "body": "Looks fine.",
+      "commit": "d000000000000000000000000000000000000001",
+      "url": "https://github.test/example-org/example-repo/pull/7#pullrequestreview-1000000001"
+    },
+    {
+      "by": "example-reviewer",
+      "at": "2026-12-08T09:45:00Z",
+      "state": "ReviewDismissed",
+      "body": "",
+      "commit": "e000000000000000000000000000000000000001",
       "url": "https://github.test/example-org/example-repo/pull/7#pullrequestreview-1000000001"
     },
     {
