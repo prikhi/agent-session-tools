@@ -1,11 +1,13 @@
 {- | Why a request to GitHub failed: the one failure sum every GitHub
 call returns (the design document's Shared types block, its failures;
 'ApiFailure'), the problem below HTTP it may wrap ('TransportProblem'),
-the paging problem it may wrap ('PagingProblem'), and one line for each.
+the paging problem it may wrap ('PagingProblem'), one line for each, and
+the exit a failure stands for ('apiFailureExit').
 -}
 module AgentSessionTools.GitHub.Failure
     ( ApiFailure (..)
     , describeApiFailure
+    , apiFailureExit
     , TransportProblem (..)
     , describeTransportProblem
     , PagingProblem (..)
@@ -18,6 +20,7 @@ import Data.Text (Text)
 
 import Data.Text qualified as T
 
+import AgentSessionTools.Exit (Exit (..))
 import AgentSessionTools.GitHub.Types (ApiPath, Seconds (..), renderApiPath)
 import AgentSessionTools.Text (showText)
 
@@ -60,6 +63,17 @@ describeApiFailure = \case
     UnexpectedStatus code -> "unexpected status " <> showText code
     PagingBroken problem -> "paging broken: " <> describePagingProblem problem
     GraphQLErrors messages -> "GraphQL errors: " <> T.intercalate "; " messages
+
+
+-- | The exit a failure stands for, the first clause that fits winning: a
+-- path GitHub does not have is the caller's usage error, since the
+-- number it asked about names no pull request of the profile's
+-- repository and the call is what changes; every other failure is a
+-- read the tool could not make (the stop line says what to do: doctor,
+-- a wait, a retry).
+apiFailureExit :: ApiFailure -> Exit
+apiFailureExit (NotFound _) = UsageError
+apiFailureExit _ = Unreachable
 
 
 -- | Why the network gave no reply.

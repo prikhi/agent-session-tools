@@ -40,7 +40,12 @@ import Data.Text.IO qualified as T
 
 import AgentSessionTools.Assert (assertContains, assertPlainAscii, assertRight)
 import AgentSessionTools.Files (FileProblem (..))
-import AgentSessionTools.GitHub.Types (NonZeroExit (unNonZeroExit), parseNonZeroExit)
+import AgentSessionTools.GitHub.Types
+    ( NonZeroExit (unNonZeroExit)
+    , PullNumber (unPullNumber)
+    , parseNonZeroExit
+    , parsePullNumber
+    )
 import AgentSessionTools.Process
     ( Argv (..)
     , EnvironmentEdit (..)
@@ -86,6 +91,10 @@ tests =
             fmap (.unNonZeroExit) (parseNonZeroExit 1) @?= Just 1
             fmap (.unNonZeroExit) (parseNonZeroExit 255) @?= Just 255
             mapM_ (\code -> assertEqual (show code) Nothing $ parseNonZeroExit code) [0, 256, -9]
+        , testCase "a pull number is 1 or more up to Int's largest: zero and a negative are refused" $ do
+            fmap (.unPullNumber) (parsePullNumber 1) @?= Just 1
+            fmap (.unPullNumber) (parsePullNumber maxBound) @?= Just maxBound
+            mapM_ (\number -> assertEqual (show number) Nothing $ parsePullNumber number) [0, -1]
         , testCase "the shell's exit code from the library's: 0 to 255 as they are, a negated signal as 128 plus it" $
             mapM_
                 (\(code, shown) -> assertEqual (show code) shown $ shellExitCode code)

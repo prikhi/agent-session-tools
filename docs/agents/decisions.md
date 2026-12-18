@@ -2268,3 +2268,70 @@ that grew the docs is the budgets entry's own doubt, realized here. The
 time tables are posted in the ticket's close comment from this change on:
 this audit had to read the time data off one machine's run notes, and the
 close comment is the home the next audit can reach.
+
+## 2026-12-18: The conversation read is a second operation of the activity effect, over the one query
+
+`threads` reads GitHub through `GetConversation`, a second operation of
+the `Activity` effect: the same query text as `GetActivity`, with the
+comments, reviews and review threads on the first page and the
+timeline's and the checks' `@include(if:)` flags false, every comment
+read (no window cut), each connection paged on its own cursor as the
+activity read pages it. `$since` is nullable (`DateTime`, no longer
+`DateTime!`) and is `null` under the conversation read: `since` is a
+nullable argument of `timelineItems` (the GraphQL reference's
+`PullRequest` object), the field is left out by its flag (a field under
+`@include(if: false)` is absent from the reply; the GraphQL spec,
+Directives), and a declared variable a field of the document names is
+used whether or not the field is included (the spec's All Variables Used
+rule). `activityVariables` takes which read a request serves
+(`ActivityRead`: `WholeActivity` with its window, or `ConversationOnly`)
+beside the page. `Conversation` lives in `GitHub.Activity` beside
+`PullActivity`: its comments oldest first by creation (the query yields
+them newest first by update time, for the window cut; `conversationOf`
+sorts, and the fake answers through the same function), its reviews and
+threads oldest first as the query yields them. The conversation reply's
+decoder is a new module, `GitHub.Internal.Wire.Conversation`, composed
+from the exported per-connection page decoders of `Wire.Activity` (three
+descents of the one pull request object), since `Wire.Activity` stood at
+461 of the 500-line limit and the conversation read is its own topic.
+Reason: the design's budget row for `threads` is one request per 100
+threads, reviews or comments, and the query text, the per-connection
+decoders and the flags were already the shared piece.
+
+Refused: `getActivity` with a sentinel `since` (`UTCTime` has no
+"everything" value, so the sentinel would be a precondition every caller
+checks and the callee should own; and the timeline and the checks ride
+along, a second page each on a pull request with 143 timeline items and
+109 rollup contexts, against the budget row); a separate effect or a
+second query text (the twin the abstraction law forbids: the text, the
+decoders and the flags are the shared piece).
+
+Doubts: the conversation reply still carries the pull request's own
+fields, which its decoder ignores; a reader of the fixture may take them
+for read values. A thread of more than 100 comments is refused by name
+under this read as under the activity read.
+
+## 2026-12-18: `apiFailureExit` maps `NotFound` to a usage error and every other failure to unreachable
+
+`threads` is the first command that hands an `ApiFailure` to the wiring,
+so the failure gets its exit function beside its type, `apiFailureExit`
+in `GitHub.Failure` (the helper that knows the constructors lives beside
+the type): `NotFound` is a usage error (exit 2), every other constructor
+unreachable (exit 6), written as ordered alternatives. Reason: a
+`NOT_FOUND` re-tagged to the pull request's path means the number names
+no pull request of the profile's repository, and the call is what the
+agent changes; a challenged token, a rate limit, a server error or an
+undecodable reply are reads the tool could not make, and the stop line
+says what to do (doctor for `Challenged`, the wait for `RateLimited`, a
+retry for the rest). `threadsErrorExit` ranges over it; `threadsExit` is
+`Done` whatever the report holds, so `threadsExitHelp` lists exit 0 alone
+(every command can return 2 and 6).
+
+Refused: a per-command mapping inside `Threads` (every GitHub-reading
+command would copy it); `NotFound` as unreachable (the tool reached
+GitHub, and GitHub answered).
+
+Doubts: a `NotFound` can also mean the token cannot see a private
+repository (GitHub answers not found, not forbidden, for a repository the
+token has no access to); the stop line names the path, and `doctor` is
+one command away.

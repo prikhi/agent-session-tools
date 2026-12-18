@@ -77,6 +77,7 @@ import AgentSessionTools.GitHub.Client (Client)
 import AgentSessionTools.GitHub.Effect.Activity
     ( ActivityConnection (..)
     , ActivityPage (..)
+    , ActivityRead (..)
     , PageAfterData (..)
     , activityQuery
     , activityVariables
@@ -142,10 +143,11 @@ query :: TestTree
 query =
     testGroup
         "the query"
-        [ testCase "each connection on its own cursor behind its flag; the comments newest first" $
+        [ testCase "each connection on its own cursor behind its flag; the comments newest first; since nullable" $
             mapM_
                 (`assertContains` activityQuery)
-                [ "comments(first: 100, after: $commentsAfter, orderBy: {field: UPDATED_AT, direction: DESC})"
+                [ "$number: Int!, $since: DateTime, $commentsAfter: String"
+                , "comments(first: 100, after: $commentsAfter, orderBy: {field: UPDATED_AT, direction: DESC})"
                 , "@include(if: $readComments)"
                 , "states: [COMMENTED, APPROVED, CHANGES_REQUESTED, DISMISSED]"
                 , "reviewThreads(first: 100, after: $threadsAfter) @include(if: $readThreads)"
@@ -165,17 +167,39 @@ query =
                     ]
                 cursors = ["commentsAfter", "reviewsAfter", "threadsAfter", "timelineAfter", "checksAfter"]
                 flags = ["readComments", "readReviews", "readThreads", "readTimeline", "readChecks"]
-            activityVariables repository (PullNumber 7) fixtureStart FirstPage
+            activityVariables repository (PullNumber 7) (WholeActivity fixtureStart) FirstPage
                 @?= KeyMap.fromList (facts <> [(key, Null) | key <- cursors] <> [(key, Bool True) | key <- flags])
             activityVariables
                 repository
                 (PullNumber 7)
-                fixtureStart
+                (WholeActivity fixtureStart)
                 (PageAfter PageAfterData {connection = TimelineConnection, cursor = "c1"})
                 @?= KeyMap.fromList
                     ( facts
                         <> [(key, if key == "timelineAfter" then String "c1" else Null) | key <- cursors]
                         <> [(key, Bool $ key == "readTimeline") | key <- flags]
+                    )
+        , testCase "the conversation's variables: since null; comments, reviews and threads read, the other two not" $ do
+            let facts =
+                    [ "owner" .= ("example-org" :: Text)
+                    , "name" .= ("example-repo" :: Text)
+                    , "number" .= (7 :: Int)
+                    , ("since", Null)
+                    ]
+                cursors = ["commentsAfter", "reviewsAfter", "threadsAfter", "timelineAfter", "checksAfter"]
+                read3 = ["readComments", "readReviews", "readThreads"]
+                flags = [(key, Bool $ key `elem` read3) | key <- read3 <> ["readTimeline", "readChecks"]]
+            activityVariables repository (PullNumber 7) ConversationOnly FirstPage
+                @?= KeyMap.fromList (facts <> [(key, Null) | key <- cursors] <> flags)
+            activityVariables
+                repository
+                (PullNumber 7)
+                ConversationOnly
+                (PageAfter PageAfterData {connection = CommentsConnection, cursor = "c1"})
+                @?= KeyMap.fromList
+                    ( facts
+                        <> [(key, if key == "commentsAfter" then String "c1" else Null) | key <- cursors]
+                        <> [(key, Bool $ key == "readComments") | (key, _) <- flags]
                     )
         ]
 

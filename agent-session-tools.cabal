@@ -23,6 +23,9 @@ extra-source-files:
     test/fixtures/github/activity-full.json
     test/fixtures/github/activity-paged-1.json
     test/fixtures/github/activity-paged-2.json
+    test/fixtures/github/conversation-paged-1.json
+    test/fixtures/github/conversation-paged-2.json
+    test/fixtures/github/conversation.json
     test/fixtures/github/pull-draft.json
     test/fixtures/github/pull-files.json
     test/fixtures/github/pull-open.json
@@ -77,6 +80,7 @@ library
       AgentSessionTools.GitHub.Internal.Http.Types
       AgentSessionTools.GitHub.Internal.Wire
       AgentSessionTools.GitHub.Internal.Wire.Activity
+      AgentSessionTools.GitHub.Internal.Wire.Conversation
       AgentSessionTools.GitHub.Pull
       AgentSessionTools.GitHub.Types
       AgentSessionTools.Log

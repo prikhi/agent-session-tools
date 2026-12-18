@@ -9,14 +9,20 @@ its pull-request records are the three modules beside this one
 constructor; the decoders under "AgentSessionTools.GitHub.Internal.Wire"
 fail on an unlisted string by name, naming the field and the value. A
 value with rules is parsed here, its constructor hidden behind the parser
-('Sha', 'NonZeroExit', 'Login', 'Branch', 'Repository'); the other
+('Sha', 'NonZeroExit', 'Login', 'Branch', 'Repository'); 'PullNumber'
+has its parser for a number typed by hand and keeps its constructor for
+the decoders, since GitHub never sends a number under 1; the other
 wrappers state a convention, not a check. An enum parser returns
 'Nothing' for an unlisted spelling, and the decoder adds the field's
-name. Every wrapper derives 'Ord', so any of them can key a Map.
+name. Every wrapper derives 'Ord', so any of them can key a Map. The
+values a report carries (a login, a sha, a url, a path, a comment's site
+and the review enums) encode to JSON, a wrapper as its content and a sum
+through aeson's generic encoding.
 -}
 module AgentSessionTools.GitHub.Types
     ( -- * Ids and names
       PullNumber (..)
+    , parsePullNumber
     , Sha (unSha)
     , parseSha
     , Login (unLogin)
@@ -69,6 +75,7 @@ module AgentSessionTools.GitHub.Types
 import Data.Aeson (ToJSON)
 import Data.Char (isHexDigit, isUpper)
 import Data.Text (Text)
+import GHC.Generics (Generic)
 
 import Data.Text qualified as T
 
@@ -76,9 +83,19 @@ import Data.Text qualified as T
 -- TODO: AgentSessionTools.GitHub.* becomes its own package when a second
 -- consumer imports it; this executable is the first.
 
--- | A pull request's number in its repository.
+-- | A pull request's number in its repository: 1 or more. A decoder
+-- builds it from GitHub's number as sent; a number typed by hand goes
+-- through 'parsePullNumber'.
 newtype PullNumber = PullNumber {unPullNumber :: Int}
     deriving stock (Eq, Ord, Show)
+
+
+-- | A pull number from an integer: 1 or more; 'Nothing' for zero or a
+-- negative number, which name no pull request.
+parsePullNumber :: Int -> Maybe PullNumber
+parsePullNumber number
+    | number >= 1 = Just $ PullNumber number
+    | otherwise = Nothing
 
 
 -- | A full commit id: 40 lowercase hex digits, built by its parser.
@@ -127,11 +144,13 @@ parseBranch raw
 -- | A path inside the repository.
 newtype Path = Path {unPath :: Text}
     deriving stock (Eq, Ord, Show)
+    deriving newtype (ToJSON)
 
 
 -- | An https URL as GitHub returned it.
 newtype Url = Url {unUrl :: Text}
     deriving stock (Eq, Ord, Show)
+    deriving newtype (ToJSON)
 
 
 -- | A command the agent can run as the tool prints it: whole, no
@@ -206,7 +225,10 @@ data CommentSite = CommentSite
     , line :: LineRef
     -- ^ The line, when the comment is on one.
     }
-    deriving stock (Eq, Show)
+    deriving stock (Eq, Show, Generic)
+
+
+instance ToJSON CommentSite
 
 
 -- | The line an inline comment refers to.
@@ -220,7 +242,10 @@ data LineRef
     | -- | A line comment whose @line@ and @originalLine@ GitHub both left
       -- null.
       OnUnknownLine
-    deriving stock (Eq, Show)
+    deriving stock (Eq, Show, Generic)
+
+
+instance ToJSON LineRef
 
 
 -- | Whether a review thread was marked resolved.
@@ -229,7 +254,10 @@ data ThreadResolution
       Resolved
     | -- | Not marked resolved.
       Unresolved
-    deriving stock (Eq, Show, Bounded, Enum)
+    deriving stock (Eq, Show, Bounded, Enum, Generic)
+
+
+instance ToJSON ThreadResolution
 
 
 -- | Whether a thread's line survived later pushes.
@@ -239,7 +267,10 @@ data LineStanding
       Current
     | -- | The line moved under a later push: GitHub's @isOutdated@ true.
       Outdated
-    deriving stock (Eq, Show, Bounded, Enum)
+    deriving stock (Eq, Show, Bounded, Enum, Generic)
+
+
+instance ToJSON LineStanding
 
 
 -- | GitHub's review states; the wire string is the vendor's value
@@ -255,7 +286,10 @@ data ReviewState
       ReviewChangesRequested
     | -- | A review that has been dismissed.
       ReviewDismissed
-    deriving stock (Eq, Show, Bounded, Enum)
+    deriving stock (Eq, Show, Bounded, Enum, Generic)
+
+
+instance ToJSON ReviewState
 
 
 -- | A review state as GraphQL spells it.

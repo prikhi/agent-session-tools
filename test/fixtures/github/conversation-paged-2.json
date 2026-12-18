@@ -1,0 +1,51 @@
+{
+ "data": {
+  "repository": {
+   "pullRequest": {
+    "title": "A title.",
+    "state": "OPEN",
+    "isDraft": false,
+    "headRefOid": "6cbf8296992ed26ef20ef962ce12435dc58acaa9",
+    "baseRefName": "main",
+    "mergeable": "MERGEABLE",
+    "url": "https://github.test/example-org/example-repo/pull/110860",
+    "comments": {
+     "totalCount": 8,
+     "pageInfo": {
+      "hasNextPage": false,
+      "endCursor": "CURSOR_12"
+     },
+     "nodes": [
+      {
+       "author": {
+        "login": "example-reviewer"
+       },
+       "createdAt": "2026-12-16T19:27:52Z",
+       "updatedAt": "2026-12-16T22:18:44Z",
+       "body": "A comment.",
+       "url": "https://github.test/example-org/example-repo/pull/110860#issuecomment-1000000155"
+      },
+      {
+       "author": {
+        "login": "example-reviewer"
+       },
+       "createdAt": "2026-12-16T20:28:01Z",
+       "updatedAt": "2026-12-16T20:28:01Z",
+       "body": "A comment.",
+       "url": "https://github.test/example-org/example-repo/pull/110860#issuecomment-1000000156"
+      },
+      {
+       "author": {
+        "login": "example-reviewer"
+       },
+       "createdAt": "2026-12-16T19:19:42Z",
+       "updatedAt": "2026-12-16T19:19:43Z",
+       "body": "A comment.",
+       "url": "https://github.test/example-org/example-repo/pull/110860#issuecomment-1000000157"
+      }
+     ]
+    }
+   }
+  }
+ }
+}

@@ -8,9 +8,10 @@ module AgentSessionTools.GitHub.EffectsTest
     ) where
 
 import Control.Monad (join, (>=>))
-import Data.Aeson (Value (..), eitherDecode, object, (.:), (.=))
+import Data.Aeson (Key, Value (..), eitherDecode, object, (.:), (.=))
 import Data.Aeson.Types (Parser, parseEither)
 import Data.Functor (void)
+import Data.List (sort)
 import Data.Maybe (fromMaybe)
 import Effectful (Eff, IOE, runEff, runPureEff, (:>))
 import Effectful.State.Static.Local (State)
@@ -40,9 +41,16 @@ import AgentSessionTools.Fixture
     , testClient
     , withFixture
     )
-import AgentSessionTools.GitHub.Activity (PullActivity (..))
+import AgentSessionTools.GitHub.Activity (Comment (..), Conversation (..), PullActivity (..))
 import AgentSessionTools.GitHub.Client (Client)
-import AgentSessionTools.GitHub.Effect.Activity (Activity, getActivity, getActivityRequests, runActivityGitHub)
+import AgentSessionTools.GitHub.Effect.Activity
+    ( Activity
+    , getActivity
+    , getActivityRequests
+    , getConversation
+    , getConversationRequests
+    , runActivityGitHub
+    )
 import AgentSessionTools.GitHub.Effect.Pulls
     ( Pulls
     , getFiles
@@ -60,6 +68,7 @@ import AgentSessionTools.GitHub.Fake (runActivityFake, runPullsFake)
 import AgentSessionTools.GitHub.Internal.Http.Paging (Connection (..))
 import AgentSessionTools.GitHub.Internal.Wire (SearchPage (..), decodePull, decodePullSummary, decodeSearchPage)
 import AgentSessionTools.GitHub.Internal.Wire.Activity (ActivityReply (..), activityOf, decodeActivityReply)
+import AgentSessionTools.GitHub.Internal.Wire.Conversation (ConversationReply (..), decodeConversationReply)
 import AgentSessionTools.GitHub.Pull (FileStatus (..), PullFile (..), PullRequest, PullState (..), PullSummary (..))
 import AgentSessionTools.GitHub.Types (Path (..), PullNumber (..))
 import AgentSessionTools.Log (Log)
@@ -149,16 +158,8 @@ tests =
             "getActivity: whole, then cut at a window, then missing as NotFound at the pull request's path; one request each"
             $ do
                 raw <- gh "activity-full.json"
-                reply <- decoded (Aeson.withObject "reply" (.: "data") >=> decodeActivityReply) raw
-                let held =
-                        activityOf
-                            reply.pull
-                            reply.comments.nodes
-                            reply.reviews.nodes
-                            reply.reviewThreads.nodes
-                            reply.timeline.nodes
-                            reply.checks.nodes
-                    world = emptyWorld {activity = Map.fromList [((repository, PullNumber 102190), held)]}
+                held <- heldActivity raw
+                let world = emptyWorld {activity = Map.fromList [((repository, PullNumber 102190), held)]}
                     handler request = pure $ case (request.path, numberOf request.body) of
                         (["graphql"], Just 102190) -> ok raw
                         (["graphql"], _) -> noPullRequest
@@ -181,6 +182,52 @@ tests =
                         , GotActivity (PullNumber 13) fixtureStart
                         ]
                 length seen @?= 3 * getActivityRequests
+        , testCase
+            "getConversation: whole, its comments oldest first, then missing as NotFound at the pull request's path; one request each"
+            $ do
+                raw <- gh "conversation.json"
+                reply <- decoded (atData decodeConversationReply) raw
+                held <- gh "activity-full.json" >>= heldActivity
+                let world = emptyWorld {activity = Map.fromList [((repository, PullNumber 102190), held)]}
+                    handler request = pure $ case (request.path, numberOf request.body) of
+                        (["graphql"], Just 102190) -> ok raw
+                        (["graphql"], _) -> noPullRequest
+                        _ -> missing
+                    program :: (Activity :> es) => Eff es [Either ApiFailure Conversation]
+                    program =
+                        sequence
+                            [ getConversation repository (PullNumber 102190)
+                            , getConversation repository (PullNumber 13)
+                            ]
+                (real, seen) <- viaServer handler $ \client -> runActivityGitHub client program
+                let (onFake, calls) = fake world $ runActivityFake program
+                real @?= onFake
+                map (fmap sizes) real @?= [Right (6, 19, 6), Left $ NotFound $ pullPath repository $ PullNumber 13]
+                map (fmap (map (.at) . (.comments))) (take 1 real) @?= [Right $ sort $ map (.at) reply.comments.nodes]
+                calls @?= [GotConversation (PullNumber 102190), GotConversation (PullNumber 13)]
+                length seen @?= 2 * getConversationRequests
+                map (variableOf "since" . (.body)) seen @?= [Just Null, Just Null]
+                map (variableOf "readThreads" . (.body)) seen @?= [Just $ Bool True, Just $ Bool True]
+                map (variableOf "readTimeline" . (.body)) seen @?= [Just $ Bool False, Just $ Bool False]
+                map (variableOf "readChecks" . (.body)) seen @?= [Just $ Bool False, Just $ Bool False]
+        , testCase
+            "getConversation: comments past one page are followed on their cursor, the other connections left out; 2 requests"
+            $ do
+                page1 <- gh "conversation-paged-1.json"
+                page2 <- gh "conversation-paged-2.json"
+                held <- gh "activity-paged-1.json" >>= heldActivity
+                let world = emptyWorld {activity = Map.fromList [((repository, PullNumber 110860), held)]}
+                    handler request = pure $ case variableOf "commentsAfter" request.body of
+                        Just (String "CURSOR_6") -> ok page2
+                        _ -> ok page1
+                    program :: (Activity :> es) => Eff es (Either ApiFailure Conversation)
+                    program = getConversation repository (PullNumber 110860)
+                (real, seen) <- viaServer handler $ \client -> runActivityGitHub client program
+                real @?= fst (fake world $ runActivityFake program)
+                fmap sizes real @?= Right (8, 3, 4)
+                length seen @?= getConversationRequests + 1
+                map (variableOf "commentsAfter" . (.body)) seen @?= [Just Null, Just $ String "CURSOR_6"]
+                map (variableOf "readReviews" . (.body)) seen @?= [Just $ Bool True, Just $ Bool False]
         , testCase "a blocked world fails every read with its failure, the calls logged in order" $ do
             let world = emptyWorld {blockedBy = Just Challenged}
                 program :: (Pulls :> es, Activity :> es) => Eff es [Either ApiFailure ()]
@@ -190,25 +237,58 @@ tests =
                         , void <$> listMyOpenPulls repository
                         , void <$> getFiles repository (PullNumber 1)
                         , void <$> getActivity repository (PullNumber 1) fixtureStart
+                        , void <$> getConversation repository (PullNumber 1)
                         ]
                 calls =
                     [ GotPull (PullNumber 1)
                     , ListedMyOpenPulls
                     , GotFiles (PullNumber 1)
                     , GotActivity (PullNumber 1) fixtureStart
+                    , GotConversation (PullNumber 1)
                     ]
-            fake world (runPullsFake $ runActivityFake program) @?= (replicate 4 (Left Challenged), calls)
+            fake world (runPullsFake $ runActivityFake program) @?= (replicate 5 (Left Challenged), calls)
         ]
+
+
+-- | The activity a captured first reply holds, whole, as the fake world
+-- holds it: the pull request's facts and every connection's nodes.
+heldActivity :: LBS.ByteString -> IO PullActivity
+heldActivity raw = do
+    reply <- decoded (atData decodeActivityReply) raw
+    pure $
+        activityOf
+            reply.pull
+            reply.comments.nodes
+            reply.reviews.nodes
+            reply.reviewThreads.nodes
+            reply.timeline.nodes
+            reply.checks.nodes
+
+
+-- | A decoder of a reply's @data@, applied to the whole reply.
+atData :: (Value -> Parser a) -> Value -> Parser a
+atData decode = Aeson.withObject "reply" (.: "data") >=> decode
+
+
+-- | A variable of a GraphQL request body, when the body names it.
+variableOf :: Key -> LBS.ByteString -> Maybe Value
+variableOf key body = case Aeson.decode body of
+    Just (Object request)
+        | Just (Object variables) <- KeyMap.lookup "variables" request ->
+            KeyMap.lookup key variables
+    _ -> Nothing
 
 
 -- | The @number@ variable of a GraphQL request body.
 numberOf :: LBS.ByteString -> Maybe Int
-numberOf body = case Aeson.decode body of
-    Just (Object request)
-        | Just (Object variables) <- KeyMap.lookup "variables" request
-        , Just (Number number) <- KeyMap.lookup "number" variables ->
-            Just $ round number
+numberOf body = case variableOf "number" body of
+    Just (Number number) -> Just $ round number
     _ -> Nothing
+
+
+-- | How many comments, reviews and threads a conversation holds.
+sizes :: Conversation -> (Int, Int, Int)
+sizes held = (length held.comments, length held.reviews, length held.reviewThreads)
 
 
 -- | GitHub's reply about a pull request it does not have: HTTP 200, the

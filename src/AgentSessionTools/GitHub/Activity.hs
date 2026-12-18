@@ -1,12 +1,18 @@
 {- | A pull request's activity as the one GraphQL query yields it: the
 pull request's own facts, its conversation comments within a window, its
 submitted reviews, its review threads whole, the timeline items since
-the window and the head commit's checks. The values these records share
-with the rest of the GitHub layer (logins, commit ids, sites, states)
-are in "AgentSessionTools.GitHub.Types".
+the window and the head commit's checks ('PullActivity'); and the
+conversation alone ('Conversation'), the same query's comments, reviews
+and threads whole with no window, the timeline and the checks left out.
+The values these records share with the rest of the GitHub layer
+(logins, commit ids, sites, states) are in
+"AgentSessionTools.GitHub.Types". A comment, a review and a thread
+encode to JSON through aeson's generic encoding, since a report carries
+them.
 -}
 module AgentSessionTools.GitHub.Activity
     ( PullActivity (..)
+    , Conversation (..)
     , Comment (..)
     , Review (..)
     , ReviewThread (..)
@@ -17,9 +23,11 @@ module AgentSessionTools.GitHub.Activity
     , Requirement (..)
     ) where
 
+import Data.Aeson (ToJSON)
 import Data.List.NonEmpty (NonEmpty)
 import Data.Text (Text)
 import Data.Time (UTCTime)
+import GHC.Generics (Generic)
 
 import AgentSessionTools.GitHub.Checks (CheckFacts, CheckName)
 import AgentSessionTools.GitHub.Pull (PullState)
@@ -71,6 +79,21 @@ data PullActivity = PullActivity
     deriving stock (Eq, Show)
 
 
+-- | The whole review conversation of one pull request, as GitHub last
+-- showed it: every conversation comment, every submitted review and
+-- every review thread, with nothing of the timeline or the checks.
+data Conversation = Conversation
+    { comments :: [Comment]
+    -- ^ Every conversation comment, oldest first by creation.
+    , reviews :: [Review]
+    -- ^ Every submitted review, oldest first. A pending review is seen by
+    -- its author alone and is not here.
+    , reviewThreads :: [ReviewThread]
+    -- ^ Every review thread, oldest first, each with its comments whole.
+    }
+    deriving stock (Eq, Show)
+
+
 -- | A comment in the conversation or in a review thread.
 data Comment = Comment
     { by :: Login
@@ -84,7 +107,10 @@ data Comment = Comment
     , url :: Url
     -- ^ Its anchor on the pull request's page.
     }
-    deriving stock (Eq, Show)
+    deriving stock (Eq, Show, Generic)
+
+
+instance ToJSON Comment
 
 
 -- | A submitted review: its verdict and its own body. Its line comments
@@ -103,7 +129,10 @@ data Review = Review
     , url :: Url
     -- ^ Its anchor on the pull request's page.
     }
-    deriving stock (Eq, Show)
+    deriving stock (Eq, Show, Generic)
+
+
+instance ToJSON Review
 
 
 -- | One review thread: where it sits in the diff and every comment in it.
@@ -118,7 +147,10 @@ data ReviewThread = ReviewThread
     -- ^ The root first, then every reply, oldest first; the last is the
     -- thread's word.
     }
-    deriving stock (Eq, Show)
+    deriving stock (Eq, Show, Generic)
+
+
+instance ToJSON ReviewThread
 
 
 -- | One thing that happened on the pull request, and when.

@@ -1,6 +1,8 @@
 {- | The one line of every GitHub failure, by enumeration through its
 describer: every 'ApiFailure' constructor and every 'PagingProblem'
-constructor, each line ASCII and naming its cause.
+constructor, each line ASCII and naming its cause; and the exit every
+'ApiFailure' constructor stands for, by enumeration through
+'apiFailureExit'.
 -}
 module AgentSessionTools.GitHub.FailureTest
     ( tests
@@ -8,15 +10,17 @@ module AgentSessionTools.GitHub.FailureTest
 
 import Data.Text (Text)
 import Test.Tasty (TestTree, testGroup)
-import Test.Tasty.HUnit (testCase)
+import Test.Tasty.HUnit (assertEqual, testCase)
 
 import AgentSessionTools.Assert (assertContains, assertPlainAscii)
+import AgentSessionTools.Exit (Exit (..))
 import AgentSessionTools.GitHub.Failure
     ( ApiFailure (..)
     , EntryCounts (..)
     , PageCounts (..)
     , PagingProblem (..)
     , TransportProblem (..)
+    , apiFailureExit
     , describeApiFailure
     , describePagingProblem
     )
@@ -51,6 +55,19 @@ tests =
                 , (RepeatedLink "c1", "repeats a page: c1")
                 , (NextPageWithoutCursor, "names no cursor")
                 , (SearchIncomplete, "incomplete_results")
+                ]
+        , testCase "every request failure's exit, by enumeration: not found is the caller's, the rest unreachable" $
+            mapM_
+                (\(failure, exit) -> assertEqual (show failure) exit $ apiFailureExit failure)
+                [ (NotFound $ apiPath ["repos", "x"], UsageError)
+                , (RateLimited $ Seconds 9, Unreachable)
+                , (Challenged, Unreachable)
+                , (ServerError 502, Unreachable)
+                , (NoReply ConnectionRefused, Unreachable)
+                , (Undecodable "field", Unreachable)
+                , (UnexpectedStatus 302, Unreachable)
+                , (PagingBroken EmptyPageWithNext, Unreachable)
+                , (GraphQLErrors ["m1", "m2"], Unreachable)
                 ]
         ]
   where

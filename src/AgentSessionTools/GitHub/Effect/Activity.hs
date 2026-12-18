@@ -4,32 +4,39 @@
 for its comments (newest first by @updatedAt@, read until the first
 older than the window), reviews, review threads, timeline items since
 the window, the head's rollup with the required flag and run attempt,
-and whether it is mergeable; each connection is paged on its own cursor
-and checked against its stated count. A function whose effects include
-'Activity' and no write effect can only read. The query and its
-variables are beside the interpreter; the decoders of its reply and the
-window cut are "AgentSessionTools.GitHub.Internal.Wire.Activity". The
-requests one read makes are a constant beside it, plus one per page past
-the first of any connection, which the parity test checks against the
-fixture server's count.
+and whether it is mergeable; and the conversation read, the same query
+with the timeline and the checks left out and no window, so every
+comment, review and thread comes whole. Each connection is paged on its
+own cursor and checked against its stated count. A function whose
+effects include 'Activity' and no write effect can only read. The query
+and its variables are beside the interpreter; the decoders of its reply
+and the window cut are "AgentSessionTools.GitHub.Internal.Wire.Activity",
+and the conversation reply's
+"AgentSessionTools.GitHub.Internal.Wire.Conversation". The requests one
+read makes are a constant beside it, plus one per page past the first of
+any connection, which the parity test checks against the fixture
+server's count.
 -}
 module AgentSessionTools.GitHub.Effect.Activity
     ( Activity (..)
     , getActivity
+    , getConversation
     , runActivityGitHub
     , getActivityRequests
+    , getConversationRequests
 
       -- * The query
     , activityQuery
     , ActivityConnection (..)
     , cursorVariable
     , includeVariable
+    , ActivityRead (..)
     , ActivityPage (..)
     , PageAfterData (..)
     , activityVariables
     ) where
 
-import Data.Aeson (Key, Object, Value (..), (.=))
+import Data.Aeson (Key, Object, Value (..), toJSON, (.=))
 import Data.Aeson.Types (Parser)
 import Data.Bifunctor (first)
 import Data.Text (Text)
@@ -41,7 +48,7 @@ import Data.Aeson.KeyMap qualified as KeyMap
 import Data.Text qualified as T
 
 import AgentSessionTools.Clock (Clock)
-import AgentSessionTools.GitHub.Activity (PullActivity)
+import AgentSessionTools.GitHub.Activity (Conversation, PullActivity)
 import AgentSessionTools.GitHub.Effect.Pulls (pullPath)
 import AgentSessionTools.GitHub.Failure (ApiFailure (..))
 import AgentSessionTools.GitHub.Internal.Http (Client, followConnection, postGraphQL)
@@ -58,14 +65,22 @@ import AgentSessionTools.GitHub.Internal.Wire.Activity
     , decodeReviewsPage
     , decodeTimelinePage
     )
+import AgentSessionTools.GitHub.Internal.Wire.Conversation
+    ( ConversationReply (..)
+    , conversationOf
+    , decodeConversationReply
+    )
 import AgentSessionTools.GitHub.Types (PullNumber (..), Repository (..), RepositoryName (..), RepositoryOwner (..))
 import AgentSessionTools.Log (Log)
 
 
--- | The activity read.
+-- | The activity reads.
 data Activity :: Effect where
     -- | One pull request's activity, with the window starting at the time.
     GetActivity :: Repository -> PullNumber -> UTCTime -> Activity m (Either ApiFailure PullActivity)
+    -- | One pull request's conversation: every comment, review and thread,
+    -- with no window.
+    GetConversation :: Repository -> PullNumber -> Activity m (Either ApiFailure Conversation)
 
 
 type instance DispatchOf Activity = Dynamic
@@ -78,16 +93,26 @@ getActivity
 getActivity repository number since = send $ GetActivity repository number since
 
 
+-- | One pull request's conversation, whole: every conversation comment
+-- (oldest first by creation), every submitted review and every review
+-- thread, with no window.
+getConversation :: (Activity :> es) => Repository -> PullNumber -> Eff es (Either ApiFailure Conversation)
+getConversation repository number = send $ GetConversation repository number
+
+
 -- | Answer from GitHub: the query's first page, then each connection
 -- that has a next page followed on its own cursor, the nodes checked
--- against the first page's stated count. The comments, newest first,
--- end at the first one older than the window: a listing read short is
--- not paged on and not count-checked. A pull request GitHub does not
--- have answers @NOT_FOUND@, which is 'NotFound' at the pull request's
--- path.
+-- against the first page's stated count. The comments of the activity
+-- read, newest first, end at the first one older than the window: a
+-- listing read short is not paged on and not count-checked. The
+-- conversation read asks the same query with the timeline and the checks
+-- left out and no window, and follows its three connections to their
+-- ends. A pull request GitHub does not have answers @NOT_FOUND@, which
+-- is 'NotFound' at the pull request's path.
 runActivityGitHub :: (IOE :> es, Log :> es, Clock :> es) => Client -> Eff (Activity : es) a -> Eff es a
 runActivityGitHub client = interpret_ $ \case
     GetActivity repository number since -> readActivity client repository number since
+    GetConversation repository number -> readConversation client repository number
 
 
 -- | The requests one 'getActivity' makes while no connection runs past
@@ -97,6 +122,13 @@ runActivityGitHub client = interpret_ $ \case
 -- comments (read 2026-12-16).
 getActivityRequests :: Int
 getActivityRequests = 1
+
+
+-- | The requests one 'getConversation' makes while no connection runs
+-- past its first page; one more per further page of 100 threads, reviews
+-- or comments.
+getConversationRequests :: Int
+getConversationRequests = 1
 
 
 -- | The first page, then every connection followed to its end; a
@@ -109,8 +141,8 @@ readActivity
     -> UTCTime
     -> Eff es (Either ApiFailure PullActivity)
 readActivity client repository number since =
-    retagged <$> do
-        postGraphQL client document (Object $ variables FirstPage) decodeActivityReply >>= \case
+    notFoundAtPull repository number <$> do
+        postGraphQL client activityDocument (Object $ variables FirstPage) decodeActivityReply >>= \case
             Left failure -> pure $ Left failure
             Right reply -> do
                 comments <- follow CommentsConnection decodeCommentsPage (cutAtWindow since) reply.comments
@@ -121,8 +153,7 @@ readActivity client repository number since =
                 checks <- follow ChecksConnection decodeChecksPage AllWithin reply.checks
                 pure $ activityOf reply.pull <$> comments <*> reviews <*> reviewThreads <*> timeline <*> checks
   where
-    document = Query activityQuery
-    variables = activityVariables repository number since
+    variables = activityVariables repository number (WholeActivity since)
     follow
         :: (IOE :> es, Log :> es, Clock :> es)
         => ActivityConnection
@@ -130,17 +161,77 @@ readActivity client repository number since =
         -> ([a] -> WindowCut a)
         -> Connection a
         -> Eff es (Either ApiFailure [a])
-    follow which =
-        followConnection client document (\cursor -> variables $ PageAfter PageAfterData {connection = which, cursor})
-    retagged = first $ \case
-        NotFound _ -> NotFound $ pullPath repository number
-        other -> other
+    follow = followActivity client variables
+
+
+-- | The first page of the three connections, then each followed to its
+-- end with no window cut; a @NOT_FOUND@ on the way names the pull
+-- request's path.
+readConversation
+    :: (IOE :> es, Log :> es, Clock :> es)
+    => Client
+    -> Repository
+    -> PullNumber
+    -> Eff es (Either ApiFailure Conversation)
+readConversation client repository number =
+    notFoundAtPull repository number <$> do
+        postGraphQL client activityDocument (Object $ variables FirstPage) decodeConversationReply >>= \case
+            Left failure -> pure $ Left failure
+            Right reply -> do
+                comments <- follow CommentsConnection decodeCommentsPage AllWithin reply.comments
+                reviews <- follow ReviewsConnection decodeReviewsPage AllWithin reply.reviews
+                reviewThreads <-
+                    follow ReviewThreadsConnection decodeReviewThreadsPage AllWithin reply.reviewThreads
+                pure $ conversationOf <$> comments <*> reviews <*> reviewThreads
+  where
+    variables = activityVariables repository number ConversationOnly
+    follow
+        :: (IOE :> es, Log :> es, Clock :> es)
+        => ActivityConnection
+        -> (Value -> Parser (Connection a))
+        -> ([a] -> WindowCut a)
+        -> Connection a
+        -> Eff es (Either ApiFailure [a])
+    follow = followActivity client variables
+
+
+-- | One connection followed past its first page on its own cursor: each
+-- later page asks the query with the variables for the page after the
+-- cursor (the one connection's flag true), its nodes judged by the
+-- window cut.
+followActivity
+    :: (IOE :> es, Log :> es, Clock :> es)
+    => Client
+    -> (ActivityPage -> Object)
+    -> ActivityConnection
+    -> (Value -> Parser (Connection a))
+    -> ([a] -> WindowCut a)
+    -> Connection a
+    -> Eff es (Either ApiFailure [a])
+followActivity client variables which =
+    followConnection client activityDocument $ \cursor ->
+        variables $ PageAfter PageAfterData {connection = which, cursor}
+
+
+-- | A @NOT_FOUND@ re-tagged as the pull request's path, which is what
+-- the caller asked for; every other failure as it is.
+notFoundAtPull :: Repository -> PullNumber -> Either ApiFailure a -> Either ApiFailure a
+notFoundAtPull repository number = first $ \case
+    NotFound _ -> NotFound $ pullPath repository number
+    other -> other
+
+
+-- | The query as a document: a read.
+activityDocument :: GraphQLDocument
+activityDocument = Query activityQuery
 
 
 -- | One query for everything the tool reads about a pull request. Each
 -- connection takes its own cursor and is read only when its flag is set,
 -- so a later page of one connection is the same text with that one flag
--- true and its cursor set. The fields are GitHub's GraphQL reference,
+-- true and its cursor set, and the conversation read is the same text
+-- with the timeline's and the checks' flags false. The fields are
+-- GitHub's GraphQL reference,
 -- objects @PullRequest@, @IssueComment@, @PullRequestReview@,
 -- @PullRequestReviewThread@, @PullRequestReviewComment@,
 -- @PullRequestCommit@, @HeadRefForcePushedEvent@, @ClosedEvent@,
@@ -159,6 +250,12 @@ readActivity client repository number since =
 -- * @timelineItems@ takes @since@ and the item types; its @totalCount@
 --   ignores both (probed: 6 under every filter, against 10, 4, 1 and 0
 --   nodes), so the query asks for @filteredCount@.
+-- * @$since@ is nullable (@since: DateTime@ is a nullable argument of
+--   @timelineItems@, the reference's @PullRequest@ object): the
+--   conversation read passes @null@ and leaves the timeline out, and a
+--   field under @\@include(if: false)@ is absent from the reply (the
+--   GraphQL spec, Directives), while the variable stays used by the
+--   document, as the spec's All Variables Used rule asks.
 -- * @commits(last: 1)@ is the head commit (probed: its @oid@ equals
 --   @headRefOid@); its rollup is @null@ while the commit has no check.
 -- * @isRequired(pullRequestNumber:)@ is the branch protection's word on a
@@ -166,7 +263,7 @@ readActivity client repository number since =
 activityQuery :: Text
 activityQuery =
     T.unlines
-        [ "query($owner: String!, $name: String!, $number: Int!, $since: DateTime!, $commentsAfter: String, "
+        [ "query($owner: String!, $name: String!, $number: Int!, $since: DateTime, $commentsAfter: String, "
             <> "$reviewsAfter: String, $threadsAfter: String, $timelineAfter: String, $checksAfter: String, "
             <> "$readComments: Boolean!, $readReviews: Boolean!, $readThreads: Boolean!, $readTimeline: Boolean!, "
             <> "$readChecks: Boolean!) {"
@@ -266,9 +363,41 @@ includeVariable = \case
     ChecksConnection -> "readChecks"
 
 
+-- | Which read a request serves.
+data ActivityRead
+    = -- | The whole activity, with the window starting at the time.
+      WholeActivity UTCTime
+    | -- | The conversation alone: the comments, the reviews and the
+      -- review threads, with no window; the timeline and the checks are
+      -- left out.
+      ConversationOnly
+    deriving stock (Eq, Show)
+
+
+-- | Whether a read's first page asks for the connection.
+readsConnection :: ActivityRead -> ActivityConnection -> Bool
+readsConnection = \case
+    WholeActivity _ -> const True
+    ConversationOnly -> \case
+        CommentsConnection -> True
+        ReviewsConnection -> True
+        ReviewThreadsConnection -> True
+        TimelineConnection -> False
+        ChecksConnection -> False
+
+
+-- | The window's start a read names, as the @since@ variable: @null@ for
+-- the conversation read, which leaves the timeline out.
+sinceVariable :: ActivityRead -> Value
+sinceVariable = \case
+    WholeActivity since -> toJSON since
+    ConversationOnly -> Null
+
+
 -- | Which page a request asks for.
 data ActivityPage
-    = -- | The pull request's facts and the first page of every connection.
+    = -- | The pull request's facts and the first page of every connection
+      -- the read asks for.
       FirstPage
     | -- | The page of one connection after a cursor; the other
       -- connections are left out.
@@ -286,19 +415,22 @@ data PageAfterData = PageAfterData
     deriving stock (Eq, Show)
 
 
--- | The query's variables for a page. For @example-org/example-repo@,
--- number 7, a window starting 2026-01-01T00:00:00Z and the first page:
--- @owner@, @name@, @number@ and @since@ set, every cursor @null@, every
--- read flag @true@. For the timeline's page after @c1@: the same facts,
--- @timelineAfter@ @"c1"@ and @readTimeline@ @true@, the other cursors
--- @null@ and the other flags @false@.
-activityVariables :: Repository -> PullNumber -> UTCTime -> ActivityPage -> Object
-activityVariables repository number since page =
+-- | The query's variables for a read and a page. For
+-- @example-org/example-repo@, number 7, the whole activity from
+-- 2026-01-01T00:00:00Z and the first page: @owner@, @name@, @number@ and
+-- @since@ set, every cursor @null@, every read flag @true@. For the
+-- timeline's page after @c1@: the same facts, @timelineAfter@ @"c1"@ and
+-- @readTimeline@ @true@, the other cursors @null@ and the other flags
+-- @false@. For the conversation's first page: @since@ @null@,
+-- @readComments@, @readReviews@ and @readThreads@ @true@, @readTimeline@
+-- and @readChecks@ @false@.
+activityVariables :: Repository -> PullNumber -> ActivityRead -> ActivityPage -> Object
+activityVariables repository number activityRead page =
     KeyMap.fromList $
         [ "owner" .= repository.owner.unRepositoryOwner
         , "name" .= repository.name.unRepositoryName
         , "number" .= number.unPullNumber
-        , "since" .= since
+        , ("since", sinceVariable activityRead)
         ]
             <> concat
                 [ [cursorVariable connection .= cursorOf connection, includeVariable connection .= readOf connection]
@@ -309,5 +441,5 @@ activityVariables repository number since page =
         PageAfter paged | paged.connection == connection -> Just paged.cursor
         _ -> Nothing
     readOf connection = case page of
-        FirstPage -> True
+        FirstPage -> readsConnection activityRead connection
         PageAfter paged -> paged.connection == connection

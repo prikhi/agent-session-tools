@@ -2,16 +2,18 @@
 neutral, in @test/fixtures/github/@) and encoding what the tool sends it:
 each decoder on its fixture, each refusal beside an edited copy of the
 fixture that passes (the positive control: the same case made valid,
-proving the check can pass).
+proving the check can pass); and the conversation read's reply, composed
+from the activity decoders, with the sort its conversation gets.
 -}
 module AgentSessionTools.GitHub.WireTest
     ( tests
     ) where
 
-import Data.Aeson (Value, eitherDecode, object, (.=))
+import Control.Monad ((>=>))
+import Data.Aeson (Value, eitherDecode, object, withObject, (.:), (.=))
 import Data.Aeson.Types (Parser, parseEither)
 import Data.Foldable (toList)
-import Data.List (isInfixOf)
+import Data.List (isInfixOf, sort)
 import Data.Text (Text)
 import Data.Time (UTCTime (..), fromGregorian)
 import Test.Tasty (TestTree, testGroup)
@@ -22,8 +24,10 @@ import Data.Aeson.KeyMap qualified as KeyMap
 import Data.Text qualified as T
 
 import AgentSessionTools.Assert (assertContains, assertLeft, assertRight)
-import AgentSessionTools.Build (branch, login)
+import AgentSessionTools.Build (branch, comment, login, utc)
 import AgentSessionTools.Fixture (fixtureFile)
+import AgentSessionTools.GitHub.Activity (Comment (..), Conversation (..))
+import AgentSessionTools.GitHub.Internal.Http.Paging (Connection (..))
 import AgentSessionTools.GitHub.Internal.Wire
     ( SearchPage (..)
     , decodeNodeId
@@ -34,6 +38,11 @@ import AgentSessionTools.GitHub.Internal.Wire
     , decodeSearchPage
     , encodeNewPull
     , readyMutation
+    )
+import AgentSessionTools.GitHub.Internal.Wire.Conversation
+    ( ConversationReply (..)
+    , conversationOf
+    , decodeConversationReply
     )
 import AgentSessionTools.GitHub.Pull
     ( FileStatus (..)
@@ -66,6 +75,7 @@ tests =
         , summaries
         , files
         , writes
+        , conversation
         ]
 
 
@@ -191,6 +201,37 @@ writes =
                         KeyMap.insert "isDraft" (Aeson.Bool True)
                 parseEither decodeReadyAnswer stillDraft @?= Right Draft
         ]
+
+
+conversation :: TestTree
+conversation =
+    testGroup
+        "the conversation reply"
+        [ testCase "the three connections on one page each: six comments, nineteen reviews, six threads" $ do
+            reply <- decodeFile "conversation.json" $ atData decodeConversationReply
+            (reply.comments.totalCount, reply.comments.hasNextPage, length reply.comments.nodes) @?= (6, False, 6)
+            (reply.reviews.totalCount, reply.reviews.hasNextPage, length reply.reviews.nodes) @?= (19, False, 19)
+            (reply.reviewThreads.totalCount, length reply.reviewThreads.nodes) @?= (6, 6)
+        , testCase "the comments come out oldest first by creation; the reviews and the threads as read" $ do
+            reply <- decodeFile "conversation.json" $ atData decodeConversationReply
+            let held = conversationOf reply.comments.nodes reply.reviews.nodes reply.reviewThreads.nodes
+            map (.at) held.comments @?= sort (map (.at) reply.comments.nodes)
+            sort (map (.url) held.comments) @?= sort (map (.url) reply.comments.nodes)
+            (held.reviews, held.reviewThreads) @?= (reply.reviews.nodes, reply.reviewThreads.nodes)
+        , testCase "a page held newest first comes out oldest first; two created together keep the page's order" $ do
+            let newestFirst = [comment "example-user" (utc hour 0) (T.pack $ show hour) | hour <- [12, 11, 10 :: Int]]
+                twins = [comment "example-user" (utc 9 0) "a", comment "example-reviewer" (utc 9 0) "b"]
+            map (.body) (conversationOf newestFirst [] []).comments @?= ["10", "11", "12"]
+            map (.body) (conversationOf twins [] []).comments @?= ["a", "b"]
+        , testCase "a reply missing one of the three connections fails naming it" $ do
+            noReviews <- editFile "conversation.json" ["data", "repository", "pullRequest"] $ KeyMap.delete "reviews"
+            failsNaming "reviews" (atData decodeConversationReply) noReviews
+        ]
+
+
+-- | A decoder of a reply's @data@, applied to the whole reply.
+atData :: (Value -> Parser a) -> Value -> Parser a
+atData decode = withObject "reply" (.: "data") >=> decode
 
 
 commitId :: Text -> Sha

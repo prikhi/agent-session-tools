@@ -89,7 +89,9 @@ data World = World
     , activity :: Map (Repository, PullNumber) PullActivity
     -- ^ What the activity query answers per pull request, held whole: the
     -- fake cuts the comments at the window as the real interpreter does,
-    -- and answers the timeline as held, since GitHub applies that window.
+    -- answers the timeline as held, since GitHub applies that window, and
+    -- answers the conversation read from the same comments, reviews and
+    -- threads.
     , disk :: Map FilePath ByteString
     -- ^ The local disk's files, by path.
     , links :: Map FilePath FilePath
@@ -254,6 +256,8 @@ data FakeCall
       GotFiles PullNumber
     | -- | The activity read, with the window's start.
       GotActivity PullNumber UTCTime
+    | -- | The conversation read.
+      GotConversation PullNumber
     | -- | A program run to its end.
       RanProgram Argv
     | -- | A program started detached, with its log file.
@@ -271,6 +275,7 @@ isGitHubCall = \case
     ListedMyOpenPulls -> True
     GotFiles _ -> True
     GotActivity _ _ -> True
+    GotConversation _ -> True
     RanProgram _ -> False
     StartedDetached _ _ -> False
     RanLogged _ _ -> False
