@@ -26,8 +26,11 @@
 - Security-critical code imitates a named vetted reference: the token code
   follows gh's own token handling, and its test file names it.
 - A fixture is a real reply whose keys and shape are kept while each value
-  is replaced by a neutral one: no actual login, title, body, host or
-  repository name, because the tree is public.
+  is replaced by a neutral one, or is derived from a captured reply when no
+  capture has the read's shape, the derivation named in the decoder's test
+  home (the conversation fixtures: the conversation group's haddock in
+  `GitHub.WireTest`): no actual login, title, body, host or repository
+  name, because the tree is public.
 - A GitHub effect's fake and its real interpreter agree: a parity test runs
   the same program through both, the real one against a local fixture
   server, and demands the same result from each.
@@ -77,9 +80,10 @@
   `test/golden/`): `assertGolden` compares a report's JSON form with the
   stored value as JSON, so the file's layout is free; a missing golden fails
   with the value to store, and the suite never writes one.
-- Fixtures (`test/fixtures/github/`): one captured reply per decoder, its
-  keys and shape kept and every value neutral; a decoder test reads one
-  through `fixtureFile`, and the fixture server serves it in a parity case.
+- Fixtures (`test/fixtures/github/`): one captured or derived reply per
+  decoder, its keys and shape kept and every value neutral; a decoder test
+  reads one through `fixtureFile`, and the fixture server serves it in a
+  parity case.
 - Scratch repositories (`test/AgentSessionTools/Scratch.hs`): a real git
   checkout under a temporary directory with a bare `origin` beside it and one
   commit pushed, made through the tool's own `Process` effect; every git call
@@ -127,6 +131,6 @@
   from.
 - `AgentSessionTools.ExitTest`: the seven exits through `exitCode`, by
   enumeration. Each command's exit list (`doctorExitHelp`, `scanExitHelp`,
-  the six gate lists and `psExitHelp`, in the command's spec module) is tied
-  by tests to the help it prints and to the exits the command's reports
-  produce.
+  the six gate lists, `psExitHelp` and `threadsExitHelp`, in the command's
+  spec module) is tied by tests to the help it prints and to the exits the
+  command's reports produce.

@@ -19,7 +19,9 @@ data Exit
     | -- | The subject failed: a red required check, a gate that exited nonzero
       -- or vanished, a broken doctor line, or a private term found.
       SubjectFailed
-    | -- | A usage or profile error; nothing ran.
+    | -- | The call or the profile is what to fix: a usage or profile error,
+      -- or a call naming a pull request GitHub does not have; a read may
+      -- have run, nothing was written.
       UsageError
     | -- | Refused before any write, by a pre-check or by GitHub's own
       -- refusal; the message names the next command when one exists.

@@ -9,12 +9,18 @@ here, and each says where the repository checks it.
 - The first line of stdout answers the question: the verdict, or whatever
   was asked for. The rest is detail, one item per line, in aligned columns,
   ASCII only in the tool's own words: `OK`, `FAIL`, `WARN`, `SKIP`, `[x]`,
-  `->`. A line the tool echoes but did not write (a log's tail, a
-  dirty-tree row, a process's argv) keeps its characters in the text form,
+  `->`; a report whose items carry a body (a comment's text) prints one
+  block per item, a heading line then the body's lines indented. A line the
+  tool echoes but did not write (a log's tail, a dirty-tree row, a
+  process's argv, a body's line) keeps its characters in the text form,
   ASCII or not, except the controls (every one but the tab) and the line
   and paragraph separators, each shown as `?` since it breaks or hides a
-  line; an invalid byte reads as U+FFFD (the replacement character) and is
-  kept; the `--json` form keeps the text exact.
+  line; a carriage return ending a line of an echoed multi-line body is the
+  line end's own and is dropped, not shown, every other control still `?`
+  (the entry "A body's lines are split on the newline, a carriage return
+  before it dropped" in `docs/agents/decisions.md`); an invalid byte reads
+  as U+FFFD (the replacement character) and is kept; the `--json` form
+  keeps the text exact.
   Checked by the render tests, which assert printable ASCII over the
   verdict line where an echoed line follows, and over the whole text
   elsewhere, and pass a tab, a bullet and an accented letter through an
@@ -36,12 +42,19 @@ here, and each says where the repository checks it.
   reply is answered by a report, never by a flag: a field no report carries
   joins the report of the command whose subject it is, so every consumer
   gets it computed once. A filter that only selects or reshapes carried
-  fields is `--json | jq`, the intended use; no flag reshapes output.
-  Commands grow by field within a subject, never by shape. The command
-  words and flags have a budget beside the module limits: `ModuleRulesTest`
-  counts them from the `Cli` specs against a limit set from the first
-  measurement with its reason; past the limit, a new one retires or merges
-  one. Checked by `ModuleRulesTest`; review.
+  fields is `--json | jq`, the intended use; no flag reshapes output. One
+  exception: a flag may narrow a report to the items that still need the
+  agent's action (`threads --unresolved` keeps the threads not marked
+  resolved), since the text form cannot be filtered downstream and the
+  narrowed set is the command's own question; such a flag never adds,
+  removes or reshapes a field, and the flag budget keeps such flags scarce
+  (the entry "A flag may narrow a report to the items that still need the
+  agent's action" in `docs/agents/decisions.md`). Commands grow by field
+  within a subject, never by shape. The command words and flags have a
+  budget beside the module limits: `ModuleRulesTest` counts them from the
+  `Cli` specs against a limit set from the first measurement with its
+  reason; past the limit, a new one retires or merges one. Checked by
+  `ModuleRulesTest`; review.
 - The token never appears in output, logs, state or argv. Checked by the
   token's type, which derives neither `Show` nor `Eq` and has no JSON
   instance, with the Authorization header as its one use; and by its test
@@ -63,7 +76,7 @@ codes; the parse-table test reads every command's `--help`.
 | --- | --- | --- |
 | 0 | done: the report printed, the gate passed, the write landed as planned | continue |
 | 1 | the subject failed: a red required check, a gate that exited nonzero or vanished, a broken doctor line, a private term found | read the report and fix the subject |
-| 2 | usage or profile error; nothing ran | fix the call or the profile |
+| 2 | the call or the profile is what to fix: a usage or profile error, or a call naming a pull request GitHub does not have; a read may have run, nothing was written | fix the call or the profile |
 | 3 | refused before any write, by a pre-check or by GitHub's own refusal (a 422); the message names the next command when one exists | run the next command, or fix what the refusal names |
 | 4 | not finished: the subject is still running (a wait's bound elapsed, or a status read found it pending); state saved where the command keeps state | call again, or wait |
 | 5 | written, but the read-back differs from the plan | check by hand before anything else |

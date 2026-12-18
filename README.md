@@ -20,10 +20,12 @@ Five commands exist today:
   root, with the TCP ports it listens on, so a session sees what runs under
   its checkout before it pauses; nothing is killed. When to run it:
   [docs/use/gate-and-ps.md](docs/use/gate-and-ps.md#the-three-rules-under-a-tool-timeout).
-- `threads`: what every review thread of a pull request says, whole and
-  with whether it is resolved, so a reply or a fix answers the thread's
-  last word and not its first; the review bodies and the conversation
-  comments follow (`threads N`, `threads N --unresolved`).
+- `threads`: prints every review thread of a pull request, whole, with
+  whether it is resolved, and after the threads the review bodies and the
+  conversation comments. Run it before a reply or a fix, so the reply or
+  the fix answers a thread's last reply, not its root. The two forms are
+  `threads N` and `threads N --unresolved`, which prints only the threads
+  not marked resolved; `N` is the pull request's number.
 
 The commands to come will answer what is new on a pull request, which
 required check is red and why, and what a session cost. Every command

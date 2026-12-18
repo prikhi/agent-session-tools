@@ -86,6 +86,11 @@ Words these docs use, each defined once:
   `statusCheckRollup`), one entry per check run or status context.
 - A window: the span of time a read covers; the activity read's comments and
   timeline items since a moment.
+- The conversation: a pull request's review threads, submitted reviews and
+  conversation comments, whole (the type `Conversation`). The conversation
+  read: the activity query with the timeline and the checks left out and no
+  window. A conversation comment: a comment on the pull request itself, not
+  in a review thread (GitHub's Conversation tab).
 - A fence: an hlint rule in `.hlint.yaml` naming which modules may import a
   module tree (`X.Internal.*` from `X`'s own modules only).
 - The wiring: the `Console.*` modules, which call the parser, load the
@@ -525,7 +530,7 @@ src/AgentSessionTools/      the library's AgentSessionTools.* modules; each modu
 src/Console/                the library's wiring modules: Main's dispatch table, one module per command group
 test/                       one tasty suite; test/Main.hs lists the groups
 test/ModuleRulesTest.hs     the module rules: the headers, the fences, the limits
-test/fixtures/github/       captured GitHub replies with neutral values, one per decoder; the fixture server serves them
+test/fixtures/github/       captured or derived GitHub replies with neutral values, one per decoder; the fixture server serves them
 test/golden/                the stored JSON form of each report and each state file, which the suite compares and never writes
 ```
 
