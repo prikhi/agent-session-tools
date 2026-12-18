@@ -129,8 +129,9 @@ authorLine author at = "  " <> plainText author.unLogin <> " " <> wholeSeconds a
 -- | A time in ISO 8601 UTC with @Z@ at a fixed width: whole seconds, a
 -- fraction of a second dropped, so the author lines keep one column (the
 -- entry "A body's lines are split on the newline, a carriage return
--- before it dropped" in @docs/agents/decisions.md@). From
--- 2026-12-08T10:00:00.5 UTC it is @2026-12-08T10:00:00Z@.
+-- before it dropped" in @docs/agents/decisions.md@, its paragraph on the
+-- author line's time). From 2026-12-08T10:00:00.5 UTC it is
+-- @2026-12-08T10:00:00Z@.
 wholeSeconds :: UTCTime -> Text
 wholeSeconds = T.pack . formatTime defaultTimeLocale "%Y-%m-%dT%H:%M:%SZ"
 

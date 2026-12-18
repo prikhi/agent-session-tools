@@ -2434,9 +2434,10 @@ JSON form keeps every body exact.
 
 The author line's time in the same text form has a fixed width: it is
 printed as whole seconds through `formatTime` (`%Y-%m-%dT%H:%M:%SZ`),
-since `iso8601Show`'s width follows the value's fraction of a second and
-GitHub sends whole seconds (every timestamp in the fixtures and in the
-live reads of 2026-12-18), so the author lines keep one column.
+since `iso8601Show`'s width follows the value's fraction of a second, and
+a fraction on one line would widen it alone. GitHub sends whole seconds
+(every timestamp in the fixtures and in the live reads of 2026-12-18), so
+the dropped fraction loses nothing, and the author lines keep one column.
 
 Refused: folding the whole body as one echoed line (a body is many lines,
 and its shape is what the reader wants); dropping every `\r` (one inside

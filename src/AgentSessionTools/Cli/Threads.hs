@@ -2,9 +2,9 @@
 The suite ties the exit list to the report's exit function and to the
 exits the report produces, and the request count to the fake's call
 count. The one choice here: @N@ goes through 'readDecimal', then
-'parsePullNumber'. A refusal is the parser's message, which names @N@. A
-dash-led @N@ such as @-1@ reaches them only after @--@, since cmdargs
-reads a dash-led word as a flag first.
+'parsePullNumber'. A refusal is the message of 'parsePullNumberRaw', which
+names @N@. A dash-led @N@ such as @-1@ reaches them only after @--@, since
+cmdargs reads a dash-led word as a flag first.
 -}
 module AgentSessionTools.Cli.Threads
     ( threads

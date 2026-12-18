@@ -27,6 +27,9 @@ this file.
   in the dev shell): it rewrites a `-- ^` after a constructor into a `-- |`
   before it, so the other form never survives `nix fmt`. Checked by fourmolu
   and by the haddock coverage check.
+- A one-field newtype carries the type's haddock alone, its constructor and
+  field on the type's line (`newtype PullNumber = PullNumber {unPullNumber
+  :: Int}`); the type's haddock says what the field holds.
 - One clause per sentence. A colon or a semicolon joining two clauses, the
   second explaining or following from the first, is this project's voice
   and counts as two sentences; this file's own examples do it.

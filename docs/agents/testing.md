@@ -27,11 +27,11 @@
   follows gh's own token handling, and its test file names it.
 - A fixture is a real reply whose keys and shape are kept while each value
   is replaced by a neutral one. Or it is derived from a captured reply when
-  no capture has the read's shape, the derivation named in the decoder's
-  test home (the conversation fixtures: the conversation group's haddock in
+  no capture has the read's shape, the derivation named in the test home
+  that reads it (`conversation.json`: the conversation group's haddock in
   `GitHub.WireTest`; the paged pairs: the `gh` helper's haddock in
-  `GitHub.EffectsTest`). No actual login, title, body, host or repository
-  name, because the tree is public.
+  `GitHub.EffectsTest`, their one reader). No actual login, title, body,
+  host or repository name, because the tree is public.
 - A GitHub effect's fake and its real interpreter agree: a parity test runs
   the same program through both, the real one against a local fixture
   server, and demands the same result from each.
@@ -82,7 +82,8 @@
   stored value as JSON, so the file's layout is free; a missing golden fails
   with the value to store, and the suite never writes one.
 - Fixtures (`test/fixtures/github/`): a captured or derived reply per
-  decoder, more where paging is tested (a paged read adds its page pair),
+  decoder, more where paging is tested (a paged connection adds its page
+  pair),
   its keys and shape kept and every value neutral; a decoder test reads one
   through `fixtureFile`, and the fixture server serves it in a parity case.
 - Scratch repositories (`test/AgentSessionTools/Scratch.hs`): a real git

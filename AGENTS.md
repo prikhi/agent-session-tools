@@ -553,8 +553,8 @@ lists the commands; a command's module is `AgentSessionTools.<Command>`.
     the effects it requires, no more, and returns a typed report, with the
     exit function `<report>Exit` beside the report, its pure decisions under
     `AgentSessionTools.<Command>.Internal.*` (a helper over one type's
-    constructors lives beside the type instead, even when it decides:
-    Bindings and docs) and its text renderer in
+    constructors lives beside the type instead, even when it decides; the
+    Bindings and docs law above) and its text renderer in
     `AgentSessionTools.<Command>.Render`, composed by
     `AgentSessionTools.Render`;
   - the wiring module `Console.AgentSessionTools.Command.<Group>`, plus the

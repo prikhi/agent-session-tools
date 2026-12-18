@@ -1,6 +1,6 @@
 {-# LANGUAGE TypeFamilies #-}
 
-{- | Reading a pull request's activity, every connection or its conversation alone:
+{- | Reading a pull request's activity, all of it or its conversation alone:
 one GraphQL query per pull request. The activity read fetches the
 comments (newest first by @updatedAt@, read until the first older than
 the window), the reviews, the review threads, the timeline items since
@@ -98,8 +98,8 @@ getActivity repository number since = send $ GetActivity repository number since
 -- every submitted review and every review thread, with no window; an
 -- 'ApiFailure' when GitHub could not be read, 'NotFound' at the pull
 -- request's path for a pull request GitHub does not have. A thread with
--- more than 100 comments is refused: its comments are a one-page
--- connection of the query, and the failure names the field.
+-- more than 100 comments fails the read as 'Undecodable', naming the
+-- field: its comments are a one-page connection of the query.
 getConversation :: (Activity :> es) => Repository -> PullNumber -> Eff es (Either ApiFailure Conversation)
 getConversation repository number = send $ GetConversation repository number
 
