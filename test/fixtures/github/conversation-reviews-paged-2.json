@@ -1,0 +1,36 @@
+{
+ "data": {
+  "repository": {
+   "pullRequest": {
+    "title": "A title.",
+    "state": "OPEN",
+    "isDraft": false,
+    "headRefOid": "6cbf8296992ed26ef20ef962ce12435dc58acaa9",
+    "baseRefName": "main",
+    "mergeable": "MERGEABLE",
+    "url": "https://github.test/example-org/example-repo/pull/110860",
+    "reviews": {
+     "totalCount": 3,
+     "pageInfo": {
+      "hasNextPage": false,
+      "endCursor": "CURSOR_16"
+     },
+     "nodes": [
+      {
+       "author": {
+        "login": "example-user"
+       },
+       "state": "COMMENTED",
+       "body": "A review.",
+       "submittedAt": "2026-12-16T22:39:56Z",
+       "commit": {
+        "oid": "c19b43cd8fd7a5f1d87a1138cc007c2779371dbe"
+       },
+       "url": "https://github.test/example-org/example-repo/pull/110860#pullrequestreview-1000000160"
+      }
+     ]
+    }
+   }
+  }
+ }
+}

@@ -2,7 +2,7 @@
 
 A Haskell command-line tool: one command for each question a coding agent
 keeps asking about a GitHub repository, its git checkout or its own session.
-Four commands exist today:
+Five commands exist today:
 
 - `doctor`: can this machine run the tool here (a profile for the checkout,
   gh's login, the token, the state dir, git and gh). The files it names:
@@ -20,6 +20,13 @@ Four commands exist today:
   root, with the TCP ports it listens on, so a session sees what runs under
   its checkout before it pauses; nothing is killed. When to run it:
   [docs/use/gate-and-ps.md](docs/use/gate-and-ps.md#the-three-rules-under-a-tool-timeout).
+- `threads`: prints every review thread of a pull request, whole, with
+  whether it is resolved, then, after the threads, the review bodies and
+  the conversation comments, so that a reply or a fix answers a thread's
+  last reply, not its root. The two forms are `threads N` and
+  `threads N --unresolved`, which prints only the threads not marked
+  resolved (the review bodies and the conversation comments still print);
+  `N` is the pull request's number.
 
 The commands to come will answer what is new on a pull request, which
 required check is red and why, and what a session cost. Every command

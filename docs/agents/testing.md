@@ -26,8 +26,12 @@
 - Security-critical code imitates a named vetted reference: the token code
   follows gh's own token handling, and its test file names it.
 - A fixture is a real reply whose keys and shape are kept while each value
-  is replaced by a neutral one: no actual login, title, body, host or
-  repository name, because the tree is public.
+  is replaced by a neutral one. Or it is derived from a captured reply when
+  no capture has the read's shape, the derivation named in the test home
+  that reads it (`conversation.json`: the conversation group's haddock in
+  `GitHub.WireTest`; the paged pairs: the `gh` helper's haddock in
+  `GitHub.EffectsTest`, their one reader). No actual login, title, body,
+  host or repository name, because the tree is public.
 - A GitHub effect's fake and its real interpreter agree: a parity test runs
   the same program through both, the real one against a local fixture
   server, and demands the same result from each.
@@ -60,9 +64,11 @@
   that never waits. The world lives in a state effect, so what a program
   writes it reads back; every GitHub call and every program run is logged as
   a typed `FakeCall`, which the request-count tests read. The GitHub fakes
-  (`Pulls`, `Activity`) are `test/AgentSessionTools/GitHub/Fake.hs`, inside
-  the GitHub fence, so the window cut is reached as the real interpreter
-  reaches it.
+  (`Pulls`; `Activity`, whose activity read cuts the held comments at the
+  window and whose conversation read answers from the same held activity)
+  are `test/AgentSessionTools/GitHub/Fake.hs`, inside the GitHub fence, so
+  the window cut and the conversation's sort are reached as the real
+  interpreter reaches them.
 - The fixture server (`test/AgentSessionTools/Fixture.hs`): a local warp
   server the real request layer talks to; each test gives a handler, and the
   server records every request it receives with its body, so a test checks
@@ -75,8 +81,10 @@
   `test/golden/`): `assertGolden` compares a report's JSON form with the
   stored value as JSON, so the file's layout is free; a missing golden fails
   with the value to store, and the suite never writes one.
-- Fixtures (`test/fixtures/github/`): one captured reply per decoder, its
-  keys and shape kept and every value neutral; a decoder test reads one
+- Fixtures (`test/fixtures/github/`): a captured or derived reply per
+  decoder, more where paging is tested (a paged connection adds its page
+  pair),
+  its keys and shape kept and every value neutral; a decoder test reads one
   through `fixtureFile`, and the fixture server serves it in a parity case.
 - Scratch repositories (`test/AgentSessionTools/Scratch.hs`): a real git
   checkout under a temporary directory with a bare `origin` beside it and one
@@ -107,6 +115,15 @@
   child listed from the real `/proc`). `AgentSessionTools.Gate.DecisionsTest`
   and `AgentSessionTools.Ps.DecisionsTest`, named under the trees they test
   so the fences admit them, cover the pure decisions.
+- The threads group: `AgentSessionTools.ThreadsTest` runs the command on the
+  fakes through its public surface over one pull request's held activity
+  (the report and its golden, the comments' order, the selection by
+  enumeration of `ThreadSelection` and of `ThreadResolution`, the request
+  count, a missing pull
+  request's error and exit, the exit list tied both ways, the text form's
+  fold); the conversation read itself is covered beside the activity read
+  (`GitHub.WireTest` for its reply and sort, `GitHub.EffectsTest` for the
+  parity and the paging).
 - `ModuleRulesTest`: the module rules over the real tree, and over decoys
   that break each one (a Main too long or importing a command; a suite Main
   importing a wiring module; an Internal module with no fence; a module
@@ -117,6 +134,6 @@
   from.
 - `AgentSessionTools.ExitTest`: the seven exits through `exitCode`, by
   enumeration. Each command's exit list (`doctorExitHelp`, `scanExitHelp`,
-  the six gate lists and `psExitHelp`, in the command's spec module) is tied
-  by tests to the help it prints and to the exits the command's reports
-  produce.
+  the six gate lists, `psExitHelp` and `threadsExitHelp`, in the command's
+  spec module) is tied by tests to the help it prints and to the exits the
+  command's reports produce.

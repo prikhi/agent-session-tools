@@ -2268,3 +2268,204 @@ that grew the docs is the budgets entry's own doubt, realized here. The
 time tables are posted in the ticket's close comment from this change on:
 this audit had to read the time data off one machine's run notes, and the
 close comment is the home the next audit can reach.
+
+## 2026-12-18: The conversation read is a second operation of the activity effect, over the one query
+
+`threads` reads GitHub through `GetConversation`, a second operation of
+the `Activity` effect over the same query text as `GetActivity`. The
+conversation read sets the query so:
+
+- the comments, the reviews and the review threads are on the first
+  page;
+- the timeline's and the checks' `@include(if:)` flags are false;
+- every comment is read, with no window cut;
+- each connection is paged on its own cursor, as the activity read pages
+  it;
+- `$since` is `null`.
+
+`$since` is nullable now (`DateTime`, no longer `DateTime!`). Three
+vendor facts let it be: `since` is a nullable argument of
+`timelineItems` (the GraphQL reference's `PullRequest` object); a field
+under `@include(if: false)` is absent from the reply (the GraphQL spec,
+Directives); a declared variable that a field of the document names is
+used whether or not the field is included (the spec's All Variables Used
+rule). `activityVariables` takes which read a request serves
+(`ActivityRead`: `WholeActivity` with its window, or `ConversationOnly`)
+beside the page.
+
+`Conversation` lives in `GitHub.Activity` beside `PullActivity`. Its
+comments are oldest first by creation: the query yields them newest
+first by update time, for the window cut, and `conversationOf` sorts
+them; the fake answers through the same function. The sort is stable, so
+comments created in the same second keep the query's order (base's
+haddock for `Data.List.sortOn`: "keeping duplicates in the order they
+appeared in the input"). Its reviews and its threads are sorted the same
+way, the reviews by their submission time and the threads by their root
+comment's creation time: GitHub's `reviews` and `reviewThreads`
+connections take no `orderBy` (the GraphQL reference's `PullRequest`
+object, the two fields' arguments: `reviews` takes `after`, `before`,
+`first`, `last`, `states` and `author`; `reviewThreads` takes `after`,
+`before`, `first` and `last`) and no page states their order (the live
+reads of 2026-12-18 came back ascending), so the order is the function's
+guarantee, not an assumption about the vendor.
+
+The conversation reply's decoder is a new module,
+`GitHub.Internal.Wire.Conversation`, composed from the exported
+per-connection page decoders of `Wire.Activity`, each reading its own
+connection from the one pull request object of the reply. The
+conversation read is its own topic, so it has its own module; what
+prompted a look at `Wire.Activity`'s topics was its size, 461 lines
+against the 500-line limit, a signal for a reader and never a target.
+
+Reason: the design's Commands table, its requests cell for `threads`, is
+one request per 100 threads, reviews or comments, and the query text,
+the per-connection decoders and the flags were already the shared piece.
+The cost of a request has a live receipt: one request costs one
+rate-limit point, read 2026-12-18 through `rateLimit { cost }` added to
+a probe copy of the query (the shipped query carries no `rateLimit`
+field) on three pull requests (a public repository's pull request 2 and
+two of the owner's), the same for the whole-activity read;
+the REST `rate_limit` counter lags across two reset buckets, so a
+before/after delta on it reads flat.
+
+Refused: `getActivity` with a sentinel `since` (`UTCTime` has no
+`Bounded` instance, so a sentinel is a hand-picked date, a precondition
+every caller checks and the callee should own; and the timeline and the
+checks ride along, a second page each on a pull request with 143
+timeline items and 109 rollup contexts, the counts `getActivityRequests`'
+haddock records, against the requests cell); a separate effect or a
+second query text (a second copy of the shared piece: the text, the
+decoders and the flags).
+
+Doubts: the conversation reply still carries the pull request's own
+fields, which its decoder ignores; a reader of the fixture may take them
+for read values. A thread of more than 100 comments is refused by name
+under this read as under the activity read.
+
+## 2026-12-18: `apiFailureExit` maps `NotFound` to a usage error and every other failure to unreachable
+
+`threads` is the first command that hands an `ApiFailure` to the wiring,
+so the failure gets its exit function beside its type, `apiFailureExit`
+in `GitHub.Failure` (the helper that knows the constructors lives beside
+the type): `NotFound` is a usage error (exit 2), every other constructor
+unreachable (exit 6), each constructor named, so a tenth constructor
+stops the build. Reason: a
+`NOT_FOUND` re-tagged to the pull request's path means the number names
+no pull request of the profile's repository, and the call is what the
+agent changes; a challenged token, a rate limit, a server error or an
+undecodable reply are calls the tool could not make, and the stop line
+says what to do where the line has a step (doctor for `Challenged`, the
+wait for `RateLimited`; for `Undecodable`, `UnexpectedStatus`,
+`PagingBroken` and `GraphQLErrors` the line names the failure alone, and
+the exit-6 row of `docs/agents/cli.md`, `doctor` then retry, is the
+move). `threadsErrorExit` ranges over it; `threadsExit` is `Done`
+whatever the report holds, so `threadsExitHelp` lists exit 0 alone
+(every command can return 2 and 6).
+
+Exit 2's row in `docs/agents/cli.md` and the `UsageError` haddock in
+`Exit.hs` read "usage or profile error; nothing ran" before this
+mapping, and a `NotFound` arrives after one request ran. Both now read
+"the call or the profile is what to fix: a usage or profile error, or a
+call naming a pull request GitHub does not have; a read may have run,
+nothing was written". The code keeps its one meaning (the agent fixes
+the call or the profile), and the claim about what ran is the true one.
+
+Refused: a per-command mapping inside `Threads` (every GitHub-reading
+command would copy it); `NotFound` as unreachable (the tool reached
+GitHub, and GitHub answered).
+
+Doubts: a `NotFound` can also mean the token cannot see a private
+repository. GitHub's REST troubleshooting page says so, under "`404 Not
+Found` for an existing resource": "If you make a request to access a
+private resource and your request isn't properly authenticated, you will
+receive a 404 Not Found response. GitHub uses a 404 Not Found response
+instead of a 403 Forbidden response to avoid confirming the existence of
+private repositories."
+(<https://docs.github.com/en/rest/using-the-rest-api/troubleshooting-the-rest-api>).
+That the GraphQL `NOT_FOUND` this read gets follows the same rule is
+unverified: no page read says it. The stop line names the path, and
+`doctor` is one command away.
+
+## 2026-12-18: The threads report reuses the activity's element types
+
+`ThreadsReport` holds `[ReviewThread]`, `[Review]` and `[Comment]` of
+`GitHub.Activity`; the ticket's block declared `Thread` (a root and its
+replies), `ReviewBody` and a `Comment` of its own, and none is minted.
+Reason: `ReviewThread.comments` already holds the root first then every
+reply, the thread's last reply last; `Review` is the block's `ReviewBody`
+plus `url`; the block's `Comment` is the tree's. One source, and the
+abstraction exists at its first instance already: a second type for the
+same thing would be a copy. The ticket's own line is the rule in force:
+"shared types as declared in `AgentSessionTools.GitHub.Types`,
+`.Failure`, `.Pull` & `.Checks` (the core ticket; the tree is `GitHub.*`,
+not `Forge.*`)". The design document's threads block is patched at the
+close to the shipped shapes.
+
+The report's list of threads is the field `reviewThreads`, the
+activity's own name for it, so one name serves the type `ReviewThread`,
+the conversation and the report. The block's error constructor
+`ThreadsRead` is `ConversationUnread` in the tree, since every sibling
+error constructor names the failure (`ScanGitFailed`, `OwnLineUnread`);
+the design is patched at the close.
+
+Refused: the block's types as a public second copy over the activity's
+(two names for one thing, and a conversion that can drift).
+
+Doubts: a consumer that wants the root apart from the replies splits the
+`NonEmpty` itself; the first such consumer names a helper beside
+`ReviewThread`.
+
+## 2026-12-18: A body's lines are split on the newline, a carriage return before it dropped
+
+The text form of `threads` prints a comment's or a review's body as its
+lines, each indented under its author line and each through the
+echoed-text fold. The body is split on `\n`, and a `\r` ending a line is
+dropped before the fold. Reason: many bodies arrive with a `\r` before
+each `\n`, and the fold shows a `\r` as `?`, so every line of such a body
+would end in `?`; the `\r` before a newline is the line end's own and
+carries nothing. The receipt: of GitHub's own CLI repository's last 100
+issue comments, read 2026-12-18 through
+`gh api repos/cli/cli/issues/comments?per_page=100`, 54 carry a `\r`
+before a `\n` (33 of its last 100 review comments do); the owner's own
+comments on another repository carried none, since his client sends `\n`
+alone, so the `\r` is the writing client's, not GitHub's. A `\r`
+elsewhere in a line still folds to `?`, as the fold's entry says, and the
+JSON form keeps every body exact.
+
+The author line's time in the same text form has a fixed width: it is
+printed as whole seconds through `formatTime` (`%Y-%m-%dT%H:%M:%SZ`),
+since `iso8601Show`'s width follows the value's fraction of a second, and
+a fraction on one line would widen it alone. GitHub sends whole seconds
+(every timestamp in the fixtures and in the live reads of 2026-12-18), so
+the dropped fraction loses nothing, and the author lines keep one column.
+
+Refused: folding the whole body as one echoed line (a body is many lines,
+and its shape is what the reader wants); dropping every `\r` (one inside
+a line is a control that hides text, which the fold exists to show).
+
+Doubts: a body ending in `\r\r\n` keeps one `\r`, folded to `?`; none has
+been seen.
+
+## 2026-12-18: A flag may narrow a report to the items that still need the agent's action
+
+`threads --unresolved` prints only the threads not marked resolved, and
+the flag rule in `docs/agents/cli.md` admits it as the one exception to
+"no flag reshapes output": a flag may narrow a report to the items that
+still need the agent's action; it never adds, removes or reshapes a
+field; the flag budget keeps such flags scarce. Reason: the text form
+cannot be filtered downstream, and the narrowed set is the command's own
+question: which threads still need the agent's answer is why the command
+exists, and a re-check after a fix pass reads the unresolved threads
+whole. The ticket's block and the design's threads section carry the
+flag, and the law the ticket cites (review comments are pulled as whole
+threads with their resolved state, the owner's ruling of 2026-11-24) is
+what the flag serves in one call: the threads that still need an answer,
+whole, with their state.
+
+Refused: dropping the flag for `--json | jq` (`jq` cannot help a reader of
+the text form, and the unresolved set is one call's question by the law
+the ticket cites).
+
+Doubts: every later selection flag will cite this entry; the budget is
+the bound, and a flag that selects by a field with no "still needs the
+agent's action" reading is not this exception.

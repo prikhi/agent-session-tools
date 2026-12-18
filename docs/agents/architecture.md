@@ -8,13 +8,13 @@ The same three layers at every level:
    them): call the parser, load the profile and the token, wire the
    interpreters once, print, exit. No decisions.
 2. Commands over effects (`AgentSessionTools.<Command>`: `Doctor`, `Scan`,
-   `Gate` and `Ps` today; the design's `Pull.*` and `Census.*` groups when their
-   tickets land): gather facts through the effects, decide with a pure
-   function over the typed facts (a plan or a verdict), carry the plan out
-   through effects, return a typed report. A command's reads that its
-   commands share, made through the effects and deciding nothing
-   (`Gate.Internal.Read`), sit in this layer under the command's Internal
-   tree, imported by the command's modules only.
+   `Gate`, `Ps` and `Threads` today; the design's `Pull.*` and `Census.*`
+   groups when their tickets land): gather facts through the effects,
+   decide with a pure function over the typed facts (a plan or a verdict),
+   carry the plan out through effects, return a typed report. A command's
+   reads that its commands share, made through the effects and deciding
+   nothing (`Gate.Internal.Read`), sit in this layer under the command's
+   Internal tree, imported by the command's modules only.
 3. Pure decisions, in modules named for what they decide
    (`<Command>.Internal.*`: the command's own decisions, imported by the
    command's modules only; `GitHub.Internal.Http.*`, `Git.Internal.Output`,
@@ -37,14 +37,27 @@ The rules, each with what checks it:
   `.hlint.yaml` fences `Console.**` to itself and the executable's `Main`;
   that fence admits any module named `Main`, so `ModuleRulesTest` checks on
   its own that the suite's `test/Main.hs` imports no `Console.*` module.
+- The command line is the wiring's: `AgentSessionTools.Cli` and its tree
+  (`Cli.Types`, the group spec modules, `Cli.Internal.*`) are imported by
+  `Console.*`, by `AgentSessionTools.Render` for the usage stop and by each
+  other, never by a command module; a command's option types live in the
+  command's own types module, which `Cli.Types` imports (`ThreadSelection`
+  in `Threads.Types`). `.hlint.yaml` fences `AgentSessionTools.Cli` and
+  `AgentSessionTools.Cli.*` to those importers and to the suite's top-level
+  test modules (`AgentSessionTools.*Test`, `AgentSessionTools.HelpText`),
+  which tie a command's exit list and request count to its spec.
 - An `X.Internal.*` module is imported only by `X`'s own modules, and by a
   test only when the test's module name sits under `X`
   (`AgentSessionTools.GitHub.Fake` may import
   `AgentSessionTools.GitHub.Internal.Wire.Activity`; `AgentSessionTools.Fake`
   may not); a pure decision called by its public parent lives under
   `X.Internal.*` (a shared piece whose only outside consumer is tests is
-  Internal). `.hlint.yaml` fences each Internal tree, and `ModuleRulesTest`
-  fails when an Internal module has no fence.
+  Internal). The precedence: a helper over one type's constructors lives
+  beside the type even when it decides (`selectThreads` beside
+  `ThreadSelection` in `Threads.Types`, as `exitCode` beside `Exit`);
+  `<Command>.Internal.*` holds the decisions that span types or need their
+  own test module. `.hlint.yaml` fences each Internal tree, and
+  `ModuleRulesTest` fails when an Internal module has no fence.
 - `Main` is a dispatch table: `Console.AgentSessionTools.Main` parses the
   command line and hands each command to its wiring module, nothing else.
   `ModuleRulesTest` fails when it passes the wiring limit or imports any of

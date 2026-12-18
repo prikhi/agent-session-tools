@@ -2,10 +2,12 @@
 options (@--profile@, @--json@) and the 'Command' sum: @doctor@ and
 @scan@; @gate launch@, @run@ and @wait@ each with an options record (the
 name and the command; the name and the bound); @gate log@ and @forget@
-with the name; @gate status@ and @ps@ with none. 'Parsed' is the outcome
-of a parse: run the 'Invocation', or print a text (help or the version)
-and stop. The command line error and its exit function are here too.
-"AgentSessionTools.Cli" parses into them; the wiring modules read them.
+with the name; @gate status@ and @ps@ with none; @threads@ with an
+options record (the pull request's number and which threads to keep).
+'Parsed' is the outcome of a parse: run the 'Invocation', or print a
+text (help or the version) and stop. The command line error and its
+exit function are here too. "AgentSessionTools.Cli" parses into them;
+the wiring modules read them.
 -}
 module AgentSessionTools.Cli.Types
     ( Invocation (..)
@@ -13,6 +15,7 @@ module AgentSessionTools.Cli.Types
     , Command (..)
     , GateCommandOptions (..)
     , WaitOptions (..)
+    , ThreadsOptions (..)
     , Parsed (..)
     , CommandLineError (..)
     , commandLineErrorExit
@@ -20,9 +23,10 @@ module AgentSessionTools.Cli.Types
 
 import AgentSessionTools.Exit (Exit (UsageError))
 import AgentSessionTools.Gate.Types (GateName)
-import AgentSessionTools.GitHub.Types (Seconds)
+import AgentSessionTools.GitHub.Types (PullNumber, Seconds)
 import AgentSessionTools.Process (Argv)
 import AgentSessionTools.Profile (ProfileName)
+import AgentSessionTools.Threads.Types (ThreadSelection)
 
 
 -- | What to run, and the options every command shares.
@@ -68,6 +72,10 @@ data Command
     | -- | @ps@: every process whose working directory is at or under the
       -- checkout root, with the TCP ports it listens on.
       Ps
+    | -- | @threads N [--unresolved]@: every review thread of a pull
+      -- request whole, with the review bodies and the conversation
+      -- comments beside them.
+      Threads ThreadsOptions
     deriving stock (Eq, Show)
 
 
@@ -87,6 +95,16 @@ data WaitOptions = WaitOptions
     -- ^ The gate's name.
     , bound :: Maybe Seconds
     -- ^ @--bound SECS@, instead of the profile's @bound-seconds@.
+    }
+    deriving stock (Eq, Show)
+
+
+-- | What @threads@ takes.
+data ThreadsOptions = ThreadsOptions
+    { number :: PullNumber
+    -- ^ @N@, the pull request's number.
+    , selection :: ThreadSelection
+    -- ^ Which review threads the report keeps.
     }
     deriving stock (Eq, Show)
 

@@ -29,6 +29,7 @@ import AgentSessionTools.Build
     , modifiedRow
     , port
     , renamedRow
+    , repository
     , supervisorIdentity
     , utc
     )
@@ -76,7 +77,9 @@ import AgentSessionTools.Git
     , StatusLetter (..)
     , StatusRow (..)
     )
-import AgentSessionTools.GitHub.Types (NextCommand (..), Seconds (..), Sha (..), parseNonZeroExit)
+import AgentSessionTools.GitHub.Effect.Pulls (pullPath)
+import AgentSessionTools.GitHub.Failure (ApiFailure (..), PagingProblem (..), TransportProblem (..))
+import AgentSessionTools.GitHub.Types (NextCommand (..), PullNumber (..), Seconds (..), Sha (..), parseNonZeroExit)
 import AgentSessionTools.Private (Term, parseTerm)
 import AgentSessionTools.Process
     ( Argv (..)
@@ -118,6 +121,7 @@ import AgentSessionTools.Render
     , renderWaited
     , scanStop
     , supervisorErrorStop
+    , threadsStop
     , tokenStop
     , usageStop
     )
@@ -131,6 +135,7 @@ import AgentSessionTools.Scan
     , ScanReport (..)
     )
 import AgentSessionTools.State (StateFailure (..), StateProblem (..))
+import AgentSessionTools.Threads (ThreadsError (..))
 import AgentSessionTools.Token (TokenError (..))
 
 
@@ -530,9 +535,42 @@ stopTests =
                     GateError "/l" $
                         LogNotThisLaunch demo
         assertNotContains "--profile" $ renderStop $ namedGateRefusalStop "gate log" Nothing $ NoSuchGate namedGate
+    , testCase "threads: every failure through its stop; doctor is the next command for a refused token alone" $ do
+        let table =
+                [ (NotFound $ pullPath repository $ PullNumber 8, Nothing)
+                , (RateLimited $ Seconds 9, Nothing)
+                , (Challenged, Just "next: agent-session-tools doctor")
+                , (ServerError 502, Nothing)
+                , (NoReply ConnectionRefused, Nothing)
+                , (Undecodable "field", Nothing)
+                , (UnexpectedStatus 302, Nothing)
+                , (PagingBroken EmptyPageWithNext, Nothing)
+                , (GraphQLErrors ["x."], Nothing)
+                ]
+        mapM_
+            ( \(failure, next) ->
+                assertEqual (show failure) next $
+                    List.find (T.isPrefixOf "next:") $
+                        T.lines $
+                            renderStop $
+                                threadsStopOf Nothing failure
+            )
+            table
+    , testCase "threads: the next command carries --profile NAME quoted, so a name with a space runs as is" $ do
+        T.lines (renderStop $ threadsStopOf (Just $ ProfileName "my profile") Challenged)
+            @?= [ "agent-session-tools: threads: the conversation could not be read (GitHub); "
+                    <> "GitHub refused the token or the account (401 or 403); run doctor."
+                , "next: agent-session-tools --profile 'my profile' doctor"
+                ]
+        assertContains "next: agent-session-tools --profile 'example' doctor\n" $
+            renderStop $
+                threadsStopOf exampleProfile Challenged
     ]
   where
     doctorNext = Just $ NextCommand "agent-session-tools doctor"
+    exampleProfile = Just $ ProfileName "example"
+    threadsStopOf profile failure = threadsStop profile $ ConversationUnread failure
+    missingPull = NotFound $ pullPath repository $ PullNumber 8
     namedGate = NamedGate {name = demo, recordFile = "/state/gates/demo.json"}
     stillRunning = GateStillRunningData {name = demo, supervisor = supervisorIdentity}
     starting = GateStillStartingData {name = demo, supervisor = Pid 7}
@@ -557,6 +595,10 @@ stopTests =
         , StopCase (tokenStop "watch" GhNotInstalled) "watch" "no token"
         , StopCase (tokenStop "watch" $ GhNoToken 1) "watch" "no token"
         , StopCase (tokenStop "watch" $ GhNotStarted "why") "watch" "no token"
+        , StopCase (threadsStopOf exampleProfile Challenged) "threads" "the conversation could not be read"
+        , StopCase (threadsStopOf Nothing Challenged) "threads" "run doctor"
+        , StopCase (threadsStopOf Nothing missingPull) "threads" "/pulls/8: not found"
+        , StopCase (threadsStopOf Nothing $ GraphQLErrors ["x."]) "threads" "GraphQL errors: x"
         , StopCase (launchRefusalStop Nothing $ GateStillRunning stillRunning) "gate launch" "demo is still running"
         , StopCase (launchRefusalStop Nothing $ GateStillStarting starting) "gate launch" "demo is still starting"
         , StopCase (namedGateRefusalStop "gate log" Nothing $ NoSuchGate namedGate) "gate log" "no gate named demo"

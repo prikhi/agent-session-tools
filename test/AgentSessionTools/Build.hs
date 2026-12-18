@@ -1,11 +1,12 @@
 {- | Small builders for the values tests put in worlds: the repository,
-logins, branches, commit ids, times, pull requests and their summaries;
-the demo gate's name, identities, command, paths and records; a
-process-table line; a socket table's header and rows; and the generators
-the properties share. Each takes only what tests vary and fills the rest
-with plain defaults; a builder over a parsed type errors on a refusal,
-since its input is the test's own literal. A value spelled here is
-spelled nowhere else in the suite.
+logins, branches, commit ids, times, pull requests and their summaries,
+a comment, a review and a review thread; the demo gate's name,
+identities, command, paths and records; a process-table line; a socket
+table's header and rows; and the generators the properties share. Each
+takes only what tests vary and fills the rest with plain defaults; a
+builder over a parsed type errors on a refusal, since its input is the
+test's own literal. A value spelled here is spelled nowhere else in the
+suite.
 -}
 module AgentSessionTools.Build
     ( -- * GitHub's values
@@ -16,6 +17,9 @@ module AgentSessionTools.Build
     , utc
     , pull
     , summary
+    , comment
+    , review
+    , thread
 
       -- * The demo gate
     , gateName
@@ -45,6 +49,7 @@ module AgentSessionTools.Build
     ) where
 
 import Data.ByteString (ByteString)
+import Data.List.NonEmpty (NonEmpty)
 import Data.Maybe (fromMaybe)
 import Data.Text (Text)
 import Data.Time (UTCTime (..), fromGregorian)
@@ -57,18 +62,25 @@ import Hedgehog.Range qualified as Range
 
 import AgentSessionTools.Gate (GateName, Launched (..), TreeState (..), logPath, parseGateName)
 import AgentSessionTools.Git (StatusLetter (..), StatusRow (..))
+import AgentSessionTools.GitHub.Activity (Comment (..), Review (..), ReviewThread (..))
 import AgentSessionTools.GitHub.Pull (PullHead (..), PullRequest (..), PullState, PullSummary (..))
 import AgentSessionTools.GitHub.Types
     ( Branch
+    , CommentSite (..)
+    , LineRef
+    , LineStanding
     , Login
     , MergeableState (..)
     , NonZeroExit
+    , Path (..)
     , PullNumber (..)
     , Readiness (..)
     , Repository (..)
     , RepositoryName (..)
     , RepositoryOwner (..)
+    , ReviewState
     , Sha
+    , ThreadResolution
     , Url (..)
     , parseBranch
     , parseLogin
@@ -135,6 +147,40 @@ summary number author state updatedAt =
         , url = Url $ "https://github.test/example-org/example-repo/pull/" <> T.pack (show number)
         , updatedAt
         }
+
+
+-- | A comment by the login at the time, with the body, never edited,
+-- anchored on pull request 7's page.
+comment :: Text -> UTCTime -> Text -> Comment
+comment author at body =
+    Comment
+        { by = login author
+        , at
+        , updatedAt = at
+        , body
+        , url = Url "https://github.test/example-org/example-repo/pull/7#discussion_r1000000001"
+        }
+
+
+-- | A review by the login at the time, in the state, with the body, made
+-- on the commit, anchored on pull request 7's page.
+review :: Text -> UTCTime -> ReviewState -> Text -> Sha -> Review
+review author at state body commit =
+    Review
+        { by = login author
+        , at
+        , state
+        , body
+        , commit
+        , url = Url "https://github.test/example-org/example-repo/pull/7#pullrequestreview-1000000001"
+        }
+
+
+-- | A review thread on the path at the line, resolved or not, its line
+-- current or outdated, with its comments: the root first.
+thread :: Text -> LineRef -> ThreadResolution -> LineStanding -> NonEmpty Comment -> ReviewThread
+thread path line resolution standing comments =
+    ReviewThread {site = CommentSite {path = Path path, line}, resolution, standing, comments}
 
 
 -- | A gate name from a literal.
