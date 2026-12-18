@@ -59,8 +59,8 @@ Words these docs use, each defined once:
   (its log with time stamps, the readers' reports, the gate logs); the
   session names their path in the ticket's first comment.
 - The durable homes: this repository, the tracker and a commit message,
-  where a ruling lands; a run resumes from them and from the run notes
-  named in the ticket.
+  where a ruling lands and a run resumes from; the run notes named in the
+  ticket hold the rest, on the machine that wrote them.
 - A receipt: the evidence for a claim, a file and line or a command and its
   output.
 - A miss: a defect that reached reality (a red check, a revert, a reopened
@@ -463,10 +463,10 @@ fixed in the close.
       TODO older than one milestone, each with a ticket or a removal.
 - [ ] The time table: from the session's transcript, one row per stage
       (the kickoff: the session's reads and its spike before the first
-      build; each build lane: a builder's run; the review round: the
+      build; each build lane: a builder's build; the review round: the
       readers' passes over the build, one per review row; each fix lane: a
-      run over the round's findings; the re-pass: the round run again over
-      the fixes; the check to green: from the last commit to the pull
+      builder's pass over the round's findings; the re-pass: the round run
+      again over the fixes; the check to green: from the last commit to the pull
       request's required check reading green) with its wall time, and one
       named change for the next ticket under it, kept with the run notes
       and posted in the ticket's close comment; the milestone audit reads

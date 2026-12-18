@@ -11,19 +11,19 @@ The same three layers at every level:
    `Gate` and `Ps` today; the design's `Pull.*` and `Census.*` groups when their
    tickets land): gather facts through the effects, decide with a pure
    function over the typed facts (a plan or a verdict), carry the plan out
-   through effects, return a typed report.
-3. Pure decisions, in modules named for what they decide
-   (`<Command>.Internal.*`: the command's own decisions, and the reads its
+   through effects, return a typed report. A command's reads that its
    commands share, made through the effects and deciding nothing
-   (`Gate.Internal.Read`), imported by the command's modules only;
-   `GitHub.Internal.Http.*`, `Git.Internal.Output`, the wire decoders,
-   `<Command>.Render` composed by `Render`, `Exit`):
+   (`Gate.Internal.Read`), sit in this layer under the command's Internal
+   tree, imported by the command's modules only.
+3. Pure decisions, in modules named for what they decide
+   (`<Command>.Internal.*`: the command's own decisions, imported by the
+   command's modules only; `GitHub.Internal.Http.*`, `Git.Internal.Output`,
+   the wire decoders, `<Command>.Render` composed by `Render`, `Exit`):
    which bucket (gh's word for a check's reading) a check falls in, a
    gate's liveness (whether it is running, passed, failed or vanished) and
    the next step of its wait, the exit code and the rendering today; what
    counts as news and whether a rerun is allowed when their tickets land.
-   No IO of its own (a shared read goes through an effect); the properties
-   and most unit tests live here.
+   No IO of its own; the properties and most unit tests live here.
 
 Why these layers and not a flat script: a decision inside IO cannot be tested
 without GitHub; the layers are what let the GitHub fake and the fixed clock

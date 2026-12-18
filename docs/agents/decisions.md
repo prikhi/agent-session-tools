@@ -2035,8 +2035,9 @@ gains the row "one run per session": a session runs one ticket's work
 from pickup to Done or to a handoff, then ends, and the next pickup is a
 new session. Reason: the gate ticket's run took 6 h 23 min from session
 start to the pull request green, of which the build lanes (the builders'
-runs) took 2 h 12 min and the review round with its three serial fix
-lanes (fix runs) and the re-pass (the second review pass) about
+builds) took 2 h 12 min and the review round with its three serial fix
+lanes (the builders' passes over the findings) and the re-pass (the
+second review pass) about
 3 h 50 min, with two compactions and about thirty reader and lane reports
 read whole into the asking session's context; the owner's read of pull
 request 1 (2026-12-17) asked whether a loop exists for the slow parts and
@@ -2148,12 +2149,14 @@ haddock, at the 17:01 measurement, named the widest as 22, a figure from
 before the gate ticket, while the shared GitHub types stood at 32: the
 haddock was stale, not the limit broken, and it names 32 since the fix
 commits. The 650 for `AGENTS.md`: the file is read whole at every
-session's start and by one law reader at every close; the two pull
-requests since the first build added 22 and 30 lines, and this one adds
-65 (567 at the gate ticket's merge to 632), so from 632 the 650 holds 18
-lines, less than one more pull request at any of those rates. The next
-change past it asks whether a section (the Words list, the Layout) moves
-to a topic file; a signal for the next audit's reader, not a target. The
+session's start and by one law reader at every close; 650 was set at the
+17:01 measurement (597 lines) to hold two more pull requests at the 22
+and 30 lines the two since the first build had added; this change alone
+then added 65 (567 at the gate ticket's merge to 632), so from 632 the
+650 holds 18 lines and the next change crosses it. The budget stays at
+650, not raised to fit: crossing it asks the question it exists to ask,
+whether a section (the Words list, the Layout) moves to a topic file; a
+signal for the next audit's reader, not a target. The
 11 for the review table: a row is a fresh reader at every close, the gate
 ticket's close spent 3 h 50 of its 6 h 23 in the review and fix stages,
 and a twelfth row retires or mechanizes one, as a command word past its
