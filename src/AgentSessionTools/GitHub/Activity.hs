@@ -1,10 +1,9 @@
-{- | A pull request's activity as the one GraphQL query yields it, decoded
-by "AgentSessionTools.GitHub.Internal.Wire.Activity": the pull request's
-own facts, its conversation comments within a window, its submitted
-reviews, its review threads whole, the timeline items since the window
-and the head commit's checks. The values these records share with the
-rest of the GitHub layer (logins, commit ids, sites, states) are in
-"AgentSessionTools.GitHub.Types".
+{- | A pull request's activity as the one GraphQL query yields it: the
+pull request's own facts, its conversation comments within a window, its
+submitted reviews, its review threads whole, the timeline items since
+the window and the head commit's checks. The values these records share
+with the rest of the GitHub layer (logins, commit ids, sites, states)
+are in "AgentSessionTools.GitHub.Types".
 -}
 module AgentSessionTools.GitHub.Activity
     ( PullActivity (..)

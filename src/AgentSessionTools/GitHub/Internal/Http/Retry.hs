@@ -1,6 +1,6 @@
-{- | Which failed requests are tried again, and how long the request
-layer waits first. Only reads are: a write that timed out may still have
-happened, and sending it again could open a pull request twice.
+{- | Which failed requests are tried again, and the wait before each retry.
+Only reads are: a write that timed out may still have happened, and
+sending it again could open a pull request twice.
 -}
 module AgentSessionTools.GitHub.Internal.Http.Retry
     ( retryReply

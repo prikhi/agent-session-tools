@@ -42,7 +42,8 @@ gate =
         "gate"
         ( "A build or test command started detached from the session by a supervisor (gate run, this same "
             <> "program), which runs it, writes its record and ends its log with EXIT=<code>; waited on under "
-            <> "a bound."
+            <> "a bound. Typical use: gate launch NAME -- CMD; gate wait NAME --bound 540; exit 4 means call "
+            <> "wait again. One command's flags: gate COMMAND --help."
         )
         "give a command (launch, run, wait, status, log, forget)"
         [launch, run, wait, status, gateLog, forget]
@@ -205,7 +206,7 @@ ps =
             , help =
                 "Every process whose working directory is at or under the checkout root, one line each: its pid, "
                     <> "the TCP ports it listens on and its argv, read from /proc; a process the account may not read "
-                    <> "is left out and counted. Nothing is killed."
+                    <> "is left out and counted. Run it before a pause and at a resume; nothing is killed."
             , exits = psExitHelp
             , requests = psRequests
             , stateFiles = "none"

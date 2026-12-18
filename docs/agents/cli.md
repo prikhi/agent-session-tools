@@ -8,12 +8,17 @@ here, and each says where the repository checks it.
 
 - The first line of stdout answers the question: the verdict, or whatever
   was asked for. The rest is detail, one item per line, in aligned columns,
-  ASCII only: `OK`, `FAIL`, `WARN`, `SKIP`, `[x]`, `->`. The tool's own
-  words are ASCII. A line it echoes but did not write (a log's tail, a
-  dirty-tree row, a process's argv) is folded onto printable ASCII in the
-  text form, a character outside it shown as `?`; the `--json` form keeps
-  the text exact. Checked by every render test, which asserts printable
-  ASCII over the whole text output.
+  ASCII only in the tool's own words: `OK`, `FAIL`, `WARN`, `SKIP`, `[x]`,
+  `->`. A line the tool echoes but did not write (a log's tail, a
+  dirty-tree row, a process's argv) keeps its characters in the text form,
+  ASCII or not, except the controls (every one but the tab) and the line
+  and paragraph separators, each shown as `?` since it breaks or hides a
+  line; an invalid byte reads as U+FFFD (the replacement character) and is
+  kept; the `--json` form keeps the text exact.
+  Checked by the render tests, which assert printable ASCII over the
+  verdict line where an echoed line follows, and over the whole text
+  elsewhere, and pass a tab, a bullet and an accented letter through an
+  echoed line unchanged.
 - A refusal or an error is one line on stderr, the stop line (`Stop` in
   `AgentSessionTools.Render`, rendered once by `renderStop`), in this form:
   `agent-session-tools: <command>: <what> (<where>); <why>.` When a next

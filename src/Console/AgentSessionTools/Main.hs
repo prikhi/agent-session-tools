@@ -1,7 +1,6 @@
-{- | The executable: parse the command line and hand the invocation to its
-command's wiring module ("Console.AgentSessionTools.Command.*"), nothing
-else. Each wiring module reads what its command needs, runs it under the
-stack, prints and exits with the report's code.
+{- | The executable's dispatch table: parse the command line and hand the
+invocation to its command's wiring module
+("Console.AgentSessionTools.Command.*"), nothing else.
 -}
 module Console.AgentSessionTools.Main
     ( run

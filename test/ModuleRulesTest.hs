@@ -1,13 +1,13 @@
 {- | The module rules (docs/agents/architecture.md, "Module rules") as checks
 over the source tree: every @X.Internal@ module is fenced in @.hlint.yaml@;
 the executable's Main stays a dispatch table and the suite's Main imports
-no wiring module; every @src@ module has its map line and every map line
-names a module; the wiring modules and every @src@ module stay under their
-limits; a module many others import is printed for review; no line passes
-the line-length limit; the command words and flags, counted from the
-program's @--help@, stay within their budgets. The limits are named
-constants below, each with its reason and the measurement it was set
-from; a number is a signal for a reader, never a target.
+no wiring module; every @src@ module opens with a header haddock whose
+first line is its map entry; the wiring modules and every @src@ module
+stay under their limits; a module many others import is printed for
+review; no line passes the line-length limit; the command words and flags,
+counted from the program's @--help@, stay within their budgets. The limits
+are named constants below, each with its reason and the measurement it was
+set from; a number is a signal for a reader, never a target.
 -}
 module ModuleRulesTest
     ( tests
@@ -15,14 +15,13 @@ module ModuleRulesTest
 
 import Control.Monad (filterM)
 import Data.List (intercalate, sort)
-import Data.Maybe (mapMaybe)
+import Data.Maybe (listToMaybe, mapMaybe)
 import Data.Text (Text)
 import System.Directory (doesDirectoryExist, doesFileExist, listDirectory)
 import System.FilePath (dropExtension, splitDirectories, takeExtension, (</>))
 import Test.Tasty (TestTree, testGroup)
 import Test.Tasty.HUnit (assertFailure, testCase, testCaseInfo, (@?=))
 
-import Data.Char qualified as Char
 import Data.Text qualified as T
 import Data.Text.IO qualified as T
 
@@ -44,10 +43,9 @@ tests =
         , testCase "the suite's Main imports no wiring module (the hlint fence admits any module named Main)" $ do
             text <- T.readFile suiteMain
             suiteMainProblems text @?= []
-        , testCase "every src module has its map line, and every map line names a module" $ do
+        , testCase "every src module opens with a header haddock whose first line is non-empty: its map entry" $ do
             modules <- sourceModules sourceRoot
-            mapText <- T.readFile mapFile
-            mapProblems (map (.name) modules) (mapModules mapText) @?= []
+            headerProblems modules @?= []
         , testCase "the wiring modules and every src module stay under their limits" $ do
             modules <- sourceModules sourceRoot
             sizeProblems modules @?= []
@@ -101,16 +99,19 @@ tests =
             unfenced modules fence @?= ["D"]
             unfenced modules (fence <> loose) @?= ["D"]
             unfenced (filter (/= "D.Internal.E") modules) fence @?= []
-        , testCase "an unmapped module and a stale map line are found; a matching map passes" $ do
-            let modules = ["A", "A.B"]
-                block = mapDocument ["-- a section", "A  -- what A holds", "A.B  -- what A.B holds"]
-            mapModules block @?= modules
-            mapProblems modules (mapModules block) @?= []
-            mapProblems ("C" : modules) (mapModules block) @?= ["C has no line in " <> T.pack mapFile]
-            mapProblems modules (mapModules (mapDocument ["A  -- a", "A.B  -- b", "A.C  -- gone"]))
-                @?= ["the map names A.C, which is not a module under " <> T.pack sourceRoot]
-            mapModules ("```\nA  -- before the heading\n```\n" <> mapDocument []) @?= []
-            mapModules (mapDocument ["prose A  -- not a module name"]) @?= []
+        , testCase
+            "a module with no header haddock, or one opening on an empty line, is found; a headed one passes"
+            $ do
+                let headed opening = Module {name = "A.B", text = T.unlines $ opening <> body}
+                    body = ["module A.B (b) where", "", "-- | A thing.", "b :: Int", "b = 1"]
+                    none = ["A.B has no header haddock before its module line: " <> headerAsks]
+                headerProblems [headed ["{- | What A.B holds, in a block.", "-}"]] @?= []
+                headerProblems [headed ["{-# LANGUAGE TypeFamilies #-}", "", "-- | What A.B holds, on one line."]]
+                    @?= []
+                headerProblems [headed []] @?= none
+                headerProblems [headed ["-- A plain comment is no haddock."]] @?= none
+                headerProblems [headed ["{- |", "What A.B holds, a line too late.", "-}"]]
+                    @?= ["A.B's header haddock opens on an empty line: " <> headerAsks]
         , testCase "a wiring module and a module past their limits are found" $ do
             let small = Module {name = "AgentSessionTools.Exit", text = padding 10}
                 wide =
@@ -191,9 +192,10 @@ sizeLimit = 500
 -- outside its own tree than this, and a change to it reaches most of the
 -- program. Measured at the first command line: the widest module was the
 -- shared types at 16 importers outside its tree; re-measured in the fix
--- pass after b964e28: 22. So the one line this prints is that module's,
--- for review. Printed, never failed: a shared type or the exit sum is
--- meant to be imported widely.
+-- pass after b964e28: 22; at the follow-ups: the shared GitHub types at
+-- 32. So the line this prints names every module past it (nine at the
+-- follow-ups), for review. Printed, never failed: a shared type or the
+-- exit sum is meant to be imported widely.
 fanInLimit :: Int
 fanInLimit = 10
 
@@ -263,11 +265,6 @@ sourceRoot = "src"
 -- | The directories the line-length rule reads.
 checkedRoots :: [FilePath]
 checkedRoots = ["app", "src", "test"]
-
-
--- | The module map, read by 'mapModules'.
-mapFile :: FilePath
-mapFile = "docs/agents/architecture.md"
 
 
 -- | Where the executable's Main may be, by the package that compiles it: the
@@ -384,41 +381,37 @@ allowedInMain =
         <> T.intercalate ", " allowedModulesInMain
 
 
--- | The module names of the map's lines: the lines of the first fenced block
--- after the "## Module map" heading that start with a module name, then two
--- spaces and @--@. The block's own section lines (starting with @--@) are not
--- map lines.
-mapModules :: Text -> [Text]
-mapModules document = mapMaybe mapLine block
+-- | Each module whose header is not its map entry, with why: the lines
+-- before its @module@ line hold no haddock opener (@{- |@ or @-- |@), or
+-- the opener's own line is empty after the marker. The header's first
+-- line is the module's entry in the map (docs/agents/architecture.md,
+-- "The map"), so an empty one lists nothing.
+headerProblems :: [Module] -> [Text]
+headerProblems modules = [held.name <> problem | held <- modules, Just problem <- [headerProblem held.text]]
+
+
+-- | What is wrong with a module text's header, if anything. From a text
+-- opening @{- | What it holds.@ it is 'Nothing'; from one whose first
+-- line is @module A (a) where@ it is @Just " has no header haddock before
+-- its module line: ..."@, the dots 'headerAsks' and the module's name
+-- left for 'headerProblems' to put in front.
+headerProblem :: Text -> Maybe Text
+headerProblem text = case mapMaybe opener $ takeWhile (not . T.isPrefixOf "module ") $ T.lines text of
+    [] -> Just $ " has no header haddock before its module line: " <> headerAsks
+    rest : _
+        | T.null (T.strip rest) -> Just $ "'s header haddock opens on an empty line: " <> headerAsks
+        | otherwise -> Nothing
   where
-    block =
-        takeWhile (not . isFence) $
-            drop 1 $
-                dropWhile (not . isFence) $
-                    drop 1 $
-                        dropWhile (/= "## Module map") $
-                            T.lines document
-    isFence = T.isPrefixOf "```"
-    mapLine line = case T.breakOn "  --" line of
-        (name, rest)
-            | not (T.null rest)
-            , isModuleName (T.stripEnd name) ->
-                Just (T.stripEnd name)
-        _ -> Nothing
-    isModuleName name = case T.uncons name of
-        Just (initial, _) -> Char.isUpper initial && T.all nameChar name
-        Nothing -> False
-    nameChar character = Char.isAlphaNum character || character == '.' || character == '_' || character == '\''
+    opener line = listToMaybe $ mapMaybe (`T.stripPrefix` line) ["{- |", "-- |"]
 
 
--- | The modules with no line in the map, then the map lines naming no module.
-mapProblems :: [Text] -> [Text] -> [Text]
-mapProblems modules mapped =
-    [name <> " has no line in " <> T.pack mapFile | name <- sort modules, name `notElem` mapped]
-        <> [ "the map names " <> name <> ", which is not a module under " <> T.pack sourceRoot
-           | name <- mapped
-           , name `notElem` modules
-           ]
+-- | What a header problem asks for: the map entry, and the opener's
+-- spelling, which is the formatter's (it writes a @{-|@ as @{- |@, and a
+-- @--|@ is no comment to GHC), so no other spelling reaches this check.
+headerAsks :: Text
+headerAsks =
+    "its first line is the module's map entry (docs/agents/architecture.md, The map); "
+        <> "the opener is {- | or -- |, as the formatter writes it"
 
 
 -- | The wiring modules (Console.AgentSessionTools.Command.*) over the wiring
@@ -556,11 +549,6 @@ sourceFiles root = go root >>= mapM (\path -> (path,) <$> T.readFile path)
         | isDirectory = go path
         | takeExtension path == ".hs" = pure [path]
         | otherwise = pure []
-
-
--- | A map document for the decoys: the heading, then the lines in one block.
-mapDocument :: [Text] -> Text
-mapDocument lines' = T.unlines $ ["## Module map", "", "```"] <> lines' <> ["```"]
 
 
 -- | A text of this many comment lines.

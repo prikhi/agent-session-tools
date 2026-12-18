@@ -43,7 +43,7 @@ import Data.Text.IO qualified as T
 import Hedgehog.Gen qualified as Gen
 import Hedgehog.Range qualified as Range
 
-import AgentSessionTools.Assert (assertPlainAscii, assertRight)
+import AgentSessionTools.Assert (assertPlainAscii, assertRight, assertVerdictAscii)
 import AgentSessionTools.Build
     ( childIdentity
     , code3
@@ -247,6 +247,9 @@ launchTests =
         exitCode (launchedExit launched) @?= exitCode Done
         assertPlainAscii $ renderLaunched launched
         assertGolden "gate-launched.json" launched
+    , testCase "the launched line is folded like an echoed line: a carriage return in the log's path becomes ?" $
+        T.takeWhile (/= '\n') (renderLaunched $ launchedFor demo supervisorIdentity "/tmp/a\rb.log")
+            @?= "launched demo pid=8 log=/tmp/a?b.log"
     , testCase "a stale record of the same name is passed over: supervisor live, no own record, the bound elapses" $ do
         let ran = run (worldWith [record stale, stat 7 100]) $ launch $ launchInput $ Seconds 2
         ran.got @?= Left GateError {file = recordFile, why = RecordNotWritten $ notWritten Live (Seconds 2) []}
@@ -430,14 +433,19 @@ waitTests =
         let ran = run (worldWith []) $ waitOn waitInput
         ran.got @?= Right (Left (NoSuchGate namedGate))
         exitCode (namedGateRefusalExit $ NoSuchGate namedGate) @?= exitCode Refused
-    , testCase "EXIT=0 last: passed at once, the elapsed seconds since the launch, the tail; exit 0" $ do
-        let ran = run (worldWith [record launched, logEntry $ logOf "hello\nEXIT=0\n", stat 7 100]) $ waitOn waitInput
-        ran.got @?= Right (Right $ waited Passed (Seconds 60) [headerText, "hello", "EXIT=0"])
+    , testCase "EXIT=0 last: passed at once, the elapsed seconds, the tail with its bullet kept; exit 0" $ do
+        let bulleted = logOf "hello \x2022\nEXIT=0\n"
+            ran = run (worldWith [record launched, logEntry bulleted, stat 7 100]) $ waitOn waitInput
+        ran.got @?= Right (Right $ waited Passed (Seconds 60) [headerText, "hello \x2022", "EXIT=0"])
         ran.waits @?= []
         report <- assertRight =<< assertRight ran.got
         exitCode (waitedExit report) @?= exitCode Done
-        assertPlainAscii $ renderWaited Nothing report
+        assertVerdictAscii $ renderWaited Nothing report
         assertGolden "gate-waited.json" report
+    , testCase "a byte that is not UTF-8 in the log reads as U+FFFD in the tail; the wait reaches its verdict" $ do
+        let raw = TE.encodeUtf8 (headerText <> "\n") <> "a\xff\&b\nEXIT=0\n"
+            ran = run (worldWith [record launched, (logFile, raw), stat 7 100]) $ waitOn waitInput
+        ran.got @?= Right (Right $ waited Passed (Seconds 60) [headerText, "a\xfffd\&b", "EXIT=0"])
     , testCase "EXIT=3 last: failed with 3, exit 1, whatever the supervisor's standing once the line is there" $ do
         let ran = run (worldWith [record launched, logEntry $ logOf "hello\nEXIT=3\n"]) $ waitOn waitInput
         fmap (fmap (.liveness)) ran.got @?= Right (Right (Failed code3))
@@ -527,7 +535,7 @@ statusTests =
                     ]
                 )
         report <- assertRight ran.got
-        assertPlainAscii $ renderGateStatus report
+        assertVerdictAscii $ renderGateStatus report
         assertGolden "gate-status.json" report
     , testCase "status lists the records named with recordExtension, the one source, and no other file in gates/" $ do
         let world =

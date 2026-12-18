@@ -16,10 +16,13 @@ and the checks. `README.md` is for people and holds no rules.
 
 Words these docs use, each defined once:
 
-- A session: one run of an agent in a checkout. The harness: the agent
-  runtime that runs the session's commands, with a 600 s timeout on one
-  foreground command (the harness's Bash tool documents its `timeout`
-  parameter as at most 600000 ms for a foreground command).
+- A session: one agent's time in a checkout, from its first message to
+  its last. A run: a session's work on one ticket, or one bundled pull
+  request (several tickets' work in one pull request), from pickup to
+  Done or to a handoff. The harness: the agent runtime that runs the
+  session's commands, with a 600 s timeout on one foreground command (the
+  harness's Bash tool documents its `timeout` parameter as at most 600000
+  ms for a foreground command).
 - Wire: the JSON that GitHub or the harness writes, and the decoders that
   read it. A shape: a value's structure, its fields and their types; a wire
   shape is the JSON's.
@@ -49,6 +52,15 @@ Words these docs use, each defined once:
   and the tree never names it (the Output group). The design document: the
   project's design, kept with the tracker's project; each ticket names its
   section.
+- A ticket's block: the code block in the ticket that declares what the
+  ticket adds.
+- The transcript: the log the harness keeps of a session, outside the tree.
+  The run notes: the session's own record of a run, kept outside the tree
+  (its log with time stamps, the readers' reports, the gate logs); the
+  session names their path in the ticket's first comment.
+- The durable homes: this repository, the tracker and a commit message,
+  where a ruling lands and a run resumes from; the run notes named in the
+  ticket hold the rest, on the machine that wrote them.
 - A receipt: the evidence for a claim, a file and line or a command and its
   output.
 - A miss: a defect that reached reality (a red check, a revert, a reopened
@@ -64,8 +76,9 @@ Words these docs use, each defined once:
 - A state file: a versioned JSON file under the state dir
   (`$XDG_STATE_HOME/agent-session-tools/<profile>/<checkout-key>/`, the
   path in `docs/agents/cli.md`), one per command subject.
-- A milestone: a group of tickets the tracker closes together; its close
-  runs the audit.
+- A milestone: a group of tickets with a progress figure in the tracker;
+  the ticket close that brings that figure to 100% is the milestone's
+  close and runs the audit.
 - The census: the count of what sessions typed by hand instead of running a
   command; `census` will be the command group that counts (`census
   commands`, `census scripts`), once its tickets land.
@@ -86,14 +99,15 @@ read its file too, where the rules and facts of that topic live.
 
 | The change | Read first |
 | --- | --- |
-| the layers; a module; an effect and its interpreters; a failure, error or refusal type; the module map | `docs/agents/architecture.md` |
+| the layers; a module; an effect and its interpreters; a failure, error or refusal type; a module's header | `docs/agents/architecture.md` |
 | a command's flags, its output, its messages, its exit codes, how it waits, a write, or a state file | `docs/agents/cli.md` |
 | a haddock, a name, a comment, a doc | `docs/agents/writing.md` |
 | a test case; a fake interpreter; a fixture or a golden | `docs/agents/testing.md` |
 | a practice, a limit, a row or a line of this file or of `docs/agents/` | `docs/agents/decisions.md`, then add your entry there |
 
-- A doc changes in the same commit as the code it describes; the module map
-  and `ModuleRulesTest` never disagree for a commit.
+- A doc changes in the same commit as the code it describes; a module's
+  header (its first line is its entry in the map, the grep in
+  `docs/agents/architecture.md`) says what the module holds now.
 - A new `docs/agents/` file adds its row above in the commit that adds it.
 
 ## Laws
@@ -125,8 +139,16 @@ Each law is one bullet. Each group ends with where the repository checks it;
 - An abstraction is introduced at the second real instance, not the first.
 - A shared component takes a record of what it needs, never the whole
   profile.
+- For every parse or decode in the ticket's block, the block names the
+  library that owns it, with that library's edge cases read, before a
+  hand-written one is allowed (`Data.Text.Read.decimal` at a fixed-width
+  type wraps on overflow, 2^64 reading as 0; the tree's
+  `AgentSessionTools.Text.readDecimal`, a hand parse to `Integer` with a
+  bound check, is the first instance: the library was read for that edge
+  and refused); "no library does this" is a claim and gets the dependency
+  read as its receipt.
 
-Checked by: the ticket's design note; review.
+Checked by: the ticket's block and the design document's section; review.
 
 ### Types
 
@@ -210,7 +232,8 @@ coverage check; the fourmolu config; review.
 
 ### Modules
 
-The layers, the fences and the map are in `docs/agents/architecture.md`.
+The layers, the fences and the map (a grep over the headers' first lines;
+a header's first line is its map entry) are in `docs/agents/architecture.md`.
 
 - Three layers: wiring, commands over effects, pure decisions; a decision
   never lives inside IO.
@@ -219,8 +242,8 @@ The layers, the fences and the map are in `docs/agents/architecture.md`.
 - An `X.Internal.*` module is imported only by `X`'s own modules, and by a
   test only when the test's module name sits under `X`; it has its fence
   (the hlint rule naming who may import it) in `.hlint.yaml`.
-- Every `src` module has its line in the module map, and the map changes in
-  the same commit as the module.
+- Every `src` module opens with a header haddock whose first line is its
+  map entry; the header changes in the same commit as the module.
 - Size and fan-in limits are named constants in `ModuleRulesTest`, each with
   its reason; the size limit binds `src` modules only, and the test tree
   carries none.
@@ -291,9 +314,8 @@ Checked by: the pre-push hook; `nix flake check`; review.
 - Quotation marks mean verbatim: a quoted text is never tidied.
 - A timestamp is read from `date` or from git in the same step that writes
   it, never computed from an earlier read.
-- A ruling lands in a durable home (this repository, the tracker, a commit
-  message) in the turn (one message to the session and its reply) it is
-  ruled.
+- A ruling lands in a durable home (the Words list) in the turn (one
+  message to the session and its reply) it is ruled.
 - A proposal is marked PROPOSED until the question it answers is closed.
 - An instruction of the form "if nothing needs attention, do X" is a
   decision point: the non-empty result is presented and the owner decides.
@@ -316,7 +338,11 @@ bodies).
 The rules in full, with the exit table, are in `docs/agents/cli.md`.
 
 - ASCII markers in every output: `OK`, `FAIL`, `WARN`, `SKIP`, `[x]`, `->`;
-  no emoji, no box drawing.
+  the tool's own words are ASCII (so no emoji, no box drawing); an echoed
+  line (a log's tail, a dirty-tree row, an argv) keeps its characters
+  except the controls (every one but the tab) and the line and paragraph
+  separators, each shown as `?` since it breaks or hides a line; an
+  invalid byte reads as U+FFFD (the replacement character) and is kept.
 - In text written for the owner, `&` is preferred over "and".
 - A refusal names the fact it found and the next command, whole (runnable as
   is, no placeholder).
@@ -356,7 +382,20 @@ required checks on master.
 ## Review table
 
 A ticket's close fills this table in the pull request body; it is the
-process receipt the milestone audit reads. A blank row is a skipped duty.
+process receipt the milestone audit reads. A blank row is a skipped duty;
+a cell states a count, or a skip with its reason, since the audit counts
+cells (a "ran" with no number is blank to it).
+
+A reader (the fresh agent a row starts) or a builder (an agent given one
+ticket's build) writes its whole report to a file of its own outside the
+tree and returns at most twenty lines, since every returned line stays in
+the asking session's context for the rest of the run (the entry "A close
+has a time table, a reader files its own report, a parse names its
+library, and a run gets its own session" in `docs/agents/decisions.md`).
+The session that asked reads the twenty lines in the report's place; it
+opens the file only when it must decide what to do with a finding and the
+twenty lines do not say enough. The whole report is kept; the asking
+session's context is not where it lives.
 
 | pass | what it checks |
 | --- | --- |
@@ -365,12 +404,12 @@ process receipt the milestone audit reads. A blank row is a skipped duty.
 | readability | a fresh reader over each changed file with one instruction; a second reader audits the first |
 | adversarial | a fresh skeptic over the whole diff, with every premise verified |
 | decided scope | each implementation checked against the decision text it serves (the ticket's block, the design document's section or a decisions entry); an item routed to the owner quotes the ruling that makes it the owner's |
-| compile the samples | every code block in a design text compiled |
+| compile the samples | every code block in the ticket's block or the design document's section compiled |
 | test honesty | every pinned value traced to a specification (the design document or a vendor's documentation page) or a ruling |
 | coherence | the written record (this file, `docs/agents/`, the pull request body) read for contradictions between its parts |
 | coinage report | each coined noun with its teaching; a taught word that names one concrete thing is replaced by that thing's name |
 | architecture conformance | the close checklist's analysis, run, with its findings listed |
-| miss loop | a miss fixed in this change shipped the loop that catches its class, seen red first, or the row says no miss was fixed |
+| miss loop | a miss fixed in this change shipped the loop that catches its class, seen red first, or the row says no miss was fixed (a count of zero) |
 
 ## The session process
 
@@ -381,9 +420,10 @@ reasons are argued in the first entry of `docs/agents/decisions.md`.
 
 | step | the practice | why |
 | --- | --- | --- |
-| pickup and claim | the next ticket by the project's rule in the tracker; move it to In Progress and leave a first comment naming the block (the ticket's code block, which declares what the ticket adds) it starts from; a session that stops before Done leaves a handoff comment (what landed, the branch, what is next) and moves the ticket back to Ready | sessions never meet, so the comment is the only thing that keeps a second session off the same ticket |
-| work | from the ticket's block and the design document's section; the review table filled in the pull request body; a ruling about the repository written in `docs/agents/decisions.md` in the same pull request, dated, as a reason | the next session has only the record; the body is the receipt the milestone audit reads |
+| pickup and claim | the next ticket by the project's rule in the tracker; move it to In Progress and leave a first comment naming the block it starts from and the run notes' path; a session that stops before Done leaves a handoff comment (what landed, the branch, what is next), adds the label `Handed off` and leaves the ticket In Progress; the pickup takes such a ticket first (the ticket with the earliest handoff comment, with the tickets that comment names as sharing its branch) and removes the label | sessions never meet, so the comment is the only thing that keeps a second session off the same ticket; In Progress says the work is started and the label says a session may take it, so neither the state nor the queue lies |
+| work | from the ticket's block and the design document's section; the review table filled in the pull request body; a ruling about the repository written in `docs/agents/decisions.md` in the same pull request, dated, as a reason | the next session has only the record; the body and the close comment are the receipts the milestone audit reads |
 | close | the close checklist below; the census when the command exists; findings become tickets, never fixes inside another ticket | a ticket that grew a second concern cannot be reviewed against its own text |
+| one run per session | a session runs one ticket's work (or one bundled pull request's) from pickup to Done or to a handoff, then ends; the next pickup is a new session | the context a finished run leaves behind is sent again on every model call of the next one, and a run that resumes from the durable homes (the Words list) proves those homes are enough; a run started inside the previous run's context skips that proof |
 | change and revert | any practice, limit, row or line of this file or of `docs/agents/` may be changed by any session in its pull request, with its reason in the decisions log; no permission, no waiting; a revert is a change like any other and engages the reason it reverts; a disagreement between two entries becomes a ticket; the owner's read is the last resort | many sessions are not many eyes: the only independence is a different context reading recorded reasons, so the log accumulates the argument instead of the state flipping |
 | incident | a red master or a secret in a commit gives the session in it the authority to revert, rotate or stop first and write the entry after; master takes no red, by its required checks, which no session talks past | reality outranks the record |
 | reading | an entry is a reason, never an order; a number is a signal for a reader, never a target; a session that reshapes code to pass a limit has made a miss of its own class | a limit exists to be read, not satisfied |
@@ -400,12 +440,13 @@ the project's call.
 
 ## Close checklist
 
-Run by the session that closes a ticket, before its close message (the
-session's last message on the ticket), and again at every milestone close.
-Logged in the review table's architecture
-conformance row. A finding outside the closing ticket's scope becomes a
-ticket with its blockers, never a fix inside another ticket; a defect inside
-the scope is fixed in the close.
+Run by the session that closes a ticket, before its close comment (the
+session's last comment on the ticket); at the ticket close that brings a
+milestone to 100%, the audit item below runs in the same close. The
+checklist is logged in the review table's architecture conformance row. A
+finding outside the closing ticket's scope becomes a ticket with its
+blockers, never a fix inside another ticket; a defect inside the scope is
+fixed in the close.
 
 - [ ] Tickets against the theorem: every ticket of the repository, open and
       closed, re-read against the three tests (recurrence: a census row;
@@ -413,31 +454,53 @@ the scope is fixed in the close.
       project fact is profile data). A ticket that grew a second concern is
       split; one that strayed is re-scoped or cancelled, with the reason in a
       comment.
-- [ ] Modules against the map: `ModuleRulesTest` is the mechanical half; the
-      reading half is each module's map line against what it holds now. A
+- [ ] Modules against their headers: `ModuleRulesTest` is the mechanical
+      half (every module has one); the reading half is each module's header
+      against what it holds now. A
       module that accumulated unrelated code gets its boundary and
       submodules, as a ticket.
 - [ ] Debt: the census findings; any test marked expected to fail, and any
       TODO older than one milestone, each with a ticket or a removal.
+- [ ] The time table: from the session's transcript, one row per stage
+      (the kickoff: the session's reads and its spike before the first
+      build; each build lane: a builder's build; the review round: the
+      readers' passes over the build, one per review row; each fix lane: a
+      builder's pass over the round's findings; the re-pass: the round run
+      again over the fixes; the check to green: from the last commit to the pull
+      request's required check reading green) with its wall time, and one
+      named change for the next ticket under it, kept with the run notes
+      and posted in the ticket's close comment; the milestone audit reads
+      the body and the close comment. A close without the table is not a
+      close.
 - [ ] Census: once `census commands` exists, run it and file one ticket per
       procedure that two or more sessions typed and no command covers; until
       it exists, the architecture conformance row says
       `census: not available`.
+- [ ] The milestone: the closing ticket's milestone and its progress, read
+      in the tracker at every ticket close; at 100% this close is the
+      milestone's close and runs the audit below in the same close (the
+      first audit was missed for want of this read: the entry "The first
+      milestone audit, one ticket late").
 - [ ] At a milestone close, the milestone audit, written as an entry in
       `docs/agents/decisions.md`; a count that does not fall across audits is
       a finding against the loops, not against the sessions. The audit
       holds:
-  - the numbers, each against its budget: modules; the largest and the
-    median size; fan-in; command words and flags (these budgets are the
-    named constants in `ModuleRulesTest`); lines of this file; rows of the
-    review table; lines of `docs/agents/` (these three budgets are the first
-    audit's to set, as the decisions entry on them says);
+  - the numbers: the module count and the median size (counted, no
+    budget: a signal), the largest size against the size limit, fan-in
+    against its limit, command words and flags against their budgets (each
+    limit and budget a named constant in `ModuleRulesTest`); lines of this
+    file; rows of the review table; lines of the four topic files in
+    `docs/agents/`, not `decisions.md` (append-only and read by heading;
+    its measures are entries per pull request and whether a superseding
+    entry names the one it supersedes); the budgets for these three were
+    set by the first audit's entry and are re-read by the next;
   - per review row, how often it found something across the pull request
     receipts since the last audit: a row that never fires is mechanized or
     retired with its reason; one that always fires becomes a check;
   - the observed misses by class, from CI reds, reverts, reopened tickets
     and the census, with the loop each shipped;
-  - turns spent on closes against turns spent on tickets.
+  - wall time spent on closes against wall time spent on tickets, from
+    the time tables (no record counts turns).
 
 ## Layout
 
@@ -445,6 +508,7 @@ the scope is fixed in the close.
 AGENTS.md                   this file
 README.md                   the introduction for people: purpose, install, license
 docs/agents/                the topic files of the table above
+docs/use/                   the pages for a session using the tool, not changing it: gate-and-ps.md, one session with real output
 LICENSE                     GPL-3.0-or-later
 package.yaml                hpack's input; agent-session-tools.cabal is generated from it and committed
 agent-session-tools.cabal   generated; the hpack check fails when it is stale
@@ -457,19 +521,19 @@ fourmolu.yaml               the formatter's settings (column limit 120)
 .gitignore                  cabal's build directory and nix's result links
 profiles/example.toml       every profile key with its meaning; the suite's fixture and CI's profile
 app/Main.hs                 the executable: calls Console.AgentSessionTools.Main.run and nothing else
-src/AgentSessionTools/      the library's AgentSessionTools.* modules; the module map says what each holds
+src/AgentSessionTools/      the library's AgentSessionTools.* modules; each module's header says what it holds
 src/Console/                the library's wiring modules: Main's dispatch table, one module per command group
 test/                       one tasty suite; test/Main.hs lists the groups
-test/ModuleRulesTest.hs     the module rules: the map both ways, the fences, the limits
+test/ModuleRulesTest.hs     the module rules: the headers, the fences, the limits
 test/fixtures/github/       captured GitHub replies with neutral values, one per decoder; the fixture server serves them
 test/golden/                the stored JSON form of each report and each state file, which the suite compares and never writes
 ```
 
 ## What a change adds, and where
 
-The module names are the module map's (`docs/agents/architecture.md`).
-`agent-session-tools --help` lists the commands; the module map names each
-command's module.
+The module names are the tree's; the map is the headers' first lines
+(`docs/agents/architecture.md`, The map). `agent-session-tools --help`
+lists the commands; a command's module is `AgentSessionTools.<Command>`.
 
 - A command, one artifact per line:
   - a constructor of the `Command` sum (`AgentSessionTools.Cli.Types`)
@@ -489,7 +553,8 @@ command's module.
   - the wiring module `Console.AgentSessionTools.Command.<Group>`, plus the
     dispatch-table line in `Console.AgentSessionTools.Main`;
   - a row in the parse table (`AgentSessionTools.CliTest`); a golden for the
-    `--json` form; a line in the module map per new module.
+    `--json` form; a header haddock per new module, its first line the
+    module's map entry.
 - An endpoint (a new read of the API): a constructor in one of the effects
   under `AgentSessionTools.GitHub.Effect.*` (`Pulls`, `Activity`), or a new
   one; its case in the real interpreter over

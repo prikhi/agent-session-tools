@@ -1,6 +1,6 @@
-{- | The renderers: the first line is the verdict, every line is ASCII
-(a character the tool did not write itself, outside printable ASCII,
-is shown as @?@), the columns align, every skip reason and failure
+{- | The renderers: the first line is the verdict, the tool's own lines
+are ASCII (a line it echoes keeps its characters, a control that would
+break it shown as @?@), the columns align, every skip reason and failure
 reason renders through the doctor renderer, every liveness through the
 gate renderers, the process listing's counts and columns through the ps
 renderer, and a stop line has the one form every command uses, with its
@@ -19,7 +19,7 @@ import Data.List qualified as List
 import Data.List.NonEmpty qualified as NE
 import Data.Text qualified as T
 
-import AgentSessionTools.Assert (assertContains, assertNotContains, assertPlainAscii)
+import AgentSessionTools.Assert (assertContains, assertNotContains, assertPlainAscii, assertVerdictAscii)
 import AgentSessionTools.Build
     ( code3
     , demo
@@ -200,7 +200,7 @@ reportTests =
             @?= "OK: no private term in 3 files and 2 commits"
     , testCase "ps: the verdict with the counts, then one aligned line per process: pid, the ports or -, the argv" $ do
         let text = renderPs listing
-        assertPlainAscii text
+        assertVerdictAscii text
         T.lines text
             @?= [ "OK: 2 processes under /srv/example-repo, 3 could not be read"
                 , "70     8080,9090  sh -c exec sleep 30"
@@ -238,7 +238,7 @@ gateReportTests =
         clean @?= "launched demo pid=8 log=/tmp/agent-session-tools/example/-srv-example-repo/demo.log\n"
     , testCase "launched: a dirty tree adds WARN with the row count, then one row per path in git's short form" $ do
         let dirty = renderLaunched exited {tree = Dirty [modifiedRow, renamedRow]}
-        assertPlainAscii dirty
+        assertVerdictAscii dirty
         drop 1 (T.lines dirty) @?= ["WARN dirty tree: 2 rows", " M src/a.hs", "R  new.hs (from old.hs)"]
     , testCase "launched: twelve dirty rows show ten and how many more; ten rows show all ten and no more line" $ do
         let twelve = renderLaunched exited {tree = Dirty $ map numberedRow [1 .. 12]}
@@ -247,7 +247,7 @@ gateReportTests =
             drop 1 (T.lines twelve)
         assertEqual "ten rows" (["WARN dirty tree: 10 rows"] <> map numberedLine [1 .. 10]) $ drop 1 (T.lines ten)
     , testCase "waited: the verdict names the liveness and the elapsed seconds, the tail follows" $ do
-        mapM_ (assertPlainAscii . render) everyLiveness
+        mapM_ (assertVerdictAscii . render) everyLiveness
         T.lines (render Passed) @?= ["OK: demo passed after 12 s", "hello", "EXIT=3"]
         T.lines (render $ Failed code3) @?= ["FAIL: demo failed with exit 3 after 12 s", "hello", "EXIT=3"]
         take 1 (T.lines $ render Vanished)
@@ -261,7 +261,7 @@ gateReportTests =
         let report =
                 GateStatusReport [GateStatusLine demo Passed "EXIT=0", GateStatusLine longer Running "building..."]
             text = renderGateStatus report
-        assertPlainAscii text
+        assertVerdictAscii text
         -- Each column is as wide as its widest entry (WARN, longname,
         -- running), two spaces apart; the last line is not padded.
         T.lines text
@@ -284,31 +284,68 @@ gateReportTests =
     , testCase "log: the text as it is" $
         renderGateLog GateLogReport {name = demo, logPath = "/tmp/demo.log", text = "# header\nout\nEXIT=0\n"}
             @?= "# header\nout\nEXIT=0\n"
+    , testCase "log: the log's own newlines stay, and a control inside a line becomes ?" $
+        renderGateLog GateLogReport {name = demo, logPath = "/tmp/demo.log", text = "hel\rlo\nEXIT=0\n"}
+            @?= "hel?lo\nEXIT=0\n"
     , testCase "forgotten: the verdict then one removed line per file" $ do
         let text = renderForgotten Forgotten {name = demo, removed = ["/state/gates/demo.json", "/tmp/demo.log"]}
         assertPlainAscii text
         T.lines text @?= ["OK: demo forgotten", "removed /state/gates/demo.json", "removed /tmp/demo.log"]
-    , testCase "echoed text outside printable ASCII shows as ?: a tail, a last line, a log, a dirty row, an argv" $ do
+    , testCase "an echoed bullet and accent come out unchanged: a tail, a last line, a log, a dirty row, an argv" $ do
         let bullet = "a\x2022\&b" :: Text
-            tail' = renderWaited Nothing $ waitedWith Passed [bullet]
-            status = renderGateStatus $ GateStatusReport [GateStatusLine demo Passed bullet]
-            logText = renderGateLog GateLogReport {name = demo, logPath = "/tmp/demo.log", text = bullet <> "\n"}
-            dirty = renderLaunched exited {tree = Dirty [rowAt $ T.unpack bullet]}
+            accent = "caf\x00e9" :: Text
+            echoed = bullet <> " " <> accent
+            tail' = renderWaited Nothing $ waitedWith Passed [echoed]
+            status = renderGateStatus $ GateStatusReport [GateStatusLine demo Passed echoed]
+            logText = renderGateLog GateLogReport {name = demo, logPath = "/tmp/demo.log", text = echoed <> "\n"}
+            dirty = renderLaunched exited {tree = Dirty [rowAt $ T.unpack echoed]}
             argv =
-                renderPs listing {processes = [RunningProcess supervisorIdentity (Argv (T.unpack bullet) [bullet]) []]}
-        mapM_ assertPlainAscii [tail', status, logText, dirty, argv]
-        assertEqual "the tail" (Just "a?b") $ List.find (== "a?b") $ T.lines tail'
-        assertContains "a?b" status
-        assertEqual "the log" "a?b\n" logText
-        assertContains " M a?b" dirty
-        assertContains "a?b a?b" argv
-    , testCase "a tab and a carriage return in echoed text show as ?: a<tab>b<cr>c is a?b?c in a tail and a log" $ do
-        let control = "a\tb\rc" :: Text
-            tail' = renderWaited Nothing $ waitedWith Passed [control]
-            logText = renderGateLog GateLogReport {name = demo, logPath = "/tmp/demo.log", text = control <> "\n"}
-        mapM_ assertPlainAscii [tail', logText]
-        assertEqual "the tail" (Just "a?b?c") $ List.find (== "a?b?c") $ T.lines tail'
-        assertEqual "the log" "a?b?c\n" logText
+                renderPs listing {processes = [RunningProcess supervisorIdentity (Argv (T.unpack bullet) [accent]) []]}
+        -- The verdict, the tool's own line, stays ASCII; the echoed line keeps its characters.
+        mapM_ assertVerdictAscii [tail', status, dirty, argv]
+        assertEqual "the tail" (Just echoed) $ List.find (== echoed) $ T.lines tail'
+        assertContains echoed status
+        assertEqual "the log" (echoed <> "\n") logText
+        assertContains (" M " <> echoed) dirty
+        assertContains echoed argv
+    , testCase
+        ( "a tab in echoed text stays; a carriage return, DEL, a C1 control, a line separator and a paragraph"
+            <> " separator become ?; U+FFFD stays"
+        )
+        $ do
+            -- a<tab>b<cr>c<del>d<NEL>e<LS>f<PS>g<U+FFFD>h: the tab and the
+            -- replacement character pass, the five that break or hide a line
+            -- fold, at every echo site: a tail, a last line, a log, a dirty
+            -- row, an argv.
+            let control = "a\tb\rc\x7f\&d\x85\&e\x2028\&f\x2029\&g\xfffd\&h" :: Text
+                folded = "a\tb?c?d?e?f?g\xfffd\&h" :: Text
+                tail' = renderWaited Nothing $ waitedWith Passed [control]
+                status = renderGateStatus $ GateStatusReport [GateStatusLine demo Passed control]
+                logText = renderGateLog GateLogReport {name = demo, logPath = "/tmp/demo.log", text = control <> "\n"}
+                dirty = renderLaunched exited {tree = Dirty [rowAt $ T.unpack control]}
+                argv = renderPs listing {processes = [RunningProcess supervisorIdentity (Argv "sh" [control]) []]}
+            mapM_ assertVerdictAscii [tail', status, dirty, argv]
+            assertEqual "the tail" (Just folded) $ List.find (== folded) $ T.lines tail'
+            assertContains folded status
+            assertEqual "the log" (folded <> "\n") logText
+            assertContains (" M " <> folded) dirty
+            assertContains folded argv
+    , testCase "a newline in an echoed tail line, last line, dirty row or argv becomes ?, so each stays one row" $ do
+        let broken = "a\nb" :: Text
+            folded = "a?b" :: Text
+            tail' = renderWaited Nothing $ waitedWith Passed [broken]
+            status = renderGateStatus $ GateStatusReport [GateStatusLine demo Passed broken]
+            dirty = renderLaunched exited {tree = Dirty [rowAt $ T.unpack broken]}
+            argv = renderPs listing {processes = [RunningProcess supervisorIdentity (Argv "sh" ["-c", broken]) []]}
+        T.lines tail' @?= ["OK: demo passed after 12 s", folded]
+        T.lines status @?= ["OK: 1 gate", "OK  demo  passed  " <> folded]
+        drop 1 (T.lines dirty) @?= ["WARN dirty tree: 1 row", " M " <> folded]
+        drop 1 (T.lines argv) @?= ["7  -  sh -c " <> folded]
+    , testCase "a carriage return in a printed path becomes ?: ps's root, and a forgotten file's path" $ do
+        let path = "/srv/a\rb" :: FilePath
+            folded = "/srv/a?b" :: Text
+        T.takeWhile (/= '\n') (renderPs listing {root = path, unreadable = 0}) @?= "OK: 2 processes under " <> folded
+        drop 1 (T.lines $ renderForgotten Forgotten {name = demo, removed = [path]}) @?= ["removed " <> folded]
     ]
   where
     exited = launched {exited = Just Exited {at = utc 8 1, code = 3}}
@@ -347,11 +384,44 @@ stopTests =
                 <> "next: agent-session-tools doctor\n"
         renderStop (Stop "doctor" "no profile named x" "/p" "name a file." Nothing)
             @?= "agent-session-tools: doctor: no profile named x (/p); name a file.\n"
-    , testCase "every stop builder's line is ASCII, in the form, names the command, says what its constructor found" $
+    , testCase "a carriage return in a stop's what, path or why becomes ?; the next line is exact" $
+        -- Echoed text reaches all three: a profile name as typed, a path, git's
+        -- own line. The line stays one; the next command is not folded, since
+        -- it runs as is, its path quoted whole. One assertion over the four, so
+        -- a failure shows every line.
+        map
+            (T.lines . renderStop)
+            [ profileStop "doctor" $ ProfileNotFound brokenName
+            , checkoutStop "ps" "/tmp/a\rb" notARepository
+            , scanStop $ ScanGitFailed $ gitPrinted "fatal: not a\rrepository"
+            , gateErrorStop "gate launch" Nothing $ GateError "/a\rb" NotRemoved
+            ]
+            @?= [
+                    [ "agent-session-tools: doctor: no profile named x?y (/p); name a .toml file in the directory,"
+                        <> " without the extension."
+                    ]
+                ,
+                    [ "agent-session-tools: ps: the checkout could not be read (/tmp/a?b); git exited 128 finding"
+                        <> " the checkout root: fatal: not a repository."
+                    , "next: agent-session-tools doctor"
+                    ]
+                ,
+                    [ "agent-session-tools: scan: git could not answer (the checkout); git printed something"
+                        <> " unexpected finding the checkout root: fatal: not a?repository."
+                    , "next: agent-session-tools doctor"
+                    ]
+                ,
+                    [ "agent-session-tools: gate launch: the file is still there after its removal (/a?b);"
+                        <> " remove it by hand."
+                    , "next: rm -f '/a\rb'"
+                    ]
+                ]
+    , testCase "every stop builder's own words are ASCII and in the form, name the command and say what it found" $
         mapM_
             ( \held -> do
                 let text = renderStop held.stop
-                assertPlainAscii text
+                -- The words before "; the log ends:" are the tool's; what follows is the log's tail, echoed.
+                assertPlainAscii $ fst $ T.breakOn "; the log ends:" text
                 assertContains ("agent-session-tools: " <> held.command <> ": ") text
                 assertContains "); " text
                 assertNotContains "..\n" text
@@ -366,7 +436,8 @@ stopTests =
         assertContains "no gate named demo (/state/gates/demo.json)" noSuchGate
         assertContains "next: agent-session-tools gate status\n" noSuchGate
         let gone = renderStop $ gateErrorStop "gate launch" Nothing $ GateError "/r" $ RecordNotWritten notWritten
-        assertContains "supervisor pid 7 exited before writing it; the log ends: # header | sh: x: not found" gone
+        -- The tail's tab is kept and its carriage return folded, as any echoed line's.
+        assertContains "supervisor pid 7 exited before writing it; the log ends: # header | sh:\tx: not found?" gone
         assertContains "the record could not be used (/f); the state file does not decode (x)" $
             renderStop $
                 gateErrorStop "gate status" Nothing $
@@ -378,6 +449,13 @@ stopTests =
                 supervisorErrorStop $
                     CommandNotStarted $
                         ProgramNotFound "x"
+    , testCase "a supervisor that wrote no record: a bullet and a tab in the log's tail stay in the stop line" $
+        assertContains "; the log ends: a\x2022\&b | c\td.\n" $
+            renderStop $
+                gateErrorStop "gate launch" Nothing $
+                    GateError "/r" $
+                        RecordNotWritten $
+                            notWrittenWith ["a\x2022\&b", "c\td"]
     , testCase "a supervisor running past the bound without its record: the pid, a second launch refused, next ps" $ do
         let late = renderStop $ gateErrorStop "gate launch" Nothing $ GateError "/r" $ RecordNotWritten stillLive
         assertContains "supervisor pid 7 is still running after 540 s without writing it" late
@@ -505,16 +583,19 @@ stopTests =
     unreadable = ProfileUnreadableData {file = "/p/x.toml", problem = WrongKind}
     invalid = ProfileInvalidData {file = "/p/x.toml", problems = NE.fromList ["origin: nope", "typo"]}
     notFound = ProfileNotFoundData {name = ProfileName "x", directory = "/p"}
+    brokenName = ProfileNotFoundData {name = ProfileName "x\ry", directory = "/p"}
     noProfile = OriginHasNoProfileData {origin = "git@x:o/r", directory = "/p"}
     absent = ProfileTableAbsentData {file = "/p/x.toml", table = "gate", keys = ["log-dir"]}
     unexpected = GitOutputUnexpected GitOutputUnexpectedData {read = ReadCommits, why = "nope"}
+    gitPrinted line = GitOutputUnexpected GitOutputUnexpectedData {read = ReadRoot, why = line}
     unopened = LogFileUnopenedData {path = "/l", problem = NoPermission}
-    notWritten =
+    notWritten = notWrittenWith ["# header", "sh:\tx: not found\r"]
+    notWrittenWith logTail' =
         RecordNotWrittenData
             { supervisor = supervisorIdentity
             , standing = Gone
             , waited = Seconds 540
-            , logTail = ["# header", "sh: x: not found"]
+            , logTail = logTail'
             }
 
 

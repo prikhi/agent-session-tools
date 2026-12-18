@@ -2,7 +2,10 @@
 once into "AgentSessionTools.Profile.Types" with toml-parser's
 @ParseTable@. A key the parser does not know, a missing required key or
 a value that breaks its rule is an error naming the key. The
-@ProfileFile@ newtype keeps the TOML instance off the domain types.
+@ProfileFile@ newtype keeps the TOML instance off the domain types. The
+gate table's key names ('gateKeys'), the harness's ceiling on one
+foreground command ('harnessCeiling') and the bound's one rule
+('parseBound') live here beside the reader of the keys they rule.
 -}
 module AgentSessionTools.Profile.Internal.Toml
     ( parseProfile

@@ -1,12 +1,11 @@
-{- | The client boundary for failures below HTTP: the HTTP library's
-exception, read into the closed 'TransportProblem'. Nothing of the
-exception itself (the request it carries, the library's wording) goes
-further. A failed connect is told apart by the system's own description
-of the error, as the network library surfaces it in the IO error: the
-C library's @strerror(3)@ text for the errno (@Connection refused@ for
-@ECONNREFUSED@, @Network is unreachable@ for @ENETUNREACH@, @No route to
-host@ for @EHOSTUNREACH@, @Connection timed out@ for @ETIMEDOUT@), and
-the location @getAddrInfo@ for a resolver failure
+{- | Reading the HTTP library's exception into the closed 'TransportProblem':
+nothing of the exception itself (the request it carries, the library's
+wording) goes further. A failed connect is told apart by the system's own
+description of the error, as the network library surfaces it in the IO
+error: the C library's @strerror(3)@ text for the errno (@Connection
+refused@ for @ECONNREFUSED@, @Network is unreachable@ for @ENETUNREACH@,
+@No route to host@ for @EHOSTUNREACH@, @Connection timed out@ for
+@ETIMEDOUT@), and the location @getAddrInfo@ for a resolver failure
 (@Network.Socket.Info@, which raises its IO error from there).
 -}
 module AgentSessionTools.GitHub.Internal.Http.Transport

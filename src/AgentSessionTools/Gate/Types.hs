@@ -1,14 +1,15 @@
-{- | The @gate@ types. A gate's name, with its rules. A process's
-standing: whether it is live or gone. The launch record every gate
-command reads: the state file @gates/\<name\>.json@, through its codec;
-the record keeps a dirty tree's status rows. The gate a command given
-@NAME@ acts on (@wait@, @log@, @forget@). The reports of @launch@ (the
-record itself), @run@ (how the command exited), @wait@, @status@, @log@
-and @forget@, with the exit function beside each; the reports of @wait@
-and @status@ carry the gate's liveness (whether it is running, passed,
-failed or vanished). The supervisor's and the command's identities are
-the process table's ('ProcessIdentity'). Why a gate command refuses or
-could not read or write is "AgentSessionTools.Gate.Failure".
+{- | The @gate@ types. A gate's name, with its rules (the charset, the
+length limit). A process's standing: whether it is live or gone. The
+launch record every gate command reads: the state file @gates/\<name\>.json@,
+through its codec; the record keeps a dirty tree's status rows. The gate
+a command given @NAME@ acts on (@wait@, @log@, @forget@). The reports of
+@launch@ (the record itself), @run@ (how the command exited), @wait@,
+@status@, @log@ and @forget@, with the exit function beside each; the
+reports of @wait@ and @status@ carry the gate's liveness (whether it is
+running, passed, failed or vanished). The supervisor's and the command's
+identities are the process table's ('ProcessIdentity'); the tail's
+length is here too. Why a gate command refuses or could not read or
+write is "AgentSessionTools.Gate.Failure".
 -}
 module AgentSessionTools.Gate.Types
     ( -- * Names and standings

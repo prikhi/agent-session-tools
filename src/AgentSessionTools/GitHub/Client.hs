@@ -1,9 +1,9 @@
 {- | The client every GitHub effect's interpreter shares: built once by the
 wiring from the base URL, the User-Agent and the token, and handed to
 each @run*GitHub@, so every request of a run keeps its distance from the
-previous one. The request layer behind it is
-"AgentSessionTools.GitHub.Internal.Http", which only the interpreters
-call; what the wiring needs to build the client comes through here.
+previous one. The request layer behind it is "AgentSessionTools.GitHub.Internal.Http",
+which only the interpreters call; the client, built from the settings,
+comes through here.
 -}
 module AgentSessionTools.GitHub.Client
     ( Client

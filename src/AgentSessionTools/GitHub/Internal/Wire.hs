@@ -1,9 +1,9 @@
-{- | Decoders from GitHub's JSON into "AgentSessionTools.GitHub.Pull" and
-"AgentSessionTools.GitHub.Types", and the encoders of what the tool
-sends; one fixture per decoder under @test/fixtures/github/@. Fields the
-tool does not use are ignored; an enum value the tool does not know fails
-by name; impossible combinations of the wire's fields (open and merged,
-say) are refused at decoding.
+{- | Decoders from GitHub's JSON, and the encoders of what the tool sends:
+the decoders read into "AgentSessionTools.GitHub.Pull" and
+"AgentSessionTools.GitHub.Types", one fixture per decoder under
+@test/fixtures/github/@. Fields the tool does not use are ignored; an
+enum value the tool does not know fails by name; impossible combinations
+of the wire's fields (open and merged, say) are refused at decoding.
 -}
 module AgentSessionTools.GitHub.Internal.Wire
     ( -- * Pull requests

@@ -1,15 +1,20 @@
 {- | @agent-session-tools ps@: every process whose working directory is
 at or under the checkout root, with its identity (its pid and start
 ticks, from its line of the process table), its argv and the TCP ports
-it listens on, so a pause or a kill decision reads from one typed
-report. Every read is of @/proc@ through 'Files'; the reads and their
-order are 'ps' and 'readProcess'. The one choice here: a process the
-account may not read (another user's) is left out and counted, so an
-empty @processes@ list beside a nonzero count does not mean nothing runs
-under the root; a kernel thread, a process gone mid-read and the listing
-itself are left out uncounted. Nothing is killed; nothing is written.
-What @/proc@ says is parsed by "AgentSessionTools.Ps.Internal.Proc",
-whose 'Port' and 'RunningProcess' are re-exported here.
+it listens on (the listening rows of @/proc/net/tcp@ and @tcp6@ joined
+to the socket inodes under its @fd@ directory), so a pause or a kill
+decision reads from one typed report, whose exit function ('psExit') is
+beside it; the listing takes a 'PsInput' (the root). Every read is of
+@/proc@ through 'Files'; the reads and their order are 'ps' and
+'readProcess'. The one choice here: a process the account may not read
+(another user's) is left out and counted, so an empty @processes@ list
+beside a nonzero count does not mean nothing runs under the root; a
+kernel thread, a process gone mid-read and the listing itself are left
+out uncounted. Nothing is killed; nothing is written. What @/proc@ says
+is parsed by "AgentSessionTools.Ps.Internal.Proc", whose 'Port' and
+'RunningProcess' are re-exported here. Why the listing could not read
+('PsError': the process table unlisted, a socket table unread, the own
+line unread or unparsed) has its exit function beside it.
 -}
 module AgentSessionTools.Ps
     ( -- * The report

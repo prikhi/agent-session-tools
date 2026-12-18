@@ -8,8 +8,8 @@
   "MD003": { "style": "atx" },
   "MD004": { "style": "dash" },
   "MD007": { "indent": 2 },
-  // No line-length limit: the module map has one module and its comment per
-  // line by design, and a wrap gives a raw-text reader nothing.
+  // No line-length limit: the decisions log and the usage page carry quoted
+  // lines by design, and a wrap gives a raw-text reader nothing.
   "MD013": false,
   // A wrapped line may start with a number sign and a number (a pull request
   // or issue reference); that is not a heading, and the fix would make it one.
@@ -24,7 +24,7 @@
   // A code span may quote output whose leading space matters (`git status
   // --short` prints " M file"); the fix strips it.
   "MD038": false,
-  // Code fences need no language: the module map and quoted output are plain
+  // Code fences need no language: quoted output and shell lines are plain
   // text.
   "MD040": false,
   // Tables need not be column-aligned: alignment is churn when a row is edited

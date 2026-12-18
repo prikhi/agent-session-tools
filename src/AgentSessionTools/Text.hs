@@ -1,19 +1,20 @@
 {- | The text helpers every renderer and reader shares: a value shown as
 'Text', the first line of a text, a count with its noun, a number from
-decimal digits, a text folded onto printable ASCII, and bytes decoded
-leniently. Each has one home here so no module spells its own.
+decimal digits (read as an unbounded 'Integer', then bounded by 'Int'),
+an echoed line with the controls that break a line folded, and bytes
+decoded leniently. Each has one home here so no module spells its own.
 -}
 module AgentSessionTools.Text
     ( showText
     , firstLine
     , count
     , readDecimal
-    , plainAscii
+    , plainText
     , decodeLenient
     ) where
 
 import Data.ByteString (ByteString)
-import Data.Char (isDigit)
+import Data.Char (isControl, isDigit)
 import Data.Text (Text)
 import Text.Read (readMaybe)
 
@@ -55,14 +56,21 @@ readDecimal digits
     unbounded = readMaybe (T.unpack digits) :: Maybe Integer
 
 
--- | The text with every character replaced by @?@ unless it is printable
--- ASCII (space to tilde) or the newline, so a line the tool echoes but
--- did not write (a log's tail, a process's argv) stays within the
--- character set every output keeps; a report's JSON form keeps the text
--- exact. From @"a\\x2022b"@ (a bullet between two letters) it is @"a?b"@.
-plainAscii :: Text -> Text
-plainAscii = T.map $ \character ->
-    if character == '\n' || (character >= ' ' && character <= '~') then character else '?'
+-- | A line the tool echoes but did not write (a log's line, a dirty-tree
+-- row, a process's argv, a path), with each character that would break
+-- the line folded to @?@: every control but the tab ('isControl': C0, DEL
+-- and the C1 controls, the newline among them), the line separator
+-- (U+2028) and the paragraph separator (U+2029). The tab stays; an
+-- indented line keeps its shape. Printable text stays as it is, ASCII or
+-- not; so does the U+FFFD a lenient decode leaves. A log, the one echo
+-- that is many lines, is folded line by line; its own newlines stay. A
+-- report's JSON form keeps the text exact. From @"a\\tb\\rc\\x2022d"@ it
+-- is @"a\\tb?c\\x2022d"@.
+plainText :: Text -> Text
+plainText = T.map $ \character -> if breaksLine character then '?' else character
+  where
+    breaksLine character =
+        character /= '\t' && (isControl character || character `elem` ['\x2028', '\x2029'])
 
 
 -- | Bytes read as UTF-8, an invalid sequence replaced by U+FFFD rather

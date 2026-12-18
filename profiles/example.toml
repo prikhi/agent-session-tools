@@ -32,7 +32,7 @@ recent-runs = 5
 # setup-steps = ["^Checkout", "^Fetch "]
 
 [gate]
-# Logs live under <log-dir>/agent-session-tools/<profile>/<checkout-key>/.
+# Logs live under `log-dir`/agent-session-tools/<profile>/<checkout-key>/.
 log-dir = "/tmp"
 poll-seconds = 15
 bound-seconds = 540

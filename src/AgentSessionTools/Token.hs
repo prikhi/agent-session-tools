@@ -10,7 +10,9 @@ in memory only. The handling imitates gh's own: gh resolves a token from
 the environment before its stored login (@ActiveToken@ in
 @internal/config/config.go@ at v2.74.2, through go-gh's
 @TokenFromEnvOrConfig@), so gh runs here without the token variables, and
-the token is the stored login's.
+the token is the stored login's. Why no token was read ('TokenError': gh
+not installed, gh not started, or gh printing no token) has its exit
+function beside it.
 -}
 module AgentSessionTools.Token
     ( Token

@@ -1,7 +1,7 @@
 {- | Why a request to GitHub failed: the one failure sum every GitHub
-call returns (the document's Shared types block, its failures), the
-problem below HTTP it may wrap, the paging problem it may wrap, and one
-line for each.
+call returns (the design document's Shared types block, its failures;
+'ApiFailure'), the problem below HTTP it may wrap ('TransportProblem'),
+the paging problem it may wrap ('PagingProblem'), and one line for each.
 -}
 module AgentSessionTools.GitHub.Failure
     ( ApiFailure (..)

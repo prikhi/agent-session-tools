@@ -1,17 +1,28 @@
 {- | @agent-session-tools gate@: a build or test command started detached
-from the session and waited on by its log. The six commands: @launch@,
-which starts the supervisor detached and waits for the record (a
-'Launched') it writes; @run@, the supervisor itself, this same
+from the session and waited on by its log. Six commands, each over its
+input record ('LaunchInput', 'SuperviseInput', 'WaitInput', 'StatusInput',
+'ForgetInput'; @log@ takes the 'NamedGate' alone). @launch@ refuses while
+the record's supervisor is live or the log's header names a live one
+with no record of its own yet, removes the old log and confirms it
+gone, starts the supervisor detached and waits, bounded, for the record
+(a 'Launched') it writes. @run@ is the supervisor itself, this same
 executable run by 'supervise' ("AgentSessionTools.Gate.Supervisor",
-re-exported here); @wait@, @status@, @log@ and @forget@. Two words
-recur: a process's standing is whether it is live or gone
-('ProcessStanding'), and a gate's liveness is whether it is running,
-passed, failed or vanished ('Liveness'). The one choice here: a process
-is the gate's only when its @\/proc\/\<pid\>\/stat@ line carries the
-start time (in clock ticks) the record holds, so a reused pid is gone.
-The types are re-exported from "AgentSessionTools.Gate.Types",
-"AgentSessionTools.Gate.Failure" and, for the log's header line,
-"AgentSessionTools.Gate.Internal.Run".
+re-exported here). @wait@ reads the log whole every poll and the
+liveness from the supervisor's standing and the last line, under the
+bound. @status@ lists every record one level under the gates directory,
+each with its liveness and its log's last line. @log@ prints the
+record's log whole. @forget@ removes what is there under the name (the
+record and its log, or the log alone), refusing while its supervisor
+is live. Two words recur: a process's standing is whether it is live or
+gone ('ProcessStanding'), and a gate's liveness is whether it is
+running, passed, failed or vanished ('Liveness'). The one choice here:
+a process is the gate's only when its @\/proc\/\<pid\>\/stat@ line
+carries the start time (in clock ticks) the record holds, so a reused
+pid is gone. The types, and the next commands a stop line names, are
+re-exported from "AgentSessionTools.Gate.Types", "AgentSessionTools.Gate.Failure"
+and, for the log's header line, "AgentSessionTools.Gate.Internal.Run";
+the paths from "AgentSessionTools.Gate.Internal.Read" and the
+supervisor's argv from "AgentSessionTools.Gate.Internal.Launch".
 -}
 module AgentSessionTools.Gate
     ( -- * The types and the reports

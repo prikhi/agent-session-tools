@@ -12,7 +12,9 @@ this file.
 - Every export is documented. Checked by the haddock coverage check: a
   module under 100% fails the flake build with its coverage line.
 - A module is read from the top: a header of a few lines saying what the
-  module holds, the entry point, then what it uses, helpers last.
+  module holds (its first line is the module's map entry;
+  `docs/agents/architecture.md`, The map), the entry point, then what it
+  uses, helpers last.
 - A helper that knows a type's constructors lives in the type's module,
   beside the type (`exitCode` beside `Exit`).
 

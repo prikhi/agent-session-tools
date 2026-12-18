@@ -1,13 +1,14 @@
 {- | The text of every report and every stop line: the per-command
 renderers composed, text only. The tool's own words are ASCII; a line it
-echoes but did not write (a log's tail, a process's argv) is folded onto
-printable ASCII, a character outside it shown as @?@. A report's first
-line is the verdict; the lines after it are one item each, in aligned
-columns. The JSON form of a report is the typed report itself through
-aeson, which keeps every echoed text exact, so nothing parses the text.
-A stop line is the one stderr line a
-command prints when it refuses or errors, in the one form every command
-uses, with the next command on its own line when there is one.
+echoes but did not write (a log's tail, a process's argv, the path and
+the echoed words in a stop line) keeps its characters, a control that
+would break the line shown as @?@. A report's first line is the verdict;
+the lines after it are one item each, in aligned columns. The JSON form
+of a report is the typed report itself through aeson's generic encoding
+(the goldens pin it), which keeps every echoed text exact, so nothing
+parses the text. A stop line is the one stderr line a command prints
+when it refuses or errors, in the one form every command uses, with the
+next command on its own line when there is one.
 -}
 module AgentSessionTools.Render
     ( -- * Reports
@@ -91,7 +92,7 @@ import AgentSessionTools.Scan
     , ScanReport (..)
     )
 import AgentSessionTools.State (StateFailure (..), StateProblem (..), describeStateProblem)
-import AgentSessionTools.Text (count, plainAscii, showText)
+import AgentSessionTools.Text (count, plainText, showText)
 import AgentSessionTools.Token (TokenError, describeTokenError)
 
 
@@ -159,21 +160,25 @@ data Stop = Stop
 
 -- | @agent-session-tools: <command>: <what> (<where>); <why>.@, then
 -- @next: <command>@ on its own line when one exists; every line ends
--- with a newline. From a stop for @scan@ reading @git exited 128@ at
--- @the checkout@ with doctor as the next command the text is
--- @agent-session-tools: scan: git could not answer (the checkout); git
--- exited 128.@, then @next: agent-session-tools doctor@.
+-- with a newline. The what, the where and the why are folded as an
+-- echoed line is (a path, a name as typed or git's own line reaches
+-- them; a control that would break the line shown as @?@); the next
+-- command is exact, since it runs as is. From a stop for @scan@ reading
+-- @git exited 128@ at @the checkout@ with doctor as the next command the
+-- text is @agent-session-tools: scan: git could not answer (the
+-- checkout); git exited 128.@, then @next: agent-session-tools doctor@;
+-- from a where of @a\\rb@ the line reads @(a?b)@.
 renderStop :: Stop -> Text
 renderStop stop =
     T.unlines $
         ( "agent-session-tools: "
             <> stop.command
             <> ": "
-            <> stop.what
+            <> plainText stop.what
             <> " ("
-            <> stop.site
+            <> plainText stop.site
             <> "); "
-            <> T.dropWhileEnd (== '.') stop.why
+            <> plainText (T.dropWhileEnd (== '.') stop.why)
             <> "."
         )
             : maybe [] (\next -> ["next: " <> next.unNextCommand]) stop.next
@@ -291,9 +296,8 @@ tokenStop command failure =
 -- agent clears it knowingly); a log that could not be read, or is
 -- another launch's, names @gate forget@ on its gate; a file still there
 -- after its removal names @rm -f@ on it; a supervisor that wrote no
--- record carries its standing, the wait, and the log's last lines
--- folded onto ASCII and joined by @ | @, and when it still runs names
--- @ps@ as the next command.
+-- record carries its standing, the wait, and the log's last lines joined
+-- by @ | @, and when it still runs names @ps@ as the next command.
 gateErrorStop :: Text -> Maybe ProfileName -> GateError -> Stop
 gateErrorStop command profile failure = case failure.why of
     RecordUnreadable problem -> stop "the record could not be used" (describeStateProblem problem) (clearNext problem)
@@ -336,7 +340,7 @@ gateErrorStop command profile failure = case failure.why of
         Live -> Just psNext
     tailWords = \case
         [] -> "; the log is empty"
-        lines' -> "; the log ends: " <> T.intercalate " | " (map plainAscii lines')
+        lines' -> "; the log ends: " <> T.intercalate " | " lines'
 
 
 -- | The supervisor could not run the command to its end; its stderr is

@@ -1,10 +1,10 @@
-{- | The text of the @gate@ reports, composed by "AgentSessionTools.Render":
-a launch's one line and its dirty-tree warning, a wait's verdict and
-tail, a verdict and one line per gate for status, the log whole, what
-forget removed. The tool's own words are ASCII; a line it echoes but did
-not write (a tail, a last line, the log, a dirty row) is folded onto
-printable ASCII, a character outside it shown as @?@, while the JSON
-form keeps it exact. The first line answers.
+{- | The text of the @gate@ reports: a launch's one line and its
+dirty-tree warning, a wait's verdict and tail, a verdict and one line per
+gate for status, the log whole, what forget removed. The tool's own words
+are ASCII; a line it echoes but did not write (a tail, a last line, the
+log, a dirty row, a printed path) keeps its characters, a control that
+would break the line shown as @?@, while the JSON form keeps it exact. The
+first line answers.
 -}
 module AgentSessionTools.Gate.Render
     ( renderLaunched
@@ -35,14 +35,15 @@ import AgentSessionTools.Git (StatusRow (..), statusLetterChar)
 import AgentSessionTools.GitHub.Types (NextCommand (..), NonZeroExit (unNonZeroExit), Seconds (..))
 import AgentSessionTools.Process (Pid (..), ProcessIdentity (..))
 import AgentSessionTools.Profile (ProfileName)
-import AgentSessionTools.Text (count, plainAscii, showText)
+import AgentSessionTools.Text (count, plainText, showText)
 
 
--- | @launched NAME pid=N log=PATH@, N the command's pid; then, for a
--- dirty tree, @WARN dirty tree: N rows@, the first 'dirtyRowsShown'
--- rows in git's short form, and @... and N more@ when more exist. From
--- gate @build@ running as pid 70 with its log at @/tmp/build.log@ over
--- a clean tree the text is @launched build pid=70 log=/tmp/build.log@.
+-- | @launched NAME pid=N log=PATH@, N the command's pid, PATH folded as
+-- an echoed line is; then, for a dirty tree, @WARN dirty tree: N rows@,
+-- the first 'dirtyRowsShown' rows in git's short form, and @... and N
+-- more@ when more exist. From gate @build@ running as pid 70 with its
+-- log at @/tmp/build.log@ over a clean tree the text is
+-- @launched build pid=70 log=/tmp/build.log@.
 renderLaunched :: Launched -> Text
 renderLaunched launched = T.unlines $ verdict : dirty
   where
@@ -52,14 +53,14 @@ renderLaunched launched = T.unlines $ verdict : dirty
             <> " pid="
             <> showText launched.process.pid.unPid
             <> " log="
-            <> T.pack launched.logPath
+            <> plainText (T.pack launched.logPath)
     dirty = case launched.tree of
         Clean -> []
         Dirty rows -> warning rows : map rowLine (take dirtyRowsShown rows) <> more (length rows - dirtyRowsShown)
     warning rows = "WARN dirty tree: " <> count (length rows) "row"
     more hidden = ["... and " <> showText hidden <> " more" | hidden > 0]
     rowLine row =
-        plainAscii $
+        plainText $
             T.pack [statusLetterChar row.index, statusLetterChar row.workTree, ' ']
                 <> T.pack row.path
                 <> maybe "" (\old -> " (from " <> T.pack old <> ")") row.renamedFrom
@@ -73,12 +74,13 @@ dirtyRowsShown = 10
 
 
 -- | The verdict (@OK: build passed after 12 s@), then the tail's lines
--- folded onto ASCII, then for a gate still running the next command on
--- its own line, under the profile when one was named. From gate
--- @build@ failed with 3 after 12 s and a tail of @hello@ the text is
+-- as the log holds them (a control that would break a line folded),
+-- then for a gate still running the next command on its own line, under
+-- the profile when one was named. From gate @build@ failed with 3 after
+-- 12 s and a tail of @hello@ the text is
 -- @FAIL: build failed with exit 3 after 12 s@, then @hello@.
 renderWaited :: Maybe ProfileName -> Waited -> Text
-renderWaited profile waited = T.unlines $ verdict : map plainAscii waited.logTail <> next
+renderWaited profile waited = T.unlines $ verdict : map plainText waited.logTail <> next
   where
     verdict =
         livenessMark waited.liveness
@@ -99,7 +101,7 @@ renderWaited profile waited = T.unlines $ verdict : map plainAscii waited.logTai
 
 
 -- | The verdict, then one line per gate: the mark, the name, the
--- liveness and the log's last line folded onto ASCII, in columns as
+-- liveness and the log's last line (its controls folded), in columns as
 -- wide as the widest mark, name and words listed, two spaces apart.
 -- The verdict is from the worst liveness, running first since the
 -- agent must wait: @WARN: M of N running@ when any runs,
@@ -130,22 +132,28 @@ renderGateStatus report = T.unlines $ verdict : map gateLine report.gates
             <> "  "
             <> T.justifyLeft wordsWidth ' ' (livenessWords gate.liveness)
             <> "  "
-            <> plainAscii gate.lastLine
+            <> plainText gate.lastLine
     markWidth = widest $ livenessMark . (.liveness)
     nameWidth = widest (.name.unGateName)
     wordsWidth = widest $ livenessWords . (.liveness)
     widest column = maximum $ 1 : map (T.length . column) report.gates
 
 
--- | The log as it is on disk, folded onto ASCII.
+-- | The log as it is on disk, folded line by line: a control that would
+-- break a line is shown as @?@, and the log's own newlines stay. From a
+-- log of @hello@ then @EXIT=0@ the text is those two lines; a @\\r@
+-- inside @hello@ shows as @?@.
 renderGateLog :: GateLogReport -> Text
-renderGateLog gateLog = plainAscii gateLog.text
+renderGateLog gateLog = T.intercalate "\n" $ map plainText $ T.splitOn "\n" gateLog.text
 
 
--- | @OK: NAME forgotten@, then @removed PATH@ per file.
+-- | @OK: NAME forgotten@, then @removed PATH@ per file, the path folded
+-- as an echoed line is.
 renderForgotten :: Forgotten -> Text
-renderForgotten forgotten =
-    T.unlines $ ("OK: " <> forgotten.name.unGateName <> " forgotten") : map (("removed " <>) . T.pack) forgotten.removed
+renderForgotten forgotten = T.unlines $ verdict : map removedLine forgotten.removed
+  where
+    verdict = "OK: " <> forgotten.name.unGateName <> " forgotten"
+    removedLine path = "removed " <> plainText (T.pack path)
 
 
 -- | The mark a liveness prints: running is a warning, passed is OK,

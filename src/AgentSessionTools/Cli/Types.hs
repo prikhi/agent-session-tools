@@ -1,6 +1,11 @@
-{- | What the command line says, as types: the command, and the options
-every command shares. "AgentSessionTools.Cli" parses into them; the
-wiring modules read them.
+{- | What the command line says, as types: an 'Invocation' is the shared
+options (@--profile@, @--json@) and the 'Command' sum: @doctor@ and
+@scan@; @gate launch@, @run@ and @wait@ each with an options record (the
+name and the command; the name and the bound); @gate log@ and @forget@
+with the name; @gate status@ and @ps@ with none. 'Parsed' is the outcome
+of a parse: run the 'Invocation', or print a text (help or the version)
+and stop. The command line error and its exit function are here too.
+"AgentSessionTools.Cli" parses into them; the wiring modules read them.
 -}
 module AgentSessionTools.Cli.Types
     ( Invocation (..)

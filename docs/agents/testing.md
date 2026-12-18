@@ -49,10 +49,10 @@
 - `nix flake check` runs the suite inside the package build, under
   `-Werror`, with git added to the build (the sandbox has none); in the dev
   shell, `cabal test`.
-- The suite reads `docs/agents/architecture.md`, `.hlint.yaml`,
-  `profiles/example.toml`, `test/fixtures/github/` and `test/golden/` from
-  the working directory; the flake's file set carries them, so the check
-  sees the same files as the dev shell.
+- The suite reads `.hlint.yaml`, `profiles/example.toml`,
+  `test/fixtures/github/` and `test/golden/` from the working directory;
+  the flake's file set carries them, so the check sees the same files as
+  the dev shell.
 - The fake World (`test/AgentSessionTools/Fake.hs`): in-memory interpreters
   of the local effects (`Files`, `Process`, `Git`, `Clock`, `Log`) over one
   `World` record: a disk, the programs the fake machine has with their
@@ -88,8 +88,10 @@
   values tests put in worlds (a repository, a login, a pull request) from
   what the test varies; `test/AgentSessionTools/Assert.hs` holds the
   assertions that name what they expected (`assertRight`, `assertContains`,
-  `assertPlainAscii`); `test/AgentSessionTools/HelpText.hs` reads the command
-  words and the flags from the program's own `--help`.
+  `assertPlainAscii` over a text the tool wrote whole, `assertVerdictAscii`
+  over the first line where an echoed line follows);
+  `test/AgentSessionTools/HelpText.hs` reads the command words and the flags
+  from the program's own `--help`.
 - Hedgehog properties, beside the unit cases: an invocation rendered as
   arguments parses back to itself (`CliTest`); a success is no failure, and a
   rate-limited reply is rate limited for the stated time (`StatusTest`); any
@@ -107,11 +109,12 @@
   so the fences admit them, cover the pure decisions.
 - `ModuleRulesTest`: the module rules over the real tree, and over decoys
   that break each one (a Main too long or importing a command; a suite Main
-  importing a wiring module; an Internal module with no fence; an unmapped
-  module and a stale map line; a wiring module and a module past their
-  limits; fan-in past its limit; a line past the length limit; command words
-  and flags past their budgets). The limits are named constants with their
-  reasons and the measurement each was set from.
+  importing a wiring module; an Internal module with no fence; a module
+  with no header haddock, or one opening on an empty line; a wiring module
+  and a module past their limits; fan-in past its limit; a line past the
+  length limit; command words and flags past their budgets). The limits are
+  named constants with their reasons and the measurement each was set
+  from.
 - `AgentSessionTools.ExitTest`: the seven exits through `exitCode`, by
   enumeration. Each command's exit list (`doctorExitHelp`, `scanExitHelp`,
   the six gate lists and `psExitHelp`, in the command's spec module) is tied

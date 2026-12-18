@@ -1,10 +1,10 @@
 {-# LANGUAGE TypeFamilies #-}
 
-{- | Reading pull requests: one by number, the logged-in user's open ones,
-and a pull request's files. A function whose effects include 'Pulls' and
-no write effect can only read them. The requests each operation makes
-are a constant beside it, which the parity test checks against the
-fixture server's count.
+{- | Reading pull requests: one by number, the logged-in user's open ones
+(a search, paginated), and a pull request's files (paginated). A
+function whose effects include 'Pulls' and no write effect can only read
+them. The requests each operation makes are a constant beside it, which
+the parity test checks against the fixture server's count.
 -}
 module AgentSessionTools.GitHub.Effect.Pulls
     ( Pulls (..)
