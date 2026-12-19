@@ -74,19 +74,17 @@ import AgentSessionTools.GitHub.Checks
     , parseCommitStatus
     )
 import AgentSessionTools.GitHub.Client (Client)
-import AgentSessionTools.GitHub.Effect.Activity
+import AgentSessionTools.GitHub.Effect.Activity (getActivity, getActivityRequests, runActivityGitHub)
+import AgentSessionTools.GitHub.Effect.Pulls qualified as Pulls
+import AgentSessionTools.GitHub.Failure (ApiFailure (..), EntryCounts (..), PagingProblem (..))
+import AgentSessionTools.GitHub.Internal.Activity.Query
     ( ActivityConnection (..)
     , ActivityPage (..)
     , ActivityRead (..)
     , PageAfterData (..)
     , activityQuery
     , activityVariables
-    , getActivity
-    , getActivityRequests
-    , runActivityGitHub
     )
-import AgentSessionTools.GitHub.Effect.Pulls qualified as Pulls
-import AgentSessionTools.GitHub.Failure (ApiFailure (..), EntryCounts (..), PagingProblem (..))
 import AgentSessionTools.GitHub.Internal.Http.Paging (Connection (..), WindowCut (..))
 import AgentSessionTools.GitHub.Internal.Wire.Activity
     ( ActivityReply (..)

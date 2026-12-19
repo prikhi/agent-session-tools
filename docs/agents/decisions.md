@@ -2469,3 +2469,23 @@ the ticket cites).
 Doubts: every later selection flag will cite this entry; the budget is
 the bound, and a flag that selects by a field with no "still needs the
 agent's action" reading is not this exception.
+
+## 2026-12-18: The activity query lives in its own Internal module
+
+`GitHub.Effect.Activity` exported its "The query" section (the text, the
+connections, the read kind, the pages and the variables) for
+`ActivityTest` alone; the module stood at 459 lines against the 500
+limit, and the checks read adds a third operation to it. The section is
+now `GitHub.Internal.Activity.Query`, under the existing GitHub Internal
+fence; `Effect.Activity` keeps the effect, the interpreters and the
+request constants. Reason: a shared piece whose only outside consumer is
+tests is Internal (`docs/agents/architecture.md`, Module rules), and a
+pure decision lives in a module named for what it decides.
+
+Refused: the section left exported with the module split some other
+way (the fence rule, not the size, is the reason); a `Query` module
+outside the Internal tree (the suite is its only outside consumer).
+
+Doubts: the test that reads the variables sits under
+`AgentSessionTools.GitHub`, so the fence admits it; a test elsewhere
+would not reach the query.

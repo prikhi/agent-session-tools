@@ -75,6 +75,7 @@ library
       AgentSessionTools.GitHub.Effect.Activity
       AgentSessionTools.GitHub.Effect.Pulls
       AgentSessionTools.GitHub.Failure
+      AgentSessionTools.GitHub.Internal.Activity.Query
       AgentSessionTools.GitHub.Internal.Http
       AgentSessionTools.GitHub.Internal.Http.Paging
       AgentSessionTools.GitHub.Internal.Http.RateLimit
