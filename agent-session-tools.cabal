@@ -72,6 +72,7 @@ library
       AgentSessionTools.Cli.Internal.Spec
       AgentSessionTools.Cli.Threads
       AgentSessionTools.Cli.Types
+      AgentSessionTools.Cli.Watch
       AgentSessionTools.Clock
       AgentSessionTools.Doctor
       AgentSessionTools.Doctor.Render
@@ -125,6 +126,7 @@ library
       AgentSessionTools.Ps.Internal.Proc
       AgentSessionTools.Ps.Render
       AgentSessionTools.Render
+      AgentSessionTools.Render.Conversation
       AgentSessionTools.Render.Stop
       AgentSessionTools.Render.Stop.Checks
       AgentSessionTools.Scan
@@ -135,11 +137,18 @@ library
       AgentSessionTools.Threads.Render
       AgentSessionTools.Threads.Types
       AgentSessionTools.Token
+      AgentSessionTools.Watch
+      AgentSessionTools.Watch.Internal.News
+      AgentSessionTools.Watch.Internal.Wake
+      AgentSessionTools.Watch.Render
+      AgentSessionTools.Watch.State
+      AgentSessionTools.Watch.Types
       Console.AgentSessionTools.Command.Checks
       Console.AgentSessionTools.Command.Doctor
       Console.AgentSessionTools.Command.Gate
       Console.AgentSessionTools.Command.Ps
       Console.AgentSessionTools.Command.Threads
+      Console.AgentSessionTools.Command.Watch
       Console.AgentSessionTools.Finish
       Console.AgentSessionTools.Main
       Console.AgentSessionTools.Print
@@ -242,6 +251,8 @@ test-suite agent-session-tools-test
       AgentSessionTools.StateTest
       AgentSessionTools.ThreadsTest
       AgentSessionTools.TokenTest
+      AgentSessionTools.Watch.DecisionsTest
+      AgentSessionTools.WatchTest
       ModuleRulesTest
       Paths_agent_session_tools
   autogen-modules:

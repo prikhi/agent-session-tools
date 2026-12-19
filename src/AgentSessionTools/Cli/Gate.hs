@@ -22,17 +22,16 @@ module AgentSessionTools.Cli.Gate
 
 import Data.Bifunctor (first)
 import System.Console.CmdArgs.Explicit (Arg (..))
-import Text.Read (readMaybe)
 
 import Data.Text qualified as T
 
-import AgentSessionTools.Cli.Internal.Spec (Node, Parse, Spec (..), group, leaf, nonEmptyText, valued)
+import AgentSessionTools.Cli.Internal.Spec (Node, Parse, Spec (..), group, leaf, parseBoundFlag, valued)
 import AgentSessionTools.Cli.Types (Command (..), GateCommandOptions (..), WaitOptions (..))
 import AgentSessionTools.Exit (Exit (..))
 import AgentSessionTools.Gate.Types (GateName, parseGateName, tailLength)
 import AgentSessionTools.GitHub.Types (Seconds (..))
 import AgentSessionTools.Process (Argv (..))
-import AgentSessionTools.Profile (harnessCeiling, parseBound)
+import AgentSessionTools.Profile (harnessCeiling)
 
 
 -- | @gate@: the six commands.
@@ -320,16 +319,6 @@ commandArgument =
 -- which carry the value.
 parseGateNameRaw :: Parse GateName
 parseGateNameRaw raw = first T.unpack $ parseGateName $ T.pack raw
-
-
--- | @--bound@'s value: not empty, then whole seconds through the
--- profile's bound rule.
-parseBoundFlag :: Parse Seconds
-parseBoundFlag raw = do
-    text <- nonEmptyText raw
-    case readMaybe $ T.unpack text of
-        Just number -> first T.unpack $ parseBound number
-        Nothing -> Left $ "give whole seconds, not " <> raw
 
 
 -- | The name, which every command given @NAME@ (@wait@, @log@, @forget@)

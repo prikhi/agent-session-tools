@@ -256,16 +256,11 @@ statusTests =
             (got, _, _) = runPureEff $ runFake world $ runActivityFake $ checksStatus input
         got @?= Left missing
         exitCode (statusCommandErrorExit missing) @?= exitCode UsageError
-    , testCase
-        ( "the next line of a pending head names checks status while no watch command exists; fails once"
-            <> " watch lands, since the next lines move to it"
-        )
-        $ do
-            assertBool "a watch command exists: the pending status and the running-run refusal name it next now" $
-                "watch" `notElem` concat programCommands
-            report <- assertRight $ status (worldWith $ checksOf [green, pending]) RequiredOnly
-            assertContains "next: agent-session-tools checks status 7\n" $
-                renderChecksStatus Nothing (PullNumber 7) report
+    , testCase "the next line of a pending head names watch N --wait, the command that waits for the change" $ do
+        assertBool "watch is a command of the program" $ "watch" `elem` concat programCommands
+        report <- assertRight $ status (worldWith $ checksOf [green, pending]) RequiredOnly
+        assertContains "next: agent-session-tools watch 7 --wait\n" $
+            renderChecksStatus Nothing (PullNumber 7) report
     , testCase "the help's state file is the path rule's: checks/<pr>.json under the state dir" $ do
         checksStateFile (StateDir "/s") (PullNumber 7) @?= "/s/checks/7.json"
         let relative = T.unpack $ T.replace "<pr>" "7" $ T.pack checksStateFileHelp
@@ -604,7 +599,7 @@ textTests =
                 ]
     , testCase
         ( "status: the verdict words per clause; next classify N after a red required check, git merge with the ref"
-            <> " quoted on a conflict, status again while pending or empty, none when green"
+            <> " quoted on a conflict, watch N --wait while pending or empty, none when green"
         )
         $ do
             let render = renderChecksStatus (Just $ ProfileName "example") (PullNumber 7)
@@ -627,8 +622,8 @@ textTests =
                     , ["next: git merge 'origin/main'"]
                     , ["next: git merge 'origin/main'"]
                     , ["next: git merge 'origin/main'"]
-                    , ["next: agent-session-tools --profile 'example' checks status 7"]
-                    , ["next: agent-session-tools --profile 'example' checks status 7"]
+                    , ["next: agent-session-tools --profile 'example' watch 7 --wait"]
+                    , ["next: agent-session-tools --profile 'example' watch 7 --wait"]
                     , []
                     , []
                     ]

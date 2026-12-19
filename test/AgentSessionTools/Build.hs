@@ -22,6 +22,18 @@ module AgentSessionTools.Build
     , review
     , thread
 
+      -- * A pull request's activity
+    , pullActivity
+    , conversationComment
+    , editedComment
+    , threadComment
+    , reviewNumbered
+    , committed
+    , forcePushed
+    , closing
+    , merging
+    , reopening
+
       -- * Checks, jobs and runs
     , jobRef
     , checkRun
@@ -75,7 +87,17 @@ import Hedgehog.Range qualified as Range
 import AgentSessionTools.Checks.Types (Classified (..), FailingStep (..), RedClass)
 import AgentSessionTools.Gate (GateName, Launched (..), TreeState (..), logPath, parseGateName)
 import AgentSessionTools.Git (StatusLetter (..), StatusRow (..))
-import AgentSessionTools.GitHub.Activity (Check (..), Comment (..), Requirement, Review (..), ReviewThread (..))
+import AgentSessionTools.GitHub.Activity
+    ( Check (..)
+    , Comment (..)
+    , ForcePush (..)
+    , PullActivity (..)
+    , Requirement
+    , Review (..)
+    , ReviewThread (..)
+    , TimelineEvent (..)
+    , TimelineItem (..)
+    )
 import AgentSessionTools.GitHub.Checks
     ( Bucket (..)
     , CheckFacts (..)
@@ -210,6 +232,108 @@ review author at state body commit =
 thread :: Text -> LineRef -> ThreadResolution -> LineStanding -> NonEmpty Comment -> ReviewThread
 thread path line resolution standing comments =
     ReviewThread {site = CommentSite {path = Path path, line}, resolution, standing, comments}
+
+
+-- | A pull request's activity from its parts: its number (the title and
+-- the url follow it), its state, head and mergeable value, then its
+-- comments (newest first by update time, as the query yields them), its
+-- reviews, its threads, its timeline items (oldest first) and its
+-- checks; ready, from a branch into main. Built whole, since the list
+-- fields share their names with the watch state's.
+pullActivity
+    :: Int
+    -> PullState
+    -> Sha
+    -> MergeableState
+    -> [Comment]
+    -> [Review]
+    -> [ReviewThread]
+    -> [TimelineItem]
+    -> [Check]
+    -> PullActivity
+pullActivity number state headSha mergeable comments reviews reviewThreads timeline checks =
+    PullActivity
+        { title = "Pull request " <> T.pack (show number)
+        , state
+        , readiness = Ready
+        , headSha
+        , base = branch "main"
+        , mergeable
+        , url = Url $ pullPage number
+        , comments
+        , reviews
+        , reviewThreads
+        , timeline
+        , checks
+        }
+
+
+-- | A conversation comment anchored at its own number on pull request
+-- 7's page, by the login at the time, with the body, never edited.
+conversationComment :: Int -> Text -> UTCTime -> Text -> Comment
+conversationComment anchor author at = editedComment anchor author at at
+
+
+-- | A conversation comment anchored at its own number on pull request
+-- 7's page, by the login, created at the first time and last edited at
+-- the second, with the body.
+editedComment :: Int -> Text -> UTCTime -> UTCTime -> Text -> Comment
+editedComment anchor author at updatedAt body =
+    Comment {by = login author, at, updatedAt, body, url = Url $ pullPage 7 <> "#issuecomment-" <> T.pack (show anchor)}
+
+
+-- | A line comment anchored at its own number on pull request 7's page,
+-- by the login at the time, with the body, never edited.
+threadComment :: Int -> Text -> UTCTime -> Text -> Comment
+threadComment anchor author at body =
+    Comment {by = login author, at, updatedAt = at, body, url = Url $ pullPage 7 <> "#discussion_r" <> anchorText}
+  where
+    anchorText = T.pack $ show anchor
+
+
+-- | A review anchored at its own number on pull request 7's page, by the
+-- login at the time, in the state, with the body, made on the commit.
+reviewNumbered :: Int -> Text -> UTCTime -> ReviewState -> Text -> Sha -> Review
+reviewNumbered anchor author at state body commit =
+    Review
+        { by = login author
+        , at
+        , state
+        , body
+        , commit
+        , url = Url $ pullPage 7 <> "#pullrequestreview-" <> T.pack (show anchor)
+        }
+
+
+-- | A commit of the head on the timeline, at its committed date.
+committed :: Sha -> UTCTime -> TimelineItem
+committed sha at = TimelineItem {at, event = Committed sha}
+
+
+-- | A force push of the head on the timeline, by the login at the time,
+-- from one commit to another.
+forcePushed :: Text -> UTCTime -> Sha -> Sha -> TimelineItem
+forcePushed author at from to = TimelineItem {at, event = ForcePushed ForcePush {by = login author, from, to}}
+
+
+-- | A closing on the timeline, by the login at the time.
+closing :: Text -> UTCTime -> TimelineItem
+closing author at = TimelineItem {at, event = ClosedBy $ login author}
+
+
+-- | A merging on the timeline, by the login at the time.
+merging :: Text -> UTCTime -> TimelineItem
+merging author at = TimelineItem {at, event = MergedBy $ login author}
+
+
+-- | A reopening on the timeline, by the login at the time.
+reopening :: Text -> UTCTime -> TimelineItem
+reopening author at = TimelineItem {at, event = ReopenedBy $ login author}
+
+
+-- | A pull request's page on the test host.
+pullPage :: Int -> Text
+pullPage number = "https://github.test/example-org/example-repo/pull/" <> T.pack (show number)
 
 
 -- | A job behind a check run: the job's id, its run's id and the run's

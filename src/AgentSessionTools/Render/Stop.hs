@@ -2,11 +2,12 @@
 refuses or errors ('Stop', rendered once by 'renderStop'); the stop
 builders of the wiring's reads, of the local commands (the command line,
 the profile, the checkout, the token, @scan@, @ps@, the @gate@ commands)
-and of @threads@, which reads GitHub; and the two builders the GitHub
-commands share, a read or write of GitHub that failed ('gitHubStop') and
-a state file that could not be used ('stateStop'). The @checks@
-commands' builders are "AgentSessionTools.Render.Stop.Checks";
-"AgentSessionTools.Render" re-exports both.
+and of @threads@ and @watch@, which read GitHub; and the two builders
+the GitHub commands share, a read or write of GitHub that failed
+('gitHubStop') and a state file that could not be used ('stateStop').
+The @checks@ commands' builders are
+"AgentSessionTools.Render.Stop.Checks"; "AgentSessionTools.Render"
+re-exports both.
 -}
 module AgentSessionTools.Render.Stop
     ( Stop (..)
@@ -17,6 +18,7 @@ module AgentSessionTools.Render.Stop
     , scanStop
     , psStop
     , threadsStop
+    , watchStop
     , tokenStop
     , gateErrorStop
     , supervisorErrorStop
@@ -70,6 +72,7 @@ import AgentSessionTools.State (StateFailure (..), StateProblem (..), describeSt
 import AgentSessionTools.Text (plainText, quoted, showText)
 import AgentSessionTools.Threads (ThreadsError (..))
 import AgentSessionTools.Token (TokenError, describeTokenError)
+import AgentSessionTools.Watch.Types (WatchError (..))
 
 
 -- | A stop line: what a command says on stderr when it refuses or errors.
@@ -213,6 +216,15 @@ psStop = \case
 threadsStop :: Maybe ProfileName -> ThreadsError -> Stop
 threadsStop profile failure =
     gitHubStop "threads" "the conversation could not be read" profile failure.unConversationUnread
+
+
+-- | @watch@ could not read GitHub ('gitHubStop', with @doctor@ next when
+-- GitHub refused the token or the account) or use a state file
+-- ('stateStop', with @rm -f@ next on one that does not decode).
+watchStop :: Maybe ProfileName -> WatchError -> Stop
+watchStop profile = \case
+    WatchRead failure -> gitHubStop "watch" "the activity could not be read" profile failure
+    WatchStateUnusable failure -> stateStop "watch" failure
 
 
 -- | @agent-session-tools doctor@, under the profile when the run named

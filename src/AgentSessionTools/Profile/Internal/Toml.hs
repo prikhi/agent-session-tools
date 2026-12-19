@@ -3,12 +3,14 @@ once into "AgentSessionTools.Profile.Types" with toml-parser's
 @ParseTable@. A key the parser does not know, a missing required key or
 a value that breaks its rule is an error naming the key. The
 @ProfileFile@ newtype keeps the TOML instance off the domain types. The
-gate table's key names ('gateKeys'), the harness's ceiling on one
-foreground command ('harnessCeiling') and the bound's one rule
-('parseBound') live here beside the reader of the keys they rule.
+key names of the tables a command requires ('watchKeys', 'checksKeys',
+'gateKeys'), the harness's ceiling on one foreground command
+('harnessCeiling') and the bound's one rule ('parseBound') live here
+beside the reader of the keys they rule.
 -}
 module AgentSessionTools.Profile.Internal.Toml
     ( parseProfile
+    , watchKeys
     , gateKeys
     , checksKeys
     , harnessCeiling
@@ -105,13 +107,25 @@ repositoryTable = do
     pure RepositoryProfile {origin, defaultBase}
 
 
--- | @[watch]@.
+-- | @[watch]@: @bots@ a list of logins, the poll and the bound as
+-- @[gate]@ takes them.
 watchTable :: ParseTable l WatchProfile
 watchTable = do
-    bots <- reqKeyOf "bots" $ validatedList "bots" parseLogin
+    bots <- reqKeyOf botsKey $ validatedList botsKey parseLogin
     pollSeconds <- reqKeyOf pollSecondsKey $ whole pollSecondsKey positiveSeconds
     boundSeconds <- reqKeyOf boundSecondsKey $ whole boundSecondsKey parseBound
     pure WatchProfile {bots, pollSeconds, boundSeconds}
+
+
+-- | The @[watch]@ table's keys, in the example file's order: what the
+-- table's parser reads, and what a missing table's error names.
+watchKeys :: [Text]
+watchKeys = [botsKey, pollSecondsKey, boundSecondsKey]
+
+
+-- | @[watch]@'s @bots@.
+botsKey :: Text
+botsKey = "bots"
 
 
 -- | @[checks]@: @recent-runs@ from 1 to 100, one page of runs.

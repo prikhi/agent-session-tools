@@ -9,9 +9,10 @@ GraphQL's spelling and, for the two the REST jobs and runs API also
 sends, in REST's lowercase; the conventions are
 "AgentSessionTools.GitHub.Types"'s. The values a report carries (a name,
 an id, a bucket, a check's facts) encode to JSON, a wrapper as its
-content and a sum through aeson's generic encoding; the ids, the job
-name, the step name and the bucket, which a state file holds, decode
-too.
+content and a sum through aeson's generic encoding; the ids, the names,
+the bucket, the enums and a check's facts, which a state file holds,
+decode too, the same way; a bucket keys a JSON object (a report's count
+per bucket) through its generic key encoding.
 -}
 module AgentSessionTools.GitHub.Checks
     ( -- * Names and ids
@@ -54,7 +55,7 @@ module AgentSessionTools.GitHub.Checks
     , JobRef (..)
     ) where
 
-import Data.Aeson (FromJSON, ToJSON)
+import Data.Aeson (FromJSON, ToJSON, ToJSONKey (..), defaultJSONKeyOptions, genericToJSONKey)
 import Data.Text (Text)
 import GHC.Generics (Generic)
 
@@ -66,7 +67,7 @@ import AgentSessionTools.GitHub.Types (fromName)
 -- | A check's name as the rollup shows it (@build (ubuntu-latest)@).
 newtype CheckName = CheckName {unCheckName :: Text}
     deriving stock (Eq, Ord, Show)
-    deriving newtype (ToJSON)
+    deriving newtype (ToJSON, FromJSON)
 
 
 -- | A workflow job's name as the jobs API shows it; the same text as its
@@ -144,6 +145,9 @@ data CheckStatus
 instance ToJSON CheckStatus
 
 
+instance FromJSON CheckStatus
+
+
 -- | A check run status as GraphQL spells it.
 checkStatusName :: CheckStatus -> Text
 checkStatusName = \case
@@ -199,6 +203,9 @@ data CheckConclusion
 
 
 instance ToJSON CheckConclusion
+
+
+instance FromJSON CheckConclusion
 
 
 -- | A check run conclusion as GraphQL spells it.
@@ -278,6 +285,9 @@ data CommitStatus
 instance ToJSON CommitStatus
 
 
+instance FromJSON CommitStatus
+
+
 -- | A commit status state as GraphQL spells it.
 commitStatusName :: CommitStatus -> Text
 commitStatusName = \case
@@ -313,13 +323,20 @@ data Bucket
       Pending
     | -- | ConclusionSkipped, ConclusionNeutral; neither red nor pending.
       Skipping
-    deriving stock (Eq, Show, Bounded, Enum, Generic)
+    deriving stock (Eq, Ord, Show, Bounded, Enum, Generic)
 
 
 instance ToJSON Bucket
 
 
 instance FromJSON Bucket
+
+
+-- | As a JSON object's key, the constructor's name (@"Pass"@), the
+-- spelling its value encoding uses; the class's own default would encode
+-- a map keyed by it as an array of pairs.
+instance ToJSONKey Bucket where
+    toJSONKey = genericToJSONKey defaultJSONKeyOptions
 
 
 -- | The bucket a check falls in, from its facts: the mapping the
@@ -394,6 +411,9 @@ data CheckRunProgress
 instance ToJSON CheckRunProgress
 
 
+instance FromJSON CheckRunProgress
+
+
 -- | What a check on the rollup is: a check run (a workflow job or an
 -- app's check) or a commit status.
 data CheckFacts
@@ -405,6 +425,9 @@ data CheckFacts
 
 
 instance ToJSON CheckFacts
+
+
+instance FromJSON CheckFacts
 
 
 -- | The workflow job behind a check, when one stands there: a check
@@ -430,6 +453,9 @@ data CheckRunFacts = CheckRunFacts
 
 
 instance ToJSON CheckRunFacts
+
+
+instance FromJSON CheckRunFacts
 
 
 -- | A workflow job behind a check run: the job's id, its run's id and the

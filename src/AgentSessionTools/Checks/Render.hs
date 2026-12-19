@@ -20,7 +20,7 @@ import Data.Text (Text)
 
 import Data.Text qualified as T
 
-import AgentSessionTools.Checks.Failure (checksClassifyNext, checksClassifyRequiredNext, checksStatusNext)
+import AgentSessionTools.Checks.Failure (checksClassifyNext, checksClassifyRequiredNext)
 import AgentSessionTools.Checks.Types
     ( CheckVerdict (..)
     , ChecksClassifyReport (..)
@@ -60,6 +60,7 @@ import AgentSessionTools.GitHub.Types
     )
 import AgentSessionTools.Profile (ProfileName)
 import AgentSessionTools.Text (count, plainText, quoted, showText)
+import AgentSessionTools.Watch.Types (watchWaitNext)
 
 
 -- | The status report as text. The first line is the verdict from the
@@ -76,8 +77,8 @@ import AgentSessionTools.Text (count, plainText, quoted, showText)
 -- line). Then the next command on its own line: after a red required
 -- check, @checks classify N@ under the profile, which classifies every
 -- red required job; for a conflicting head, @git merge origin/\<base\>@,
--- the ref quoted; for a pending or empty rollup, @checks status N@
--- under the profile, to read again. A status context (a commit status
+-- the ref quoted; for a pending or empty rollup, @watch N --wait@ under
+-- the profile, which waits for the change. A status context (a commit status
 -- an app or a push posts, with no job behind it) lists as any check
 -- does. From one required check @check@ passed with a details page,
 -- the text is @OK: 1 required check passes@, then
@@ -118,7 +119,7 @@ renderChecksStatus profile number report =
         RequiredPending _ -> [againLine]
         NoRequiredCheck -> [againLine]
         AllPass _ -> []
-    againLine = nextLine $ checksStatusNext profile number
+    againLine = nextLine $ watchWaitNext profile number
     nextLine next = "next: " <> next.unNextCommand
 
 

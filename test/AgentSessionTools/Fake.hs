@@ -96,6 +96,12 @@ data World = World
     -- answers the timeline as held, since GitHub applies that window,
     -- answers the conversation read from the same comments, reviews and
     -- threads, and the checks read from the same facts and checks.
+    , activityReads :: Map (Repository, PullNumber) [PullActivity]
+    -- ^ What the successive activity reads of a pull request answer, in
+    -- order, each read consuming one and the last repeating: a pull
+    -- request whose activity changes between two polls of one run. A
+    -- pull request not here, or whose list is empty, answers from
+    -- 'activity'.
     , jobs :: Map (Repository, JobId) Job
     -- ^ The workflow jobs the fake GitHub holds, by id.
     , jobLogs :: Map (Repository, JobId) JobLog
@@ -157,6 +163,7 @@ emptyWorld =
         , mine = Map.empty
         , pullFiles = Map.empty
         , activity = Map.empty
+        , activityReads = Map.empty
         , jobs = Map.empty
         , jobLogs = Map.empty
         , runs = Map.empty

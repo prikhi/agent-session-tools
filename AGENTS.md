@@ -356,7 +356,8 @@ The rules in full, with the exit table, are in `docs/agents/cli.md`.
 - A refusal names the fact it found and the next command, whole (runnable as
   is, no placeholder).
 - `--help` states a command's measured cost: its request count per run.
-- One new option or flag at most per change.
+- One new option or flag at most per change (a new command's flags as its
+  design block declares them are decided scope).
 - `--dry-run` on every command that posts (a write to GitHub); a local write
   (a state file, a gate's log) has none.
 - The exit codes in every `--help`.

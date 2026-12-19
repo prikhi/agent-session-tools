@@ -32,7 +32,6 @@ module AgentSessionTools.GitHub.Internal.Wire.Activity
     , decodeTimelineItem
     , decodeCheck
     , progressOf
-    , ghostLogin
 
       -- * The window
     , cutAtWindow
@@ -100,7 +99,7 @@ import AgentSessionTools.GitHub.Types
     , Sha
     , ThreadResolution (..)
     , Url (..)
-    , parseLogin
+    , ghostLogin
     , parseMergeableState
     , parseReviewState
     )
@@ -406,13 +405,6 @@ progressOf CheckCompleted (Just conclusion) = Right $ CompletedWith conclusion
 progressOf CheckCompleted Nothing = Left "conclusion: none, yet the status is COMPLETED"
 progressOf status Nothing = Right $ NotCompleted status
 progressOf status (Just _) = Left $ "conclusion: set, yet the status is " <> T.unpack (checkStatusName status)
-
-
--- | The login GitHub shows for a deleted account: "I take the place of
--- user accounts that have been deleted" (@github.com/ghost@). A literal
--- the parser accepts, so a refusal is a bug.
-ghostLogin :: Login
-ghostLogin = either (error . T.unpack) id $ parseLogin "ghost"
 
 
 -- | An @Actor@'s login; GitHub sends @null@ for a deleted account, which

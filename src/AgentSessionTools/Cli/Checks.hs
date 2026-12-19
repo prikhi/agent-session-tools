@@ -97,7 +97,8 @@ status =
                     <> "its name and its details page; a cancelled check is red, and a skipping required check "
                     <> "counts as passing (the OK line reads 'pass or skip'). The next command follows on its "
                     <> "own line: checks classify N after a red required check, git merge of the base for a "
-                    <> "conflicting head, checks status N again for a pending head or one with no check yet. "
+                    <> "conflicting head, watch N --wait for a pending head or one with no check yet, which waits "
+                    <> "for the change. "
                     <> "--all adds the optional checks under their own heading, each red one with a job behind "
                     <> "it followed by the classify command that names it. One request reads 100 checks; each "
                     <> "further 100 adds one."
@@ -261,11 +262,7 @@ checksStatusExitHelp :: [(Exit, String)]
 checksStatusExitHelp =
     [ (Done, "every required check passes or skips")
     , (SubjectFailed, "a required check is red, or the head conflicts with its base")
-    ,
-        ( NotFinished
-        , "a required check is pending, or none is registered yet (call again; each call spends one request, "
-            <> "so leave a minute between calls)"
-        )
+    , (NotFinished, "a required check is pending, or none is registered yet (watch N --wait waits for the change)")
     ]
 
 

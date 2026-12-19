@@ -99,9 +99,16 @@ becomes a process code.
 
 ## Waiting
 
-- The one command that waits on a bound and exits 4 is
-  `agent-session-tools [--profile PROFILE] gate wait NAME [--bound SECS]`;
-  `gate wait --help` lists its flag and its exits.
+- Two commands wait on a bound and exit 4:
+  `agent-session-tools [--profile PROFILE] gate wait NAME [--bound SECS]`,
+  whose event is the gate's end, and
+  `agent-session-tools [--profile PROFILE] watch [N...] --wait [--bound SECS] [--wake all|decisions]`,
+  whose event is an item of the kind `--wake` names (`decisions`, the
+  default: a review approving or requesting changes, the required checks
+  all passing or any red, a conflict, a close, a merge; `all`: any item),
+  its state `watch/<pr>.json`; on the bound the news held so far prints
+  with the WARN verdict, the state is saved, and the next line resumes the
+  same wait. Each command's `--help` lists its flags and its exits.
 - A wait names the event it waits for, has a bound (the profile's
   `[gate] bound-seconds`, or `--bound SECS`) under the harness's 600 s
   ceiling on one foreground command, ends on the event, and on the bound
@@ -168,8 +175,15 @@ What a poll of `gate wait` sees, the first row that fits winning:
   (`~/.local/state` when the variable is unset; the checkout key is the
   checkout root's path with every `/` as `-`). Each state file is named in
   its command's `--help`. An agent may read them; nothing edits them by
-  hand. Checked by the goldens that pin each state file's shape. The two
+  hand. Checked by the goldens that pin each state file's shape. The three
   so far:
+  - `watch/<pr>.json`: what `watch` reported of a pull request, so each
+    item prints once: the last poll's start (the next window), the pull
+    request's state, the comments reported with each one's `updatedAt`,
+    the reviews and line comments reported by url, the threads with their
+    last reported resolution, the last head, the required checks' vendor
+    facts (never a bucket) and the last known mergeable value; written
+    whole at the end of every run that read without failure.
   - `gates/<name>.json`: a gate's launch record, which the supervisor
     writes and every gate command reads.
   - `checks/<pr>.json`: a pull request's saved classifications (one per

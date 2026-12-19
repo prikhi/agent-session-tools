@@ -52,7 +52,7 @@ import AgentSessionTools.Render
     )
 import Console.AgentSessionTools.Finish (finish, orStop)
 import Console.AgentSessionTools.Print (printReport)
-import Console.AgentSessionTools.Setup (ChecksSetting (..), Located (..), checksSetting, checksTableRequired)
+import Console.AgentSessionTools.Setup (GitHubSetting (..), Located (..), checksTableRequired, gitHubSetting)
 import Console.AgentSessionTools.Stack (runGitHub, runGitHubDryRun, runLocal)
 
 
@@ -60,7 +60,7 @@ import Console.AgentSessionTools.Stack (runGitHub, runGitHubDryRun, runLocal)
 -- state; exit 0, 1 or 4 by the report's verdict.
 runChecksStatus :: Shared -> ChecksStatusOptions -> IO ()
 runChecksStatus shared options = do
-    setting <- runLocal $ checksSetting "checks status" shared
+    setting <- runLocal $ gitHubSetting "checks status" shared
     runGitHub setting.client $ do
         report <-
             checksStatus
@@ -78,7 +78,7 @@ runChecksStatus shared options = do
 -- state file under the state dir, the reads under the GitHub stack.
 runClassify :: Shared -> ClassifyOptions -> IO ()
 runClassify shared options = do
-    setting <- runLocal $ checksSetting "checks classify" shared
+    setting <- runLocal $ gitHubSetting "checks classify" shared
     table <- runLocal $ orStop (profileStop "checks classify") profileErrorExit $ checksTableRequired setting
     runGitHub setting.client $ do
         startedAt <- now
@@ -103,7 +103,7 @@ runClassify shared options = do
 -- under @--dry-run@; a refusal is the second stop line.
 runRerun :: Shared -> RerunOptions -> IO ()
 runRerun shared options = do
-    setting <- runLocal $ checksSetting "checks rerun" shared
+    setting <- runLocal $ gitHubSetting "checks rerun" shared
     let stack = case options.mode of
             Post -> runGitHub
             DryRun -> runGitHubDryRun

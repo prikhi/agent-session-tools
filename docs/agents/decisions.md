@@ -3254,3 +3254,170 @@ a conversion that can drift).
 Doubts: a resolved thread whose resolver's account is gone has not been
 seen, so `Resolved Nothing` rests on the schema's nullability alone. The
 design document's threads and watch blocks are patched at the close.
+
+## 2026-12-19: The closing news is `PullClosed`, `PullMerged`, `PullReopened`
+
+The watch's closing constructors carry the `Pull` prefix. Reason: the
+design's `ClosedBy`/`MergedBy`/`ReopenedBy` are `TimelineEvent`'s
+constructors and the ticket's `Closed`/`Merged` are `PullState`'s, and
+the news decision reads both in the one module; the prefix is the tree's
+(`PullNews`, `PullNumber`, `PullState`). Refused: either spelling of the
+blocks (an ambiguous match site). Doubts: none; the design block is
+patched at the close.
+
+## 2026-12-19: A reported item's identity is its url
+
+The watch state keys comments, reviews, line comments and threads (by
+the root comment's url) by url. Reason: `Comment`, `Review` and
+`ReviewThread` carry no id, the url is the anchor GitHub mints per item
+and an edit does not change it; an id would change the threads report's
+wire shape and golden for a consumer that does not need it. Refused:
+`databaseId` in the query (a decoder, seven fixtures and the parity case
+for one field). Doubts: whether a deleted and recreated comment reuses a
+number is unprobed.
+
+## 2026-12-19: UNKNOWN decides nothing in watch; the first known read is news
+
+`MergeChanged` is news when the value read is `MERGEABLE` or
+`CONFLICTING` and differs from the saved value, or none is saved;
+`UNKNOWN` is never news and never saved over a known value. Reason: the
+checks entry's precedent (GitHub computes it lazily; a read does not
+settle it), and a session that starts watching a conflicting pull request
+learns it on its first poll. Refused: an UNKNOWN transition as news (a
+permanent item). Doubts: a pull request whose mergeability GitHub never
+computes during the watch prints no merge news; the checks are the
+backstop.
+
+## 2026-12-19: The checks summary is news when the required checks' names or facts changed
+
+`ChecksChanged` is news when the required checks' names and facts, sorted
+by name, differ from those saved; the summary counts every required check
+by bucket and lists the red names; the state saves the vendor facts,
+never a bucket; optional checks are neither saved nor news. Reason: a
+first poll reports the summary once (nothing saved differs from a
+non-empty rollup), so a wait for "all pass or any red" can end at once; a
+head move needs no special case. The brief's third clause, "nothing
+saved", is folded in: on its own it would report an empty rollup on
+every poll (the saved list stays empty). Refused: a saved bucket (the
+ticket's "never a bucket"). Doubts: a rollup order change is not news;
+the sort by name sees to it.
+
+## 2026-12-19: A head move counts the timeline's own commits, or nothing
+
+`HeadMoved` is news when the head read differs from the saved head.
+`push` is `ForcedBy` the actor of a force-push item ending at the head
+now, else `PlainPush`; `commits` is `Just` the count of `Committed` items
+after the saved head's own item when the window holds both heads' items,
+else `Nothing`. Reason: the timeline's commit items are the pull
+request's own commits but are windowed by their committed date (four
+live reads, 2026-12-19), so a commit made before the window and pushed
+inside it can be absent while the head moved, and a count over an
+incomplete list would lie. Refused: the REST compare (across a
+merge-from-base head it counted the base's commits: 470 to 472 against
+the pull request's own 1 to 3, read 2026-12-19). Doubts: the committed
+date against the push time is not told apart by any read; the field's
+haddock says so.
+
+## 2026-12-19: The watch modules, and the shared conversation renderer
+
+The homes: `Watch` (the command), `Watch.Types` (what the Cli and the
+wiring import), `Watch.State` (public, as `Checks.State`), the pure
+`Watch.Internal.News` and `Watch.Internal.Wake`, `Watch.Render`,
+`Cli.Watch`, `Command.Watch`; the design's `Watch.Internal.State` is not
+minted, since the state golden's test sits outside the tree. The body,
+author line, time, site and resolution renderers of `Threads.Render`
+moved to `Render.Conversation` at their second instance, the watch's;
+`threads` prints the same text. Refused: a copy in `Watch.Render` (two
+spellings of one body block). Doubts: `Render.Conversation` is imported
+by two command renderers; a third renderer of comments imports it too.
+
+## 2026-12-19: The watch's four flags are decided scope
+
+`watch [N...] [--since TIME] [--wait [--bound SECS] [--wake all|decisions]]`
+is the design's usage line, and the flag budget was sized from the
+design's usage lines; `--wait` with `--bound` is the Waiting law's own
+form, `--wake` names the event a wait ends on, `--since` is the one knob.
+The Output law gains the clause "a new command's flags as its design
+block declares them are decided scope". The budgets after the change: 23
+of 31 command words, 9 of 16 flags (`--bound` counted once). Refused:
+dropping `--since` (an older item would be unreachable). Doubts: none.
+
+## 2026-12-19: The wait holds its news, keeps its window, and exits 4 on the bound
+
+Under `--wait` the command polls every `[watch] poll-seconds` through the
+clock; an item that wakes under the rule ends the wait with every held
+item and the waking poll's printed; on the bound the held items print
+under a WARN verdict, the state is saved and the exit is 4; the window
+does not advance within a run, and the saved `since` is the last poll's
+start, so the next call's window overlaps the poll that just ran and the
+reported set, not the window, keeps an item from printing twice. The
+next line on the bound resumes the same wait: `watch [N...] --wait` with
+the call's `--bound` and `--wake all` when given, never `--since`.
+Refused: advancing the window per poll (an item between two polls could
+be missed); a next line without the call's flags (a different wait).
+Doubts: the time waited is read once per poll, so on the real clock the
+reads' own duration is not counted.
+
+## 2026-12-19: `--since TIME` is RFC 3339 with a zone
+
+`--since` takes `2026-12-19T03:00:00Z` (a fraction allowed) or an offset
+form such as `+05:00`, through `time`'s `iso8601ParseM` at `UTCTime` then
+at `ZonedTime`; a bare date or a zone-less time is refused naming the two
+forms. The reported set still applies, so `--since` widens the window for
+what was never reported and reprints nothing. Refused: a zone-less time
+read as UTC (a guess). Doubts: a session that wants already reported news
+has no flag for it; a report is never answered by a flag.
+
+## 2026-12-19: The watch state is `watch/<pr>.json`, lists of records, version 1
+
+`WatchState` holds the last poll's start, the pull request's state, the
+comments reported with each one's `updatedAt`, the reviews and line
+comments reported, the threads with their last reported resolution, the
+last head, the required checks' facts and the last known mergeable value,
+as lists of records through `recordCodec 1`. The JSON spellings are the
+tree's reports' (the generic constructor spellings), so `FromJSON` joins
+each existing generic `ToJSON` (`CheckFacts`, `CheckRunFacts`,
+`CheckRunProgress`, `CheckStatus`, `CheckConclusion`, `CommitStatus`,
+`MergeableState`, `ThreadResolution`), newtype-derived for `CheckName`
+and `Url`, through the parser for `Sha` and `Login`, and `PullState`
+gains `Generic`, `ToJSON` and `FromJSON`. Refused: vendor-spelled JSON
+(every report's wire form and golden would change); a map keyed by a
+wrapper (an array of pairs). Doubts: no pruning; a conversation is
+hundreds of items at most.
+
+## 2026-12-19: The checks' next lines name `watch N --wait`
+
+The pending or empty rollup's next line, `RunStillInProgress`'s stop and
+the status help name `watch N --wait` through `watchWaitNext`, the
+command that waits for the change; `checksStatusNext` stays for the
+stops that list the checks again. Reason: the checks entry named this
+replacement for the day `watch` lands. Refused: none. Doubts: none.
+
+## 2026-12-19: `WatchReport` carries `WatchEnding`
+
+`ending :: WatchEnding` (`SinglePoll | Woke | BoundElapsed Seconds`) is
+the sum the verdict line and `watchExit` both read. Reason: the exit 4
+cannot be derived from `since` and `pulls` (held items may or may not
+exist on the bound); control flow never spells prose. Refused: a Bool.
+Doubts: none; the design block is patched at the close.
+
+## 2026-12-19: `WatchError` gains `WatchStateUnusable`
+
+Beside the block's `WatchRead ApiFailure`, `WatchStateUnusable
+StateFailure` (exit 6 through `stateStop`): the command reads and writes
+a state file, and a file it cannot use is a typed failure that reaches
+stderr once (the checks precedent). Refused: a read that silently starts
+over. Doubts: none.
+
+## 2026-12-19: The pull request's state is saved, and the closing news derives from its change
+
+A saved `OPEN` read `CLOSED` is `PullClosed`, read `MERGED` is
+`PullMerged`; a saved `CLOSED` or `MERGED` read `OPEN` is `PullReopened`;
+the login and the time come from the newest matching timeline item in
+the window, else the `ghost` login at the poll's time (a written
+coverage gap: unreachable while the saved window overlaps the previous
+poll); nothing saved saves the state silently. Reason: a timeline item
+has no url to mark reported, and within a wait the window does not
+advance, so a reported-by-time rule would print a closing twice.
+Refused: the timeline item as the trigger. Doubts: the ghost path has no
+reachable case through the command; the decisions test reaches it.

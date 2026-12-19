@@ -62,16 +62,21 @@ runPullsFake = interpret_ $ \case
 
 
 -- | Answer from the world: the held activity with its comments cut at the
--- window, the conversation from the held activity's comments, reviews
--- and threads whole, or the head checks from the held activity's facts
--- and checks; a pull request not held is 'NotFound' at the pull
--- request's path, as the real interpreter re-tags GitHub's @NOT_FOUND@.
+-- window (the next of the pull request's scripted reads when the world
+-- holds one, consumed, the last repeating), the conversation from the
+-- held activity's comments, reviews and threads whole, or the head
+-- checks from the held activity's facts and checks; a pull request not
+-- held is 'NotFound' at the pull request's path, as the real interpreter
+-- re-tags GitHub's @NOT_FOUND@.
 runActivityFake :: (FakeState es) => Eff (Activity : es) a -> Eff es a
 runActivityFake = interpret_ $ \case
-    GetActivity repository number since -> answer (GotActivity number since) $ \world ->
-        case Map.lookup (repository, number) world.activity of
-            Nothing -> Left $ NotFound $ pullPath repository number
-            Just held -> Right held {comments = within $ cutAtWindow since held.comments}
+    GetActivity repository number since -> do
+        held <- answer (GotActivity number since) $ \world ->
+            case activityFor (repository, number) world of
+                Nothing -> Left $ NotFound $ pullPath repository number
+                Just found -> Right found {comments = within $ cutAtWindow since found.comments}
+        modify $ consumeRead (repository, number)
+        pure held
     GetConversation repository number -> answer (GotConversation number) $ \world ->
         case Map.lookup (repository, number) world.activity of
             Nothing -> Left $ NotFound $ pullPath repository number
@@ -91,6 +96,15 @@ runActivityFake = interpret_ $ \case
     within = \case
         AllWithin kept -> kept
         ReadShort kept -> kept
+    -- The next scripted read of the pull request, else its held activity.
+    activityFor key world = case Map.lookup key world.activityReads of
+        Just (next : _) -> Just next
+        _ -> Map.lookup key world.activity
+    -- One scripted read consumed; the last stays, so it repeats.
+    consumeRead key world = world {activityReads = Map.adjust advance key world.activityReads}
+    advance = \case
+        _ : rest@(_ : _) -> rest
+        lastRead -> lastRead
 
 
 -- | Answer from the world's maps: a job, a run or a run's job list not

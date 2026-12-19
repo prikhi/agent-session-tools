@@ -1,6 +1,8 @@
 {- | A pull request as GitHub shows it: the whole record read by number,
 the summary a search lists, the files it changes, and the pull request
-the tool opens. Each vendor enum has its spelling and its parser beside it.
+the tool opens. Each vendor enum has its spelling and its parser beside
+it; the state, which a state file holds, encodes to and decodes from
+JSON through aeson's generic encoding.
 -}
 module AgentSessionTools.GitHub.Pull
     ( PullState (..)
@@ -16,8 +18,10 @@ module AgentSessionTools.GitHub.Pull
     , PullFile (..)
     ) where
 
+import Data.Aeson (FromJSON, ToJSON)
 import Data.Text (Text)
 import Data.Time (UTCTime)
+import GHC.Generics (Generic)
 
 import AgentSessionTools.GitHub.Types
     ( Branch
@@ -42,7 +46,13 @@ data PullState
       Closed
     | -- | Merged.
       Merged
-    deriving stock (Eq, Show, Bounded, Enum)
+    deriving stock (Eq, Show, Bounded, Enum, Generic)
+
+
+instance ToJSON PullState
+
+
+instance FromJSON PullState
 
 
 -- | A pull request state as GraphQL spells it.

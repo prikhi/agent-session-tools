@@ -168,6 +168,22 @@
   under the tree for the fence, covers the pure decisions: the class by
   enumeration of `RedClass`, the rerun decision by enumeration of
   `RerunRefusal`, the siblings, the log's tail and the poll's step.
+- The watch group: `AgentSessionTools.WatchTest` runs the command on the
+  fakes through its public surface over two pull requests whose state
+  files from an earlier poll lie on the fake disk (so the first poll shows
+  edits and head moves) and one never polled: the report and its golden
+  (`watch.json`), the state file's (`watch-state.json`), the second poll
+  reporting nothing, the closings on a later poll, the wait on the fake
+  clock (woken by an approval; the bound with the held items, exit 4, the
+  waits' sum), `--since`, the request counts, the failures writing no
+  file, the exit list tied both ways and the text form; the whole group
+  runs under a tasty timeout, since every case that runs the command may
+  wait. The world's `activityReads` scripts what each successive activity
+  read of a pull request answers, the last repeating, so an activity can
+  change between two polls of one run. `AgentSessionTools.Watch.DecisionsTest`
+  covers every clause of the news functions, one case per clause and per
+  clause order, the wake rule by enumeration of `NewsEvent` under both
+  rules, and the wait's step.
 - `ModuleRulesTest`: the module rules over the real tree, and over decoys
   that break each one (a Main too long or importing a command; a suite Main
   importing a wiring module; an Internal module with no fence; a module

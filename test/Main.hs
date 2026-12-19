@@ -46,6 +46,8 @@ import AgentSessionTools.ScanTest qualified
 import AgentSessionTools.StateTest qualified
 import AgentSessionTools.ThreadsTest qualified
 import AgentSessionTools.TokenTest qualified
+import AgentSessionTools.Watch.DecisionsTest qualified
+import AgentSessionTools.WatchTest qualified
 import ModuleRulesTest qualified
 
 
@@ -77,6 +79,8 @@ main = withSystemTempDirectory "fake-gh" $ \scripts -> do
                 , AgentSessionTools.ThreadsTest.tests
                 , AgentSessionTools.Checks.DecisionsTest.tests
                 , AgentSessionTools.ChecksTest.tests
+                , AgentSessionTools.Watch.DecisionsTest.tests
+                , AgentSessionTools.WatchTest.tests
                 , AgentSessionTools.RenderTest.tests
                 , AgentSessionTools.CliTest.tests
                 , AgentSessionTools.GitHub.FailureTest.tests

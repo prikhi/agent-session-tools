@@ -97,7 +97,6 @@ import AgentSessionTools.GitHub.Internal.Wire.Activity
     , decodeReviewThread
     , decodeTimelineItem
     , decodeTimelinePage
-    , ghostLogin
     , progressOf
     )
 import AgentSessionTools.GitHub.Pull (PullState (..))
@@ -113,6 +112,7 @@ import AgentSessionTools.GitHub.Types
     , Sha
     , ThreadResolution (..)
     , Url (..)
+    , ghostLogin
     , mergeableStateName
     , parseMergeableState
     , parseReviewState
