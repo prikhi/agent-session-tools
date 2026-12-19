@@ -124,6 +124,7 @@ import AgentSessionTools.Fake
     , RerunReply (..)
     , World (..)
     , emptyWorld
+    , groupTimeout
     , isGitHubCall
     , runClockFake
     , runFake
@@ -177,7 +178,7 @@ import AgentSessionTools.Render (renderChecksClassify, renderChecksRerun, render
 import AgentSessionTools.State (StateDir (..), StateFailure (..), StateProblem (..), decodeStateFile)
 
 
--- | The checks. The rerun group runs under 'rerunGroupTimeout', so a poll
+-- | The checks. The rerun group runs under 'groupTimeout', so a poll
 -- that never reaches its bound fails instead of hanging the suite.
 tests :: TestTree
 tests =
@@ -185,17 +186,9 @@ tests =
         "Checks"
         [ testGroup "status" statusTests
         , testGroup "classify" classifyTests
-        , localOption (mkTimeout rerunGroupTimeout) $ testGroup "rerun" rerunTests
+        , localOption (mkTimeout groupTimeout) $ testGroup "rerun" rerunTests
         , testGroup "the text" textTests
         ]
-
-
--- | The rerun group's timeout, 10 s in tasty's microseconds: the whole
--- suite runs in about 3 s on the fake clock, which never sleeps, so 10 s
--- is several times the suite's own run and tells a slow machine from a
--- hang.
-rerunGroupTimeout :: Integer
-rerunGroupTimeout = 10_000_000
 
 
 -- | @checks status@.

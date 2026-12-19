@@ -1,57 +1,88 @@
 {
-  "version": 1,
-  "since": "2026-12-08T09:00:00Z",
-  "pullState": "Open",
-  "comments": [
-    {"url": "https://github.test/example-org/example-repo/pull/7#issuecomment-2", "updatedAt": "2026-12-08T08:35:00Z"},
-    {"url": "https://github.test/example-org/example-repo/pull/7#issuecomment-3", "updatedAt": "2026-12-08T08:30:00Z"},
-    {"url": "https://github.test/example-org/example-repo/pull/7#issuecomment-7", "updatedAt": "2026-12-08T08:42:00Z"},
-    {"url": "https://github.test/example-org/example-repo/pull/7#issuecomment-1", "updatedAt": "2026-12-08T08:40:00Z"},
-    {"url": "https://github.test/example-org/example-repo/pull/7#issuecomment-4", "updatedAt": "2026-12-08T08:25:00Z"},
-    {"url": "https://github.test/example-org/example-repo/pull/7#issuecomment-5", "updatedAt": "2026-12-08T08:15:00Z"}
-  ],
-  "reviews": [
-    "https://github.test/example-org/example-repo/pull/7#pullrequestreview-2",
-    "https://github.test/example-org/example-repo/pull/7#pullrequestreview-3",
-    "https://github.test/example-org/example-repo/pull/7#pullrequestreview-1"
-  ],
-  "lineComments": [
-    "https://github.test/example-org/example-repo/pull/7#discussion_r12",
-    "https://github.test/example-org/example-repo/pull/7#discussion_r13",
-    "https://github.test/example-org/example-repo/pull/7#discussion_r11"
-  ],
-  "threads": [
+  "checks": [
     {
-      "url": "https://github.test/example-org/example-repo/pull/7#discussion_r12",
-      "resolution": {"tag": "Resolved", "contents": "example-user"}
+      "facts": {
+        "contents": {
+          "job": {
+            "attempt": 1,
+            "jobId": 100000000204,
+            "runId": 10000000200
+          },
+          "progress": {
+            "contents": "ConclusionSuccess",
+            "tag": "CompletedWith"
+          }
+        },
+        "tag": "FromCheckRun"
+      },
+      "name": "check"
     },
     {
-      "url": "https://github.test/example-org/example-repo/pull/7#discussion_r11",
-      "resolution": {"tag": "Unresolved"}
+      "facts": {
+        "contents": {
+          "job": {
+            "attempt": 1,
+            "jobId": 100000000201,
+            "runId": 10000000200
+          },
+          "progress": {
+            "contents": "ConclusionFailure",
+            "tag": "CompletedWith"
+          }
+        },
+        "tag": "FromCheckRun"
+      },
+      "name": "build"
+    }
+  ],
+  "comments": [
+    {
+      "updatedAt": "2026-12-08T08:35:00Z",
+      "url": "https://github.test/example-org/example-repo/pull/7#issuecomment-2"
+    },
+    {
+      "updatedAt": "2026-12-08T07:10:00Z",
+      "url": "https://github.test/example-org/example-repo/pull/7#issuecomment-3"
+    },
+    {
+      "updatedAt": "2026-12-08T08:42:00Z",
+      "url": "https://github.test/example-org/example-repo/pull/7#issuecomment-7"
+    },
+    {
+      "updatedAt": "2026-12-08T08:40:00Z",
+      "url": "https://github.test/example-org/example-repo/pull/7#issuecomment-1"
+    },
+    {
+      "updatedAt": "2026-12-08T08:25:00Z",
+      "url": "https://github.test/example-org/example-repo/pull/7#issuecomment-4"
     }
   ],
   "headSha": "b000000000000000000000000000000000000001",
-  "checks": [
+  "lineComments": [
+    "https://github.test/example-org/example-repo/pull/7#discussion_r13",
+    "https://github.test/example-org/example-repo/pull/7#discussion_r11"
+  ],
+  "mergeable": "Conflicting",
+  "pullState": "Open",
+  "reviews": [
+    "https://github.test/example-org/example-repo/pull/7#pullrequestreview-2",
+    "https://github.test/example-org/example-repo/pull/7#pullrequestreview-1"
+  ],
+  "since": "2026-12-08T09:00:00Z",
+  "threads": [
     {
-      "name": "check",
-      "facts": {
-        "tag": "FromCheckRun",
-        "contents": {
-          "progress": {"tag": "CompletedWith", "contents": "ConclusionSuccess"},
-          "job": {"jobId": 100000000204, "runId": 10000000200, "attempt": 1}
-        }
-      }
+      "resolution": {
+        "contents": "example-user",
+        "tag": "Resolved"
+      },
+      "url": "https://github.test/example-org/example-repo/pull/7#discussion_r12"
     },
     {
-      "name": "build",
-      "facts": {
-        "tag": "FromCheckRun",
-        "contents": {
-          "progress": {"tag": "CompletedWith", "contents": "ConclusionFailure"},
-          "job": {"jobId": 100000000201, "runId": 10000000200, "attempt": 1}
-        }
-      }
+      "resolution": {
+        "tag": "Unresolved"
+      },
+      "url": "https://github.test/example-org/example-repo/pull/7#discussion_r11"
     }
   ],
-  "mergeable": "Conflicting"
+  "version": 1
 }

@@ -33,13 +33,7 @@ import AgentSessionTools.Checks.State (checksStateFile)
 import AgentSessionTools.Checks.Types (WriteMode (..), checksClassifyExit, checksRerunExit, checksStatusExit)
 import AgentSessionTools.Cli.Types (ChecksStatusOptions (..), ClassifyOptions (..), RerunOptions (..), Shared (..))
 import AgentSessionTools.Clock (now)
-import AgentSessionTools.Profile
-    ( ChecksProfile (..)
-    , Profile (..)
-    , ProfileEntry (..)
-    , RepositoryProfile (..)
-    , profileErrorExit
-    )
+import AgentSessionTools.Profile (ChecksProfile (..), profileErrorExit)
 import AgentSessionTools.Render
     ( checksClassifyStop
     , checksRerunRefusalStop
@@ -52,7 +46,13 @@ import AgentSessionTools.Render
     )
 import Console.AgentSessionTools.Finish (finish, orStop)
 import Console.AgentSessionTools.Print (printReport)
-import Console.AgentSessionTools.Setup (GitHubSetting (..), Located (..), checksTableRequired, gitHubSetting)
+import Console.AgentSessionTools.Setup
+    ( GitHubSetting (..)
+    , Located (..)
+    , checksTableRequired
+    , gitHubSetting
+    , repositoryInUse
+    )
 import Console.AgentSessionTools.Stack (runGitHub, runGitHubDryRun, runLocal)
 
 
@@ -65,7 +65,7 @@ runChecksStatus shared options = do
         report <-
             checksStatus
                 ChecksStatusInput
-                    { repository = setting.here.entry.profile.repository.origin
+                    { repository = repositoryInUse setting.here
                     , number = options.number
                     , scope = options.scope
                     }
@@ -85,7 +85,7 @@ runClassify shared options = do
         report <-
             classify
                 ClassifyInput
-                    { repository = setting.here.entry.profile.repository.origin
+                    { repository = repositoryInUse setting.here
                     , number = options.number
                     , jobName = options.job
                     , recentRuns = table.recentRuns
@@ -112,7 +112,7 @@ runRerun shared options = do
         report <-
             rerun
                 RerunInput
-                    { repository = setting.here.entry.profile.repository.origin
+                    { repository = repositoryInUse setting.here
                     , number = options.number
                     , jobName = options.job
                     , mode = options.mode

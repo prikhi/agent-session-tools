@@ -238,8 +238,9 @@ thread path line resolution standing comments =
 -- the url follow it), its state, head and mergeable value, then its
 -- comments (newest first by update time, as the query yields them), its
 -- reviews, its threads, its timeline items (oldest first) and its
--- checks; ready, from a branch into main. Built whole, since the list
--- fields share their names with the watch state's.
+-- checks; ready, from a branch into main. Built whole: @comments@,
+-- @state@ and @url@ name fields of several activity records, so a record
+-- update would be ambiguous.
 pullActivity
     :: Int
     -> PullState

@@ -92,7 +92,7 @@ import AgentSessionTools.GitHub.Types
     , CommentSite (..)
     , LineRef (..)
     , LineStanding (..)
-    , Login
+    , Login (unLogin)
     , MergeableState
     , Path (..)
     , Readiness
@@ -100,6 +100,7 @@ import AgentSessionTools.GitHub.Types
     , ThreadResolution (..)
     , Url (..)
     , ghostLogin
+    , parseLogin
     , parseMergeableState
     , parseReviewState
     )
@@ -407,10 +408,23 @@ progressOf status Nothing = Right $ NotCompleted status
 progressOf status (Just _) = Left $ "conclusion: set, yet the status is " <> T.unpack (checkStatusName status)
 
 
--- | An @Actor@'s login; GitHub sends @null@ for a deleted account, which
--- reads as 'ghostLogin'.
+-- | An @Actor@'s login: @null@ (a deleted account) reads as 'ghostLogin';
+-- a @Bot@ by its @__typename@ whose login lacks the @[bot]@ suffix gains
+-- it, since GraphQL names a GitHub App by its bare slug where the web,
+-- REST and the profile spell @name[bot]@; an actor node without the
+-- @__typename@ key (an older capture), or of any other type, reads its
+-- login as sent. From @{"__typename": "Bot", "login": "example-bot"}@ it
+-- is @example-bot[bot]@; from @{"login": "example-user"}@,
+-- @example-user@.
 actorOf :: Maybe Value -> Parser Login
-actorOf = maybe (pure ghostLogin) decodeLogin
+actorOf = maybe (pure ghostLogin) $ \actor -> do
+    login <- decodeLogin actor
+    typename <- withObject "Actor" (.:? "__typename") actor
+    case typename of
+        Just ("Bot" :: Text)
+            | not ("[bot]" `T.isSuffixOf` login.unLogin) ->
+                either (fail . T.unpack) pure $ parseLogin $ login.unLogin <> "[bot]"
+        _ -> pure login
 
 
 -- | The @isResolved@ flag and the @resolvedBy@ login as a resolution: an

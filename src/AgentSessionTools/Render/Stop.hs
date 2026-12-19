@@ -53,7 +53,7 @@ import AgentSessionTools.Gate.Failure
 import AgentSessionTools.Gate.Types (GateName (unGateName), NamedGate (..), ProcessStanding (..))
 import AgentSessionTools.Git (GitFailure, describeGitFailure)
 import AgentSessionTools.GitHub.Failure (ApiFailure (..), describeApiFailure)
-import AgentSessionTools.GitHub.Types (NextCommand (..), Seconds (..))
+import AgentSessionTools.GitHub.Types (NextCommand (..), PullNumber (..), Seconds (..))
 import AgentSessionTools.Process (Pid (..), ProcessIdentity (..), describeProcessFailure, ownProcStatPath)
 import AgentSessionTools.Profile
     ( OriginHasNoProfileData (..)
@@ -72,7 +72,7 @@ import AgentSessionTools.State (StateFailure (..), StateProblem (..), describeSt
 import AgentSessionTools.Text (plainText, quoted, showText)
 import AgentSessionTools.Threads (ThreadsError (..))
 import AgentSessionTools.Token (TokenError, describeTokenError)
-import AgentSessionTools.Watch.Types (WatchError (..))
+import AgentSessionTools.Watch.Types (ActivityUnreadData (..), WatchError (..))
 
 
 -- | A stop line: what a command says on stderr when it refuses or errors.
@@ -218,12 +218,20 @@ threadsStop profile failure =
     gitHubStop "threads" "the conversation could not be read" profile failure.unConversationUnread
 
 
--- | @watch@ could not read GitHub ('gitHubStop', with @doctor@ next when
+-- | @watch@ could not read GitHub ('gitHubStop', the read that failed
+-- named: the listing of the signed-in user's open pull requests, or the
+-- pull request whose activity could not be read; with @doctor@ next when
 -- GitHub refused the token or the account) or use a state file
 -- ('stateStop', with @rm -f@ next on one that does not decode).
 watchStop :: Maybe ProfileName -> WatchError -> Stop
 watchStop profile = \case
-    WatchRead failure -> gitHubStop "watch" "the activity could not be read" profile failure
+    OpenPullsUnlisted failure -> gitHubStop "watch" "your open pull requests could not be listed" profile failure
+    ActivityUnread unread ->
+        gitHubStop
+            "watch"
+            ("pull request " <> showText unread.number.unPullNumber <> " could not be read")
+            profile
+            unread.failure
     WatchStateUnusable failure -> stateStop "watch" failure
 
 

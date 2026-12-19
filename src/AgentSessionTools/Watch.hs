@@ -1,12 +1,10 @@
 {- | @agent-session-tools watch@: what changed on the watched pull
 requests since each one's last poll, each item reported once, with a
-bounded wait that ends on the kind of news asked for. One command over
-the effects: resolve the set (the numbers given, else the signed-in
-user's open pull requests through the one search), read each pull
-request's state file, poll each through the one activity read, decide
-the news purely ('AgentSessionTools.Watch.Internal.News.newsOf'), then
-print or hold ('AgentSessionTools.Watch.Internal.Wake'), and save every
-state file whole at the end. The types are
+bounded wait that ends on the kind of news asked for. The command over
+the effects; its decisions are pure: the window's start
+("AgentSessionTools.Watch.Internal.Window"), the news
+("AgentSessionTools.Watch.Internal.News") and the wait's step
+("AgentSessionTools.Watch.Internal.Wake"). The types are
 "AgentSessionTools.Watch.Types", the state file
 "AgentSessionTools.Watch.State".
 -}
@@ -19,24 +17,27 @@ import Control.Monad.Trans.Class (lift)
 import Control.Monad.Trans.Except (ExceptT (..), runExceptT)
 import Data.Bifunctor (first)
 import Data.Foldable (traverse_)
-import Data.List (nub, sort, sortOn)
+import Data.List (nub, sort)
 import Data.Maybe (fromMaybe)
 import Data.Time (UTCTime, addUTCTime)
 import Effectful (Eff, (:>))
 
 import AgentSessionTools.Clock (Clock, now, wait)
 import AgentSessionTools.Files (Files)
+import AgentSessionTools.GitHub.Activity (PullActivity (..))
 import AgentSessionTools.GitHub.Effect.Activity (Activity, getActivity)
 import AgentSessionTools.GitHub.Effect.Pulls (Pulls, listMyOpenPulls)
-import AgentSessionTools.GitHub.Pull (PullSummary (..))
+import AgentSessionTools.GitHub.Pull (PullState (..), PullSummary (..))
 import AgentSessionTools.GitHub.Types (Login, PullNumber, Repository, Seconds)
 import AgentSessionTools.Log (Log)
 import AgentSessionTools.State (StateDir, readState, writeState)
-import AgentSessionTools.Watch.Internal.News (PollFacts (..), newsOf)
-import AgentSessionTools.Watch.Internal.Wake (WatchNext (..), nextWatchStep, wakes)
+import AgentSessionTools.Watch.Internal.News (PollFacts (..), mergedItems, newsOf)
+import AgentSessionTools.Watch.Internal.Wake (WaitFacts (..), WatchNext (..), nextWatchStep, wakes)
+import AgentSessionTools.Watch.Internal.Window (reportSince, windowStart)
 import AgentSessionTools.Watch.State (WatchState (..), emptyWatchState, watchStateCodec, watchStateFile, withSince)
 import AgentSessionTools.Watch.Types
-    ( News (..)
+    ( ActivityUnreadData (..)
+    , NewsItem (..)
     , PullNews (..)
     , WaitMode (..)
     , WaitSettings (..)
@@ -52,12 +53,14 @@ data WatchInput = WatchInput
     { repository :: Repository
     -- ^ The repository the command's profile names.
     , numbers :: [PullNumber]
-    -- ^ The pull requests to watch; none means the signed-in user's open
-    -- pull requests of the repository, through the one search.
+    -- ^ The pull requests to watch, each polled once in number order
+    -- whatever the order or the repeats given; none means the signed-in
+    -- user's open pull requests of the repository, through one search
+    -- ('listMyOpenPulls').
     , since :: Maybe UTCTime
-    -- ^ @--since TIME@: every pull request's window starts here, instead
-    -- of at its last poll's start.
-    , wait :: WaitMode
+    -- ^ @--since TIME@: a window start earlier than the saved one
+    -- ('AgentSessionTools.Watch.Internal.Window.windowStart').
+    , mode :: WaitMode
     -- ^ One poll, or a wait under @--wait@.
     , bots :: [Login]
     -- ^ The logins whose edited comments count as news, the profile's
@@ -73,106 +76,134 @@ data WatchInput = WatchInput
     deriving stock (Eq, Show)
 
 
--- | One watched pull request's course through a run: its file, its
--- window, the state carried from poll to poll and the items held.
+-- | One watched pull request through a run: its file, its window's
+-- start, the state carried from poll to poll and the items held.
 data WatchedPull = WatchedPull
     { number :: PullNumber
     -- ^ The pull request's number.
     , file :: FilePath
     -- ^ Its state file.
-    , window :: UTCTime
-    -- ^ The window's start every poll of the run reads with: @--since@,
-    -- else the saved last poll's start, else 'firstWindowHours' back from
-    -- the run's first poll.
+    , since :: UTCTime
+    -- ^ The window's start every poll of the run reads with
+    -- ('AgentSessionTools.Watch.Internal.Window.windowStart').
     , carried :: WatchState
-    -- ^ The state as the last poll left it (as saved, before the first).
-    , held :: Maybe PullNews
-    -- ^ The title and every item held so far, once polled; 'Nothing'
-    -- before the first poll.
+    -- ^ The state the last poll left; before the first poll, the saved
+    -- state.
+    , held :: [NewsItem]
+    -- ^ The items held so far, in time order; none before the first poll.
     }
 
 
--- | The news on the watched pull requests, and how the run ended: the
--- set resolved, each pull request's state file read (a missing file is
--- the empty state), then the poll loop. Under 'PollOnce' one poll and
--- the report. Under 'WaitFor' a poll every 'pollSeconds' through the
--- clock until an item wakes the wait under its rule (the report holds
--- every item held and the waking poll's) or the bound elapses (the held
--- items, exit 4); the window does not advance within the run, and the
--- reported items, not the window, keep an item from printing twice.
--- Every state file is written whole at the end, its @since@ the last
--- poll's start. A 'WatchError' when a read failed (nothing written) or a
--- state file could not be used.
+-- | One watched pull request after a poll.
+data Polled = Polled
+    { pull :: WatchedPull
+    -- ^ The pull request with this poll's state carried and its items
+    -- held.
+    , news :: PullNews
+    -- ^ The title as this poll read it, with every item held.
+    , fresh :: [NewsItem]
+    -- ^ This poll's items alone, which the wake rule reads.
+    , state :: PullState
+    -- ^ The pull request's state as this poll read it.
+    }
+
+
+-- | Poll the watched pull requests, save each state file whole, and
+-- report the news with how the run ended. The set resolved (the numbers
+-- given, else one search, 'listMyOpenPulls'), each pull request's state
+-- file read (a missing file is the empty state), then the poll loop: one
+-- activity read per pull request ('getActivity'), the news decided
+-- purely ('newsOf'). Under 'PollOnce' one poll and the report. Under
+-- 'WaitFor' a poll every 'pollSeconds' through the clock until the step
+-- ('nextWatchStep') reports: an item woke the wait under its rule (the
+-- report holds every item held and the waking poll's), no watched pull
+-- request is open, or the bound elapsed ('NotFinished', the held items
+-- reported). The window does not advance within the run; the record of
+-- reported items, not the window, stops a repeat. Every state file is
+-- written whole at the end, its @since@ the last poll's start, each write
+-- logged; a write that fails ends the run as 'WatchStateUnusable', the
+-- files before it written and the rest as they were. A read that fails
+-- ends the run as 'OpenPullsUnlisted' or 'ActivityUnread', nothing
+-- written.
 watch
     :: (Activity :> es, Pulls :> es, Files :> es, Log :> es, Clock :> es)
     => WatchInput -> Eff es (Either WatchError WatchReport)
 watch input = runExceptT $ do
     numbers <- case input.numbers of
-        [] -> sort . map (.number) <$> ExceptT (first WatchRead <$> listMyOpenPulls input.repository)
+        [] -> sort . map (.number) <$> ExceptT (first OpenPullsUnlisted <$> listMyOpenPulls input.repository)
+        -- A search lists each pull request once; a caller may type a
+        -- number twice.
         given -> pure $ nub $ sort given
     began <- lift now
     let firstWindow = addUTCTime (negate $ fromIntegral firstWindowHours * 3600) began
-    opened <- traverse (open firstWindow) numbers
-    (ending, polledAt, courses) <- loop began opened
-    traverse_ (save polledAt) courses
+    loaded <- traverse (load firstWindow) numbers
+    (ending, polledAt, polled) <- loop began loaded
+    traverse_ (save polledAt . (.pull)) polled
     pure
         WatchReport
-            { since = fromMaybe (earliest firstWindow $ map (.window) courses) input.since
-            , pulls = [news | course <- courses, Just news <- [course.held], not (null news.items)]
+            { since = reportSince input.since firstWindow $ map (.pull.since) polled
+            , pulls = [one.news | one <- polled, not (null one.news.items)]
             , ending
             }
   where
-    -- The course of a pull request before its first poll: its state file
-    -- read, its window chosen.
-    open firstWindow number = do
+    -- A pull request before its first poll: its state file read, its
+    -- window's start chosen.
+    load firstWindow number = do
         let file = watchStateFile input.stateDir number
         saved <- fromMaybe emptyWatchState <$> ExceptT (first WatchStateUnusable <$> readState file watchStateCodec)
         pure
             WatchedPull
                 { number
                 , file
-                , window = fromMaybe (fromMaybe firstWindow saved.since) input.since
+                , since = windowStart input.since saved.since firstWindow
                 , carried = saved
-                , held = Nothing
+                , held = []
                 }
-    -- One poll of every course, then the next step: the report, or a
-    -- wait and another poll with the items held and the states carried.
-    loop began courses = do
+    -- One poll of every watched pull request, then the next step: the
+    -- report, or a wait and another poll with the items held and the
+    -- states carried.
+    loop began watchedPulls = do
         polledAt <- lift now
-        polled <- traverse (poll polledAt) courses
-        let fresh = concatMap snd polled
-            next = map fst polled
-        case input.wait of
-            PollOnce -> pure (SinglePoll, polledAt, next)
+        polled <- traverse (poll polledAt) watchedPulls
+        case input.mode of
+            PollOnce -> pure (SinglePoll, polledAt, polled)
             WaitFor settings -> do
                 let bound = fromMaybe input.boundSeconds settings.bound
-                    woke = any (wakes settings.wake . (.event)) fresh
-                case nextWatchStep bound input.pollSeconds began polledAt woke of
-                    ReportWoke -> pure (Woke, polledAt, next)
-                    ReportBound -> pure (BoundElapsed bound, polledAt, next)
-                    PollWatchAfter duration -> lift (wait duration) >> loop began next
-    -- One poll of one course: the activity read, the news decided, the
-    -- items held in time order, the state carried.
-    poll polledAt course = do
-        activity <- ExceptT $ first WatchRead <$> getActivity input.repository course.number course.window
-        let facts = PollFacts {number = course.number, activity, polledAt, window = course.window}
-            (fresh, carried) = newsOf input.bots facts course.carried
-            before = maybe [] (.items) course.held
-            items = sortOn (.seenAt) $ before <> fresh.items
-            news = PullNews {number = fresh.number, title = fresh.title, items}
-            watched =
-                WatchedPull
-                    { number = course.number
-                    , file = course.file
-                    , window = course.window
-                    , carried
-                    , held = Just news
-                    }
-        pure (watched, fresh.items)
-    save polledAt course =
+                    freshItems = concatMap (.fresh) polled
+                    facts =
+                        WaitFacts
+                            { bound
+                            , interval = input.pollSeconds
+                            , began
+                            , polledAt
+                            , woke = any (wakes settings.wake . (.event)) freshItems
+                            , anyOpen = any ((== Open) . (.state)) polled
+                            }
+                case nextWatchStep facts of
+                    ReportWoke -> pure (Woke, polledAt, polled)
+                    ReportNothingOpen -> pure (NothingOpen, polledAt, polled)
+                    ReportBound -> pure (BoundElapsed bound, polledAt, polled)
+                    PollAfter duration -> lift (wait duration) >> loop began (map (.pull) polled)
+    -- One poll of one pull request: the activity read, the news decided,
+    -- the items held in time order, the state carried.
+    poll polledAt watched = do
+        activity <-
+            ExceptT $
+                first (\failure -> ActivityUnread ActivityUnreadData {number = watched.number, failure})
+                    <$> getActivity input.repository watched.number watched.since
+        let facts = PollFacts {number = watched.number, activity, polledAt, since = watched.since}
+            (fresh, carried) = newsOf input.bots facts watched.carried
+            held = mergedItems watched.held fresh.items
+        pure
+            Polled
+                { pull =
+                    WatchedPull {number = watched.number, file = watched.file, since = watched.since, carried, held}
+                , news = PullNews {number = fresh.number, title = fresh.title, items = held}
+                , fresh = fresh.items
+                , state = activity.state
+                }
+    -- The state file written whole, its since the last poll's start.
+    save polledAt watched =
         ExceptT $
             first WatchStateUnusable
-                <$> writeState course.file watchStateCodec (withSince polledAt course.carried)
-    earliest fallback = \case
-        [] -> fallback
-        windows -> minimum windows
+                <$> writeState watched.file watchStateCodec (withSince polledAt watched.carried)

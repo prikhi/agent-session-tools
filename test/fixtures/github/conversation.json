@@ -18,7 +18,8 @@
      "nodes": [
       {
        "author": {
-        "login": "example-reviewer"
+        "__typename": "Bot",
+        "login": "example-bot"
        },
        "createdAt": "2026-12-08T18:19:40Z",
        "updatedAt": "2026-12-16T22:47:36Z",

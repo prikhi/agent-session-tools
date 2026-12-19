@@ -2,25 +2,32 @@
 each thread as its site line and its comments, then the reviews, then
 the conversation comments. The tool's own words are ASCII. A body, a
 path and a login, which it echoes, keep their characters; a control that
-would break a line is shown as @?@; the JSON form keeps them exact. The
-@?@ of a site line's @path:?@ is not a folded control: it stands for a
-line GitHub does not name. The comment, site and resolution pieces are
-"AgentSessionTools.Render.Conversation"'s, shared with @watch@. The
-first line answers.
+would break a line is shown as @?@, folded in the shared module
+"AgentSessionTools.Render.Conversation", whose body lines, site words
+and resolution words this report uses; the JSON form keeps them exact.
+The @?@ of a site line's @path:?@ is not a folded control: it stands for
+a line GitHub does not name. The first line answers.
 -}
 module AgentSessionTools.Threads.Render
     ( renderThreads
     ) where
 
 import Data.Text (Text)
+import Data.Time (UTCTime)
 
 import Data.List.NonEmpty qualified as NE
 import Data.Text qualified as T
 
-import AgentSessionTools.GitHub.Activity (Review (..), ReviewThread (..))
-import AgentSessionTools.GitHub.Types (LineStanding (..), Sha (unSha), ThreadResolution (..), reviewStateName)
-import AgentSessionTools.Render.Conversation (authorLine, bodyLines, commentLines, resolutionWords, siteWords)
-import AgentSessionTools.Text (count, showText)
+import AgentSessionTools.GitHub.Activity (Comment (..), Review (..), ReviewThread (..))
+import AgentSessionTools.GitHub.Types
+    ( LineStanding (..)
+    , Login (unLogin)
+    , Sha (unSha)
+    , ThreadResolution (..)
+    , reviewStateName
+    )
+import AgentSessionTools.Render.Conversation (bodyLines, resolutionWords, siteWords, wholeSeconds)
+import AgentSessionTools.Text (count, plainText, showText)
 import AgentSessionTools.Threads (ThreadsReport (..))
 
 
@@ -82,3 +89,17 @@ standingWords :: LineStanding -> Text
 standingWords = \case
     Current -> ""
     Outdated -> " outdated"
+
+
+-- | A comment as its lines: its author line, then its body's lines. From
+-- a comment by @example-user@ at 2026-12-08T09:00:00Z saying @Done.@ the
+-- lines are @  example-user 2026-12-08T09:00:00Z@ and @    Done.@.
+commentLines :: Comment -> [Text]
+commentLines comment = authorLine comment.by comment.at : bodyLines comment.body
+
+
+-- | An author line: two spaces, the login (echoed, so folded), then the
+-- time through 'wholeSeconds'. From @example-user@ at
+-- 2026-12-08T09:00:00Z it is @  example-user 2026-12-08T09:00:00Z@.
+authorLine :: Login -> UTCTime -> Text
+authorLine author at = "  " <> plainText author.unLogin <> " " <> wholeSeconds at

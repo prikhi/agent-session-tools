@@ -1,140 +1,177 @@
 {
-  "since": "2026-12-08T08:00:00Z",
-  "ending": {"tag": "SinglePoll"},
+  "ending": {
+    "tag": "SinglePoll"
+  },
   "pulls": [
     {
-      "number": 7,
-      "title": "Pull request 7",
       "items": [
         {
-          "seenAt": "2026-12-08T08:20:00Z",
+          "at": "2026-12-08T08:20:00Z",
           "event": {
-            "tag": "HeadMoved",
             "contents": {
               "from": "a000000000000000000000000000000000000001",
-              "to": "b000000000000000000000000000000000000001",
-              "commits": 1,
-              "push": {"tag": "PlainPush"}
-            }
+              "push": {
+                "contents": 1,
+                "tag": "PlainPush"
+              },
+              "to": "b000000000000000000000000000000000000001"
+            },
+            "tag": "HeadMoved"
           }
         },
         {
-          "seenAt": "2026-12-08T08:25:00Z",
+          "at": "2026-12-08T08:25:00Z",
           "event": {
-            "tag": "CommentEdited",
             "contents": {
-              "by": "example-bot[bot]",
               "body": "Checks summary.",
-              "url": "https://github.test/example-org/example-repo/pull/7#issuecomment-4"
-            }
-          }
-        },
-        {
-          "seenAt": "2026-12-08T08:35:00Z",
-          "event": {
-            "tag": "CommentEdited",
-            "contents": {
               "by": "example-bot[bot]",
+              "url": "https://github.test/example-org/example-repo/pull/7#issuecomment-4"
+            },
+            "tag": "CommentEdited"
+          }
+        },
+        {
+          "at": "2026-12-08T08:35:00Z",
+          "event": {
+            "contents": {
               "body": "Review summary, updated.",
+              "by": "example-bot[bot]",
               "url": "https://github.test/example-org/example-repo/pull/7#issuecomment-2"
-            }
+            },
+            "tag": "CommentEdited"
           }
         },
         {
-          "seenAt": "2026-12-08T08:40:00Z",
+          "at": "2026-12-08T08:40:00Z",
           "event": {
-            "tag": "NewComment",
             "contents": {
-              "by": "example-user",
               "body": "Hello\u001b[31m there.",
-              "url": "https://github.test/example-org/example-repo/pull/7#issuecomment-1"
-            }
-          }
-        },
-        {
-          "seenAt": "2026-12-08T08:42:00Z",
-          "event": {
-            "tag": "NewComment",
-            "contents": {
               "by": "example-user",
-              "body": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
-              "url": "https://github.test/example-org/example-repo/pull/7#issuecomment-7"
-            }
+              "url": "https://github.test/example-org/example-repo/pull/7#issuecomment-1"
+            },
+            "tag": "NewComment"
           }
         },
         {
-          "seenAt": "2026-12-08T08:45:00Z",
+          "at": "2026-12-08T08:42:00Z",
           "event": {
-            "tag": "Reviewed",
             "contents": {
+              "body": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+              "by": "example-user",
+              "url": "https://github.test/example-org/example-repo/pull/7#issuecomment-7"
+            },
+            "tag": "NewComment"
+          }
+        },
+        {
+          "at": "2026-12-08T08:45:00Z",
+          "event": {
+            "contents": {
+              "body": "Ship it.",
               "by": "example-reviewer",
               "state": "ReviewApproved",
-              "body": "Ship it.",
               "url": "https://github.test/example-org/example-repo/pull/7#pullrequestreview-1"
-            }
+            },
+            "tag": "Reviewed"
           }
         },
         {
-          "seenAt": "2026-12-08T08:50:00Z",
+          "at": "2026-12-08T08:50:00Z",
           "event": {
-            "tag": "LineCommented",
             "contents": {
-              "by": "example-reviewer",
-              "site": {"path": "src/a.hs", "line": {"tag": "OnNewLine", "contents": 12}},
               "body": "Rename this.",
+              "by": "example-reviewer",
+              "site": {
+                "line": {
+                  "contents": 12,
+                  "tag": "OnNewLine"
+                },
+                "path": "src/a.hs"
+              },
               "url": "https://github.test/example-org/example-repo/pull/7#discussion_r11"
-            }
+            },
+            "tag": "LineCommented"
           }
         },
         {
-          "seenAt": "2026-12-08T08:55:00Z",
+          "at": "2026-12-08T08:55:00Z",
           "event": {
-            "tag": "LineCommented",
             "contents": {
-              "by": "example-user",
-              "site": {"path": "src/b.hs", "line": {"tag": "OnFile"}},
               "body": "Done.",
+              "by": "example-user",
+              "site": {
+                "line": {
+                  "tag": "OnFile"
+                },
+                "path": "src/b.hs"
+              },
               "url": "https://github.test/example-org/example-repo/pull/7#discussion_r13"
-            }
+            },
+            "tag": "LineCommented"
           }
         },
         {
-          "seenAt": "2026-12-08T09:00:00Z",
+          "at": "2026-12-08T09:00:00Z",
           "event": {
-            "tag": "ChecksChanged",
-            "contents": {"byBucket": {"Pass": 1, "Fail": 1}, "red": ["build"]}
+            "contents": {
+              "byBucket": {
+                "Fail": 1,
+                "Pass": 1
+              },
+              "newlyRed": [
+                "build"
+              ],
+              "red": [
+                "build"
+              ]
+            },
+            "tag": "ChecksChanged"
           }
         },
         {
-          "seenAt": "2026-12-08T09:00:00Z",
-          "event": {"tag": "MergeChanged", "contents": "Conflicting"}
+          "at": "2026-12-08T09:00:00Z",
+          "event": {
+            "contents": "Conflicting",
+            "tag": "MergeableChanged"
+          }
         }
-      ]
+      ],
+      "number": 7,
+      "title": "Pull request 7"
     },
     {
-      "number": 8,
-      "title": "Pull request 8",
       "items": [
         {
-          "seenAt": "2026-12-08T09:00:00Z",
+          "at": "2026-12-08T09:00:00Z",
           "event": {
-            "tag": "HeadMoved",
             "contents": {
               "from": "c000000000000000000000000000000000000001",
-              "to": "d000000000000000000000000000000000000001",
-              "commits": null,
-              "push": {"tag": "ForcedBy", "contents": "example-user"}
-            }
+              "push": {
+                "contents": "example-user",
+                "tag": "ForcedBy"
+              },
+              "to": "d000000000000000000000000000000000000001"
+            },
+            "tag": "HeadMoved"
           }
         },
         {
-          "seenAt": "2026-12-08T09:00:00Z",
+          "at": "2026-12-08T09:00:00Z",
           "event": {
-            "tag": "ChecksChanged",
-            "contents": {"byBucket": {"Pass": 1}, "red": []}
+            "contents": {
+              "byBucket": {
+                "Pass": 1
+              },
+              "newlyRed": [],
+              "red": []
+            },
+            "tag": "ChecksChanged"
           }
         }
-      ]
+      ],
+      "number": 8,
+      "title": "Pull request 8"
     }
-  ]
+  ],
+  "since": "2026-12-08T08:00:00Z"
 }

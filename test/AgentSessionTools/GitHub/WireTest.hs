@@ -263,10 +263,9 @@ writes =
 -- conversation gets, a thread's resolver, a missing connection refused
 -- by name; the fixtures are the activity captures with the timeline and
 -- the checks (the @commits@ object) removed. Every thread node of the
--- captures carries @resolvedBy@ (a @{login}@ object, or @null@): the
--- captures came from a richer query than the tree asked at the time,
--- and the key is read since the resolver joined the resolution
--- (GitHub's GraphQL reference, the object @PullRequestReviewThread@ on
+-- captures carries @resolvedBy@ (a @{login}@ object, or @null@), which
+-- the thread decoder reads into the resolution (GitHub's GraphQL
+-- reference, the object @PullRequestReviewThread@ on
 -- @docs.github.com/en/graphql/reference/pulls@: @resolvedBy (User)@,
 -- nullable, "The user who resolved this thread.").
 conversation :: TestTree
@@ -278,19 +277,27 @@ conversation =
             (reply.comments.totalCount, reply.comments.hasNextPage, length reply.comments.nodes) @?= (6, False, 6)
             (reply.reviews.totalCount, reply.reviews.hasNextPage, length reply.reviews.nodes) @?= (19, False, 19)
             (reply.reviewThreads.totalCount, length reply.reviewThreads.nodes) @?= (6, 6)
-        , testCase "a resolved thread carries its resolver's login inside Resolved; an unresolved one carries nothing" $ do
+        , testCase "a resolved thread carries its resolver's login inside Resolved; an unresolved one nothing" $ do
             reply <- decodeFile "conversation.json" $ atData decodeConversationReply
             map (.resolution) reply.reviewThreads.nodes
                 @?= replicate 4 (Resolved $ Just $ login "example-bot[bot]") <> replicate 2 Unresolved
         , testCase "a resolved thread whose resolvedBy is null (the account gone) is Resolved by no one" $ do
             node <- threadNode "conversation.json" 0
-            gone <- assertRight $ parseEither decodeReviewThread $ Aeson.Object $ KeyMap.insert "resolvedBy" Aeson.Null node
+            gone <-
+                assertRight $
+                    parseEither decodeReviewThread $
+                        Aeson.Object $
+                            KeyMap.insert "resolvedBy" Aeson.Null node
             gone.resolution @?= Resolved Nothing
         , testCase "isResolved false is Unresolved whatever resolvedBy says: the login is not read" $ do
             node <- threadNode "conversation.json" 0
             KeyMap.lookup "resolvedBy" node @?= Just (object ["login" .= ("example-bot[bot]" :: Text)])
-            open <- assertRight $ parseEither decodeReviewThread $ Aeson.Object $ KeyMap.insert "isResolved" (Aeson.Bool False) node
-            open.resolution @?= Unresolved
+            unresolved <-
+                assertRight $
+                    parseEither decodeReviewThread $
+                        Aeson.Object $
+                            KeyMap.insert "isResolved" (Aeson.Bool False) node
+            unresolved.resolution @?= Unresolved
         , testCase "the comments come out oldest first by creation; the reviews and the threads, held so, as read" $ do
             reply <- decodeFile "conversation.json" $ atData decodeConversationReply
             let held = conversationOf reply.comments.nodes reply.reviews.nodes reply.reviewThreads.nodes

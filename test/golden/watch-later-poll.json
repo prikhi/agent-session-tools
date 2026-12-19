@@ -1,0 +1,66 @@
+{
+  "ending": {
+    "tag": "SinglePoll"
+  },
+  "pulls": [
+    {
+      "items": [
+        {
+          "at": "2026-12-08T09:12:00Z",
+          "event": {
+            "contents": "example-user",
+            "tag": "PullReopened"
+          }
+        }
+      ],
+      "number": 6,
+      "title": "Pull request 6"
+    },
+    {
+      "items": [
+        {
+          "at": "2026-12-08T09:00:00Z",
+          "event": {
+            "contents": {
+              "resolution": {
+                "contents": "example-reviewer",
+                "tag": "Resolved"
+              },
+              "site": {
+                "line": {
+                  "contents": 12,
+                  "tag": "OnNewLine"
+                },
+                "path": "src/a.hs"
+              }
+            },
+            "tag": "ThreadChanged"
+          }
+        },
+        {
+          "at": "2026-12-08T09:05:00Z",
+          "event": {
+            "contents": "example-reviewer",
+            "tag": "PullClosed"
+          }
+        }
+      ],
+      "number": 7,
+      "title": "Pull request 7"
+    },
+    {
+      "items": [
+        {
+          "at": "2026-12-08T09:10:00Z",
+          "event": {
+            "contents": "example-user",
+            "tag": "PullMerged"
+          }
+        }
+      ],
+      "number": 8,
+      "title": "Pull request 8"
+    }
+  ],
+  "since": "2026-12-08T08:00:00Z"
+}

@@ -9,19 +9,20 @@ its pull-request records are the three modules beside this one
 constructor; the decoders under "AgentSessionTools.GitHub.Internal.Wire"
 fail on an unlisted string by name, naming the field and the value. A
 value with rules is parsed here, its constructor hidden behind the parser
-('Sha', 'NonZeroExit', 'Login', 'Branch', 'Repository'); 'PullNumber'
-has its parser for a number typed by hand and keeps its constructor for
-the decoders, which take GitHub's number as given; the other wrappers
-state a convention, not a check. An enum parser returns
-'Nothing' for an unlisted spelling, and the decoder adds the field's
-name. Every wrapper derives 'Ord', so any of them can key a Map. The
-values a report carries (a login, a sha, a url, a path, a branch, a
-comment's site, the review enums, the mergeable state and a thread's
-resolution) encode to JSON, a wrapper as its content and a sum through
-aeson's generic encoding; the nonzero exit, the login and the sha, which
-a state file holds, decode through their parsers, the url as its content,
-and the mergeable state and the resolution through their generic
-decoding.
+('Sha', 'NonZeroExit', 'Login', 'Branch'); 'Repository' has its parser
+and keeps its constructor for the tests; 'PullNumber' has its parser for
+a number typed by hand and keeps its constructor for the decoders, which
+take GitHub's number as given; the other wrappers state a convention,
+not a check. An enum parser returns 'Nothing' for an unlisted spelling,
+and the decoder adds the field's name. Every wrapper derives 'Ord', so
+any of them can key a Map. The values a report carries (among them a
+pull number, a login, a sha, a url, a path, a branch, a comment's site,
+the review enums, the mergeable state, a thread's resolution and the
+tool's own three) encode to JSON, a wrapper as its content and a sum
+through aeson's generic encoding; the nonzero exit, the login and the
+sha, which a state file holds, decode through their parsers, the url as
+its content, and the mergeable state and the resolution through their
+generic decoding.
 -}
 module AgentSessionTools.GitHub.Types
     ( -- * Ids and names
@@ -148,8 +149,13 @@ instance FromJSON Login where
 
 
 -- | The login GitHub shows for a deleted account: "I take the place of
--- user accounts that have been deleted" (@github.com/ghost@). A literal
--- the parser accepts, so a refusal is a bug.
+-- user accounts that have been deleted" (@github.com/ghost@). The
+-- decoders read a null actor (a comment's or review's author, a force
+-- push's or a closing's actor) as it, and @watch@ names it for the actor
+-- of a state change whose timeline item the window does not show; a
+-- thread's resolver GitHub leaves null is 'Nothing' instead, since that
+-- field is a user, null when no user resolved the thread. A literal the
+-- parser accepts, so a refusal is a bug.
 ghostLogin :: Login
 ghostLogin = either (error . T.unpack) id $ parseLogin "ghost"
 
@@ -288,15 +294,15 @@ data LineRef
 instance ToJSON LineRef
 
 
--- | Whether a review thread was marked resolved, and by whom. The
--- resolver rides the resolved constructor, so an unresolved thread with
--- a resolver cannot be written down: GitHub names a resolver only on a
--- resolved thread (@resolvedBy@ of @PullRequestReviewThread@, a nullable
--- @User@, the GraphQL reference's pulls page).
+-- | Whether a review thread was marked resolved, and by whom: GitHub
+-- names a resolver only on a resolved thread (@resolvedBy@ of
+-- @PullRequestReviewThread@, a nullable @User@, the GraphQL reference's
+-- pulls page), so the resolver rides the resolved constructor.
 data ThreadResolution
     = -- | Marked resolved, by the login when GitHub names one; 'Nothing'
-      -- when it names none (the resolver's account is gone, or the
-      -- resolver is not a user account).
+      -- when it names none, not 'ghostLogin': the field is a user, null
+      -- when no user resolved the thread (the resolver's account is gone,
+      -- or the resolver is not a user account).
       Resolved (Maybe Login)
     | -- | Not marked resolved.
       Unresolved

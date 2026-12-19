@@ -1,8 +1,9 @@
 {- | The @watch@ types: the report ('WatchReport') with how the run ended,
-the sum the verdict line and the exit both read ('WatchEnding',
-'watchExit'); the news ('PullNews', 'News', 'NewsEvent' and the record
-each kind carries); the option sums the command line builds ('WaitMode',
-'WaitSettings', 'WakeRule' with its spelling and parser); why @watch@
+the sum the verdict line (the text form's first line) and the exit both
+read ('WatchEnding', 'watchExit'); the news ('PullNews', 'NewsItem',
+'NewsEvent' with its kind words, and the record each kind carries); the
+option sums the command line builds ('WaitMode', 'WaitSettings',
+'WakeRule' with its spelling, its parser and its help); why @watch@
 failed ('WatchError') with its exit function; the constants with their
 reasons ('bodyCutLength', 'firstWindowHours'); and the next command a
 report or a stop line names ('watchWaitNext', 'watchWaitSetNext'). The
@@ -15,8 +16,9 @@ module AgentSessionTools.Watch.Types
     , WatchEnding (..)
     , watchExit
     , PullNews (..)
-    , News (..)
+    , NewsItem (..)
     , NewsEvent (..)
+    , kindWord
     , CommentNews (..)
     , ReviewNews (..)
     , LineNews (..)
@@ -30,10 +32,12 @@ module AgentSessionTools.Watch.Types
     , WaitSettings (..)
     , WakeRule (..)
     , wakeRuleName
+    , wakeRuleHelp
     , parseWakeRule
 
       -- * Errors
     , WatchError (..)
+    , ActivityUnreadData (..)
     , watchErrorExit
 
       -- * Constants
@@ -78,15 +82,15 @@ import AgentSessionTools.Text (quoted, showText)
 -- the window's start, and how the run ended.
 data WatchReport = WatchReport
     { since :: UTCTime
-    -- ^ The window's start the verdict names: @--since@ when given, else
-    -- the earliest window of the set (a pull request's last poll's
-    -- start, or 'firstWindowHours' back on its first poll).
+    -- ^ The window's start the verdict names: the earliest window of the
+    -- set (a pull request's last poll's start, @--since@ when earlier, or
+    -- 'firstWindowHours' back on its first poll); for an empty set,
+    -- @--since@ when given, else 'firstWindowHours' back.
     , pulls :: [PullNews]
     -- ^ One per watched pull request with news, in number order; a pull
     -- request with nothing new is left out.
     , ending :: WatchEnding
-    -- ^ How the run ended: the one poll, the wait woken, or its bound
-    -- elapsed.
+    -- ^ How the run ended.
     }
     deriving stock (Eq, Show, Generic)
 
@@ -101,6 +105,10 @@ data WatchEnding
       SinglePoll
     | -- | The wait ended on an item that wakes under its rule.
       Woke
+    | -- | The wait ended after its one poll: no watched pull request is
+      -- open (the set is empty, or every one read merged or closed), so
+      -- no item could wake it.
+      NothingOpen
     | -- | The wait's bound elapsed before any item woke it: the bound.
       BoundElapsed Seconds
     deriving stock (Eq, Show, Generic)
@@ -110,12 +118,14 @@ instance ToJSON WatchEnding
 
 
 -- | The exit an ending stands for: a bound elapsed before the event
--- asked for is not finished (the held news printed, the state saved, the
--- next call resumes); the one poll and a wait that woke are done.
+-- asked for is 'NotFinished' (the held news printed, the state saved,
+-- the next call resumes); the one poll, a wait that woke and a wait with
+-- nothing open are 'Done'.
 watchExit :: WatchReport -> Exit
 watchExit report = case report.ending of
     SinglePoll -> Done
     Woke -> Done
+    NothingOpen -> Done
     BoundElapsed _ -> NotFinished
 
 
@@ -125,11 +135,12 @@ data PullNews = PullNews
     -- ^ The pull request's number.
     , title :: Text
     -- ^ Its title, as the poll read it.
-    , items :: [News]
+    , items :: [NewsItem]
     -- ^ The items in time order, ties in the order the kinds are decided
     -- (a comment, a review, a line comment, a thread, the head, the
-    -- checks, the mergeable value, the pull request's state); each
-    -- reported once across polls.
+    -- checks, the mergeable value, the pull request's state); within a
+    -- wait, the items held before a poll's on a tie; each reported once
+    -- across polls.
     }
     deriving stock (Eq, Show, Generic)
 
@@ -137,9 +148,9 @@ data PullNews = PullNews
 instance ToJSON PullNews
 
 
--- | One piece of news.
-data News = News
-    { seenAt :: UTCTime
+-- | One item of news.
+data NewsItem = NewsItem
+    { at :: UTCTime
     -- ^ The event's time where GitHub dates it (a comment's creation or
     -- edit, a review's submission, a commit's committed date, a closing's
     -- time), else the poll's time (a thread's resolution, the checks, the
@@ -150,7 +161,7 @@ data News = News
     deriving stock (Eq, Show, Generic)
 
 
-instance ToJSON News
+instance ToJSON NewsItem
 
 
 -- | What counts as news on a watched pull request.
@@ -168,16 +179,16 @@ data NewsEvent
       -- or a reply on an existing thread.
       LineCommented LineNews
     | -- | A thread marked resolved, or unresolved again, since it was
-      -- last reported.
+      -- last seen.
       ThreadChanged ThreadNews
-    | -- | The head moved since it was last reported.
+    | -- | The head moved since it was last seen.
       HeadMoved HeadNews
-    | -- | The required checks' names or facts changed since they were
-      -- last reported: the summary now.
+    | -- | The required checks' names or vendor facts ('CheckFacts')
+      -- changed since they were last seen: the summary now.
       ChecksChanged CheckSummary
     | -- | GitHub's mergeable value, the first time it is known or when it
       -- changed from the known value saved: @UNKNOWN@ is never news.
-      MergeChanged MergeableState
+      MergeableChanged MergeableState
     | -- | The pull request was closed without merging, by the login.
       PullClosed Login
     | -- | The pull request was merged, by the login.
@@ -190,13 +201,33 @@ data NewsEvent
 instance ToJSON NewsEvent
 
 
+-- | The kind of an item as the one word the text form prints: @comment@
+-- (a new conversation comment), @edited@ (a bot's comment edited),
+-- @review@, @line@ (a line comment), @thread@ (a thread resolved or
+-- unresolved), @head@ (the head moved), @checks@ (the required checks'
+-- summary), @mergeable@ (the mergeable value), @closed@, @merged@,
+-- @reopened@. From a 'Reviewed' item it is @review@.
+kindWord :: NewsEvent -> Text
+kindWord = \case
+    NewComment _ -> "comment"
+    CommentEdited _ -> "edited"
+    Reviewed _ -> "review"
+    LineCommented _ -> "line"
+    ThreadChanged _ -> "thread"
+    HeadMoved _ -> "head"
+    ChecksChanged _ -> "checks"
+    MergeableChanged _ -> "mergeable"
+    PullClosed _ -> "closed"
+    PullMerged _ -> "merged"
+    PullReopened _ -> "reopened"
+
+
 -- | A conversation comment.
 data CommentNews = CommentNews
     { by :: Login
     -- ^ The author; @ghost@ when the account was deleted.
     , body :: Text
-    -- ^ The comment's text, whole; the text form cuts it at
-    -- 'bodyCutLength'.
+    -- ^ The comment's text, whole.
     , url :: Url
     -- ^ Its anchor on the pull request's page.
     }
@@ -211,7 +242,8 @@ data ReviewNews = ReviewNews
     { by :: Login
     -- ^ The reviewer; @ghost@ when the account was deleted.
     , state :: ReviewState
-    -- ^ Its verdict.
+    -- ^ Its state: approved, changes requested, commented or dismissed
+    -- (GitHub's review state).
     , body :: Text
     -- ^ The review's own text, whole.
     , url :: Url
@@ -246,7 +278,9 @@ data ThreadNews = ThreadNews
     -- ^ The file and line the thread is on.
     , resolution :: ThreadResolution
     -- ^ Whether it is marked resolved now, and by whom when GitHub names
-    -- the resolver.
+    -- the resolver; a resolver GitHub does not name is 'Nothing', not
+    -- @ghost@, since GitHub's field is a user, null when no user resolved
+    -- the thread.
     }
     deriving stock (Eq, Show, Generic)
 
@@ -257,19 +291,12 @@ instance ToJSON ThreadNews
 -- | The head moved.
 data HeadNews = HeadNews
     { from :: Sha
-    -- ^ The head as last reported.
+    -- ^ The head as last seen.
     , to :: Sha
     -- ^ The head now.
-    , commits :: Maybe Int
-    -- ^ The pull request's own commits the push added, as the timeline
-    -- lists them: 'Just' the count of its commit items after the
-    -- reported head's own, when the timeline's window holds both heads'
-    -- own items; 'Nothing' after a force push, and when either item is
-    -- outside the window (the timeline's commit items are windowed by
-    -- their committed date, so a commit made before the window and
-    -- pushed inside it is absent while the head moved).
     , push :: Push
-    -- ^ How the head moved.
+    -- ^ How the head moved, with the commit count when a plain push has
+    -- one.
     }
     deriving stock (Eq, Show, Generic)
 
@@ -279,8 +306,14 @@ instance ToJSON HeadNews
 
 -- | How the head moved.
 data Push
-    = -- | A plain push, which names no login.
-      PlainPush
+    = -- | A plain push, which names no login: 'Just' the count of the
+      -- pull request's own commits it added, when the timeline's window
+      -- holds both heads' own commit items; 'Nothing' when either is
+      -- outside the window (GitHub's timeline windows its commit items by
+      -- their committed date, @Commit.committedDate@ on the GraphQL
+      -- reference's commits page, so a commit made before the window and
+      -- pushed inside it is absent while the head moved).
+      PlainPush (Maybe Int)
     | -- | A force push, by the login.
       ForcedBy Login
     deriving stock (Eq, Show, Generic)
@@ -297,6 +330,9 @@ data CheckSummary = CheckSummary
     , red :: [CheckName]
     -- ^ The required checks whose bucket is red (a Fail or a Cancel), in
     -- the rollup's order.
+    , newlyRed :: [CheckName]
+    -- ^ The red checks that were not red when last seen (every red one on
+    -- a first poll), in the rollup's order: a standing red is no wake.
     }
     deriving stock (Eq, Show, Generic)
 
@@ -314,7 +350,7 @@ data WaitMode
     deriving stock (Eq, Show)
 
 
--- | What a wait takes.
+-- | What a wait takes: its bound, if given, and its rule.
 data WaitSettings = WaitSettings
     { bound :: Maybe Seconds
     -- ^ @--bound SECS@, instead of the profile's @bound-seconds@.
@@ -326,11 +362,10 @@ data WaitSettings = WaitSettings
 
 -- | Which items end a wait; the spelling is the flag's value.
 data WakeRule
-    = -- | The items an agent acts on: a review approving or requesting
-      -- changes, the required checks all passing or any red, a conflict,
-      -- a close, a merge (@decisions@, the default).
+    = -- | @decisions@, the default: the items an agent acts on
+      -- ('wakeRuleHelp' lists them).
       DecisionsOnly
-    | -- | Any item (@all@).
+    | -- | @all@: any item.
       EveryEvent
     deriving stock (Eq, Show, Bounded, Enum)
 
@@ -342,6 +377,18 @@ wakeRuleName = \case
     EveryEvent -> "all"
 
 
+-- | The items a wake rule ends a wait on, as the help says them: under
+-- @decisions@ a review approving or requesting changes, the required
+-- checks all passing or skipping, a check newly red, a conflict, a close
+-- or a merge; under @all@ any item.
+wakeRuleHelp :: WakeRule -> Text
+wakeRuleHelp = \case
+    DecisionsOnly ->
+        "a review approving or requesting changes, the required checks all passing or skipping, a check newly red, "
+            <> "a conflict, a close or a merge"
+    EveryEvent -> "any item"
+
+
 -- | A wake rule from @--wake@'s spelling; 'Nothing' for any other text.
 parseWakeRule :: Text -> Maybe WakeRule
 parseWakeRule = fromName wakeRuleName
@@ -350,32 +397,46 @@ parseWakeRule = fromName wakeRuleName
 -- | Why @watch@ failed; each constructor names the step that failed and
 -- why.
 data WatchError
-    = -- | A read of GitHub failed: the search for the open pull requests,
-      -- or a pull request's activity; nothing is written.
-      WatchRead ApiFailure
+    = -- | The search for the signed-in user's open pull requests failed;
+      -- nothing is written.
+      OpenPullsUnlisted ApiFailure
+    | -- | A pull request's activity could not be read; nothing is
+      -- written.
+      ActivityUnread ActivityUnreadData
     | -- | A state file could not be read or written.
       WatchStateUnusable StateFailure
     deriving stock (Eq, Show)
 
 
+-- | Which pull request's activity could not be read, and why.
+data ActivityUnreadData = ActivityUnreadData
+    { number :: PullNumber
+    -- ^ The pull request whose read failed.
+    , failure :: ApiFailure
+    -- ^ Why.
+    }
+    deriving stock (Eq, Show)
+
+
 -- | A GitHub read's failure through 'apiFailureExit'; a state file the
--- tool could not use is unreachable.
+-- tool could not use exits 'Unreachable'.
 watchErrorExit :: WatchError -> Exit
 watchErrorExit = \case
-    WatchRead failure -> apiFailureExit failure
+    OpenPullsUnlisted failure -> apiFailureExit failure
+    ActivityUnread unread -> apiFailureExit unread.failure
     WatchStateUnusable _ -> Unreachable
 
 
--- | How many characters of a body the text form prints before @...@:
--- 400, the design's figure; a bot's review comment runs to pages, and
--- the JSON form keeps the body whole for a reader that wants it.
+-- | How many characters of a body the text form prints before @...@: a
+-- bot's review comment runs to pages, and the JSON form keeps the body
+-- whole for a reader that wants it.
 bodyCutLength :: Int
 bodyCutLength = 400
 
 
--- | How far back the first poll of a pull request looks: 24 hours, the
--- design's figure; a session returning after a night sees the night's
--- news, and an older item is reached with @--since@.
+-- | How far back the first poll of a pull request looks, in hours: a
+-- session returning after a night sees the night's news, and an older
+-- item is reached with @--since@.
 firstWindowHours :: Int
 firstWindowHours = 24
 
@@ -388,16 +449,15 @@ watchWaitNext profile number = watchWaitSetNext profile [number] WaitSettings {b
 
 
 -- | Resume the same wait on the set as a call named it:
--- @agent-session-tools watch [N...] --wait@, then @--bound SECS@ when the
--- call gave a bound and @--wake all@ when it asked for every item (the
--- default rule needs no flag), under the profile when one was named (the
--- state dir is the profile's, so the next command must name the same
--- one; the name in single quotes through 'quoted', so a name with a
--- space runs as is); no number for the signed-in user's open pull
--- requests, and never @--since@, since the state carries the window now.
--- From the profile @example@, the numbers 4 and 7, a bound of 120 and
--- the rule @all@ it is @agent-session-tools --profile 'example' watch 4
--- 7 --wait --bound 120 --wake all@.
+-- @agent-session-tools watch [N...] --wait@. The flags: @--bound SECS@
+-- when the call gave a bound, @--wake all@ when it asked for every item
+-- (the default rule needs no flag), never @--since@ (the state carries
+-- the window now). The profile: @--profile@ when the call named one, the
+-- name in single quotes through 'quoted', since the state dir is the
+-- profile's. No number when the call named none. From the profile
+-- @example@, the numbers 4 and 7, a bound of 120 and the rule @all@ it is
+-- @agent-session-tools --profile 'example' watch 4 7 --wait --bound 120
+-- --wake all@.
 watchWaitSetNext :: Maybe ProfileName -> [PullNumber] -> WaitSettings -> NextCommand
 watchWaitSetNext profile numbers settings =
     NextCommand $

@@ -107,6 +107,16 @@ repositoryTable = do
     pure RepositoryProfile {origin, defaultBase}
 
 
+-- | The @poll-seconds@ key, which @[watch]@ and @[gate]@ both read.
+pollSecondsKey :: Text
+pollSecondsKey = "poll-seconds"
+
+
+-- | The @bound-seconds@ key, which @[watch]@ and @[gate]@ both read.
+boundSecondsKey :: Text
+boundSecondsKey = "bound-seconds"
+
+
 -- | @[watch]@: @bots@ a list of logins, the poll and the bound as
 -- @[gate]@ takes them.
 watchTable :: ParseTable l WatchProfile
@@ -117,8 +127,8 @@ watchTable = do
     pure WatchProfile {bots, pollSeconds, boundSeconds}
 
 
--- | The @[watch]@ table's keys, in the example file's order: what the
--- table's parser reads, and what a missing table's error names.
+-- | The @[watch]@ table's keys, in @profiles/example.toml@'s order: what
+-- the table's parser reads, and what a missing table's error names.
 watchKeys :: [Text]
 watchKeys = [botsKey, pollSecondsKey, boundSecondsKey]
 
@@ -136,8 +146,8 @@ checksTable = do
     pure ChecksProfile {recentRuns, setupSteps}
 
 
--- | The @[checks]@ table's keys, in the example file's order: what the
--- table's parser reads, and what a missing table's error names.
+-- | The @[checks]@ table's keys, in @profiles/example.toml@'s order: what
+-- the table's parser reads, and what a missing table's error names.
 checksKeys :: [Text]
 checksKeys = [recentRunsKey, setupStepsKey]
 
@@ -161,8 +171,8 @@ gateTable = do
     pure GateProfile {logDir, pollSeconds, boundSeconds}
 
 
--- | The @[gate]@ table's keys, in the example file's order: what the
--- table's parser reads, and what a missing table's error names.
+-- | The @[gate]@ table's keys, in @profiles/example.toml@'s order: what
+-- the table's parser reads, and what a missing table's error names.
 gateKeys :: [Text]
 gateKeys = [logDirKey, pollSecondsKey, boundSecondsKey]
 
@@ -170,16 +180,6 @@ gateKeys = [logDirKey, pollSecondsKey, boundSecondsKey]
 -- | @[gate]@'s @log-dir@.
 logDirKey :: Text
 logDirKey = "log-dir"
-
-
--- | The @poll-seconds@ key, of @[gate]@ and @[watch]@ alike.
-pollSecondsKey :: Text
-pollSecondsKey = "poll-seconds"
-
-
--- | The @bound-seconds@ key, of @[gate]@ and @[watch]@ alike.
-boundSecondsKey :: Text
-boundSecondsKey = "bound-seconds"
 
 
 -- | @[transcript]@ and its @prices@ table, one row per model.

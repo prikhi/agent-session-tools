@@ -750,9 +750,9 @@ fake world program =
 -- cut in two (the comments 5 and 3, the threads 2 and 2, the reviews 2
 -- and 1), the stated count on both pages, @hasNextPage@ true on the
 -- first, the cursors continuing the captures' numbering; the second page
--- carries that connection alone. Every thread node keeps the captures'
--- @resolvedBy@ key, read since the resolver joined the resolution (the
--- conversation group's haddock in "AgentSessionTools.GitHub.WireTest").
+-- carries that connection alone. Every thread node carries the captures'
+-- @resolvedBy@ key, which the thread decoder reads into the resolution
+-- (the conversation group's haddock in "AgentSessionTools.GitHub.WireTest").
 gh :: FilePath -> IO LBS.ByteString
 gh name = fixtureFile $ "github/" <> name
 

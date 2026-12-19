@@ -97,9 +97,9 @@ tests =
             every <- assertRight $ run EveryThread (PullNumber 7)
             (every.reviews, every.comments) @?= (unresolved.reviews, unresolved.comments)
         , testCase "--unresolved keeps a thread by its resolution: the three shapes listed, resolved ones dropped" $ do
-            -- The sum has no Bounded or Enum since the resolver joined it, so
-            -- its three shapes are listed by hand: resolved by a login,
-            -- resolved by no one, unresolved.
+            -- The sum carries a payload, so it has no Bounded or Enum and its
+            -- three shapes are listed by hand: resolved by a login, resolved
+            -- by no one, unresolved.
             let table = [(Resolved $ Just $ login "example-user", 0), (Resolved Nothing, 0), (Unresolved, 1)]
             mapM_
                 ( \(resolution, kept) -> do

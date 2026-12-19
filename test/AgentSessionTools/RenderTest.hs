@@ -153,7 +153,7 @@ import AgentSessionTools.Scan
 import AgentSessionTools.State (StateFailure (..), StateProblem (..))
 import AgentSessionTools.Threads (ThreadsError (..))
 import AgentSessionTools.Token (TokenError (..))
-import AgentSessionTools.Watch.Types (WatchError (..))
+import AgentSessionTools.Watch.Types (ActivityUnreadData (..), WatchError (..))
 
 
 -- | The checks.
@@ -682,13 +682,15 @@ stopTests =
         assertContains "the rerun posted, and its record could not be written (/s/checks/7.json)" unwritten
         assertContains "a second rerun of the job would stack on it" unwritten
         assertNotContains "next:" unwritten
-    , testCase "watch: a refused token names doctor under the profile; an undecodable state file names rm -f" $ do
-        T.lines (renderStop $ watchStop exampleProfile $ WatchRead Challenged)
-            @?= [ "agent-session-tools: watch: the activity could not be read (GitHub); "
+    , testCase "watch: the failed read named; a refused token names doctor; an undecodable state names rm -f" $ do
+        T.lines (renderStop $ watchStop exampleProfile $ OpenPullsUnlisted Challenged)
+            @?= [ "agent-session-tools: watch: your open pull requests could not be listed (GitHub); "
                     <> "GitHub refused the token or the account (401 or 403); run doctor."
                 , "next: agent-session-tools --profile 'example' doctor"
                 ]
-        assertNotContains "next:" $ renderStop $ watchStop Nothing $ WatchRead missingPull
+        let unread = watchStop Nothing $ ActivityUnread unread8
+        assertContains "agent-session-tools: watch: pull request 8 could not be read (GitHub); " $ renderStop unread
+        assertNotContains "next:" $ renderStop unread
         assertContains "next: rm -f '/s/watch/7.json'\n" $
             renderStop $
                 watchStop Nothing $
@@ -771,10 +773,11 @@ stopTests =
         , refusalCase (ClassForbids ForbidsOurs) "is Ours"
         , refusalCase (ClassForbids ForbidsBaseRed) "is BaseRed"
         , refusalCase (ClassForbids $ ForbidsUndecided NoLog) "is Undecided: no log"
-        , StopCase (watchStop exampleProfile $ WatchRead Challenged) "watch" "the activity could not be read"
-        , StopCase (watchStop Nothing $ WatchRead missingPull) "watch" "/pulls/8: not found"
+        , StopCase (watchStop exampleProfile $ OpenPullsUnlisted Challenged) "watch" "could not be listed"
+        , StopCase (watchStop Nothing $ ActivityUnread unread8) "watch" "/pulls/8: not found"
         , StopCase (watchStop Nothing $ WatchStateUnusable unwritable) "watch" "the state file could not be used"
         ]
+    unread8 = ActivityUnreadData {number = PullNumber 8, failure = missingPull}
     classifyCase failure = StopCase (checksClassifyStop Nothing (PullNumber 7) failure) "checks classify"
     rerunCase failure = StopCase (checksRerunStop Nothing (PullNumber 7) failure) "checks rerun"
     refusalCase refusal = StopCase (checksRerunRefusalStop Nothing (PullNumber 7) shardJob refusal) "checks rerun"

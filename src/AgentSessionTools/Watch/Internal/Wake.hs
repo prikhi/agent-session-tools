@@ -1,10 +1,13 @@
 {- | What @watch --wait@ decides: whether an item ends the wait under the
-rule asked for ('wakes'), and the wait's next step after a poll
-('nextWatchStep'). Pure; the poll loop in "AgentSessionTools.Watch" calls
+rule asked for ('wakes', with the all-pass rule 'allPassing'), and the
+wait's next step after a poll ('nextWatchStep', over what the wait knows,
+'WaitFacts'). Pure; the poll loop in "AgentSessionTools.Watch" calls
 them.
 -}
 module AgentSessionTools.Watch.Internal.Wake
     ( wakes
+    , allPassing
+    , WaitFacts (..)
     , WatchNext (..)
     , nextWatchStep
     ) where
@@ -18,21 +21,23 @@ import AgentSessionTools.GitHub.Types (MergeableState (..), ReviewState (..), Se
 import AgentSessionTools.Watch.Types (CheckSummary (..), NewsEvent (..), ReviewNews (..), WakeRule (..))
 
 
--- | Whether an item ends a wait under the rule: under 'EveryEvent' every
--- item does; under 'DecisionsOnly' a review approving or requesting
--- changes, the required checks all passing (at least one, every one in
--- 'Pass') or any red, the mergeable value turning @CONFLICTING@, a close
--- and a merge do, and nothing else. From 'DecisionsOnly' and a review
+-- | Whether an item ends a wait under the rule. Under 'EveryEvent' every
+-- item does. Under 'DecisionsOnly' these do, and nothing else: a review
+-- approving or requesting changes; the required checks all passing
+-- ('allPassing') or any newly red; the mergeable value turning
+-- @CONFLICTING@; a close; a merge. From 'DecisionsOnly' and a review
 -- that approved, true; and a new comment, false.
 wakes :: WakeRule -> NewsEvent -> Bool
 wakes rule event = case rule of
     EveryEvent -> True
     DecisionsOnly -> case event of
         Reviewed review -> review.state `elem` [ReviewApproved, ReviewChangesRequested]
-        ChecksChanged summary -> Map.keys summary.byBucket == [Pass] || not (null summary.red)
-        MergeChanged Conflicting -> True
-        MergeChanged Mergeable -> False
-        MergeChanged MergeableUnknown -> False
+        ChecksChanged summary -> allPassing summary || not (null summary.newlyRed)
+        MergeableChanged Conflicting -> True
+        MergeableChanged Mergeable -> False
+        -- Never news: 'AgentSessionTools.Watch.Internal.News.mergeNews'
+        -- drops UNKNOWN; the constructor is matched for the sum's sake.
+        MergeableChanged MergeableUnknown -> False
         PullClosed _ -> True
         PullMerged _ -> True
         PullReopened _ -> False
@@ -43,28 +48,64 @@ wakes rule event = case rule of
         HeadMoved _ -> False
 
 
+-- | Whether a summary's required checks all pass, as @checks status@
+-- reads green ('AgentSessionTools.Checks.Types.statusVerdict'): at least
+-- one required check, and every bucket present 'Pass' or 'Skipping' (a
+-- skipped check does not block a merge; none pending, none red). From
+-- one passed and one skipped, true; from one passed and one pending,
+-- false; from no required check, false.
+allPassing :: CheckSummary -> Bool
+allPassing summary = not (Map.null summary.byBucket) && all (`elem` [Pass, Skipping]) (Map.keys summary.byBucket)
+
+
+-- | What a wait knows after a poll, from which its next step is decided.
+data WaitFacts = WaitFacts
+    { bound :: Seconds
+    -- ^ The wait's bound.
+    , interval :: Seconds
+    -- ^ The poll interval, the profile's @poll-seconds@.
+    , began :: UTCTime
+    -- ^ When the wait began.
+    , polledAt :: UTCTime
+    -- ^ When this poll started.
+    , woke :: Bool
+    -- ^ Whether an item of this poll wakes the wait under its rule.
+    , anyOpen :: Bool
+    -- ^ Whether any watched pull request read open at this poll.
+    }
+    deriving stock (Eq, Show)
+
+
 -- | What a wait does after a poll.
 data WatchNext
-    = -- | Print the report: an item of this poll woke the wait.
+    = -- | Report: an item of this poll woke the wait.
       ReportWoke
-    | -- | Print the report: the bound would elapse before the next poll.
+    | -- | Report: no watched pull request is open, so no item could wake
+      -- the wait.
+      ReportNothingOpen
+    | -- | Report: the bound has elapsed.
       ReportBound
-    | -- | Wait this long and poll again: the poll interval.
-      PollWatchAfter NominalDiffTime
+    | -- | Wait this long and poll again: the poll interval, or what is
+      -- left to the bound when that is shorter.
+      PollAfter NominalDiffTime
     deriving stock (Eq, Show)
 
 
 -- | The wait's next step after a poll, the first clause that fits
--- winning: an item that woke the wait reports; the time waited so far
--- (from the wait's start to this poll) plus one interval passing the
--- bound reports on the bound; else poll again after the interval. From a
--- bound of 180 s and a poll of 60 s, a wait begun at 09:00:00 and a poll
--- at 09:02:00 that woke nothing, the step is to poll after 60 s; at
--- 09:03:00 it is to report on the bound.
-nextWatchStep :: Seconds -> Seconds -> UTCTime -> UTCTime -> Bool -> WatchNext
-nextWatchStep bound poll began polledAt woke
-    | woke = ReportWoke
-    | diffUTCTime polledAt began + interval > fromIntegral bound.unSeconds = ReportBound
-    | otherwise = PollWatchAfter interval
+-- winning: an item that woke the wait reports; nothing open reports; the
+-- bound elapsed (the time from the wait's start to this poll at or past
+-- it) reports on the bound; else poll again after the interval, or after
+-- what is left to the bound when that is shorter, so the last poll falls
+-- at the bound, as the gate's wait does. From a bound of 180 s and an
+-- interval of 60 s, a wait begun at 09:00:00 and a poll at 09:02:00 that
+-- woke nothing with a pull request open, the step is to poll after 60 s;
+-- a poll at 09:02:01, after 59 s; a poll at 09:03:00, to report on the
+-- bound.
+nextWatchStep :: WaitFacts -> WatchNext
+nextWatchStep facts
+    | facts.woke = ReportWoke
+    | not facts.anyOpen = ReportNothingOpen
+    | remaining <= 0 = ReportBound
+    | otherwise = PollAfter $ min (fromIntegral facts.interval.unSeconds) remaining
   where
-    interval = fromIntegral poll.unSeconds
+    remaining = fromIntegral facts.bound.unSeconds - diffUTCTime facts.polledAt facts.began

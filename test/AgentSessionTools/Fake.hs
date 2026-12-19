@@ -29,6 +29,7 @@ module AgentSessionTools.Fake
     , runGitFake
     , runClockFake
     , runLogCollect
+    , groupTimeout
     ) where
 
 import Control.Monad (unless)
@@ -550,6 +551,15 @@ runClockFake start =
 
 -- | The fake clock's state: the time now, and the waits made, newest first.
 type FakeClock = (UTCTime, [NominalDiffTime])
+
+
+-- | The tasty timeout a group whose cases may loop on the fake clock
+-- runs under (the checks' rerun group, the whole watch group): 10 s in
+-- tasty's microseconds. The whole suite runs in about 3 s on the fake
+-- clock, which never sleeps, so 10 s is several times the suite's own
+-- run and tells a slow machine from a hang.
+groupTimeout :: Integer
+groupTimeout = 10_000_000
 
 
 -- | Keep every event, in order, and return them with the result.

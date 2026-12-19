@@ -232,7 +232,7 @@ decoders =
             descending (map (.updatedAt) page.nodes) @?= True
             take 1 page.nodes
                 @?= [ Comment
-                        { by = login "example-reviewer"
+                        { by = login "example-bot[bot]"
                         , at = moment 2026 12 8 18 19 40
                         , updatedAt = moment 2026 12 16 22 47 36
                         , body = "A comment."
@@ -361,7 +361,7 @@ refusals =
             noRun <- assertRight $ parseEither decodeCheck $ withRun Null
             noRun.facts @?= FromCheckRun (CheckRunFacts (NotCompleted CheckInProgress) Nothing)
             failsNaming "databaseId" decodeCheck $ withRun $ object ["databaseId" .= Null, "runAttempt" .= (1 :: Int)]
-        , testCase "a thread's resolution is its flag with its resolver; no comment, or comments past its page, refused" $ do
+        , testCase "a thread's resolution is its flag and resolver; no comment, or comments past its page, refused" $ do
             thread <- fullData >>= threadNode 0
             assertRight (parseEither decodeReviewThread thread)
                 >>= (@?= Resolved (Just $ login "example-bot[bot]")) . (.resolution)
@@ -390,6 +390,15 @@ refusals =
             ghostLogin @?= login "ghost"
             let nobody = object ["login" .= ("" :: Text)]
             failsNaming "login: not a login" decodeComment $ edit (KeyMap.insert "author" nobody) comment
+        , testCase "a Bot actor's bare login gains the [bot] suffix the web and REST spell; a User's stays as sent" $ do
+            comment <- fullData >>= at (pullPath <> ["comments"]) >>= nodeAt 0
+            let actor typename name = object ["__typename" .= (typename :: Text), "login" .= (name :: Text)]
+                byActor who = (.by) <$> assertRight (parseEither decodeComment $ withAuthor who)
+                withAuthor who = edit (KeyMap.insert "author" who) comment
+            byActor (actor "Bot" "example-bot") >>= (@?= login "example-bot[bot]")
+            byActor (actor "Bot" "example-bot[bot]") >>= (@?= login "example-bot[bot]")
+            byActor (actor "User" "example-user") >>= (@?= login "example-user")
+            byActor (object ["login" .= ("example-bot" :: Text)]) >>= (@?= login "example-bot")
         , testCase "a timeline item of an unknown type, or a force push whose before commit is gone, fails by name" $ do
             push <- fullData >>= at (pullPath <> ["timelineItems"]) >>= nodeAt 0
             let as typename = edit (KeyMap.insert "__typename" typename)

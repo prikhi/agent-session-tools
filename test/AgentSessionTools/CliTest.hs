@@ -243,25 +243,46 @@ lawTests =
         assertContains atMost rerunHelp
         rerunRequestsAtMost @?= 9
         assertContains "State files: checks/<pr>.json" rerunHelp
-    , testCase "watch's help: when to run it, its flags, the two wake spellings, its cost and its state file" $ do
+    , testCase "watch's help: when to run it, the hand-offs, its kinds, flags, wake spellings, cost and state file" $ do
         watchHelp <- flatHelp ["watch"]
         assertContains "Run it after a push, before a reply, or instead of polling by hand" watchHelp
-        assertContains "none given: the signed-in user's open pull requests" watchHelp
+        assertContains "then threads N before a reply, checks classify N on a red check, git merge of the" watchHelp
+        assertContains "none given: the signed-in user's open pull requests of this repository" watchHelp
         assertContains "24 hours back on its first poll" watchHelp
+        assertContains "the window starts at TIME when that is earlier than its own start, never later" watchHelp
+        assertContains "a verdict first (WARN when the bound elapsed, else OK)" watchHelp
+        assertContains "its kind as one word: comment (a new one), edited (a comment by one of the profile's" watchHelp
+        assertContains "mergeable (MERGEABLE or CONFLICTING), closed, merged, reopened" watchHelp
         assertContains "a body as an indented block cut to 400 characters (whole under --json)" watchHelp
+        assertContains "the bound (the table's bound-seconds, or --bound) elapses" watchHelp
         assertContains
             ("--wake " <> wakeRuleName DecisionsOnly <> " (the default) ends the wait on a review approving")
             watchHelp
+        assertContains "the required checks all passing or skipping, a check newly red" watchHelp
         assertContains ("--wake " <> wakeRuleName EveryEvent <> " ends it on any item") watchHelp
         assertContains "news that did not wake it is held and printed with the report that ends the wait" watchHelp
-        assertContains "1 request per watched pull request per poll, plus 1 per 100 open pull requests" watchHelp
+        assertContains "The request count per run below is the floor: one pull request, one poll" watchHelp
+        assertContains "plus 1 per further 100 comments, reviews, threads, timeline items or checks" watchHelp
+        assertContains "plus 1 per 100 open pull requests when no number is given" watchHelp
         assertContains "--wait repeats the poll every poll-seconds" watchHelp
+        assertContains "Exits: 0 the report printed (the news, nothing new, or a wait its event ended), 4" watchHelp
         assertContains "State files: watch/<pr>.json" watchHelp
+        waitHelp <- T.unwords . T.words <$> shownHelp ["watch", "--help"]
+        assertContains "(exit 4 on the bound; call again)" waitHelp
+        assertContains "with the harness's command timeout at the ceiling (600000 ms), as gate wait is called" waitHelp
+        assertContains "instead of the profile's [watch] bound-seconds, exit 4. SECS is under 600 (600 s:" waitHelp
+        assertContains "Without --wait it is refused as a usage error, exit 2" waitHelp
+        gateWaitHelp <- T.unwords . T.words <$> shownHelp ["gate", "wait", "--help"]
+        assertContains "instead of the profile's [gate] bound-seconds, exit 4. SECS is under 600 (600 s:" gateWaitHelp
     ]
   where
     noCodes = ["its help gives no exit codes (\"Exits: N meaning, ...\")"]
     -- cmdargs wraps the help at its own width: the check reads it as one line.
     flatHelp path = T.unwords . T.words <$> maybe (assertFailure "no help") pure (helpOf path)
+    -- A command's whole --help, its flags' lines included.
+    shownHelp argv = case parseArgv argv of
+        Right (ShowText text) -> pure $ T.pack text
+        other -> assertFailure $ unwords argv <> ": expected text to print, got " <> show other
     gateLists =
         [ ("launch", launchExitHelp)
         , ("run", runExitHelp)
@@ -438,7 +459,7 @@ table =
     ]
   where
     plain = Invocation (Shared Nothing False)
-    watchOf numbers since wait = WatchOptions {numbers = map PullNumber numbers, since, wait}
+    watchOf numbers since mode = WatchOptions {numbers = map PullNumber numbers, since, mode}
     waitWith bound wake = WaitFor WaitSettings {bound, wake}
     named name program arguments = GateCommandOptions {name = gateName name, command = Argv {program, arguments}}
     waitFor name = WaitOptions {name = gateName name, bound = Nothing}
@@ -578,8 +599,8 @@ refusals =
         "RULE is decisions or all, not x"
         ["watch", "4", "--wait", "--wake", "x"]
         watch'
-    , refused "--bound without --wait names --wait" "give --wait" ["watch", "4", "--bound", "30"] watch'
-    , refused "--wake without --wait names --wait" "give --wait" ["watch", "4", "--wake", "all"] watch'
+    , refused "--bound without --wait names --wait" "--bound needs --wait: add it" ["watch", "--bound", "30"] watch'
+    , refused "--wake without --wait names --wait" "--wake needs --wait: add it" ["watch", "4", "--wake", "all"] watch'
     , refused "--wait takes yes or no" "--wait" ["watch", "4", "--wait=maybe"] watch'
     ]
   where
@@ -626,8 +647,8 @@ invocations = do
     watchOptions = do
         watched <- Gen.list (Range.linear 0 3) numbers
         since <- Gen.maybe times
-        wait <- Gen.choice [pure PollOnce, WaitFor <$> waitSettings]
-        pure WatchOptions {numbers = watched, since, wait}
+        mode <- Gen.choice [pure PollOnce, WaitFor <$> waitSettings]
+        pure WatchOptions {numbers = watched, since, mode}
     waitSettings = do
         bound <- Gen.maybe $ Seconds <$> Gen.int (Range.linear 1 599)
         wake <- Gen.element [minBound .. maxBound]
@@ -682,7 +703,7 @@ render invocation =
             ["watch"]
                 <> map (show . (.unPullNumber)) options.numbers
                 <> maybe [] (\since -> ["--since", iso8601Show since]) options.since
-                <> case options.wait of
+                <> case options.mode of
                     PollOnce -> []
                     WaitFor settings ->
                         ["--wait"]

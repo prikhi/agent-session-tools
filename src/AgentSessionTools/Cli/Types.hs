@@ -7,7 +7,8 @@ options record (the pull request's number and which threads to keep);
 @checks status@, @classify@ and @rerun@ each with an options record (the
 number and the scope; the number and the job, if named; the number, the
 job and whether to post); @watch@ with an options record (the numbers,
-the window's start if given, and whether to wait). 'Parsed' is the
+the window's start if given, and the wait with its bound and rule when
+asked). 'Parsed' is the
 outcome of a parse: run the 'Invocation', or print a text (help or the
 version) and stop. The command line error and its exit function are
 here too. "AgentSessionTools.Cli" parses into them; the wiring modules
@@ -173,8 +174,8 @@ data WatchOptions = WatchOptions
     -- ^ @N...@, the pull requests to watch; none for the signed-in
     -- user's open pull requests.
     , since :: Maybe UTCTime
-    -- ^ @--since TIME@, the window's start instead of each last poll's.
-    , wait :: WaitMode
+    -- ^ @--since TIME@, a window start earlier than each last poll's.
+    , mode :: WaitMode
     -- ^ One poll, or a wait with its bound and rule under @--wait@.
     }
     deriving stock (Eq, Show)

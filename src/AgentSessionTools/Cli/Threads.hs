@@ -28,7 +28,8 @@ threads =
             , help =
                 "Run it before any reply or fix on pull request N, so the reply or the fix "
                     <> "answers each thread's last reply, not its root. Print every review "
-                    <> "thread whole: its file and line, resolved or unresolved, and outdated "
+                    <> "thread whole: its file and line, resolved (by whom, when GitHub names "
+                    <> "the resolver) or unresolved, and outdated "
                     <> "when its line moved under a later push, then its root and every reply "
                     <> "in order; then the review bodies with their states; then the "
                     <> "conversation comments; each list oldest first. --unresolved prints only "

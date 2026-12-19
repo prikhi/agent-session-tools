@@ -1,25 +1,28 @@
 {- | The @watch@ state file @watch/\<pr\>.json@: where it lies
-('watchStateFile'), its shape ('WatchState': the last poll's start, the
-pull request's state, the comments reported with each one's @updatedAt@,
-the reviews and line comments reported, the threads with their last
-reported resolution, the last head, the required checks' facts and the
-last known mergeable value), its codec, and the helpers over its shape
-(what is saved for a url, the state with the poll's start set). The
-vendor's facts are saved, never a bucket; the decision that reads and
+('watchStateFile'), its shape ('WatchState': the last poll's start; the
+reported marks, written when an item was reported and never otherwise,
+which are the conversation comments with each one's @updatedAt@, the
+reviews and the line comments; the seen baselines, written at every
+poll, which are the pull request's state, the threads with their
+resolution, the head, the required checks' facts and the known mergeable
+value), its codec ('watchStateCodec'), and the lookups by url
+('reportedUpdatedAt', 'reviewReported', 'lineCommentReported',
+'threadResolutionSeen') with the state at the poll's start ('withSince').
+The vendor's facts are saved, never a bucket; the decision that reads and
 rewrites the lists is "AgentSessionTools.Watch.Internal.News".
 -}
 module AgentSessionTools.Watch.State
     ( WatchState (..)
-    , SeenComment (..)
+    , ReportedComment (..)
     , SeenThread (..)
-    , SavedCheck (..)
+    , SeenCheck (..)
     , watchStateFile
     , emptyWatchState
     , watchStateCodec
-    , commentSeenAt
+    , reportedUpdatedAt
     , reviewReported
     , lineCommentReported
-    , threadResolutionSaved
+    , threadResolutionSeen
     , withSince
     ) where
 
@@ -36,34 +39,38 @@ import AgentSessionTools.State (StateCodec, StateDir, recordCodec, stateFilePath
 
 
 -- | The state file @watch/\<pr\>.json@: what was reported of one pull
--- request, so a later poll reports each item once. Lists of records,
--- never maps keyed by a wrapper, so an agent reading the file sees the
--- keys named.
+-- request, so a later poll reports each item once, and what was last
+-- seen of it, so a change against it is news. Lists of records, never
+-- maps keyed by a wrapper, so an agent reading the file sees the keys
+-- named.
 data WatchState = WatchState
     { since :: Maybe UTCTime
     -- ^ The last poll's start, which the next call's window begins at;
     -- 'Nothing' before the first poll.
     , pullState :: Maybe PullState
-    -- ^ The pull request's state as last read; 'Nothing' before the
+    -- ^ The pull request's state as last seen; 'Nothing' before the
     -- first poll.
-    , comments :: [SeenComment]
+    , comments :: [ReportedComment]
     -- ^ The conversation comments reported, each with the @updatedAt@ it
-    -- was last seen with.
+    -- was reported with.
     , reviews :: [Url]
-    -- ^ The reviews reported, by url.
+    -- ^ The reviews reported, by url alone: an edit of a review is not
+    -- news.
     , lineComments :: [Url]
-    -- ^ The line comments reported, by url.
+    -- ^ The line comments reported, by url alone: an edit of a line
+    -- comment is not news.
     , threads :: [SeenThread]
-    -- ^ The threads seen, by their root comment's url, each with the
-    -- resolution last reported.
+    -- ^ The threads last seen, by their root comment's url, each with its
+    -- resolution.
     , headSha :: Maybe Sha
-    -- ^ The head as last reported; 'Nothing' before the first poll.
-    , checks :: [SavedCheck]
-    -- ^ The required checks as last reported: each name with the
-    -- vendor's facts.
+    -- ^ The head as last seen; 'Nothing' before the first poll.
+    , checks :: [SeenCheck]
+    -- ^ The required checks as last seen: each name with the vendor's
+    -- facts.
     , mergeable :: Maybe MergeableState
-    -- ^ The mergeable value as last known; never @UNKNOWN@, which is not
-    -- saved over a known value; 'Nothing' while no poll knew it.
+    -- ^ The mergeable value as last seen known: never @UNKNOWN@ (a poll
+    -- that reads it keeps the value saved); 'Nothing' while no poll read
+    -- a known one.
     }
     deriving stock (Eq, Show, Generic)
 
@@ -75,26 +82,26 @@ instance FromJSON WatchState
 
 
 -- | A conversation comment as reported.
-data SeenComment = SeenComment
+data ReportedComment = ReportedComment
     { url :: Url
-    -- ^ Its anchor, the comment's identity.
+    -- ^ Its anchor on the pull request's page, the comment's identity.
     , updatedAt :: UTCTime
-    -- ^ Its @updatedAt@ when last seen; a later one on a bot's comment is
-    -- an edit.
+    -- ^ Its @updatedAt@ when it was reported.
     }
     deriving stock (Eq, Show, Generic)
 
 
-instance ToJSON SeenComment
+instance ToJSON ReportedComment
 
 
-instance FromJSON SeenComment
+instance FromJSON ReportedComment
 
 
 -- | A review thread as last seen.
 data SeenThread = SeenThread
     { url :: Url
-    -- ^ The root comment's anchor, the thread's one handle.
+    -- ^ The root comment's anchor on the pull request's page, the
+    -- thread's identity.
     , resolution :: ThreadResolution
     -- ^ Its resolution when last seen.
     }
@@ -107,9 +114,8 @@ instance ToJSON SeenThread
 instance FromJSON SeenThread
 
 
--- | A required check as last reported: the vendor's facts, never a
--- bucket.
-data SavedCheck = SavedCheck
+-- | A required check as last seen: the vendor's facts, never a bucket.
+data SeenCheck = SeenCheck
     { name :: CheckName
     -- ^ The check's name as the rollup shows it.
     , facts :: CheckFacts
@@ -118,10 +124,10 @@ data SavedCheck = SavedCheck
     deriving stock (Eq, Show, Generic)
 
 
-instance ToJSON SavedCheck
+instance ToJSON SeenCheck
 
 
-instance FromJSON SavedCheck
+instance FromJSON SeenCheck
 
 
 -- | Where a pull request's watch state lies: @watch/\<pr\>.json@ under
@@ -154,11 +160,11 @@ watchStateCodec :: StateCodec WatchState
 watchStateCodec = recordCodec 1
 
 
--- | The @updatedAt@ a reported conversation comment was last seen with,
--- by its url; 'Nothing' for a comment not reported. From a state holding
--- the url @u@ at 09:00, the lookup of @u@ is 09:00.
-commentSeenAt :: Url -> WatchState -> Maybe UTCTime
-commentSeenAt url state = (.updatedAt) <$> find ((== url) . (.url)) state.comments
+-- | The @updatedAt@ a conversation comment was reported with, by its url;
+-- 'Nothing' for a comment never reported. From a state holding the url
+-- @u@ reported at 09:00, the lookup of @u@ is 09:00.
+reportedUpdatedAt :: Url -> WatchState -> Maybe UTCTime
+reportedUpdatedAt url state = (.updatedAt) <$> find ((== url) . (.url)) state.comments
 
 
 -- | Whether a review was reported, by its url.
@@ -172,9 +178,9 @@ lineCommentReported url state = url `elem` state.lineComments
 
 
 -- | The resolution a thread was last seen with, by its root comment's
--- url; 'Nothing' for a thread not seen.
-threadResolutionSaved :: Url -> WatchState -> Maybe ThreadResolution
-threadResolutionSaved url state = (.resolution) <$> find ((== url) . (.url)) state.threads
+-- url; 'Nothing' for a thread never seen.
+threadResolutionSeen :: Url -> WatchState -> Maybe ThreadResolution
+threadResolutionSeen url state = (.resolution) <$> find ((== url) . (.url)) state.threads
 
 
 -- | The state with the poll's start as its @since@, which the next

@@ -2,11 +2,12 @@
 The suite ties the exit list to the report's exit function and to the
 exits the report produces, the request count to the fakes' call count,
 and the help's state file to the path rule. The choices here: the
-numbers are the rest arguments, zero or more, each through the shared
-pull number parser; @--since TIME@ is RFC 3339 with a zone (@Z@ or an
-offset), through @time@'s ISO 8601 parser at @UTCTime@ then at
-@ZonedTime@; @--bound@ goes through the bound rule every wait shares;
-@--bound@ or @--wake@ without @--wait@ is refused naming @--wait@.
+numbers are the rest arguments (what takes the rest, after the
+positional ones), zero or more, each through the shared pull number
+parser; @--since TIME@ is RFC 3339 with a zone (@Z@ or an offset),
+through @time@'s ISO 8601 parser at @UTCTime@ then at @ZonedTime@;
+@--bound@ goes through the bound rule every wait shares; @--bound@ or
+@--wake@ without @--wait@ is refused, naming @--wait@.
 -}
 module AgentSessionTools.Cli.Watch
     ( watch
@@ -23,7 +24,7 @@ import System.Console.CmdArgs.Explicit (Arg (..))
 import Data.Text qualified as T
 
 import AgentSessionTools.Cli.Internal.PullNumber (parsePullNumberRaw)
-import AgentSessionTools.Cli.Internal.Spec (Node, Parse, Spec (..), leaf, parseBoundFlag, switch, valued)
+import AgentSessionTools.Cli.Internal.Spec (Node, Parse, Spec (..), boundHelp, leaf, parseBoundFlag, switch, valued)
 import AgentSessionTools.Cli.Types (Command (..), WatchOptions (..))
 import AgentSessionTools.Exit (Exit (..))
 import AgentSessionTools.GitHub.Effect.Activity (getActivityRequests)
@@ -36,6 +37,7 @@ import AgentSessionTools.Watch.Types
     , bodyCutLength
     , firstWindowHours
     , parseWakeRule
+    , wakeRuleHelp
     , wakeRuleName
     )
 
@@ -47,27 +49,37 @@ watch =
         Spec
             { name = "watch"
             , help =
-                "Run it after a push, before a reply, or instead of polling by hand. Print what changed on the "
-                    <> "pull requests N... (none given: the signed-in user's open pull requests) since each one's "
-                    <> "last poll, "
+                "Run it after a push, before a reply, or instead of polling by hand; then threads N before a reply, "
+                    <> "checks classify N on a red check, git merge of the base on a conflict. Print what changed on "
+                    <> "the pull requests N... (none given: the signed-in user's open pull requests of this "
+                    <> "repository) since each one's last poll, "
                     <> show firstWindowHours
-                    <> " hours back on its first poll, or since TIME (--since; RFC 3339 with a zone, "
-                    <> "2026-12-19T03:00:00Z or 2026-12-19T03:00:00+05:00): a verdict first, then per pull request "
-                    <> "a '== #N TITLE' heading and one line per item in time order (a new comment, a comment a "
-                    <> "login in the profile's [watch] bots edited, a review, a line comment, a thread resolved or "
-                    <> "unresolved, the head moved, the required checks' summary, the mergeable value, closed, "
-                    <> "merged, reopened), a body as an indented block cut to "
+                    <> " hours back on its first poll, or since TIME (--since: RFC 3339 with a zone, "
+                    <> sinceForms
+                    <> "; the window starts at TIME when that is earlier than its own start, never later, and the "
+                    <> "next plain call starts at this call's poll): a verdict first (WARN when the bound elapsed, "
+                    <> "else OK), then per pull request a '== #N TITLE' heading and one line per item in time order, "
+                    <> "its kind as one word: comment (a new one), edited (a comment by one of the profile's [watch] "
+                    <> "bots, edited; a human's edit is not an item), review, line (a line comment), thread "
+                    <> "(resolved or unresolved), head (the head moved), checks (the required checks' summary), "
+                    <> "mergeable (MERGEABLE or CONFLICTING), closed, merged, reopened; a body as an indented block "
+                    <> "cut to "
                     <> show bodyCutLength
-                    <> " characters (whole under --json); each item prints once, marked in the state file. --wait "
-                    <> "polls every poll-seconds of the profile's [watch] table until an item wakes it or the bound "
-                    <> "elapses: --wake "
+                    <> " characters (whole under --json). Each item prints once: the state file records what was "
+                    <> "reported. --wait polls every poll-seconds of the profile's [watch] table until an item wakes "
+                    <> "it or the bound (the table's bound-seconds, or --bound) elapses: --wake "
                     <> decisions
-                    <> " (the default) ends the wait on a review approving or requesting changes, the required "
-                    <> "checks all passing or any red, a conflict, a close or a merge; --wake "
+                    <> " (the default) ends the wait on "
+                    <> T.unpack (wakeRuleHelp DecisionsOnly)
+                    <> "; --wake "
                     <> everyEvent
-                    <> " ends it on any item; news that did not wake it is held and printed with the report that "
-                    <> "ends the wait. 1 request per watched pull request per poll, plus 1 per 100 open pull "
-                    <> "requests when no number is given; --wait repeats the poll every poll-seconds."
+                    <> " ends it on "
+                    <> T.unpack (wakeRuleHelp EveryEvent)
+                    <> "; news that did not wake it is held and printed with the report that ends the wait. The "
+                    <> "request count per run below is the floor: one pull request, one poll. 1 request per watched "
+                    <> "pull request per poll, plus 1 per further 100 comments, reviews, threads, timeline items or "
+                    <> "checks of a pull request (a wide --since reads more), plus 1 per 100 open pull requests when "
+                    <> "no number is given; --wait repeats the poll every poll-seconds."
             , exits = watchExitHelp
             , requests = watchRequests
             , stateFiles = watchStateFileHelp
@@ -76,18 +88,26 @@ watch =
                 [ valued
                     ["since"]
                     "TIME"
-                    "Start every window here: RFC 3339 with a zone, 2026-12-19T03:00:00Z or 2026-12-19T03:00:00+05:00"
+                    ( "Start a window at TIME when that is earlier than its own start (the last poll's, or "
+                        <> show firstWindowHours
+                        <> " hours back on a first poll); a later TIME leaves the window as it is. RFC 3339 with a "
+                        <> "zone, "
+                        <> sinceForms
+                    )
                     parseSince
-                    withSince
-                , switch ["wait"] "Poll until an item wakes the wait or the bound elapses (exit 4; call again)" withWait
+                    withSinceFlag
+                , switch
+                    ["wait"]
+                    ( "Poll until an item wakes the wait or the bound elapses (exit 4 on the bound; call again). "
+                        <> "Call it with the harness's command timeout at the ceiling ("
+                        <> show (harnessCeiling.unSeconds * 1000)
+                        <> " ms), as gate wait is called"
+                    )
+                    withWait
                 , valued
                     ["bound"]
                     "SECS"
-                    ( "With --wait: report after this many seconds instead of the profile's bound-seconds, exit 4; "
-                        <> "under "
-                        <> show harnessCeiling.unSeconds
-                        <> " (the harness's ceiling on one foreground command), else refused as a usage error, exit 2"
-                    )
+                    ("With --wait: " <> boundHelp "watch" <> " Without --wait it is refused as a usage error, exit 2")
                     parseBoundFlag
                     withBound
                 , valued
@@ -95,10 +115,13 @@ watch =
                     "RULE"
                     ( "With --wait: which items end the wait, "
                         <> decisions
-                        <> " (a review approving or requesting changes, the required checks all passing or any red, "
-                        <> "a conflict, a close, a merge) or "
+                        <> " ("
+                        <> T.unpack (wakeRuleHelp DecisionsOnly)
+                        <> ") or "
                         <> everyEvent
-                        <> " (any item)"
+                        <> " ("
+                        <> T.unpack (wakeRuleHelp EveryEvent)
+                        <> "). Without --wait it is refused as a usage error, exit 2"
                     )
                     parseWake
                     withWake
@@ -106,21 +129,25 @@ watch =
             , arguments = ([], Just numbersArgument)
             , finish = \_ line -> do
                 mode <- waitModeOf line
-                Right $ Watch WatchOptions {numbers = line.numbers, since = line.since, wait = mode}
+                Right $ Watch WatchOptions {numbers = line.numbers, since = line.since, mode}
             }
   where
     decisions = T.unpack $ wakeRuleName DecisionsOnly
     everyEvent = T.unpack $ wakeRuleName EveryEvent
 
 
--- | A @watch@ line so far; the setters below build it whole, since its
--- field names are 'WatchOptions''s too.
+-- | The two forms @--since@ takes, as the help and the refusal show them.
+sinceForms :: String
+sinceForms = "2026-12-19T03:00:00Z or 2026-12-19T03:00:00+05:00"
+
+
+-- | A @watch@ line so far.
 data WatchLine = WatchLine
     { numbers :: [PullNumber]
     -- ^ The numbers read, in order.
     , since :: Maybe UTCTime
     -- ^ @--since TIME@, once read.
-    , wait :: Bool
+    , waiting :: Bool
     -- ^ Whether @--wait@ was read.
     , bound :: Maybe Seconds
     -- ^ @--bound SECS@, once read.
@@ -129,9 +156,9 @@ data WatchLine = WatchLine
     }
 
 
--- | Before any argument: no number, no window, one poll.
+-- | Before any argument: no number, no window start, one poll.
 startLine :: WatchLine
-startLine = WatchLine {numbers = [], since = Nothing, wait = False, bound = Nothing, wake = Nothing}
+startLine = WatchLine {numbers = [], since = Nothing, waiting = False, bound = Nothing, wake = Nothing}
 
 
 -- | The line with one more number read.
@@ -140,34 +167,40 @@ numbered number line =
     WatchLine
         { numbers = line.numbers <> [number]
         , since = line.since
-        , wait = line.wait
+        , waiting = line.waiting
         , bound = line.bound
         , wake = line.wake
         }
 
 
 -- | The line with @--since@ read.
-withSince :: UTCTime -> WatchLine -> WatchLine
-withSince value line =
-    WatchLine {numbers = line.numbers, since = Just value, wait = line.wait, bound = line.bound, wake = line.wake}
+withSinceFlag :: UTCTime -> WatchLine -> WatchLine
+withSinceFlag value line =
+    WatchLine {numbers = line.numbers, since = Just value, waiting = line.waiting, bound = line.bound, wake = line.wake}
 
 
 -- | The line with @--wait@ read, or unread.
 withWait :: Bool -> WatchLine -> WatchLine
 withWait on line =
-    WatchLine {numbers = line.numbers, since = line.since, wait = on, bound = line.bound, wake = line.wake}
+    WatchLine {numbers = line.numbers, since = line.since, waiting = on, bound = line.bound, wake = line.wake}
 
 
 -- | The line with @--bound@ read.
 withBound :: Seconds -> WatchLine -> WatchLine
 withBound value line =
-    WatchLine {numbers = line.numbers, since = line.since, wait = line.wait, bound = Just value, wake = line.wake}
+    WatchLine {numbers = line.numbers, since = line.since, waiting = line.waiting, bound = Just value, wake = line.wake}
 
 
 -- | The line with @--wake@ read.
 withWake :: WakeRule -> WatchLine -> WatchLine
 withWake value line =
-    WatchLine {numbers = line.numbers, since = line.since, wait = line.wait, bound = line.bound, wake = Just value}
+    WatchLine
+        { numbers = line.numbers
+        , since = line.since
+        , waiting = line.waiting
+        , bound = line.bound
+        , wake = Just value
+        }
 
 
 -- | @N...@: each number through the shared pull number parser, refused
@@ -182,27 +215,29 @@ numbersArgument =
 
 
 -- | The wait mode at the line's end, the first clause that fits winning:
--- @--wait@ with its bound and rule (@decisions@ when none was given);
--- neither @--bound@ nor @--wake@ without it, one poll; else a refusal
--- naming @--wait@, which the two flags shape.
+-- @--wait@ read, a wait with its bound, if given, and its rule
+-- (@decisions@ when none was given); neither @--bound@ nor @--wake@
+-- read, one poll; else a refusal naming the flag read and @--wait@,
+-- which it needs.
 waitModeOf :: WatchLine -> Either String WaitMode
-waitModeOf line = case (line.wait, line.bound, line.wake) of
+waitModeOf line = case (line.waiting, line.bound, line.wake) of
     (True, bound, wake) -> Right $ WaitFor WaitSettings {bound, wake = fromMaybe DecisionsOnly wake}
     (False, Nothing, Nothing) -> Right PollOnce
-    (False, _, _) -> Left "--bound and --wake shape a wait: give --wait with them"
+    (False, Just _, Nothing) -> Left "--bound needs --wait: add it"
+    (False, Nothing, Just _) -> Left "--wake needs --wait: add it"
+    (False, Just _, Just _) -> Left "--bound and --wake need --wait: add it"
 
 
--- | @--since@'s value: RFC 3339 at @UTCTime@ (@2026-12-19T03:00:00Z@, a
--- fraction of a second allowed), else at @ZonedTime@
--- (@2026-12-19T03:00:00+05:00@) read as UTC; a bare date or a time with
--- no zone is refused naming the two forms, since a time without a zone
--- would be a guess.
+-- | @--since@'s value, the first clause that fits winning: RFC 3339 at
+-- @UTCTime@ (@2026-12-19T03:00:00Z@, a fraction of a second allowed);
+-- else at @ZonedTime@ read as UTC (@2026-12-19T03:00:00+05:00@ is
+-- 2026-12-18T22:00:00Z); else refused, naming the two forms, since a
+-- bare date or a time without a zone would be a guess.
 parseSince :: Parse UTCTime
-parseSince raw = case iso8601ParseM raw of
-    Just utc -> Right utc
-    Nothing -> case iso8601ParseM raw :: Maybe ZonedTime of
-        Just zoned -> Right $ zonedTimeToUTC zoned
-        Nothing -> Left $ "TIME is RFC 3339 with a zone, 2026-12-19T03:00:00Z or 2026-12-19T03:00:00+05:00, not " <> raw
+parseSince raw
+    | Just time <- iso8601ParseM raw :: Maybe UTCTime = Right time
+    | Just zoned <- iso8601ParseM raw :: Maybe ZonedTime = Right $ zonedTimeToUTC zoned
+    | otherwise = Left $ "TIME is RFC 3339 with a zone, " <> sinceForms <> ", not " <> raw
 
 
 -- | @--wake@'s value: one of the two spellings.
@@ -227,20 +262,19 @@ watchStateFileHelp = "watch/<pr>.json"
 
 -- | The requests one @watch@ run makes with one pull request named and
 -- one poll: 'getActivityRequests'. Each further watched pull request
--- adds one per poll; no number given adds the search, one request per
--- 100 open pull requests; @--wait@ repeats the poll.
+-- adds one per poll, each further page of a connection one; no number
+-- given adds the search, one request per 100 open pull requests;
+-- @--wait@ repeats the poll.
 watchRequests :: Int
 watchRequests = getActivityRequests
 
 
 -- | @watch@'s exits with what each means here: the one list, which
--- 'AgentSessionTools.Watch.Types.watchExit' ranges over; the read's
--- failures end in 2 and 6, which every command can return.
+-- 'AgentSessionTools.Watch.Types.watchExit' ranges over; the reads'
+-- failures (GitHub, the state file) end in 2 and 6, which every command
+-- can return.
 watchExitHelp :: [(Exit, String)]
 watchExitHelp =
-    [ (Done, "the report printed: the news, or nothing new; a wait that ended on its event")
-    ,
-        ( NotFinished
-        , "the wait's bound elapsed before the event asked for; the held news printed, the state saved; call again"
-        )
+    [ (Done, "the report printed (the news, nothing new, or a wait its event ended)")
+    , (NotFinished, "the bound elapsed first (the held news printed, the state saved; call again)")
     ]

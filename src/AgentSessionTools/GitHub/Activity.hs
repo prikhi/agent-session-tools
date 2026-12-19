@@ -20,6 +20,9 @@ module AgentSessionTools.GitHub.Activity
     , ReviewThread (..)
     , TimelineItem (..)
     , TimelineEvent (..)
+    , commitOf
+    , forcePushOf
+    , stateChangedBy
     , ForcePush (..)
     , Check (..)
     , Requirement (..)
@@ -32,7 +35,7 @@ import Data.Time (UTCTime)
 import GHC.Generics (Generic)
 
 import AgentSessionTools.GitHub.Checks (CheckFacts, CheckName)
-import AgentSessionTools.GitHub.Pull (PullState)
+import AgentSessionTools.GitHub.Pull (PullState (..))
 import AgentSessionTools.GitHub.Types
     ( Branch
     , CommentSite
@@ -145,7 +148,8 @@ data Review = Review
     , at :: UTCTime
     -- ^ When it was submitted.
     , state :: ReviewState
-    -- ^ Its verdict.
+    -- ^ Its state: approved, changes requested, commented or dismissed
+    -- (GitHub's review state).
     , body :: Text
     -- ^ The review's own text.
     , commit :: Sha
@@ -201,6 +205,45 @@ data TimelineEvent
     | -- | The pull request was reopened, by the login.
       ReopenedBy Login
     deriving stock (Eq, Show)
+
+
+-- | The commit an event is, when it is one. From @Committed a@ it is
+-- @Just a@; from a force push, 'Nothing'.
+commitOf :: TimelineEvent -> Maybe Sha
+commitOf = \case
+    Committed sha -> Just sha
+    ForcePushed _ -> Nothing
+    ClosedBy _ -> Nothing
+    MergedBy _ -> Nothing
+    ReopenedBy _ -> Nothing
+
+
+-- | The force push an event is, when it is one. From @ForcePushed push@
+-- it is @Just push@; from a commit, 'Nothing'.
+forcePushOf :: TimelineEvent -> Maybe ForcePush
+forcePushOf = \case
+    ForcePushed push -> Just push
+    Committed _ -> Nothing
+    ClosedBy _ -> Nothing
+    MergedBy _ -> Nothing
+    ReopenedBy _ -> Nothing
+
+
+-- | The login that put the pull request into the state, when the event
+-- is that change: a closing for 'Closed', a merging for 'Merged', a
+-- reopening for 'Open'; 'Nothing' for any other event. From 'Merged' and
+-- @MergedBy example-user@ it is @Just example-user@; from 'Merged' and a
+-- closing, 'Nothing'.
+stateChangedBy :: PullState -> TimelineEvent -> Maybe Login
+stateChangedBy state = \case
+    ClosedBy by | state == Closed -> Just by
+    MergedBy by | state == Merged -> Just by
+    ReopenedBy by | state == Open -> Just by
+    ClosedBy _ -> Nothing
+    MergedBy _ -> Nothing
+    ReopenedBy _ -> Nothing
+    Committed _ -> Nothing
+    ForcePushed _ -> Nothing
 
 
 -- | A force push of the head: who pushed, and the head before and after.

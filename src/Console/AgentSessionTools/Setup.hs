@@ -4,10 +4,11 @@ one in use (@--profile NAME@, else the one the origin picks); for a
 command with state, that profile as a requirement with the state dir
 ('located', the one sequence every such command runs), for a gate
 command its @[gate]@ table, for @checks classify@ its @[checks]@ table
-and for @watch@ its @[watch]@ table ('tableRequired'); for a GitHub
-command, the token and the client built with it, and for one with state
-both with the state dir ('GitHubSetting'). A local command never asks gh
-for anything here.
+and for @watch@ its @[watch]@ table ('tableRequired'); the repository
+the profile in use names ('repositoryInUse'); for a GitHub command, the
+token and the client built with it, and for one with state, the client
+and the state dir together ('GitHubSetting'). A local command never
+asks gh for anything here.
 -}
 module Console.AgentSessionTools.Setup
     ( Setting (..)
@@ -17,6 +18,7 @@ module Console.AgentSessionTools.Setup
     , profileRequired
     , Located (..)
     , located
+    , repositoryInUse
     , tableRequired
     , GateSetting (..)
     , gateSetting
@@ -40,6 +42,7 @@ import AgentSessionTools.Doctor (Timed (..), timed)
 import AgentSessionTools.Files (Files)
 import AgentSessionTools.Git (Git, GitFailure, checkoutRoot, gitFailureExit, originUrl)
 import AgentSessionTools.GitHub.Client (Client, ClientSettings (..), githubApi, newClient, toolUserAgent)
+import AgentSessionTools.GitHub.Types (Repository)
 import AgentSessionTools.Process (Process)
 import AgentSessionTools.Profile
     ( ChecksProfile
@@ -51,6 +54,7 @@ import AgentSessionTools.Profile
     , ProfileName (..)
     , ProfileNotFoundData (..)
     , ProfileTableAbsentData (..)
+    , RepositoryProfile (..)
     , WatchProfile
     , checksKeys
     , gateKeys
@@ -158,6 +162,12 @@ located command shared = do
     entry <- orStop (profileStop command) profileErrorExit $ profileRequired setting checkout
     stateDir <- liftIO $ stateDirectory entry.name checkout.root
     pure Located {entry, root = checkout.root, stateDir, profilesDir}
+
+
+-- | The repository the profile in use names: its @[repository] origin@,
+-- which every GitHub command reads.
+repositoryInUse :: Located -> Repository
+repositoryInUse here = here.entry.profile.repository.origin
 
 
 -- | A table of the profile in use that the command needs, read by the

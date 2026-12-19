@@ -6,6 +6,7 @@ module AgentSessionTools.Assert
     , assertLeft
     , assertContains
     , assertNotContains
+    , assertLastLine
     , assertPlainAscii
     , assertVerdictAscii
     , notPlainAscii
@@ -46,6 +47,17 @@ assertContains fragment text =
 assertNotContains :: (HasCallStack) => Text -> Text -> IO ()
 assertNotContains fragment text =
     when (fragment `T.isInfixOf` text) $ assertFailure $ "did not expect " <> show fragment <> " in " <> show text
+
+
+-- | The text's last line is the line given; a text with no line fails
+-- naming the text.
+assertLastLine :: (HasCallStack) => Text -> Text -> IO ()
+assertLastLine expected text = case reverse $ T.lines text of
+    [] -> assertFailure $ "expected a last line " <> show expected <> " in the empty text"
+    actual : _ ->
+        when (actual /= expected) $
+            assertFailure $
+                "expected the last line " <> show expected <> ", got " <> show actual
 
 
 -- | A text the tool wrote itself prints printable ASCII and newlines

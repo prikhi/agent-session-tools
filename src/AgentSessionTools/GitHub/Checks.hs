@@ -2,17 +2,17 @@
 (GitHub's @StatusCheckRollup@: every check run and status context on a
 commit) and in the workflow runs behind it, the vendor enums of a check
 run's status and conclusion and of a commit status, the tool's bucket
-over them with the sort into it ('bucketOf', 'isRed', 'isConcluded',
-'isStopped'), and what a check on the rollup is with the job behind it
-('jobBehind'). Each enum carries its spelling and its parser, in
-GraphQL's spelling and, for the two the REST jobs and runs API also
-sends, in REST's lowercase; the conventions are
-"AgentSessionTools.GitHub.Types"'s. The values a report carries (a name,
-an id, a bucket, a check's facts) encode to JSON, a wrapper as its
-content and a sum through aeson's generic encoding; the ids, the names,
-the bucket, the enums and a check's facts, which a state file holds,
-decode too, the same way; a bucket keys a JSON object (a report's count
-per bucket) through its generic key encoding.
+over them with the sort into it ('bucketOf'), the reads of it ('isRed',
+'isConcluded'; 'isStopped' on a conclusion) and its word ('bucketWord'),
+and what a check on the rollup is with the job behind it ('jobBehind').
+Each enum carries its spelling and its parser, in GraphQL's spelling
+and, for the two the REST jobs and runs API also sends, in REST's
+lowercase; the conventions are "AgentSessionTools.GitHub.Types"'s. The
+values a report carries (a name, an id but the workflow's, a bucket, a
+check's facts) encode to JSON, a wrapper as its content and a sum
+through aeson's generic encoding; the same values decode too, the same
+way, since a state file holds a check's facts; a bucket keys a JSON
+object (a report's count per bucket) through its generic key encoding.
 -}
 module AgentSessionTools.GitHub.Checks
     ( -- * Names and ids
@@ -44,6 +44,7 @@ module AgentSessionTools.GitHub.Checks
 
       -- * The tool's reading
     , Bucket (..)
+    , bucketWord
     , bucketOf
     , bucketOfProgress
     , isRed
@@ -307,7 +308,11 @@ parseCommitStatus = fromName commitStatusName
 -- | The tool's verdict on one check; every vendor value lands in exactly
 -- one constructor. The word is gh's: @gh pr checks --json bucket@ sorts a
 -- check into these five values (gh v2.74.2,
--- @pkg/cmd/pr/checks/aggregate.go@), total over the vendor values.
+-- @pkg/cmd/pr/checks/aggregate.go@), total over the vendor values. The
+-- constructors' order (Pass, Fail, Cancel, Pending, Skipping) is the
+-- order a summary lists the buckets in and the key order of a JSON
+-- object keyed by them: 'Ord' is derived from it and keys a count per
+-- bucket.
 data Bucket
     = -- | ConclusionSuccess, StatusSuccess.
       Pass
@@ -337,6 +342,17 @@ instance FromJSON Bucket
 -- a map keyed by it as an array of pairs.
 instance ToJSONKey Bucket where
     toJSONKey = genericToJSONKey defaultJSONKeyOptions
+
+
+-- | A bucket as gh's word for it, the one spelling every renderer uses:
+-- @pass@, @fail@, @cancel@, @pending@, @skipping@.
+bucketWord :: Bucket -> Text
+bucketWord = \case
+    Pass -> "pass"
+    Fail -> "fail"
+    Cancel -> "cancel"
+    Pending -> "pending"
+    Skipping -> "skipping"
 
 
 -- | The bucket a check falls in, from its facts: the mapping the
@@ -415,7 +431,7 @@ instance FromJSON CheckRunProgress
 
 
 -- | What a check on the rollup is: a check run (a workflow job or an
--- app's check) or a commit status.
+-- app's check) or a status context.
 data CheckFacts
     = -- | A check run, with its facts.
       FromCheckRun CheckRunFacts

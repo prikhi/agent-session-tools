@@ -37,13 +37,13 @@ import AgentSessionTools.Checks.Types
     , statusVerdict
     )
 import AgentSessionTools.GitHub.Checks
-    ( Bucket (..)
-    , CheckName (..)
+    ( CheckName (..)
     , JobName (..)
     , JobRef (..)
     , RunAttempt (..)
     , RunId (..)
     , StepName (..)
+    , bucketWord
     , isRed
     , jobBehind
     , jobNameOf
@@ -140,17 +140,6 @@ checkLines checks = map checkLine checks
     bucketWidth = widest $ bucketWord . (.bucket)
     nameWidth = widest $ plainText . (.name.unCheckName)
     widest column = maximum $ 1 : map (T.length . column) checks
-
-
--- | A bucket as gh's word for it: @pass@, @fail@, @cancel@, @pending@,
--- @skipping@.
-bucketWord :: Bucket -> Text
-bucketWord = \case
-    Pass -> "pass"
-    Fail -> "fail"
-    Cancel -> "cancel"
-    Pending -> "pending"
-    Skipping -> "skipping"
 
 
 -- | The classify report as text. The first line is the count: @2 red

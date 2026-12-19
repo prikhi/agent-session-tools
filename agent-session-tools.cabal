@@ -140,6 +140,7 @@ library
       AgentSessionTools.Watch
       AgentSessionTools.Watch.Internal.News
       AgentSessionTools.Watch.Internal.Wake
+      AgentSessionTools.Watch.Internal.Window
       AgentSessionTools.Watch.Render
       AgentSessionTools.Watch.State
       AgentSessionTools.Watch.Types

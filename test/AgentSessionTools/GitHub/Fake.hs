@@ -61,13 +61,14 @@ runPullsFake = interpret_ $ \case
         maybe (Left $ NotFound $ pullFilesPath repository number) Right $ Map.lookup (repository, number) world.pullFiles
 
 
--- | Answer from the world: the held activity with its comments cut at the
--- window (the next of the pull request's scripted reads when the world
--- holds one, consumed, the last repeating), the conversation from the
--- held activity's comments, reviews and threads whole, or the head
--- checks from the held activity's facts and checks; a pull request not
--- held is 'NotFound' at the pull request's path, as the real interpreter
--- re-tags GitHub's @NOT_FOUND@.
+-- | Answer from the world: the three reads answer from the one held
+-- activity of the pull request (the next of its scripted reads when the
+-- world holds one, else its held activity), the activity read alone
+-- consuming a scripted read, the last repeating. The activity read cuts
+-- the comments at the window; the conversation read answers the
+-- comments, reviews and threads whole; the checks read answers the facts
+-- and the checks. A pull request not held is 'NotFound' at the pull
+-- request's path, as the real interpreter re-tags GitHub's @NOT_FOUND@.
 runActivityFake :: (FakeState es) => Eff (Activity : es) a -> Eff es a
 runActivityFake = interpret_ $ \case
     GetActivity repository number since -> do
@@ -78,11 +79,11 @@ runActivityFake = interpret_ $ \case
         modify $ consumeRead (repository, number)
         pure held
     GetConversation repository number -> answer (GotConversation number) $ \world ->
-        case Map.lookup (repository, number) world.activity of
+        case activityFor (repository, number) world of
             Nothing -> Left $ NotFound $ pullPath repository number
             Just held -> Right $ conversationOf held.comments held.reviews held.reviewThreads
     GetChecks repository number -> answer (GotChecks number) $ \world ->
-        case Map.lookup (repository, number) world.activity of
+        case activityFor (repository, number) world of
             Nothing -> Left $ NotFound $ pullPath repository number
             Just held ->
                 Right
