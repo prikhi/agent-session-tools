@@ -16,6 +16,7 @@ module AgentSessionTools.State
 
       -- * Files
     , StateCodec (..)
+    , recordCodec
     , readState
     , writeState
     , encodeStateFile
@@ -26,7 +27,7 @@ module AgentSessionTools.State
     , describeStateProblem
     ) where
 
-import Data.Aeson (Object, withObject, (.:))
+import Data.Aeson (FromJSON (..), Object, ToJSON (..), Value (..), withObject, (.:))
 import Data.Aeson.Types (Parser, parseEither)
 import Data.Text (Text)
 import Effectful (Eff, (:>))
@@ -83,6 +84,26 @@ data StateCodec a = StateCodec
     -- ^ The reader for a version, 'Nothing' for one the codec does not
     -- know.
     }
+
+
+-- | The codec of a record kept whole at one version: the record's
+-- generic JSON encoding as the fields after @version@, read back by its
+-- generic decoding at that version alone. A record whose generic
+-- encoding is not an object cannot happen (a record's generic encoding
+-- is always one), so that case is a bug trap, not a file. From a record
+-- @{a = 1, b = "x"}@ at version 2 the file reads
+-- @{"version":2,"a":1,"b":"x"}@.
+recordCodec :: (ToJSON a, FromJSON a) => Int -> StateCodec a
+recordCodec version =
+    StateCodec
+        { version
+        , encode = \record -> case toJSON record of
+            Object fields -> fields
+            -- A record's generic encoding is an object; anything else is a
+            -- bug in the instance, not a file to write.
+            other -> error $ "a state record encodes as an object, not " <> show other
+        , decode = \fileVersion -> if fileVersion == version then Just (parseJSON . Object) else Nothing
+        }
 
 
 -- | The state in the file, 'Nothing' when there is no file yet.

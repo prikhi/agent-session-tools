@@ -1,9 +1,10 @@
-{- | A pull request's activity, and its conversation alone, as one query yields them:
+{- | A pull request's activity, its conversation alone, or its head's checks alone, as one query yields them:
 the pull request's own facts, its conversation comments within a window,
 its submitted reviews, its review threads whole, the timeline items
-since the window and the head commit's checks ('PullActivity'); and the
+since the window and the head commit's checks ('PullActivity'); the
 same query's comments, reviews and threads whole with no window, the
-timeline and the checks left out ('Conversation').
+timeline and the checks left out ('Conversation'); and the head commit's
+checks with the facts their reader needs, nothing else ('HeadChecks').
 The values these records share with the rest of the GitHub layer
 (logins, commit ids, sites, states) are in
 "AgentSessionTools.GitHub.Types". A comment, a review and a thread
@@ -13,6 +14,7 @@ them.
 module AgentSessionTools.GitHub.Activity
     ( PullActivity (..)
     , Conversation (..)
+    , HeadChecks (..)
     , Comment (..)
     , Review (..)
     , ReviewThread (..)
@@ -93,6 +95,25 @@ data Conversation = Conversation
     , reviewThreads :: [ReviewThread]
     -- ^ Every review thread, oldest first by its root comment's creation,
     -- each with its comments whole.
+    }
+    deriving stock (Eq, Show)
+
+
+-- | The head commit's checks of one pull request, with the facts that
+-- judge them: the head itself, the base branch a conflicting head would
+-- merge into, and whether GitHub finds the head mergeable; the activity
+-- query's checks connection with the other four connections left out.
+data HeadChecks = HeadChecks
+    { headSha :: Sha
+    -- ^ The commit the head ref points at, whose rollup this is.
+    , base :: Branch
+    -- ^ The branch the pull request merges into.
+    , mergeable :: MergeableState
+    -- ^ Whether it can be merged, as GitHub last computed it; @UNKNOWN@
+    -- while GitHub has not computed it, which a read does not settle.
+    , checks :: [Check]
+    -- ^ The head commit's rollup: every check run and status context on
+    -- it, in the rollup's order; empty while the commit has none.
     }
     deriving stock (Eq, Show)
 

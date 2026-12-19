@@ -15,9 +15,11 @@ the decoders, which take GitHub's number as given; the other wrappers
 state a convention, not a check. An enum parser returns
 'Nothing' for an unlisted spelling, and the decoder adds the field's
 name. Every wrapper derives 'Ord', so any of them can key a Map. The
-values a report carries (a login, a sha, a url, a path, a comment's site
-and the review enums) encode to JSON, a wrapper as its content and a sum
-through aeson's generic encoding.
+values a report carries (a login, a sha, a url, a path, a branch, a
+comment's site, the review enums and the mergeable state) encode to
+JSON, a wrapper as its content and a sum through aeson's generic
+encoding; the nonzero exit, which a state file holds, decodes through
+its parser.
 -}
 module AgentSessionTools.GitHub.Types
     ( -- * Ids and names
@@ -72,7 +74,7 @@ module AgentSessionTools.GitHub.Types
     , fromName
     ) where
 
-import Data.Aeson (ToJSON)
+import Data.Aeson (FromJSON (..), ToJSON (..))
 import Data.Char (isHexDigit, isUpper)
 import Data.Text (Text)
 import GHC.Generics (Generic)
@@ -132,6 +134,7 @@ parseLogin raw
 -- | A branch name without @refs/heads/@, built by its parser.
 newtype Branch = Branch {unBranch :: Text}
     deriving stock (Eq, Ord, Show)
+    deriving newtype (ToJSON)
 
 
 -- | A branch name from its text: not empty, with no space.
@@ -183,6 +186,14 @@ parseNonZeroExit code
     | otherwise = Nothing
 
 
+-- | A nonzero exit through its parser; a file that holds zero or a
+-- number outside the shell's range is refused, naming the number.
+instance FromJSON NonZeroExit where
+    parseJSON value = do
+        code <- parseJSON value
+        maybe (fail $ "not a nonzero exit code (1 to 255): " <> show (code :: Int)) pure $ parseNonZeroExit code
+
+
 -- | Whether a pull request is a draft.
 data Readiness
     = -- | A draft: it cannot be merged until marked ready.
@@ -201,7 +212,10 @@ data MergeableState
       Conflicting
     | -- | GitHub is still computing it.
       MergeableUnknown
-    deriving stock (Eq, Show, Bounded, Enum)
+    deriving stock (Eq, Show, Bounded, Enum, Generic)
+
+
+instance ToJSON MergeableState
 
 
 -- | A mergeable state as GraphQL spells it.
@@ -365,6 +379,12 @@ data ApiPath = ApiPath
     -- ^ The path's segments below the surface's root.
     }
     deriving stock (Eq, Show)
+
+
+-- | As its rendered path ('renderApiPath'), the form a report shows an
+-- agent: @"/repos/example-org/example-repo"@.
+instance ToJSON ApiPath where
+    toJSON = toJSON . renderApiPath
 
 
 -- | Which API a path is on, both under the client's base URL.

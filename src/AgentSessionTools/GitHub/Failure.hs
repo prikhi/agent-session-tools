@@ -43,6 +43,10 @@ data ApiFailure
     | -- | A status the tool does not handle: a redirect, a 405. No redirect
       -- is followed, so the token stays on the API host.
       UnexpectedStatus Int
+    | -- | The storage host answered this status for a download (the one
+      -- request that leaves the API host, a job's log), neither a 2xx nor
+      -- the 404 that means nothing is stored there.
+      DownloadFailed Int
     | -- | A paged listing that cannot be trusted to be complete.
       PagingBroken PagingProblem
     | -- | An HTTP 200 whose body carries @errors@ none of which is a
@@ -61,6 +65,7 @@ describeApiFailure = \case
     NoReply problem -> describeTransportProblem problem
     Undecodable why -> "the reply did not decode: " <> why
     UnexpectedStatus code -> "unexpected status " <> showText code
+    DownloadFailed code -> "the download from GitHub's storage failed with status " <> showText code <> "; retry later"
     PagingBroken problem -> "paging broken: " <> describePagingProblem problem
     GraphQLErrors messages -> "GraphQL errors: " <> T.intercalate "; " messages
 
@@ -78,6 +83,7 @@ apiFailureExit = \case
     NoReply _ -> Unreachable
     Undecodable _ -> Unreachable
     UnexpectedStatus _ -> Unreachable
+    DownloadFailed _ -> Unreachable
     PagingBroken _ -> Unreachable
     GraphQLErrors _ -> Unreachable
 

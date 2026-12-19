@@ -27,7 +27,7 @@ import AgentSessionTools.GitHub.Internal.Http.RateLimit
     , rateLimitRetry
     , statedWait
     )
-import AgentSessionTools.GitHub.Internal.Http.Status (Reply (..), classify)
+import AgentSessionTools.GitHub.Internal.Http.Status (Reply (..), classify, classifyRedirect, classifyStorage)
 import AgentSessionTools.GitHub.Internal.Http.Types (RequestKind (..))
 import AgentSessionTools.GitHub.Types (Seconds (..), apiPath)
 
@@ -77,6 +77,22 @@ tests =
             rateLimitRetry Write 0 (Seconds 1) @?= Nothing
             (maxRateLimitWait, maxRateLimitRetries) @?= (Seconds 120, 2)
             fallbackWait @?= Seconds 60
+        , testCase "a redirect is let through with a Location and sorted as any read's without one" $ do
+            classifyRedirect clockNow path (Reply 302 [("location", "https://storage.test/log")] "") @?= Nothing
+            classifyRedirect clockNow path (Reply 302 [] "") @?= Just (UnexpectedStatus 302)
+            classifyRedirect clockNow path (Reply 404 json "{}") @?= Just (NotFound path)
+        , testCase
+            ( "the storage's reply to a download: a 404 is nothing stored, a 2xx the body, the rest"
+                <> " DownloadFailed"
+            )
+            $ do
+                classifyStorage (Reply 404 [] "<Error><Code>BlobNotFound</Code></Error>") @?= Right Nothing
+                classifyStorage (Reply 200 [] "hello") @?= Right (Just "hello")
+                classifyStorage (Reply 206 [] "part") @?= Right (Just "part")
+                classifyStorage (Reply 403 [] "") @?= Left (DownloadFailed 403)
+                classifyStorage (Reply 500 [] "") @?= Left (DownloadFailed 500)
+                -- A redirect from the storage host is not followed: the one redirect the read follows is the API's.
+                classifyStorage (Reply 302 [("location", "https://storage.test/x")] "") @?= Left (DownloadFailed 302)
         , testProperty "a success is no failure" $ property $ do
             status <- forAll $ Gen.int $ Range.linear 200 299
             judge (Reply status json "[]") === Nothing

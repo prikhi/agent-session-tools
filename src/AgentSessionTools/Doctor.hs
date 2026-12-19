@@ -80,7 +80,7 @@ import AgentSessionTools.Profile
     , originRepository
     )
 import AgentSessionTools.State (StateDir (..), stateFilePath)
-import AgentSessionTools.Text (decodeLenient, firstLine)
+import AgentSessionTools.Text (decodeLenient, firstLine, quoted)
 import AgentSessionTools.Token (TokenError (..), ghHost, ghProgram, ghTokenVariables, readGhToken)
 
 
@@ -341,12 +341,12 @@ stateFailure :: (Files :> es) => StateDir -> FileProblem -> Eff es DoctorFailure
 stateFailure directory problem = do
     ancestor <- nearestExisting directory.unStateDir
     let next = NextCommand $ case problem of
-            NoPermission -> "chmod u+w " <> quoted ancestor
-            DiskFull -> "df -h " <> quoted ancestor
-            WrongKind -> "ls -ld " <> quoted ancestor
-            OtherIO _ -> "ls -ld " <> quoted ancestor
-            Missing -> "mkdir -p " <> quoted directory.unStateDir
-            AlreadyThere -> "mkdir -p " <> quoted directory.unStateDir
+            NoPermission -> "chmod u+w " <> quoted (T.pack ancestor)
+            DiskFull -> "df -h " <> quoted (T.pack ancestor)
+            WrongKind -> "ls -ld " <> quoted (T.pack ancestor)
+            OtherIO _ -> "ls -ld " <> quoted (T.pack ancestor)
+            Missing -> "mkdir -p " <> quoted (T.pack directory.unStateDir)
+            AlreadyThere -> "mkdir -p " <> quoted (T.pack directory.unStateDir)
     pure DoctorFailure {reason = StateDirNotWritable directory.unStateDir, next}
 
 
@@ -359,13 +359,9 @@ nearestExisting path = do
     if exists || parent == path then pure path else nearestExisting parent
 
 
--- | A path in single quotes, so a space in it survives a shell.
-quoted :: FilePath -> Text
-quoted path = "'" <> T.pack path <> "'"
-
-
 -- | Write the smallest profile for the origin: @[repository]@ with the
--- repository the URL names, in a file named after it, both paths quoted.
+-- repository the URL names, in a file named after it, both paths quoted
+-- for the shell through 'quoted'.
 -- From @git\@github.com:example-org/example-repo.git@ the file is
 -- @example-repo.toml@ with @origin = "example-org/example-repo"@; a URL
 -- the tool does not read keeps its last two path segments.
@@ -373,11 +369,11 @@ writeProfile :: FilePath -> Text -> NextCommand
 writeProfile directory url =
     NextCommand $
         "mkdir -p "
-            <> quoted directory
+            <> quoted (T.pack directory)
             <> " && printf '[repository]\\norigin = \""
             <> ownerAndName
             <> "\"\\n' > "
-            <> quoted (directory </> T.unpack name <> ".toml")
+            <> quoted (T.pack $ directory </> T.unpack name <> ".toml")
   where
     ownerAndName = maybe guess renderRepository $ originRepository url
     guess = T.intercalate "/" $ reverse $ take 2 $ reverse $ filter (not . T.null) $ T.split (`elem` [':', '/']) trimmed

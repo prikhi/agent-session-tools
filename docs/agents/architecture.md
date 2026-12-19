@@ -8,22 +8,28 @@ The same three layers at every level:
    them): call the parser, load the profile and the token, wire the
    interpreters once, print, exit. No decisions.
 2. Commands over effects (`AgentSessionTools.<Command>`: `Doctor`, `Scan`,
-   `Gate`, `Ps` and `Threads` today; the design's `Pull.*` and `Census.*`
+   `Gate`, `Ps`, `Threads` and `Checks` today; the design's remaining
    groups when their tickets land): gather facts through the effects,
    decide with a pure function over the typed facts (a plan or a verdict),
    carry the plan out through effects, return a typed report. A command's
    reads that its commands share, made through the effects and deciding
-   nothing (`Gate.Internal.Read`), sit in this layer under the command's
-   Internal tree, imported by the command's modules only.
+   nothing (`Gate.Internal.Read`, `Checks.Internal.Read`), sit in this
+   layer under the command's Internal tree, imported by the command's
+   modules only.
 3. Pure decisions, in modules named for what they decide
    (`<Command>.Internal.*`: the command's own decisions, imported by the
-   command's modules only; `GitHub.Internal.Http.*`, `Git.Internal.Output`,
+   command's modules only; the pure `GitHub.Internal.Http.*` submodules,
+   `Paging`, `RateLimit`, `Retry`, `Spacing`, `Status`, `Transport` and
+   `Types`, apart from `Http` and `Http.Request`, which run IO (the request
+   core: `fetchWith`, `waitTurn`, `send`, `sendBare`); `Git.Internal.Output`,
    the wire decoders, `<Command>.Render` composed by `Render`, `Exit`):
    which bucket (gh's word for a check's reading) a check falls in, a
    gate's liveness (whether it is running, passed, failed or vanished) and
-   the next step of its wait, the exit code and the rendering today; what
-   counts as news and whether a rerun is allowed when their tickets land.
-   No IO of its own; the properties and most unit tests live here.
+   the next step of its wait, the class of a red job from its evidence
+   (`Checks.Internal.Classify`), whether a rerun is allowed
+   (`Checks.Internal.Rerun`), the exit code and the rendering today; what
+   counts as news when its ticket lands. No IO of its own; the properties
+   and most unit tests live here.
 
 Why these layers and not a flat script: a decision inside IO cannot be tested
 without GitHub; the layers are what let the GitHub fake and the fixed clock
@@ -39,8 +45,8 @@ The rules, each with what checks it:
   its own that the suite's `test/Main.hs` imports no `Console.*` module.
 - The command line is the wiring's: `AgentSessionTools.Cli` and its tree
   (`Cli.Types`, the group spec modules, `Cli.Internal.*`) are imported by
-  `Console.*`, by `AgentSessionTools.Render` for the usage stop and by each
-  other, never by a command module; a command's option types live in the
+  `Console.*`, by `AgentSessionTools.Render.Stop` for the usage stop and by
+  each other, never by a command module; a command's option types live in the
   command's own types module, which `Cli.Types` imports (`ThreadSelection`
   in `Threads.Types`). `.hlint.yaml` fences `AgentSessionTools.Cli` and
   `AgentSessionTools.Cli.*` to those importers and to the suite's top-level

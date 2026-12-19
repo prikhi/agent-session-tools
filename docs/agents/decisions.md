@@ -992,6 +992,20 @@ profile is the design's whole key set, and the parse table pins it).
 Doubts: a session that adds a consumer may overlook the header's trigger;
 the close checklist's TODO sweep is the loop.
 
+Amended 2026-12-18 (review round 1): the first consumer landed.
+`recent-runs` is `RecentRuns`, parsed beside its type in `Profile.Types`
+to 1 through 100, since `checks classify` sends it as the workflow-runs
+listing's `per_page`, "the number of results per page (max 100)" (the
+REST page "List workflow runs for a repository",
+docs.github.com/en/rest/actions/workflow-runs); the toml parser builds
+it, and `ClassifyInput.recentRuns` and `ListWorkflowRuns` carry it. The
+paths and markers above stay `Text` until their consumers land.
+
+Amended 2026-12-18 (the review's fix pass): the parser beside
+`RecentRuns` is `parseRecentRuns`; the bound is 1 to 100, since the runs
+come in one page and 100 is the most GitHub serves on one (`per_page`,
+"Using pagination in the REST API").
+
 ## 2026-12-16: Three budgets of the milestone audit wait for the first audit
 
 The close checklist's audit names budgets for the lines of `AGENTS.md`, the
@@ -2469,3 +2483,739 @@ the ticket cites).
 Doubts: every later selection flag will cite this entry; the budget is
 the bound, and a flag that selects by a field with no "still needs the
 agent's action" reading is not this exception.
+
+## 2026-12-18: The activity query lives in its own Internal module
+
+`GitHub.Effect.Activity` exported its "The query" section (the text, the
+connections, the read kind, the pages and the variables) for
+`ActivityTest` alone; the module stood at 459 lines against the 500
+limit, and the checks read adds a third operation to it. The section is
+now `GitHub.Internal.Activity.Query`, under the existing GitHub Internal
+fence; `Effect.Activity` keeps the effect, the interpreters and the
+request constants. Reason: a shared piece whose only outside consumer is
+tests is Internal (`docs/agents/architecture.md`, Module rules), and a
+pure decision lives in a module named for what it decides.
+
+Refused: the section left exported with the module split some other
+way (the fence rule, not the size, is the reason); a `Query` module
+outside the Internal tree (the suite is its only outside consumer).
+
+Doubts: the test that reads the variables sits under
+`AgentSessionTools.GitHub`, so the fence admits it; a test elsewhere
+would not reach the query.
+
+## 2026-12-18: The scan renderer and the stop builders move out of `Render`
+
+`Scan.Render` holds `renderScan`, as `Ps.Render` holds `renderPs`, and
+`Render.Stop` holds `Stop`, `renderStop` and the eleven stop builders
+`Render` held; `Render` composes the per-command renderers and
+re-exports the stops, so the wiring imports one module as before.
+Reason: `Render` stood at 469 lines and the checks commands add three
+renderers and four stop builders; the entry "The gate stop builders live
+in `Render`" kept `Stop` there for want of a third instance, and the
+checks are that instance. This decides that entry as it said a later
+command would. `usageStop` moves with the others, so the Cli fence in
+`.hlint.yaml` admits `AgentSessionTools.Render.Stop` in place of
+`AgentSessionTools.Render`; `docs/agents/architecture.md` names it. The
+checks' four builders join as `Render.Stop.Checks`, a sibling that
+imports `Render.Stop` for `Stop` and the two helpers the GitHub
+commands share (`apiReadStop`, `stateStop`): with them inside,
+`Render.Stop` measured 538 lines against the 500 limit, and a command's
+stops are one topic.
+
+Refused: the checks' stop builders in `Checks.Render` with `Stop` still
+in `Render` (a cycle: `Render` composes `Checks.Render`); `usageStop`
+left behind in `Render` to spare the fence (one builder in another
+module than its siblings); the checks' builders inside `Render.Stop`
+past the limit (a number read as a target).
+
+Doubts: a reader who expects every command's stops beside its report
+renderers looks in `<Command>.Render` first; the map lines say where
+they are.
+
+Amended 2026-12-18 (review round 1): the shared helper is `gitHubStop`,
+a read or a write of GitHub that failed, since `apiReadStop` named a
+read alone while the rerun's write failure went through it; `threadsStop`
+builds on it too, in place of its own case over the same failures.
+
+## 2026-12-18: The request layer splits: `Http.Request` holds the request, `Http` the reads and writes over it
+
+`GitHub.Internal.Http` stood at 499 lines against the 500 limit and the
+checks need two more primitives (an empty-bodied post, a redirect read).
+`GitHub.Internal.Http.Request` now holds the client, what a request is,
+its turn, the send (and `sendBare`, the one send without the token) and
+`fetch` with its retries; `Http` keeps the reads and writes over it (one
+object, a paged listing, a post, a patch, a GraphQL document, a
+connection) and re-exports the client. Reason: the precedent, "`Gate`,
+`Gate.Types` and `Render` split by topic at the size limit"; the request
+and the reads and writes over it are two topics.
+
+Refused: the GraphQL surface cut out instead (its functions need
+`fetch`, `Outgoing` and `requestUri`, so the cut would export the
+request's internals to a sibling); a raised limit.
+
+Doubts: `fetchWith` takes a classifier so one read can let a 302
+through; a second caller of it would argue for a request-kind field
+instead.
+
+## 2026-12-18: The checks read is a third operation of the activity effect, over the one query
+
+`checks status` reads GitHub through `GetChecks`, a third operation of
+the `Activity` effect over the same query text, with the checks' flag
+alone true and `since` null, the checks connection paged on its own
+cursor as today; `HeadChecks` (the head, the base, the mergeable state,
+the checks) lives in `GitHub.Activity` beside `Conversation`, and the
+reply's decoder in `GitHub.Internal.Wire.Checks` composes
+`decodePullFacts` and `decodeChecksPage` of `Wire.Activity`. Reason: the
+conversation read refuted the window sentinel already (the entry "The
+conversation read is a second operation of the activity effect, over
+the one query"); a REST read of the head's check runs and statuses
+carries no required flag (the REST check-runs page,
+docs.github.com/en/rest/checks/runs, lists no such field), and
+`isRequired(pullRequestNumber:)` is GraphQL's alone (the GraphQL
+reference's `CheckRun.isRequired`,
+docs.github.com/en/graphql/reference/checks), while the required flag is
+the law this command enforces. The cost: one query of the checks alone
+cost 1 point at a node count of 101 (read 2026-12-18 with `rateLimit {
+cost nodeCount }` on a rollup of 86 contexts).
+
+Refused: `getActivity` with a window (four connections ride along); a
+REST read (no required flag).
+
+Doubts: a rollup past 100 contexts pages once more; none past 91 was
+seen in the live reads, and the parity case does not page it.
+
+## 2026-12-18: `bucketOf` lives beside `Bucket`, and a red check is Fail or Cancel
+
+`bucketOf :: CheckFacts -> Bucket` and `isRed :: Bucket -> Bool` live in
+`GitHub.Checks` beside `Bucket`; the ticket's `Checks.Internal.Bucket`
+module is not minted. The mapping is the `Bucket` haddock's own (gh
+v2.74.2, `aggregate.go`), checked live: gh's buckets on 86 contexts
+matched it. Reason: a helper over one type's constructors lives beside
+the type even when it decides (`docs/agents/architecture.md`, Module
+rules). A red check is Fail or Cancel: a cancelled job is red (the
+design's Problem section), which `gh pr checks` counts as neither red
+nor pending.
+
+Refused: the ticket's Internal module (a module for one function that
+the precedence clause places elsewhere).
+
+Doubts: `bucketOfProgress` sits beside it for the jobs' and steps'
+progress, which carry no `CheckFacts`.
+
+## 2026-12-18: The workflow runs are their own read effect, and the REST spellings ride the shared enums
+
+`GitHub.Effect.Runs` holds five reads: a job, its log, a run, a run's
+latest jobs (paged) and a workflow's newest completed runs on a branch
+(one page, bounded, pushes alone); the records are `GitHub.Runs`, the
+decoders `GitHub.Internal.Wire.Runs`. The REST `status` and `conclusion`
+decode into the tree's `CheckStatus` and `CheckConclusion` through
+lowercase spellings (`checkStatusRestName`, `checkConclusionRestName`)
+and `progressOf`, so one enum carries the vendor's values in both
+spellings. REST lists seven conclusions (`success, failure, neutral,
+cancelled, skipped, timed_out, action_required`, "Get a job for a
+workflow run"); `startup_failure` and `stale` are GraphQL's alone, and
+the REST spelling function is total over the enum, so its parser accepts
+the two REST never sends, which is harmless. `Runner.name` is a `Maybe`:
+`runner_name` is null for a job no machine took (read live on a skipped
+job and on one cancelled before a runner took it). Reason: the design's
+block names the jobs API fields; a second enum for the REST spellings
+would be a copy.
+
+Refused: a REST enum beside the GraphQL one (two names for one value);
+`listWorkflowRuns` walked to its end (`total_count` is capped at 2500,
+read live on two workflows, and the command wants the newest few).
+
+Doubts: a step's `number` skips where hidden steps are left out; it is
+kept as given and never used as an index.
+
+Amended 2026-12-18 (review round 1): `Step.number`, `Job.workflowName`,
+`WorkflowRun.headBranch` and `WorkflowRun.headSha` are not decoded:
+nothing reads them, and the wire layer's own rule is that a field the
+tool does not use is ignored. The doubt above is then moot.
+
+## 2026-12-18: A job's log is a redirect to GitHub's storage, fetched without the token
+
+`GET .../actions/jobs/{id}/logs` answers 302 with a `Location` on a
+storage host whose query carries the storage's own credential ("Download
+job logs for a workflow run": "Gets a redirect URL to download a plain
+text file of logs"). `getRedirectedBody` in `Http` reads the `Location`
+itself through `classifyRedirect` (a 302 with a `Location` is the
+redirect expected; every other reply sorts as any read's) and fetches it
+through `sendBare`: the User-Agent alone, no Authorization header, no
+redirect followed, no retry. The storage's 404 is `Right Nothing` (a job
+no machine took: skipped, or cancelled before a runner took it, read
+live), a 2xx the body, any other status `UnexpectedStatus`. The 302 is
+one counted request; the download moves no rate-limit counter (read
+live: `x-ratelimit-used` rose across the 302 and not across the
+download). The download is immediate: the link lived 10 minutes live
+against the page's "expires after 1 minute". The download is not
+logged: no plain request is, and the URL's query is a credential.
+
+Refused: following the redirect through req (the token would reach the
+storage host); `classify` gaining a 302 clause (every other read keeps
+`UnexpectedStatus 302`); a log event for the download (its URL is a
+credential; the host alone says little).
+
+Doubts: a started job that was cancelled has a log ending `##[error]The
+operation was canceled.` (read live), so "a cancelled job has no log"
+holds for never-started jobs alone; the design's block is patched at
+the close.
+
+Amended 2026-12-18 (the review's fix pass):
+
+- The storage host's reply is sorted by `classifyStorage` in
+  `Http.Status`, a pure classifier beside `classify` and
+  `classifyRedirect`: a 404 is `Nothing` (nothing stored), a 2xx the
+  body, any other status `DownloadFailed status`, a new `ApiFailure`
+  constructor ("the storage host answered this status for a download"),
+  exit `Unreachable`, its line "the download from GitHub's storage failed
+  with status N; retry later". The block's `UnexpectedStatus` for the
+  storage's other statuses is replaced, so the stop line says the
+  download failed, as this entry promised.
+- The vetted reference for the bare download, named in
+  `GitHub.HttpTest`'s redirects group: gh's own download of a job log,
+  whose redirect Go's `net/http` client follows without forwarding the
+  Authorization header to another host; the project's own probe found
+  the download byte-identical with and without the token.
+
+## 2026-12-18: The job rerun is its own write effect, posted with no body to decode
+
+`GitHub.Effect.RunWrites` holds `RerunJob` (`POST
+.../actions/jobs/{id}/rerun` with an empty object), apart from the reads,
+with three interpreters: GitHub's through `postEmpty` (the 201 carries
+no body, "Re-run a job from a workflow run"; `postOne`'s JSON decode
+would refuse an empty body), the printing one `--dry-run` installs, and
+the suite's fake, which raises the held run's attempt. Reason: a
+posting effect is apart from the reads so a command that only reads
+cannot post (`AGENTS.md`, What a change adds).
+
+Refused: `postOne` with a decoder that accepts any value (an empty body
+is not JSON); a `run_id`-level rerun of the failed jobs (the ticket
+reruns one job and its dependents).
+
+Doubts: the live half of the post has no receipt in this change; the
+parity case's 201 is the build's, and the first real rerun's read-back
+(the attempt moving) is the integration's.
+
+Amended 2026-12-18 (review round 1): `docs/agents/cli.md`'s Writes rule
+exempts this request from the private-term and attribution pre-check,
+where the rule's earlier text ran it for every posting command. Reason:
+the pre-check guards what the tool writes into GitHub, and this request
+carries nothing of ours: an empty object, posted to a path built from
+the profile's repository and a job id, so there is no text to scan. A
+posting command whose request carries text of ours keeps the pre-check.
+
+Amended 2026-12-18 (the re-pass): the interpreter `--dry-run` installs
+is `runRunWritesDryRun`, which posts nothing and prints nothing (the
+entry "The dry-run request rides the report; the interpreter prints
+nothing"), not the printing one this entry named; and the suite's fake
+does to the held run what the world's `RerunReply` says, three replies:
+raises its attempt, holds it still, or loses the run so the poll's read
+fails.
+
+## 2026-12-18: `checks status`'s exit: red, conflicting, pending, empty, else done; UNKNOWN decides nothing
+
+`statusVerdict` sorts the report in this order, the first that fits
+winning: any required check red (1); the head conflicting with its base
+(1, next `git merge origin/<base>`); any required check pending (4); no
+required check at all (4); else done (0). The verdict line and
+`checksStatusExit` both read it, so neither spells the other's rule.
+`mergeable` UNKNOWN decides nothing: GitHub computes it lazily and a
+read does not settle it (UNKNOWN across nine minutes on an open pull
+request, and on a merged one, read live 2026-12-18), so an UNKNOWN
+clause would be a permanent 4; the report carries the state as read. The
+block's "Conflicting with no checks" widens to conflicting whatever the
+checks (a green read on a head GitHub cannot merge is the vacuous green
+the design names), and "no required check while Mergeable" to no
+required check whatever `mergeable` says. The report carries `base`,
+since the conflicting clause's next command names it. The pending and
+empty clauses name `checks status N` as next (call again); the design
+names `watch N --wait`, which replaces it once that command lands. The
+block's per-check record is `CheckVerdict`, since `Check` is the
+rollup's type.
+
+Refused: an UNKNOWN clause (a permanent 4 on a merged pull request); the
+block's narrower conflicting clause (the vacuous green).
+
+Doubts: a conflict GitHub has not computed yet reads as green; the
+merge's own refusal is the backstop, and a REST read of the pull
+request starts the computation (the REST pulls page, "Get a pull
+request", docs.github.com/en/rest/pulls/pulls#get-a-pull-request: a
+null `mergeable` means GitHub has started a background job to compute
+it), which a later ticket may use.
+
+Amended 2026-12-18 (the review's fix pass):
+
+- The verdict counts a skipping required check as passing and says so:
+  `OK: N required checks pass or skip` when any is skipping
+  (`OK: N required checks pass` when none); `AllPass` carries the
+  skipping count against the total; the exit line reads "every required
+  check passes or skips".
+- Under `--all`, each red optional check's row is followed by its own
+  next line, `next: agent-session-tools [--profile P] checks classify N '<job>'`:
+  the block's "a red optional check is flagged with `classify JOB`".
+- The merge next command quotes the ref for the shell:
+  `next: git merge 'origin/<base>'`, since `$` is a legal ref character
+  that zsh expands unquoted.
+- The REST pulls page's note on `mergeable`, for the Doubts line:
+  "The value of the mergeable attribute can be true, false, or null. If
+  the value is null, then GitHub has started a background job to compute
+  the mergeability."
+  (docs.github.com/en/rest/pulls/pulls#get-a-pull-request).
+
+Amended 2026-12-18 (the re-pass):
+
+- After a red required check the report's next line is
+  `next: agent-session-tools [--profile P] checks classify N`, the
+  command that classifies every red required job; the agent's commonest
+  FAIL, the verdict after a red required check, had no next line where a
+  conflicting head and a red optional check under `--all` had theirs, and
+  the status help names the three next lines. Reason: a report whose
+  verdict has a next step prints it (`docs/agents/cli.md`, Output).
+- Under `--all` the classify next line follows a red optional check only
+  where a workflow job stands behind it (`jobBehind`): an app's check run
+  or a status context has no job, so its `classify JOB` would be a usage
+  error the tool already knows (exit 2), and a next line is what to run
+  next.
+
+## 2026-12-18: `checks status` writes no state
+
+The block says each required check's facts are saved; nothing reads
+them: `rerun` reads the job id, run id and attempt from the evidence
+`classify` saves, and a rerun with no classification is refused with
+`classify` as the next command. Reason: a write with no reader is dead
+data, and a state file is read whole by the command that keeps it
+(`docs/agents/cli.md`, State). The help's state files line says `none`;
+the design's block is patched at the close.
+
+Refused: the save kept for a later `watch` (that ticket keeps its own
+file).
+
+Doubts: the first consumer of a saved rollup engages this entry.
+
+## 2026-12-18: A red job's evidence: the tail ends at the error line, siblings share the matrix arity, the base is judged on its newest Pass or Fail
+
+`classify`'s evidence per red job is the block's `Classified`, with
+three rules read from the live replies. The log's tail is the 30 lines
+ending at the last `##[error]` line (that line included), else the
+file's last 30: on a self-hosted job the only exit-code line sat at line
+816 of 864 and the last 30 lines were post-step cleanup, so the block's
+"last 30 lines" would never carry the failure. Siblings are jobs of the
+same run whose names share the stem (the text before ` (`) and the
+matrix arity (the count of comma-separated values inside the
+parentheses): the block's prefix rule grouped the job that picks the
+matrix, `Build (fast)`, with its matrix jobs and two unrelated variants
+with each other. The base branch's evidence is
+the bucket of the same-named job in each of the workflow's newest
+`recent-runs` completed runs on the base, newest first; skipping entries
+are kept in the list and ignored by the rule, since required jobs are
+skipped on base pushes (three of them, read live), and a matrix job
+whose count differs on the base finds no same-named job. The rule's order
+puts `Stopped` before `RunnerFailed`: a cancelled job also leaves its
+steps without a conclusion, and a guard never repeats another's
+negation; the design's constructor order is patched at the close. A job
+named that is not on the rollup, not red, or has no job behind it is a
+usage error (`JobNotOnRollup`, `JobNotRed`, `NoJobBehind`); without a
+name, a red required check with no job is listed as `withoutJob`. Reads
+of one run are made once per run id, since red jobs share runs; the
+job itself is read by id, since the rollup's id names the attempt the
+rollup saw.
+
+Refused: the file's last 30 lines (never the failure on a self-hosted
+runner); the prefix sibling rule (over-groups); exact-name base
+matching alone with Skipping as red or green (a skipped base run is no
+evidence).
+
+Doubts: `Build (fast)` and `Build (slow)` are siblings by the arity rule;
+the agent reads the evidence either way.
+
+Amended 2026-12-18 (review round 1): the base branch's evidence is
+`onBaseBranch` and its missing-evidence constructor `NoBaseBranchRuns`
+(the block's `onDefaultBranch` and `NoDefaultBranchRuns`), rendered as
+"no base-branch run of the job". Reason: every sentence around them
+names the pull request's base branch, and the base is not always the
+default branch (a release branch), so the block's name said the wrong
+thing whenever the two differed; the profile's `recent-runs` comment
+follows. The two hand parses name their library lines: the
+`##[error]Process completed with exit code N.` line is `T.stripPrefix`
+(`Data.Text`) and the tree's `readDecimal` over the digits (the entry "A
+number read from digits is read as `Integer`, then bounded by `Int`",
+the first instance), and the byte order mark is `BS.stripPrefix`
+(`Data.ByteString`) over its three bytes.
+
+Amended 2026-12-18 (the review's fix pass):
+
+- The value of `onBaseBranch` is read from the pull request's base
+  branch, which is not the default branch on a pull request whose base is
+  another branch; the state file is version 1 with nothing shipped, so
+  the key changes
+  without a version bump. The profile key's words and
+  `profiles/example.toml` say "Base-branch runs (the pull request's
+  base)".
+- `Stopped` is total over the conclusions through `isStopped` beside
+  `CheckConclusion`: the Cancel bucket's four, cancelled, timed out,
+  failed at startup and marked stale, each named;
+  `ConclusionStartupFailure` and `ConclusionStale` ARE stopped, since the
+  `Bucket` haddock puts both in Cancel (the lane's reading). A conclusion
+  added later is sorted by hand, never by a catch-all.
+- The base's entries decide through `isConcluded` beside `Bucket`: a
+  Pass, Fail or Cancel entry decides; a Skipping AND a Pending entry
+  decide nothing (the block named Skipping alone).
+- The sibling rule's "base" is the name's stem (the text before ` (`),
+  since "base" is the base branch everywhere else in the module.
+
+Amended 2026-12-18 (the re-pass):
+
+- The hand parses are three, not two: the matrix arity in `siblingsOf`
+  is `Data.Text`'s `T.breakOn`, `T.splitOn` and `T.dropWhileEnd`; and the
+  byte order mark is `LBS.stripPrefix` (`Data.ByteString.Lazy`, the lazy
+  bytes the download yields), where the round-1 amendment wrote `BS`.
+- The classify report's red checks with no workflow job are
+  `noJobBehind :: [CheckName]` (the JSON key `noJobBehind`; `withoutJob`
+  before), the one word the tree uses for the condition
+  (`ClassifyNoJobBehind`, `RerunNoJobBehind`, the printed line
+  `no job behind:`); the golden follows, the report carrying no version.
+- `logTailLength` lives in `Checks.Types` beside the poll constants, so
+  the classify help derives its "last 30 lines" from it (`Cli.Checks`
+  cannot import an Internal module) and `Classified.logTail`'s haddock
+  links it in scope.
+- `classify` reads the state file right after the rollup, before any
+  run, job or log read, so a state file the disk refuses costs one
+  request, not the run's budget; `rerun` already read it second.
+
+## 2026-12-18: The rerun decision is pure, refuses an unclassified job, and records the post before the poll
+
+`rerunDecision` in `Checks.Internal.Rerun` sorts, in order: the run
+still in progress; no classification saved for the run id and job name
+(`NotClassified`, a constructor the block lacks: the callee owns the
+precondition every caller would check, and `classify` is the next
+command); the run's attempt moved since the classification; a rerun
+already recorded for the run and job; the class forbidding one (Ours,
+BaseRed, Undecided). The rollup is read first, for the job's run on the
+head: a saved classification of an older head's run must not be rerun,
+and the rollup is what says which run the head has. Then the post, the
+record written before any poll (a landed write is recorded whatever the
+read-back shows), then the run's attempt polled every 5 s for up to
+30 s through the clock, 6 polls at most; exit 0 once it moved, 5 when
+it had not. The state failure is typed (`StateFailure`, not the block's
+`FilePath`). A name with several rollup entries reruns the first with a
+job behind it.
+
+Refused: the decision over the saved evidence alone, with no rollup
+read (a push after `classify` would rerun an old run's job); the record
+written after the poll (a poll that fails would lose a landed write).
+
+Doubts: duplicate names on one rollup (nine optional `filter` jobs, read
+live) are told apart by run id, which `rerun` takes from the first
+entry; a run-id argument is a later ticket's if a session meets it.
+
+Amended 2026-12-18 (review round 1): a name with several rollup entries
+is resolved by the saved classification, not by the first entry with a
+job behind it: the entries of that name whose run id carries a saved
+classification are the candidates; none is `NotClassified`; several take
+the newest classification's (`at`). Reason: the first entry was whichever
+GitHub listed first, so `rerun N JOB` could act on a run the agent never
+classified; the classification is what the agent saw and acted on.
+
+Amended 2026-12-18 (the review's fix pass):
+
+- `rollupJob` (now in `Checks.Internal.Rerun`, beside `rerunDecision`)
+  takes the state's `SavedClassification`s to resolve a job name with
+  several rollup entries (a job name two runs on the rollup both carry);
+  one entry
+  with a job behind it is the one, classified or not, so the decision
+  refuses an unclassified single entry in its own order
+  (`RunStillInProgress` before `NotClassified`).
+- The decision's facts carry `recorded :: Bool`, whether a rerun is
+  recorded for the run and the job name (`rerunRecorded` in
+  `Checks.State`), as they carry `saved`; both keys are looked up by the
+  caller, so the rule takes two facts of one shape, not a list to filter.
+- "The rerun is recorded before any poll" has its test: a world whose
+  state file refuses the write answers `RerunRecordUnwritten` with no
+  wait and no second run read; a world whose run read fails after the
+  post answers `RerunReadFailed` with the rerun recorded. A post that
+  landed whose record could not be written is
+  `RerunRecordUnwritten StateFailure`, exit 5 (`ReadBackDiffers`: the
+  write landed, the record the plan expected did not); its stop line says
+  both, names the file, and warns that a second rerun of the job would
+  stack on the first, with no next command. `RerunStateUnusable` stays
+  for the read before the post.
+- A post GitHub itself refuses is `Refused`, exit 3:
+  `rerunErrorExit (RerunPostFailed Challenged)` (a 403: the token's
+  scope, or a run that cannot be re-run) and
+  `(RerunPostFailed (UnexpectedStatus 422))` (a request GitHub would not
+  take) are 3, as a pre-check's refusal is, since nothing was written;
+  the stop line names GitHub's refusal of the write, never the token
+  alone, with `checks status N` next. Every other post failure keeps
+  `apiFailureExit`.
+- The `AlreadyRerun` stop line routes a second red to the repository's
+  tracker, not to the owner: no ruling makes a repository's CI
+  configuration the owner's.
+- The error constructors name the step and why: `ClassifyReadFailed`,
+  `RerunReadFailed`, `RerunPostFailed` (the block's `ClassifyRead`,
+  `RerunRead`, `RerunWrite`); `StatusRead` stays, since `checks status`
+  makes one read and writes nothing (the entry "`checks status` writes no
+  state").
+  `AttemptMovedData.classified` is `attemptClassified`.
+
+Amended 2026-12-18 (the re-pass):
+
+- `rollupJob` takes the whole `ChecksState` (the saved classifications
+  and the recorded reruns, the record of what it needs), not the
+  classifications alone. Among several entries of one name whose runs
+  are classified, a candidate whose rerun is recorded is passed over
+  while another remains, so a second `rerun N JOB` reaches the other
+  run's job; when every candidate is recorded they all stay and the
+  decision answers `AttemptMoved` or `AlreadyRerun`. The newest
+  classification (`at`) still wins, and a tie goes to the rollup's
+  order, the first entry first: one `classify N JOB` over a duplicated
+  name saves every entry at the command's start, so the common case
+  tied, and `maximumBy` took the last, whose recorded rerun then blocked
+  the name for good (the review's adversarial re-pass, its mutation R1).
+- `AttemptMovedData`'s fields are `classifiedAttempt` and
+  `currentAttempt`: round 1 moved off `classified` (a `[Classified]`
+  elsewhere) and round 2 read `attemptClassified`/`current` as an
+  asymmetric pair; the pair names both as attempts.
+- The classify errors are prefixed as the rerun's are:
+  `ClassifyJobNotOnRollup`, `ClassifyJobNotRed`, `ClassifyNoJobBehind`
+  (the entry "A red job's evidence" names the bare three), one rule per
+  sum: the prefix exists where a bare name would collide across the two
+  sums `Checks` imports whole, and had been applied to two of
+  `ClassifyError`'s five constructors.
+- The `ClassifyNoJobBehind` stop names `checks status N` next, as the
+  rerun's `RerunNoJobBehind` does for the same fact (round 1's E6, half
+  shipped).
+- The 403 stop's why is the two refusals the rerun endpoint's
+  documentation lists, "the token lacks the scope, or the run cannot be
+  re-run" ("Re-run a job from a workflow run", the 403 Forbidden row),
+  without the parenthetical reasons the record did not source.
+
+## 2026-12-18: The checks state is `checks/<pr>.json`, keyed by the evidence's run id and job name
+
+One state file per pull request, version 1, through the state codec:
+`ChecksState {classified :: [SavedClassification], reruns ::
+[RerunRecord]}`, a list of records rather than a map keyed by a pair:
+aeson encodes a pair-keyed map as an array of key/value pairs
+(aeson-2.2.5.1, one entry: `[[[1,"a"],true]]`), and the record form was
+chosen for its named keys, which an agent reading the file can read.
+`SavedClassification` holds the time and the evidence; the run id and
+the job name it is keyed by are the evidence's own (`job.runId`,
+`jobName`), not stored again: nothing is stored that another value
+determines. `classify` replaces the entry of the same key and writes
+the file whole when it changed; a classify that changes nothing writes
+nothing. `rerun` appends its record.
+
+Refused: a `runId` and `jobName` beside the evidence (a second copy of
+two values); a map keyed by the pair (an array of key/value pairs with
+no key names).
+
+Doubts: a file written by a newer tool is refused by version, as the
+gate's is; the first change of meaning bumps the version.
+
+Amended 2026-12-18 (the review's fix pass):
+
+- The state file's types, path rule, codec and helpers live in
+  `AgentSessionTools.Checks.State`: `Checks.Types` passed the size limit
+  (522 of 500 lines) once the poll constants, the report's `request`
+  field and the skipping count landed in it, and the state file is its
+  own topic (the entry "`Gate`, `Gate.Types` and `Render` split by topic
+  at the size limit" is the precedent).
+- The path is spelled once:
+  `checksStateFile :: StateDir -> PullNumber -> FilePath`, called by the
+  wiring; the help's literal `checks/<pr>.json` is tied to it by a test.
+- The codec is `recordCodec 1` of `AgentSessionTools.State`, the shared
+  builder for a record kept whole at one version, which the gate's
+  `launchedCodec` is too: the second instance of the clause-for-clause
+  codec, so the bug trap on a non-object encoding lives once.
+
+Amended 2026-12-18 (the re-pass): the state's field is
+`classifications :: [SavedClassification]` (the JSON key
+`classifications`; `classified` before), since
+`ChecksClassifyReport.classified :: [Classified]` held the same name for
+another type and `Checks` reads both in one function; the file is
+version 1 with nothing shipped, so the key changes without a bump, as
+`onBaseBranch` did; the golden follows.
+
+## 2026-12-18: The `checks` group: three leaves, `--all` the one new flag, `--dry-run` the law's own
+
+`checks status N [--all]`, `checks classify N [JOB]`, `checks rerun N
+JOB [--dry-run]`: 22 of the 31 command words and 6 of the 16 flags after
+the change. `N` goes through the pull number argument lifted from
+`Cli.Threads` into `Cli.Internal.PullNumber`, the second instance of
+the argument; `JOB` is the raw text, not empty. The new flag is `--all`;
+`--dry-run` is on every poster by the Writes rule. The request counts:
+status 1 (the rollup; one more per further 100 contexts); classify 1 on
+a head with nothing red, plus 2 per red job and 3 plus `recent-runs`
+per distinct run (the run, its jobs, the base's runs listing and each
+base run's jobs: 8 on the suite's world with one red job and two base
+runs); rerun 4 when the first poll sees the move (the rollup, the run,
+the post, the poll), one more per further poll, 6 polls at most. The
+option types live in `Checks.Types`, which `Cli.Types` imports.
+
+Refused: a flag for the classify's job (a positional, as `gate wait
+NAME`); a `--job` on rerun (the same).
+
+Doubts: the matrix name with spaces is quoted for the shell in every
+next command; a user typing it quotes it too.
+
+Amended 2026-12-18 (the review's fix pass):
+
+- The report types are `ChecksStatusReport`, `ChecksClassifyReport`,
+  `ChecksRerunReport`: the `Command` constructors
+  `ChecksStatus`/`ChecksClassify`/`ChecksRerun` keep the command's words,
+  as `GateLaunch` does, and the tree's precedent for a report is
+  `ThreadsReport`, `ScanReport`, `GateLogReport`. The goldens' files keep
+  their names.
+- The inputs' job field is `jobName :: JobName` (`ClassifyInput`,
+  `RerunInput`); `ClassifyEvidence.job :: Job` is the one `Job`. The time
+  the wiring reads once is `startedAt`.
+- The rerun help's request maximum is derived: `rerunRequestsAtMost` =
+  the rollup, the run, the post, then one read per poll, the polls being
+  the bound over the interval (six at 30 s and 5 s): nine. The help
+  spells it from the constant, never by hand.
+- The help says how JOB is typed: the name as `checks status` lists it,
+  in single quotes when it holds a space or a parenthesis, as the next
+  lines print it; classify's usage line prints `[JOB]`.
+- The status help names the next line a conflicting, pending or empty
+  head gets and that a skipping required check counts as passing; the
+  classify help glosses each class in a parenthesis, says the clauses are
+  tried in order with Undecided falling where the evidence runs out,
+  names the rerun-allowed set, and says a skipping base run decides
+  nothing.
+- The status exit help's "call again" names an interval: each call
+  spends one request, so leave a minute between calls (the example
+  profile's `[watch] poll-seconds`, the one poll figure the tree has).
+
+## 2026-12-18: The dry-run interpreter prints one request line to stdout
+
+`runRunWritesPrinting` prints `dry run: POST
+/repos/<owner>/<name>/actions/jobs/<id>/rerun (nothing posted)` through
+the `IOE` it is given and answers `Right ()`; the report under `DryRun`
+carries the mode and no attempt after, its exit done, its verdict `OK:
+dry run, nothing posted`. The pre-checks run before it as the Writes
+rule says, so `rerun N JOB --dry-run` on a pull request with no
+classification refuses with 3. Reason: `AGENTS.md`'s "it gets a
+printing interpreter for `--dry-run`".
+
+Refused: the command skipping the effect under `DryRun` (the printing
+interpreter would never print).
+
+Doubts: under `--json` the stdout holds the request line then the JSON;
+the help says so. The suite captures no stdout, so the line's test is
+the sandboxed live run. (Superseded by the entry "The dry-run request
+rides the report; the interpreter prints nothing".)
+
+## 2026-12-18: Three tickets ride one pull request
+
+Three modules the checks change must touch stood at the size limit
+(`GitHub.Effect.Activity` 459, `Render` 469, `GitHub.Internal.Http` 499
+of 500), and two tickets in Ready held the moves that make room: the
+query out of the effect module, and the scan renderer and the stop
+builders out of `Render`. The project's rule makes a run "one ticket's
+work, or one bundled pull request", so the two ride this pull request
+as its first commits, each with its own commit, close and time-table
+row. Reason: the moves are the checks' precondition, and a pull request
+per move would gate this one on two merges.
+
+Refused: the checks' additions placed where the limit allows (an
+interpreter split across modules; the checks' stops in `Checks.Render`
+with a cycle).
+
+Doubts: a bundled pull request is reviewed against three texts; the
+review table covers the three.
+
+## 2026-12-18: The dry-run request rides the report; the interpreter prints nothing
+
+`ChecksRerunReport` carries `request :: ApiPath`, the path posted or
+that would be posted; the `--dry-run` interpreter of `RunWrites` posts
+nothing and prints nothing; the renderer prints the request after the
+verdict under `DryRun`, so the text form reads `OK: dry run, nothing
+posted` then `request: POST /repos/<owner>/<name>/actions/jobs/<id>/rerun`,
+and `--json` is one document with the request as a field. This
+supersedes the entry "The dry-run interpreter prints one request line to
+stdout". Reason: the first line of stdout is the verdict and `--json`
+prints the typed report alone (`docs/agents/cli.md`, Output); the
+superseded form put a line before both, and that entry's own doubt said
+so. The golden `checks-rerun.json` carries the field; `AGENTS.md`'s
+"What a change adds" and the rerun help follow.
+
+Refused: the request line on stderr (a dry run is not a stop, and the
+stop line is stderr's one use); the printing interpreter kept with its
+line under text alone (two forms of one report).
+
+Doubts: the superseded entry's live-run test of the stdout line is the
+golden's now; the live half of the post stays the integration's (the
+entry "The job rerun is its own write effect").
+
+Amended 2026-12-18 (the review's fix pass): `--dry-run` installs
+`runRunWritesDryRun`, which posts nothing and prints nothing; the JSON
+form of the report's `request` is the rendered path,
+`"/repos/example-org/example-repo/actions/jobs/100000000201/rerun"`.
+
+## 2026-12-18: The checks reads the commands share live in `Checks.Internal.Read`
+
+The rollup with the pull request's facts, the state file (the empty state
+when none yet) and one run as its latest attempt stands are read in
+`AgentSessionTools.Checks.Internal.Read`, each lifted into the command's
+`ExceptT`, wrapped in the error constructor the command gives (`orFail`), as
+`Gate.Internal.Read` holds the gate's reads: architecture.md's rule that
+a command's shared reads, deciding nothing, sit under its Internal tree.
+
+Refused: the three reads inlined twice in `Checks` (spelled the
+empty-state default in two places).
+
+## 2026-12-18: One setting sequence for every command with state
+
+`Console.AgentSessionTools.Setup.located` reads the checkout, the profile
+in use and the state dir, stopping with the stop line of whichever is
+missing, and `tableRequired` reads a table of the profile by the function
+given; `gateSetting`, `checksSetting` and `runThreads` run them. The
+third instance of the locate-checkout-profile sequence and the second of
+the table requirement.
+
+Refused: the third copy.
+
+## 2026-12-18: The checks tests pin each clause order and run under a timeout
+
+Every ordered rule of the checks (`statusVerdict`, `redClassOf`,
+`rerunDecision`) has, beside its one-case-per-constructor table, one case
+per clause order, each built so the evidence satisfies the clause and the
+one after it: a swap changes the answer. The review's mutation run found
+thirteen swaps and drops the tables alone let through; each has its
+killing case, seen red against the mutation re-applied. The rerun group
+runs under a tasty timeout (10 s), so a poll whose bound never ends fails
+instead of hanging the suite; the case whose fake holds the attempt still
+also asserts the waits' count from the request constants.
+
+Amended 2026-12-18 (the re-pass): the timeout is 10 s because the whole
+suite runs in about 3 s on the fake clock, which never sleeps, so 10 s
+is several times the suite's own run and tells a slow machine from a
+hang; the `tests` haddock in `ChecksTest` says so. The order cases the
+re-pass added: `RunStillInProgress` before `AttemptMoved` and before
+`AlreadyRerun` (a running run at attempt 2, classified at 1, recorded or
+not), `RunnerFailed` for steps that all stopped short of a conclusion,
+`rollupJob`'s tie by rollup order and its recorded-rerun exclusion, the
+two classifications of one call read back in order, both codecs'
+unknown-version refusal, `parseRecentRuns` at 0, 100 and 101, and
+`classifyStorage` on a 302; the review's second mutation run found four
+survivors (R11, R21, R42, R43), each killed by its row, seen red against
+the mutation re-applied.
+
+## 2026-12-18: The checks change's words: `bucket` taught, `id` and `ci` short
+
+`AGENTS.md`'s Words list teaches "bucket" (the tool's reading of one
+check, gh's word: Pass, Fail, Cancel, Pending, Skipping, the type
+`Bucket`), and its Short names list admits `id` (GitHub's own key, as the
+`/proc` names are the kernel's: `JobId`, `RunId`, `WorkflowId`) and `ci`
+(the workflow file's own name, `.github/workflows/ci.yml`). Reason: a
+coined noun is taught once, in the Words list, not glossed per file
+(`docs/agents/writing.md`, Prose), and "bucket" was used in four modules
+with its one teaching in architecture.md's map; a short name is allowed
+by the Short names list alone (`AGENTS.md`, Bindings and docs), and the
+two landed in the review's fix pass with no entry, which the Read-first
+table makes an entry's occasion.
+
+Refused: a gloss of "bucket" at its first use in each module (the
+teaching would drift); `identifier` for GitHub's `id` (the vendor's key
+is `id`, and the tree spells vendor keys as the vendor does).

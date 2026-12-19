@@ -10,6 +10,7 @@ foreground command ('harnessCeiling') and the bound's one rule
 module AgentSessionTools.Profile.Internal.Toml
     ( parseProfile
     , gateKeys
+    , checksKeys
     , harnessCeiling
     , parseBound
     ) where
@@ -55,6 +56,7 @@ import AgentSessionTools.Profile.Types
     , parseLogDir
     , parsePattern
     , parsePrice
+    , parseRecentRuns
     )
 import AgentSessionTools.Text (showText)
 
@@ -112,12 +114,28 @@ watchTable = do
     pure WatchProfile {bots, pollSeconds, boundSeconds}
 
 
--- | @[checks]@.
+-- | @[checks]@: @recent-runs@ from 1 to 100, one page of runs.
 checksTable :: ParseTable l ChecksProfile
 checksTable = do
-    recentRuns <- reqKeyOf "recent-runs" $ whole "recent-runs" positive
-    setupSteps <- fromMaybe [] <$> optKeyOf "setup-steps" (validatedList "setup-steps" parsePattern)
+    recentRuns <- reqKeyOf recentRunsKey $ whole recentRunsKey parseRecentRuns
+    setupSteps <- fromMaybe [] <$> optKeyOf setupStepsKey (validatedList setupStepsKey parsePattern)
     pure ChecksProfile {recentRuns, setupSteps}
+
+
+-- | The @[checks]@ table's keys, in the example file's order: what the
+-- table's parser reads, and what a missing table's error names.
+checksKeys :: [Text]
+checksKeys = [recentRunsKey, setupStepsKey]
+
+
+-- | @[checks]@'s @recent-runs@.
+recentRunsKey :: Text
+recentRunsKey = "recent-runs"
+
+
+-- | @[checks]@'s @setup-steps@.
+setupStepsKey :: Text
+setupStepsKey = "setup-steps"
 
 
 -- | @[gate]@: @log-dir@ an absolute path.

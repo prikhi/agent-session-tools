@@ -3,11 +3,13 @@ options (@--profile@, @--json@) and the 'Command' sum: @doctor@ and
 @scan@; @gate launch@, @run@ and @wait@ each with an options record (the
 name and the command; the name and the bound); @gate log@ and @forget@
 with the name; @gate status@ and @ps@ with none; @threads@ with an
-options record (the pull request's number and which threads to keep).
-'Parsed' is the outcome of a parse: run the 'Invocation', or print a
-text (help or the version) and stop. The command line error and its
-exit function are here too. "AgentSessionTools.Cli" parses into them;
-the wiring modules read them.
+options record (the pull request's number and which threads to keep);
+@checks status@, @classify@ and @rerun@ each with an options record (the
+number and the scope; the number and the job, if named; the number, the
+job and whether to post). 'Parsed' is the outcome of a parse: run the
+'Invocation', or print a text (help or the version) and stop. The
+command line error and its exit function are here too.
+"AgentSessionTools.Cli" parses into them; the wiring modules read them.
 -}
 module AgentSessionTools.Cli.Types
     ( Invocation (..)
@@ -16,13 +18,18 @@ module AgentSessionTools.Cli.Types
     , GateCommandOptions (..)
     , WaitOptions (..)
     , ThreadsOptions (..)
+    , ChecksStatusOptions (..)
+    , ClassifyOptions (..)
+    , RerunOptions (..)
     , Parsed (..)
     , CommandLineError (..)
     , commandLineErrorExit
     ) where
 
+import AgentSessionTools.Checks.Types (CheckScope, WriteMode)
 import AgentSessionTools.Exit (Exit (UsageError))
 import AgentSessionTools.Gate.Types (GateName)
+import AgentSessionTools.GitHub.Checks (JobName)
 import AgentSessionTools.GitHub.Types (PullNumber, Seconds)
 import AgentSessionTools.Process (Argv)
 import AgentSessionTools.Profile (ProfileName)
@@ -76,6 +83,14 @@ data Command
       -- request whole, with the review bodies and the conversation
       -- comments beside them.
       Threads ThreadsOptions
+    | -- | @checks status N [--all]@: the head's required checks, and
+      -- under @--all@ the optional ones.
+      ChecksStatus ChecksStatusOptions
+    | -- | @checks classify N [JOB]@: the red jobs classified from their
+      -- evidence.
+      ChecksClassify ClassifyOptions
+    | -- | @checks rerun N JOB [--dry-run]@: one rerun of the job, guarded.
+      ChecksRerun RerunOptions
     deriving stock (Eq, Show)
 
 
@@ -105,6 +120,39 @@ data ThreadsOptions = ThreadsOptions
     -- ^ @N@, the pull request's number.
     , selection :: ThreadSelection
     -- ^ Which review threads the report keeps.
+    }
+    deriving stock (Eq, Show)
+
+
+-- | What @checks status@ takes.
+data ChecksStatusOptions = ChecksStatusOptions
+    { number :: PullNumber
+    -- ^ @N@, the pull request's number.
+    , scope :: CheckScope
+    -- ^ The required checks alone, or every check under @--all@.
+    }
+    deriving stock (Eq, Show)
+
+
+-- | What @checks classify@ takes.
+data ClassifyOptions = ClassifyOptions
+    { number :: PullNumber
+    -- ^ @N@, the pull request's number.
+    , job :: Maybe JobName
+    -- ^ @JOB@, the one job to classify; every red required job when
+    -- none is named.
+    }
+    deriving stock (Eq, Show)
+
+
+-- | What @checks rerun@ takes.
+data RerunOptions = RerunOptions
+    { number :: PullNumber
+    -- ^ @N@, the pull request's number.
+    , job :: JobName
+    -- ^ @JOB@, the job to rerun.
+    , mode :: WriteMode
+    -- ^ Post the rerun, or print it under @--dry-run@.
     }
     deriving stock (Eq, Show)
 

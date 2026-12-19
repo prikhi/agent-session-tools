@@ -2,7 +2,7 @@
 
 A Haskell command-line tool: one command for each question a coding agent
 keeps asking about a GitHub repository, its git checkout or its own session.
-Five commands exist today:
+Six commands exist today:
 
 - `doctor`: can this machine run the tool here (a profile for the checkout,
   gh's login, the token, the state dir, git and gh). The files it names:
@@ -27,9 +27,26 @@ Five commands exist today:
   `threads N --unresolved`, which prints only the threads not marked
   resolved (the review bodies and the conversation comments still print);
   `N` is the pull request's number.
+- `checks`: the checks on a pull request's head, required ones first.
+  `checks status N` answers whether the required checks pass (and nothing
+  about the optional ones unless `--all` asks); `checks classify N [JOB]`
+  answers why a red job is red, from its evidence (the failing step and
+  its exit code, the log's last 30 lines ending at its last error line,
+  the base branch's results, the results of the other jobs of the same
+  matrix), with one class per job: Stopped (cancelled, timed out,
+  failed at startup or stale), RunnerFailed (no step concluded), Setup
+  (the failing step matches the profile's setup-steps), BaseRed (the base
+  is red on the same job), Flaky (another job of the same matrix passed
+  the step), Ours (the change's own failure), or Undecided (what the
+  evidence lacked); and `checks rerun N JOB [--dry-run]` reruns a
+  classified job once per workflow run and job name, refusing while its
+  run is in progress, when its attempt moved since the classification,
+  when a rerun is already recorded, or when the class forbids one. `JOB`
+  is the job's name as `checks status` lists it, in single quotes for the
+  shell, as the tool's own `next:` lines print it.
 
-The commands to come will answer what is new on a pull request, which
-required check is red and why, and what a session cost. Every command
+The commands to come will answer what is new on a pull request and what a
+session cost. Every command
 prints a typed report, gives each exit code one meaning, and never prints
 the GitHub token. Agents are the readers: the rules for changing the tool,
 the layout and the checks are in [AGENTS.md](AGENTS.md); the rules for

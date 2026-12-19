@@ -1,0 +1,45 @@
+{
+  "headSha": "a000000000000000000000000000000000000001",
+  "base": "main",
+  "mergeable": "MergeableUnknown",
+  "required": [
+    {
+      "name": "check",
+      "bucket": "Pass",
+      "facts": {"tag": "FromCheckRun", "contents": {"progress": {"tag": "CompletedWith", "contents": "ConclusionSuccess"}, "job": {"jobId": 100000000204, "runId": 10000000200, "attempt": 1}}},
+      "url": "https://github.test/example-org/example-repo/actions/runs/10000000200/job/check"
+    },
+    {
+      "name": "Build (fast, p0:2)",
+      "bucket": "Fail",
+      "facts": {"tag": "FromCheckRun", "contents": {"progress": {"tag": "CompletedWith", "contents": "ConclusionFailure"}, "job": {"jobId": 100000000201, "runId": 10000000200, "attempt": 1}}},
+      "url": "https://github.test/example-org/example-repo/actions/runs/10000000200/job/Build (fast, p0:2)"
+    },
+    {
+      "name": "docs",
+      "bucket": "Pending",
+      "facts": {"tag": "FromCheckRun", "contents": {"progress": {"tag": "NotCompleted", "contents": "CheckInProgress"}, "job": {"jobId": 100000000211, "runId": 10000000210, "attempt": 1}}},
+      "url": "https://github.test/example-org/example-repo/actions/runs/10000000200/job/docs"
+    },
+    {
+      "name": "external-gate",
+      "bucket": "Pass",
+      "facts": {"tag": "FromStatusContext", "contents": "StatusSuccess"},
+      "url": null
+    }
+  ],
+  "optional": [
+    {
+      "name": "lint (optional)",
+      "bucket": "Skipping",
+      "facts": {"tag": "FromCheckRun", "contents": {"progress": {"tag": "CompletedWith", "contents": "ConclusionSkipped"}, "job": {"jobId": 100000000221, "runId": 10000000220, "attempt": 1}}},
+      "url": "https://github.test/example-org/example-repo/actions/runs/10000000200/job/lint (optional)"
+    },
+    {
+      "name": "code-scan",
+      "bucket": "Pass",
+      "facts": {"tag": "FromCheckRun", "contents": {"progress": {"tag": "CompletedWith", "contents": "ConclusionSuccess"}, "job": null}},
+      "url": "https://github.test/example-org/example-repo/actions/runs/10000000200/job/code-scan"
+    }
+  ]
+}

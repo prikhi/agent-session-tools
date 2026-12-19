@@ -33,6 +33,16 @@ import AgentSessionTools.Build
     , supervisorIdentity
     , utc
     )
+import AgentSessionTools.Checks.Failure
+    ( AlreadyRerunData (..)
+    , AttemptMovedData (..)
+    , ClassifyError (..)
+    , ForbiddenClass (..)
+    , RerunError (..)
+    , RerunRefusal (..)
+    , StatusCommandError (..)
+    )
+import AgentSessionTools.Checks.Types (MissingEvidence (..))
 import AgentSessionTools.Cli.Types (CommandLineError (..))
 import AgentSessionTools.Doctor
     ( DoctorCheck (..)
@@ -77,6 +87,7 @@ import AgentSessionTools.Git
     , StatusLetter (..)
     , StatusRow (..)
     )
+import AgentSessionTools.GitHub.Checks (CheckName (..), JobName (..), RunAttempt (..), RunId (..))
 import AgentSessionTools.GitHub.Effect.Pulls (pullPath)
 import AgentSessionTools.GitHub.Failure (ApiFailure (..), PagingProblem (..), TransportProblem (..))
 import AgentSessionTools.GitHub.Types (NextCommand (..), PullNumber (..), Seconds (..), Sha (..), parseNonZeroExit)
@@ -104,6 +115,10 @@ import AgentSessionTools.Ps (PsError (..), PsReport (..), RunningProcess (..))
 import AgentSessionTools.Render
     ( Stop (..)
     , checkoutStop
+    , checksClassifyStop
+    , checksRerunRefusalStop
+    , checksRerunStop
+    , checksStatusStop
     , encodeReport
     , gateErrorStop
     , launchRefusalStop
@@ -544,6 +559,7 @@ stopTests =
                 , (NoReply ConnectionRefused, Nothing)
                 , (Undecodable "field", Nothing)
                 , (UnexpectedStatus 302, Nothing)
+                , (DownloadFailed 403, Nothing)
                 , (PagingBroken EmptyPageWithNext, Nothing)
                 , (GraphQLErrors ["x."], Nothing)
                 ]
@@ -565,11 +581,112 @@ stopTests =
         assertContains "next: agent-session-tools --profile 'example' doctor\n" $
             renderStop $
                 threadsStopOf exampleProfile Challenged
+    , testCase "checks: the next commands of the refusals carry the profile and the job quoted; two have none" $ do
+        let nextOf refusal =
+                List.find (T.isPrefixOf "next:") $
+                    T.lines $
+                        renderStop $
+                            checksRerunRefusalStop exampleProfile (PullNumber 7) shardJob refusal
+            classifyAgain =
+                Just "next: agent-session-tools --profile 'example' checks classify 7 'Build (fast, p0:2)'"
+        nextOf (RunStillInProgress $ RunId 5)
+            @?= Just "next: agent-session-tools --profile 'example' checks status 7"
+        nextOf (NotClassified shardJob) @?= classifyAgain
+        nextOf (AttemptMoved attemptsMoved) @?= classifyAgain
+        nextOf (AlreadyRerun AlreadyRerunData {runId = RunId 5, jobName = shardJob}) @?= Nothing
+        nextOf (ClassForbids ForbidsOurs) @?= Nothing
+        nextOf (ClassForbids ForbidsBaseRed) @?= classifyAgain
+        nextOf (ClassForbids $ ForbidsUndecided NoLog) @?= classifyAgain
+        assertContains "classified at attempt 1, now at 2" $
+            renderStop $
+                checksRerunRefusalStop Nothing (PullNumber 7) shardJob $
+                    AttemptMoved attemptsMoved
+    , testCase "checks: each refusal's site is where its fact was found; an undecided class names what was lacking" $ do
+        let siteOf refusal site =
+                assertContains (" (" <> site <> "); ") $
+                    renderStop $
+                        checksRerunRefusalStop Nothing (PullNumber 7) shardJob refusal
+        siteOf (RunStillInProgress $ RunId 5) "GitHub"
+        siteOf (NotClassified shardJob) "the state file"
+        siteOf (AttemptMoved attemptsMoved) "the saved classification and GitHub"
+        siteOf (AlreadyRerun AlreadyRerunData {runId = RunId 5, jobName = shardJob}) "the state file"
+        siteOf (ClassForbids ForbidsOurs) "the saved classification"
+        assertContains "the class of job Build (fast, p0:2) is Undecided: no log (the saved classification)" $
+            renderStop $
+                checksRerunRefusalStop Nothing (PullNumber 7) shardJob $
+                    ClassForbids $
+                        ForbidsUndecided NoLog
+        assertNotContains "owner" $
+            renderStop $
+                checksRerunRefusalStop Nothing (PullNumber 7) shardJob $
+                    AlreadyRerun AlreadyRerunData {runId = RunId 5, jobName = shardJob}
+    , testCase
+        "checks: a job named wrongly, or one with no job behind it, names checks status next in both commands"
+        $ do
+            assertContains "next: agent-session-tools checks status 7\n" $
+                renderStop $
+                    checksClassifyStop Nothing (PullNumber 7) $
+                        ClassifyJobNotOnRollup shardJob
+            assertContains "next: agent-session-tools checks status 7\n" $
+                renderStop $
+                    checksClassifyStop Nothing (PullNumber 7) $
+                        ClassifyJobNotRed $
+                            CheckName "check"
+            assertContains "next: agent-session-tools checks status 7\n" $
+                renderStop $
+                    checksClassifyStop Nothing (PullNumber 7) $
+                        ClassifyNoJobBehind $
+                            CheckName "deploy-approval"
+            assertContains "next: agent-session-tools checks status 7\n" $
+                renderStop $
+                    checksRerunStop Nothing (PullNumber 7) $
+                        RerunJobNotOnRollup shardJob
+            assertContains "next: agent-session-tools checks status 7\n" $
+                renderStop $
+                    checksRerunStop Nothing (PullNumber 7) $
+                        RerunNoJobBehind $
+                            CheckName "deploy-approval"
+            assertContains "next: rm -f '/s/checks/7.json'\n" $
+                renderStop $
+                    checksRerunStop Nothing (PullNumber 7) $
+                        RerunStateUnusable $
+                            StateFailure "/s/checks/7.json" $
+                                StateUndecodable "x"
+            assertContains "next: agent-session-tools doctor\n" $
+                renderStop $
+                    checksStatusStop Nothing $
+                        StatusRead Challenged
+    , testCase "checks: a post GitHub refused names the refusal of the write and checks status next, never doctor" $ do
+        let refused = renderStop $ checksRerunStop Nothing (PullNumber 7) $ RerunPostFailed Challenged
+        -- The why names the two refusals the endpoint's documentation lists (a 403 alone), and no other reason.
+        assertContains
+            "GitHub refused the rerun (403) (GitHub); the token lacks the scope, or the run cannot be re-run.\n"
+            refused
+        assertContains "next: agent-session-tools checks status 7\n" refused
+        assertNotContains "doctor" refused
+        let unprocessable = renderStop $ checksRerunStop Nothing (PullNumber 7) $ RerunPostFailed $ UnexpectedStatus 422
+        assertContains "GitHub would not take the rerun (422)" unprocessable
+        assertContains "next: agent-session-tools checks status 7\n" unprocessable
+        assertContains "next: agent-session-tools doctor\n" $
+            renderStop $
+                checksRerunStop Nothing (PullNumber 7) $
+                    RerunReadFailed Challenged
+        let unwritten =
+                renderStop $
+                    checksRerunStop Nothing (PullNumber 7) $
+                        RerunRecordUnwritten $
+                            StateFailure "/s/checks/7.json" $
+                                StateUnwritable NoPermission
+        assertContains "the rerun posted, and its record could not be written (/s/checks/7.json)" unwritten
+        assertContains "a second rerun of the job would stack on it" unwritten
+        assertNotContains "next:" unwritten
     ]
   where
     doctorNext = Just $ NextCommand "agent-session-tools doctor"
     exampleProfile = Just $ ProfileName "example"
     threadsStopOf profile failure = threadsStop profile $ ConversationUnread failure
+    shardJob = JobName "Build (fast, p0:2)"
+    attemptsMoved = AttemptMovedData {classifiedAttempt = RunAttempt 1, currentAttempt = RunAttempt 2}
     missingPull = NotFound $ pullPath repository $ PullNumber 8
     namedGate = NamedGate {name = demo, recordFile = "/state/gates/demo.json"}
     stillRunning = GateStillRunningData {name = demo, supervisor = supervisorIdentity}
@@ -617,7 +734,32 @@ stopTests =
         , supervisorStop (LogUnappendable $ FileFailure "/l" DiskFull) "the log could not be appended to"
         , supervisorStop (CommandNotStarted $ ProgramNotFound "x") "the command could not be started"
         , supervisorStop (RecordUnwritable unwritable) "the record could not be written"
+        , StopCase (checksStatusStop Nothing $ StatusRead Challenged) "checks status" "the checks could not be read"
+        , StopCase (checksStatusStop Nothing $ StatusRead missingPull) "checks status" "/pulls/8: not found"
+        , classifyCase (ClassifyReadFailed $ RateLimited $ Seconds 9) "GitHub could not be read"
+        , classifyCase (ClassifyStateUnusable unwritable) "the state file could not be used"
+        , classifyCase (ClassifyJobNotOnRollup shardJob) "the job named Build (fast, p0:2) is on no entry of the head's"
+        , classifyCase (ClassifyJobNotRed $ CheckName "check") "the job named check is not red"
+        , classifyCase (ClassifyNoJobBehind $ CheckName "deploy-approval") "deploy-approval has no workflow job"
+        , rerunCase (RerunReadFailed Challenged) "GitHub could not be read"
+        , rerunCase (RerunPostFailed Challenged) "GitHub refused the rerun (403)"
+        , rerunCase (RerunPostFailed $ UnexpectedStatus 422) "GitHub would not take the rerun (422)"
+        , rerunCase (RerunPostFailed $ ServerError 502) "the rerun could not be posted"
+        , rerunCase (RerunStateUnusable unwritable) "the state file could not be used"
+        , rerunCase (RerunRecordUnwritten unwritable) "the rerun posted, and its record could not be written"
+        , rerunCase (RerunJobNotOnRollup shardJob) "the job named Build (fast, p0:2) is on no entry"
+        , rerunCase (RerunNoJobBehind $ CheckName "deploy-approval") "the job named deploy-approval has no workflow job"
+        , refusalCase (RunStillInProgress $ RunId 5) "run 5 is still in progress"
+        , refusalCase (NotClassified shardJob) "no classification saved for job Build (fast, p0:2)"
+        , refusalCase (AttemptMoved attemptsMoved) "the run's attempt moved"
+        , refusalCase (AlreadyRerun AlreadyRerunData {runId = RunId 5, jobName = shardJob}) "already recorded"
+        , refusalCase (ClassForbids ForbidsOurs) "is Ours"
+        , refusalCase (ClassForbids ForbidsBaseRed) "is BaseRed"
+        , refusalCase (ClassForbids $ ForbidsUndecided NoLog) "is Undecided: no log"
         ]
+    classifyCase failure = StopCase (checksClassifyStop Nothing (PullNumber 7) failure) "checks classify"
+    rerunCase failure = StopCase (checksRerunStop Nothing (PullNumber 7) failure) "checks rerun"
+    refusalCase refusal = StopCase (checksRerunRefusalStop Nothing (PullNumber 7) shardJob refusal) "checks rerun"
     unwritable = StateFailure "/r" $ StateUnwritable NoPermission
     gateStop kind = StopCase (gateErrorStop "gate wait" Nothing $ GateError "/f" kind) "gate wait"
     supervisorStop failure = StopCase (supervisorErrorStop failure) "gate run"

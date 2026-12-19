@@ -1,0 +1,45 @@
+﻿2026-12-08T08:00:10.1000000Z Current runner version: '2.338.2'
+2026-12-08T08:00:10.1000100Z Runner name: 'example-runner'
+2026-12-08T08:00:10.1000200Z Runner group name: 'example-group'
+2026-12-08T08:00:10.1000300Z Machine name: 'example-machine'
+2026-12-08T08:00:10.1000400Z ##[group]Operating System
+2026-12-08T08:00:10.1000500Z Example Linux
+2026-12-08T08:00:10.1000600Z ##[endgroup]
+2026-12-08T08:00:12.0000000Z ##[group]Run the checkout action
+2026-12-08T08:00:12.0000100Z with: fetch-depth 1
+2026-12-08T08:00:12.0000200Z ##[endgroup]
+2026-12-08T08:00:20.0000000Z Checked out 20e4cdf1a8545b17192cbf8363c43700e5db2565
+2026-12-08T08:00:20.0000100Z ##[group]Install the toolchain
+2026-12-08T08:00:59.0000000Z toolchain 1.0 installed
+2026-12-08T08:00:59.0000100Z ##[endgroup]
+2026-12-08T08:01:00.0000000Z ##[group]Restore the cache
+2026-12-08T08:01:29.0000000Z cache restored from key example-cache-1
+2026-12-08T08:01:29.0000100Z ##[endgroup]
+2026-12-08T08:01:30.0000000Z ##[group]Build
+2026-12-08T08:03:59.0000000Z build finished: 12 targets
+2026-12-08T08:03:59.0000100Z ##[endgroup]
+2026-12-08T08:04:00.0000000Z ##[group]Run the tests
+2026-12-08T08:04:00.0000100Z shard p0 of 2
+2026-12-08T08:04:30.0000000Z example-suite: 40 examples, 1 failure
+2026-12-08T08:04:30.0000100Z   1) Example.Module behaves as expected
+2026-12-08T08:04:30.0000200Z      expected: 1
+2026-12-08T08:04:30.0000300Z      but got:  2
+2026-12-08T08:04:30.0000400Z
+2026-12-08T08:04:30.0000500Z Randomized with seed 1
+2026-12-08T08:05:39.0000000Z test run finished with failures
+2026-12-08T08:05:40.0000000Z ##[error]Process completed with exit code 3.
+2026-12-08T08:05:40.0000100Z ##[endgroup]
+2026-12-08T08:05:41.0000000Z ##[group]Post Restore the cache
+2026-12-08T08:05:41.0000100Z cache key example-cache-1 already exists
+2026-12-08T08:05:50.0000000Z ##[endgroup]
+2026-12-08T08:05:50.0000100Z ##[group]Post Check out the sources
+2026-12-08T08:05:50.0000200Z removing the credentials file
+2026-12-08T08:05:51.0000000Z unset the extra header
+2026-12-08T08:05:52.0000000Z ##[endgroup]
+2026-12-08T08:05:52.0000100Z ##[group]Complete job
+2026-12-08T08:05:52.0000200Z cleaning up orphan processes
+2026-12-08T08:05:53.0000000Z no orphan process found
+2026-12-08T08:05:54.0000000Z job completed hook: nothing to do
+2026-12-08T08:05:58.0000000Z ##[endgroup]
+2026-12-08T08:05:59.0000000Z Cleaning up the work directory
+2026-12-08T08:06:00.0000000Z Finished the job

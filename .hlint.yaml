@@ -1,9 +1,9 @@
 # Module fences (docs/agents/architecture.md, "Module rules"), enforced by the
 # flake's hlint check. The wiring layer (Console.*) is imported only by itself
 # and the executable's Main. The command line (AgentSessionTools.Cli and its
-# modules) is imported by the wiring, by AgentSessionTools.Render for the usage
-# stop, by its own tree and by the suite's top-level test modules, never by a
-# command module; its name pattern is Cli.* (one level), not Cli.**, since
+# modules) is imported by the wiring, by AgentSessionTools.Render.Stop for the
+# usage stop, by its own tree and by the suite's top-level test modules, never
+# by a command module; its name pattern is Cli.* (one level), not Cli.**, since
 # hlint merges the within lists of every restriction that matches an import
 # (hlint's README, Restricting items: "The list fields are merged"), so a
 # Cli.** fence would admit its own importers to the Cli.Internal tree. An
@@ -12,8 +12,9 @@
 #     - {name: [X.Internal, X.Internal.**], within: [X, X.**]}
 - modules:
     - {name: [Console.**], within: [Console.**, Main]}
-    - {name: [AgentSessionTools.Cli, AgentSessionTools.Cli.*], within: [Console.**, AgentSessionTools.Render, AgentSessionTools.Cli, AgentSessionTools.Cli.**, AgentSessionTools.*Test, AgentSessionTools.HelpText]}
+    - {name: [AgentSessionTools.Cli, AgentSessionTools.Cli.*], within: [Console.**, AgentSessionTools.Render.Stop, AgentSessionTools.Cli, AgentSessionTools.Cli.**, AgentSessionTools.*Test, AgentSessionTools.HelpText]}
     - {name: [AgentSessionTools.GitHub.Internal, AgentSessionTools.GitHub.Internal.**], within: [AgentSessionTools.GitHub, AgentSessionTools.GitHub.**]}
+    - {name: [AgentSessionTools.Checks.Internal, AgentSessionTools.Checks.Internal.**], within: [AgentSessionTools.Checks, AgentSessionTools.Checks.**]}
     - {name: [AgentSessionTools.Cli.Internal, AgentSessionTools.Cli.Internal.**], within: [AgentSessionTools.Cli, AgentSessionTools.Cli.**]}
     - {name: [AgentSessionTools.Profile.Internal, AgentSessionTools.Profile.Internal.**], within: [AgentSessionTools.Profile, AgentSessionTools.Profile.**]}
     - {name: [AgentSessionTools.Git.Internal, AgentSessionTools.Git.Internal.**], within: [AgentSessionTools.Git, AgentSessionTools.Git.**]}

@@ -44,7 +44,7 @@ module AgentSessionTools.Gate.Types
     , forgottenExit
     ) where
 
-import Data.Aeson (FromJSON (..), ToJSON (..), Value (..), withText)
+import Data.Aeson (FromJSON (..), ToJSON (..), withText)
 import Data.Char (isAscii, isAsciiLower, isAsciiUpper, isDigit)
 import Data.Text (Text)
 import Data.Time (UTCTime)
@@ -57,7 +57,7 @@ import AgentSessionTools.Files (nameLengthMax, temporarySuffix)
 import AgentSessionTools.Git (StatusRow)
 import AgentSessionTools.GitHub.Types (NonZeroExit, Seconds)
 import AgentSessionTools.Process (Argv, ProcessIdentity)
-import AgentSessionTools.State (StateCodec (..))
+import AgentSessionTools.State (StateCodec, recordCodec)
 import AgentSessionTools.Text (showText)
 
 
@@ -202,23 +202,10 @@ instance FromJSON Exited
 
 
 -- | The record's file: version 1, then the record's fields as its JSON
--- form has them. From a fresh record the file reads
--- @{"version":1,"name":"build",...,"exited":null}@. A record whose
--- generic encoding is not an object cannot happen (a record's generic
--- encoding is always one), so that case is a bug trap, not a file.
+-- form has them ('recordCodec'). From a fresh record the file reads
+-- @{"version":1,"name":"build",...,"exited":null}@.
 launchedCodec :: StateCodec Launched
-launchedCodec =
-    StateCodec
-        { version = 1
-        , encode = \launched -> case toJSON launched of
-            Object fields -> fields
-            -- A record's generic encoding is an object; anything else is a
-            -- bug in the instance, not a file to write.
-            other -> error $ "a launch record encodes as an object, not " <> show other
-        , decode = \case
-            1 -> Just $ parseJSON . Object
-            _ -> Nothing
-        }
+launchedCodec = recordCodec 1
 
 
 -- | A launch that returned its record is done.

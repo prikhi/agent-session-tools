@@ -1,8 +1,9 @@
 {- | The text helpers every renderer and reader shares: a value shown as
 'Text', the first line of a text, a count with its noun, a number from
 decimal digits (read as an unbounded 'Integer', then bounded by 'Int'),
-an echoed line with the controls that break a line folded, and bytes
-decoded leniently. Each has one home here so no module spells its own.
+an echoed line with the controls that break a line folded, bytes
+decoded leniently, and a word quoted for the shell. Each has one home
+here so no module spells its own.
 -}
 module AgentSessionTools.Text
     ( showText
@@ -11,6 +12,7 @@ module AgentSessionTools.Text
     , readDecimal
     , plainText
     , decodeLenient
+    , quoted
     ) where
 
 import Data.ByteString (ByteString)
@@ -79,3 +81,12 @@ plainText = T.map $ \character -> if breaksLine character then '?' else characte
 -- @"a\\xfffdb"@.
 decodeLenient :: ByteString -> Text
 decodeLenient = TE.decodeUtf8With TE.lenientDecode
+
+
+-- | A path or a name in single quotes, so a space in it survives a
+-- shell; a single quote inside it is written @'\\''@ (the quote closed,
+-- escaped, and opened again), which sh reads as the one character. For
+-- a next command the agent pastes as is. From @/a'b c@ it is
+-- @'/a'\\''b c'@.
+quoted :: Text -> Text
+quoted word = "'" <> T.replace "'" "'\\''" word <> "'"

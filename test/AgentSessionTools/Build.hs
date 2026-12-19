@@ -1,12 +1,13 @@
 {- | Small builders for the values tests put in worlds: the repository,
 logins, branches, commit ids, times, pull requests and their summaries,
-a comment, a review and a review thread; the demo gate's name,
-identities, command, paths and records; a process-table line; a socket
-table's header and rows; and the generators the properties share. Each
-takes only what tests vary and fills the rest with plain defaults; a
-builder over a parsed type errors on a refusal, since its input is the
-test's own literal. A value spelled here is spelled nowhere else in the
-suite.
+a comment, a review and a review thread; a check run and a status
+context on a rollup, a workflow job with its steps, a workflow run, a
+log's line and a classification; the demo gate's name, identities,
+command, paths and records; a process-table line; a socket table's
+header and rows; and the generators the properties share. Each takes
+only what tests vary and fills the rest with plain defaults; a builder
+over a parsed type errors on a refusal, since its input is the test's
+own literal. A value spelled here is spelled nowhere else in the suite.
 -}
 module AgentSessionTools.Build
     ( -- * GitHub's values
@@ -20,6 +21,17 @@ module AgentSessionTools.Build
     , comment
     , review
     , thread
+
+      -- * Checks, jobs and runs
+    , jobRef
+    , checkRun
+    , statusContext
+    , step
+    , job
+    , jobInRun
+    , workflowRun
+    , logLine
+    , classifiedAs
 
       -- * The demo gate
     , gateName
@@ -60,10 +72,27 @@ import Data.Text.Encoding qualified as TE
 import Hedgehog.Gen qualified as Gen
 import Hedgehog.Range qualified as Range
 
+import AgentSessionTools.Checks.Types (Classified (..), FailingStep (..), RedClass)
 import AgentSessionTools.Gate (GateName, Launched (..), TreeState (..), logPath, parseGateName)
 import AgentSessionTools.Git (StatusLetter (..), StatusRow (..))
-import AgentSessionTools.GitHub.Activity (Comment (..), Review (..), ReviewThread (..))
+import AgentSessionTools.GitHub.Activity (Check (..), Comment (..), Requirement, Review (..), ReviewThread (..))
+import AgentSessionTools.GitHub.Checks
+    ( Bucket (..)
+    , CheckFacts (..)
+    , CheckName (..)
+    , CheckRunFacts (..)
+    , CheckRunProgress
+    , CommitStatus
+    , JobId (..)
+    , JobName (..)
+    , JobRef (..)
+    , RunAttempt (..)
+    , RunId (..)
+    , StepName (..)
+    , WorkflowId (..)
+    )
 import AgentSessionTools.GitHub.Pull (PullHead (..), PullRequest (..), PullState, PullSummary (..))
+import AgentSessionTools.GitHub.Runs (Job (..), Runner (..), Step (..), WorkflowRun (..))
 import AgentSessionTools.GitHub.Types
     ( Branch
     , CommentSite (..)
@@ -181,6 +210,93 @@ review author at state body commit =
 thread :: Text -> LineRef -> ThreadResolution -> LineStanding -> NonEmpty Comment -> ReviewThread
 thread path line resolution standing comments =
     ReviewThread {site = CommentSite {path = Path path, line}, resolution, standing, comments}
+
+
+-- | A job behind a check run: the job's id, its run's id and the run's
+-- attempt.
+jobRef :: Int -> Int -> Int -> JobRef
+jobRef jobId runId attempt = JobRef {jobId = JobId jobId, runId = RunId runId, attempt = RunAttempt attempt}
+
+
+-- | A check run on the rollup: its name, whether it is required, its
+-- progress and the job behind it (none for an app's check), with a
+-- details page on pull request 7's run.
+checkRun :: Text -> Requirement -> CheckRunProgress -> Maybe JobRef -> Check
+checkRun name requirement progress held =
+    Check
+        { name = CheckName name
+        , facts = FromCheckRun CheckRunFacts {progress, job = held}
+        , requirement
+        , url = Just $ Url $ "https://github.test/example-org/example-repo/actions/runs/10000000200/job/" <> name
+        }
+
+
+-- | A status context on the rollup: its name, whether it is required and
+-- its state, with no target url.
+statusContext :: Text -> Requirement -> CommitStatus -> Check
+statusContext name requirement state =
+    Check {name = CheckName name, facts = FromStatusContext state, requirement, url = Nothing}
+
+
+-- | A step of a job: its name and its progress.
+step :: Text -> CheckRunProgress -> Step
+step name progress = Step {name = StepName name, progress}
+
+
+-- | A job of run 10000000200 at attempt 1: its id, its name, its
+-- progress and its steps, on the runner @example-runner@ with the label
+-- @example-large@ ('jobInRun').
+job :: Int -> Text -> CheckRunProgress -> [Step] -> Job
+job = jobInRun 10000000200
+
+
+-- | A job of the run at attempt 1: the run's id, the job's id, its name,
+-- its progress and its steps, on the runner @example-runner@ with the
+-- label @example-large@.
+jobInRun :: Int -> Int -> Text -> CheckRunProgress -> [Step] -> Job
+jobInRun runId jobId name progress steps =
+    Job
+        { jobId = JobId jobId
+        , name = JobName name
+        , runId = RunId runId
+        , attempt = RunAttempt 1
+        , progress
+        , steps
+        , runner = Runner {name = Just "example-runner", labels = ["example-large"]}
+        }
+
+
+-- | A run of the workflow 4000001: its id, its attempt and its progress.
+workflowRun :: Int -> Int -> CheckRunProgress -> WorkflowRun
+workflowRun runId attempt progress =
+    WorkflowRun {runId = RunId runId, attempt = RunAttempt attempt, workflowId = WorkflowId 4000001, progress}
+
+
+-- | A line of a job's log as GitHub writes it: a timestamp at the second
+-- given after 08:00:00 on 2026-12-08, then the text.
+logLine :: Int -> Text -> Text
+logLine second text =
+    "2026-12-08T08:" <> two (second `div` 60) <> ":" <> two (second `mod` 60) <> ".0000000Z " <> text
+  where
+    two number = T.justifyRight 2 '0' $ T.pack $ show number
+
+
+-- | A classification of job 100000000201, @Build (fast, p0:2)@ of run
+-- 10000000200 at attempt 1, in the class given: its failing step @Run
+-- the tests@ exited 3, a one-line tail, the base passing, a sibling
+-- passing.
+classifiedAs :: RedClass -> Classified
+classifiedAs redClass =
+    Classified
+        { job = jobRef 100000000201 10000000200 1
+        , jobName = JobName "Build (fast, p0:2)"
+        , runner = Runner {name = Just "example-runner", labels = ["example-large"]}
+        , failingStep = Just FailingStep {step = StepName "Run the tests", exitCode = Just code3}
+        , logTail = Just [logLine 340 "##[error]Process completed with exit code 3."]
+        , onBaseBranch = [Pass]
+        , siblingsPassed = True
+        , redClass
+        }
 
 
 -- | A gate name from a literal.

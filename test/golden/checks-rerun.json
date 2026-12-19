@@ -1,0 +1,8 @@
+{
+  "job": {"jobId": 100000000201, "runId": 10000000200, "attempt": 1},
+  "jobName": "Build (fast, p0:2)",
+  "mode": "Post",
+  "request": "/repos/example-org/example-repo/actions/jobs/100000000201/rerun",
+  "attemptBefore": 1,
+  "attemptAfter": 2
+}

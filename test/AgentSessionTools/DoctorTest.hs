@@ -216,6 +216,22 @@ tests =
                 (otherIO, _) <- runDoctor existing {writeRefused = const $ Just $ OtherIO "nope"} input
                 resultOf StateDirWritable otherIO
                     @?= Broken (DoctorFailure unwritable (NextCommand "ls -ld '/state/agent-session-tools'"))
+        , testCase
+            ( "a state dir with a quote in its path: the next command's quoting survives the shell (the quote"
+                <> " closed, escaped, opened)"
+            )
+            $ do
+                input <- inputWithStateDir quotedDir
+                let other = T.unpack quotedDir <> "/agent-session-tools/other/x"
+                    own = T.unpack quotedDir <> "/agent-session-tools/example/-srv-example-repo"
+                    existing = healthy {disk = Map.fromList [(other, "")]}
+                (denied, _) <- runDoctor existing {writeRefused = const $ Just NoPermission} input
+                resultOf StateDirWritable denied
+                    @?= Broken
+                        ( DoctorFailure
+                            (StateDirNotWritable own)
+                            (NextCommand "chmod u+w '/state/it'\\''s/agent-session-tools'")
+                        )
         , testCase "the probe file is removed after a passing check, so the state dir holds only state" $ do
             input <- healthyInput
             (_, world) <- runDoctorWorld healthy input
@@ -273,7 +289,18 @@ stateDir = "/state/agent-session-tools/example/-srv-example-repo"
 -- | An input whose every fact is in order: the example profile matched
 -- the origin.
 healthyInput :: IO DoctorInput
-healthyInput = do
+healthyInput = inputWithStateDir "/state"
+
+
+-- | A state root whose path holds a single quote.
+quotedDir :: Text
+quotedDir = "/state/it's"
+
+
+-- | 'healthyInput' with the state dir of the example profile for the
+-- fake checkout under the state root given.
+inputWithStateDir :: Text -> IO DoctorInput
+inputWithStateDir stateRoot = do
     profile <- assertRight $ parseProfile "[repository]\norigin = \"example-org/example-repo\"\n"
     pure
         DoctorInput
@@ -282,7 +309,7 @@ healthyInput = do
                 Just
                     ProfileFound
                         { entry = ProfileEntry (ProfileName "example") profile
-                        , stateDir = StateDir $ T.unpack stateDir
+                        , stateDir = StateDir $ T.unpack $ stateRoot <> "/agent-session-tools/example/-srv-example-repo"
                         }
             , profilesDir
             }

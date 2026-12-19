@@ -9,6 +9,7 @@ module AgentSessionTools.Cli
     ( parseArgv
     ) where
 
+import AgentSessionTools.Cli.Checks (checks)
 import AgentSessionTools.Cli.Doctor (doctor, scan)
 import AgentSessionTools.Cli.Gate (gate, ps)
 import AgentSessionTools.Cli.Internal.Spec (Node (..), group)
@@ -29,5 +30,5 @@ program =
     group
         "agent-session-tools"
         "One command per question a coding agent keeps asking of a GitHub repository, its checkout and its session."
-        "give a command (doctor, scan, gate, ps, threads)"
-        [doctor, scan, gate, ps, threads]
+        "give a command (doctor, scan, gate, ps, threads, checks)"
+        [doctor, scan, gate, ps, threads, checks]
