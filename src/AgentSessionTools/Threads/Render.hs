@@ -80,10 +80,11 @@ renderThreads report =
 
 
 -- | A thread's site line: the path and the line as 'siteWords' spell
--- them, then @resolved@ or @unresolved@, then @outdated@ when its line
--- moved under a later push. From a resolved current thread on @src/a.hs@
--- line 12 it is @src/a.hs:12 resolved@; from an unresolved outdated one
--- on the whole of @src/c.hs@, @src/c.hs unresolved outdated@.
+-- them, then @resolved by \<login\>@, @resolved@ or @unresolved@, then
+-- @outdated@ when its line moved under a later push. From a current
+-- thread on @src/a.hs@ line 12 resolved by @example-user@ it is
+-- @src/a.hs:12 resolved by example-user@; from an unresolved outdated
+-- one on the whole of @src/c.hs@, @src/c.hs unresolved outdated@.
 siteLine :: ReviewThread -> Text
 siteLine thread =
     plainText (siteWords thread.site)
@@ -104,10 +105,13 @@ siteWords site =
         OnUnknownLine -> ":?"
 
 
--- | A resolution as a word.
+-- | A resolution as words: @resolved by \<login\>@ (the login echoed, so
+-- folded) when GitHub names the resolver, @resolved@ when it names none,
+-- @unresolved@.
 resolutionWord :: ThreadResolution -> Text
 resolutionWord = \case
-    Resolved -> "resolved"
+    Resolved (Just resolver) -> "resolved by " <> plainText resolver.unLogin
+    Resolved Nothing -> "resolved"
     Unresolved -> "unresolved"
 
 

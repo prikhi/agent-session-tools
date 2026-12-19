@@ -32,7 +32,7 @@ import Data.Map.Strict qualified as Map
 import Data.Text qualified as T
 
 import AgentSessionTools.Assert (assertContains, assertNotContains, assertRight, assertVerdictAscii)
-import AgentSessionTools.Build (branch, comment, fullSha, repository, review, thread, utc)
+import AgentSessionTools.Build (branch, comment, fullSha, login, repository, review, thread, utc)
 import AgentSessionTools.Cli.Threads (threadsExitHelp, threadsRequests)
 import AgentSessionTools.Exit (Exit (..), exitCode)
 import AgentSessionTools.Fake (FakeCall (..), World (..), emptyWorld, isGitHubCall, runFake)
@@ -96,9 +96,11 @@ tests =
             unresolved <- assertRight $ run UnresolvedThreads (PullNumber 7)
             every <- assertRight $ run EveryThread (PullNumber 7)
             (every.reviews, every.comments) @?= (unresolved.reviews, unresolved.comments)
-        , testCase "--unresolved keeps a thread by its resolution, each enumerated" $ do
-            let table = [(Resolved, 0), (Unresolved, 1)]
-            map fst table @?= [minBound .. maxBound]
+        , testCase "--unresolved keeps a thread by its resolution: the three shapes listed, resolved ones dropped" $ do
+            -- The sum has no Bounded or Enum since the resolver joined it, so
+            -- its three shapes are listed by hand: resolved by a login,
+            -- resolved by no one, unresolved.
+            let table = [(Resolved $ Just $ login "example-user", 0), (Resolved Nothing, 0), (Unresolved, 1)]
             mapM_
                 ( \(resolution, kept) -> do
                     report <- assertRight $ runWith (oneThreadOf resolution) UnresolvedThreads (PullNumber 7)
@@ -134,7 +136,7 @@ textTests =
         assertVerdictAscii text
         T.lines text
             @?= [ "4 threads, 2 unresolved; 4 reviews; 3 comments"
-                , "src/a.hs:12 resolved"
+                , "src/a.hs:12 resolved by example-user"
                 , "  example-reviewer 2026-12-08T09:00:00Z"
                 , "    Rename this."
                 , "  example-user 2026-12-08T09:30:00Z"
@@ -198,7 +200,7 @@ textTests =
         let one = ThreadsReport {reviewThreads = [resolvedThread], reviews = [changesRequested], comments = [first]}
         T.takeWhile (/= '\n') (renderThreads one) @?= "1 thread, 0 unresolved; 1 review; 1 comment"
     , testCase "every site form: a line of the new side, one of the old side, the whole file, a line left null" $ do
-        let sited line = thread "src/x.hs" line Resolved Current root
+        let sited line = thread "src/x.hs" line (Resolved Nothing) Current root
             root = NE.singleton $ comment "example-reviewer" (utc 9 0) "A."
             text = renderThreads ThreadsReport {reviewThreads = map sited everyLine, reviews = [], comments = []}
         filter (T.isPrefixOf "src/x.hs") (T.lines text)
@@ -273,11 +275,11 @@ activityWithThreads reviewThreads =
         }
 
 
--- | A resolved thread on a current line of @src/a.hs@: the root and one
--- reply.
+-- | A thread on a current line of @src/a.hs@, resolved by the user who
+-- replied: the root and one reply.
 resolvedThread :: ReviewThread
 resolvedThread =
-    thread "src/a.hs" (OnNewLine 12) Resolved Current $
+    thread "src/a.hs" (OnNewLine 12) (Resolved $ Just $ login "example-user") Current $
         comment "example-reviewer" (utc 9 0) "Rename this." NE.:| [comment "example-user" (utc 9 30) "Done."]
 
 
@@ -302,11 +304,11 @@ fileThread =
             comment "example-reviewer" (utc 9 10) "Split this file."
 
 
--- | A resolved thread on a line of @src/d.hs@ GitHub does not name,
--- outdated: the root alone.
+-- | A thread on a line of @src/d.hs@ GitHub does not name, outdated,
+-- resolved by no one GitHub can name: the root alone.
 unknownLineThread :: ReviewThread
 unknownLineThread =
-    thread "src/d.hs" OnUnknownLine Resolved Outdated $
+    thread "src/d.hs" OnUnknownLine (Resolved Nothing) Outdated $
         NE.singleton $
             comment "example-reviewer" (utc 9 12) "Which line?"
 

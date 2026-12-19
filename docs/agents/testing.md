@@ -30,8 +30,12 @@
   no capture has the read's shape, the derivation named in the test home
   that reads it (`conversation.json`: the conversation group's haddock in
   `GitHub.WireTest`; the paged pairs: the `gh` helper's haddock in
-  `GitHub.EffectsTest`, their one reader). No actual login, title, body,
-  host or repository name, because the tree is public.
+  `GitHub.EffectsTest`, their one reader). A key a capture holds that the
+  tree does not read yet stays in the fixture, and the note says so once
+  it is read: the thread nodes of the activity and conversation captures
+  carry `resolvedBy`, read since the resolver joined the resolution. No
+  actual login, title, body, host or repository name, because the tree is
+  public.
 - A GitHub effect's fake and its real interpreter agree: a parity test runs
   the same program through both, the real one against a local fixture
   server, and demands the same result from each.

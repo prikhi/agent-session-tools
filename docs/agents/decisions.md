@@ -3219,3 +3219,38 @@ table makes an entry's occasion.
 Refused: a gloss of "bucket" at its first use in each module (the
 teaching would drift); `identifier` for GitHub's `id` (the vendor's key
 is `id`, and the tree spells vendor keys as the vendor does).
+
+## 2026-12-19: A thread's resolver rides its resolution
+
+`ThreadResolution` is `Resolved (Maybe Login) | Unresolved`: the
+activity query asks `resolvedBy { login }` beside `isResolved` on each
+review thread, the decoder reads both into the one sum, and the threads
+text form prints `resolved by <login>`. Reason: `watch` reports a thread
+marked resolved or unresolved, and a `by :: Maybe Login` beside the
+resolution (the design's watch block) would admit an unresolved thread
+with a resolver, which GitHub never sends; the resolver inside the
+resolved constructor keeps that state unrepresentable. The `Maybe` inside
+`Resolved` is what the schema admits and no read has shown: `resolvedBy
+(User)` is nullable, "The user who resolved this thread." (the GraphQL
+reference's pulls page, `docs.github.com/en/graphql/reference/pulls`, the
+object `PullRequestReviewThread`); live, 19 of 19 resolved threads named
+a `User` and 0 of 39 unresolved did (read 2026-12-19). The fixtures
+needed no new key: every thread node of the seven fixtures that hold
+threads already carried `resolvedBy` (the captures came from a richer
+query than the tree asked); the key is read since this change, and the
+conversation group's haddock in `GitHub.WireTest` says so. The ripple:
+`Bounded` and `Enum` leave the type (the threads test lists the three
+shapes by hand); the threads golden's resolution becomes a tagged object
+(`{"tag": "Resolved", "contents": "example-user"}`, `{"tag":
+"Unresolved"}`); `Login` decodes from JSON through its parser, since the
+resolution's generic `FromJSON` needs it and the watch state saves a
+thread's resolution.
+
+Refused: a `resolvedBy :: Maybe Login` field beside `resolution` on
+`ReviewThread` (the representable invalid state, and two fields for one
+fact); a watch-local sum for the resolver (two names for one thing, and
+a conversion that can drift).
+
+Doubts: a resolved thread whose resolver's account is gone has not been
+seen, so `Resolved Nothing` rests on the schema's nullability alone. The
+design document's threads and watch blocks are patched at the close.

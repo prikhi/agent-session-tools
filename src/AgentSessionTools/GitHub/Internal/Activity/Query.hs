@@ -71,6 +71,9 @@ activityDocument = Query activityQuery
 --   connection, with a count and no cursor: its decoder reads it whole
 --   and refuses a thread with more comments than the one page holds; the
 --   failure names the field.
+-- * A thread's @resolvedBy { login }@ is the user who resolved it, a
+--   nullable @User@ (@PullRequestReviewThread@): null on an unresolved
+--   thread, and on a resolved one whose resolver GitHub cannot name.
 -- * @commits(last: 1)@ is the head commit (probed: its @oid@ equals
 --   @headRefOid@); its rollup is @null@ while the commit has no check.
 -- * @isRequired(pullRequestNumber:)@ is the branch protection's word on a
@@ -98,7 +101,7 @@ activityQuery =
         , "      reviewThreads(first: 100, after: $threadsAfter) @include(if: $readThreads) {"
         , "        totalCount pageInfo { hasNextPage endCursor }"
         , "        nodes {"
-        , "          isResolved isOutdated path line originalLine diffSide subjectType"
+        , "          isResolved resolvedBy { login } isOutdated path line originalLine diffSide subjectType"
         , "          comments(first: 100) {"
         , "            totalCount"
         , "            nodes { author { login } createdAt updatedAt body url }"

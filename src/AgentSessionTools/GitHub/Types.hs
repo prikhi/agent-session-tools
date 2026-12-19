@@ -16,10 +16,11 @@ state a convention, not a check. An enum parser returns
 'Nothing' for an unlisted spelling, and the decoder adds the field's
 name. Every wrapper derives 'Ord', so any of them can key a Map. The
 values a report carries (a login, a sha, a url, a path, a branch, a
-comment's site, the review enums and the mergeable state) encode to
-JSON, a wrapper as its content and a sum through aeson's generic
-encoding; the nonzero exit, which a state file holds, decodes through
-its parser.
+comment's site, the review enums, the mergeable state and a thread's
+resolution) encode to JSON, a wrapper as its content and a sum through
+aeson's generic encoding; the nonzero exit, which a state file holds,
+decodes through its parser, and so does the login, which the
+resolution's generic decoding reads.
 -}
 module AgentSessionTools.GitHub.Types
     ( -- * Ids and names
@@ -129,6 +130,12 @@ parseLogin :: Text -> Either Text Login
 parseLogin raw
     | T.null raw || T.any (== ' ') raw = Left $ "not a login: " <> raw
     | otherwise = Right $ Login raw
+
+
+-- | A login through its parser; a file that holds an empty text or one
+-- with a space is refused, naming the text.
+instance FromJSON Login where
+    parseJSON value = parseJSON value >>= either (fail . T.unpack) pure . parseLogin
 
 
 -- | A branch name without @refs/heads/@, built by its parser.
@@ -262,16 +269,25 @@ data LineRef
 instance ToJSON LineRef
 
 
--- | Whether a review thread was marked resolved.
+-- | Whether a review thread was marked resolved, and by whom. The
+-- resolver rides the resolved constructor, so an unresolved thread with
+-- a resolver cannot be written down: GitHub names a resolver only on a
+-- resolved thread (@resolvedBy@ of @PullRequestReviewThread@, a nullable
+-- @User@, the GraphQL reference's pulls page).
 data ThreadResolution
-    = -- | Marked resolved.
-      Resolved
+    = -- | Marked resolved, by the login when GitHub names one; 'Nothing'
+      -- when it names none (the resolver's account is gone, or the
+      -- resolver is not a user account).
+      Resolved (Maybe Login)
     | -- | Not marked resolved.
       Unresolved
-    deriving stock (Eq, Show, Bounded, Enum, Generic)
+    deriving stock (Eq, Show, Generic)
 
 
 instance ToJSON ThreadResolution
+
+
+instance FromJSON ThreadResolution
 
 
 -- | Whether a thread's line survived later pushes.

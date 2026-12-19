@@ -164,7 +164,8 @@ data ReviewThread = ReviewThread
     { site :: CommentSite
     -- ^ The file and line the thread is on.
     , resolution :: ThreadResolution
-    -- ^ Whether it was marked resolved.
+    -- ^ Whether it was marked resolved, and by whom when GitHub names
+    -- the resolver.
     , standing :: LineStanding
     -- ^ Whether its line survived later pushes.
     , comments :: NonEmpty Comment

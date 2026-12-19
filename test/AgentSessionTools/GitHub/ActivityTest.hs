@@ -261,7 +261,7 @@ decoders =
             (reply.reviewThreads.totalCount, length reply.reviewThreads.nodes) @?= (6, 6)
             first <- firstOf reply.reviewThreads.nodes
             first.site @?= CommentSite {path = Path "src/Example/File1.hs", line = OnNewLine 45}
-            (first.resolution, first.standing) @?= (Resolved, Outdated)
+            (first.resolution, first.standing) @?= (Resolved $ Just $ login "example-bot[bot]", Outdated)
             NE.head first.comments
                 @?= Comment
                     { by = login "example-reviewer"
@@ -361,9 +361,10 @@ refusals =
             noRun <- assertRight $ parseEither decodeCheck $ withRun Null
             noRun.facts @?= FromCheckRun (CheckRunFacts (NotCompleted CheckInProgress) Nothing)
             failsNaming "databaseId" decodeCheck $ withRun $ object ["databaseId" .= Null, "runAttempt" .= (1 :: Int)]
-        , testCase "a thread's resolution is its flag; one with no comment, or with comments past its page, is refused" $ do
+        , testCase "a thread's resolution is its flag with its resolver; no comment, or comments past its page, refused" $ do
             thread <- fullData >>= threadNode 0
-            assertRight (parseEither decodeReviewThread thread) >>= (@?= Resolved) . (.resolution)
+            assertRight (parseEither decodeReviewThread thread)
+                >>= (@?= Resolved (Just $ login "example-bot[bot]")) . (.resolution)
             unresolved <- assertRight $ parseEither decodeReviewThread $ edit (KeyMap.insert "isResolved" $ Bool False) thread
             unresolved.resolution @?= Unresolved
             let emptied = KeyMap.insert "nodes" (toJSON ([] :: [Value])) . KeyMap.insert "totalCount" (Number 0)

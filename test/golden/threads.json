@@ -2,7 +2,7 @@
   "reviewThreads": [
     {
       "site": {"path": "src/a.hs", "line": {"tag": "OnNewLine", "contents": 12}},
-      "resolution": "Resolved",
+      "resolution": {"tag": "Resolved", "contents": "example-user"},
       "standing": "Current",
       "comments": [
         {
@@ -23,7 +23,7 @@
     },
     {
       "site": {"path": "src/b.hs", "line": {"tag": "OnOldLine", "contents": 3}},
-      "resolution": "Unresolved",
+      "resolution": {"tag": "Unresolved"},
       "standing": "Current",
       "comments": [
         {
@@ -51,7 +51,7 @@
     },
     {
       "site": {"path": "src/c.hs", "line": {"tag": "OnFile"}},
-      "resolution": "Unresolved",
+      "resolution": {"tag": "Unresolved"},
       "standing": "Outdated",
       "comments": [
         {
@@ -65,7 +65,7 @@
     },
     {
       "site": {"path": "src/d.hs", "line": {"tag": "OnUnknownLine"}},
-      "resolution": "Resolved",
+      "resolution": {"tag": "Resolved", "contents": null},
       "standing": "Outdated",
       "comments": [
         {
