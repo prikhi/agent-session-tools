@@ -377,7 +377,9 @@ tests =
                         emptyWorld
                             { jobs =
                                 Map.fromList
-                                    [((repository, failedJob.jobId), failedJob), ((repository, skippedJob.jobId), skippedJob)]
+                                    [ ((repository, failedJob.jobId), failedJob)
+                                    , ((repository, skippedJob.jobId), skippedJob)
+                                    ]
                             , jobLogs = Map.fromList [((repository, failedJob.jobId), decodeJobLog logBytes)]
                             }
                     handler request = pure $ case request.path of
@@ -424,16 +426,20 @@ tests =
             real @?= fst (fake world $ runRunsFake program)
             map (fmap length) real @?= [Right 4, Left $ NotFound $ runJobsPath $ RunId 9]
             length seen @?= listRunJobsRequests 4 + listRunJobsRequests 0
-        , testCase "listRunJobs: 150 jobs over two pages, the Link header followed; the fake lists the same; one per page" $ do
-            jobs <- traverse (decoded decodeJob . Aeson.encode . jobObject) [1 .. 150]
-            let world = emptyWorld {runJobs = Map.fromList [((repository, RunId 10000000200), jobs)]}
-                program :: (Runs :> es) => Eff es (Either ApiFailure [Job])
-                program = listRunJobs repository (RunId 10000000200)
-            (real, seen) <- viaServer (runJobsPages 150) $ \client -> runRunsGitHub client program
-            real @?= fst (fake world $ runRunsFake program)
-            fmap (map (.jobId)) real @?= Right (map (JobId . (200000000000 +)) [1 .. 150])
-            length seen @?= listRunJobsRequests 150
-            map (lookup "page" . queryOf) seen @?= [Nothing, Just (Just "2")]
+        , testCase
+            ( "listRunJobs: 150 jobs over two pages, the Link header followed; the fake lists the same; one per"
+                <> " page"
+            )
+            $ do
+                jobs <- traverse (decoded decodeJob . Aeson.encode . jobObject) [1 .. 150]
+                let world = emptyWorld {runJobs = Map.fromList [((repository, RunId 10000000200), jobs)]}
+                    program :: (Runs :> es) => Eff es (Either ApiFailure [Job])
+                    program = listRunJobs repository (RunId 10000000200)
+                (real, seen) <- viaServer (runJobsPages 150) $ \client -> runRunsGitHub client program
+                real @?= fst (fake world $ runRunsFake program)
+                fmap (map (.jobId)) real @?= Right (map (JobId . (200000000000 +)) [1 .. 150])
+                length seen @?= listRunJobsRequests 150
+                map (lookup "page" . queryOf) seen @?= [Nothing, Just (Just "2")]
         , testCase
             ( "listWorkflowRuns: one page of the newest completed pushes on the branch, at most the count asked;"
                 <> " the fake lists the same; one request"
@@ -460,8 +466,8 @@ tests =
                 real @?= fst (fake world $ runRunsFake program)
                 fmap (map (.runId)) real @?= Right (map RunId [10000000300, 10000000290, 10000000280])
                 length seen @?= listWorkflowRunsRequests
-                fst (fake world $ runRunsFake $ listWorkflowRuns repository (WorkflowId 4000001) (branch "main") (RecentRuns 2))
-                    @?= Right (take 2 listed)
+                let two = listWorkflowRuns repository (WorkflowId 4000001) (branch "main") (RecentRuns 2)
+                fst (fake world $ runRunsFake two) @?= Right (take 2 listed)
         , testCase
             ( "rerunJob: the 201 with no body is Right () and a missing job NotFound at the rerun path, through"
                 <> " both; the fake raises the attempt"
@@ -474,9 +480,9 @@ tests =
                             { jobs = Map.fromList [((repository, job.jobId), job)]
                             , runs = Map.fromList [((repository, run.runId), run)]
                             }
+                    rerunPath = ["repos", "example-org", "example-repo", "actions", "jobs", "100000000201", "rerun"]
                     handler request = pure $ case (request.method, request.path) of
-                        ("POST", ["repos", "example-org", "example-repo", "actions", "jobs", "100000000201", "rerun"]) ->
-                            responseLBS status201 [] ""
+                        ("POST", path) | path == rerunPath -> responseLBS status201 [] ""
                         _ -> missing
                     program :: (RunWrites :> es) => Eff es [Either ApiFailure ()]
                     program = sequence [rerunJob repository (JobId 100000000201), rerunJob repository (JobId 9)]

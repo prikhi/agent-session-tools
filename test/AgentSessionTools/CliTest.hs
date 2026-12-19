@@ -27,7 +27,7 @@ import Hedgehog.Range qualified as Range
 
 import AgentSessionTools.Assert (assertContains, assertLeft, assertNotContains, assertPlainAscii)
 import AgentSessionTools.Build (gateName, gateNames, word)
-import AgentSessionTools.Checks.Types (CheckScope (..), WriteMode (..))
+import AgentSessionTools.Checks.Types (CheckScope (..), WriteMode (..), logTailLength)
 import AgentSessionTools.Cli (parseArgv)
 import AgentSessionTools.Cli.Checks
     ( checksStatusExitHelp
@@ -210,13 +210,15 @@ lawTests =
         assertContains "--all adds the optional checks" statusHelp
         assertContains "each further 100 adds one" statusHelp
         assertContains "State files: none" statusHelp
-        assertContains "a skipping required check counts as passing (the verdict says pass or skip)" statusHelp
+        assertContains "a skipping required check counts as passing (the OK line reads 'pass or skip')" statusHelp
+        assertContains "checks classify N after a red required check, git merge of the base" statusHelp
         classifyHelp <- flatHelp ["checks", "classify"]
         assertContains "Run it before any rerun or fix on a red check of pull request N" classifyHelp
-        assertContains "JOB is the job's name as checks status lists it, in single quotes when it holds a" classifyHelp
-        assertContains
-            "Stopped (cancelled, timed out, failed at startup or stale), RunnerFailed (no step concluded)"
-            classifyHelp
+        assertContains "in single quotes for the shell, as the tool's next: lines print it" classifyHelp
+        let tailWords = "the log's last " <> T.pack (show logTailLength) <> " lines up to its last ##[error] line"
+        assertContains tailWords classifyHelp
+        assertContains "Stopped (cancelled, timed out, failed at startup or stale, GitHub's conclusion" classifyHelp
+        assertContains "RunnerFailed (no step concluded), Setup (the failing step matches the profile's" classifyHelp
         assertContains "or Undecided where the evidence runs out before a clause can decide" classifyHelp
         assertContains "a rerun is allowed for Stopped, RunnerFailed, Setup and Flaky" classifyHelp
         assertContains "each red job adds 2 (its job and its log) and each distinct run adds 3 plus" classifyHelp
@@ -224,7 +226,7 @@ lawTests =
         rerunHelp <- flatHelp ["checks", "rerun"]
         assertContains "Run it once, after classify" rerunHelp
         assertContains "every 5 s for up to 30 s" rerunHelp
-        assertContains "--dry-run runs every pre-check and posts nothing; the report names the request" rerunHelp
+        assertContains "--dry-run runs every pre-check, posts nothing and records nothing; the report names" rerunHelp
         let atMost = "each further poll adds one, at most " <> T.pack (show rerunRequestsAtMost) <> " in all"
         assertContains atMost rerunHelp
         rerunRequestsAtMost @?= 9

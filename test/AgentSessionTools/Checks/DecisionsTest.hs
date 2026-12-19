@@ -7,8 +7,9 @@ order of its clauses, each pinned by the case the order exists for; the
 failing step, the matrix siblings and whether one passed, the base
 branch's buckets; what a log yields (the exit code, the tail ending at
 the last error line, a cancelled log's); the job behind the rollup entry
-of a name ('rollupJob', a duplicated name resolved by the saved
-classifications); the rerun decision by enumeration of 'RerunRefusal'
+of a name ('rollupJob', a duplicated name resolved by the state's saved
+classifications and recorded reruns, a tie by the rollup's order); the
+rerun decision by enumeration of 'RerunRefusal'
 through 'rerunDecision' (one fact set per constructor, each forbidden
 class included), the order of its clauses, and the classes a rerun may
 follow; and the poll's next step. The variants are built whole through
@@ -54,7 +55,6 @@ import AgentSessionTools.Checks.Internal.Classify
     , classifiedOf
     , failingStepOf
     , logEvidence
-    , logTailLength
     , redClassOf
     , selectTargets
     , siblingsOf
@@ -67,12 +67,13 @@ import AgentSessionTools.Checks.Internal.Rerun
     , rerunDecision
     , rollupJob
     )
-import AgentSessionTools.Checks.State (SavedClassification (..))
+import AgentSessionTools.Checks.State (ChecksState (..), RerunRecord (..), SavedClassification (..))
 import AgentSessionTools.Checks.Types
     ( Classified (..)
     , FailingStep (..)
     , MissingEvidence (..)
     , RedClass (..)
+    , logTailLength
     , rerunPollBound
     , rerunPollSeconds
     )
@@ -86,7 +87,7 @@ import AgentSessionTools.GitHub.Checks
     , CommitStatus (..)
     , JobId (..)
     , JobName (..)
-    , JobRef
+    , JobRef (..)
     , RunAttempt (..)
     , RunId (..)
     , StepName (..)
@@ -115,17 +116,18 @@ targetTests :: [TestTree]
 targetTests =
     [ testCase "no job named: every red required check with a job is a target, one without a job is listed" $
         selectTargets Nothing rollup
-            @?= Right ClassifyTargets {targets = [failedRef], withoutJob = [CheckName "external-gate"]}
+            @?= Right ClassifyTargets {targets = [failedRef], noJobBehind = [CheckName "external-gate"]}
     , testCase "a job named: every red entry of its name, required or not; the optional red job is a target" $
         selectTargets (Just $ JobName "lint (optional)") rollup
-            @?= Right ClassifyTargets {targets = [lintRef], withoutJob = []}
+            @?= Right ClassifyTargets {targets = [lintRef], noJobBehind = []}
     , testCase "a job named with two red entries on different runs: both are targets, in the rollup's order" $
         selectTargets (Just shardName) (rollup <> [shardEntry laterRef])
-            @?= Right ClassifyTargets {targets = [failedRef, laterRef], withoutJob = []}
+            @?= Right ClassifyTargets {targets = [failedRef, laterRef], noJobBehind = []}
     , testCase "a name on no entry, a name none of whose entries is red, and a red name with no job behind it" $ do
-        selectTargets (Just $ JobName "nope") rollup @?= Left (JobNotOnRollup $ JobName "nope")
-        selectTargets (Just $ JobName "check") rollup @?= Left (JobNotRed $ CheckName "check")
-        selectTargets (Just $ JobName "external-gate") rollup @?= Left (NoJobBehind $ CheckName "external-gate")
+        selectTargets (Just $ JobName "nope") rollup @?= Left (ClassifyJobNotOnRollup $ JobName "nope")
+        selectTargets (Just $ JobName "check") rollup @?= Left (ClassifyJobNotRed $ CheckName "check")
+        selectTargets (Just $ JobName "external-gate") rollup
+            @?= Left (ClassifyNoJobBehind $ CheckName "external-gate")
     ]
   where
     rollup =
@@ -195,6 +197,8 @@ classOrderTests =
     , testCase "a failed job with no step is RunnerFailed; a stopped job with steps that concluded is Stopped" $ do
         redClassOf setupSteps (withJob $ shard (CompletedWith ConclusionFailure) []) @?= RunnerFailed
         redClassOf setupSteps (withJob $ shard (CompletedWith ConclusionTimedOut) failedSteps) @?= Stopped
+    , testCase "a failed job whose steps all stopped short of a conclusion is RunnerFailed, as one with no step is" $
+        redClassOf setupSteps (withJob $ shard (CompletedWith ConclusionFailure) unfinishedSteps) @?= RunnerFailed
     , testCase "Setup before the base clauses: a setup step failed with the base red, and with no base run" $ do
         redClassOf setupSteps (evidence setupJob [passedSibling] [Fail] (Just failedLog)) @?= Setup
         redClassOf setupSteps (evidence setupJob [passedSibling] [] (Just failedLog)) @?= Setup
@@ -264,6 +268,11 @@ failedJob = shard (CompletedWith ConclusionFailure) failedSteps
 failedSteps :: [Step]
 failedSteps =
     [step "Set up job" $ CompletedWith ConclusionSuccess, step "Run the tests" $ CompletedWith ConclusionFailure]
+
+
+-- | Steps that never reached a conclusion: one in progress, one queued.
+unfinishedSteps :: [Step]
+unfinishedSteps = [step "Set up job" $ NotCompleted CheckInProgress, step "Run the tests" $ NotCompleted CheckQueued]
 
 
 -- | A matrix job whose job failed while every step passed: no failing
@@ -370,18 +379,40 @@ evidenceTests =
 rollupTests :: [TestTree]
 rollupTests =
     [ testCase "one entry with a job is the one, classified or not; no entry, and no job behind, are errors" $ do
-        rollupJob shardName [] [shardEntry failedRef] @?= Right (Right failedRef)
-        rollupJob shardName [saved (utc 9 0) failedRef] [shardEntry failedRef] @?= Right (Right failedRef)
-        rollupJob (JobName "nope") [] [shardEntry failedRef] @?= Left (RerunJobNotOnRollup $ JobName "nope")
-        rollupJob (JobName "external-gate") [] [statusContext "external-gate" Required StatusFailure]
+        rollupJob shardName fresh [shardEntry failedRef] @?= Right (Right failedRef)
+        rollupJob shardName (stateOf [saved (utc 9 0) failedRef] []) [shardEntry failedRef]
+            @?= Right (Right failedRef)
+        rollupJob (JobName "nope") fresh [shardEntry failedRef] @?= Left (RerunJobNotOnRollup $ JobName "nope")
+        rollupJob (JobName "external-gate") fresh [statusContext "external-gate" Required StatusFailure]
             @?= Left (RerunNoJobBehind $ CheckName "external-gate")
     , testCase "several entries of one name: none classified is NotClassified; one is it; several, the newest" $ do
         let entries = [shardEntry laterRef, shardEntry failedRef]
-        rollupJob shardName [] entries @?= Right (Left $ NotClassified shardName)
-        rollupJob shardName [saved (utc 9 0) failedRef] entries @?= Right (Right failedRef)
-        rollupJob shardName [saved (utc 9 0) failedRef, saved (utc 9 5) laterRef] entries @?= Right (Right laterRef)
-        rollupJob shardName [saved (utc 9 5) failedRef, saved (utc 9 0) laterRef] entries @?= Right (Right failedRef)
+        rollupJob shardName fresh entries @?= Right (Left $ NotClassified shardName)
+        rollupJob shardName (stateOf [saved (utc 9 0) failedRef] []) entries @?= Right (Right failedRef)
+        rollupJob shardName (stateOf [saved (utc 9 0) failedRef, saved (utc 9 5) laterRef] []) entries
+            @?= Right (Right laterRef)
+        rollupJob shardName (stateOf [saved (utc 9 5) failedRef, saved (utc 9 0) laterRef] []) entries
+            @?= Right (Right failedRef)
+    , testCase "several entries classified at one time (one classify call saved both): the first in rollup order" $ do
+        let entries = [shardEntry failedRef, shardEntry laterRef]
+        rollupJob shardName (stateOf [saved (utc 9 0) failedRef, saved (utc 9 0) laterRef] []) entries
+            @?= Right (Right failedRef)
+        rollupJob shardName (stateOf [saved (utc 9 0) laterRef, saved (utc 9 0) failedRef] []) entries
+            @?= Right (Right failedRef)
+    , testCase "a candidate with a rerun recorded is passed over for the other; every one recorded, the pick stays" $ do
+        let entries = [shardEntry failedRef, shardEntry laterRef]
+            both = stateOf [saved (utc 9 0) failedRef, saved (utc 9 0) laterRef]
+        rollupJob shardName (both [rerunOf failedRef]) entries @?= Right (Right laterRef)
+        rollupJob shardName (both [rerunOf failedRef, rerunOf laterRef]) entries @?= Right (Right failedRef)
     ]
+  where
+    fresh = stateOf [] []
+    rerunOf reference = RerunRecord {runId = reference.runId, jobName = shardName, at = utc 9 30}
+
+
+-- | A state holding the classifications and the rerun records given.
+stateOf :: [SavedClassification] -> [RerunRecord] -> ChecksState
+stateOf classifications reruns = ChecksState {classifications, reruns}
 
 
 -- | A classification of the matrix job's name behind the reference,
@@ -416,6 +447,15 @@ rerunTests =
         $ do
             rerunDecision (facts runningRun Nothing False) @?= Left (RunStillInProgress $ RunId 10000000200)
             rerunDecision (facts completedRun (Just $ classifiedAs Ours) True) @?= Left (AlreadyRerun recordedData)
+    , testCase
+        ( "the clause order: a run still in progress at attempt 2, classified at 1, is RunStillInProgress,"
+            <> " recorded or not"
+        )
+        $ do
+            rerunDecision (facts runningMoved (Just $ classifiedAs Flaky) False)
+                @?= Left (RunStillInProgress $ RunId 10000000200)
+            rerunDecision (facts runningMoved (Just $ classifiedAs Flaky) True)
+                @?= Left (RunStillInProgress $ RunId 10000000200)
     , testCase "the classes a rerun may follow, by enumeration through forbiddenOf" $
         map forbiddenOf everyRedClass
             @?= [Nothing, Nothing, Nothing, Just ForbidsBaseRed, Nothing, Just ForbidsOurs]
@@ -435,7 +475,7 @@ rerunTests =
         [ (RunStillInProgress $ RunId 10000000200, facts runningRun Nothing False)
         , (NotClassified shardName, facts completedRun Nothing False)
         ,
-            ( AttemptMoved AttemptMovedData {attemptClassified = RunAttempt 1, current = RunAttempt 2}
+            ( AttemptMoved AttemptMovedData {classifiedAttempt = RunAttempt 1, currentAttempt = RunAttempt 2}
             , facts movedRun (Just $ classifiedAs Flaky) False
             )
         , (AlreadyRerun recordedData, facts completedRun (Just $ classifiedAs Flaky) True)
@@ -447,11 +487,12 @@ rerunTests =
                ]
     undecided = classifiedAs . Undecided
     runningRun = workflowRun 10000000200 1 (NotCompleted CheckInProgress) :: WorkflowRun
+    runningMoved = workflowRun 10000000200 2 (NotCompleted CheckInProgress) :: WorkflowRun
     movedRun = workflowRun 10000000200 2 (CompletedWith ConclusionFailure)
     everyRefusal =
         [ RunStillInProgress $ RunId 10000000200
         , NotClassified shardName
-        , AttemptMoved AttemptMovedData {attemptClassified = RunAttempt 1, current = RunAttempt 2}
+        , AttemptMoved AttemptMovedData {classifiedAttempt = RunAttempt 1, currentAttempt = RunAttempt 2}
         , AlreadyRerun recordedData
         , ClassForbids ForbidsOurs
         , ClassForbids ForbidsBaseRed

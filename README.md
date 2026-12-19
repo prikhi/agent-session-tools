@@ -31,18 +31,19 @@ Six commands exist today:
   `checks status N` answers whether the required checks pass (and nothing
   about the optional ones unless `--all` asks); `checks classify N [JOB]`
   answers why a red job is red, from its evidence (the runner, the failing
-  step and its exit code, the log's tail, the base branch's results, the
-  results of the other jobs of the same matrix), with one class per job:
-  Stopped (cancelled or timed out), RunnerFailed (no step concluded),
-  Setup (a setup step failed), BaseRed (the base is red on the same job),
-  Flaky (another job of the same matrix passed the step), Ours (the
-  change's own failure), or Undecided (what the evidence lacked); and
-  `checks rerun N JOB [--dry-run]` reruns a classified job once per
-  workflow run and job name, refusing while its run is in progress, when
-  its attempt moved since the classification, when a rerun is already
-  recorded, or when the class forbids one. `JOB` is the job's name as
-  `checks status` lists it, in single quotes when it holds a space or a
-  parenthesis, as the next lines print it.
+  step and its exit code, the log's last 30 lines ending at its last error
+  line, the base branch's results, the results of the other jobs of the
+  same matrix), with one class per job: Stopped (cancelled, timed out,
+  failed at startup or stale), RunnerFailed (no step concluded), Setup
+  (the failing step matches the profile's setup-steps), BaseRed (the base
+  is red on the same job), Flaky (another job of the same matrix passed
+  the step), Ours (the change's own failure), or Undecided (what the
+  evidence lacked); and `checks rerun N JOB [--dry-run]` reruns a
+  classified job once per workflow run and job name, refusing while its
+  run is in progress, when its attempt moved since the classification,
+  when a rerun is already recorded, or when the class forbids one. `JOB`
+  is the job's name as `checks status` lists it, in single quotes for the
+  shell, as the tool's own `next:` lines print it.
 
 The commands to come will answer what is new on a pull request and what a
 session cost. Every command

@@ -1,6 +1,7 @@
 {- | The text of the @checks@ reports: status's verdict and one aligned
-line per check, classify's count and one block per red job with its
-evidence and the log's tail, rerun's one line (two under @--dry-run@).
+line per check, classify's count line and one block per red job with
+its evidence and the log's tail, rerun's one line (two under
+@--dry-run@).
 The tool's own words are ASCII; a check's name, a step's name, a
 runner's name, a details page and the log's lines, which it echoes,
 are folded by 'plainText' (a control that would break a line shown as
@@ -19,7 +20,7 @@ import Data.Text (Text)
 
 import Data.Text qualified as T
 
-import AgentSessionTools.Checks.Failure (checksClassifyNext, checksStatusNext)
+import AgentSessionTools.Checks.Failure (checksClassifyNext, checksClassifyRequiredNext, checksStatusNext)
 import AgentSessionTools.Checks.Types
     ( CheckVerdict (..)
     , ChecksClassifyReport (..)
@@ -44,6 +45,7 @@ import AgentSessionTools.GitHub.Checks
     , RunId (..)
     , StepName (..)
     , isRed
+    , jobBehind
     , jobNameOf
     )
 import AgentSessionTools.GitHub.Runs (Runner (..))
@@ -67,15 +69,19 @@ import AgentSessionTools.Text (count, plainText, quoted, showText)
 -- required checks pass@, or @pass or skip@ when a required check is
 -- skipping. Then one line per required check in aligned columns: its
 -- bucket, its name and its details page (@-@ for none). Under @--all@,
--- @optional:@ then the optional checks the same way, each red one
--- followed by its own next line, @checks classify N JOB@, since a red
--- optional check is classified by name. Then the next command on its
--- own line for a conflicting head (@git merge origin/\<base\>@, the ref
--- quoted) and for a pending or empty rollup (@checks status N@ under
--- the profile, to read again). A status context (a commit status an app
--- or a push posts, with no job behind it) lists as any check does. From
--- one required check @check@ passed with a details page, the text is
--- @OK: 1 required check passes@, then @pass  check  https://...@.
+-- @optional:@ then the optional checks the same way, each red one with
+-- a workflow job behind it followed by its own next line, @checks
+-- classify N JOB@, since a red optional check is classified by name
+-- (a red app's check or status context has no job to classify, so no
+-- line). Then the next command on its own line: after a red required
+-- check, @checks classify N@ under the profile, which classifies every
+-- red required job; for a conflicting head, @git merge origin/\<base\>@,
+-- the ref quoted; for a pending or empty rollup, @checks status N@
+-- under the profile, to read again. A status context (a commit status
+-- an app or a push posts, with no job behind it) lists as any check
+-- does. From one required check @check@ passed with a details page,
+-- the text is @OK: 1 required check passes@, then
+-- @pass  check  https://...@.
 renderChecksStatus :: Maybe ProfileName -> PullNumber -> ChecksStatusReport -> Text
 renderChecksStatus profile number report =
     T.unlines $ verdictLine : checkLines report.required <> optionalLines <> nextLines
@@ -89,22 +95,28 @@ renderChecksStatus profile number report =
         NoRequiredCheck -> "WARN: no required check yet"
         AllPass counts -> "OK: " <> count counts.total "required check" <> passWords counts
     ofTotal counts = showText counts.counted <> " of " <> count counts.total "required check"
-    passWords counts =
-        (if counts.total == 1 then " passes" else " pass")
-            <> (if counts.counted == 0 then "" else if counts.total == 1 then " or skips" else " or skip")
+    -- The verb agrees with the total; "or skip" follows when any check
+    -- skips: the first clause that fits wins.
+    passWords counts
+        | counts.counted == 0, counts.total == 1 = " passes"
+        | counts.counted == 0 = " pass"
+        | counts.total == 1 = " passes or skips"
+        | otherwise = " pass or skip"
     optionalLines = case report.optional of
         Nothing -> []
         Just checks -> "optional:" : concat (zipWith optionalLine (checkLines checks) checks)
-    -- A red optional check's row, then the next line that classifies it
-    -- by name.
+    -- A red optional check's row, then, where a workflow job stands
+    -- behind it, the next line that classifies it by name.
     optionalLine line check
-        | isRed check.bucket = [line, nextLine $ checksClassifyNext profile number $ jobNameOf check.name]
+        | isRed check.bucket
+        , Just _ <- jobBehind check.facts =
+            [line, nextLine $ checksClassifyNext profile number $ jobNameOf check.name]
         | otherwise = [line]
     nextLines = case verdict of
+        RequiredRed _ -> [nextLine $ checksClassifyRequiredNext profile number]
         ConflictingBase _ -> ["next: git merge " <> quoted ("origin/" <> report.base.unBranch)]
         RequiredPending _ -> [againLine]
         NoRequiredCheck -> [againLine]
-        RequiredRed _ -> []
         AllPass _ -> []
     againLine = nextLine $ checksStatusNext profile number
     nextLine next = "next: " <> next.unNextCommand
@@ -140,7 +152,7 @@ bucketWord = \case
     Skipping -> "skipping"
 
 
--- | The classify report as text. The first line is the verdict: @2 red
+-- | The classify report as text. The first line is the count: @2 red
 -- jobs classified@, with @, 1 without a job@ when a red check has no job
 -- behind it. Then one block per job. Its heading line: the job's name,
 -- its class ('redClassWords'), its runner's name (@-@ while no machine
@@ -157,13 +169,13 @@ bucketWord = \case
 -- step: test, exit 3@, @  base: pass@, @  siblings passed: yes@, @  log
 -- tail:@ and @    x@.
 renderChecksClassify :: ChecksClassifyReport -> Text
-renderChecksClassify report = T.unlines $ verdict : concatMap jobLines report.classified <> withoutJobLines
+renderChecksClassify report = T.unlines $ countLine : concatMap jobLines report.classified <> noJobBehindLines
   where
-    verdict = count (length report.classified) "red job" <> " classified" <> withoutJobCount
-    withoutJobCount = case report.withoutJob of
+    countLine = count (length report.classified) "red job" <> " classified" <> noJobBehindCount
+    noJobBehindCount = case report.noJobBehind of
         [] -> ""
         names -> ", " <> showText (length names) <> " without a job"
-    withoutJobLines = ["no job behind: " <> plainText name.unCheckName | name <- report.withoutJob]
+    noJobBehindLines = ["no job behind: " <> plainText name.unCheckName | name <- report.noJobBehind]
     jobLines classified =
         heading classified
             : [ "  failing step: " <> failingStepWords classified.failingStep

@@ -28,6 +28,7 @@ module AgentSessionTools.Build
     , statusContext
     , step
     , job
+    , jobInRun
     , workflowRun
     , logLine
     , classifiedAs
@@ -244,13 +245,20 @@ step name progress = Step {name = StepName name, progress}
 
 -- | A job of run 10000000200 at attempt 1: its id, its name, its
 -- progress and its steps, on the runner @example-runner@ with the label
--- @example-large@.
+-- @example-large@ ('jobInRun').
 job :: Int -> Text -> CheckRunProgress -> [Step] -> Job
-job jobId name progress steps =
+job = jobInRun 10000000200
+
+
+-- | A job of the run at attempt 1: the run's id, the job's id, its name,
+-- its progress and its steps, on the runner @example-runner@ with the
+-- label @example-large@.
+jobInRun :: Int -> Int -> Text -> CheckRunProgress -> [Step] -> Job
+jobInRun runId jobId name progress steps =
     Job
         { jobId = JobId jobId
         , name = JobName name
-        , runId = RunId 10000000200
+        , runId = RunId runId
         , attempt = RunAttempt 1
         , progress
         , steps

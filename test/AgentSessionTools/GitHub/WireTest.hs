@@ -473,7 +473,7 @@ buckets =
             [conclusion | conclusion <- [minBound .. maxBound], isStopped conclusion]
                 @?= [conclusion | conclusion <- [minBound .. maxBound], checkRun (CompletedWith conclusion) == Cancel]
         , testCase "the REST spellings round-trip through their parsers; each is the GraphQL spelling in lowercase" $ do
-            [status | status <- [minBound .. maxBound], parseCheckStatusRest (checkStatusRestName status) /= Just status]
+            [held | held <- [minBound .. maxBound], parseCheckStatusRest (checkStatusRestName held) /= Just held]
                 @?= []
             [c | c <- [minBound .. maxBound], parseCheckConclusionRest (checkConclusionRestName c) /= Just c] @?= []
             checkStatusRestName CheckInProgress @?= "in_progress"

@@ -34,9 +34,9 @@ import AgentSessionTools.State (StateCodec, StateDir, recordCodec, stateFilePath
 -- | The state file @checks/\<pr\>.json@: every classification saved for
 -- the pull request, and every rerun recorded.
 data ChecksState = ChecksState
-    { classified :: [SavedClassification]
-    -- ^ The classifications, one per run id and job name, in the order
-    -- they were saved.
+    { classifications :: [SavedClassification]
+    -- ^ The classifications saved, one per run id and job name, in the
+    -- order they were saved.
     , reruns :: [RerunRecord]
     -- ^ The reruns posted, in order.
     }
@@ -88,17 +88,17 @@ instance FromJSON RerunRecord
 -- the state dir, the one spelling of the path. From the state dir @/s@
 -- and pull request 7 it is @/s/checks/7.json@.
 checksStateFile :: StateDir -> PullNumber -> FilePath
-checksStateFile stateDir number = stateFilePath stateDir $ "checks" </> show number.unPullNumber <> ".json"
+checksStateFile stateDir number = stateFilePath stateDir $ "checks" </> (show number.unPullNumber <> ".json")
 
 
 -- | The state before anything was saved: a file not written yet.
 emptyChecksState :: ChecksState
-emptyChecksState = ChecksState {classified = [], reruns = []}
+emptyChecksState = ChecksState {classifications = [], reruns = []}
 
 
 -- | The state file: version 1, then the state's fields as its JSON form
 -- has them ('recordCodec'). From a fresh state the file reads
--- @{"version":1,"classified":[],"reruns":[]}@.
+-- @{"version":1,"classifications":[],"reruns":[]}@.
 checksStateCodec :: StateCodec ChecksState
 checksStateCodec = recordCodec 1
 
@@ -108,7 +108,7 @@ checksStateCodec = recordCodec 1
 -- evidence; of @a@ in run 2, 'Nothing'.
 classificationFor :: RunId -> JobName -> ChecksState -> Maybe Classified
 classificationFor runId jobName state =
-    case [saved.evidence | saved <- state.classified, sameKey saved.evidence] of
+    case [saved.evidence | saved <- state.classifications, sameKey saved.evidence] of
         found : _ -> Just found
         [] -> Nothing
   where
@@ -126,10 +126,10 @@ rerunRecorded runId jobName state = any (\record -> record.runId == runId && rec
 -- job @a@ of run 1, the state holds the new one alone.
 withClassification :: UTCTime -> Classified -> ChecksState -> ChecksState
 withClassification at evidence state =
-    ChecksState {classified = others <> [SavedClassification {at, evidence}], reruns = state.reruns}
+    ChecksState {classifications = others <> [SavedClassification {at, evidence}], reruns = state.reruns}
   where
-    others = filter (not . sameKey . (.evidence)) state.classified
-    sameKey saved = saved.job.runId == evidence.job.runId && saved.jobName == evidence.jobName
+    others = filter (not . sameKey . (.evidence)) state.classifications
+    sameKey other = other.job.runId == evidence.job.runId && other.jobName == evidence.jobName
 
 
 -- | The state with the classifications saved at the time, in order, so
@@ -144,4 +144,4 @@ withClassifications at classified state = foldl' (flip $ withClassification at) 
 -- rerun and a record of job @a@ of run 1, a state whose reruns are that
 -- one record.
 withRerun :: RerunRecord -> ChecksState -> ChecksState
-withRerun record state = ChecksState {classified = state.classified, reruns = state.reruns <> [record]}
+withRerun record state = ChecksState {classifications = state.classifications, reruns = state.reruns <> [record]}

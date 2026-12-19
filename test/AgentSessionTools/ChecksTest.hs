@@ -57,6 +57,7 @@ import AgentSessionTools.Build
     , checkRun
     , fullSha
     , job
+    , jobInRun
     , jobRef
     , logLine
     , repository
@@ -176,8 +177,11 @@ import AgentSessionTools.Render (renderChecksClassify, renderChecksRerun, render
 import AgentSessionTools.State (StateDir (..), StateFailure (..), StateProblem (..), decodeStateFile)
 
 
--- | The checks. The rerun group runs under a timeout, so a poll that
--- never reaches its bound fails instead of hanging the suite.
+-- | The checks. The rerun group runs under a timeout of 10 s, so a poll
+-- that never reaches its bound fails instead of hanging the suite: the
+-- whole suite runs in about 3 s on the fake clock, which never sleeps,
+-- so 10 s is several times the suite's own run and tells a slow machine
+-- from a hang.
 tests :: TestTree
 tests =
     testGroup
@@ -227,6 +231,16 @@ statusTests =
                 , "fail  lint (optional)  " <> detailsUrl "lint (optional)"
                 , "next: agent-session-tools --profile 'example' checks classify 7 'lint (optional)'"
                 ]
+    , testCase "a red optional check with no job behind it (an app's check) under --all gets no classify next line" $ do
+        let redApp = checkRun "code-scan" Optional failed Nothing
+        report <- assertRight $ status (worldWith $ checksOf [green, redApp]) EveryCheck
+        exitCode (checksStatusExit report) @?= exitCode Done
+        T.lines (renderChecksStatus Nothing (PullNumber 7) report)
+            @?= [ "OK: 1 required check passes"
+                , "pass  check  " <> detailsUrl "check"
+                , "optional:"
+                , "fail  code-scan  " <> detailsUrl "code-scan"
+                ]
     , testCase "one checks read per run, as checksStatusRequests says" $ do
         let (_, _, calls) = runPureEff $ runFake world $ runActivityFake $ checksStatus $ statusInput RequiredOnly
         calls @?= [GotChecks $ PullNumber 7]
@@ -261,7 +275,7 @@ classifyTests =
         let (result, after, calls, waits) = classifyOn world $ classifyInput Nothing (utc 9 0)
         report <- assertRight result
         report.headSha @?= fullSha "a"
-        report.withoutJob @?= []
+        report.noJobBehind @?= []
         classified <- one report.classified
         classified.job @?= jobRef 100000000201 10000000200 1
         classified.jobName @?= JobName "Build (fast, p0:2)"
@@ -273,8 +287,8 @@ classifyTests =
         waits @?= []
         assertGolden "checks-classify.json" report
         state <- stateOn after
-        map (.at) state.classified @?= [utc 9 0]
-        map (.evidence) state.classified @?= [classified]
+        map (.at) state.classifications @?= [utc 9 0]
+        map (.evidence) state.classifications @?= [classified]
         state.reruns @?= []
         stateFileOn after >>= assertGolden "checks-state.json"
         calls
@@ -289,17 +303,22 @@ classifyTests =
                 ]
     , testCase "the request count is the constants' sum: the rollup, 2 per red job, 3 plus recent-runs per run" $ do
         let (_, _, calls, _) = classifyOn world $ classifyInput Nothing (utc 9 0)
-            perRun = getRunRequests + listRunJobsRequests 4 + listWorkflowRunsRequests + 2 * listRunJobsRequests 1
-            expected = getChecksRequests + (getJobRequests + getJobLogRequests) + perRun
+            expected = getChecksRequests + perRedJob + perRun
         length (filter isGitHubCall calls) @?= expected
         expected @?= 8
-    , testCase "two red matrix jobs of one run: the run, its jobs and the base are read once, both jobs classified" $ do
-        let (result, _, calls, _) = classifyOn twoRedShards $ classifyInput Nothing (utc 9 0)
+    , testCase "two red matrix jobs of one run: the run, its jobs and the base are read once, both saved in order" $ do
+        let (result, after, calls, _) = classifyOn twoRedShards $ classifyInput Nothing (utc 9 0)
         fmap (map (.jobName) . (.classified)) result
             @?= Right [JobName "Build (fast, p0:2)", JobName "Build (fast, p1:2)"]
         filter (== GotRun (RunId 10000000200)) calls @?= [GotRun $ RunId 10000000200]
         filter (== ListedRunJobs (RunId 10000000200)) calls @?= [ListedRunJobs $ RunId 10000000200]
-        length (filter isGitHubCall calls) @?= 10
+        length (filter isGitHubCall calls) @?= getChecksRequests + 2 * perRedJob + perRun
+        -- The state file holds the two in the order they were classified.
+        state <- stateOn after
+        map (.evidence.jobName) state.classifications @?= [JobName "Build (fast, p0:2)", JobName "Build (fast, p1:2)"]
+    , testCase "a state file of a version this tool does not write is refused by name, through the checks codec" $
+        decodeStateFile checksStateCodec "{\"version\":2,\"classifications\":[],\"reruns\":[]}"
+            @?= Left (StateUnknownVersion 2)
     , testCase "the base decides: the newest same-named job failed is BaseRed; both read runs skipped is Undecided" $ do
         let failedBase = worldWithBase [baseJob failed] [baseJob passed]
             (baseRed, _, _, _) = classifyOn failedBase $ classifyInput Nothing (utc 9 0)
@@ -312,27 +331,29 @@ classifyTests =
             (again, after', _, _) = classifyOn after $ classifyInput (Just $ JobName "Build (fast, p0:2)") (utc 9 5)
         fmap (length . (.classified)) again @?= Right 1
         state <- stateOn after'
-        map (.at) state.classified @?= [utc 9 5]
+        map (.at) state.classifications @?= [utc 9 5]
     , testCase "a classify with nothing red writes no state file (a write that changes nothing is not a write)" $ do
         let (result, after, _, _) = classifyOn (worldWith allGreen) $ classifyInput Nothing (utc 9 0)
         fmap (.classified) result @?= Right []
         Map.lookup stateFile after.disk @?= Nothing
     , testCase "a job not on the rollup, one that is not red, and a red check with no job behind it: usage errors" $ do
         let errorOf input' = let (result, _, _, _) = classifyOn redContextWorld input' in result
-        errorOf (classifyInput (Just $ JobName "nope") (utc 9 0)) @?= Left (JobNotOnRollup $ JobName "nope")
-        errorOf (classifyInput (Just $ JobName "check") (utc 9 0)) @?= Left (JobNotRed $ CheckName "check")
+        errorOf (classifyInput (Just $ JobName "nope") (utc 9 0)) @?= Left (ClassifyJobNotOnRollup $ JobName "nope")
+        errorOf (classifyInput (Just $ JobName "check") (utc 9 0)) @?= Left (ClassifyJobNotRed $ CheckName "check")
         errorOf (classifyInput (Just $ JobName "external-gate") (utc 9 0))
-            @?= Left (NoJobBehind $ CheckName "external-gate")
+            @?= Left (ClassifyNoJobBehind $ CheckName "external-gate")
         let (unnamed, _, _, _) = classifyOn redContextWorld $ classifyInput Nothing (utc 9 0)
-        fmap (.withoutJob) unnamed @?= Right [CheckName "external-gate"]
+        fmap (.noJobBehind) unnamed @?= Right [CheckName "external-gate"]
     , testCase "a blocked GitHub fails the read as ClassifyReadFailed; a state file the disk refuses is unusable" $ do
         let (blocked, _, calls, _) = classifyOn world {blockedBy = Just Challenged} $ classifyInput Nothing (utc 9 0)
         blocked @?= Left (ClassifyReadFailed Challenged)
         calls @?= [GotChecks $ PullNumber 7]
         let refused = world {readRefused = \path -> if path == stateFile then Just NoPermission else Nothing}
-            (unusable, after, _, _) = classifyOn refused $ classifyInput Nothing (utc 9 0)
+            (unusable, after, afterRollup, _) = classifyOn refused $ classifyInput Nothing (utc 9 0)
         unusable @?= Left (ClassifyStateUnusable $ StateFailure stateFile $ StateUnreadable NoPermission)
         Map.lookup stateFile after.disk @?= Nothing
+        -- The state is read right after the rollup, so a refused file costs one request, not the run's.
+        afterRollup @?= [GotChecks $ PullNumber 7]
     , testCase "every ClassifyError through classifyErrorExit: a read by its failure, the state 6, a wrong name 2" $
         mapM_
             ( \(failure, expected) ->
@@ -342,9 +363,9 @@ classifyTests =
             [ (ClassifyReadFailed Challenged, Unreachable)
             , (ClassifyReadFailed $ NotFound $ pullPath repository $ PullNumber 8, UsageError)
             , (ClassifyStateUnusable unwritable, Unreachable)
-            , (JobNotOnRollup $ JobName "x", UsageError)
-            , (JobNotRed $ CheckName "x", UsageError)
-            , (NoJobBehind $ CheckName "x", UsageError)
+            , (ClassifyJobNotOnRollup $ JobName "x", UsageError)
+            , (ClassifyJobNotRed $ CheckName "x", UsageError)
+            , (ClassifyNoJobBehind $ CheckName "x", UsageError)
             ]
     , testCase "the request count on a head with nothing red is classifyRequests: the rollup alone" $ do
         let (_, _, calls, _) = classifyOn (worldWith allGreen) $ classifyInput Nothing (utc 9 0)
@@ -355,6 +376,11 @@ classifyTests =
         [exitCode $ checksClassifyExit report] @?= map (exitCode . fst) classifyExitHelp
     ]
   where
+    -- The requests one red job adds (its job and its log), and the
+    -- requests one distinct run adds on the main world (the run, its four
+    -- jobs, the base's runs and the two base runs' job lists).
+    perRedJob = getJobRequests + getJobLogRequests
+    perRun = getRunRequests + listRunJobsRequests 4 + listWorkflowRunsRequests + 2 * listRunJobsRequests 1
     -- The main world's head with the status context failed: the matrix
     -- job's run and the base's runs are still held, so it classifies.
     redContextWorld = world {activity = Map.fromList [((repository, PullNumber 7), redContext)]}
@@ -488,6 +514,22 @@ rerunTests =
         filter (== PostedRerun (JobId 100000000201)) calls @?= [PostedRerun $ JobId 100000000201]
         let (none, _, _, _) = rerunOn twoEntries {disk = Map.empty} $ rerunInput Post
         none @?= Right (Left $ NotClassified $ JobName "Build (fast, p0:2)")
+    , testCase
+        ( "two entries of one name classified in one call: the rerun takes the first in rollup order; after a"
+            <> " re-classify, the second rerun reaches the other run, whose rerun is not recorded"
+        )
+        $ do
+            let (both, after, _, _) = classifyOn twoRuns $ classifyInput (Just $ JobName "Build (fast, p0:2)") (utc 9 0)
+            fmap (map (.job) . (.classified)) both
+                @?= Right [jobRef 100000000201 10000000200 1, jobRef 100000000901 10000000900 1]
+            let (first, after', _, _) = rerunOn after $ rerunInput Post
+            firstReport <- assertRight first >>= assertRight
+            firstReport.job @?= jobRef 100000000201 10000000200 1
+            let (_, after'', _, _) = classifyOn after' $ classifyInput (Just $ JobName "Build (fast, p0:2)") (utc 9 5)
+                (second, _, calls, _) = rerunOn after'' $ rerunInput Post
+            secondReport <- assertRight second >>= assertRight
+            secondReport.job @?= jobRef 100000000901 10000000900 1
+            filter (== PostedRerun (JobId 100000000901)) calls @?= [PostedRerun $ JobId 100000000901]
     , testCase "a job not on the rollup is the call's error" $ do
         let (result, _, _, _) = rerunOn world $ rerunInputFor (JobName "nope") Post
         result @?= Left (RerunJobNotOnRollup $ JobName "nope")
@@ -522,6 +564,19 @@ rerunTests =
     ]
   where
     laterEntry = checkRun "Build (fast, p0:2)" Required failed (Just $ jobRef 100000000901 10000000900 1)
+    -- The main world with a second run, 10000000900, carrying a failed
+    -- job of the matrix job's name (job 100000000901) and a passing
+    -- sibling, its rollup entry after the main run's.
+    twoRuns =
+        world
+            { activity = Map.fromList [((repository, PullNumber 7), checksOf $ checkList <> [laterEntry])]
+            , runs = Map.insert (repository, RunId 10000000900) (workflowRun 10000000900 1 failed) world.runs
+            , jobs = Map.insert (repository, JobId 100000000901) laterFailed world.jobs
+            , jobLogs = Map.insert (repository, JobId 100000000901) failedLog world.jobLogs
+            , runJobs = Map.insert (repository, RunId 10000000900) [laterFailed, laterPassed] world.runJobs
+            }
+    laterFailed = jobInRun 10000000900 100000000901 "Build (fast, p0:2)" failed failedShard.steps
+    laterPassed = jobInRun 10000000900 100000000902 "Build (fast, p1:2)" passed passedShard.steps
 
 
 -- | The text forms.
@@ -540,9 +595,12 @@ textTests =
                 , "optional:"
                 , "skipping  lint (optional)  " <> detailsUrl "lint (optional)"
                 , "pass      code-scan        " <> detailsUrl "code-scan"
+                , "next: agent-session-tools checks classify 7"
                 ]
     , testCase
-        "status: the verdict words per clause, the merge next on a conflict with the ref quoted, status next if pending"
+        ( "status: the verdict words per clause; next classify N after a red required check, git merge with the ref"
+            <> " quoted on a conflict, status again while pending or empty, none when green"
+        )
         $ do
             let render = renderChecksStatus (Just $ ProfileName "example") (PullNumber 7)
                 rendered held = T.lines . render <$> assertRight held
@@ -559,8 +617,8 @@ textTests =
                     , ["OK: 2 required checks pass or skip"]
                     ]
             map (filter (T.isPrefixOf "next:")) verdicts
-                @?= [ []
-                    , []
+                @?= [ ["next: agent-session-tools --profile 'example' checks classify 7"]
+                    , ["next: agent-session-tools --profile 'example' checks classify 7"]
                     , ["next: git merge 'origin/main'"]
                     , ["next: git merge 'origin/main'"]
                     , ["next: git merge 'origin/main'"]
@@ -592,7 +650,7 @@ textTests =
                 ChecksClassifyReport
                     { headSha = fullSha "a"
                     , classified = [classifiedWith (Undecided NoLog) [] Nothing]
-                    , withoutJob = [CheckName "external-gate"]
+                    , noJobBehind = [CheckName "external-gate"]
                     }
         T.lines (renderChecksClassify held)
             @?= [ "1 red job classified, 1 without a job"
@@ -607,7 +665,7 @@ textTests =
                 ChecksClassifyReport
                     { headSha = fullSha "a"
                     , classified = [classifiedWith Ours [] (Just [])]
-                    , withoutJob = []
+                    , noJobBehind = []
                     }
         T.lines (renderChecksClassify emptyLog) !! 5 @?= "  log tail: empty"
     , testCase "classify: every class word and every bucket word reach the text, by enumeration" $ do
@@ -617,7 +675,7 @@ textTests =
                         ChecksClassifyReport
                             { headSha = fullSha "a"
                             , classified = [classifiedWith redClass [minBound .. maxBound] Nothing]
-                            , withoutJob = []
+                            , noJobBehind = []
                             }
             assertVerdictAscii text
             assertEqual (show redClass) ("Build (fast, p0:2)  " <> word <> "  -  attempt 1") $ T.lines text !! 1

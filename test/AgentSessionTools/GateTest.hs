@@ -195,6 +195,8 @@ recordTests =
         let decoded = Aeson.decode $ encodeStateFile launchedCodec finished
         file <- maybe (assertFailure "the record's file is not JSON") pure decoded
         assertGolden "gate-record.json" (file :: Value)
+    , testCase "a record of a version this tool does not write is refused by name, through the record's codec" $
+        decodeStateFile launchedCodec "{\"version\":2}" @?= Left (StateUnknownVersion 2)
     , testCase "the supervisor's argv is the executable, the profile when named, then gate run NAME -- CMD ARGS..." $ do
         assertEqual "with a profile" (Argv executable $ ["--profile", "example"] <> runWords) $
             supervisorArgv executable (Just $ ProfileName "example") demo command

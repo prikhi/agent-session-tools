@@ -8,7 +8,11 @@ poll). The types are "AgentSessionTools.Checks.Types", the failures and
 refusals "AgentSessionTools.Checks.Failure", the reads the commands share
 "AgentSessionTools.Checks.Internal.Read", the decisions
 "AgentSessionTools.Checks.Internal.Classify" and
-"AgentSessionTools.Checks.Internal.Rerun".
+"AgentSessionTools.Checks.Internal.Rerun". The status command's own
+artifacts carry the group's word ('ChecksStatusInput', 'checksStatus',
+'StatusCommandError') where classify's and rerun's take the tree's bare
+@\<command\>Input@ form, since @status@, @StatusInput@ and @StatusError@
+are "AgentSessionTools.Gate"'s and the commit status's.
 -}
 module AgentSessionTools.Checks
     ( -- * Status
@@ -58,8 +62,7 @@ import AgentSessionTools.Checks.Internal.Rerun
     , rollupJob
     )
 import AgentSessionTools.Checks.State
-    ( ChecksState (..)
-    , RerunRecord (..)
+    ( RerunRecord (..)
     , checksStateCodec
     , classificationFor
     , rerunRecorded
@@ -102,9 +105,10 @@ data ChecksStatusInput = ChecksStatusInput
 
 
 -- | The status report of one pull request's head: every required check
--- with its bucket and, under 'EveryCheck', every optional one; a
--- 'StatusCommandError' when the checks could not be read. The rollup is
--- read once, through 'getChecks'; nothing is written.
+-- with its bucket ('AgentSessionTools.GitHub.Checks.Bucket') and, under
+-- 'EveryCheck', every optional one; a 'StatusCommandError' when the
+-- checks could not be read. The rollup is read once, through
+-- 'getChecks'; nothing is written.
 checksStatus
     :: (Activity :> es) => ChecksStatusInput -> Eff es (Either StatusCommandError ChecksStatusReport)
 checksStatus input = getChecks input.repository input.number <&> bimap StatusRead report
@@ -133,8 +137,9 @@ data ClassifyInput = ClassifyInput
     , number :: PullNumber
     -- ^ The pull request's number.
     , jobName :: Maybe JobName
-    -- ^ The one job to classify, by its name on the rollup; every red
-    -- required job when 'Nothing'.
+    -- ^ The one job to classify, by its name on the rollup (a job and
+    -- its check share one name: 'ClassifyError'); every red required job
+    -- when 'Nothing'.
     , recentRuns :: RecentRuns
     -- ^ How many of the base branch's newest completed runs to read, the
     -- profile's @recent-runs@.
@@ -161,11 +166,12 @@ data RunReads = RunReads
 
 
 -- | Classify every red job the input names and save the evidence: the
--- rollup read once; then, per distinct run, the run, its jobs, the base
--- branch's newest completed runs of its workflow and each of their job
--- lists; then, per red job, the job and its log; each job's class
--- decided by 'classifiedOf'; the state read, each classification
--- replacing the entry of its run id and job name, and written whole
+-- rollup read once, then the state (so a state file the disk refuses
+-- costs one request, not the run's); then, per distinct run, the run,
+-- its jobs, the base branch's newest completed runs of its workflow and
+-- each of their job lists; then, per red job, the job and its log; each
+-- job's class decided by 'classifiedOf'; each classification replacing
+-- the state's entry of its run id and job name, the state written whole
 -- when it changed. A 'ClassifyError' when a read failed, the state
 -- could not be used, or the job named is not a red job on the rollup.
 classify
@@ -173,23 +179,26 @@ classify
     => ClassifyInput -> Eff es (Either ClassifyError ChecksClassifyReport)
 classify input = runExceptT $ do
     rollup <- readRollup ClassifyReadFailed input.repository input.number
-    selected <- except $ selectTargets input.jobName rollup.checks
-    runReads <- Map.fromList <$> traverse (runReadsOf rollup.base) (nub $ map (.runId) selected.targets)
-    classified <- traverse (classifyTarget runReads) selected.targets
     state <- readChecksState ClassifyStateUnusable input.stateFile
+    selected <- except $ selectTargets input.jobName rollup.checks
+    let distinctRuns = nub $ map (.runId) selected.targets
+    runReads <- Map.fromList <$> traverse (runReadsOf rollup.base) distinctRuns
+    classified <- traverse (classifyTarget runReads) selected.targets
     let state' = withClassifications input.startedAt classified state
     if state' == state
         then pure ()
         else orFail ClassifyStateUnusable $ writeState input.stateFile checksStateCodec state'
-    pure ChecksClassifyReport {headSha = rollup.headSha, classified, withoutJob = selected.withoutJob}
+    pure ChecksClassifyReport {headSha = rollup.headSha, classified, noJobBehind = selected.noJobBehind}
   where
     runReadsOf :: (Runs :> es) => Branch -> RunId -> ExceptT ClassifyError (Eff es) (RunId, RunReads)
     runReadsOf base runId = do
         run <- readRun ClassifyReadFailed input.repository runId
-        jobs <- orFail ClassifyReadFailed $ listRunJobs input.repository runId
+        jobs <- jobsOf runId
         baseRuns <- orFail ClassifyReadFailed $ listWorkflowRuns input.repository run.workflowId base input.recentRuns
-        baseJobs <- traverse (orFail ClassifyReadFailed . listRunJobs input.repository . (.runId)) baseRuns
+        baseJobs <- traverse (jobsOf . (.runId)) baseRuns
         pure (runId, RunReads {jobs, baseJobs})
+    jobsOf :: (Runs :> es) => RunId -> ExceptT ClassifyError (Eff es) [Job]
+    jobsOf runId = orFail ClassifyReadFailed $ listRunJobs input.repository runId
     classifyTarget :: (Runs :> es) => Map RunId RunReads -> JobRef -> ExceptT ClassifyError (Eff es) Classified
     classifyTarget runReads target = do
         job <- orFail ClassifyReadFailed $ getJob input.repository target.jobId
@@ -217,9 +226,12 @@ data RerunInput = RerunInput
     , number :: PullNumber
     -- ^ The pull request's number.
     , jobName :: JobName
-    -- ^ The job to rerun, by its name on the rollup.
+    -- ^ The job to rerun, by its name on the rollup (a job and its check
+    -- share one name: 'RerunError').
     , mode :: WriteMode
-    -- ^ Post the rerun, or post nothing.
+    -- ^ Record and poll after the post, or neither; the post itself is
+    -- sent in both modes, and under 'DryRun' the interpreter the wiring
+    -- installs sends nothing.
     , stateFile :: FilePath
     -- ^ The state file @checks/\<pr\>.json@.
     , startedAt :: UTCTime
@@ -228,26 +240,29 @@ data RerunInput = RerunInput
     deriving stock (Eq, Show)
 
 
--- | Post one rerun of the job and record it: the rollup read for the
--- job's run ('rollupJob', a 'RerunError' for a name on no rollup entry
--- or with no job behind it); the state read; the run read as it stands;
--- the decision by 'rerunDecision', a 'RerunRefusal' when it refuses;
--- else the post through 'RunWrites' (under 'DryRun' nothing is posted
--- and nothing recorded, the report carrying the request); under 'Post'
--- the rerun recorded in the state before any poll, then the run's
--- attempt polled through the clock until it moves or the bound elapses.
--- A 'RerunError' when a read, the post or the state failed.
+-- | Post one rerun of the job and record it: the rollup read, then the
+-- state; the job behind the rollup entry of the name resolved by
+-- 'rollupJob' (pure: a 'RerunError' for a name on no rollup entry or
+-- with no job behind it; the state's saved classifications and recorded
+-- reruns tell apart a name two runs carry, a 'NotClassified' refusal
+-- when no run's job of the name is classified); the run read as it
+-- stands; the decision by 'rerunDecision', a 'RerunRefusal' when it
+-- refuses; else the post through 'RunWrites' and, under 'Post', the
+-- rerun recorded in the state before any poll, then the run's attempt
+-- polled through the clock until it moves or the bound elapses; under
+-- 'DryRun' nothing is recorded or polled, and the report carries the
+-- request. A 'RerunError' when a read, the post or the state failed.
 rerun
     :: (Activity :> es, Runs :> es, RunWrites :> es, Files :> es, Log :> es, Clock :> es)
     => RerunInput -> Eff es (Either RerunError (Either RerunRefusal ChecksRerunReport))
 rerun input = runExceptT $ do
     rollup <- readRollup RerunReadFailed input.repository input.number
     state <- readChecksState RerunStateUnusable input.stateFile
-    resolved <- except $ rollupJob input.jobName state.classified rollup.checks
+    resolved <- except $ rollupJob input.jobName state rollup.checks
     case resolved of
         Left refusal -> pure $ Left refusal
-        Right jobRef -> do
-            run <- readRun RerunReadFailed input.repository jobRef.runId
+        Right reference -> do
+            run <- readRun RerunReadFailed input.repository reference.runId
             let facts =
                     RerunFacts
                         { run
@@ -258,6 +273,12 @@ rerun input = runExceptT $ do
             case rerunDecision facts of
                 Left refusal -> pure $ Left refusal
                 Right jobId -> do
+                    -- The post is sent in both modes: under --dry-run the
+                    -- wiring (Console.AgentSessionTools.Command.Checks,
+                    -- runRerun) installs runRunWritesDryRun, whose RerunJob
+                    -- sends nothing and answers as a landed post would, so
+                    -- the dry run's guarantee is the interpreter's (a test
+                    -- double is an interpreter, never a branch here).
                     orFail RerunPostFailed $ rerunJob input.repository jobId
                     attemptAfter <- case input.mode of
                         DryRun -> pure Nothing
@@ -270,7 +291,7 @@ rerun input = runExceptT $ do
                     pure $
                         Right
                             ChecksRerunReport
-                                { job = jobRef
+                                { job = reference
                                 , jobName = input.jobName
                                 , mode = input.mode
                                 , request = jobRerunPath input.repository jobId
@@ -279,8 +300,9 @@ rerun input = runExceptT $ do
                                 }
   where
     -- The run's attempt once it has moved from the one posted against,
-    -- or Nothing when the bound elapsed first: each poll waits through
-    -- the clock, then reads the run; a read that fails ends the poll as
+    -- or Nothing when the bound (rerunPollBound) elapsed first: each
+    -- poll waits the interval (rerunPollSeconds) through the clock, then
+    -- reads the run; a read that fails ends the poll as
     -- 'RerunReadFailed', the rerun recorded already.
     pollAttempt
         :: (Runs :> es, Clock :> es) => Repository -> WorkflowRun -> Eff es (Either RerunError (Maybe RunAttempt))

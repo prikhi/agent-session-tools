@@ -3,10 +3,10 @@ could not read or write ('StatusCommandError', 'ClassifyError',
 'RerunError'), why @rerun@ refuses before its post ('RerunRefusal') and
 why a class forbids one ('ForbiddenClass', 'forbiddenOf'), each with the
 exit function beside it; and the next commands a stop line or a report
-names, whole (@checks status N@ and @checks classify N JOB@ under the
-profile the command named, the job quoted so a matrix name runs as is).
-The types the sums carry are "AgentSessionTools.Checks.Types" and
-"AgentSessionTools.GitHub.Checks".
+names, whole (@checks status N@, @checks classify N@ and @checks classify
+N JOB@ under the profile the command named, the job quoted so a matrix
+name runs as is). The types the sums carry are
+"AgentSessionTools.Checks.Types" and "AgentSessionTools.GitHub.Checks".
 -}
 module AgentSessionTools.Checks.Failure
     ( -- * Errors
@@ -28,6 +28,7 @@ module AgentSessionTools.Checks.Failure
 
       -- * Next commands
     , checksStatusNext
+    , checksClassifyRequiredNext
     , checksClassifyNext
     ) where
 
@@ -58,21 +59,28 @@ statusCommandErrorExit failure = apiFailureExit failure.unStatusRead
 
 
 -- | Why @checks classify@ failed; each constructor names the step that
--- failed and why.
+-- failed and why. A job named wrongly carries the name as typed
+-- ('JobName') while no rollup entry matched it, else the matched entry's
+-- name ('CheckName'): a workflow job and its check run share one name,
+-- the same text ('AgentSessionTools.GitHub.Checks.checkNameOf' and
+-- 'AgentSessionTools.GitHub.Checks.jobNameOf'), so the two newtypes
+-- spell one thing, and the name an agent types for @JOB@ is matched on
+-- the rollup as it stands.
 data ClassifyError
     = -- | A read of GitHub failed: the rollup, a job, its log, a run or a
       -- listing.
       ClassifyReadFailed ApiFailure
     | -- | The state file could not be read or written.
       ClassifyStateUnusable StateFailure
-    | -- | The job named is not on the head's rollup.
-      JobNotOnRollup JobName
+    | -- | The job named is not on the head's rollup: the name as typed.
+      ClassifyJobNotOnRollup JobName
     | -- | The job named is on the rollup, and no entry of its name is
-      -- red.
-      JobNotRed CheckName
+      -- red: the entry's name.
+      ClassifyJobNotRed CheckName
     | -- | The job named is red, and no workflow job stands behind any
-      -- entry of its name (an app's check run, a status context).
-      NoJobBehind CheckName
+      -- entry of its name (an app's check run, a status context): the
+      -- entry's name.
+      ClassifyNoJobBehind CheckName
     deriving stock (Eq, Show)
 
 
@@ -83,13 +91,14 @@ classifyErrorExit :: ClassifyError -> Exit
 classifyErrorExit = \case
     ClassifyReadFailed failure -> apiFailureExit failure
     ClassifyStateUnusable _ -> Unreachable
-    JobNotOnRollup _ -> UsageError
-    JobNotRed _ -> UsageError
-    NoJobBehind _ -> UsageError
+    ClassifyJobNotOnRollup _ -> UsageError
+    ClassifyJobNotRed _ -> UsageError
+    ClassifyNoJobBehind _ -> UsageError
 
 
 -- | Why @checks rerun@ failed; each constructor names the step that
--- failed and why.
+-- failed and why. A job named wrongly carries the name as typed or the
+-- matched entry's, as 'ClassifyError' says.
 data RerunError
     = -- | A read of GitHub failed: the rollup, the run, or a poll of it
       -- after the post (the rerun is recorded by then).
@@ -102,23 +111,23 @@ data RerunError
       -- rerun is on GitHub and not in the state file, so the one-rerun
       -- guard does not know it.
       RerunRecordUnwritten StateFailure
-    | -- | The job named is not on the head's rollup.
+    | -- | The job named is not on the head's rollup: the name as typed.
       RerunJobNotOnRollup JobName
     | -- | The job named is on the rollup, and no workflow job stands
-      -- behind any entry of its name.
+      -- behind any entry of its name: the entry's name.
       RerunNoJobBehind CheckName
     deriving stock (Eq, Show)
 
 
 -- | A GitHub read's failure through 'apiFailureExit'. A post GitHub
--- itself refused is 'Refused' (a 403: the token's scope, or a run that
--- cannot be re-run; a 422: a request GitHub would not take), as a
--- pre-check's refusal is, since nothing was written; a post that could
--- not be made goes through 'apiFailureExit'. A state file the tool
--- could not read is unreachable; a record the tool could not write
--- after a landed post is 'ReadBackDiffers', since the write landed and
--- the record the plan expected did not. A job the call named wrongly is
--- the call's to fix.
+-- itself refused is 'Refused' (a 403, 'Challenged': the token's scope,
+-- or a run that cannot be re-run; a 422, an 'UnexpectedStatus': a
+-- request GitHub would not take), as a pre-check's refusal is, since
+-- nothing was written; a post that could not be made goes through
+-- 'apiFailureExit'. A state file the tool could not read is
+-- unreachable; a record the tool could not write after a landed post is
+-- 'ReadBackDiffers', since the write landed and the record the plan
+-- expected did not. A job the call named wrongly is the call's to fix.
 rerunErrorExit :: RerunError -> Exit
 rerunErrorExit = \case
     RerunReadFailed failure -> apiFailureExit failure
@@ -131,7 +140,9 @@ rerunErrorExit = \case
     RerunNoJobBehind _ -> UsageError
 
 
--- | Why @checks rerun@ refused before its post, decided in this order.
+-- | Why @checks rerun@ refused before its post; the constructors are
+-- listed in the order 'AgentSessionTools.Checks.Internal.Rerun.rerunDecision'
+-- tries them.
 data RerunRefusal
     = -- | The job's run is still in progress: the run.
       RunStillInProgress RunId
@@ -151,9 +162,9 @@ data RerunRefusal
 
 -- | The attempts @rerun@ compared.
 data AttemptMovedData = AttemptMovedData
-    { attemptClassified :: RunAttempt
+    { classifiedAttempt :: RunAttempt
     -- ^ The attempt the job was classified in.
-    , current :: RunAttempt
+    , currentAttempt :: RunAttempt
     -- ^ The run's attempt now.
     }
     deriving stock (Eq, Show)
@@ -169,8 +180,9 @@ data AlreadyRerunData = AlreadyRerunData
     deriving stock (Eq, Show)
 
 
--- | Why a class forbids a rerun: each constructor stands for the
--- 'RedClass' it forbids on behalf of ('forbiddenClass').
+-- | Why a class forbids a rerun: each constructor mirrors the 'RedClass'
+-- it stands for; 'forbiddenOf' and 'forbiddenClass' are the two
+-- directions.
 data ForbiddenClass
     = -- | The change's own build or tests failed: the agent fixes the
       -- failing step, no rerun.
@@ -218,6 +230,12 @@ checksStatusNext :: Maybe ProfileName -> PullNumber -> NextCommand
 checksStatusNext profile number = checksCommandNext profile ["status", showText number.unPullNumber]
 
 
+-- | Classify every red required job: @agent-session-tools checks
+-- classify N@, under the profile when one was named.
+checksClassifyRequiredNext :: Maybe ProfileName -> PullNumber -> NextCommand
+checksClassifyRequiredNext profile number = checksCommandNext profile ["classify", showText number.unPullNumber]
+
+
 -- | Classify the job: @agent-session-tools checks classify N JOB@, under
 -- the profile when one was named, the job's name in single quotes so a
 -- matrix name with spaces and parentheses runs as is.
@@ -233,10 +251,10 @@ checksClassifyNext profile number job =
 -- words. From the profile @example@ and the words @status 7@ it is
 -- @agent-session-tools --profile 'example' checks status 7@.
 checksCommandNext :: Maybe ProfileName -> [Text] -> NextCommand
-checksCommandNext profile words' =
+checksCommandNext profile parts =
     NextCommand $
         T.unwords $
             ["agent-session-tools"]
                 <> maybe [] (\named -> ["--profile", quoted named.unProfileName]) profile
                 <> ["checks"]
-                <> words'
+                <> parts

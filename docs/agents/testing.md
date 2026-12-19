@@ -70,8 +70,9 @@
   world's maps, a job held with no log answering nothing as the storage's
   404 does (the entry "A job's log is a redirect to GitHub's storage,
   fetched without the token" in `docs/agents/decisions.md`); `RunWrites`,
-  recording the post and raising the held run's
-  attempt unless the world keeps attempts still) are
+  recording the post and doing to the held run what the world's
+  `RerunReply` says: raising its attempt, holding it still, or losing
+  the run so the poll's read fails) are
   `test/AgentSessionTools/GitHub/Fake.hs`, inside the GitHub fence, so the
   window cut and the conversation's sort are reached as the real
   interpreter reaches them.

@@ -43,5 +43,5 @@
       "redClass": {"tag": "Flaky"}
     }
   ],
-  "withoutJob": []
+  "noJobBehind": []
 }

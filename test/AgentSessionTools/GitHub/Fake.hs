@@ -81,7 +81,12 @@ runActivityFake = interpret_ $ \case
             Nothing -> Left $ NotFound $ pullPath repository number
             Just held ->
                 Right
-                    HeadChecks {headSha = held.headSha, base = held.base, mergeable = held.mergeable, checks = held.checks}
+                    HeadChecks
+                        { headSha = held.headSha
+                        , base = held.base
+                        , mergeable = held.mergeable
+                        , checks = held.checks
+                        }
   where
     within = \case
         AllWithin kept -> kept

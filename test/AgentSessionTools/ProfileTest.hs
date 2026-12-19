@@ -139,6 +139,11 @@ tests =
                 refusedWith "log-dir" $ withTable "[gate]\nlog-dir = \"logs\"\npoll-seconds = 15\nbound-seconds = 540\n"
                 refusedWith "bound-seconds" $
                     withTable "[gate]\nlog-dir = \"/tmp\"\npoll-seconds = 15\nbound-seconds = 600\n"
+        , testCase "recent-runs is 1 to 100 (one page of runs): 100 is accepted; 0 and 101 are refused by key" $ do
+            edge <- assertRight $ parseProfile $ withTable "[checks]\nrecent-runs = 100\n"
+            fmap (.recentRuns) edge.checks @?= Just (RecentRuns 100)
+            refusedWith "recent-runs" $ withTable "[checks]\nrecent-runs = 0\n"
+            refusedWith "recent-runs" $ withTable "[checks]\nrecent-runs = 101\n"
         , testCase "a log dir is an absolute path: /tmp is one; logs, ~/logs and the empty text are refused, named" $ do
             parseLogDir "/tmp" @?= Right (LogDir "/tmp")
             assertContains "absolute" =<< assertLeft (parseLogDir "logs")

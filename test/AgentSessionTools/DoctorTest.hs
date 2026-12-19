@@ -217,15 +217,19 @@ tests =
                 resultOf StateDirWritable otherIO
                     @?= Broken (DoctorFailure unwritable (NextCommand "ls -ld '/state/agent-session-tools'"))
         , testCase
-            "a state dir with a quote in its path: the next command's quoting survives the shell (the quote closed, escaped, opened)"
+            ( "a state dir with a quote in its path: the next command's quoting survives the shell (the quote"
+                <> " closed, escaped, opened)"
+            )
             $ do
                 input <- inputWithStateDir quotedDir
-                let existing = healthy {disk = Map.fromList [(T.unpack quotedDir <> "/agent-session-tools/other/x", "")]}
+                let other = T.unpack quotedDir <> "/agent-session-tools/other/x"
+                    own = T.unpack quotedDir <> "/agent-session-tools/example/-srv-example-repo"
+                    existing = healthy {disk = Map.fromList [(other, "")]}
                 (denied, _) <- runDoctor existing {writeRefused = const $ Just NoPermission} input
                 resultOf StateDirWritable denied
                     @?= Broken
                         ( DoctorFailure
-                            (StateDirNotWritable $ T.unpack quotedDir <> "/agent-session-tools/example/-srv-example-repo")
+                            (StateDirNotWritable own)
                             (NextCommand "chmod u+w '/state/it'\\''s/agent-session-tools'")
                         )
         , testCase "the probe file is removed after a passing check, so the state dir holds only state" $ do

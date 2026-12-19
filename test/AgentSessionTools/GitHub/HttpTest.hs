@@ -491,15 +491,19 @@ redirects =
                 (result, _, _) <- run $ getRedirectedBody client logs
                 assertLeft result >>= (@?= UnexpectedStatus 302)
                 seen >>= (@?= 1) . length
-        , testCase "the redirect read: a 500 from the API path is ServerError, as any read's; a 200 there, unexpected" $ do
-            withFixture (\_ -> pure $ jsonReply status500 [] "{}") $ \port _ -> do
-                client <- testClient port
-                (result, _, _) <- run $ getRedirectedBody client logs
-                assertLeft result >>= (@?= ServerError 500)
-            withFixture (\_ -> pure $ jsonReply status200 [] "{}") $ \port _ -> do
-                client <- testClient port
-                (result, _, _) <- run $ getRedirectedBody client logs
-                assertLeft result >>= (@?= UnexpectedStatus 200)
+        , testCase
+            ( "the redirect read: a 500 from the API path is ServerError, as any read's; a 200 there,"
+                <> " unexpected"
+            )
+            $ do
+                withFixture (\_ -> pure $ jsonReply status500 [] "{}") $ \port _ -> do
+                    client <- testClient port
+                    (result, _, _) <- run $ getRedirectedBody client logs
+                    assertLeft result >>= (@?= ServerError 500)
+                withFixture (\_ -> pure $ jsonReply status200 [] "{}") $ \port _ -> do
+                    client <- testClient port
+                    (result, _, _) <- run $ getRedirectedBody client logs
+                    assertLeft result >>= (@?= UnexpectedStatus 200)
         , testCase "postEmpty: a 201 with an empty body is Right (); a 403 is Challenged; one request each" $ do
             withFixture (\_ -> pure $ responseLBS status201 [] "") $ \port seen -> do
                 client <- testClient port

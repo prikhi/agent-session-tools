@@ -84,6 +84,10 @@ Words these docs use, each defined once:
   commands`, `census scripts`), once its tickets land.
 - The rollup: GitHub's word for the set of checks on a commit (the
   `statusCheckRollup`), one entry per check run or status context.
+- A bucket: the tool's reading of one check, gh's word for it: `Pass`,
+  `Fail`, `Cancel`, `Pending` or `Skipping`, every vendor status and
+  conclusion landing in exactly one (the type `Bucket`); a `Fail` or a
+  `Cancel` on a required check is a red check.
 - A window: the span of time a read covers; the activity read's comments and
   timeline items since a moment.
 - The conversation: a pull request's review threads, submitted reviews and

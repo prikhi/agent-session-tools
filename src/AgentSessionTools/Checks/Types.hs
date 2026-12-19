@@ -1,18 +1,14 @@
 {- | The @checks@ types: the option sums the command line builds
 ('CheckScope', 'WriteMode'); the status report ('ChecksStatusReport', one
-'CheckVerdict' per check) with the one verdict its first line and its
-exit both read ('StatusVerdict', 'statusVerdict') and the exit function
-beside it; the classify report ('ChecksClassifyReport') and the evidence
-a classification rests on ('Classified', 'FailingStep', 'RedClass',
-'MissingEvidence'); and the rerun report ('ChecksRerunReport') with its
+'CheckVerdict' per check) with the verdict the text form's first line
+and the exit both read ('StatusVerdict', 'statusVerdict') and the exit
+function beside it; the classify report ('ChecksClassifyReport'), the
+evidence a classification rests on ('Classified', 'FailingStep',
+'RedClass', 'MissingEvidence') and the tail length it keeps
+('logTailLength'); and the rerun report ('ChecksRerunReport') with its
 exit function and the poll's constants. The state file that keeps the
 evidence is "AgentSessionTools.Checks.State"; why a @checks@ command
-refuses or could not read is "AgentSessionTools.Checks.Failure". The
-status command's own artifacts carry the group's word
-(@ChecksStatusInput@, @checksStatus@, @StatusCommandError@) where
-classify's and rerun's take the tree's bare @\<command\>Input@ form,
-since @status@, @StatusInput@ and @StatusError@ are the gate's and the
-commit status's.
+refuses or could not read is "AgentSessionTools.Checks.Failure".
 -}
 module AgentSessionTools.Checks.Types
     ( -- * Options
@@ -34,6 +30,7 @@ module AgentSessionTools.Checks.Types
     , RedClass (..)
     , MissingEvidence (..)
     , checksClassifyExit
+    , logTailLength
 
       -- * The rerun report
     , ChecksRerunReport (..)
@@ -70,13 +67,19 @@ data CheckScope
     deriving stock (Eq, Show, Bounded, Enum)
 
 
--- | Whether a posting command posts, or runs its pre-checks and posts
--- nothing.
+-- | Whether a posting command records and polls after its post, or does
+-- neither. The post itself goes through the write effect's interpreter
+-- either way; under @--dry-run@ the wiring installs the interpreter that
+-- sends nothing
+-- ('AgentSessionTools.GitHub.Effect.RunWrites.runRunWritesDryRun'), so
+-- the dry run's guarantee is the interpreter's, never a branch in the
+-- command.
 data WriteMode
-    = -- | Post nothing; the report carries the request that would have
-      -- been posted: @--dry-run@.
+    = -- | Record nothing and poll nothing; the interpreter installed
+      -- with it posts nothing, and the report carries the request that
+      -- would have been posted: @--dry-run@.
       DryRun
-    | -- | Post the request.
+    | -- | Post the request, record it and poll.
       Post
     deriving stock (Eq, Show, Bounded, Enum, Generic)
 
@@ -112,9 +115,10 @@ data CheckVerdict = CheckVerdict
     { name :: CheckName
     -- ^ The check's name as the rollup shows it.
     , bucket :: Bucket
-    -- ^ The tool's verdict, computed from the facts.
+    -- ^ The bucket the facts fall in
+    -- ('AgentSessionTools.GitHub.Checks.bucketOf').
     , facts :: CheckFacts
-    -- ^ The vendor's values the verdict rests on.
+    -- ^ The vendor's values the bucket rests on.
     , url :: Maybe Url
     -- ^ A check run's details page, or a status context's target;
     -- 'Nothing' when the context names none.
@@ -125,16 +129,17 @@ data CheckVerdict = CheckVerdict
 instance ToJSON CheckVerdict
 
 
--- | What the status report says of its required checks, decided in this
--- order, the first that applies winning: the verdict line and the exit
--- both read it, so neither spells the other's rule.
+-- | What the status report says of its required checks; the
+-- constructors are listed in the order 'statusVerdict' tries them, the
+-- first that applies winning. The verdict line and the exit both read
+-- it, so neither spells the other's rule.
 data StatusVerdict
     = -- | A required check is red ('isRed': a 'Fail' or 'Cancel' bucket):
       -- how many of how many.
       RequiredRed RequiredCounts
-    | -- | The head conflicts with its base, whatever the checks say: a
-      -- green read on a head GitHub cannot merge is a vacuous green; how
-      -- many required checks there are.
+    | -- | How many required checks there are, on a head that conflicts
+      -- with its base: the verdict whatever the checks say, since a green
+      -- read on a head GitHub cannot merge is a vacuous green.
       ConflictingBase Int
     | -- | A required check is still pending: how many of how many.
       RequiredPending RequiredCounts
@@ -158,14 +163,13 @@ data RequiredCounts = RequiredCounts
     deriving stock (Eq, Show)
 
 
--- | The report's verdict, the first clause that fits winning: any
--- required check red; the head conflicting with its base; any required
--- check pending; no required check at all; else every one passes or
--- skips. The optional checks never count. The mergeable state @UNKNOWN@
--- decides nothing: GitHub computes it lazily, and a read does not settle
--- it. From two required checks, one failed and one passed, on a
--- mergeable head the verdict is @RequiredRed 1 of 2@; from two passed
--- and one skipped, @AllPass 1 of 3@.
+-- | The report's verdict: the 'StatusVerdict' constructors' conditions
+-- tried in the order the sum lists them, the first clause that fits
+-- winning. The optional checks never count. The mergeable state
+-- @UNKNOWN@ decides nothing: GitHub computes it lazily, and a read does
+-- not settle it. From two required checks, one failed and one passed,
+-- on a mergeable head the verdict is @RequiredRed 1 of 2@; from two
+-- passed and one skipped, @AllPass 1 of 3@.
 statusVerdict :: ChecksStatusReport -> StatusVerdict
 statusVerdict report
     | red > 0 = RequiredRed RequiredCounts {counted = red, total}
@@ -205,10 +209,11 @@ data ChecksClassifyReport = ChecksClassifyReport
     -- ^ The commit whose red jobs these are.
     , classified :: [Classified]
     -- ^ One per red job classified, in the rollup's order.
-    , withoutJob :: [CheckName]
+    , noJobBehind :: [CheckName]
     -- ^ The red checks with no workflow job behind them (an app's check
     -- run, or a status context: a commit status an app or a push posts),
-    -- which cannot be classified.
+    -- which cannot be classified; the text form prints each as
+    -- @no job behind: \<name\>@.
     }
     deriving stock (Eq, Show, Generic)
 
@@ -220,6 +225,12 @@ instance ToJSON ChecksClassifyReport
 -- failing state of its own.
 checksClassifyExit :: ChecksClassifyReport -> Exit
 checksClassifyExit _ = Done
+
+
+-- | How many lines of the log a classification keeps: 30, the failing
+-- step's own output.
+logTailLength :: Int
+logTailLength = 30
 
 
 -- | The evidence a classification rests on, printed with the class so
@@ -276,14 +287,16 @@ instance ToJSON FailingStep
 instance FromJSON FailingStep
 
 
--- | The class of a red job. The decided classes are tried in this order,
--- the first that applies winning, an 'Undecided' falling where the
--- evidence runs out before a clause can decide. Stopped comes before
--- RunnerFailed, since a cancelled job also leaves its steps without a
--- conclusion.
+-- | The class of a red job. The decided classes are tried in the order
+-- they are listed, the first that applies winning, an 'Undecided'
+-- falling where the evidence runs out before a clause can decide
+-- ('AgentSessionTools.Checks.Internal.Classify.redClassOf'). Stopped
+-- comes before RunnerFailed, since a cancelled job also leaves its
+-- steps without a conclusion.
 data RedClass
-    = -- | The job was stopped rather than finished ('isStopped': cancelled,
-      -- a person's cancel included; timed out; failed at startup; marked
+    = -- | The job was stopped rather than finished
+      -- ('AgentSessionTools.GitHub.Checks.isStopped': cancelled, a
+      -- person's cancel included; timed out; failed at startup; marked
       -- stale), the 'Cancel' bucket's conclusions.
       Stopped
     | -- | No step, or none that reached a conclusion: the runner itself

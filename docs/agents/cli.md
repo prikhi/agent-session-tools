@@ -125,7 +125,8 @@ becomes a process code.
   it lives, and names `agent-session-tools ps` as the next command.
 - One wait ends in 5, not 4: `checks rerun`'s read-back poll (30 s through
   the clock) exits 5 on its bound; nothing resumes it, since the rerun is
-  recorded before the poll and a second call is refused as already rerun.
+  recorded before the poll and a second call is refused, as the attempt
+  moved or as already rerun.
 - A log is read whole, never cut while being written: `gate wait` reads the
   file whole through `Files.readBytes` every poll (every
   `[gate] poll-seconds`) and inspects its header (the supervisor's pid must
