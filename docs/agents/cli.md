@@ -99,25 +99,31 @@ becomes a process code.
 
 ## Waiting
 
-- Two commands wait on a bound and exit 4:
-  `agent-session-tools [--profile PROFILE] gate wait NAME [--bound SECS]`,
-  whose event is the gate's end, and
-  `agent-session-tools [--profile PROFILE] watch [N...] --wait [--bound SECS] [--wake all|decisions]`,
-  whose event is an item of the kind `--wake` names (`decisions`, the
-  default: a review approving or requesting changes, the required checks
-  all passing or any red, a conflict, a close, a merge; `all`: any item),
-  its state `watch/<pr>.json`; on the bound the news held so far prints
-  with the WARN verdict, the state is saved, and the next line resumes the
-  same wait. Each command's `--help` lists its flags and its exits.
-- A wait names the event it waits for, has a bound (the profile's
-  `[gate] bound-seconds`, or `--bound SECS`) under the harness's 600 s
-  ceiling on one foreground command, ends on the event, and on the bound
-  exits 4 with the state saved, where the command keeps state, so the next
-  call resumes. The ceiling is the harness's own: its Bash tool documents
-  its `timeout` parameter as at most 600000 ms for a foreground command. A
-  bound at or over the
-  ceiling is refused as a usage error (exit 2) naming the ceiling, whether
-  the profile or `--bound` gave it; `--bound`'s help says so. Checked
+- Two commands wait on a bound and exit 4; each command's `--help` lists
+  its flags and its exits:
+  - `agent-session-tools [--profile PROFILE] gate wait NAME [--bound SECS]`:
+    its event is the gate's end; it writes nothing; on the bound it reports
+    the gate still running (the table below).
+  - `agent-session-tools [--profile PROFILE] watch [N...] --wait [--bound SECS] [--wake all|decisions]`:
+    its event is a news item of the kind `--wake` names (`decisions`, the
+    default: a review approving or requesting changes; the required checks
+    all passing, a skipping one counting as passing, or any red; a
+    conflict; a close; a merge. `all`: any item); its state is
+    `watch/<pr>.json`; news that does not wake it is held (kept unprinted,
+    the window unmoved) and prints with the report that ends the wait; the
+    last wait before the bound is the remainder, so the report comes when
+    the bound has elapsed, and on the bound the held news prints under the
+    WARN verdict, the state is saved, and the next line resumes the same
+    wait.
+- A wait names the event it waits for, has a bound (`--bound SECS`, else
+  the profile's `bound-seconds` in the command's table, `[gate]` or
+  `[watch]`) under the harness's 600 s ceiling on one foreground command,
+  ends on the event, and on the bound exits 4 with the state saved, where
+  the command keeps state, so the next call resumes. The ceiling is the
+  harness's own: its Bash tool documents its `timeout` parameter as at
+  most 600000 ms for a foreground command. A bound at or over the ceiling
+  is refused as a usage error (exit 2) naming the ceiling, whether the
+  profile or `--bound` gave it; `--bound`'s help says so. Checked
   through the `Clock` effect: `.hlint.yaml` lets only
   `AgentSessionTools.Clock` call `threadDelay`, so a test runs every wait
   on a fixed clock and nothing sleeps.
@@ -177,13 +183,16 @@ What a poll of `gate wait` sees, the first row that fits winning:
   its command's `--help`. An agent may read them; nothing edits them by
   hand. Checked by the goldens that pin each state file's shape. The three
   so far:
-  - `watch/<pr>.json`: what `watch` reported of a pull request, so each
-    item prints once: the last poll's start (the next window), the pull
-    request's state, the comments reported with each one's `updatedAt`,
-    the reviews and line comments reported by url, the threads with their
-    last reported resolution, the last head, the required checks' vendor
-    facts (never a bucket) and the last known mergeable value; written
-    whole at the end of every run that read without failure.
+  - `watch/<pr>.json`: two kinds of thing beside the last poll's start
+    (the next window): the reported marks, written when an item is
+    reported and never otherwise, so each item prints once and `--since`
+    can still reach an older one (the comments reported with each one's
+    `updatedAt`, the reviews and line comments reported by url), and the
+    seen baselines, written at every poll, since a change against them is
+    the news (the pull request's state, the threads' last seen resolution,
+    the last head, the required checks' vendor facts, never a bucket, and
+    the last known mergeable value); written whole at the end of every run
+    that read without failure.
   - `gates/<name>.json`: a gate's launch record, which the supervisor
     writes and every gate command reads.
   - `checks/<pr>.json`: a pull request's saved classifications (one per

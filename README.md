@@ -21,9 +21,9 @@ Seven commands exist today:
   its checkout before it pauses; nothing is killed. When to run it:
   [docs/use/gate-and-ps.md](docs/use/gate-and-ps.md#the-three-rules-under-a-tool-timeout).
 - `threads`: prints every review thread of a pull request, whole, with
-  whether it is resolved, then, after the threads, the review bodies and
-  the conversation comments, so that a reply or a fix answers a thread's
-  last reply, not its root. The two forms are `threads N` and
+  whether it is resolved and by whom, then, after the threads, the review
+  bodies and the conversation comments, so that a reply or a fix answers a
+  thread's last reply, not its root. The two forms are `threads N` and
   `threads N --unresolved`, which prints only the threads not marked
   resolved (the review bodies and the conversation comments still print);
   `N` is the pull request's number.
@@ -49,18 +49,20 @@ Seven commands exist today:
   line comments, threads resolved or unresolved, the head moved, the
   required checks' summary, the mergeable value, a close, a merge, a reopen.
   `watch N...` polls the pull requests named; `watch` alone polls your open
-  pull requests; `watch N --since TIME` widens the window; `watch N --wait`
-  polls until a decision (`--wake decisions`, the default: an approval or
-  changes requested, the checks all green or any red, a conflict, a close
-  or a merge) or any item (`--wake all`), under a bound (`--bound SECS`),
-  and exits 4 on the bound with the news held so far.
+  pull requests; `watch N --since TIME` widens the window back to TIME,
+  never forward; `watch N --wait` polls until a decision
+  (`--wake decisions`, the default: an approval or changes requested, the
+  checks all green or any red, a conflict, a close or a merge) or any item
+  (`--wake all`), under a bound (`--bound SECS`), and exits 4 on the bound
+  with the news held so far.
 
-The command to come will answer what a session cost. Every command
-prints a typed report, gives each exit code one meaning, and never prints
-the GitHub token. Agents are the readers: the rules for changing the tool,
-the layout and the checks are in [AGENTS.md](AGENTS.md); the rules for
-using gate and ps are in [docs/use/gate-and-ps.md](docs/use/gate-and-ps.md);
-each module's header says what it holds (the map, in
+The commands to come will answer what a session cost and what sessions
+typed by hand. Every command prints a typed report, gives each exit code
+one meaning, and never prints the GitHub token. Agents are the readers:
+the rules for changing the tool, the layout and the checks are in
+[AGENTS.md](AGENTS.md); the rules for using gate and ps are in
+[docs/use/gate-and-ps.md](docs/use/gate-and-ps.md); each module's header
+says what it holds (the map, in
 [docs/agents/architecture.md](docs/agents/architecture.md)).
 
 ## Install

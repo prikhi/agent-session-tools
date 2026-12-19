@@ -90,6 +90,12 @@ Words these docs use, each defined once:
   `Cancel` on a required check is a red check.
 - A window: the span of time a read covers; the activity read's comments and
   timeline items since a moment.
+- News: what `watch` reports of a pull request, one item per change, of the
+  kinds the type `NewsEvent` lists, each printed once. A wake: a news item
+  that ends a wait, under the rule `--wake` names (the type `WakeRule`).
+  Held: the news a wait found that did not wake it, kept with the window
+  unmoved and printed with the report that ends the wait, on the wake or
+  on the bound.
 - The conversation: a pull request's review threads, submitted reviews and
   conversation comments, whole (the type `Conversation`). The conversation
   read: the activity query with the timeline and the checks left out and no
@@ -357,7 +363,7 @@ The rules in full, with the exit table, are in `docs/agents/cli.md`.
   is, no placeholder).
 - `--help` states a command's measured cost: its request count per run.
 - One new option or flag at most per change (a new command's flags as its
-  design block declares them are decided scope).
+  ticket's block declares them are decided scope).
 - `--dry-run` on every command that posts (a write to GitHub); a local write
   (a state file, a gate's log) has none.
 - The exit codes in every `--help`.

@@ -3296,11 +3296,11 @@ by bucket and lists the red names; the state saves the vendor facts,
 never a bucket; optional checks are neither saved nor news. Reason: a
 first poll reports the summary once (nothing saved differs from a
 non-empty rollup), so a wait for "all pass or any red" can end at once; a
-head move needs no special case. The brief's third clause, "nothing
-saved", is folded in: on its own it would report an empty rollup on
-every poll (the saved list stays empty). Refused: a saved bucket (the
-ticket's "never a bucket"). Doubts: a rollup order change is not news;
-the sort by name sees to it.
+head move needs no special case. A third clause the build was asked for,
+"nothing saved", is merged into the first: on its own it would report an
+empty rollup on every poll (the saved list stays empty). Refused: a saved
+bucket (the ticket's "never a bucket"). Doubts: a rollup order change is
+not news; the sort by name sees to it.
 
 ## 2026-12-19: A head move counts the timeline's own commits, or nothing
 
@@ -3317,6 +3317,22 @@ merge-from-base head it counted the base's commits: 470 to 472 against
 the pull request's own 1 to 3, read 2026-12-19). Doubts: the committed
 date against the push time is not told apart by any read; the field's
 haddock says so.
+
+Amended 2026-12-19 (review round 1): the count rides the plain push
+constructor, `Push = PlainPush (Maybe Int) | ForcedBy Login` under
+`HeadNews {from, to, push}`, since a `commits` field beside `push`
+admitted a force push with a count, a pair the rule above excluded by
+hand (the shipped names follow when the code fix lands). The vendor
+pages: `timelineItems(since:)` ("Filter timeline items by a since
+timestamp.") and `Commit.committedDate` are on GitHub's GraphQL
+reference, `docs.github.com/en/graphql/reference/pulls` and
+`docs.github.com/en/graphql/reference/commits`, neither naming the date
+the filter reads, which is why the live reads decide; the REST compare
+is `docs.github.com/en/rest/commits/commits#compare-two-commits`.
+Doubts: the committed date against the push time is settled by one
+read, when this change's pull request is opened: a `since:` read at its
+creation time over the commits made before it tells which date the
+filter uses, and the outcome lands here as a further amendment.
 
 ## 2026-12-19: The watch modules, and the shared conversation renderer
 
@@ -3335,12 +3351,23 @@ by two command renderers; a third renderer of comments imports it too.
 
 `watch [N...] [--since TIME] [--wait [--bound SECS] [--wake all|decisions]]`
 is the design's usage line, and the flag budget was sized from the
-design's usage lines; `--wait` with `--bound` is the Waiting law's own
-form, `--wake` names the event a wait ends on, `--since` is the one knob.
-The Output law gains the clause "a new command's flags as its design
-block declares them are decided scope". The budgets after the change: 23
-of 31 command words, 9 of 16 flags (`--bound` counted once). Refused:
-dropping `--since` (an older item would be unreachable). Doubts: none.
+design's usage lines, so the four are the design's; read against the
+Output law's "One new option or flag at most per change" anyway, `--wait`
+with `--bound` is the Waiting law's own form, `--wake` names the event a
+wait ends on, and `--since` names the window's start. The Output law
+gains the clause "a new command's flags as its ticket's block declares
+them are decided scope". The budgets after the change: 23 of 31 command
+words, 9 of 16 flags (`--bound` counted once). Refused: dropping
+`--since` (an older item would be unreachable). Doubts: none.
+
+Amended 2026-12-19 (review round 1): this entry widens the reading the
+checks entry "The `checks` group: three leaves, `--all` the one new flag,
+`--dry-run` the law's own" gave the law, which counted `--all` as a new
+command group's one new flag though the design's usage line `checks
+status N [--all]` carried it; under the clause, a flag the ticket's
+block declares is decided scope, and the law binds a flag added beside
+the block. The clause says "ticket's block", the word the Words list
+defines, where its first form said "design block".
 
 ## 2026-12-19: The wait holds its news, keeps its window, and exits 4 on the bound
 
@@ -3358,6 +3385,23 @@ be missed); a next line without the call's flags (a different wait).
 Doubts: the time waited is read once per poll, so on the real clock the
 reads' own duration is not counted.
 
+Amended 2026-12-19 (review round 1): the wait's step follows the gate's:
+while time remains under the bound, the next poll waits the interval or
+the remainder, whichever is less, and the report comes when the bound
+has elapsed, since the verdict, the exit help and the Waiting rule all
+say the bound elapsed, and a step that reported once the next interval
+would pass the bound said so early (a bound of 500 s with a 60 s poll
+reported at 480 s). The report's `since` for a set is the earliest
+window of the set, the first-poll default when the set is empty: the
+one window the report carries; the design patch at the close says so.
+The wake on the checks is `checks status`'s own passing verdict (at
+least one required check, none pending, none red, a skipping one
+counting as passing), so the hand-off from a pending `checks status`
+ends on a head that has settled, where "all Pass" by bucket never woke
+on a rollup with a skipping required check. The next line on the bound
+is unchanged: `watch [N...] --wait` with the call's `--bound` and
+`--wake all`, never `--since`.
+
 ## 2026-12-19: `--since TIME` is RFC 3339 with a zone
 
 `--since` takes `2026-12-19T03:00:00Z` (a fraction allowed) or an offset
@@ -3367,6 +3411,17 @@ forms. The reported set still applies, so `--since` widens the window for
 what was never reported and reprints nothing. Refused: a zone-less time
 read as UTC (a guess). Doubts: a session that wants already reported news
 has no flag for it; a report is never answered by a flag.
+
+Amended 2026-12-19 (review round 1): the window starts at the earlier of
+TIME and the saved start, so `--since` only widens; a TIME later than
+the saved start leaves the window as saved, and the help says so.
+Reason: TIME as the start would narrow the window, and since the run
+then saves the last poll's start, the items between the saved start and
+TIME would never be read and never reported, lost for good. The parser's
+page: `time` 1.14's `Data.Time.Format.ISO8601`
+(`hackage.haskell.org/package/time-1.14/docs/Data-Time-Format-ISO8601.html`),
+whose `iso8601ParseM` reads a `UTCTime` from the `Z` form and a
+`ZonedTime` from the offset form.
 
 ## 2026-12-19: The watch state is `watch/<pr>.json`, lists of records, version 1
 
@@ -3385,6 +3440,20 @@ gains `Generic`, `ToJSON` and `FromJSON`. Refused: vendor-spelled JSON
 wrapper (an array of pairs). Doubts: no pruning; a conversation is
 hundreds of items at most.
 
+Amended 2026-12-19 (review round 1): the file holds two kinds of thing,
+and the names and haddocks say which. The reported marks (the comments
+with each one's `updatedAt`, the reviews, the line comments) are written
+when the item is reported and never otherwise; the seen baselines (the
+head, the pull request's state, the required checks' facts, the
+mergeable value, the threads' resolutions) are written at every poll,
+since a change against them is the news. Reason: the first build marked
+every review, line comment and thread the read returned, reported or
+not, so a review older than the first window was marked on that poll
+and no later `--since` could reach it, against the promise that
+`--since` widens the window for what was never reported; a mark written
+for an unreported item is the defect, and a baseline overwritten at
+every poll is right (the shipped names follow when the code fix lands).
+
 ## 2026-12-19: The checks' next lines name `watch N --wait`
 
 The pending or empty rollup's next line, `RunStillInProgress`'s stop and
@@ -3392,6 +3461,17 @@ the status help name `watch N --wait` through `watchWaitNext`, the
 command that waits for the change; `checksStatusNext` stays for the
 stops that list the checks again. Reason: the checks entry named this
 replacement for the day `watch` lands. Refused: none. Doubts: none.
+
+Amended 2026-12-19 (review round 1): the two next lines (the pending or
+empty rollup's and `RunStillInProgress`'s stop) go through
+`watchWaitNext`; the two help lines (the status help's and the pending
+exit's) spell the command as literals, a help text being a constant.
+The pending exit's pacing clause ("call again; each call spends one
+request, so leave a minute between calls") went with the hand poll it
+paced: `watch --wait` paces itself by `[watch] poll-seconds`. Refused:
+keeping `checks status N` as the next command, a poll by hand at one
+request per call, which the design's wait replaces and which the checks
+entry named for the day `watch` lands.
 
 ## 2026-12-19: `WatchReport` carries `WatchEnding`
 
@@ -3421,3 +3501,18 @@ has no url to mark reported, and within a wait the window does not
 advance, so a reported-by-time rule would print a closing twice.
 Refused: the timeline item as the trigger. Doubts: the ghost path has no
 reachable case through the command; the decisions test reaches it.
+
+Amended 2026-12-19 (review round 1): a first poll (nothing saved) of a
+pull request read `CLOSED` or `MERGED` reports the closing once when the
+window holds the matching timeline item, `PullClosed` or `PullMerged`
+from that item and dated by it, and saves the state; nothing saved and
+no item in the window is saved silently, as above. Reason: a session
+that starts watching a pull request closed or merged within the window
+would otherwise read `nothing new`; the first known read is news, as the
+entries on the mergeable value and the checks already rule, and the
+dedupe within a wait still rests on the saved state. Doubts, corrected:
+with the window only widening and the saved start the last poll's, a
+closing after the last poll lies inside the next window, so the `ghost`
+login is reached through the command only when GitHub's timeline lacks
+the item; a command-level case reaches it through a held timeline that
+omits the item, and the decisions test reaches it directly.
