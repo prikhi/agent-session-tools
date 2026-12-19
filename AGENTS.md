@@ -576,9 +576,10 @@ lists the commands; a command's module is `AgentSessionTools.<Command>`.
   effect), with its real interpreter and its fake;
   `Console.AgentSessionTools.Stack` is the one place it is wired. A posting
   effect (a write to GitHub) is its own effect, apart from the reads, so a
-  command that only reads GitHub cannot post; it gets a printing
-  interpreter for `--dry-run`. A local effect (`Files`, `Process`) holds
-  its reads and its writes together.
+  command that only reads GitHub cannot post; it gets an interpreter for
+  `--dry-run` that posts nothing, and the report carries the request. A
+  local effect (`Files`, `Process`) holds its reads and its writes
+  together.
 - A profile key: the keys are closed, so the table parser in
   `AgentSessionTools.Profile.Internal.Toml` (toml-parser's `ParseTable`), the
   record in `AgentSessionTools.Profile.Types`, `profiles/example.toml` and
@@ -621,8 +622,10 @@ lists the commands; a command's module is `AgentSessionTools.<Command>`.
 
 A new name is spelled out, except these: `argv`, `cwd`, `pid`, `cli`, `url`,
 `http`, `json`, `jsonl`, `toml`, `sha`, `api`, `io`; `proc`, `stat`, `fd`,
-`cmdline` (the kernel's own names under `/proc`); `tcp` (a protocol name,
-beside `http`); `pull` (the design's own
+`cmdline` (the kernel's own names under `/proc`); `id` (GitHub's own key,
+as the `/proc` names are the kernel's: `JobId`, `RunId`, `WorkflowId`);
+`ci` (the workflow file's own name, `.github/workflows/ci.yml`); `tcp` (a
+protocol name, beside `http`); `pull` (the design's own
 type names: `PullRequest`, `PullNumber`); `dir` (the design's keys: `log-dir`,
 `projects-dir`, `state dir`); `spec` (the ticket's word for a command's
 definition); the command words `pr`, `ps`; and `gh`, the CLI the tool runs.

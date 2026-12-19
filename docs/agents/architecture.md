@@ -13,11 +13,15 @@ The same three layers at every level:
    decide with a pure function over the typed facts (a plan or a verdict),
    carry the plan out through effects, return a typed report. A command's
    reads that its commands share, made through the effects and deciding
-   nothing (`Gate.Internal.Read`), sit in this layer under the command's
-   Internal tree, imported by the command's modules only.
+   nothing (`Gate.Internal.Read`, `Checks.Internal.Read`), sit in this
+   layer under the command's Internal tree, imported by the command's
+   modules only.
 3. Pure decisions, in modules named for what they decide
    (`<Command>.Internal.*`: the command's own decisions, imported by the
-   command's modules only; `GitHub.Internal.Http.*`, `Git.Internal.Output`,
+   command's modules only; the pure `GitHub.Internal.Http.*` submodules,
+   `Paging`, `RateLimit`, `Retry`, `Spacing`, `Status`, `Transport` and
+   `Types`, apart from `Http` and `Http.Request`, which run IO (the request
+   core: `fetchWith`, `waitTurn`, `send`, `sendBare`); `Git.Internal.Output`,
    the wire decoders, `<Command>.Render` composed by `Render`, `Exit`):
    which bucket (gh's word for a check's reading) a check falls in, a
    gate's liveness (whether it is running, passed, failed or vanished) and

@@ -992,6 +992,15 @@ profile is the design's whole key set, and the parse table pins it).
 Doubts: a session that adds a consumer may overlook the header's trigger;
 the close checklist's TODO sweep is the loop.
 
+Amended 2026-12-18 (review round 1): the first consumer landed.
+`recent-runs` is `RecentRuns`, parsed beside its type in `Profile.Types`
+to 1 through 100, since `checks classify` sends it as the workflow-runs
+listing's `per_page`, "the number of results per page (max 100)" (the
+REST page "List workflow runs for a repository",
+docs.github.com/en/rest/actions/workflow-runs); the toml parser builds
+it, and `ClassifyInput.recentRuns` and `ListWorkflowRuns` carry it. The
+paths and markers above stay `Text` until their consumers land.
+
 ## 2026-12-16: Three budgets of the milestone audit wait for the first audit
 
 The close checklist's audit names budgets for the lines of `AGENTS.md`, the
@@ -2519,17 +2528,22 @@ Doubts: a reader who expects every command's stops beside its report
 renderers looks in `<Command>.Render` first; the map lines say where
 they are.
 
-## 2026-12-18: The request layer splits: `Http.Request` holds the request, `Http` the surfaces
+Amended 2026-12-18 (review round 1): the shared helper is `gitHubStop`,
+a read or a write of GitHub that failed, since `apiReadStop` named a
+read alone while the rerun's write failure went through it; `threadsStop`
+builds on it too, in place of its own case over the same failures.
+
+## 2026-12-18: The request layer splits: `Http.Request` holds the request, `Http` the reads and writes over it
 
 `GitHub.Internal.Http` stood at 499 lines against the 500 limit and the
 checks need two more primitives (an empty-bodied post, a redirect read).
 `GitHub.Internal.Http.Request` now holds the client, what a request is,
 its turn, the send (and `sendBare`, the one send without the token) and
-`fetch` with its retries; `Http` keeps the surfaces (one object, a paged
-listing, a post, a patch, a GraphQL document, a connection) and
-re-exports the client. Reason: the precedent, "`Gate`, `Gate.Types` and
-`Render` split by topic at the size limit"; the request and the surfaces
-over it are two topics.
+`fetch` with its retries; `Http` keeps the reads and writes over it (one
+object, a paged listing, a post, a patch, a GraphQL document, a
+connection) and re-exports the client. Reason: the precedent, "`Gate`,
+`Gate.Types` and `Render` split by topic at the size limit"; the request
+and the reads and writes over it are two topics.
 
 Refused: the GraphQL surface cut out instead (its functions need
 `fetch`, `Outgoing` and `requestUri`, so the cut would export the
@@ -2551,11 +2565,14 @@ reply's decoder in `GitHub.Internal.Wire.Checks` composes
 conversation read refuted the window sentinel already (the entry "The
 conversation read is a second operation of the activity effect, over
 the one query"); a REST read of the head's check runs and statuses
-carries no required flag, and `isRequired(pullRequestNumber:)` is
-GraphQL's alone, while the required flag is the law this command
-enforces. The cost: one query of the checks alone cost 1 point at a
-node count of 101 (read 2026-12-18 with `rateLimit { cost nodeCount }`
-on a rollup of 86 contexts).
+carries no required flag (the REST check-runs page,
+docs.github.com/en/rest/checks/runs, lists no such field), and
+`isRequired(pullRequestNumber:)` is GraphQL's alone (the GraphQL
+reference's `CheckRun.isRequired`,
+docs.github.com/en/graphql/reference/checks), while the required flag is
+the law this command enforces. The cost: one query of the checks alone
+cost 1 point at a node count of 101 (read 2026-12-18 with `rateLimit {
+cost nodeCount }` on a rollup of 86 contexts).
 
 Refused: `getActivity` with a window (four connections ride along); a
 REST read (no required flag).
@@ -2607,6 +2624,11 @@ read live on two workflows, and the command wants the newest few).
 Doubts: a step's `number` skips where hidden steps are left out; it is
 kept as given and never used as an index.
 
+Amended 2026-12-18 (review round 1): `Step.number`, `Job.workflowName`,
+`WorkflowRun.headBranch` and `WorkflowRun.headSha` are not decoded:
+nothing reads them, and the wire layer's own rule is that a field the
+tool does not use is ignored. The doubt above is then moot.
+
 ## 2026-12-18: A job's log is a redirect to GitHub's storage, fetched without the token
 
 `GET .../actions/jobs/{id}/logs` answers 302 with a `Location` on a
@@ -2654,6 +2676,14 @@ Doubts: the live half of the post has no receipt in this change; the
 parity case's 201 is the build's, and the first real rerun's read-back
 (the attempt moving) is the integration's.
 
+Amended 2026-12-18 (review round 1): `docs/agents/cli.md`'s Writes rule
+exempts this request from the private-term and attribution pre-check,
+where the rule's earlier text ran it for every posting command. Reason:
+the pre-check guards what the tool writes into GitHub, and this request
+carries nothing of ours: an empty object, posted to a path built from
+the profile's repository and a job id, so there is no text to scan. A
+posting command whose request carries text of ours keeps the pre-check.
+
 ## 2026-12-18: `checks status`'s exit: red, conflicting, pending, empty, else done; UNKNOWN decides nothing
 
 `statusVerdict` sorts the report in this order, the first that fits
@@ -2680,7 +2710,10 @@ block's narrower conflicting clause (the vacuous green).
 
 Doubts: a conflict GitHub has not computed yet reads as green; the
 merge's own refusal is the backstop, and a REST read of the pull
-request starts the computation, which a later ticket may use.
+request starts the computation (the REST pulls page, "Get a pull
+request", docs.github.com/en/rest/pulls/pulls#get-a-pull-request: a
+null `mergeable` means GitHub has started a background job to compute
+it), which a later ticket may use.
 
 ## 2026-12-18: `checks status` writes no state
 
@@ -2705,15 +2738,16 @@ ending at the last `##[error]` line (that line included), else the
 file's last 30: on a self-hosted job the only exit-code line sat at line
 816 of 864 and the last 30 lines were post-step cleanup, so the block's
 "last 30 lines" would never carry the failure. Siblings are jobs of the
-same run whose names share the base (before ` (`) and the matrix arity
-(the count of comma-separated values inside the parentheses): the
-block's prefix rule grouped a gate `Build (fast)` with its shards and
-two unrelated variants with each other. The base branch's evidence is
+same run whose names share the stem (the text before ` (`) and the
+matrix arity (the count of comma-separated values inside the
+parentheses): the block's prefix rule grouped the job that picks the
+matrix, `Build (fast)`, with its matrix jobs and two unrelated variants
+with each other. The base branch's evidence is
 the bucket of the same-named job in each of the workflow's newest
 `recent-runs` completed runs on the base, newest first; skipping entries
 are kept in the list and ignored by the rule, since required jobs are
-skipped on base pushes (three of them, read live), and a shard whose
-count differs on the base finds no same-named job. The rule's order
+skipped on base pushes (three of them, read live), and a matrix job
+whose count differs on the base finds no same-named job. The rule's order
 puts `Stopped` before `RunnerFailed`: a cancelled job also leaves its
 steps without a conclusion, and a guard never repeats another's
 negation; the design's constructor order is patched at the close. A job
@@ -2729,8 +2763,22 @@ runner); the prefix sibling rule (over-groups); exact-name base
 matching alone with Skipping as red or green (a skipped base run is no
 evidence).
 
-Doubts: `Build & Test (incremental)` and `(monolithic)` are siblings by
-the arity rule; the agent reads the evidence either way.
+Doubts: `Build (fast)` and `Build (slow)` are siblings by the arity rule;
+the agent reads the evidence either way.
+
+Amended 2026-12-18 (review round 1): the base branch's evidence is
+`onBaseBranch` and its missing-evidence constructor `NoBaseBranchRuns`
+(the block's `onDefaultBranch` and `NoDefaultBranchRuns`), rendered as
+"no base-branch run of the job". Reason: every sentence around them
+names the pull request's base branch, and the base is not always the
+default branch (a release branch), so the block's name said the wrong
+thing whenever the two differed; the profile's `recent-runs` comment
+follows. The two hand parses name their library lines: the
+`##[error]Process completed with exit code N.` line is `T.stripPrefix`
+(`Data.Text`) and the tree's `readDecimal` over the digits (the entry "A
+number read from digits is read as `Integer`, then bounded by `Int`",
+the first instance), and the byte order mark is `BS.stripPrefix`
+(`Data.ByteString`) over its three bytes.
 
 ## 2026-12-18: The rerun decision is pure, refuses an unclassified job, and records the post before the poll
 
@@ -2758,12 +2806,22 @@ Doubts: duplicate names on one rollup (nine optional `filter` jobs, read
 live) are told apart by run id, which `rerun` takes from the first
 entry; a run-id argument is a later ticket's if a session meets it.
 
+Amended 2026-12-18 (review round 1): a name with several rollup entries
+is resolved by the saved classification, not by the first entry with a
+job behind it: the entries of that name whose run id carries a saved
+classification are the candidates; none is `NotClassified`; several take
+the newest classification's (`at`). Reason: the first entry was whichever
+GitHub listed first, so `rerun N JOB` could act on a run the agent never
+classified; the classification is what the agent saw and acted on.
+
 ## 2026-12-18: The checks state is `checks/<pr>.json`, keyed by the evidence's run id and job name
 
 One state file per pull request, version 1, through the state codec:
 `ChecksState {classified :: [SavedClassification], reruns ::
-[RerunRecord]}`, a list of records rather than a map keyed by a pair
-(aeson's generic encoding of such a map is not readable JSON).
+[RerunRecord]}`, a list of records rather than a map keyed by a pair:
+aeson encodes a pair-keyed map as an array of key/value pairs
+(aeson-2.2.5.1, one entry: `[[[1,"a"],true]]`), and the record form was
+chosen for its named keys, which an agent reading the file can read.
 `SavedClassification` holds the time and the evidence; the run id and
 the job name it is keyed by are the evidence's own (`job.runId`,
 `jobName`), not stored again: nothing is stored that another value
@@ -2772,7 +2830,8 @@ the file whole when it changed; a classify that changes nothing writes
 nothing. `rerun` appends its record.
 
 Refused: a `runId` and `jobName` beside the evidence (a second copy of
-two values); a map keyed by the pair (unreadable JSON).
+two values); a map keyed by the pair (an array of key/value pairs with
+no key names).
 
 Doubts: a file written by a newer tool is refused by version, as the
 gate's is; the first change of meaning bumps the version.
@@ -2815,13 +2874,14 @@ interpreter would never print).
 
 Doubts: under `--json` the stdout holds the request line then the JSON;
 the help says so. The suite captures no stdout, so the line's test is
-the sandboxed live run.
+the sandboxed live run. (Superseded by the entry "The dry-run request
+rides the report; the interpreter prints nothing".)
 
 ## 2026-12-18: Three tickets ride one pull request
 
 Three modules the checks change must touch stood at the size limit
 (`GitHub.Effect.Activity` 459, `Render` 469, `GitHub.Internal.Http` 499
-of 500), and two Ready-able tickets held the moves that make room: the
+of 500), and two tickets in Ready held the moves that make room: the
 query out of the effect module, and the scan renderer and the stop
 builders out of `Render`. The project's rule makes a run "one ticket's
 work, or one bundled pull request", so the two ride this pull request
@@ -2835,3 +2895,26 @@ with a cycle).
 
 Doubts: a bundled pull request is reviewed against three texts; the
 review table covers the three.
+
+## 2026-12-18: The dry-run request rides the report; the interpreter prints nothing
+
+`ChecksRerunReport` carries `request :: ApiPath`, the path posted or
+that would be posted; the `--dry-run` interpreter of `RunWrites` posts
+nothing and prints nothing; the renderer prints the request after the
+verdict under `DryRun`, so the text form reads `OK: dry run, nothing
+posted` then `request: POST /repos/<owner>/<name>/actions/jobs/<id>/rerun`,
+and `--json` is one document with the request as a field. This
+supersedes the entry "The dry-run interpreter prints one request line to
+stdout". Reason: the first line of stdout is the verdict and `--json`
+prints the typed report alone (`docs/agents/cli.md`, Output); the
+superseded form put a line before both, and that entry's own doubt said
+so. The golden `checks-rerun.json` carries the field; `AGENTS.md`'s
+"What a change adds" and the rerun help follow.
+
+Refused: the request line on stderr (a dry run is not a stop, and the
+stop line is stderr's one use); the printing interpreter kept with its
+line under text alone (two forms of one report).
+
+Doubts: the superseded entry's live-run test of the stdout line is the
+golden's now; the live half of the post stays the integration's (the
+entry "The job rerun is its own write effect").

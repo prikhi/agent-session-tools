@@ -68,7 +68,9 @@
   window and whose conversation and checks reads answer from the same held
   activity; `Runs`, answering jobs, logs, runs and listings from the
   world's maps, a job held with no log answering nothing as the storage's
-  404 does; `RunWrites`, recording the post and raising the held run's
+  404 does (the entry "A job's log is a redirect to GitHub's storage,
+  fetched without the token" in `docs/agents/decisions.md`); `RunWrites`,
+  recording the post and raising the held run's
   attempt unless the world keeps attempts still) are
   `test/AgentSessionTools/GitHub/Fake.hs`, inside the GitHub fence, so the
   window cut and the conversation's sort are reached as the real
@@ -82,7 +84,7 @@
   through the real interpreter against the server and through the fake, and
   demand the same result and the same request count from each. The job
   log's redirect is served by the same server: its API path answers a 302
-  whose `Location` is the server's own blob path, and the case asserts
+  whose `Location` is the server's own storage path, and the case asserts
   the second request carries no Authorization header and does carry the
   User-Agent (`GitHub.HttpTest` for the request layer, `GitHub.EffectsTest`
   for the `Runs` effect).
@@ -95,11 +97,19 @@
   pair),
   its keys and shape kept and every value neutral; a decoder test reads one
   through `fixtureFile`, and the fixture server serves it in a parity case.
-  The checks and Actions fixtures (`checks-reply.json`, `job-failed.json`,
-  `job-skipped.json`, `run.json`, `run-attempt-2.json`, `run-jobs.json`,
-  `workflow-runs.json`, `job-log-failed.txt`, `job-log-cancelled.txt`,
-  `blob-not-found.xml`) are synthetic in the captured shape; their
-  derivation is the checks and runs groups' haddock in `GitHub.WireTest`.
+  The checks and Actions fixtures are synthetic in the captured shape;
+  their derivation is the checks and runs groups' haddock in
+  `GitHub.WireTest`. The ten:
+  - `checks-reply.json`
+  - `job-failed.json`
+  - `job-skipped.json`
+  - `run.json`
+  - `run-attempt-2.json`
+  - `run-jobs.json`
+  - `workflow-runs.json`
+  - `job-log-failed.txt`
+  - `job-log-cancelled.txt`
+  - `blob-not-found.xml`
 - Scratch repositories (`test/AgentSessionTools/Scratch.hs`): a real git
   checkout under a temporary directory with a bare `origin` beside it and one
   commit pushed, made through the tool's own `Process` effect; every git call
@@ -141,14 +151,15 @@
 - The checks group: `AgentSessionTools.ChecksTest` runs the three commands
   on the fakes through their public surface over one pull request's held
   head (the six contexts of the checks reply as held checks, the failed
-  shard's job, log and run, the run's jobs, the base branch's runs): the
+  matrix job, its log and run, the run's jobs, the base branch's runs): the
   reports and their goldens (`checks-status.json`, `checks-classify.json`,
   `checks-rerun.json`) and the state file's (`checks-state.json`), the
   status exit by one world per clause, the classify errors, the rerun on
   the fake with the attempt raised and with it held still (six polls on
   the fake clock summing to the bound, no sleep), the dry run through the
-  printing interpreter, the request counts, the exit lists tied both ways
-  and the text forms. `AgentSessionTools.Checks.DecisionsTest`, named
+  interpreter that posts nothing (the report carries the request), the
+  request counts, the exit lists tied both ways and the text forms.
+  `AgentSessionTools.Checks.DecisionsTest`, named
   under the tree for the fence, covers the pure decisions: the class by
   enumeration of `RedClass`, the rerun decision by enumeration of
   `RerunRefusal`, the siblings, the log's tail and the poll's step.

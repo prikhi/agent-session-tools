@@ -27,12 +27,14 @@ here, and each says where the repository checks it.
   echoed line unchanged, and, in `AgentSessionTools.ThreadsTest`, print a
   body with `\r\n` line ends as two lines with no `?`.
 - A refusal or an error is one line on stderr, the stop line (`Stop` in
-  `AgentSessionTools.Render`, rendered once by `renderStop`), in this form:
+  `AgentSessionTools.Render.Stop`, re-exported by `Render`, rendered once
+  by `renderStop`), in this form:
   `agent-session-tools: <command>: <what> (<where>); <why>.` When a next
   command exists, `next: <command>` follows on its own line; the command is
   whole and runnable as is, with no placeholder. A command that refuses on
-  several pre-checks prints every refusal, then one next line. Checked by
-  the render test of each stop line; review.
+  several pre-checks prints every refusal, then one next line, or, where
+  each pre-check presupposes the one before, the first that fits (`checks
+  rerun`). Checked by the render test of each stop line; review.
 - No prompt, ever. A missing value is a usage error (exit 2) that names the
   flag. Checked by the parse-table test (`AgentSessionTools.CliTest`);
   review.
@@ -61,11 +63,12 @@ here, and each says where the repository checks it.
   instance, with the Authorization header as its one use; and by its test
   file, which names the vetted reference the code imitates. One request
   leaves the API host: the download of a job's log (`checks classify`),
-  which GitHub answers as a 302 to its storage; the tool reads the
-  `Location` itself and fetches it on a bare request with the User-Agent
-  alone, no token. Checked by the redirect case of
-  `AgentSessionTools.GitHub.HttpTest`, which asserts the second request
-  carries no Authorization header.
+  which GitHub answers as a 302 to its storage (the entry "A job's log is
+  a redirect to GitHub's storage, fetched without the token" in
+  `docs/agents/decisions.md`); the tool reads the `Location` itself and
+  fetches it on a bare request with the User-Agent alone, no token.
+  Checked by the redirect case of `AgentSessionTools.GitHub.HttpTest`,
+  which asserts the second request carries no Authorization header.
 
 ## Exit codes
 
@@ -84,7 +87,7 @@ codes; the parse-table test reads every command's `--help`.
 | 0 | done: the report printed, the gate passed, the write landed as planned | continue |
 | 1 | the subject failed: a red required check, a gate that exited nonzero or vanished, a broken doctor line, a private term found | read the report and fix the subject |
 | 2 | the call or the profile is what to fix: a usage or profile error, or a call naming a pull request GitHub does not have; a read may have run, nothing was written | fix the call or the profile |
-| 3 | refused before any write, by a pre-check or by GitHub's own refusal (a 422); the message names the next command when one exists | run the next command, or fix what the refusal names |
+| 3 | refused before any write, by a pre-check or by GitHub's own refusal of the write (a 403 or a 422); the message names the next command when one exists | run the next command, or fix what the refusal names |
 | 4 | not finished: the subject is still running (a wait's bound elapsed, or a status read found it pending); state saved where the command keeps state | call again, or wait |
 | 5 | written, but the read-back differs from the plan | check by hand before anything else |
 | 6 | the tool could not reach or read (GitHub, the network, a file it was told to read) | `doctor`, then retry |
@@ -96,7 +99,7 @@ becomes a process code.
 
 ## Waiting
 
-- The one waiting command so far is
+- The one command that waits on a bound and exits 4 is
   `agent-session-tools [--profile PROFILE] gate wait NAME [--bound SECS]`;
   `gate wait --help` lists its flag and its exits.
 - A wait names the event it waits for, has a bound (the profile's
@@ -120,6 +123,9 @@ becomes a process code.
   to read), so on the bound with the supervisor still live `launch` stops
   with 6, names the supervisor's pid, says a second launch is refused while
   it lives, and names `agent-session-tools ps` as the next command.
+- One wait ends in 5, not 4: `checks rerun`'s read-back poll (30 s through
+  the clock) exits 5 on its bound; nothing resumes it, since the rerun is
+  recorded before the poll and a second call is refused as already rerun.
 - A log is read whole, never cut while being written: `gate wait` reads the
   file whole through `Files.readBytes` every poll (every
   `[gate] poll-seconds`) and inspects its header (the supervisor's pid must
@@ -160,13 +166,15 @@ What a poll of `gate wait` sees, the first row that fits winning:
   `$XDG_STATE_HOME/agent-session-tools/<profile>/<checkout-key>/`
   (`~/.local/state` when the variable is unset; the checkout key is the
   checkout root's path with every `/` as `-`). Each state file is named in
-  its command's `--help`. The two so far: `gates/<name>.json`, a gate's
-  launch record, which the supervisor writes and every gate command reads;
-  and `checks/<pr>.json`, a pull request's saved classifications (one per
-  run id and job name, replaced on a new classify) and the reruns
-  recorded, which `checks classify` writes and `checks rerun` reads and
-  appends to. An agent may read them; nothing edits them by hand. Checked
-  by the goldens that pin each state file's shape.
+  its command's `--help`. An agent may read them; nothing edits them by
+  hand. Checked by the goldens that pin each state file's shape. The two
+  so far:
+  - `gates/<name>.json`: a gate's launch record, which the supervisor
+    writes and every gate command reads.
+  - `checks/<pr>.json`: a pull request's saved classifications (one per
+    run id and job name, replaced on a new classify) and the reruns
+    recorded, which `checks classify` writes and `checks rerun` reads and
+    appends to.
 - A gate's log is not state: it lives under the profile's `log-dir` as
   `agent-session-tools/<profile>/<checkout-key>/<name>.log`, and holds the
   supervisor's header line (the gate's name, when it started, the
