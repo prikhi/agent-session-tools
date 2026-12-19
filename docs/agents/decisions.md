@@ -2460,6 +2460,12 @@ a line is a control that hides text, which the fold exists to show).
 Doubts: a body ending in `\r\r\n` keeps one `\r`, folded to `?`; none has
 been seen.
 
+Amended 2026-12-19 (review round 1): the watch's text form cuts a body
+to 400 characters after the line ends are stripped (`\r\n` to `\n`), so
+a cut never lands on a line end's carriage return and prints `?...`;
+`...` is appended to the cut text before the split into lines, and a
+body of exactly 400 prints whole.
+
 ## 2026-12-18: A flag may narrow a report to the items that still need the agent's action
 
 `threads --unresolved` prints only the threads not marked resolved, and
@@ -3288,6 +3294,10 @@ permanent item). Doubts: a pull request whose mergeability GitHub never
 computes during the watch prints no merge news; the checks are the
 backstop.
 
+Amended 2026-12-19 (review round 1): the constructor is
+`MergeableChanged` (the JSON tag with it), named for the value it
+carries, as its kind word `mergeable` is.
+
 ## 2026-12-19: The checks summary is news when the required checks' names or facts changed
 
 `ChecksChanged` is news when the required checks' names and facts, sorted
@@ -3301,6 +3311,12 @@ head move needs no special case. A third clause the build was asked for,
 empty rollup on every poll (the saved list stays empty). Refused: a saved
 bucket (the ticket's "never a bucket"). Doubts: a rollup order change is
 not news; the sort by name sees to it.
+
+Amended 2026-12-19 (review round 1): the summary also lists the names
+newly red, `CheckSummary.newlyRed` (red now and not red when the checks
+were last seen; every red one when nothing was seen), which the
+`decisions` wake reads (the wait's entry); the text form prints them as
+`new red: ...` after `red: ...`.
 
 ## 2026-12-19: A head move counts the timeline's own commits, or nothing
 
@@ -3319,11 +3335,13 @@ date against the push time is not told apart by any read; the field's
 haddock says so.
 
 Amended 2026-12-19 (review round 1): the count rides the plain push
-constructor, `Push = PlainPush (Maybe Int) | ForcedBy Login` under
-`HeadNews {from, to, push}`, since a `commits` field beside `push`
-admitted a force push with a count, a pair the rule above excluded by
-hand (the shipped names follow when the code fix lands). The vendor
-pages: `timelineItems(since:)` ("Filter timeline items by a since
+constructor: `HeadNews {from, to, push}` with `Push = PlainPush (Maybe
+Int) | ForcedBy Login`, the JSON `push` being `{"tag": "PlainPush",
+"contents": 1}` (`null` for an unknown count) or `{"tag": "ForcedBy",
+"contents": "<login>"}`; a `commits` field beside `push` admitted a
+force push with a count, a pair the rule above excluded by hand. Two
+force-push items ending at the head now: the newest one's pusher. The
+vendor pages: `timelineItems(since:)` ("Filter timeline items by a since
 timestamp.") and `Commit.committedDate` are on GitHub's GraphQL
 reference, `docs.github.com/en/graphql/reference/pulls` and
 `docs.github.com/en/graphql/reference/commits`, neither naming the date
@@ -3346,6 +3364,15 @@ moved to `Render.Conversation` at their second instance, the watch's;
 `threads` prints the same text. Refused: a copy in `Watch.Render` (two
 spellings of one body block). Doubts: `Render.Conversation` is imported
 by two command renderers; a third renderer of comments imports it too.
+
+Amended 2026-12-19 (review round 1): `Watch.Internal.Window` joins the
+pure decisions (`windowStart` and `reportSince`: each pull request's
+window start, and the start the verdict names), a decision module named
+for what it decides. `Render.Conversation` holds `bodyLines`,
+`wholeSeconds`, `siteWords` and `resolutionWords`, the pieces with two
+consumers; `commentLines` and `authorLine` are `Threads.Render`'s again,
+private, since the watch renders a comment on its own item line and the
+two had one consumer after the move.
 
 ## 2026-12-19: The watch's four flags are decided scope
 
@@ -3385,22 +3412,56 @@ be missed); a next line without the call's flags (a different wait).
 Doubts: the time waited is read once per poll, so on the real clock the
 reads' own duration is not counted.
 
-Amended 2026-12-19 (review round 1): the wait's step follows the gate's:
-while time remains under the bound, the next poll waits the interval or
-the remainder, whichever is less, and the report comes when the bound
-has elapsed, since the verdict, the exit help and the Waiting rule all
-say the bound elapsed, and a step that reported once the next interval
-would pass the bound said so early (a bound of 500 s with a 60 s poll
-reported at 480 s). The report's `since` for a set is the earliest
-window of the set, the first-poll default when the set is empty: the
-one window the report carries; the design patch at the close says so.
-The wake on the checks is `checks status`'s own passing verdict (at
-least one required check, none pending, none red, a skipping one
-counting as passing), so the hand-off from a pending `checks status`
-ends on a head that has settled, where "all Pass" by bucket never woke
-on a rollup with a skipping required check. The next line on the bound
-is unchanged: `watch [N...] --wait` with the call's `--bound` and
-`--wake all`, never `--since`.
+Amended 2026-12-19 (review round 1):
+
+- The wait's step follows the gate's. `nextWatchStep` in
+  `Watch.Internal.Wake` decides over `WaitFacts` (the bound, the
+  interval, when the wait began, when the poll started, whether an item
+  woke it, whether any watched pull request read open), the first clause
+  that fits winning: an item that woke reports (`ReportWoke`); nothing
+  open reports (`ReportNothingOpen`); the bound reached reports on the
+  bound (`ReportBound`); else it polls again after the interval, or after
+  what is left to the bound when that is shorter (`PollAfter`), so the
+  last poll falls at the bound as the gate's does: a bound shorter than
+  the interval waits once, to the bound, and a first poll that started
+  after the wait began waits the remainder, never reports at once.
+  Reason: the verdict, the exit help and the Waiting rule all say the
+  bound elapsed, and a step that reported once the next interval would
+  pass the bound said so early (a bound of 500 s with a 60 s poll
+  reported at 480 s).
+- A wait whose poll finds no watched pull request open (the set empty,
+  or every one read merged or closed) ends after that poll: the ending
+  `NothingOpen`, exit 0, the verdict `OK: nothing new since TIME; no
+  watched pull request is open` (the count line with the same suffix
+  when the poll found items), no next line. A mixed set keeps waiting.
+  An item that wakes wins: a merged pull request's first poll under
+  `--wait` reports the merge and ends as `Woke`. Refused: ending as
+  `SinglePoll`, which cannot name why on the verdict line.
+- The wake on the checks is `allPassing`, `checks status`'s own green
+  (at least one required check, every bucket present `Pass` or
+  `Skipping`), or a check newly red (`CheckSummary.newlyRed`: the red
+  names not red when the checks were last seen, every red one when
+  nothing was seen), so the hand-off from a pending `checks status` ends
+  on a head that has settled, where "all Pass" by bucket never woke on a
+  rollup with a skipping required check, and a standing red beside
+  another change is no wake; the text form prints `new red: a, b` after
+  `red: ...`. The `decisions` words have one spelling, `wakeRuleHelp`,
+  in the help and in `docs/agents/cli.md`: "a review approving or
+  requesting changes, the required checks all passing or skipping, a
+  check newly red, a conflict, a close or a merge".
+- Within a poll the items of one pull request are in time order, ties in
+  the order the kinds are decided (a comment, a review, a line comment, a
+  thread, the head, the checks, the mergeable value, the pull request's
+  state); across a wait's polls the held items and a poll's fresh ones
+  merge in time order (`mergedItems`), a held item before a fresh one at
+  a tie. The OK verdict counts "items" (`OK: 12 items on 2 pull requests
+  since TIME`), not "news items".
+- The report's `since` for a set is `reportSince`: the earliest of the
+  set's window starts; for an empty set, TIME when given, else the
+  first-poll default: the one window the report carries; the design
+  patch at the close says so.
+- The next line on the bound is unchanged: `watch [N...] --wait` with the
+  call's `--bound` and `--wake all`, never `--since`.
 
 ## 2026-12-19: `--since TIME` is RFC 3339 with a zone
 
@@ -3413,12 +3474,19 @@ read as UTC (a guess). Doubts: a session that wants already reported news
 has no flag for it; a report is never answered by a flag.
 
 Amended 2026-12-19 (review round 1): the window starts at the earlier of
-TIME and the saved start, so `--since` only widens; a TIME later than
-the saved start leaves the window as saved, and the help says so.
+TIME and the saved start, so `--since` only widens: `windowStart` in
+`Watch.Internal.Window` takes the saved last poll's start, else 24 hours
+back on a first poll, then TIME when TIME is earlier; a later TIME
+leaves the window as it is, on a first poll too, and the help says so
+("the window starts at TIME when that is earlier than its own start,
+never later, and the next plain call starts at this call's poll").
 Reason: TIME as the start would narrow the window, and since the run
 then saves the last poll's start, the items between the saved start and
-TIME would never be read and never reported, lost for good. The parser's
-page: `time` 1.14's `Data.Time.Format.ISO8601`
+TIME would never be read and never reported, lost for good. The
+verdict's time is `reportSince`: the earliest of the set's window
+starts; for an empty set, TIME when given, else the first-poll default,
+so under `--since` an empty set's verdict names the flag's value. The
+parser's page: `time` 1.14's `Data.Time.Format.ISO8601`
 (`hackage.haskell.org/package/time-1.14/docs/Data-Time-Format-ISO8601.html`),
 whose `iso8601ParseM` reads a `UTCTime` from the `Z` form and a
 `ZonedTime` from the offset form.
@@ -3441,18 +3509,26 @@ wrapper (an array of pairs). Doubts: no pruning; a conversation is
 hundreds of items at most.
 
 Amended 2026-12-19 (review round 1): the file holds two kinds of thing,
-and the names and haddocks say which. The reported marks (the comments
-with each one's `updatedAt`, the reviews, the line comments) are written
-when the item is reported and never otherwise; the seen baselines (the
-head, the pull request's state, the required checks' facts, the
-mergeable value, the threads' resolutions) are written at every poll,
-since a change against them is the news. Reason: the first build marked
+and the names and haddocks say which. The reported marks, `comments ::
+[ReportedComment {url, updatedAt}]` (the `updatedAt` the comment was
+reported with; the mark moves when the comment is reported again, and a
+comment the poll saw but did not report gets no mark), `reviews ::
+[Url]` and `lineComments :: [Url]`, are written when the item is
+reported and never otherwise; the seen baselines, `pullState`, `threads
+:: [SeenThread {url, resolution}]`, `headSha`, `checks :: [SeenCheck
+{name, facts}]` and `mergeable`, are written at every poll, since a
+change against them is the news. The lookups: `reportedUpdatedAt`,
+`reviewReported`, `lineCommentReported`, `threadResolutionSeen`. Each
+list keeps the order its entries were first written, a comment's mark
+replaced in place and the new ones appended in the read's order, the
+required checks in the rollup's order. Reason: the first build marked
 every review, line comment and thread the read returned, reported or
 not, so a review older than the first window was marked on that poll
 and no later `--since` could reach it, against the promise that
 `--since` widens the window for what was never reported; a mark written
 for an unreported item is the defect, and a baseline overwritten at
-every poll is right (the shipped names follow when the code fix lands).
+every poll is right: `--since` earlier than a poll's window now reveals
+what that poll saw and did not report.
 
 ## 2026-12-19: The checks' next lines name `watch N --wait`
 
@@ -3481,6 +3557,11 @@ cannot be derived from `since` and `pulls` (held items may or may not
 exist on the bound); control flow never spells prose. Refused: a Bool.
 Doubts: none; the design block is patched at the close.
 
+Amended 2026-12-19 (review round 1): the sum gains `NothingOpen` beside
+`SinglePoll`, `Woke` and `BoundElapsed`: a wait whose poll found no
+watched pull request open, exit 0, which the verdict names (the wait's
+entry); `watch.json`'s tag spells it.
+
 ## 2026-12-19: `WatchError` gains `WatchStateUnusable`
 
 Beside the block's `WatchRead ApiFailure`, `WatchStateUnusable
@@ -3488,6 +3569,15 @@ StateFailure` (exit 6 through `stateStop`): the command reads and writes
 a state file, and a file it cannot use is a typed failure that reaches
 stderr once (the checks precedent). Refused: a read that silently starts
 over. Doubts: none.
+
+Amended 2026-12-19 (review round 1): the block's `WatchRead` splits by
+the read that failed: `WatchError = OpenPullsUnlisted ApiFailure |
+ActivityUnread ActivityUnreadData {number, failure} | WatchStateUnusable
+StateFailure`, so the stop line names the read ("your open pull requests
+could not be listed"; "pull request N could not be read") where one
+constructor said "the activity could not be read" of both. Reason: a
+stop names the fact it found, and the search's failure is not an
+activity read's.
 
 ## 2026-12-19: The pull request's state is saved, and the closing news derives from its change
 
@@ -3502,11 +3592,12 @@ advance, so a reported-by-time rule would print a closing twice.
 Refused: the timeline item as the trigger. Doubts: the ghost path has no
 reachable case through the command; the decisions test reaches it.
 
-Amended 2026-12-19 (review round 1): a first poll (nothing saved) of a
-pull request read `CLOSED` or `MERGED` reports the closing once when the
-window holds the matching timeline item, `PullClosed` or `PullMerged`
-from that item and dated by it, and saves the state; nothing saved and
-no item in the window is saved silently, as above. Reason: a session
+Amended 2026-12-19 (review round 1): `pullStateNews`'s second clause:
+nothing seen, the state read `CLOSED` or `MERGED` and the window holding
+the matching timeline item, the closing or the merging from that item
+(`PullClosed`, `PullMerged`), dated by it, once, since the next poll
+sees the state saved; nothing seen and no item, or read `OPEN`, nothing,
+the state saved. Reason: a session
 that starts watching a pull request closed or merged within the window
 would otherwise read `nothing new`; the first known read is news, as the
 entries on the mergeable value and the checks already rule, and the
@@ -3515,4 +3606,29 @@ with the window only widening and the saved start the last poll's, a
 closing after the last poll lies inside the next window, so the `ghost`
 login is reached through the command only when GitHub's timeline lacks
 the item; a command-level case reaches it through a held timeline that
-omits the item, and the decisions test reaches it directly.
+omits the item, and the decisions test reaches it directly; the written
+coverage gap is replaced by that case.
+
+## 2026-12-19: A GitHub App's login carries the `[bot]` suffix
+
+The activity query reads `__typename` beside `login` at the five actor
+sites (a comment's author, a review's author, a thread comment's author,
+a force push's actor, a closing's, merging's or reopening's actor), and
+the actor decoder (`actorOf`) appends `[bot]` to a `Bot` actor's login
+when it lacks the suffix, so a GitHub App reads as the web and REST
+spell it (`example-bot[bot]`), the profile's `[watch] bots` spelling
+matches directly, and the reports show the login an agent recognizes; a
+node without the key (an older capture) reads its login as sent. The
+fixtures `activity-full.json` and `conversation.json` carry one `Bot`
+author with a bare slug, so the decoder and the parity case see it.
+Reason: GraphQL names a GitHub App by its bare slug where REST and the
+web spell `slug[bot]` (a live read of 2026-12-19 over a private
+repository's comments: `{"__typename": "Bot", "login": "<slug>"}`
+against REST's `<slug>[bot]`), so a `bots` entry spelled as the web
+shows it would never match a comment's author, and the bot's edited
+comment, the watch's motivating case, would print as a human's. Refused:
+a suffix-insensitive compare in the comment clauses, which would leave
+`threads`, the closings and the force pushes printing a spelling the
+profile does not. Doubts: a `Bot` whose login GraphQL already spells
+with the suffix has not been seen; the decoder leaves such a login as
+sent.

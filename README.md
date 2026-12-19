@@ -52,9 +52,9 @@ Seven commands exist today:
   pull requests; `watch N --since TIME` widens the window back to TIME,
   never forward; `watch N --wait` polls until a decision
   (`--wake decisions`, the default: an approval or changes requested, the
-  checks all green or any red, a conflict, a close or a merge) or any item
-  (`--wake all`), under a bound (`--bound SECS`), and exits 4 on the bound
-  with the news held so far.
+  required checks all passing or skipping, a check newly red, a conflict,
+  a close or a merge) or any item (`--wake all`), under a bound
+  (`--bound SECS`), and exits 4 on the bound with the news held so far.
 
 The commands to come will answer what a session cost and what sessions
 typed by hand. Every command prints a typed report, gives each exit code

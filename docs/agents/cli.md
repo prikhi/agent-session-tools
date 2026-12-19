@@ -106,15 +106,16 @@ becomes a process code.
     the gate still running (the table below).
   - `agent-session-tools [--profile PROFILE] watch [N...] --wait [--bound SECS] [--wake all|decisions]`:
     its event is a news item of the kind `--wake` names (`decisions`, the
-    default: a review approving or requesting changes; the required checks
-    all passing, a skipping one counting as passing, or any red; a
-    conflict; a close; a merge. `all`: any item); its state is
-    `watch/<pr>.json`; news that does not wake it is held (kept unprinted,
-    the window unmoved) and prints with the report that ends the wait; the
-    last wait before the bound is the remainder, so the report comes when
-    the bound has elapsed, and on the bound the held news prints under the
-    WARN verdict, the state is saved, and the next line resumes the same
-    wait.
+    default: a review approving or requesting changes, the required
+    checks all passing or skipping, a check newly red, a conflict, a
+    close or a merge; `all`: any item); its state is `watch/<pr>.json`;
+    news that does not wake it is held (kept unprinted, the window
+    unmoved) and prints with the report that ends the wait; a poll that
+    finds no watched pull request open ends the wait with exit 0, the
+    verdict saying so; the last wait before the bound is the remainder,
+    so the report comes when the bound has elapsed, and on the bound the
+    held news prints under the WARN verdict, the state is saved, and the
+    next line resumes the same wait.
 - A wait names the event it waits for, has a bound (`--bound SECS`, else
   the profile's `bound-seconds` in the command's table, `[gate]` or
   `[watch]`) under the harness's 600 s ceiling on one foreground command,

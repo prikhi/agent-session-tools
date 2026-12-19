@@ -70,8 +70,9 @@
   a typed `FakeCall`, which the request-count tests read. The GitHub fakes
   (`Pulls`; `Activity`, whose activity, conversation and checks reads all
   answer from the next of a pull request's scripted activities (the
-  world's `activityReads`), the activity read alone consuming it and
-  cutting the held comments at the window; `Runs`, answering jobs, logs,
+  world's `activityReads`, through the fake's `activityFor`), the
+  activity read alone consuming it and cutting the held comments at the
+  window; `Runs`, answering jobs, logs,
   runs and listings from the
   world's maps, a job held with no log answering nothing as the storage's
   404 does (the entry "A job's log is a redirect to GitHub's storage,
@@ -174,14 +175,18 @@
   fakes through its public surface over two pull requests whose state
   files from an earlier poll lie on the fake disk (so the first poll shows
   edits and head moves) and one never polled: the report and its two
-  goldens (`watch.json` on the first poll; the second on a later poll,
-  where the thread change and the closings fall), the state file's
-  (`watch-state.json`), the second poll reporting nothing, the wait on the
-  fake clock (woken by an approval; the bound with the held items, exit 4,
-  the waits' sum), `--since`, the request counts, the failures writing no
-  file, the exit list tied both ways and the text form; the whole group
-  runs under a tasty timeout, since every case that runs the command may
-  wait. The world's `activityReads` scripts what each successive activity
+  goldens (`watch.json` on the first poll, seven kinds;
+  `watch-later-poll.json` on a later poll, the thread change, the close,
+  the merge and the reopening: the eleven kinds across the two), the
+  state file's (`watch-state.json`), the second poll reporting nothing,
+  the wait on the fake clock (woken by an approval; the bound with the
+  held items, exit 4, the waits' sum; a set with nothing open ending
+  after its one poll), `--since`, the request counts, the failures
+  writing no file, the exit list tied both ways and the text form; the
+  whole group runs under the tasty timeout `groupTimeout` (the test
+  `Fake`'s, shared with the checks' rerun group), since every case that
+  runs the command may wait. The world's `activityReads` scripts what
+  each successive activity
   read of a pull request answers, the last repeating, so an activity can
   change between two polls of one run. `AgentSessionTools.Watch.DecisionsTest`
   covers every clause of the news functions, one case per clause and per

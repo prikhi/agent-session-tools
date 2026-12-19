@@ -29,9 +29,10 @@ The same three layers at every level:
    (`Checks.Internal.Classify`), whether a rerun is allowed
    (`Checks.Internal.Rerun`), what counts as news on a watched pull
    request and the state a poll leaves (`Watch.Internal.News`), whether an
-   item ends a wait and the wait's next step (`Watch.Internal.Wake`), the
-   exit code and the rendering. No IO of its own; the properties and most
-   unit tests live here.
+   item ends a wait and the wait's next step (`Watch.Internal.Wake`), each
+   pull request's window start and the start the verdict names
+   (`Watch.Internal.Window`), the exit code and the rendering. No IO of
+   its own; the properties and most unit tests live here.
 
 Why these layers and not a flat script: a decision inside IO cannot be tested
 without GitHub; the layers are what let the GitHub fake and the fixed clock
