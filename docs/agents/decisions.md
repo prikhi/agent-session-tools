@@ -2489,3 +2489,32 @@ outside the Internal tree (the suite is its only outside consumer).
 Doubts: the test that reads the variables sits under
 `AgentSessionTools.GitHub`, so the fence admits it; a test elsewhere
 would not reach the query.
+
+## 2026-12-18: The scan renderer and the stop builders move out of `Render`
+
+`Scan.Render` holds `renderScan`, as `Ps.Render` holds `renderPs`, and
+`Render.Stop` holds `Stop`, `renderStop` and the eleven stop builders
+`Render` held; `Render` composes the per-command renderers and
+re-exports the stops, so the wiring imports one module as before.
+Reason: `Render` stood at 469 lines and the checks commands add three
+renderers and four stop builders; the entry "The gate stop builders live
+in `Render`" kept `Stop` there for want of a third instance, and the
+checks are that instance. This decides that entry as it said a later
+command would. `usageStop` moves with the others, so the Cli fence in
+`.hlint.yaml` admits `AgentSessionTools.Render.Stop` in place of
+`AgentSessionTools.Render`; `docs/agents/architecture.md` names it. The
+checks' four builders join as `Render.Stop.Checks`, a sibling that
+imports `Render.Stop` for `Stop` and the two helpers the GitHub
+commands share (`apiReadStop`, `stateStop`): with them inside,
+`Render.Stop` measured 538 lines against the 500 limit, and a command's
+stops are one topic.
+
+Refused: the checks' stop builders in `Checks.Render` with `Stop` still
+in `Render` (a cycle: `Render` composes `Checks.Render`); `usageStop`
+left behind in `Render` to spare the fence (one builder in another
+module than its siblings); the checks' builders inside `Render.Stop`
+past the limit (a number read as a target).
+
+Doubts: a reader who expects every command's stops beside its report
+renderers looks in `<Command>.Render` first; the map lines say where
+they are.

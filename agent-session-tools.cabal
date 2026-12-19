@@ -99,7 +99,9 @@ library
       AgentSessionTools.Ps.Internal.Proc
       AgentSessionTools.Ps.Render
       AgentSessionTools.Render
+      AgentSessionTools.Render.Stop
       AgentSessionTools.Scan
+      AgentSessionTools.Scan.Render
       AgentSessionTools.State
       AgentSessionTools.Text
       AgentSessionTools.Threads

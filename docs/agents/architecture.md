@@ -39,8 +39,8 @@ The rules, each with what checks it:
   its own that the suite's `test/Main.hs` imports no `Console.*` module.
 - The command line is the wiring's: `AgentSessionTools.Cli` and its tree
   (`Cli.Types`, the group spec modules, `Cli.Internal.*`) are imported by
-  `Console.*`, by `AgentSessionTools.Render` for the usage stop and by each
-  other, never by a command module; a command's option types live in the
+  `Console.*`, by `AgentSessionTools.Render.Stop` for the usage stop and by
+  each other, never by a command module; a command's option types live in the
   command's own types module, which `Cli.Types` imports (`ThreadSelection`
   in `Threads.Types`). `.hlint.yaml` fences `AgentSessionTools.Cli` and
   `AgentSessionTools.Cli.*` to those importers and to the suite's top-level
