@@ -3387,6 +3387,17 @@ read, when this change's pull request is opened: a `since:` read at its
 creation time over the commits made before it tells which date the
 filter uses, and the outcome lands here as a further amendment.
 
+Amended 2026-12-19 (the read above, done when this change's pull
+request opened): the filter is the committed date. The pull request
+held six commits, every one committed before it was opened, and
+`timelineItems(since: <its createdAt>, itemTypes:
+[PULL_REQUEST_COMMIT])` answered a `filteredCount` of 0 against a
+`totalCount` of 6; had GitHub filtered by the time an item was added,
+all six would have come back. So a commit made before a window's start
+and pushed inside it is absent from the window while the head moved,
+which is why the count is `Nothing` unless the timeline holds both
+heads' own commits.
+
 ## 2026-12-19: The watch modules, and the shared conversation renderer
 
 The homes: `Watch` (the command), `Watch.Types` (what the Cli and the
