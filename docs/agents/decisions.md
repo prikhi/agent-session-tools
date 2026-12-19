@@ -1001,6 +1001,11 @@ docs.github.com/en/rest/actions/workflow-runs); the toml parser builds
 it, and `ClassifyInput.recentRuns` and `ListWorkflowRuns` carry it. The
 paths and markers above stay `Text` until their consumers land.
 
+Amended 2026-12-18 (the review's fix pass): the parser beside
+`RecentRuns` is `parseRecentRuns`; the bound is 1 to 100, since the runs
+come in one page and 100 is the most GitHub serves on one (`per_page`,
+"Using pagination in the REST API").
+
 ## 2026-12-16: Three budgets of the milestone audit wait for the first audit
 
 The close checklist's audit names budgets for the lines of `AGENTS.md`, the
@@ -2657,6 +2662,23 @@ operation was canceled.` (read live), so "a cancelled job has no log"
 holds for never-started jobs alone; the design's block is patched at
 the close.
 
+Amended 2026-12-18 (the review's fix pass):
+
+- The storage host's reply is sorted by `classifyStorage` in
+  `Http.Status`, a pure classifier beside `classify` and
+  `classifyRedirect`: a 404 is `Nothing` (nothing stored), a 2xx the
+  body, any other status `DownloadFailed status`, a new `ApiFailure`
+  constructor ("the storage host answered this status for a download"),
+  exit `Unreachable`, its line "the download from GitHub's storage failed
+  with status N; retry later". The block's `UnexpectedStatus` for the
+  storage's other statuses is replaced, so the stop line says the
+  download failed, as this entry promised.
+- The vetted reference for the bare download, named in
+  `GitHub.HttpTest`'s redirects group: gh's own download of a job log,
+  whose redirect Go's `net/http` client follows without forwarding the
+  Authorization header to another host; the project's own probe found
+  the download byte-identical with and without the token.
+
 ## 2026-12-18: The job rerun is its own write effect, posted with no body to decode
 
 `GitHub.Effect.RunWrites` holds `RerunJob` (`POST
@@ -2714,6 +2736,25 @@ request starts the computation (the REST pulls page, "Get a pull
 request", docs.github.com/en/rest/pulls/pulls#get-a-pull-request: a
 null `mergeable` means GitHub has started a background job to compute
 it), which a later ticket may use.
+
+Amended 2026-12-18 (the review's fix pass):
+
+- The verdict counts a skipping required check as passing and says so:
+  `OK: N required checks pass or skip` when any is skipping
+  (`OK: N required checks pass` when none); `AllPass` carries the
+  skipping count against the total; the exit line reads "every required
+  check passes or skips".
+- Under `--all`, each red optional check's row is followed by its own
+  next line, `next: agent-session-tools [--profile P] checks classify N '<job>'`:
+  the block's "a red optional check is flagged with `classify JOB`".
+- The merge next command quotes the ref for the shell:
+  `next: git merge 'origin/<base>'`, since `$` is a legal ref character
+  that zsh expands unquoted.
+- The REST pulls page's note on `mergeable`, for the Doubts line:
+  "The value of the mergeable attribute can be true, false, or null. If
+  the value is null, then GitHub has started a background job to compute
+  the mergeability."
+  (docs.github.com/en/rest/pulls/pulls#get-a-pull-request).
 
 ## 2026-12-18: `checks status` writes no state
 
@@ -2780,6 +2821,26 @@ number read from digits is read as `Integer`, then bounded by `Int`",
 the first instance), and the byte order mark is `BS.stripPrefix`
 (`Data.ByteString`) over its three bytes.
 
+Amended 2026-12-18 (the review's fix pass):
+
+- The value of `onBaseBranch` is read from the pull request's base
+  branch, which is not the default branch on a stacked pull request; the
+  state file is version 1 with nothing shipped, so the key changes
+  without a version bump. The profile key's words and
+  `profiles/example.toml` say "Base-branch runs (the pull request's
+  base)".
+- `Stopped` is total over the conclusions through `isStopped` beside
+  `CheckConclusion`: the Cancel bucket's four, cancelled, timed out,
+  failed at startup and marked stale, each named;
+  `ConclusionStartupFailure` and `ConclusionStale` ARE stopped, since the
+  `Bucket` haddock puts both in Cancel (the lane's reading). A conclusion
+  added later is sorted by hand, never by a catch-all.
+- The base's entries decide through `isConcluded` beside `Bucket`: a
+  Pass, Fail or Cancel entry decides; a Skipping AND a Pending entry
+  decide nothing (the block named Skipping alone).
+- The sibling rule's "base" is the name's stem (the text before ` (`),
+  since "base" is the base branch everywhere else in the module.
+
 ## 2026-12-18: The rerun decision is pure, refuses an unclassified job, and records the post before the poll
 
 `rerunDecision` in `Checks.Internal.Rerun` sorts, in order: the run
@@ -2814,6 +2875,46 @@ the newest classification's (`at`). Reason: the first entry was whichever
 GitHub listed first, so `rerun N JOB` could act on a run the agent never
 classified; the classification is what the agent saw and acted on.
 
+Amended 2026-12-18 (the review's fix pass):
+
+- `rollupJob` (now in `Checks.Internal.Rerun`, beside `rerunDecision`)
+  takes the state's `SavedClassification`s to resolve a job name with
+  several rollup entries (a matrix name shared across runs); one entry
+  with a job behind it is the one, classified or not, so the decision
+  refuses an unclassified single entry in its own order
+  (`RunStillInProgress` before `NotClassified`).
+- The decision's facts carry `recorded :: Bool`, whether a rerun is
+  recorded for the run and the job name (`rerunRecorded` in
+  `Checks.State`), as they carry `saved`; both keys are looked up by the
+  caller, so the rule takes two facts of one shape, not a list to filter.
+- "The rerun is recorded before any poll" has its test: a world whose
+  state file refuses the write answers `RerunRecordUnwritten` with no
+  wait and no second run read; a world whose run read fails after the
+  post answers `RerunReadFailed` with the rerun recorded. A post that
+  landed whose record could not be written is
+  `RerunRecordUnwritten StateFailure`, exit 5 (`ReadBackDiffers`: the
+  write landed, the record the plan expected did not); its stop line says
+  both, names the file, and warns that a second rerun of the job would
+  stack on the first, with no next command. `RerunStateUnusable` stays
+  for the read before the post.
+- A post GitHub itself refuses is `Refused`, exit 3:
+  `rerunErrorExit (RerunPostFailed Challenged)` (a 403: the token's
+  scope, or a run that cannot be re-run) and
+  `(RerunPostFailed (UnexpectedStatus 422))` (a request GitHub would not
+  take) are 3, as a pre-check's refusal is, since nothing was written;
+  the stop line names GitHub's refusal of the write, never the token
+  alone, with `checks status N` next. Every other post failure keeps
+  `apiFailureExit`.
+- The `AlreadyRerun` stop line routes a second red to the repository's
+  tracker, not to the owner: no ruling makes a repository's CI
+  configuration the owner's.
+- The error constructors name the step and why: `ClassifyReadFailed`,
+  `RerunReadFailed`, `RerunPostFailed` (the block's `ClassifyRead`,
+  `RerunRead`, `RerunWrite`); `StatusRead` stays, since `checks status`
+  makes one read and writes nothing (the entry "`checks status` writes no
+  state").
+  `AttemptMovedData.classified` is `attemptClassified`.
+
 ## 2026-12-18: The checks state is `checks/<pr>.json`, keyed by the evidence's run id and job name
 
 One state file per pull request, version 1, through the state codec:
@@ -2836,6 +2937,22 @@ no key names).
 Doubts: a file written by a newer tool is refused by version, as the
 gate's is; the first change of meaning bumps the version.
 
+Amended 2026-12-18 (the review's fix pass):
+
+- The state file's types, path rule, codec and helpers live in
+  `AgentSessionTools.Checks.State`: `Checks.Types` passed the size limit
+  (522 of 500 lines) once the poll constants, the report's `request`
+  field and the skipping count landed in it, and the state file is its
+  own topic (the entry "`Gate`, `Gate.Types` and `Render` split by topic
+  at the size limit" is the precedent).
+- The path is spelled once:
+  `checksStateFile :: StateDir -> PullNumber -> FilePath`, called by the
+  wiring; the help's literal `checks/<pr>.json` is tied to it by a test.
+- The codec is `recordCodec 1` of `AgentSessionTools.State`, the shared
+  builder for a record kept whole at one version, which the gate's
+  `launchedCodec` is too: the second instance of the clause-for-clause
+  codec, so the bug trap on a non-object encoding lives once.
+
 ## 2026-12-18: The `checks` group: three leaves, `--all` the one new flag, `--dry-run` the law's own
 
 `checks status N [--all]`, `checks classify N [JOB]`, `checks rerun N
@@ -2857,6 +2974,34 @@ NAME`); a `--job` on rerun (the same).
 
 Doubts: the matrix name with spaces is quoted for the shell in every
 next command; a user typing it quotes it too.
+
+Amended 2026-12-18 (the review's fix pass):
+
+- The report types are `ChecksStatusReport`, `ChecksClassifyReport`,
+  `ChecksRerunReport`: the `Command` constructors
+  `ChecksStatus`/`ChecksClassify`/`ChecksRerun` keep the command's words,
+  as `GateLaunch` does, and the tree's precedent for a report is
+  `ThreadsReport`, `ScanReport`, `GateLogReport`. The goldens' files keep
+  their names.
+- The inputs' job field is `jobName :: JobName` (`ClassifyInput`,
+  `RerunInput`); `ClassifyEvidence.job :: Job` is the one `Job`. The time
+  the wiring reads once is `startedAt`.
+- The rerun help's request maximum is derived: `rerunRequestsAtMost` =
+  the rollup, the run, the post, then one read per poll, the polls being
+  the bound over the interval (six at 30 s and 5 s): nine. The help
+  spells it from the constant, never by hand.
+- The help says how JOB is typed: the name as `checks status` lists it,
+  in single quotes when it holds a space or a parenthesis, as the next
+  lines print it; classify's usage line prints `[JOB]`.
+- The status help names the next line a conflicting, pending or empty
+  head gets and that a skipping required check counts as passing; the
+  classify help glosses each class in a parenthesis, says the clauses are
+  tried in order with Undecided falling where the evidence runs out,
+  names the rerun-allowed set, and says a skipping base run decides
+  nothing.
+- The status exit help's "call again" names an interval: each call
+  spends one request, so leave a minute between calls (the example
+  profile's `[watch] poll-seconds`, the one poll figure the tree has).
 
 ## 2026-12-18: The dry-run interpreter prints one request line to stdout
 
@@ -2918,3 +3063,43 @@ line under text alone (two forms of one report).
 Doubts: the superseded entry's live-run test of the stdout line is the
 golden's now; the live half of the post stays the integration's (the
 entry "The job rerun is its own write effect").
+
+Amended 2026-12-18 (the review's fix pass): `--dry-run` installs
+`runRunWritesDryRun`, which posts nothing and prints nothing; the JSON
+form of the report's `request` is the rendered path,
+`"/repos/example-org/example-repo/actions/jobs/100000000201/rerun"`.
+
+## 2026-12-18: The checks reads the commands share live in `Checks.Internal.Read`
+
+The rollup with the pull request's facts, the state file (the empty state
+when none yet) and one run as its latest attempt stands are read in
+`AgentSessionTools.Checks.Internal.Read`, each lifted into the command's
+`ExceptT` with the tag the command gives (`orFail`), as
+`Gate.Internal.Read` holds the gate's reads: architecture.md's rule that
+a command's shared reads, deciding nothing, sit under its Internal tree.
+
+Refused: the three reads inlined twice in `Checks` (spelled the
+empty-state default in two places).
+
+## 2026-12-18: One setting sequence for every command with state
+
+`Console.AgentSessionTools.Setup.located` reads the checkout, the profile
+in use and the state dir, stopping with the stop line of whichever is
+missing, and `tableRequired` reads a table of the profile by the function
+given; `gateSetting`, `checksSetting` and `runThreads` run them. The
+third instance of the locate-checkout-profile sequence and the second of
+the table requirement.
+
+Refused: the third copy.
+
+## 2026-12-18: The checks tests pin each clause order and run under a timeout
+
+Every ordered rule of the checks (`statusVerdict`, `redClassOf`,
+`rerunDecision`) has, beside its one-case-per-constructor table, one case
+per clause order, each built so the evidence satisfies the clause and the
+one after it: a swap changes the answer. The review's mutation run found
+thirteen swaps and drops the tables alone let through; each has its
+killing case, seen red against the mutation re-applied. The rerun group
+runs under a tasty timeout (10 s), so a poll whose bound never ends fails
+instead of hanging the suite; the held-still case also asserts the waits'
+count from the request constants.
