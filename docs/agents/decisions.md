@@ -3747,3 +3747,70 @@ username of the actor."; no page read, GraphQL's or REST's, states
 whether that username carries the suffix, which is why the live read
 decides, as the head-move entry's reads do. The actor decoder's haddock
 names the page the same way.
+
+## 2026-12-19: The review reads the decisions log by heading, and a help's reader reads its usage page with it
+
+Three changes to the review table, one to the Process law and one to
+the Layout line. The law
+pass takes its reader list from `ls AGENTS.md docs/agents/*.md` when the
+round starts, never from a hand-kept list, and `decisions.md`'s reader
+reads the log by heading, every entry's Refused and Doubts lines and the
+entries whose titles name the places the change touches, holding the
+change's diff against them; its finding is a reason handed to the asking
+session. The table's preamble has the asking session grep the log for a
+place (a help, a page, a module) before it sends a finding's fix there,
+and a fix an entry refused is made with a new entry that engages the
+refusal's reason; the Process law's revert clause says the same of such
+a change, since a refusal is as often about the tree (a help's text, a
+module's home) as about a practice, and the clause said "a practice".
+The readability row counts a changed command's `--help`, as rendered, a
+changed file, and has its reader read the command's `docs/use/` page with
+it, one page serving several commands and a missing page's finding going
+on the page's ticket, filed if none; a "the help does not say"
+finding is the page's unless it names a flag, an argument's form, an
+exit, the next command, the request count, a state file or the line that
+says when to run the command; a help names its page in one line.
+
+Reason: `watch --help` landed at 67 lines, `checks classify --help` at 37
+and `checks status --help` at 29, against `gate launch --help` at 20 and
+`threads --help` at 22 (master c110481, read 2026-12-19), two days after the
+entry "A usage page for gate and ps shows one real session beside the help"
+refused "more help text (the help is the contract, read whole on every call;
+a run belongs beside it, not in it)". Three things let it through, one per
+table change; the law's clause rides the second. The law-pass row's letter
+covered `decisions.md` ("each `docs/agents/` file"), but the watch round's
+reader list was kept by hand and left it out: pull request 5's body lists
+five law readers and no `decisions.md`, so no reader held the growing help
+against the refusal; `ls` against that list shows the dropped file, which is
+the derived list seen firing. The asking session sent the eleven findings on
+the help into the help (the same body's readability row) without a read of
+the log, so the page never came up; the owner's read after pull request 5
+merged (2026-12-19) asked why the helps had grown so long and whether the
+workflow belonged in them. The round's readability reader over the helps and
+the README was told, in the instructions kept with the run notes, to read as
+the coding agent who will call the tool with no other document, so every gap
+it found could only be the help's. The checks group's amendment of
+2026-12-18 put the class glosses, the clause order, the rerun-allowed set
+and the skipping base's rule into the classify help from the same kind of
+finding; under the new row those are the page's, and JOB's form and the next
+lines stay, which the exception names. The cut of the three helps, the page
+they name and a help budget in the help tests are the usage-page ticket's.
+Seen firing: the decisions reader, run over this change before its commit,
+found the change itself running against three recorded reasons (the log is
+read by heading, so "read whole" was wrong; the checks group's help
+decisions; "if at all" leaning a refusal toward an order), each engaged
+here. Sizes: `AGENTS.md` goes from 660 to 667 lines against the audit's 650;
+the question the budget asks, which section moves to a topic file, is open
+as a ticket since the watch ticket's close, and this change lengthens two
+cells, the preamble and the Layout line and adds a clause, no row.
+
+Refused: a line count in this entry as the rule (a number is a signal
+for a reader, never a target; the budget lives in the test with its
+reason); a reader per decisions entry (one reader over the log's Refused
+and Doubts lines is the proportional form); reading the log whole (its
+no-budget reason is that it is read by heading).
+
+Doubts: a Refused line names a thing in the words of its day, and a grep
+for the place may miss the same thing under a new name; the coinage
+report's rule, that a taught word naming one concrete thing is replaced
+by that thing's name, keeps Refused lines in the names a grep finds.

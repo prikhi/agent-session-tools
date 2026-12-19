@@ -394,7 +394,8 @@ Checked by: the render tests; one test case per output law; `scan`.
 - A number is a signal for a reader, never a target.
 - An entry in `docs/agents/decisions.md` is a reason, never an order.
 - A practice changes in the pull request that changes it, with its reason in
-  the decisions log; a revert engages the reason it reverts.
+  the decisions log; a revert engages the reason it reverts, and so does a
+  change that does a thing an entry refused.
 - At pickup a ticket is claimed; at a stop before Done (the tracker's states:
   Ready, In Progress, Done) a handoff is written.
 - Master takes no red: a red required check never merges.
@@ -418,13 +419,19 @@ library, and a run gets its own session" in `docs/agents/decisions.md`).
 The session that asked reads the twenty lines in the report's place; it
 opens the file only when it must decide what to do with a finding and the
 twenty lines do not say enough. The whole report is kept; the asking
-session's context is not where it lives.
+session's context is not where it lives. Before the asking session sends a
+finding's fix to a place in the tree (a help, a page, the README, a
+module), it greps `docs/agents/decisions.md` for that place (the command's
+name, the file's path, the word for the place: help, page, README,
+module); a fix an entry refused
+is made with a new entry that engages the refusal's reason (the Process
+law's revert clause), never by the choice of place alone.
 
 | pass | what it checks |
 | --- | --- |
-| law pass | one fresh reader (an agent with no context of the change) per law document (this file and each `docs/agents/` file), read whole |
+| law pass | one fresh reader (an agent with no context of the change) per law document, the list taken from `ls AGENTS.md docs/agents/*.md` when the round starts, never kept by hand; each read whole, except `decisions.md`, read by heading: its reader holds the change (its diff) against every entry's Refused and Doubts lines and against the entries whose titles name the places the change touches; its finding is a reason handed to the asking session, not a block |
 | shape check | one line in the pull request body per new shape (a new type, module or abstraction): its consumers, mechanism, null (the simplest alternative), layer, names, the constants it pins |
-| readability | a fresh reader over each changed file with one instruction; a second reader audits the first |
+| readability | a fresh reader over each changed file with one instruction; a second reader audits the first; a changed command's `--help`, as rendered, is a changed file to this row, and its reader reads the command's `docs/use/` page with it (one page may serve several commands; where none exists, the finding goes on the page's ticket, filed if none); a "the help does not say" finding is the page's unless it names a flag, an argument's form, an exit, the next command, the request count, a state file or the line that says when to run the command; a help names its page in one line |
 | adversarial | a fresh skeptic over the whole diff, with every premise verified |
 | decided scope | each implementation checked against the decision text it serves (the ticket's block, the design document's section or a decisions entry); an item routed to the owner quotes the ruling that makes it the owner's |
 | compile the samples | every code block in the ticket's block or the design document's section compiled |
@@ -531,7 +538,7 @@ fixed in the close.
 AGENTS.md                   this file
 README.md                   the introduction for people: purpose, install, license
 docs/agents/                the topic files of the table above
-docs/use/                   the pages for a session using the tool, not changing it: gate-and-ps.md, one session with real output
+docs/use/                   the pages for a session using the tool, not changing it: gate-and-ps.md (one session with real output, the rules a session needs, where the files are)
 LICENSE                     GPL-3.0-or-later
 package.yaml                hpack's input; agent-session-tools.cabal is generated from it and committed
 agent-session-tools.cabal   generated; the hpack check fails when it is stale
