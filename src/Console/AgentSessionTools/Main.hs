@@ -10,6 +10,7 @@ import System.Environment (getArgs)
 
 import AgentSessionTools.Cli (parseArgv)
 import AgentSessionTools.Cli.Types (Command (..), Invocation (..), Parsed (..))
+import Console.AgentSessionTools.Command.Checks qualified as Checks
 import Console.AgentSessionTools.Command.Doctor qualified as Doctor
 import Console.AgentSessionTools.Command.Gate qualified as Gate
 import Console.AgentSessionTools.Command.Ps qualified as Ps
@@ -39,3 +40,6 @@ dispatch Invocation {shared, command} = case command of
     GateForget name -> Gate.runForget shared name
     Ps -> Ps.runPs shared
     Threads options -> Threads.runThreads shared options
+    ChecksStatus options -> Checks.runChecksStatus shared options
+    ChecksClassify options -> Checks.runClassify shared options
+    ChecksRerun options -> Checks.runRerun shared options

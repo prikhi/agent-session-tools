@@ -12,10 +12,12 @@ encoding (the goldens pin it), which keeps every echoed text exact, so
 nothing parses the text. The renderers live beside their commands
 ("AgentSessionTools.Doctor.Render", "AgentSessionTools.Scan.Render",
 "AgentSessionTools.Gate.Render", "AgentSessionTools.Ps.Render",
-"AgentSessionTools.Threads.Render"); the stop lines, the one stderr line
+"AgentSessionTools.Threads.Render", "AgentSessionTools.Checks.Render");
+the stop lines, the one stderr line
 a command prints when it refuses or errors, in the one form every command
-uses, are "AgentSessionTools.Render.Stop". All are re-exported here, so
-the wiring imports one module.
+uses, are "AgentSessionTools.Render.Stop" and, for the @checks@
+commands, "AgentSessionTools.Render.Stop.Checks". All are re-exported
+here, so the wiring imports one module.
 -}
 module AgentSessionTools.Render
     ( -- * Reports
@@ -28,6 +30,9 @@ module AgentSessionTools.Render
     , renderForgotten
     , renderPs
     , renderThreads
+    , renderChecksStatus
+    , renderChecksClassify
+    , renderChecksRerun
     , encodeReport
 
       -- * Stop lines
@@ -44,6 +49,10 @@ module AgentSessionTools.Render
     , supervisorErrorStop
     , launchRefusalStop
     , namedGateRefusalStop
+    , checksStatusStop
+    , classifyStop
+    , rerunStop
+    , rerunRefusalStop
     ) where
 
 import Data.Aeson (ToJSON, encode)
@@ -52,6 +61,7 @@ import Data.Text (Text)
 import Data.ByteString.Lazy qualified as LBS
 import Data.Text.Encoding qualified as TE
 
+import AgentSessionTools.Checks.Render (renderChecksClassify, renderChecksRerun, renderChecksStatus)
 import AgentSessionTools.Doctor.Render (renderDoctor)
 import AgentSessionTools.Gate.Render (renderForgotten, renderGateLog, renderGateStatus, renderLaunched, renderWaited)
 import AgentSessionTools.Ps.Render (renderPs)
@@ -70,6 +80,7 @@ import AgentSessionTools.Render.Stop
     , tokenStop
     , usageStop
     )
+import AgentSessionTools.Render.Stop.Checks (checksStatusStop, classifyStop, rerunRefusalStop, rerunStop)
 import AgentSessionTools.Scan.Render (renderScan)
 import AgentSessionTools.Threads.Render (renderThreads)
 

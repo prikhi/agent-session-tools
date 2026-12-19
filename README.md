@@ -2,7 +2,7 @@
 
 A Haskell command-line tool: one command for each question a coding agent
 keeps asking about a GitHub repository, its git checkout or its own session.
-Five commands exist today:
+Six commands exist today:
 
 - `doctor`: can this machine run the tool here (a profile for the checkout,
   gh's login, the token, the state dir, git and gh). The files it names:
@@ -27,9 +27,20 @@ Five commands exist today:
   `threads N --unresolved`, which prints only the threads not marked
   resolved (the review bodies and the conversation comments still print);
   `N` is the pull request's number.
+- `checks`: the checks on a pull request's head, required ones first.
+  `checks status N` answers whether the required checks pass (and nothing
+  about the optional ones unless `--all` asks); `checks classify N [JOB]`
+  answers why a red job is red, from its evidence (the runner, the failing
+  step and its exit code, the log's tail, the base branch's results, a
+  sibling matrix job's), with one class per job: Stopped, RunnerFailed,
+  Setup, BaseRed, Flaky, Ours, or Undecided with what was missing; and
+  `checks rerun N JOB [--dry-run]` reruns a classified job once per run,
+  refusing while its run is in progress, when its attempt moved since the
+  classification, when a rerun is already recorded, or when the class
+  forbids one.
 
-The commands to come will answer what is new on a pull request, which
-required check is red and why, and what a session cost. Every command
+The commands to come will answer what is new on a pull request and what a
+session cost. Every command
 prints a typed report, gives each exit code one meaning, and never prints
 the GitHub token. Agents are the readers: the rules for changing the tool,
 the layout and the checks are in [AGENTS.md](AGENTS.md); the rules for

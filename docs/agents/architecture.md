@@ -8,7 +8,7 @@ The same three layers at every level:
    them): call the parser, load the profile and the token, wire the
    interpreters once, print, exit. No decisions.
 2. Commands over effects (`AgentSessionTools.<Command>`: `Doctor`, `Scan`,
-   `Gate`, `Ps` and `Threads` today; the design's `Pull.*` and `Census.*`
+   `Gate`, `Ps`, `Threads` and `Checks` today; the design's remaining
    groups when their tickets land): gather facts through the effects,
    decide with a pure function over the typed facts (a plan or a verdict),
    carry the plan out through effects, return a typed report. A command's
@@ -21,9 +21,11 @@ The same three layers at every level:
    the wire decoders, `<Command>.Render` composed by `Render`, `Exit`):
    which bucket (gh's word for a check's reading) a check falls in, a
    gate's liveness (whether it is running, passed, failed or vanished) and
-   the next step of its wait, the exit code and the rendering today; what
-   counts as news and whether a rerun is allowed when their tickets land.
-   No IO of its own; the properties and most unit tests live here.
+   the next step of its wait, the class of a red job from its evidence
+   (`Checks.Internal.Classify`), whether a rerun is allowed
+   (`Checks.Internal.Rerun`), the exit code and the rendering today; what
+   counts as news when its ticket lands. No IO of its own; the properties
+   and most unit tests live here.
 
 Why these layers and not a flat script: a decision inside IO cannot be tested
 without GitHub; the layers are what let the GitHub fake and the fixed clock

@@ -59,7 +59,13 @@ here, and each says where the repository checks it.
 - The token never appears in output, logs, state or argv. Checked by the
   token's type, which derives neither `Show` nor `Eq` and has no JSON
   instance, with the Authorization header as its one use; and by its test
-  file, which names the vetted reference the code imitates.
+  file, which names the vetted reference the code imitates. One request
+  leaves the API host: the download of a job's log (`checks classify`),
+  which GitHub answers as a 302 to its storage; the tool reads the
+  `Location` itself and fetches it on a bare request with the User-Agent
+  alone, no token. Checked by the redirect case of
+  `AgentSessionTools.GitHub.HttpTest`, which asserts the second request
+  carries no Authorization header.
 
 ## Exit codes
 
@@ -136,12 +142,17 @@ What a poll of `gate wait` sees, the first row that fits winning:
   exits 0; it runs every pre-check first; and it reads its write back,
   because a remote write has no transaction and the read-back is the
   receipt. Checked by the parse-table row of every writer with `--dry-run`
-  added, and by the read-back case in the writer's tests.
+  added (`checks rerun N JOB --dry-run`), and by the read-back case in the
+  writer's tests (`checks rerun` polls the run's attempt after its post;
+  an attempt that has not moved within the bound exits 5).
 - A posting command's pre-checks refuse a private term, the attribution
   trailer and the attribution line: the terms are every profile's plus the
   two held in code (`AgentSessionTools.Private`), the same terms `scan`
-  runs with over the tree. Checked by the scan tests over the held terms,
-  and by the pre-check tests of each writer when it lands.
+  runs with over the tree. A posting command whose request carries no
+  text of ours runs no such pre-check: `checks rerun` posts an empty
+  object to a path built from the profile's repository and a job id, so
+  there is no text to scan. Checked by the scan tests over the held terms,
+  and by the pre-check tests of each writer that posts text when it lands.
 
 ## State
 
@@ -149,10 +160,13 @@ What a poll of `gate wait` sees, the first row that fits winning:
   `$XDG_STATE_HOME/agent-session-tools/<profile>/<checkout-key>/`
   (`~/.local/state` when the variable is unset; the checkout key is the
   checkout root's path with every `/` as `-`). Each state file is named in
-  its command's `--help`. The one so far: `gates/<name>.json`, a gate's
-  launch record, which the supervisor writes and every gate command reads.
-  An agent may read it; nothing edits it by hand. Checked by the goldens
-  that pin each state file's shape.
+  its command's `--help`. The two so far: `gates/<name>.json`, a gate's
+  launch record, which the supervisor writes and every gate command reads;
+  and `checks/<pr>.json`, a pull request's saved classifications (one per
+  run id and job name, replaced on a new classify) and the reruns
+  recorded, which `checks classify` writes and `checks rerun` reads and
+  appends to. An agent may read them; nothing edits them by hand. Checked
+  by the goldens that pin each state file's shape.
 - A gate's log is not state: it lives under the profile's `log-dir` as
   `agent-session-tools/<profile>/<checkout-key>/<name>.log`, and holds the
   supervisor's header line (the gate's name, when it started, the

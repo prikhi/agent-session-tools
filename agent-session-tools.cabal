@@ -56,9 +56,17 @@ extra-doc-files:
 
 library
   exposed-modules:
+      AgentSessionTools.Checks
+      AgentSessionTools.Checks.Failure
+      AgentSessionTools.Checks.Internal.Classify
+      AgentSessionTools.Checks.Internal.Rerun
+      AgentSessionTools.Checks.Render
+      AgentSessionTools.Checks.Types
       AgentSessionTools.Cli
+      AgentSessionTools.Cli.Checks
       AgentSessionTools.Cli.Doctor
       AgentSessionTools.Cli.Gate
+      AgentSessionTools.Cli.Internal.PullNumber
       AgentSessionTools.Cli.Internal.Spec
       AgentSessionTools.Cli.Threads
       AgentSessionTools.Cli.Types
@@ -116,6 +124,7 @@ library
       AgentSessionTools.Ps.Render
       AgentSessionTools.Render
       AgentSessionTools.Render.Stop
+      AgentSessionTools.Render.Stop.Checks
       AgentSessionTools.Scan
       AgentSessionTools.Scan.Render
       AgentSessionTools.State
@@ -124,6 +133,7 @@ library
       AgentSessionTools.Threads.Render
       AgentSessionTools.Threads.Types
       AgentSessionTools.Token
+      Console.AgentSessionTools.Command.Checks
       Console.AgentSessionTools.Command.Doctor
       Console.AgentSessionTools.Command.Gate
       Console.AgentSessionTools.Command.Ps
@@ -194,6 +204,8 @@ test-suite agent-session-tools-test
   other-modules:
       AgentSessionTools.Assert
       AgentSessionTools.Build
+      AgentSessionTools.Checks.DecisionsTest
+      AgentSessionTools.ChecksTest
       AgentSessionTools.CliTest
       AgentSessionTools.ClockTest
       AgentSessionTools.DoctorTest

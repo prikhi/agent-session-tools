@@ -3,11 +3,14 @@ refuses or errors ('Stop', rendered once by 'renderStop'), the stop
 builders of the wiring's reads and of the local commands (the command
 line, the profile, the checkout, the token, @scan@, @ps@, @threads@, the
 @gate@ commands), each turning a typed refusal or error into that one
-form with its next command. The tool's own words are ASCII; the what, the where
+form with its next command, and the two builders the GitHub commands
+share: a read or write of GitHub that failed, and a state file that
+could not be used. The tool's own words are ASCII; the what, the where
 and the why are folded as an echoed line is (a path, a name as typed or
 git's own line reaches them), and the next command is exact, since it
-runs as is. "AgentSessionTools.Render" re-exports them beside the report
-renderers.
+runs as is. The @checks@ commands' builders are
+"AgentSessionTools.Render.Stop.Checks"; "AgentSessionTools.Render"
+re-exports both beside the report renderers.
 -}
 module AgentSessionTools.Render.Stop
     ( Stop (..)
@@ -23,6 +26,8 @@ module AgentSessionTools.Render.Stop
     , supervisorErrorStop
     , launchRefusalStop
     , namedGateRefusalStop
+    , apiReadStop
+    , stateStop
     ) where
 
 import Data.Text (Text)
@@ -66,7 +71,7 @@ import AgentSessionTools.Profile
 import AgentSessionTools.Ps (PsError (..))
 import AgentSessionTools.Scan (ScanError (..))
 import AgentSessionTools.State (StateFailure (..), StateProblem (..), describeStateProblem)
-import AgentSessionTools.Text (plainText, showText)
+import AgentSessionTools.Text (plainText, quoted, showText)
 import AgentSessionTools.Threads (ThreadsError (..))
 import AgentSessionTools.Token (TokenError, describeTokenError)
 
@@ -239,7 +244,7 @@ threadsStop profile failure =
 doctorNext :: Maybe ProfileName -> NextCommand
 doctorNext profile = NextCommand $ T.unwords $ ["agent-session-tools"] <> profileWords <> ["doctor"]
   where
-    profileWords = maybe [] (\name -> ["--profile", quoted $ T.unpack name.unProfileName]) profile
+    profileWords = maybe [] (\name -> ["--profile", quoted name.unProfileName]) profile
 
 
 -- | No token for a command that needs one.
@@ -283,7 +288,7 @@ gateErrorStop command profile failure = case failure.why of
     stop what why next = Stop {command, what, site = T.pack failure.file, why, next}
     -- rm -f: the last flag wins under GNU rm, so the line holds under an
     -- rm -i alias, where a non-TTY call would fail silently.
-    removeNext = NextCommand $ "rm -f " <> quoted failure.file
+    removeNext = NextCommand $ "rm -f " <> quoted (T.pack failure.file)
     -- A record whose content the tool cannot use is cleared by hand; one
     -- the disk refused to read or write is not the content's fault.
     clearNext = \case
@@ -383,9 +388,46 @@ namedGateRefusalStop command profile = \case
             }
 
 
--- | A path or a name in single quotes, so a space in it survives a
--- shell; a single quote inside it is written @'\\''@ (the quote closed,
--- escaped, and opened again), which sh reads as the one character. From
--- @/a'b c@ it is @'/a'\\''b c'@.
-quoted :: FilePath -> Text
-quoted path = "'" <> T.replace "'" "'\\''" (T.pack path) <> "'"
+-- | A GitHub read or write that failed, for the command: GitHub is the
+-- site, the failure's own line the why; @doctor@ under the run's profile
+-- is the next command when GitHub refused the token or the account,
+-- since doctor is what reads them; no other failure has one.
+apiReadStop :: Text -> Text -> Maybe ProfileName -> ApiFailure -> Stop
+apiReadStop command what profile failure =
+    Stop
+        { command
+        , what
+        , site = "GitHub"
+        , why = describeApiFailure failure
+        , next = case failure of
+            Challenged -> Just $ doctorNext profile
+            NotFound _ -> Nothing
+            RateLimited _ -> Nothing
+            ServerError _ -> Nothing
+            NoReply _ -> Nothing
+            Undecodable _ -> Nothing
+            UnexpectedStatus _ -> Nothing
+            PagingBroken _ -> Nothing
+            GraphQLErrors _ -> Nothing
+        }
+
+
+-- | A state file the command could not use: the file is the site, the
+-- problem the why; one that does not decode, or is of a version this
+-- tool does not read, names @rm -f@ on it as the next command (the tool
+-- never removes what it cannot read; the agent clears it knowingly).
+stateStop :: Text -> StateFailure -> Stop
+stateStop command failure =
+    Stop
+        { command
+        , what = "the state file could not be used"
+        , site = T.pack failure.path
+        , why = describeStateProblem failure.problem
+        , next = case failure.problem of
+            StateUndecodable _ -> Just removeNext
+            StateUnknownVersion _ -> Just removeNext
+            StateUnreadable _ -> Nothing
+            StateUnwritable _ -> Nothing
+        }
+  where
+    removeNext = NextCommand $ "rm -f " <> quoted (T.pack failure.path)

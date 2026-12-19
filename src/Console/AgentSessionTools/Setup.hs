@@ -1,9 +1,10 @@
 {- | What one invocation reads before its command: the checkout root and
 origin of the current directory, every profile on the machine, and the
 one in use (@--profile NAME@, else the one the origin picks); for a
-command with state, that profile as a requirement, and for a gate command
-its @[gate]@ table; for a GitHub command, the token and the client built
-with it. A local command never asks gh for anything here.
+command with state, that profile as a requirement, for a gate command
+its @[gate]@ table and for @checks classify@ its @[checks]@ table; for a
+GitHub command, the token and the client built with it. A local command
+never asks gh for anything here.
 -}
 module Console.AgentSessionTools.Setup
     ( Setting (..)
@@ -15,6 +16,9 @@ module Console.AgentSessionTools.Setup
     , GateSetting (..)
     , gateSetting
     , gitHubClient
+    , ChecksSetting (..)
+    , checksSetting
+    , checksTableRequired
     ) where
 
 import Data.Text (Text)
@@ -32,7 +36,8 @@ import AgentSessionTools.Git (Git, GitFailure, checkoutRoot, gitFailureExit, ori
 import AgentSessionTools.GitHub.Client (Client, ClientSettings (..), githubApi, newClient, toolUserAgent)
 import AgentSessionTools.Process (Process)
 import AgentSessionTools.Profile
-    ( GateProfile
+    ( ChecksProfile
+    , GateProfile
     , OriginHasNoProfileData (..)
     , Profile (..)
     , ProfileEntry (..)
@@ -40,6 +45,7 @@ import AgentSessionTools.Profile
     , ProfileName (..)
     , ProfileNotFoundData (..)
     , ProfileTableAbsentData (..)
+    , checksKeys
     , gateKeys
     , profileErrorExit
     , profileForOrigin
@@ -164,3 +170,47 @@ gitHubClient command =
     readGhToken ghProgram >>= \case
         Left failure -> liftIO $ stop (tokenStop command failure) (tokenErrorExit failure)
         Right token -> liftIO $ newClient ClientSettings {baseUrl = githubApi, userAgent = toolUserAgent, token}
+
+
+-- | What every checks command reads first.
+data ChecksSetting = ChecksSetting
+    { entry :: ProfileEntry
+    -- ^ The profile in use, whose repository the commands read.
+    , stateDir :: StateDir
+    -- ^ The checkout's state dir under the profile, where
+    -- @checks/\<pr\>.json@ lives.
+    , client :: Client
+    -- ^ The client with gh's token.
+    , profilesDir :: FilePath
+    -- ^ Where the profiles were read from, which a missing table's error
+    -- names.
+    }
+
+
+-- | The checkout, the profile its origin picks, the state dir and the
+-- client, or the stop line of whichever is missing, under the command's
+-- name.
+checksSetting
+    :: (Git :> es, Files :> es, Clock :> es, Process :> es, IOE :> es) => Text -> Shared -> Eff es ChecksSetting
+checksSetting command shared = do
+    cwd <- liftIO getCurrentDirectory
+    profilesDir <- liftIO profilesDirectory
+    setting <- locate profilesDir shared.profile cwd >>= orStop (profileStop command) profileErrorExit
+    checkout <- orStop (checkoutStop command cwd) gitFailureExit setting.checkout.value
+    entry <- orStop (profileStop command) profileErrorExit $ profileRequired setting checkout
+    stateDir <- liftIO $ stateDirectory entry.name checkout.root
+    client <- gitHubClient command
+    pure ChecksSetting {entry, stateDir, client, profilesDir}
+
+
+-- | The profile's @[checks]@ table, which @checks classify@ reads: the
+-- table, or the error naming the file, the table and its keys.
+checksTableRequired :: ChecksSetting -> Either ProfileError ChecksProfile
+checksTableRequired setting = maybe (Left $ ProfileTableAbsent absent) Right setting.entry.profile.checks
+  where
+    absent =
+        ProfileTableAbsentData
+            { file = setting.profilesDir </> T.unpack setting.entry.name.unProfileName <> ".toml"
+            , table = "checks"
+            , keys = checksKeys
+            }

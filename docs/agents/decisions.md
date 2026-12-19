@@ -2653,3 +2653,185 @@ reruns one job and its dependents).
 Doubts: the live half of the post has no receipt in this change; the
 parity case's 201 is the build's, and the first real rerun's read-back
 (the attempt moving) is the integration's.
+
+## 2026-12-18: `checks status`'s exit: red, conflicting, pending, empty, else done; UNKNOWN decides nothing
+
+`statusVerdict` sorts the report in this order, the first that fits
+winning: any required check red (1); the head conflicting with its base
+(1, next `git merge origin/<base>`); any required check pending (4); no
+required check at all (4); else done (0). The verdict line and
+`checksStatusExit` both read it, so neither spells the other's rule.
+`mergeable` UNKNOWN decides nothing: GitHub computes it lazily and a
+read does not settle it (UNKNOWN across nine minutes on an open pull
+request, and on a merged one, read live 2026-12-18), so an UNKNOWN
+clause would be a permanent 4; the report carries the state as read. The
+block's "Conflicting with no checks" widens to conflicting whatever the
+checks (a green read on a head GitHub cannot merge is the vacuous green
+the design names), and "no required check while Mergeable" to no
+required check whatever `mergeable` says. The report carries `base`,
+since the conflicting clause's next command names it. The pending and
+empty clauses name `checks status N` as next (call again); the design
+names `watch N --wait`, which replaces it once that command lands. The
+block's per-check record is `CheckVerdict`, since `Check` is the
+rollup's type.
+
+Refused: an UNKNOWN clause (a permanent 4 on a merged pull request); the
+block's narrower conflicting clause (the vacuous green).
+
+Doubts: a conflict GitHub has not computed yet reads as green; the
+merge's own refusal is the backstop, and a REST read of the pull
+request starts the computation, which a later ticket may use.
+
+## 2026-12-18: `checks status` writes no state
+
+The block says each required check's facts are saved; nothing reads
+them: `rerun` reads the job id, run id and attempt from the evidence
+`classify` saves, and a rerun with no classification is refused with
+`classify` as the next command. Reason: a write with no reader is dead
+data, and a state file is read whole by the command that keeps it
+(`docs/agents/cli.md`, State). The help's state files line says `none`;
+the design's block is patched at the close.
+
+Refused: the save kept for a later `watch` (that ticket keeps its own
+file).
+
+Doubts: the first consumer of a saved rollup engages this entry.
+
+## 2026-12-18: A red job's evidence: the tail ends at the error line, siblings share the matrix arity, the base is judged on its newest Pass or Fail
+
+`classify`'s evidence per red job is the block's `Classified`, with
+three rules read from the live replies. The log's tail is the 30 lines
+ending at the last `##[error]` line (that line included), else the
+file's last 30: on a self-hosted job the only exit-code line sat at line
+816 of 864 and the last 30 lines were post-step cleanup, so the block's
+"last 30 lines" would never carry the failure. Siblings are jobs of the
+same run whose names share the base (before ` (`) and the matrix arity
+(the count of comma-separated values inside the parentheses): the
+block's prefix rule grouped a gate `Build (fast)` with its shards and
+two unrelated variants with each other. The base branch's evidence is
+the bucket of the same-named job in each of the workflow's newest
+`recent-runs` completed runs on the base, newest first; skipping entries
+are kept in the list and ignored by the rule, since required jobs are
+skipped on base pushes (three of them, read live), and a shard whose
+count differs on the base finds no same-named job. The rule's order
+puts `Stopped` before `RunnerFailed`: a cancelled job also leaves its
+steps without a conclusion, and a guard never repeats another's
+negation; the design's constructor order is patched at the close. A job
+named that is not on the rollup, not red, or has no job behind it is a
+usage error (`JobNotOnRollup`, `JobNotRed`, `NoJobBehind`); without a
+name, a red required check with no job is listed as `withoutJob`. Reads
+of one run are made once per run id, since red jobs share runs; the
+job itself is read by id, since the rollup's id names the attempt the
+rollup saw.
+
+Refused: the file's last 30 lines (never the failure on a self-hosted
+runner); the prefix sibling rule (over-groups); exact-name base
+matching alone with Skipping as red or green (a skipped base run is no
+evidence).
+
+Doubts: `Build & Test (incremental)` and `(monolithic)` are siblings by
+the arity rule; the agent reads the evidence either way.
+
+## 2026-12-18: The rerun decision is pure, refuses an unclassified job, and records the post before the poll
+
+`rerunDecision` in `Checks.Internal.Rerun` sorts, in order: the run
+still in progress; no classification saved for the run id and job name
+(`NotClassified`, a constructor the block lacks: the callee owns the
+precondition every caller would check, and `classify` is the next
+command); the run's attempt moved since the classification; a rerun
+already recorded for the run and job; the class forbidding one (Ours,
+BaseRed, Undecided). The rollup is read first, for the job's run on the
+head: a saved classification of an older head's run must not be rerun,
+and the rollup is what says which run the head has. Then the post, the
+record written before any poll (a landed write is recorded whatever the
+read-back shows), then the run's attempt polled every 5 s for up to
+30 s through the clock, 6 polls at most; exit 0 once it moved, 5 when
+it had not. The state failure is typed (`StateFailure`, not the block's
+`FilePath`). A name with several rollup entries reruns the first with a
+job behind it.
+
+Refused: the decision over the saved evidence alone, with no rollup
+read (a push after `classify` would rerun an old run's job); the record
+written after the poll (a poll that fails would lose a landed write).
+
+Doubts: duplicate names on one rollup (nine optional `filter` jobs, read
+live) are told apart by run id, which `rerun` takes from the first
+entry; a run-id argument is a later ticket's if a session meets it.
+
+## 2026-12-18: The checks state is `checks/<pr>.json`, keyed by the evidence's run id and job name
+
+One state file per pull request, version 1, through the state codec:
+`ChecksState {classified :: [SavedClassification], reruns ::
+[RerunRecord]}`, a list of records rather than a map keyed by a pair
+(aeson's generic encoding of such a map is not readable JSON).
+`SavedClassification` holds the time and the evidence; the run id and
+the job name it is keyed by are the evidence's own (`job.runId`,
+`jobName`), not stored again: nothing is stored that another value
+determines. `classify` replaces the entry of the same key and writes
+the file whole when it changed; a classify that changes nothing writes
+nothing. `rerun` appends its record.
+
+Refused: a `runId` and `jobName` beside the evidence (a second copy of
+two values); a map keyed by the pair (unreadable JSON).
+
+Doubts: a file written by a newer tool is refused by version, as the
+gate's is; the first change of meaning bumps the version.
+
+## 2026-12-18: The `checks` group: three leaves, `--all` the one new flag, `--dry-run` the law's own
+
+`checks status N [--all]`, `checks classify N [JOB]`, `checks rerun N
+JOB [--dry-run]`: 22 of the 31 command words and 6 of the 16 flags after
+the change. `N` goes through the pull number argument lifted from
+`Cli.Threads` into `Cli.Internal.PullNumber`, the second instance of
+the argument; `JOB` is the raw text, not empty. The new flag is `--all`;
+`--dry-run` is on every poster by the Writes rule. The request counts:
+status 1 (the rollup; one more per further 100 contexts); classify 1 on
+a head with nothing red, plus 2 per red job and 3 plus `recent-runs`
+per distinct run (the run, its jobs, the base's runs listing and each
+base run's jobs: 8 on the suite's world with one red job and two base
+runs); rerun 4 when the first poll sees the move (the rollup, the run,
+the post, the poll), one more per further poll, 6 polls at most. The
+option types live in `Checks.Types`, which `Cli.Types` imports.
+
+Refused: a flag for the classify's job (a positional, as `gate wait
+NAME`); a `--job` on rerun (the same).
+
+Doubts: the matrix name with spaces is quoted for the shell in every
+next command; a user typing it quotes it too.
+
+## 2026-12-18: The dry-run interpreter prints one request line to stdout
+
+`runRunWritesPrinting` prints `dry run: POST
+/repos/<owner>/<name>/actions/jobs/<id>/rerun (nothing posted)` through
+the `IOE` it is given and answers `Right ()`; the report under `DryRun`
+carries the mode and no attempt after, its exit done, its verdict `OK:
+dry run, nothing posted`. The pre-checks run before it as the Writes
+rule says, so `rerun N JOB --dry-run` on a pull request with no
+classification refuses with 3. Reason: `AGENTS.md`'s "it gets a
+printing interpreter for `--dry-run`".
+
+Refused: the command skipping the effect under `DryRun` (the printing
+interpreter would never print).
+
+Doubts: under `--json` the stdout holds the request line then the JSON;
+the help says so. The suite captures no stdout, so the line's test is
+the sandboxed live run.
+
+## 2026-12-18: Three tickets ride one pull request
+
+Three modules the checks change must touch stood at the size limit
+(`GitHub.Effect.Activity` 459, `Render` 469, `GitHub.Internal.Http` 499
+of 500), and two Ready-able tickets held the moves that make room: the
+query out of the effect module, and the scan renderer and the stop
+builders out of `Render`. The project's rule makes a run "one ticket's
+work, or one bundled pull request", so the two ride this pull request
+as its first commits, each with its own commit, close and time-table
+row. Reason: the moves are the checks' precondition, and a pull request
+per move would gate this one on two merges.
+
+Refused: the checks' additions placed where the limit allows (an
+interpreter split across modules; the checks' stops in `Checks.Render`
+with a cycle).
+
+Doubts: a bundled pull request is reviewed against three texts; the
+review table covers the three.

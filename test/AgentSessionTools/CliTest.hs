@@ -27,7 +27,16 @@ import Hedgehog.Range qualified as Range
 
 import AgentSessionTools.Assert (assertContains, assertLeft, assertPlainAscii)
 import AgentSessionTools.Build (gateName, gateNames, word)
+import AgentSessionTools.Checks.Types (CheckScope (..), WriteMode (..))
 import AgentSessionTools.Cli (parseArgv)
+import AgentSessionTools.Cli.Checks
+    ( checksStatusExitHelp
+    , checksStatusRequests
+    , classifyExitHelp
+    , classifyRequests
+    , rerunExitHelp
+    , rerunRequests
+    )
 import AgentSessionTools.Cli.Doctor (doctorExitHelp, doctorRequests, scanExitHelp, scanRequests)
 import AgentSessionTools.Cli.Gate
     ( forgetExitHelp
@@ -42,17 +51,21 @@ import AgentSessionTools.Cli.Gate
     )
 import AgentSessionTools.Cli.Threads (threadsExitHelp, threadsRequests)
 import AgentSessionTools.Cli.Types
-    ( Command (..)
+    ( ChecksStatusOptions (..)
+    , ClassifyOptions (..)
+    , Command (..)
     , CommandLineError (..)
     , GateCommandOptions (..)
     , Invocation (..)
     , Parsed (..)
+    , RerunOptions (..)
     , Shared (..)
     , ThreadsOptions (..)
     , WaitOptions (..)
     )
 import AgentSessionTools.Exit (Exit (NotFinished), exitCode)
 import AgentSessionTools.Gate.Types (GateName (unGateName))
+import AgentSessionTools.GitHub.Checks (JobName (..))
 import AgentSessionTools.GitHub.Types (PullNumber (..), Seconds (..))
 import AgentSessionTools.HelpText (commandWords, flagWords, helpOf, programCommands, programFlags)
 import AgentSessionTools.Process (Argv (..))
@@ -76,9 +89,9 @@ tests =
             none.commandWords @?= []
             assertContains "doctor" $ T.pack none.problem
             unknown <- assertLeft $ parseArgv ["bogus"]
-            unknown.problem @?= "unknown command bogus; give one of: doctor, scan, gate, ps, threads"
+            unknown.problem @?= "unknown command bogus; give one of: doctor, scan, gate, ps, threads, checks"
             lateUnknown <- assertLeft $ parseArgv ["--json", "bogus"]
-            lateUnknown.problem @?= "unknown command bogus; give one of: doctor, scan, gate, ps, threads"
+            lateUnknown.problem @?= "unknown command bogus; give one of: doctor, scan, gate, ps, threads, checks"
             inGroup <- assertLeft $ parseArgv ["gate", "bogus"]
             inGroup.commandWords @?= ["gate"]
             inGroup.problem @?= "unknown command bogus; give one of: launch, run, wait, status, log, forget"
@@ -104,7 +117,10 @@ lawTests =
             @?= ["post", "list"]
         commandWords "t post [OPTIONS]\n  Post it.\n\nCommon flags:\n  -v --verbose  Log\n" @?= []
         programCommands
-            @?= [["doctor"], ["scan"]] <> map (\commandWord -> ["gate", commandWord]) gateWords <> [["ps"], ["threads"]]
+            @?= [["doctor"], ["scan"]]
+                <> map (\commandWord -> ["gate", commandWord]) gateWords
+                <> [["ps"], ["threads"]]
+                <> map (\commandWord -> ["checks", commandWord]) checksWords
     , testCase "the help's flags are read from its flag table alone: a flag spelled in the description is not one" $ do
         flagWords
             ( "t post [OPTIONS]\n  Post it; --profile and --json go before --; every word\n"
@@ -112,7 +128,7 @@ lawTests =
                 <> "     --json          JSON\n  -? --help          Help\n"
             )
             @?= ["profile", "json"]
-        programFlags @?= ["profile", "json", "bound", "unresolved"]
+        programFlags @?= ["profile", "json", "bound", "unresolved", "all", "dry-run"]
     , testGroup
         "a command's help is ASCII, says what its exit codes mean, and states its request count and state files"
         [ testCase (unwords path) $ do
@@ -136,6 +152,10 @@ lawTests =
             assertEqual commandWord (Just gateRequests) $ requestsIn <$> helpOf ["gate", commandWord]
         requestsIn <$> helpOf ["ps"] @?= Just psRequests
         requestsIn <$> helpOf ["threads"] @?= Just threadsRequests
+        requestsIn <$> helpOf ["checks", "status"] @?= Just checksStatusRequests
+        requestsIn <$> helpOf ["checks", "classify"] @?= Just classifyRequests
+        requestsIn <$> helpOf ["checks", "rerun"] @?= Just rerunRequests
+        (checksStatusRequests, classifyRequests, rerunRequests) @?= (1, 1, 4)
     , testCase "the exits each help lists are the one list in the command's spec module, in order" $ do
         (helpOf ["doctor"] >>= codesIn) @?= Just (map (codeOf . fst) doctorExitHelp)
         (helpOf ["scan"] >>= codesIn) @?= Just (map (codeOf . fst) scanExitHelp)
@@ -143,11 +163,14 @@ lawTests =
             assertEqual commandWord (Just $ map (codeOf . fst) list) $ helpOf ["gate", commandWord] >>= codesIn
         (helpOf ["ps"] >>= codesIn) @?= Just (map (codeOf . fst) psExitHelp)
         (helpOf ["threads"] >>= codesIn) @?= Just (map (codeOf . fst) threadsExitHelp)
+        forM_ checksLists $ \(commandWord, list) ->
+            assertEqual commandWord (Just $ map (codeOf . fst) list) $ helpOf ["checks", commandWord] >>= codesIn
         map (codeOf . fst) doctorExitHelp @?= [0, 1]
         map (codeOf . fst) scanExitHelp @?= [0, 1]
         map (codeOf . fst) psExitHelp @?= [0]
         map (codeOf . fst) threadsExitHelp @?= [0]
         map (map (codeOf . fst) . snd) gateLists @?= [[0, 3, 5], [0, 1], [0, 1, 3, 4], [0, 4], [0, 3], [0, 3, 5]]
+        map (map (codeOf . fst) . snd) checksLists @?= [[0, 1, 4], [0], [0, 3, 5]]
     , testCase "every gate command's state file is named in its help, and gate run says it is internal" $ do
         forM_ gateWords $ \commandWord -> do
             help <- maybe (assertFailure "no help") pure $ helpOf ["gate", commandWord]
@@ -178,9 +201,29 @@ lawTests =
             )
             threadsHelp
         assertContains "State files: none" threadsHelp
+    , testCase "each checks help opens with when to run it, names its flag and its cost, and its state file" $ do
+        checksHelp <- flatHelp ["checks"]
+        assertContains "checks status N after a push and before a merge; checks classify N before any rerun" checksHelp
+        statusHelp <- flatHelp ["checks", "status"]
+        assertContains "Run it after a push and before a merge on pull request N" statusHelp
+        assertContains "--all adds the optional checks" statusHelp
+        assertContains "each further 100 adds one" statusHelp
+        assertContains "State files: none" statusHelp
+        classifyHelp <- flatHelp ["checks", "classify"]
+        assertContains "Run it before any rerun or fix on a red check of pull request N" classifyHelp
+        assertContains "each red job adds 2 (its job and its log) and each distinct run adds 3 plus" classifyHelp
+        assertContains "State files: checks/<pr>.json" classifyHelp
+        rerunHelp <- flatHelp ["checks", "rerun"]
+        assertContains "Run it once, after classify" rerunHelp
+        assertContains "every 5 s for up to 30 s" rerunHelp
+        assertContains "--dry-run runs every pre-check, prints the request" rerunHelp
+        assertContains "each further poll adds one (at most 6)" rerunHelp
+        assertContains "State files: checks/<pr>.json" rerunHelp
     ]
   where
     noCodes = ["its help gives no exit codes (\"Exits: N meaning, ...\")"]
+    -- cmdargs wraps the help at its own width: the check reads it as one line.
+    flatHelp path = T.unwords . T.words <$> maybe (assertFailure "no help") pure (helpOf path)
     gateLists =
         [ ("launch", launchExitHelp)
         , ("run", runExitHelp)
@@ -189,11 +232,17 @@ lawTests =
         , ("log", logExitHelp)
         , ("forget", forgetExitHelp)
         ]
+    checksLists = [("status", checksStatusExitHelp), ("classify", classifyExitHelp), ("rerun", rerunExitHelp)]
 
 
 -- | The gate group's command words, in help order.
 gateWords :: [String]
 gateWords = ["launch", "run", "wait", "status", "log", "forget"]
+
+
+-- | The checks group's command words, in help order.
+checksWords :: [String]
+checksWords = ["status", "classify", "rerun"]
 
 
 -- | The exit code of an exit, as the help prints it.
@@ -242,10 +291,11 @@ parsesTo (argv, expected) = testCase (unwords argv) $ parseArgv argv @?= Right (
 
 
 -- | The command words a row's arguments start with: the words before the
--- first flag or argument, @gate@'s second word included.
+-- first flag or argument, @gate@'s and @checks@'s second word included.
 commandPath :: [String] -> [String]
 commandPath = \case
     "gate" : commandWord : _ -> ["gate", commandWord]
+    "checks" : commandWord : _ -> ["checks", commandWord]
     commandWord : _ -> [commandWord]
     [] -> []
 
@@ -305,12 +355,34 @@ table =
         , Invocation (Shared (Just $ ProfileName "p") True) $ Threads $ threadsOf 7 EveryThread
         )
     , (["thr", "102190", "--json"], Invocation (Shared Nothing True) $ Threads $ threadsOf 102190 EveryThread)
+    , (["checks", "status", "7"], plain $ ChecksStatus $ statusOf 7 RequiredOnly)
+    , (["checks", "status", "7", "--all"], plain $ ChecksStatus $ statusOf 7 EveryCheck)
+    , (["checks", "status", "--all", "7"], plain $ ChecksStatus $ statusOf 7 EveryCheck)
+    , (["checks", "status", "7", "--all=no"], plain $ ChecksStatus $ statusOf 7 RequiredOnly)
+    , (["checks", "classify", "7"], plain $ ChecksClassify ClassifyOptions {number = PullNumber 7, job = Nothing})
+    ,
+        ( ["checks", "classify", "7", "build (ubuntu)"]
+        , plain $ ChecksClassify ClassifyOptions {number = PullNumber 7, job = Just $ JobName "build (ubuntu)"}
+        )
+    , (["checks", "rerun", "7", "check"], plain $ ChecksRerun $ rerunOf 7 "check" Post)
+    , (["checks", "rerun", "7", "check", "--dry-run"], plain $ ChecksRerun $ rerunOf 7 "check" DryRun)
+    ,
+        ( ["checks", "rerun", "--dry-run", "7", "Build (fast, p0:2)"]
+        , plain $ ChecksRerun $ rerunOf 7 "Build (fast, p0:2)" DryRun
+        )
+    ,
+        ( ["--profile", "p", "--json", "checks", "status", "7"]
+        , Invocation (Shared (Just $ ProfileName "p") True) $ ChecksStatus $ statusOf 7 RequiredOnly
+        )
+    , (["che", "cl", "7"], plain $ ChecksClassify ClassifyOptions {number = PullNumber 7, job = Nothing})
     ]
   where
     plain = Invocation (Shared Nothing False)
     named name program arguments = GateCommandOptions {name = gateName name, command = Argv {program, arguments}}
     waitFor name = WaitOptions {name = gateName name, bound = Nothing}
     threadsOf number selection = ThreadsOptions {number = PullNumber number, selection}
+    statusOf number scope = ChecksStatusOptions {number = PullNumber number, scope}
+    rerunOf number job mode = RerunOptions {number = PullNumber number, job = JobName job, mode}
 
 
 -- | Every mode, the program included: @--help@ and @-?@ print help and
@@ -325,7 +397,11 @@ helpTests =
     ]
         <> [ testCase "the program's help lists its commands; a command's help its flags" $ do
                 text <- shown ["--help"]
-                mapM_ (`assertContains` text) ["doctor", "scan", "gate", "ps", "threads"]
+                mapM_ (`assertContains` text) ["doctor", "scan", "gate", "ps", "threads", "checks"]
+                rerunHelp <- shown ["checks", "rerun", "--help"]
+                mapM_ (`assertContains` rerunHelp) ["--profile=NAME", "--json", "--dry-run", " N", " JOB"]
+                statusHelp <- shown ["checks", "status", "--help"]
+                mapM_ (`assertContains` statusHelp) ["--all", " N"]
                 doctorHelp <- shown ["doctor", "--help"]
                 mapM_ (`assertContains` doctorHelp) ["--profile=NAME", "--json"]
                 waitHelp <- shown ["gate", "wait", "--help"]
@@ -355,7 +431,8 @@ modePaths :: [[String]]
 modePaths =
     [[], ["doctor"], ["scan"], ["gate"]]
         <> map (\commandWord -> ["gate", commandWord]) gateWords
-        <> [["ps"], ["threads"]]
+        <> [["ps"], ["threads"], ["checks"]]
+        <> map (\commandWord -> ["checks", commandWord]) checksWords
 
 
 -- | Each validated flag and argument refuses a bad value, naming it;
@@ -401,9 +478,32 @@ refusals =
         ["threads"]
     , refused "threads takes one N" "8" ["threads", "7", "8"] ["threads"]
     , refused "--unresolved takes yes or no" "--unresolved" ["threads", "7", "--unresolved=maybe"] ["threads"]
+    , refused "checks needs a command" "status" ["checks"] ["checks"]
+    , refused "checks status needs N" "give N, the pull request's number" ["checks", "status"] ["checks", "status"]
+    , refused "checks status 0 names no pull request" "N is a pull request's number" ["checks", "status", "0"] status'
+    , refused "checks status takes one N" "8" ["checks", "status", "7", "8"] status'
+    , refused "--all takes yes or no" "--all" ["checks", "status", "7", "--all=maybe"] status'
+    , refused "checks classify needs N" "give N, the pull request's number" ["checks", "classify"] classify'
+    , refused
+        "checks classify refuses an empty JOB"
+        "JOB is the job's name"
+        ["checks", "classify", "7", ""]
+        ["checks", "classify"]
+    , refused "checks classify takes one JOB" "other" ["checks", "classify", "7", "check", "other"] classify'
+    , refused "checks rerun needs N" "give N, the pull request's number" ["checks", "rerun"] rerun'
+    , refused
+        "checks rerun needs JOB"
+        "give JOB, the job's name as the rollup shows it"
+        ["checks", "rerun", "7"]
+        ["checks", "rerun"]
+    , refused "checks rerun refuses an empty JOB" "JOB is the job's name" ["checks", "rerun", "7", ""] rerun'
+    , refused "--dry-run takes yes or no" "--dry-run" ["checks", "rerun", "7", "check", "--dry-run=maybe"] rerun'
     ]
   where
     gateWait = ["gate", "wait"]
+    status' = ["checks", "status"]
+    classify' = ["checks", "classify"]
+    rerun' = ["checks", "rerun"]
 
 
 -- | The arguments are a usage error whose problem names the fragment and
@@ -430,6 +530,9 @@ invocations = do
             , GateForget <$> gateNames
             , pure Ps
             , Threads <$> threadsOptions
+            , ChecksStatus <$> (ChecksStatusOptions <$> numbers <*> Gen.element [minBound .. maxBound])
+            , ChecksClassify <$> (ClassifyOptions <$> numbers <*> Gen.maybe jobNames)
+            , ChecksRerun <$> (RerunOptions <$> numbers <*> jobNames <*> Gen.element [minBound .. maxBound])
             ]
     profile <- Gen.maybe $ ProfileName . T.pack <$> word
     json <- Gen.bool
@@ -441,9 +544,13 @@ invocations = do
         arguments <- Gen.list (Range.linear 0 3) (T.pack <$> word)
         pure GateCommandOptions {name, command = Argv {program, arguments}}
     threadsOptions = do
-        number <- PullNumber <$> Gen.int (Range.linear 1 999999)
+        number <- numbers
         selection <- Gen.element [minBound .. maxBound]
         pure ThreadsOptions {number, selection}
+    numbers = PullNumber <$> Gen.int (Range.linear 1 999999)
+    -- A job name as the rollup shows it: a word, or two words with a
+    -- matrix suffix, which the shell passes as one argument.
+    jobNames = JobName . T.pack <$> Gen.choice [word, (\base inner -> base <> " (" <> inner <> ")") <$> word <*> word]
 
 
 -- | The arguments that say this invocation, flags in their long form,
@@ -469,5 +576,13 @@ render invocation =
         Ps -> ["ps"]
         Threads options ->
             ["threads", show options.number.unPullNumber] <> ["--unresolved" | options.selection == UnresolvedThreads]
+        ChecksStatus options ->
+            ["checks", "status", show options.number.unPullNumber] <> ["--all" | options.scope == EveryCheck]
+        ChecksClassify options ->
+            ["checks", "classify", show options.number.unPullNumber]
+                <> maybe [] (\job -> [T.unpack job.unJobName]) options.job
+        ChecksRerun options ->
+            ["checks", "rerun", show options.number.unPullNumber, T.unpack options.job.unJobName]
+                <> ["--dry-run" | options.mode == DryRun]
     withCommand options =
         [T.unpack options.name.unGateName, "--", options.command.program] <> map T.unpack options.command.arguments

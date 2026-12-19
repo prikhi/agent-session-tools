@@ -33,6 +33,16 @@ import AgentSessionTools.Build
     , supervisorIdentity
     , utc
     )
+import AgentSessionTools.Checks.Failure
+    ( AlreadyRerunData (..)
+    , AttemptMovedData (..)
+    , ClassifyError (..)
+    , ForbiddenClass (..)
+    , RerunError (..)
+    , RerunRefusal (..)
+    , StatusCommandError (..)
+    )
+import AgentSessionTools.Checks.Types (MissingEvidence (..))
 import AgentSessionTools.Cli.Types (CommandLineError (..))
 import AgentSessionTools.Doctor
     ( DoctorCheck (..)
@@ -77,6 +87,7 @@ import AgentSessionTools.Git
     , StatusLetter (..)
     , StatusRow (..)
     )
+import AgentSessionTools.GitHub.Checks (CheckName (..), JobName (..), RunAttempt (..), RunId (..))
 import AgentSessionTools.GitHub.Effect.Pulls (pullPath)
 import AgentSessionTools.GitHub.Failure (ApiFailure (..), PagingProblem (..), TransportProblem (..))
 import AgentSessionTools.GitHub.Types (NextCommand (..), PullNumber (..), Seconds (..), Sha (..), parseNonZeroExit)
@@ -104,6 +115,8 @@ import AgentSessionTools.Ps (PsError (..), PsReport (..), RunningProcess (..))
 import AgentSessionTools.Render
     ( Stop (..)
     , checkoutStop
+    , checksStatusStop
+    , classifyStop
     , encodeReport
     , gateErrorStop
     , launchRefusalStop
@@ -119,6 +132,8 @@ import AgentSessionTools.Render
     , renderScan
     , renderStop
     , renderWaited
+    , rerunRefusalStop
+    , rerunStop
     , scanStop
     , supervisorErrorStop
     , threadsStop
@@ -565,11 +580,53 @@ stopTests =
         assertContains "next: agent-session-tools --profile 'example' doctor\n" $
             renderStop $
                 threadsStopOf exampleProfile Challenged
+    , testCase "checks: the next commands of the refusals carry the profile and the job quoted; two have none" $ do
+        let nextOf refusal =
+                List.find (T.isPrefixOf "next:") $
+                    T.lines $
+                        renderStop $
+                            rerunRefusalStop exampleProfile (PullNumber 7) shardJob refusal
+            classifyAgain =
+                Just "next: agent-session-tools --profile 'example' checks classify 7 'Build (fast, p0:2)'"
+        nextOf (RunStillInProgress $ RunId 5)
+            @?= Just "next: agent-session-tools --profile 'example' checks status 7"
+        nextOf (NotClassified shardJob) @?= classifyAgain
+        nextOf (AttemptMoved AttemptMovedData {classified = RunAttempt 1, current = RunAttempt 2}) @?= classifyAgain
+        nextOf (AlreadyRerun AlreadyRerunData {runId = RunId 5, jobName = shardJob}) @?= Nothing
+        nextOf (ClassForbids ForbidsOurs) @?= Nothing
+        nextOf (ClassForbids ForbidsBaseRed) @?= classifyAgain
+        nextOf (ClassForbids $ ForbidsUndecided NoLog) @?= classifyAgain
+        assertContains "classified at attempt 1, now at 2" $
+            renderStop $
+                rerunRefusalStop Nothing (PullNumber 7) shardJob $
+                    AttemptMoved AttemptMovedData {classified = RunAttempt 1, current = RunAttempt 2}
+    , testCase "checks: a job named wrongly names checks status next; no job behind, none; a bad state file, rm -f" $ do
+        assertContains "next: agent-session-tools checks status 7\n" $
+            renderStop $
+                classifyStop Nothing (PullNumber 7) $
+                    JobNotOnRollup shardJob
+        assertContains "next: agent-session-tools checks status 7\n" $
+            renderStop $
+                classifyStop Nothing (PullNumber 7) $
+                    JobNotRed $
+                        CheckName "check"
+        assertNotContains "next:" $ renderStop $ classifyStop Nothing (PullNumber 7) $ NoJobBehind $ CheckName "gate"
+        assertContains "next: rm -f '/s/checks/7.json'\n" $
+            renderStop $
+                rerunStop Nothing $
+                    RerunStateUnusable $
+                        StateFailure "/s/checks/7.json" $
+                            StateUndecodable "x"
+        assertContains "next: agent-session-tools doctor\n" $
+            renderStop $
+                checksStatusStop Nothing $
+                    StatusRead Challenged
     ]
   where
     doctorNext = Just $ NextCommand "agent-session-tools doctor"
     exampleProfile = Just $ ProfileName "example"
     threadsStopOf profile failure = threadsStop profile $ ConversationUnread failure
+    shardJob = JobName "Build (fast, p0:2)"
     missingPull = NotFound $ pullPath repository $ PullNumber 8
     namedGate = NamedGate {name = demo, recordFile = "/state/gates/demo.json"}
     stillRunning = GateStillRunningData {name = demo, supervisor = supervisorIdentity}
@@ -617,7 +674,31 @@ stopTests =
         , supervisorStop (LogUnappendable $ FileFailure "/l" DiskFull) "the log could not be appended to"
         , supervisorStop (CommandNotStarted $ ProgramNotFound "x") "the command could not be started"
         , supervisorStop (RecordUnwritable unwritable) "the record could not be written"
+        , StopCase (checksStatusStop Nothing $ StatusRead Challenged) "checks status" "the checks could not be read"
+        , StopCase (checksStatusStop Nothing $ StatusRead missingPull) "checks status" "/pulls/8: not found"
+        , classifyCase (ClassifyRead $ RateLimited $ Seconds 9) "GitHub could not be read"
+        , classifyCase (ClassifyStateUnusable unwritable) "the state file could not be used"
+        , classifyCase (JobNotOnRollup shardJob) "no check named Build (fast, p0:2) on the head's rollup"
+        , classifyCase (JobNotRed $ CheckName "check") "check check is not red"
+        , classifyCase (NoJobBehind $ CheckName "gate") "no workflow job behind check gate"
+        , rerunCase (RerunRead Challenged) "GitHub could not be read"
+        , rerunCase (RerunWrite $ ServerError 502) "the rerun could not be posted"
+        , rerunCase (RerunStateUnusable unwritable) "the state file could not be used"
+        , rerunCase (RerunJobNotOnRollup shardJob) "no check named Build (fast, p0:2)"
+        , rerunCase (RerunNoJobBehind $ CheckName "gate") "no workflow job behind check gate"
+        , refusalCase (RunStillInProgress $ RunId 5) "run 5 is still in progress"
+        , refusalCase (NotClassified shardJob) "no classification saved for job Build (fast, p0:2)"
+        , refusalCase
+            (AttemptMoved AttemptMovedData {classified = RunAttempt 1, current = RunAttempt 2})
+            "the run's attempt moved"
+        , refusalCase (AlreadyRerun AlreadyRerunData {runId = RunId 5, jobName = shardJob}) "already recorded"
+        , refusalCase (ClassForbids ForbidsOurs) "is Ours"
+        , refusalCase (ClassForbids ForbidsBaseRed) "is BaseRed"
+        , refusalCase (ClassForbids $ ForbidsUndecided NoLog) "is Undecided"
         ]
+    classifyCase failure = StopCase (classifyStop Nothing (PullNumber 7) failure) "checks classify"
+    rerunCase failure = StopCase (rerunStop Nothing failure) "checks rerun"
+    refusalCase refusal = StopCase (rerunRefusalStop Nothing (PullNumber 7) shardJob refusal) "checks rerun"
     unwritable = StateFailure "/r" $ StateUnwritable NoPermission
     gateStop kind = StopCase (gateErrorStop "gate wait" Nothing $ GateError "/f" kind) "gate wait"
     supervisorStop failure = StopCase (supervisorErrorStop failure) "gate run"
