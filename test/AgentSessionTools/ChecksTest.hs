@@ -177,20 +177,25 @@ import AgentSessionTools.Render (renderChecksClassify, renderChecksRerun, render
 import AgentSessionTools.State (StateDir (..), StateFailure (..), StateProblem (..), decodeStateFile)
 
 
--- | The checks. The rerun group runs under a timeout of 10 s, so a poll
--- that never reaches its bound fails instead of hanging the suite: the
--- whole suite runs in about 3 s on the fake clock, which never sleeps,
--- so 10 s is several times the suite's own run and tells a slow machine
--- from a hang.
+-- | The checks. The rerun group runs under 'rerunGroupTimeout', so a poll
+-- that never reaches its bound fails instead of hanging the suite.
 tests :: TestTree
 tests =
     testGroup
         "Checks"
         [ testGroup "status" statusTests
         , testGroup "classify" classifyTests
-        , localOption (mkTimeout 10_000_000) $ testGroup "rerun" rerunTests
+        , localOption (mkTimeout rerunGroupTimeout) $ testGroup "rerun" rerunTests
         , testGroup "the text" textTests
         ]
+
+
+-- | The rerun group's timeout, 10 s in tasty's microseconds: the whole
+-- suite runs in about 3 s on the fake clock, which never sleeps, so 10 s
+-- is several times the suite's own run and tells a slow machine from a
+-- hang.
+rerunGroupTimeout :: Integer
+rerunGroupTimeout = 10_000_000
 
 
 -- | @checks status@.
@@ -349,11 +354,11 @@ classifyTests =
         blocked @?= Left (ClassifyReadFailed Challenged)
         calls @?= [GotChecks $ PullNumber 7]
         let refused = world {readRefused = \path -> if path == stateFile then Just NoPermission else Nothing}
-            (unusable, after, afterRollup, _) = classifyOn refused $ classifyInput Nothing (utc 9 0)
+            (unusable, after, refusedCalls, _) = classifyOn refused $ classifyInput Nothing (utc 9 0)
         unusable @?= Left (ClassifyStateUnusable $ StateFailure stateFile $ StateUnreadable NoPermission)
         Map.lookup stateFile after.disk @?= Nothing
         -- The state is read right after the rollup, so a refused file costs one request, not the run's.
-        afterRollup @?= [GotChecks $ PullNumber 7]
+        refusedCalls @?= [GotChecks $ PullNumber 7]
     , testCase "every ClassifyError through classifyErrorExit: a read by its failure, the state 6, a wrong name 2" $
         mapM_
             ( \(failure, expected) ->

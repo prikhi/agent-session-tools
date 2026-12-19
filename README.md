@@ -30,10 +30,10 @@ Six commands exist today:
 - `checks`: the checks on a pull request's head, required ones first.
   `checks status N` answers whether the required checks pass (and nothing
   about the optional ones unless `--all` asks); `checks classify N [JOB]`
-  answers why a red job is red, from its evidence (the runner, the failing
-  step and its exit code, the log's last 30 lines ending at its last error
-  line, the base branch's results, the results of the other jobs of the
-  same matrix), with one class per job: Stopped (cancelled, timed out,
+  answers why a red job is red, from its evidence (the failing step and
+  its exit code, the log's last 30 lines ending at its last error line,
+  the base branch's results, the results of the other jobs of the same
+  matrix), with one class per job: Stopped (cancelled, timed out,
   failed at startup or stale), RunnerFailed (no step concluded), Setup
   (the failing step matches the profile's setup-steps), BaseRed (the base
   is red on the same job), Flaky (another job of the same matrix passed

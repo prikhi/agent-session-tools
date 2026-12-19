@@ -138,8 +138,8 @@ data ClassifyInput = ClassifyInput
     -- ^ The pull request's number.
     , jobName :: Maybe JobName
     -- ^ The one job to classify, by its name on the rollup (a job and
-    -- its check share one name: 'ClassifyError'); every red required job
-    -- when 'Nothing'.
+    -- its check share one name, as 'ClassifyError' says); every red
+    -- required job when 'Nothing'.
     , recentRuns :: RecentRuns
     -- ^ How many of the base branch's newest completed runs to read, the
     -- profile's @recent-runs@.
@@ -227,11 +227,11 @@ data RerunInput = RerunInput
     -- ^ The pull request's number.
     , jobName :: JobName
     -- ^ The job to rerun, by its name on the rollup (a job and its check
-    -- share one name: 'RerunError').
+    -- share one name, as 'RerunError' says).
     , mode :: WriteMode
-    -- ^ Record and poll after the post, or neither; the post itself is
-    -- sent in both modes, and under 'DryRun' the interpreter the wiring
-    -- installs sends nothing.
+    -- ^ Record and poll after the post, or neither; the post goes through
+    -- the write effect's interpreter in both modes, and under 'DryRun'
+    -- the interpreter the wiring installs puts nothing on the wire.
     , stateFile :: FilePath
     -- ^ The state file @checks/\<pr\>.json@.
     , startedAt :: UTCTime
@@ -273,12 +273,12 @@ rerun input = runExceptT $ do
             case rerunDecision facts of
                 Left refusal -> pure $ Left refusal
                 Right jobId -> do
-                    -- The post is sent in both modes: under --dry-run the
-                    -- wiring (Console.AgentSessionTools.Command.Checks,
-                    -- runRerun) installs runRunWritesDryRun, whose RerunJob
-                    -- sends nothing and answers as a landed post would, so
-                    -- the dry run's guarantee is the interpreter's (a test
-                    -- double is an interpreter, never a branch here).
+                    -- The post goes through the write effect's interpreter
+                    -- in both modes: under --dry-run the wiring
+                    -- (Console.AgentSessionTools.Command.Checks, runRerun)
+                    -- installs runRunWritesDryRun, whose RerunJob puts
+                    -- nothing on the wire and answers as a landed post
+                    -- would, so the dry run's guarantee is the interpreter's.
                     orFail RerunPostFailed $ rerunJob input.repository jobId
                     attemptAfter <- case input.mode of
                         DryRun -> pure Nothing

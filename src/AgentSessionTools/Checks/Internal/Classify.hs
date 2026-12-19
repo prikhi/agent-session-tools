@@ -188,9 +188,9 @@ failingStepOf = find $ isRed . bucketOfProgress . (.progress)
 
 
 -- | The matrix siblings of a job among the jobs given: the other jobs
--- (never the job itself) whose name has the same stem, the text before
--- @ (@, and the same arity, the count of comma-separated values inside
--- the parentheses (a name with none has arity 0). @Build (fast, p0:2)@
+-- (never the job itself) whose name has the same stem (the text before
+-- @ (@) and the same arity (the count of comma-separated values inside
+-- the parentheses; a name with none has arity 0). @Build (fast, p0:2)@
 -- and @Build (fast, p1:2)@ are siblings; @Build (fast)@ is not one of
 -- theirs, its arity being 1.
 siblingsOf :: JobName -> [Job] -> [Job]
@@ -212,7 +212,7 @@ siblingsPassedStep name = any $ any passed . (.steps)
 -- | The bucket of the job of the name in each run's jobs, in the runs'
 -- order (newest first as the listing gives them): one bucket per run,
 -- whatever the listing repeats (a run's latest attempt lists one job per
--- name; the guard holds that shape); a run with no job of that name
+-- name; the @take 1@ holds that shape); a run with no job of that name
 -- contributes nothing. From two runs, the first with the job passed and
 -- the second without it, the one bucket 'Pass'.
 baseBucketsOf :: JobName -> [[Job]] -> [Bucket]

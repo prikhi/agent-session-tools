@@ -60,7 +60,7 @@ statusCommandErrorExit failure = apiFailureExit failure.unStatusRead
 
 -- | Why @checks classify@ failed; each constructor names the step that
 -- failed and why. A job named wrongly carries the name as typed
--- ('JobName') while no rollup entry matched it, else the matched entry's
+-- ('JobName') when no rollup entry matched it, else the matched entry's
 -- name ('CheckName'): a workflow job and its check run share one name,
 -- the same text ('AgentSessionTools.GitHub.Checks.checkNameOf' and
 -- 'AgentSessionTools.GitHub.Checks.jobNameOf'), so the two newtypes

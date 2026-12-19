@@ -2769,10 +2769,10 @@ Amended 2026-12-18 (the re-pass):
 - After a red required check the report's next line is
   `next: agent-session-tools [--profile P] checks classify N`, the
   command that classifies every red required job; the agent's commonest
-  FAIL had no next line where a conflicting head and a red optional check
-  under `--all` had theirs, and the status help names the three next
-  lines. Reason: a report whose verdict has a next step prints it
-  (`docs/agents/cli.md`, Output).
+  FAIL, the verdict after a red required check, had no next line where a
+  conflicting head and a red optional check under `--all` had theirs, and
+  the status help names the three next lines. Reason: a report whose
+  verdict has a next step prints it (`docs/agents/cli.md`, Output).
 - Under `--all` the classify next line follows a red optional check only
   where a workflow job stands behind it (`jobBehind`): an app's check run
   or a status context has no job, so its `classify JOB` would be a usage
@@ -2981,7 +2981,8 @@ Amended 2026-12-18 (the re-pass):
   `ClassifyJobNotOnRollup`, `ClassifyJobNotRed`, `ClassifyNoJobBehind`
   (the entry "A red job's evidence" names the bare three), one rule per
   sum: the prefix exists where a bare name would collide across the two
-  sums `Checks` imports whole, and had been applied to two of five.
+  sums `Checks` imports whole, and had been applied to two of
+  `ClassifyError`'s five constructors.
 - The `ClassifyNoJobBehind` stop names `checks status N` next, as the
   rerun's `RerunNoJobBehind` does for the same fact (round 1's E6, half
   shipped).

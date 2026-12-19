@@ -48,13 +48,14 @@ import AgentSessionTools.GitHub.Types (Seconds (..))
 -- none means 'NotClassified', a 'RerunRefusal'. A candidate whose rerun
 -- is recorded already is passed over while another remains, so a second
 -- call reaches the other run; when every candidate is recorded they all
--- stay, and the decision says so. The pick is the candidate classified
--- last ('at'); classifications saved at one time (one @classify@ call
--- over the duplicated name saves every entry at the command's start)
--- tie, and the tie goes to the rollup's order, the first entry first.
--- From a rollup with one entry @build@ behind job 5 of run 1, the
--- reference to that job; from two entries @build@ of runs 1 and 2, both
--- classified at 09:00 and run 1's rerun recorded, run 2's job.
+-- stay, and 'rerunDecision' then refuses the pick as 'AlreadyRerun' in
+-- its order. The pick is the candidate classified last ('at');
+-- classifications saved at one time (one @classify@ call over the
+-- duplicated name saves every entry at the command's start) tie, and
+-- the tie goes to the rollup's order, the first entry first. From a
+-- rollup with one entry @build@ behind job 5 of run 1, the reference to
+-- that job; from two entries @build@ of runs 1 and 2, both classified at
+-- 09:00 and run 1's rerun recorded, run 2's job.
 rollupJob :: JobName -> ChecksState -> [Check] -> Either RerunError (Either RerunRefusal JobRef)
 rollupJob job state checks
     | null named = Left $ RerunJobNotOnRollup job

@@ -217,7 +217,9 @@ lawTests =
         assertContains "in single quotes for the shell, as the tool's next: lines print it" classifyHelp
         let tailWords = "the log's last " <> T.pack (show logTailLength) <> " lines up to its last ##[error] line"
         assertContains tailWords classifyHelp
-        assertContains "Stopped (cancelled, timed out, failed at startup or stale, GitHub's conclusion" classifyHelp
+        assertContains
+            "Stopped (cancelled, timed out, failed at startup or stale, which is GitHub's conclusion"
+            classifyHelp
         assertContains "RunnerFailed (no step concluded), Setup (the failing step matches the profile's" classifyHelp
         assertContains "or Undecided where the evidence runs out before a clause can decide" classifyHelp
         assertContains "a rerun is allowed for Stopped, RunnerFailed, Setup and Flaky" classifyHelp
