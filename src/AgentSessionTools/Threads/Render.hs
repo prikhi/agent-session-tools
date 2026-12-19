@@ -2,36 +2,31 @@
 each thread as its site line and its comments, then the reviews, then
 the conversation comments. The tool's own words are ASCII. A body, a
 path and a login, which it echoes, keep their characters; a control that
-would break a line is shown as @?@; the JSON form keeps them exact. The
-@?@ of a site line's @path:?@ is not a folded control: it stands for a
-line GitHub does not name. A body is split on its newlines. A carriage
-return ending a line is dropped: many bodies arrive with a @\\r@ before
-each @\\n@ (the entry "A body's lines are split on the newline, a
-carriage return before it dropped" in @docs/agents/decisions.md@). The
-first line answers.
+would break a line is shown as @?@, folded in the shared module
+"AgentSessionTools.Render.Conversation", whose body lines, site words
+and resolution words this report uses; the JSON form keeps them exact.
+The @?@ of a site line's @path:?@ is not a folded control: it stands for
+a line GitHub does not name. The first line answers.
 -}
 module AgentSessionTools.Threads.Render
     ( renderThreads
     ) where
 
-import Data.Maybe (fromMaybe)
 import Data.Text (Text)
-import Data.Time (UTCTime, defaultTimeLocale, formatTime)
+import Data.Time (UTCTime)
 
 import Data.List.NonEmpty qualified as NE
 import Data.Text qualified as T
 
 import AgentSessionTools.GitHub.Activity (Comment (..), Review (..), ReviewThread (..))
 import AgentSessionTools.GitHub.Types
-    ( CommentSite (..)
-    , LineRef (..)
-    , LineStanding (..)
+    ( LineStanding (..)
     , Login (unLogin)
-    , Path (unPath)
     , Sha (unSha)
     , ThreadResolution (..)
     , reviewStateName
     )
+import AgentSessionTools.Render.Conversation (bodyLines, resolutionWords, siteWords, wholeSeconds)
 import AgentSessionTools.Text (count, plainText, showText)
 import AgentSessionTools.Threads (ThreadsReport (..))
 
@@ -76,39 +71,16 @@ renderThreads report =
             <> reviewStateName review.state
             <> " on "
             <> T.take 7 review.commit.unSha
-    commentLines comment = authorLine comment.by comment.at : bodyLines comment.body
 
 
 -- | A thread's site line: the path and the line as 'siteWords' spell
--- them, then @resolved@ or @unresolved@, then @outdated@ when its line
--- moved under a later push. From a resolved current thread on @src/a.hs@
--- line 12 it is @src/a.hs:12 resolved@; from an unresolved outdated one
--- on the whole of @src/c.hs@, @src/c.hs unresolved outdated@.
+-- them, then @resolved by \<login\>@, @resolved@ or @unresolved@, then
+-- @outdated@ when its line moved under a later push. From a current
+-- thread on @src/a.hs@ line 12 resolved by @example-user@ it is
+-- @src/a.hs:12 resolved by example-user@; from an unresolved outdated
+-- one on the whole of @src/c.hs@, @src/c.hs unresolved outdated@.
 siteLine :: ReviewThread -> Text
-siteLine thread =
-    plainText (siteWords thread.site)
-        <> " "
-        <> resolutionWord thread.resolution
-        <> standingWords thread.standing
-
-
--- | A site as @path:line@ for a line of the new side, @path:line (old
--- side)@ for one of the old, @path@ for the whole file and @path:?@ for
--- a line GitHub does not name.
-siteWords :: CommentSite -> Text
-siteWords site =
-    site.path.unPath <> case site.line of
-        OnNewLine number -> ":" <> showText number
-        OnOldLine number -> ":" <> showText number <> " (old side)"
-        OnFile -> ""
-        OnUnknownLine -> ":?"
-
-
--- | A resolution as a word.
-resolutionWord :: ThreadResolution -> Text
-resolutionWord = \case
-    Resolved -> "resolved"
-    Unresolved -> "unresolved"
+siteLine thread = siteWords thread.site <> " " <> resolutionWords thread.resolution <> standingWords thread.standing
 
 
 -- | A standing as the words after the resolution: @ outdated@ for a line
@@ -119,36 +91,15 @@ standingWords = \case
     Outdated -> " outdated"
 
 
+-- | A comment as its lines: its author line, then its body's lines. From
+-- a comment by @example-user@ at 2026-12-08T09:00:00Z saying @Done.@ the
+-- lines are @  example-user 2026-12-08T09:00:00Z@ and @    Done.@.
+commentLines :: Comment -> [Text]
+commentLines comment = authorLine comment.by comment.at : bodyLines comment.body
+
+
 -- | An author line: two spaces, the login (echoed, so folded), then the
 -- time through 'wholeSeconds'. From @example-user@ at
 -- 2026-12-08T09:00:00Z it is @  example-user 2026-12-08T09:00:00Z@.
 authorLine :: Login -> UTCTime -> Text
 authorLine author at = "  " <> plainText author.unLogin <> " " <> wholeSeconds at
-
-
--- | A time in ISO 8601 UTC with @Z@ at a fixed width: whole seconds, a
--- fraction of a second dropped, so the author lines keep one column (the
--- entry "A body's lines are split on the newline, a carriage return
--- before it dropped" in @docs/agents/decisions.md@, its paragraph on the
--- author line's time). From 2026-12-08T10:00:00.5 UTC it is
--- @2026-12-08T10:00:00Z@.
-wholeSeconds :: UTCTime -> Text
-wholeSeconds = T.pack . formatTime defaultTimeLocale "%Y-%m-%dT%H:%M:%SZ"
-
-
--- | A body's lines, each indented four spaces: the body split on the
--- newline, a carriage return ending a line dropped (many bodies arrive
--- with a @\\r@ before each @\\n@: the entry "A body's lines are split on
--- the newline, a carriage return before it dropped" in
--- @docs/agents/decisions.md@), then each line folded as an echoed line
--- is; an empty line stays empty, so no line ends in spaces. From
--- @"first\\r\\nsecond"@ the lines are @    first@ and @    second@; from
--- @"a\\n\\nb"@ they are @    a@, the empty line and @    b@; an empty
--- body has none.
-bodyLines :: Text -> [Text]
-bodyLines body =
-    [indented $ plainText $ fromMaybe line $ T.stripSuffix "\r" line | line <- T.lines body]
-  where
-    indented line
-        | T.null line = line
-        | otherwise = "    " <> line

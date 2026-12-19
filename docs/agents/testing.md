@@ -30,8 +30,12 @@
   no capture has the read's shape, the derivation named in the test home
   that reads it (`conversation.json`: the conversation group's haddock in
   `GitHub.WireTest`; the paged pairs: the `gh` helper's haddock in
-  `GitHub.EffectsTest`, their one reader). No actual login, title, body,
-  host or repository name, because the tree is public.
+  `GitHub.EffectsTest`, their one reader). A key a capture holds that the
+  tree does not read yet stays in the fixture, and the note says so once
+  it is read: the thread nodes of the activity and conversation captures
+  carry `resolvedBy`, which `decodeReviewThread` reads into the thread's
+  resolution. No actual login, title, body, host or repository name,
+  because the tree is public.
 - A GitHub effect's fake and its real interpreter agree: a parity test runs
   the same program through both, the real one against a local fixture
   server, and demands the same result from each.
@@ -64,9 +68,12 @@
   that never waits. The world lives in a state effect, so what a program
   writes it reads back; every GitHub call and every program run is logged as
   a typed `FakeCall`, which the request-count tests read. The GitHub fakes
-  (`Pulls`; `Activity`, whose activity read cuts the held comments at the
-  window and whose conversation and checks reads answer from the same held
-  activity; `Runs`, answering jobs, logs, runs and listings from the
+  (`Pulls`; `Activity`, whose activity, conversation and checks reads all
+  answer from the next of a pull request's scripted activities (the
+  world's `activityReads`, through the fake's `activityFor`), the
+  activity read alone consuming it and cutting the held comments at the
+  window; `Runs`, answering jobs, logs,
+  runs and listings from the
   world's maps, a job held with no log answering nothing as the storage's
   404 does (the entry "A job's log is a redirect to GitHub's storage,
   fetched without the token" in `docs/agents/decisions.md`); `RunWrites`,
@@ -164,6 +171,29 @@
   under the tree for the fence, covers the pure decisions: the class by
   enumeration of `RedClass`, the rerun decision by enumeration of
   `RerunRefusal`, the siblings, the log's tail and the poll's step.
+- The watch group: `AgentSessionTools.WatchTest` runs the command on the
+  fakes through its public surface over two pull requests whose state
+  files from an earlier poll lie on the fake disk (so the first poll shows
+  edits and head moves) and one never polled: the report and its two
+  goldens (`watch.json` on the first poll, seven kinds;
+  `watch-later-poll.json` on a later poll, the thread change, the close,
+  the merge and the reopening: the eleven kinds across the two), the
+  state file's (`watch-state.json`), the second poll reporting nothing,
+  the wait on the fake clock (woken by an approval; the bound with the
+  held items, exit 4, the waits' sum; a set with nothing open ending
+  after its one poll; a mixed set waiting on; a standing red not waking,
+  a second red and a head move waking), `--since`, the saved start the
+  whole second before the poll's, the request counts, the failures
+  writing no file, the exit list tied both ways and the text form; the
+  whole group runs under the tasty timeout `groupTimeout` (the test
+  `Fake`'s, shared with the checks' rerun group), since every case that
+  runs the command may wait. The world's `activityReads` scripts what
+  each successive activity
+  read of a pull request answers, the last repeating, so an activity can
+  change between two polls of one run. `AgentSessionTools.Watch.DecisionsTest`
+  covers every clause of the news functions, one case per clause and per
+  clause order, the wake rule by enumeration of `NewsEvent` under both
+  rules, and the wait's step.
 - `ModuleRulesTest`: the module rules over the real tree, and over decoys
   that break each one (a Main too long or importing a command; a suite Main
   importing a wiring module; an Internal module with no fence; a module
@@ -174,6 +204,6 @@
   from.
 - `AgentSessionTools.ExitTest`: the seven exits through `exitCode`, by
   enumeration. Each command's exit list (`doctorExitHelp`, `scanExitHelp`,
-  the six gate lists, `psExitHelp`, `threadsExitHelp` and the three checks
-  lists, in the command's spec module) is tied by tests to the help it
-  prints and to the exits the command's reports produce.
+  the six gate lists, `psExitHelp`, `threadsExitHelp`, the three checks
+  lists and `watchExitHelp`, in the command's spec module) is tied by tests
+  to the help it prints and to the exits the command's reports produce.

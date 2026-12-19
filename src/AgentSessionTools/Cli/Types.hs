@@ -6,10 +6,13 @@ with the name; @gate status@ and @ps@ with none; @threads@ with an
 options record (the pull request's number and which threads to keep);
 @checks status@, @classify@ and @rerun@ each with an options record (the
 number and the scope; the number and the job, if named; the number, the
-job and whether to post). 'Parsed' is the outcome of a parse: run the
-'Invocation', or print a text (help or the version) and stop. The
-command line error and its exit function are here too.
-"AgentSessionTools.Cli" parses into them; the wiring modules read them.
+job and whether to post); @watch@ with an options record (the numbers,
+the window's start if given, and the wait with its bound and rule when
+asked). 'Parsed' is the
+outcome of a parse: run the 'Invocation', or print a text (help or the
+version) and stop. The command line error and its exit function are
+here too. "AgentSessionTools.Cli" parses into them; the wiring modules
+read them.
 -}
 module AgentSessionTools.Cli.Types
     ( Invocation (..)
@@ -21,10 +24,13 @@ module AgentSessionTools.Cli.Types
     , ChecksStatusOptions (..)
     , ClassifyOptions (..)
     , RerunOptions (..)
+    , WatchOptions (..)
     , Parsed (..)
     , CommandLineError (..)
     , commandLineErrorExit
     ) where
+
+import Data.Time (UTCTime)
 
 import AgentSessionTools.Checks.Types (CheckScope, WriteMode)
 import AgentSessionTools.Exit (Exit (UsageError))
@@ -34,6 +40,7 @@ import AgentSessionTools.GitHub.Types (PullNumber, Seconds)
 import AgentSessionTools.Process (Argv)
 import AgentSessionTools.Profile (ProfileName)
 import AgentSessionTools.Threads.Types (ThreadSelection)
+import AgentSessionTools.Watch.Types (WaitMode)
 
 
 -- | What to run, and the options every command shares.
@@ -91,6 +98,10 @@ data Command
       ChecksClassify ClassifyOptions
     | -- | @checks rerun N JOB [--dry-run]@: one rerun of the job, guarded.
       ChecksRerun RerunOptions
+    | -- | @watch [N...] [--since TIME] [--wait [--bound SECS] [--wake
+      -- all|decisions]]@: what changed on the watched pull requests, with
+      -- a bounded wait.
+      Watch WatchOptions
     deriving stock (Eq, Show)
 
 
@@ -153,6 +164,19 @@ data RerunOptions = RerunOptions
     -- ^ @JOB@, the job to rerun.
     , mode :: WriteMode
     -- ^ Post the rerun, or print it under @--dry-run@.
+    }
+    deriving stock (Eq, Show)
+
+
+-- | What @watch@ takes.
+data WatchOptions = WatchOptions
+    { numbers :: [PullNumber]
+    -- ^ @N...@, the pull requests to watch; none for the signed-in
+    -- user's open pull requests.
+    , since :: Maybe UTCTime
+    -- ^ @--since TIME@, a window start earlier than each last poll's.
+    , mode :: WaitMode
+    -- ^ One poll, or a wait with its bound and rule under @--wait@.
     }
     deriving stock (Eq, Show)
 

@@ -139,6 +139,7 @@ import AgentSessionTools.Render
     , threadsStop
     , tokenStop
     , usageStop
+    , watchStop
     )
 import AgentSessionTools.Scan
     ( HitSite (..)
@@ -152,6 +153,7 @@ import AgentSessionTools.Scan
 import AgentSessionTools.State (StateFailure (..), StateProblem (..))
 import AgentSessionTools.Threads (ThreadsError (..))
 import AgentSessionTools.Token (TokenError (..))
+import AgentSessionTools.Watch.Types (ActivityUnreadData (..), WatchError (..))
 
 
 -- | The checks.
@@ -590,7 +592,7 @@ stopTests =
             classifyAgain =
                 Just "next: agent-session-tools --profile 'example' checks classify 7 'Build (fast, p0:2)'"
         nextOf (RunStillInProgress $ RunId 5)
-            @?= Just "next: agent-session-tools --profile 'example' checks status 7"
+            @?= Just "next: agent-session-tools --profile 'example' watch 7 --wait"
         nextOf (NotClassified shardJob) @?= classifyAgain
         nextOf (AttemptMoved attemptsMoved) @?= classifyAgain
         nextOf (AlreadyRerun AlreadyRerunData {runId = RunId 5, jobName = shardJob}) @?= Nothing
@@ -680,6 +682,21 @@ stopTests =
         assertContains "the rerun posted, and its record could not be written (/s/checks/7.json)" unwritten
         assertContains "a second rerun of the job would stack on it" unwritten
         assertNotContains "next:" unwritten
+    , testCase "watch: the failed read named; a refused token names doctor; an undecodable state names rm -f" $ do
+        T.lines (renderStop $ watchStop exampleProfile $ OpenPullsUnlisted Challenged)
+            @?= [ "agent-session-tools: watch: your open pull requests could not be listed (GitHub); "
+                    <> "GitHub refused the token or the account (401 or 403); run doctor."
+                , "next: agent-session-tools --profile 'example' doctor"
+                ]
+        let unread = watchStop Nothing $ ActivityUnread unread8
+        assertContains "agent-session-tools: watch: pull request 8 could not be read (GitHub); " $ renderStop unread
+        assertNotContains "next:" $ renderStop unread
+        assertContains "next: rm -f '/s/watch/7.json'\n" $
+            renderStop $
+                watchStop Nothing $
+                    WatchStateUnusable $
+                        StateFailure "/s/watch/7.json" $
+                            StateUndecodable "x"
     ]
   where
     doctorNext = Just $ NextCommand "agent-session-tools doctor"
@@ -756,7 +773,11 @@ stopTests =
         , refusalCase (ClassForbids ForbidsOurs) "is Ours"
         , refusalCase (ClassForbids ForbidsBaseRed) "is BaseRed"
         , refusalCase (ClassForbids $ ForbidsUndecided NoLog) "is Undecided: no log"
+        , StopCase (watchStop exampleProfile $ OpenPullsUnlisted Challenged) "watch" "could not be listed"
+        , StopCase (watchStop Nothing $ ActivityUnread unread8) "watch" "/pulls/8: not found"
+        , StopCase (watchStop Nothing $ WatchStateUnusable unwritable) "watch" "the state file could not be used"
         ]
+    unread8 = ActivityUnreadData {number = PullNumber 8, failure = missingPull}
     classifyCase failure = StopCase (checksClassifyStop Nothing (PullNumber 7) failure) "checks classify"
     rerunCase failure = StopCase (checksRerunStop Nothing (PullNumber 7) failure) "checks rerun"
     refusalCase refusal = StopCase (checksRerunRefusalStop Nothing (PullNumber 7) shardJob refusal) "checks rerun"

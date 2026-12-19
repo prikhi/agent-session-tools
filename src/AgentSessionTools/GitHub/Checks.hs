@@ -1,17 +1,20 @@
 {- | A check as GitHub reports it: its names and ids on the rollup
 (GitHub's @StatusCheckRollup@: every check run and status context on a
-commit) and in the workflow runs behind it, the vendor enums of a check
+commit) and in the workflow runs behind it (their own module,
+"AgentSessionTools.GitHub.Checks.Names", re-exported here), the vendor enums of a check
 run's status and conclusion and of a commit status, the tool's bucket
-over them with the sort into it ('bucketOf', 'isRed', 'isConcluded',
-'isStopped'), and what a check on the rollup is with the job behind it
-('jobBehind'). Each enum carries its spelling and its parser, in
-GraphQL's spelling and, for the two the REST jobs and runs API also
-sends, in REST's lowercase; the conventions are
-"AgentSessionTools.GitHub.Types"'s. The values a report carries (a name,
-an id, a bucket, a check's facts) encode to JSON, a wrapper as its
-content and a sum through aeson's generic encoding; the ids, the job
-name, the step name and the bucket, which a state file holds, decode
-too.
+over them with the sort into it ('bucketOf'), the reads of it ('isRed',
+'isConcluded'; 'isStopped' on a conclusion), its word ('bucketWord'),
+the green rule over a set of them ('allPass'), and what a check on the
+rollup is with the job behind it ('jobBehind').
+Each enum carries its spelling and its parser, in GraphQL's spelling
+and, for the two the REST jobs and runs API also sends, in REST's
+lowercase; the conventions are "AgentSessionTools.GitHub.Types"'s. The
+values a report carries (a name, an id but the workflow's, a bucket, a
+check's facts) encode to JSON, a wrapper as its content and a sum
+through aeson's generic encoding; the same values decode too, the same
+way, since a state file holds a check's facts; a bucket keys a JSON
+object (a report's count per bucket) through its generic key encoding.
 -}
 module AgentSessionTools.GitHub.Checks
     ( -- * Names and ids
@@ -43,10 +46,12 @@ module AgentSessionTools.GitHub.Checks
 
       -- * The tool's reading
     , Bucket (..)
+    , bucketWord
     , bucketOf
     , bucketOfProgress
     , isRed
     , isConcluded
+    , allPass
     , CheckRunProgress (..)
     , CheckFacts (..)
     , jobBehind
@@ -54,71 +59,24 @@ module AgentSessionTools.GitHub.Checks
     , JobRef (..)
     ) where
 
-import Data.Aeson (FromJSON, ToJSON)
+import Data.Aeson (FromJSON, ToJSON, ToJSONKey (..), defaultJSONKeyOptions, genericToJSONKey)
 import Data.Text (Text)
 import GHC.Generics (Generic)
 
 import Data.Text qualified as T
 
+import AgentSessionTools.GitHub.Checks.Names
+    ( CheckName (..)
+    , JobId (..)
+    , JobName (..)
+    , RunAttempt (..)
+    , RunId (..)
+    , StepName (..)
+    , WorkflowId (..)
+    , checkNameOf
+    , jobNameOf
+    )
 import AgentSessionTools.GitHub.Types (fromName)
-
-
--- | A check's name as the rollup shows it (@build (ubuntu-latest)@).
-newtype CheckName = CheckName {unCheckName :: Text}
-    deriving stock (Eq, Ord, Show)
-    deriving newtype (ToJSON)
-
-
--- | A workflow job's name as the jobs API shows it; the same text as its
--- check's name, since a check run of a workflow job is named after the
--- job ('checkNameOf', 'jobNameOf').
-newtype JobName = JobName {unJobName :: Text}
-    deriving stock (Eq, Ord, Show)
-    deriving newtype (ToJSON, FromJSON)
-
-
--- | A job's name as the name of the check run it stands behind: the
--- same text. From @JobName "build"@ it is @CheckName "build"@.
-checkNameOf :: JobName -> CheckName
-checkNameOf job = CheckName job.unJobName
-
-
--- | A check's name as the job name an agent types for it (the @JOB@
--- argument): the same text. From @CheckName "build"@ it is
--- @JobName "build"@.
-jobNameOf :: CheckName -> JobName
-jobNameOf check = JobName check.unCheckName
-
-
--- | A job's database id; a re-run gives the job a new one.
-newtype JobId = JobId {unJobId :: Int}
-    deriving stock (Eq, Ord, Show)
-    deriving newtype (ToJSON, FromJSON)
-
-
--- | A workflow run's database id; a re-run keeps it.
-newtype RunId = RunId {unRunId :: Int}
-    deriving stock (Eq, Ord, Show)
-    deriving newtype (ToJSON, FromJSON)
-
-
--- | A workflow run's attempt; each re-run (GitHub's word) raises it.
-newtype RunAttempt = RunAttempt {unRunAttempt :: Int}
-    deriving stock (Eq, Ord, Show)
-    deriving newtype (ToJSON, FromJSON)
-
-
--- | A workflow's database id (@workflow_id@ on a run): the same for every
--- run of the workflow, so it names the workflow's runs on another
--- branch.
-newtype WorkflowId = WorkflowId {unWorkflowId :: Int}
-    deriving stock (Eq, Ord, Show)
-
-
--- | A step's name inside a job.
-newtype StepName = StepName {unStepName :: Text}
-    deriving stock (Eq, Ord, Show)
-    deriving newtype (ToJSON, FromJSON)
 
 
 -- | GitHub's check run status; the wire string is the vendor's value
@@ -142,6 +100,9 @@ data CheckStatus
 
 
 instance ToJSON CheckStatus
+
+
+instance FromJSON CheckStatus
 
 
 -- | A check run status as GraphQL spells it.
@@ -199,6 +160,9 @@ data CheckConclusion
 
 
 instance ToJSON CheckConclusion
+
+
+instance FromJSON CheckConclusion
 
 
 -- | A check run conclusion as GraphQL spells it.
@@ -278,6 +242,9 @@ data CommitStatus
 instance ToJSON CommitStatus
 
 
+instance FromJSON CommitStatus
+
+
 -- | A commit status state as GraphQL spells it.
 commitStatusName :: CommitStatus -> Text
 commitStatusName = \case
@@ -297,7 +264,11 @@ parseCommitStatus = fromName commitStatusName
 -- | The tool's verdict on one check; every vendor value lands in exactly
 -- one constructor. The word is gh's: @gh pr checks --json bucket@ sorts a
 -- check into these five values (gh v2.74.2,
--- @pkg/cmd/pr/checks/aggregate.go@), total over the vendor values.
+-- @pkg/cmd/pr/checks/aggregate.go@), total over the vendor values. The
+-- constructors' order (Pass, Fail, Cancel, Pending, Skipping) is the
+-- order a summary lists the buckets in and the key order of a JSON
+-- object keyed by them: 'Ord' is derived from it and keys a count per
+-- bucket.
 data Bucket
     = -- | ConclusionSuccess, StatusSuccess.
       Pass
@@ -313,13 +284,31 @@ data Bucket
       Pending
     | -- | ConclusionSkipped, ConclusionNeutral; neither red nor pending.
       Skipping
-    deriving stock (Eq, Show, Bounded, Enum, Generic)
+    deriving stock (Eq, Ord, Show, Bounded, Enum, Generic)
 
 
 instance ToJSON Bucket
 
 
 instance FromJSON Bucket
+
+
+-- | As a JSON object's key, the constructor's name (@"Pass"@), the
+-- spelling its value encoding uses; the class's own default would encode
+-- a map keyed by it as an array of pairs.
+instance ToJSONKey Bucket where
+    toJSONKey = genericToJSONKey defaultJSONKeyOptions
+
+
+-- | A bucket as gh's word for it, the one spelling every renderer uses:
+-- @pass@, @fail@, @cancel@, @pending@, @skipping@.
+bucketWord :: Bucket -> Text
+bucketWord = \case
+    Pass -> "pass"
+    Fail -> "fail"
+    Cancel -> "cancel"
+    Pending -> "pending"
+    Skipping -> "skipping"
 
 
 -- | The bucket a check falls in, from its facts: the mapping the
@@ -379,6 +368,16 @@ isConcluded = \case
     Skipping -> False
 
 
+-- | Whether required checks, by their buckets, are green as a set: at
+-- least one, none 'Pending', none red ('isRed'); a 'Skipping' check
+-- does not block a merge, so it counts as passing. The one rule the
+-- @checks status@ verdict and the @watch@ wake read. From
+-- @[Pass, Skipping]@ it is true; from @[Skipping]@, true; from
+-- @[Pass, Pending]@, false; from @[]@, false.
+allPass :: [Bucket] -> Bool
+allPass buckets = not (null buckets) && all (\bucket -> bucket /= Pending && not (isRed bucket)) buckets
+
+
 -- | A check run's progress: GitHub pairs COMPLETED with a conclusion and
 -- nothing else (probed: 151 completed runs all with a conclusion, 10
 -- unfinished all without); the decoder refuses the other pairings by
@@ -394,8 +393,11 @@ data CheckRunProgress
 instance ToJSON CheckRunProgress
 
 
+instance FromJSON CheckRunProgress
+
+
 -- | What a check on the rollup is: a check run (a workflow job or an
--- app's check) or a commit status.
+-- app's check) or a status context.
 data CheckFacts
     = -- | A check run, with its facts.
       FromCheckRun CheckRunFacts
@@ -405,6 +407,9 @@ data CheckFacts
 
 
 instance ToJSON CheckFacts
+
+
+instance FromJSON CheckFacts
 
 
 -- | The workflow job behind a check, when one stands there: a check
@@ -430,6 +435,9 @@ data CheckRunFacts = CheckRunFacts
 
 
 instance ToJSON CheckRunFacts
+
+
+instance FromJSON CheckRunFacts
 
 
 -- | A workflow job behind a check run: the job's id, its run's id and the

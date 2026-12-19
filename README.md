@@ -2,7 +2,7 @@
 
 A Haskell command-line tool: one command for each question a coding agent
 keeps asking about a GitHub repository, its git checkout or its own session.
-Six commands exist today:
+Seven commands exist today:
 
 - `doctor`: can this machine run the tool here (a profile for the checkout,
   gh's login, the token, the state dir, git and gh). The files it names:
@@ -21,9 +21,9 @@ Six commands exist today:
   its checkout before it pauses; nothing is killed. When to run it:
   [docs/use/gate-and-ps.md](docs/use/gate-and-ps.md#the-three-rules-under-a-tool-timeout).
 - `threads`: prints every review thread of a pull request, whole, with
-  whether it is resolved, then, after the threads, the review bodies and
-  the conversation comments, so that a reply or a fix answers a thread's
-  last reply, not its root. The two forms are `threads N` and
+  whether it is resolved and by whom, then, after the threads, the review
+  bodies and the conversation comments, so that a reply or a fix answers a
+  thread's last reply, not its root. The two forms are `threads N` and
   `threads N --unresolved`, which prints only the threads not marked
   resolved (the review bodies and the conversation comments still print);
   `N` is the pull request's number.
@@ -44,14 +44,30 @@ Six commands exist today:
   when a rerun is already recorded, or when the class forbids one. `JOB`
   is the job's name as `checks status` lists it, in single quotes for the
   shell, as the tool's own `next:` lines print it.
+- `watch`: what changed on the pull requests you follow since the last
+  poll, each item once: new comments, a review bot's edited comment, reviews,
+  line comments, threads resolved or unresolved, the head moved, the
+  required checks' summary, the mergeable value, a close, a merge, a reopen;
+  a pull request's first poll prints the required checks' summary and the
+  mergeable value as they stand. `watch N...` polls the pull requests
+  named; `watch` alone polls your open pull requests; `watch N --since TIME`
+  widens the window back to TIME, never forward; `watch N --wait` polls
+  until a decision (`--wake decisions`, the default: a review approving or
+  requesting changes, the required checks all passing or skipping, a check
+  newly red, a conflict, a close or a merge) or any item (`--wake all`),
+  under a bound (`--bound SECS`), exits 4 on the bound with the news held
+  so far, and ends at once, exit 0, when no watched pull request is open.
+  Call a wait as the gate's wait is called, one foreground command with the
+  tool timeout at its ceiling:
+  [docs/use/gate-and-ps.md](docs/use/gate-and-ps.md#the-three-rules-under-a-tool-timeout).
 
-The commands to come will answer what is new on a pull request and what a
-session cost. Every command
-prints a typed report, gives each exit code one meaning, and never prints
-the GitHub token. Agents are the readers: the rules for changing the tool,
-the layout and the checks are in [AGENTS.md](AGENTS.md); the rules for
-using gate and ps are in [docs/use/gate-and-ps.md](docs/use/gate-and-ps.md);
-each module's header says what it holds (the map, in
+The commands to come will answer what a session cost and what sessions
+typed by hand. Every command prints a typed report, gives each exit code
+one meaning, and never prints the GitHub token. Agents are the readers:
+the rules for changing the tool, the layout and the checks are in
+[AGENTS.md](AGENTS.md); the rules for using gate and ps are in
+[docs/use/gate-and-ps.md](docs/use/gate-and-ps.md); each module's header
+says what it holds (the map, in
 [docs/agents/architecture.md](docs/agents/architecture.md)).
 
 ## Install

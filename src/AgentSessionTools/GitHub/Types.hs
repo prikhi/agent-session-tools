@@ -9,17 +9,20 @@ its pull-request records are the three modules beside this one
 constructor; the decoders under "AgentSessionTools.GitHub.Internal.Wire"
 fail on an unlisted string by name, naming the field and the value. A
 value with rules is parsed here, its constructor hidden behind the parser
-('Sha', 'NonZeroExit', 'Login', 'Branch', 'Repository'); 'PullNumber'
-has its parser for a number typed by hand and keeps its constructor for
-the decoders, which take GitHub's number as given; the other wrappers
-state a convention, not a check. An enum parser returns
-'Nothing' for an unlisted spelling, and the decoder adds the field's
-name. Every wrapper derives 'Ord', so any of them can key a Map. The
-values a report carries (a login, a sha, a url, a path, a branch, a
-comment's site, the review enums and the mergeable state) encode to
-JSON, a wrapper as its content and a sum through aeson's generic
-encoding; the nonzero exit, which a state file holds, decodes through
-its parser.
+('Sha', 'NonZeroExit', 'Login', 'Branch'); 'Repository' has its parser
+and keeps its constructor for the tests; 'PullNumber' has its parser for
+a number typed by hand and keeps its constructor for the decoders, which
+take GitHub's number as given; the other wrappers state a convention,
+not a check. An enum parser returns 'Nothing' for an unlisted spelling,
+and the decoder adds the field's name. Every wrapper derives 'Ord', so
+any of them can key a Map. The values a report carries (among them a
+pull number, a login, a sha, a url, a path, a branch, a comment's site,
+the review enums, the mergeable state, a thread's resolution and the
+tool's own three) encode to JSON, a wrapper as its content and a sum
+through aeson's generic encoding; the nonzero exit, the login and the
+sha, which a state file holds, decode through their parsers, the url as
+its content, and the mergeable state and the resolution through their
+generic decoding.
 -}
 module AgentSessionTools.GitHub.Types
     ( -- * Ids and names
@@ -29,6 +32,7 @@ module AgentSessionTools.GitHub.Types
     , parseSha
     , Login (unLogin)
     , parseLogin
+    , ghostLogin
     , Branch (unBranch)
     , parseBranch
     , Path (..)
@@ -90,6 +94,7 @@ import Data.Text qualified as T
 -- through 'parsePullNumber'.
 newtype PullNumber = PullNumber {unPullNumber :: Int}
     deriving stock (Eq, Ord, Show)
+    deriving newtype (ToJSON)
 
 
 -- | A pull number from an integer: 1 or more; 'Nothing' for zero or a
@@ -116,6 +121,12 @@ parseSha raw
     lowerHex c = isHexDigit c && not (isUpper c)
 
 
+-- | A commit id through its parser; a file that holds an abbreviation or
+-- an uppercase digit is refused, naming the text.
+instance FromJSON Sha where
+    parseJSON value = parseJSON value >>= either (fail . T.unpack) pure . parseSha
+
+
 -- | A GitHub login, bots included (@example-bot[bot]@), built by its
 -- parser.
 newtype Login = Login {unLogin :: Text}
@@ -129,6 +140,24 @@ parseLogin :: Text -> Either Text Login
 parseLogin raw
     | T.null raw || T.any (== ' ') raw = Left $ "not a login: " <> raw
     | otherwise = Right $ Login raw
+
+
+-- | A login through its parser; a file that holds an empty text or one
+-- with a space is refused, naming the text.
+instance FromJSON Login where
+    parseJSON value = parseJSON value >>= either (fail . T.unpack) pure . parseLogin
+
+
+-- | The login GitHub shows for a deleted account: "I take the place of
+-- user accounts that have been deleted" (@github.com/ghost@). The
+-- decoders read a null actor (a comment's or review's author, a force
+-- push's or a closing's actor) as it, and @watch@ names it for the actor
+-- of a state change whose timeline item the window does not show; a
+-- thread's resolver GitHub leaves null is 'Nothing' instead, since that
+-- field is a user, null when no user resolved the thread. A literal the
+-- parser accepts, so a refusal is a bug.
+ghostLogin :: Login
+ghostLogin = either (error . T.unpack) id $ parseLogin "ghost"
 
 
 -- | A branch name without @refs/heads/@, built by its parser.
@@ -153,7 +182,7 @@ newtype Path = Path {unPath :: Text}
 -- | An https URL as GitHub returned it.
 newtype Url = Url {unUrl :: Text}
     deriving stock (Eq, Ord, Show)
-    deriving newtype (ToJSON)
+    deriving newtype (ToJSON, FromJSON)
 
 
 -- | A command the agent can run as the tool prints it: whole, no
@@ -218,6 +247,9 @@ data MergeableState
 instance ToJSON MergeableState
 
 
+instance FromJSON MergeableState
+
+
 -- | A mergeable state as GraphQL spells it.
 mergeableStateName :: MergeableState -> Text
 mergeableStateName = \case
@@ -262,16 +294,25 @@ data LineRef
 instance ToJSON LineRef
 
 
--- | Whether a review thread was marked resolved.
+-- | Whether a review thread was marked resolved, and by whom: GitHub
+-- names a resolver only on a resolved thread (@resolvedBy@ of
+-- @PullRequestReviewThread@, a nullable @User@, the GraphQL reference's
+-- pulls page), so the resolver rides the resolved constructor.
 data ThreadResolution
-    = -- | Marked resolved.
-      Resolved
+    = -- | Marked resolved, by the login when GitHub names one; 'Nothing'
+      -- when it names none, not 'ghostLogin': the field is a user, null
+      -- when no user resolved the thread (the resolver's account is gone,
+      -- or the resolver is not a user account).
+      Resolved (Maybe Login)
     | -- | Not marked resolved.
       Unresolved
-    deriving stock (Eq, Show, Bounded, Enum, Generic)
+    deriving stock (Eq, Show, Generic)
 
 
 instance ToJSON ThreadResolution
+
+
+instance FromJSON ThreadResolution
 
 
 -- | Whether a thread's line survived later pushes.

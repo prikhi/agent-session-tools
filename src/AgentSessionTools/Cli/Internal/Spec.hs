@@ -6,8 +6,10 @@ and carries them into the command. A command's help is built from its
 spec: what it does, then its exit codes from the spec's own list, its
 request count and the state files it reads. A flag is built by 'switch'
 (yes or no) or 'valued' (a value through a 'Parse'); 'nonEmptyText' is
-the 'Parse' of a text that is not empty. Only "AgentSessionTools.Cli"
-and its modules use it.
+the 'Parse' of a text that is not empty, and 'parseBoundFlag' the
+'Parse' of a wait's @--bound SECS@ with its help ('boundHelp'), shared
+by every command that waits. Only "AgentSessionTools.Cli" and its
+modules use it.
 -}
 module AgentSessionTools.Cli.Internal.Spec
     ( Node (..)
@@ -19,6 +21,8 @@ module AgentSessionTools.Cli.Internal.Spec
     , valued
     , switch
     , nonEmptyText
+    , parseBoundFlag
+    , boundHelp
     , toolVersion
     ) where
 
@@ -49,12 +53,14 @@ import System.Console.CmdArgs.Explicit
     )
 import System.Console.CmdArgs.Text (showText)
 import System.Exit (ExitCode (..))
+import Text.Read (readMaybe)
 
 import Data.Text qualified as T
 
 import AgentSessionTools.Cli.Types (Command, CommandLineError (..), Invocation (..), Parsed (..), Shared (..))
 import AgentSessionTools.Exit (Exit, exitCode)
-import AgentSessionTools.Profile (ProfileName (..))
+import AgentSessionTools.GitHub.Types (Seconds (..))
+import AgentSessionTools.Profile (ProfileName (..), harnessCeiling, parseBound)
 import Paths_agent_session_tools (version)
 
 
@@ -341,6 +347,34 @@ nonEmptyText :: Parse T.Text
 nonEmptyText = \case
     "" -> Left "give a value, not an empty one"
     raw -> Right $ T.pack raw
+
+
+-- | A wait's @--bound SECS@: not empty, then whole seconds through the
+-- profile's bound rule ('parseBound': above zero, under the harness's
+-- ceiling); the one parse @gate wait@ and @watch@ share.
+parseBoundFlag :: Parse Seconds
+parseBoundFlag raw = do
+    text <- nonEmptyText raw
+    case readMaybe $ T.unpack text of
+        Just number -> first T.unpack $ parseBound number
+        Nothing -> Left $ "give whole seconds, not " <> raw
+
+
+-- | The help of a wait's @--bound SECS@, for the command whose profile
+-- table (@gate@ or @watch@) holds the default: the one text @gate wait@
+-- and @watch@ share. From @gate@ it opens @Report after this many
+-- seconds instead of the profile's [gate] bound-seconds, exit 4.@.
+boundHelp :: String -> Help
+boundHelp table =
+    "Report after this many seconds instead of the profile's ["
+        <> table
+        <> "] bound-seconds, exit 4. SECS is under "
+        <> ceiling'
+        <> " ("
+        <> ceiling'
+        <> " s: the most one foreground tool call may run under the agent's harness); more is a usage error, exit 2."
+  where
+    ceiling' = show harnessCeiling.unSeconds
 
 
 -- | A flag over a part of a larger value.

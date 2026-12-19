@@ -15,6 +15,7 @@ module AgentSessionTools.CliTest
 import Control.Monad (forM_)
 import Data.Char (isDigit)
 import Data.Text (Text)
+import Data.Time.Format.ISO8601 (iso8601Show)
 import Hedgehog (Gen, forAll, property, (===))
 import System.Exit (ExitCode (..))
 import Test.Tasty (TestTree, testGroup)
@@ -26,7 +27,7 @@ import Hedgehog.Gen qualified as Gen
 import Hedgehog.Range qualified as Range
 
 import AgentSessionTools.Assert (assertContains, assertLeft, assertNotContains, assertPlainAscii)
-import AgentSessionTools.Build (gateName, gateNames, word)
+import AgentSessionTools.Build (gateName, gateNames, times, utc, word)
 import AgentSessionTools.Checks.Types (CheckScope (..), WriteMode (..), logTailLength)
 import AgentSessionTools.Cli (parseArgv)
 import AgentSessionTools.Cli.Checks
@@ -63,7 +64,9 @@ import AgentSessionTools.Cli.Types
     , Shared (..)
     , ThreadsOptions (..)
     , WaitOptions (..)
+    , WatchOptions (..)
     )
+import AgentSessionTools.Cli.Watch (watchExitHelp, watchRequests)
 import AgentSessionTools.Exit (Exit (NotFinished), exitCode)
 import AgentSessionTools.Gate.Types (GateName (unGateName))
 import AgentSessionTools.GitHub.Checks (JobName (..))
@@ -72,6 +75,7 @@ import AgentSessionTools.HelpText (commandWords, flagWords, helpOf, programComma
 import AgentSessionTools.Process (Argv (..))
 import AgentSessionTools.Profile (ProfileName (..))
 import AgentSessionTools.Threads (ThreadSelection (..))
+import AgentSessionTools.Watch.Types (WaitMode (..), WaitSettings (..), WakeRule (..), wakeRuleName)
 
 
 -- | The checks.
@@ -90,9 +94,9 @@ tests =
             none.commandWords @?= []
             assertContains "doctor" $ T.pack none.problem
             unknown <- assertLeft $ parseArgv ["bogus"]
-            unknown.problem @?= "unknown command bogus; give one of: doctor, scan, gate, ps, threads, checks"
+            unknown.problem @?= "unknown command bogus; give one of: doctor, scan, gate, ps, threads, checks, watch"
             lateUnknown <- assertLeft $ parseArgv ["--json", "bogus"]
-            lateUnknown.problem @?= "unknown command bogus; give one of: doctor, scan, gate, ps, threads, checks"
+            lateUnknown.problem @?= "unknown command bogus; give one of: doctor, scan, gate, ps, threads, checks, watch"
             inGroup <- assertLeft $ parseArgv ["gate", "bogus"]
             inGroup.commandWords @?= ["gate"]
             inGroup.problem @?= "unknown command bogus; give one of: launch, run, wait, status, log, forget"
@@ -122,6 +126,7 @@ lawTests =
                 <> map (\commandWord -> ["gate", commandWord]) gateWords
                 <> [["ps"], ["threads"]]
                 <> map (\commandWord -> ["checks", commandWord]) checksWords
+                <> [["watch"]]
     , testCase "the help's flags are read from its flag table alone: a flag spelled in the description is not one" $ do
         flagWords
             ( "t post [OPTIONS]\n  Post it; --profile and --json go before --; every word\n"
@@ -129,7 +134,8 @@ lawTests =
                 <> "     --json          JSON\n  -? --help          Help\n"
             )
             @?= ["profile", "json"]
-        programFlags @?= ["profile", "json", "bound", "unresolved", "all", "dry-run"]
+        -- --bound is gate wait's and watch's, counted once.
+        programFlags @?= ["profile", "json", "bound", "unresolved", "all", "dry-run", "since", "wait", "wake"]
     , testGroup
         "a command's help is ASCII, says what its exit codes mean, and states its request count and state files"
         [ testCase (unwords path) $ do
@@ -157,6 +163,8 @@ lawTests =
         requestsIn <$> helpOf ["checks", "classify"] @?= Just classifyRequests
         requestsIn <$> helpOf ["checks", "rerun"] @?= Just rerunRequests
         (checksStatusRequests, classifyRequests, rerunRequests) @?= (1, 1, 4)
+        requestsIn <$> helpOf ["watch"] @?= Just watchRequests
+        watchRequests @?= 1
     , testCase "the exits each help lists are the one list in the command's spec module, in order" $ do
         (helpOf ["doctor"] >>= codesIn) @?= Just (map (codeOf . fst) doctorExitHelp)
         (helpOf ["scan"] >>= codesIn) @?= Just (map (codeOf . fst) scanExitHelp)
@@ -172,6 +180,8 @@ lawTests =
         map (codeOf . fst) threadsExitHelp @?= [0]
         map (map (codeOf . fst) . snd) gateLists @?= [[0, 3, 5], [0, 1], [0, 1, 3, 4], [0, 4], [0, 3], [0, 3, 5]]
         map (map (codeOf . fst) . snd) checksLists @?= [[0, 1, 4], [0], [0, 3, 5]]
+        (helpOf ["watch"] >>= codesIn) @?= Just (map (codeOf . fst) watchExitHelp)
+        map (codeOf . fst) watchExitHelp @?= [0, 4]
     , testCase "every gate command's state file is named in its help, and gate run says it is internal" $ do
         forM_ gateWords $ \commandWord -> do
             help <- maybe (assertFailure "no help") pure $ helpOf ["gate", commandWord]
@@ -233,11 +243,57 @@ lawTests =
         assertContains atMost rerunHelp
         rerunRequestsAtMost @?= 9
         assertContains "State files: checks/<pr>.json" rerunHelp
+    , testCase "watch's help: when to run it, the hand-offs, its kinds, flags, wake spellings, cost and state file" $ do
+        watchHelp <- flatHelp ["watch"]
+        assertContains "Run it after a push, before a reply, or instead of polling by hand" watchHelp
+        assertContains "then threads N before a reply, checks classify N on a red check, git merge" watchHelp
+        assertContains "git merge 'origin/<base>' on a conflict (the line checks status N prints)" watchHelp
+        assertContains "none given: the signed-in user's open pull requests of this repository" watchHelp
+        assertContains "24 hours back on its first poll" watchHelp
+        assertContains "the window starts at TIME when that is earlier than its own start, never later" watchHelp
+        assertContains "the next plain call starts at the second before this call's poll" watchHelp
+        assertContains "A pull request's first poll prints the required checks' summary and the mergeable" watchHelp
+        assertContains
+            "value as they stand (every red then newly red), so a wait on settled checks ends on that poll"
+            watchHelp
+        assertContains "until an item wakes it, no watched pull request is open, or the bound" watchHelp
+        assertContains "a verdict first (WARN when the bound elapsed, else OK)" watchHelp
+        assertContains "its kind as one word: comment (a new one), edited (a comment by one of the profile's" watchHelp
+        assertContains "mergeable (MERGEABLE or CONFLICTING), closed, merged, reopened" watchHelp
+        assertContains "a body as an indented block cut to 400 characters (whole under --json)" watchHelp
+        assertContains "the bound (the table's bound-seconds, or --bound) elapses" watchHelp
+        assertContains
+            ("--wake " <> wakeRuleName DecisionsOnly <> " (the default) ends the wait on a review approving")
+            watchHelp
+        assertContains "the required checks all passing or skipping, a check newly red" watchHelp
+        assertContains ("--wake " <> wakeRuleName EveryEvent <> " ends it on any item") watchHelp
+        assertContains "news that did not wake it is held and printed with the report that ends the wait" watchHelp
+        assertContains "The request count per run below is the floor: one pull request, one poll" watchHelp
+        assertContains "plus 1 per further 100 comments, reviews, threads, timeline items or checks" watchHelp
+        assertContains "plus 1 per 100 open pull requests when no number is given" watchHelp
+        assertContains "--wait repeats the poll every poll-seconds" watchHelp
+        assertContains
+            "Exits: 0 the report printed (the news, nothing new, a wait its event ended, or a wait with nothing open)"
+            watchHelp
+        assertContains "State files: watch/<pr>.json" watchHelp
+        waitHelp <- T.unwords . T.words <$> shownHelp ["watch", "--help"]
+        assertContains "(exit 4 on the bound; call again); a poll that finds no watched pull request open" waitHelp
+        assertContains "ends it at once, exit 0. Call it as one foreground command with your command timeout" waitHelp
+        assertContains "at the ceiling (600000 ms)" waitHelp
+        assertContains "(the second before the last poll's, or 24 hours back on a first poll)" waitHelp
+        assertContains "instead of the profile's [watch] bound-seconds, exit 4. SECS is under 600 (600 s:" waitHelp
+        assertContains "Without --wait it is refused as a usage error, exit 2" waitHelp
+        gateWaitHelp <- T.unwords . T.words <$> shownHelp ["gate", "wait", "--help"]
+        assertContains "instead of the profile's [gate] bound-seconds, exit 4. SECS is under 600 (600 s:" gateWaitHelp
     ]
   where
     noCodes = ["its help gives no exit codes (\"Exits: N meaning, ...\")"]
     -- cmdargs wraps the help at its own width: the check reads it as one line.
     flatHelp path = T.unwords . T.words <$> maybe (assertFailure "no help") pure (helpOf path)
+    -- A command's whole --help, its flags' lines included.
+    shownHelp argv = case parseArgv argv of
+        Right (ShowText text) -> pure $ T.pack text
+        other -> assertFailure $ unwords argv <> ": expected text to print, got " <> show other
     gateLists =
         [ ("launch", launchExitHelp)
         , ("run", runExitHelp)
@@ -305,7 +361,9 @@ parsesTo (argv, expected) = testCase (unwords argv) $ parseArgv argv @?= Right (
 
 
 -- | The command words a row's arguments start with: the words before the
--- first flag or argument, @gate@'s and @checks@'s second word included.
+-- first flag or argument, @gate@'s and @checks@'s second word included;
+-- a row of shared flags before the command word has none here, which
+-- the every-command law reads over the rows that do.
 commandPath :: [String] -> [String]
 commandPath = \case
     "gate" : commandWord : _ -> ["gate", commandWord]
@@ -389,9 +447,31 @@ table =
         , Invocation (Shared (Just $ ProfileName "p") True) $ ChecksStatus $ statusOf 7 RequiredOnly
         )
     , (["che", "cl", "7"], plain $ ChecksClassify ClassifyOptions {number = PullNumber 7, job = Nothing})
+    , (["watch"], plain $ Watch $ watchOf [] Nothing PollOnce)
+    , (["watch", "4"], plain $ Watch $ watchOf [4] Nothing PollOnce)
+    , (["watch", "4", "7", "9"], plain $ Watch $ watchOf [4, 7, 9] Nothing PollOnce)
+    , (["watch", "4", "--since", "2026-12-08T03:00:00Z"], plain $ Watch $ watchOf [4] (Just $ utc 3 0) PollOnce)
+    , (["watch", "4", "--since=2026-12-08T08:00:00+05:00"], plain $ Watch $ watchOf [4] (Just $ utc 3 0) PollOnce)
+    , (["watch", "4", "--wait"], plain $ Watch $ watchOf [4] Nothing $ waitWith Nothing DecisionsOnly)
+    ,
+        ( ["watch", "4", "--wait", "--bound", "30"]
+        , plain $ Watch $ watchOf [4] Nothing $ waitWith (Just $ Seconds 30) DecisionsOnly
+        )
+    , (["watch", "--wait", "--wake", "all", "4"], plain $ Watch $ watchOf [4] Nothing $ waitWith Nothing EveryEvent)
+    ,
+        ( ["watch", "4", "--wait", "--wake=decisions"]
+        , plain $ Watch $ watchOf [4] Nothing $ waitWith Nothing DecisionsOnly
+        )
+    ,
+        ( ["--profile", "p", "--json", "watch"]
+        , Invocation (Shared (Just $ ProfileName "p") True) $ Watch $ watchOf [] Nothing PollOnce
+        )
+    , (["wat", "4", "--wait=no"], plain $ Watch $ watchOf [4] Nothing PollOnce)
     ]
   where
     plain = Invocation (Shared Nothing False)
+    watchOf numbers since mode = WatchOptions {numbers = map PullNumber numbers, since, mode}
+    waitWith bound wake = WaitFor WaitSettings {bound, wake}
     named name program arguments = GateCommandOptions {name = gateName name, command = Argv {program, arguments}}
     waitFor name = WaitOptions {name = gateName name, bound = Nothing}
     threadsOf number selection = ThreadsOptions {number = PullNumber number, selection}
@@ -411,7 +491,9 @@ helpTests =
     ]
         <> [ testCase "the program's help lists its commands; a command's help its flags" $ do
                 text <- shown ["--help"]
-                mapM_ (`assertContains` text) ["doctor", "scan", "gate", "ps", "threads", "checks"]
+                mapM_ (`assertContains` text) ["doctor", "scan", "gate", "ps", "threads", "checks", "watch"]
+                watchHelp <- shown ["watch", "--help"]
+                mapM_ (`assertContains` watchHelp) ["[N...]", "--since=TIME", "--wait", "--bound=SECS", "--wake=RULE"]
                 rerunHelp <- shown ["checks", "rerun", "--help"]
                 mapM_ (`assertContains` rerunHelp) ["--profile=NAME", "--json", "--dry-run", " N", " JOB"]
                 assertNotContains "[JOB]" rerunHelp
@@ -450,6 +532,7 @@ modePaths =
         <> map (\commandWord -> ["gate", commandWord]) gateWords
         <> [["ps"], ["threads"], ["checks"]]
         <> map (\commandWord -> ["checks", commandWord]) checksWords
+        <> [["watch"]]
 
 
 -- | Each validated flag and argument refuses a bad value, naming it;
@@ -515,9 +598,30 @@ refusals =
         ["checks", "rerun"]
     , refused "checks rerun refuses an empty JOB" "JOB is the job's name" ["checks", "rerun", "7", ""] rerun'
     , refused "--dry-run takes yes or no" "--dry-run" ["checks", "rerun", "7", "check", "--dry-run=maybe"] rerun'
+    , refused "watch 0 names no pull request" "N is a pull request's number, 1 or more, not 0" ["watch", "0"] watch'
+    , refused "watch x is no number" "N is a pull request's number, 1 or more, not x" ["watch", "4", "x"] watch'
+    , refused "--since needs a zone" "TIME is RFC 3339 with a zone" ["watch", "--since", "2026-12-08T03:00:00"] watch'
+    , refused "--since refuses a bare date" "--since: TIME is RFC 3339" ["watch", "--since", "2026-12-08"] watch'
+    , refused "--since empty" "--since" ["watch", "--since="] watch'
+    , refused "--bound at the ceiling" "600" ["watch", "4", "--wait", "--bound", "600"] watch'
+    , refused "--bound not a number" "--bound" ["watch", "4", "--wait", "--bound", "soon"] watch'
+    , refused
+        "--wake refuses a third spelling"
+        "RULE is decisions or all, not x"
+        ["watch", "4", "--wait", "--wake", "x"]
+        watch'
+    , refused "--bound without --wait names --wait" "--bound needs --wait: add it" ["watch", "--bound", "30"] watch'
+    , refused "--wake without --wait names --wait" "--wake needs --wait: add it" ["watch", "4", "--wake", "all"] watch'
+    , refused
+        "--bound and --wake without --wait name both and --wait"
+        "--bound and --wake need --wait: add it"
+        ["watch", "4", "--bound", "30", "--wake", "all"]
+        watch'
+    , refused "--wait takes yes or no" "--wait" ["watch", "4", "--wait=maybe"] watch'
     ]
   where
     gateWait = ["gate", "wait"]
+    watch' = ["watch"]
     status' = ["checks", "status"]
     classify' = ["checks", "classify"]
     rerun' = ["checks", "rerun"]
@@ -550,11 +654,21 @@ invocations = do
             , ChecksStatus <$> (ChecksStatusOptions <$> numbers <*> Gen.element [minBound .. maxBound])
             , ChecksClassify <$> (ClassifyOptions <$> numbers <*> Gen.maybe jobNames)
             , ChecksRerun <$> (RerunOptions <$> numbers <*> jobNames <*> Gen.element [minBound .. maxBound])
+            , Watch <$> watchOptions
             ]
     profile <- Gen.maybe $ ProfileName . T.pack <$> word
     json <- Gen.bool
     pure Invocation {shared = Shared {profile, json}, command}
   where
+    watchOptions = do
+        watched <- Gen.list (Range.linear 0 3) numbers
+        since <- Gen.maybe times
+        mode <- Gen.choice [pure PollOnce, WaitFor <$> waitSettings]
+        pure WatchOptions {numbers = watched, since, mode}
+    waitSettings = do
+        bound <- Gen.maybe $ Seconds <$> Gen.int (Range.linear 1 599)
+        wake <- Gen.element [minBound .. maxBound]
+        pure WaitSettings {bound, wake}
     gateCommand = do
         name <- gateNames
         program <- word
@@ -601,5 +715,15 @@ render invocation =
         ChecksRerun options ->
             ["checks", "rerun", show options.number.unPullNumber, T.unpack options.job.unJobName]
                 <> ["--dry-run" | options.mode == DryRun]
+        Watch options ->
+            ["watch"]
+                <> map (show . (.unPullNumber)) options.numbers
+                <> maybe [] (\since -> ["--since", iso8601Show since]) options.since
+                <> case options.mode of
+                    PollOnce -> []
+                    WaitFor settings ->
+                        ["--wait"]
+                            <> maybe [] (\bound -> ["--bound", show bound.unSeconds]) settings.bound
+                            <> ["--wake", T.unpack $ wakeRuleName settings.wake]
     withCommand options =
         [T.unpack options.name.unGateName, "--", options.command.program] <> map T.unpack options.command.arguments

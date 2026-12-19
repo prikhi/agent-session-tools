@@ -2,12 +2,12 @@
 per-command renderers ("AgentSessionTools.Doctor.Render",
 "AgentSessionTools.Scan.Render", "AgentSessionTools.Gate.Render",
 "AgentSessionTools.Ps.Render", "AgentSessionTools.Threads.Render",
-"AgentSessionTools.Checks.Render"), the stop lines
-("AgentSessionTools.Render.Stop" and, for the @checks@ commands,
-"AgentSessionTools.Render.Stop.Checks") and the JSON form of a report
-('encodeReport', the typed report through aeson's generic encoding, so
-every echoed text stays exact), all re-exported here, so the wiring
-imports one module.
+"AgentSessionTools.Checks.Render", "AgentSessionTools.Watch.Render"),
+the stop lines ("AgentSessionTools.Render.Stop" and, for the @checks@
+commands, "AgentSessionTools.Render.Stop.Checks") and the JSON form of a
+report ('encodeReport', the typed report through aeson's generic
+encoding, so every echoed text stays exact), all re-exported here, so
+the wiring imports one module.
 -}
 module AgentSessionTools.Render
     ( -- * Reports
@@ -23,6 +23,7 @@ module AgentSessionTools.Render
     , renderChecksStatus
     , renderChecksClassify
     , renderChecksRerun
+    , renderWatch
     , encodeReport
 
       -- * Stop lines
@@ -43,6 +44,7 @@ module AgentSessionTools.Render
     , checksClassifyStop
     , checksRerunStop
     , checksRerunRefusalStop
+    , watchStop
     ) where
 
 import Data.Aeson (ToJSON, encode)
@@ -69,6 +71,7 @@ import AgentSessionTools.Render.Stop
     , threadsStop
     , tokenStop
     , usageStop
+    , watchStop
     )
 import AgentSessionTools.Render.Stop.Checks
     ( checksClassifyStop
@@ -78,6 +81,7 @@ import AgentSessionTools.Render.Stop.Checks
     )
 import AgentSessionTools.Scan.Render (renderScan)
 import AgentSessionTools.Threads.Render (renderThreads)
+import AgentSessionTools.Watch.Render (renderWatch)
 
 
 -- | The typed report as JSON, one line.

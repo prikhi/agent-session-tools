@@ -1,0 +1,88 @@
+{
+  "checks": [
+    {
+      "facts": {
+        "contents": {
+          "job": {
+            "attempt": 1,
+            "jobId": 100000000204,
+            "runId": 10000000200
+          },
+          "progress": {
+            "contents": "ConclusionSuccess",
+            "tag": "CompletedWith"
+          }
+        },
+        "tag": "FromCheckRun"
+      },
+      "name": "check"
+    },
+    {
+      "facts": {
+        "contents": {
+          "job": {
+            "attempt": 1,
+            "jobId": 100000000201,
+            "runId": 10000000200
+          },
+          "progress": {
+            "contents": "ConclusionFailure",
+            "tag": "CompletedWith"
+          }
+        },
+        "tag": "FromCheckRun"
+      },
+      "name": "build"
+    }
+  ],
+  "comments": [
+    {
+      "updatedAt": "2026-12-08T08:35:00Z",
+      "url": "https://github.test/example-org/example-repo/pull/7#issuecomment-2"
+    },
+    {
+      "updatedAt": "2026-12-08T07:10:00Z",
+      "url": "https://github.test/example-org/example-repo/pull/7#issuecomment-3"
+    },
+    {
+      "updatedAt": "2026-12-08T08:42:00Z",
+      "url": "https://github.test/example-org/example-repo/pull/7#issuecomment-7"
+    },
+    {
+      "updatedAt": "2026-12-08T08:40:00Z",
+      "url": "https://github.test/example-org/example-repo/pull/7#issuecomment-1"
+    },
+    {
+      "updatedAt": "2026-12-08T08:25:00Z",
+      "url": "https://github.test/example-org/example-repo/pull/7#issuecomment-4"
+    }
+  ],
+  "headSha": "b000000000000000000000000000000000000001",
+  "lineComments": [
+    "https://github.test/example-org/example-repo/pull/7#discussion_r13",
+    "https://github.test/example-org/example-repo/pull/7#discussion_r11"
+  ],
+  "mergeable": "Conflicting",
+  "pullState": "Open",
+  "reviews": [
+    "https://github.test/example-org/example-repo/pull/7#pullrequestreview-2",
+    "https://github.test/example-org/example-repo/pull/7#pullrequestreview-1"
+  ],
+  "since": "2026-12-08T08:59:59Z",
+  "threads": [
+    {
+      "resolution": {
+        "contents": "example-user",
+        "tag": "Resolved"
+      },
+      "url": "https://github.test/example-org/example-repo/pull/7#discussion_r12"
+    },
+    {
+      "resolution": {
+        "tag": "Unresolved"
+      },
+      "url": "https://github.test/example-org/example-repo/pull/7#discussion_r11"
+    }
+  ],
+  "version": 1
+}

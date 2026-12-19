@@ -1,8 +1,11 @@
 {- | A pull request's activity, its conversation alone, or its head's checks alone, as one query yields them:
 the pull request's own facts, its conversation comments within a window,
 its submitted reviews, its review threads whole, the timeline items
-since the window and the head commit's checks ('PullActivity'); the
-same query's comments, reviews and threads whole with no window, the
+since the window and the head commit's checks ('PullActivity'), with
+the reads of a timeline event (the commit it is, 'commitOf'; the force
+push it is, 'forcePushOf'; the login that put the pull request in a
+state, 'stateChangedBy'); the same query's comments, reviews and
+threads whole with no window, the
 timeline and the checks left out ('Conversation'); and the head commit's
 checks with the facts their reader needs, nothing else ('HeadChecks').
 The values these records share with the rest of the GitHub layer
@@ -20,6 +23,9 @@ module AgentSessionTools.GitHub.Activity
     , ReviewThread (..)
     , TimelineItem (..)
     , TimelineEvent (..)
+    , commitOf
+    , forcePushOf
+    , stateChangedBy
     , ForcePush (..)
     , Check (..)
     , Requirement (..)
@@ -32,7 +38,7 @@ import Data.Time (UTCTime)
 import GHC.Generics (Generic)
 
 import AgentSessionTools.GitHub.Checks (CheckFacts, CheckName)
-import AgentSessionTools.GitHub.Pull (PullState)
+import AgentSessionTools.GitHub.Pull (PullState (..))
 import AgentSessionTools.GitHub.Types
     ( Branch
     , CommentSite
@@ -145,7 +151,8 @@ data Review = Review
     , at :: UTCTime
     -- ^ When it was submitted.
     , state :: ReviewState
-    -- ^ Its verdict.
+    -- ^ Its state: approved, changes requested, commented or dismissed
+    -- (GitHub's review state).
     , body :: Text
     -- ^ The review's own text.
     , commit :: Sha
@@ -164,7 +171,8 @@ data ReviewThread = ReviewThread
     { site :: CommentSite
     -- ^ The file and line the thread is on.
     , resolution :: ThreadResolution
-    -- ^ Whether it was marked resolved.
+    -- ^ Whether it was marked resolved, and by whom when GitHub names
+    -- the resolver.
     , standing :: LineStanding
     -- ^ Whether its line survived later pushes.
     , comments :: NonEmpty Comment
@@ -200,6 +208,45 @@ data TimelineEvent
     | -- | The pull request was reopened, by the login.
       ReopenedBy Login
     deriving stock (Eq, Show)
+
+
+-- | The commit an event is, when it is one. From @Committed a@ it is
+-- @Just a@; from a force push, 'Nothing'.
+commitOf :: TimelineEvent -> Maybe Sha
+commitOf = \case
+    Committed sha -> Just sha
+    ForcePushed _ -> Nothing
+    ClosedBy _ -> Nothing
+    MergedBy _ -> Nothing
+    ReopenedBy _ -> Nothing
+
+
+-- | The force push an event is, when it is one. From @ForcePushed push@
+-- it is @Just push@; from a commit, 'Nothing'.
+forcePushOf :: TimelineEvent -> Maybe ForcePush
+forcePushOf = \case
+    ForcePushed push -> Just push
+    Committed _ -> Nothing
+    ClosedBy _ -> Nothing
+    MergedBy _ -> Nothing
+    ReopenedBy _ -> Nothing
+
+
+-- | The login that put the pull request into the state, when the event
+-- is that change: a closing for 'Closed', a merging for 'Merged', a
+-- reopening for 'Open'; 'Nothing' for any other event. From 'Merged' and
+-- @MergedBy example-user@ it is @Just example-user@; from 'Merged' and a
+-- closing, 'Nothing'.
+stateChangedBy :: PullState -> TimelineEvent -> Maybe Login
+stateChangedBy state = \case
+    ClosedBy by | state == Closed -> Just by
+    MergedBy by | state == Merged -> Just by
+    ReopenedBy by | state == Open -> Just by
+    ClosedBy _ -> Nothing
+    MergedBy _ -> Nothing
+    ReopenedBy _ -> Nothing
+    Committed _ -> Nothing
+    ForcePushed _ -> Nothing
 
 
 -- | A force push of the head: who pushed, and the head before and after.

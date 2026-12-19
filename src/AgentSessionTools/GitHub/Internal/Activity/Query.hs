@@ -71,6 +71,9 @@ activityDocument = Query activityQuery
 --   connection, with a count and no cursor: its decoder reads it whole
 --   and refuses a thread with more comments than the one page holds; the
 --   failure names the field.
+-- * A thread's @resolvedBy { login }@ is the user who resolved it, a
+--   nullable @User@ (@PullRequestReviewThread@): null on an unresolved
+--   thread, and on a resolved one whose resolver GitHub cannot name.
 -- * @commits(last: 1)@ is the head commit (probed: its @oid@ equals
 --   @headRefOid@); its rollup is @null@ while the commit has no check.
 -- * @isRequired(pullRequestNumber:)@ is the branch protection's word on a
@@ -88,20 +91,20 @@ activityQuery =
         , "      comments(first: 100, after: $commentsAfter, orderBy: {field: UPDATED_AT, direction: DESC}) "
             <> "@include(if: $readComments) {"
         , "        totalCount pageInfo { hasNextPage endCursor }"
-        , "        nodes { author { login } createdAt updatedAt body url }"
+        , "        nodes { author { __typename login } createdAt updatedAt body url }"
         , "      }"
         , "      reviews(first: 100, after: $reviewsAfter, "
             <> "states: [COMMENTED, APPROVED, CHANGES_REQUESTED, DISMISSED]) @include(if: $readReviews) {"
         , "        totalCount pageInfo { hasNextPage endCursor }"
-        , "        nodes { author { login } state body submittedAt commit { oid } url }"
+        , "        nodes { author { __typename login } state body submittedAt commit { oid } url }"
         , "      }"
         , "      reviewThreads(first: 100, after: $threadsAfter) @include(if: $readThreads) {"
         , "        totalCount pageInfo { hasNextPage endCursor }"
         , "        nodes {"
-        , "          isResolved isOutdated path line originalLine diffSide subjectType"
+        , "          isResolved resolvedBy { login } isOutdated path line originalLine diffSide subjectType"
         , "          comments(first: 100) {"
         , "            totalCount"
-        , "            nodes { author { login } createdAt updatedAt body url }"
+        , "            nodes { author { __typename login } createdAt updatedAt body url }"
         , "          }"
         , "        }"
         , "      }"
@@ -112,11 +115,11 @@ activityQuery =
         , "        nodes {"
         , "          __typename"
         , "          ... on PullRequestCommit { commit { oid committedDate } }"
-        , "          ... on HeadRefForcePushedEvent { actor { login } createdAt "
+        , "          ... on HeadRefForcePushedEvent { actor { __typename login } createdAt "
             <> "beforeCommit { oid } afterCommit { oid } }"
-        , "          ... on ClosedEvent { actor { login } createdAt }"
-        , "          ... on MergedEvent { actor { login } createdAt }"
-        , "          ... on ReopenedEvent { actor { login } createdAt }"
+        , "          ... on ClosedEvent { actor { __typename login } createdAt }"
+        , "          ... on MergedEvent { actor { __typename login } createdAt }"
+        , "          ... on ReopenedEvent { actor { __typename login } createdAt }"
         , "        }"
         , "      }"
         , "      commits(last: 1) @include(if: $readChecks) {"

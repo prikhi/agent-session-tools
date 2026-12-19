@@ -11,12 +11,11 @@ module Console.AgentSessionTools.Command.Threads
 import Effectful (liftIO)
 
 import AgentSessionTools.Cli.Types (Shared (..), ThreadsOptions (..))
-import AgentSessionTools.Profile (Profile (..), ProfileEntry (..), RepositoryProfile (..))
 import AgentSessionTools.Render (renderThreads, threadsStop)
 import AgentSessionTools.Threads (ThreadsInput (..), threads, threadsErrorExit, threadsExit)
 import Console.AgentSessionTools.Finish (finish, orStop)
 import Console.AgentSessionTools.Print (printReport)
-import Console.AgentSessionTools.Setup (Located (..), gitHubClient, located)
+import Console.AgentSessionTools.Setup (gitHubClient, located, repositoryInUse)
 import Console.AgentSessionTools.Stack (runGitHub, runLocal)
 
 
@@ -29,7 +28,7 @@ runThreads shared options = do
     (repository, client) <- runLocal $ do
         here <- located "threads" shared
         client <- gitHubClient "threads"
-        pure (here.entry.profile.repository.origin, client)
+        pure (repositoryInUse here, client)
     runGitHub client $ do
         report <-
             threads ThreadsInput {repository, number = options.number, selection = options.selection}

@@ -14,10 +14,10 @@ module AgentSessionTools.GitHub.WireTest
     ( tests
     ) where
 
-import Data.Aeson (Value, eitherDecode, object, (.=))
+import Data.Aeson (Value, eitherDecode, object, (.:), (.=))
 import Data.Aeson.Types (Parser, parseEither)
 import Data.Foldable (toList)
-import Data.List (isInfixOf, sort)
+import Data.List (isInfixOf, sort, (!?))
 import Data.Text (Text)
 import Data.Time (UTCTime (..), fromGregorian)
 import Test.Tasty (TestTree, testGroup)
@@ -56,6 +56,7 @@ import AgentSessionTools.GitHub.Checks
     , RunId (..)
     , StepName (..)
     , WorkflowId (..)
+    , allPass
     , bucketOf
     , checkConclusionRestName
     , checkStatusRestName
@@ -78,7 +79,7 @@ import AgentSessionTools.GitHub.Internal.Wire
     , encodeNewPull
     , readyMutation
     )
-import AgentSessionTools.GitHub.Internal.Wire.Activity (PullFacts (..))
+import AgentSessionTools.GitHub.Internal.Wire.Activity (PullFacts (..), atPullRequest, decodeReviewThread)
 import AgentSessionTools.GitHub.Internal.Wire.Checks (ChecksReply (..), decodeChecksReply, headChecksOf)
 import AgentSessionTools.GitHub.Internal.Wire.Conversation
     ( ConversationReply (..)
@@ -260,9 +261,14 @@ writes =
 
 
 -- | The conversation reply: its three connections, the sort its
--- conversation gets, a missing connection refused by name; the fixtures
--- are the activity captures with the timeline and the checks (the
--- @commits@ object) removed.
+-- conversation gets, a thread's resolver, a missing connection refused
+-- by name; the fixtures are the activity captures with the timeline and
+-- the checks (the @commits@ object) removed. Every thread node of the
+-- captures carries @resolvedBy@ (a @{login}@ object, or @null@), which
+-- the thread decoder reads into the resolution (GitHub's GraphQL
+-- reference, the object @PullRequestReviewThread@ on
+-- @docs.github.com/en/graphql/reference/pulls@: @resolvedBy (User)@,
+-- nullable, "The user who resolved this thread.").
 conversation :: TestTree
 conversation =
     testGroup
@@ -272,6 +278,27 @@ conversation =
             (reply.comments.totalCount, reply.comments.hasNextPage, length reply.comments.nodes) @?= (6, False, 6)
             (reply.reviews.totalCount, reply.reviews.hasNextPage, length reply.reviews.nodes) @?= (19, False, 19)
             (reply.reviewThreads.totalCount, length reply.reviewThreads.nodes) @?= (6, 6)
+        , testCase "a resolved thread carries its resolver's login inside Resolved; an unresolved one nothing" $ do
+            reply <- decodeFile "conversation.json" $ atData decodeConversationReply
+            map (.resolution) reply.reviewThreads.nodes
+                @?= replicate 4 (Resolved $ Just $ login "example-bot[bot]") <> replicate 2 Unresolved
+        , testCase "a resolved thread whose resolvedBy is null (the account gone) is Resolved by no one" $ do
+            node <- threadNode "conversation.json" 0
+            gone <-
+                assertRight $
+                    parseEither decodeReviewThread $
+                        Aeson.Object $
+                            KeyMap.insert "resolvedBy" Aeson.Null node
+            gone.resolution @?= Resolved Nothing
+        , testCase "isResolved false is Unresolved whatever resolvedBy says: the login is not read" $ do
+            node <- threadNode "conversation.json" 0
+            KeyMap.lookup "resolvedBy" node @?= Just (object ["login" .= ("example-bot[bot]" :: Text)])
+            unresolved <-
+                assertRight $
+                    parseEither decodeReviewThread $
+                        Aeson.Object $
+                            KeyMap.insert "isResolved" (Aeson.Bool False) node
+            unresolved.resolution @?= Unresolved
         , testCase "the comments come out oldest first by creation; the reviews and the threads, held so, as read" $ do
             reply <- decodeFile "conversation.json" $ atData decodeConversationReply
             let held = conversationOf reply.comments.nodes reply.reviews.nodes reply.reviewThreads.nodes
@@ -456,6 +483,12 @@ buckets =
         , testCase "a red check is Fail or Cancel, a concluded one Pass, Fail or Cancel, by enumeration of Bucket" $ do
             map isRed [minBound .. maxBound] @?= [False, True, True, False, False]
             map isConcluded [minBound .. maxBound] @?= [True, True, True, False, False]
+        , testCase "allPass: at least one bucket, none pending, none red; a skipping one passes" $ do
+            [bucket | bucket <- [minBound .. maxBound], allPass [bucket]] @?= [Pass, Skipping]
+            allPass [Pass, Skipping] @?= True
+            allPass [Pass, Pending] @?= False
+            allPass [Skipping, Cancel] @?= False
+            allPass [] @?= False
         , testCase "a stopped conclusion is one of the Cancel bucket's four, by enumeration of CheckConclusion" $ do
             let table =
                     [ (ConclusionActionRequired, False)
@@ -510,6 +543,17 @@ editFile name keys change = do
     go (key : rest) (Aeson.Object held) =
         Aeson.Object $ maybe held (\inner -> KeyMap.insert key (go rest inner) held) $ KeyMap.lookup key held
     go _ other = other
+
+
+-- | One thread node of a fixture, by its index under
+-- @data.repository.pullRequest.reviewThreads.nodes@.
+threadNode :: FilePath -> Int -> IO Aeson.Object
+threadNode name index = do
+    value <- assertRight . eitherDecode =<< fixtureFile ("github/" <> name)
+    nodes <- assertRight $ parseEither (atData $ atPullRequest (.: "reviewThreads")) value
+    case parseEither (Aeson.withObject "reviewThreads" (.: "nodes")) nodes of
+        Right (Aeson.Array held) | Just (Aeson.Object node) <- toList held !? index -> pure node
+        other -> assertFailure $ "no thread node " <> show index <> ": " <> show other
 
 
 -- | An array fixture's first object, changed.

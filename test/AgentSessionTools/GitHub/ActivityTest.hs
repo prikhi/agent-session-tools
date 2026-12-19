@@ -97,7 +97,6 @@ import AgentSessionTools.GitHub.Internal.Wire.Activity
     , decodeReviewThread
     , decodeTimelineItem
     , decodeTimelinePage
-    , ghostLogin
     , progressOf
     )
 import AgentSessionTools.GitHub.Pull (PullState (..))
@@ -113,6 +112,7 @@ import AgentSessionTools.GitHub.Types
     , Sha
     , ThreadResolution (..)
     , Url (..)
+    , ghostLogin
     , mergeableStateName
     , parseMergeableState
     , parseReviewState
@@ -156,6 +156,9 @@ query =
                 , "isRequired(pullRequestNumber: $number) checkSuite { workflowRun { databaseId runAttempt } }"
                 , "context state targetUrl isRequired(pullRequestNumber: $number)"
                 ]
+        , testCase "every actor site asks __typename beside login: the three author sites, the four actor sites" $ do
+            T.count "author { __typename login }" activityQuery @?= 3
+            T.count "actor { __typename login }" activityQuery @?= 4
         , testCase "the variables: the first page reads every connection; a later page reads one from its cursor" $ do
             let facts =
                     [ "owner" .= ("example-org" :: Text)
@@ -232,7 +235,7 @@ decoders =
             descending (map (.updatedAt) page.nodes) @?= True
             take 1 page.nodes
                 @?= [ Comment
-                        { by = login "example-reviewer"
+                        { by = login "example-bot[bot]"
                         , at = moment 2026 12 8 18 19 40
                         , updatedAt = moment 2026 12 16 22 47 36
                         , body = "A comment."
@@ -261,7 +264,7 @@ decoders =
             (reply.reviewThreads.totalCount, length reply.reviewThreads.nodes) @?= (6, 6)
             first <- firstOf reply.reviewThreads.nodes
             first.site @?= CommentSite {path = Path "src/Example/File1.hs", line = OnNewLine 45}
-            (first.resolution, first.standing) @?= (Resolved, Outdated)
+            (first.resolution, first.standing) @?= (Resolved $ Just $ login "example-bot[bot]", Outdated)
             NE.head first.comments
                 @?= Comment
                     { by = login "example-reviewer"
@@ -361,9 +364,10 @@ refusals =
             noRun <- assertRight $ parseEither decodeCheck $ withRun Null
             noRun.facts @?= FromCheckRun (CheckRunFacts (NotCompleted CheckInProgress) Nothing)
             failsNaming "databaseId" decodeCheck $ withRun $ object ["databaseId" .= Null, "runAttempt" .= (1 :: Int)]
-        , testCase "a thread's resolution is its flag; one with no comment, or with comments past its page, is refused" $ do
+        , testCase "a thread's resolution is its flag and resolver; no comment, or comments past its page, refused" $ do
             thread <- fullData >>= threadNode 0
-            assertRight (parseEither decodeReviewThread thread) >>= (@?= Resolved) . (.resolution)
+            assertRight (parseEither decodeReviewThread thread)
+                >>= (@?= Resolved (Just $ login "example-bot[bot]")) . (.resolution)
             unresolved <- assertRight $ parseEither decodeReviewThread $ edit (KeyMap.insert "isResolved" $ Bool False) thread
             unresolved.resolution @?= Unresolved
             let emptied = KeyMap.insert "nodes" (toJSON ([] :: [Value])) . KeyMap.insert "totalCount" (Number 0)
@@ -389,6 +393,15 @@ refusals =
             ghostLogin @?= login "ghost"
             let nobody = object ["login" .= ("" :: Text)]
             failsNaming "login: not a login" decodeComment $ edit (KeyMap.insert "author" nobody) comment
+        , testCase "a Bot actor's bare login gains the [bot] suffix the web and REST spell; a User's stays as sent" $ do
+            comment <- fullData >>= at (pullPath <> ["comments"]) >>= nodeAt 0
+            let actor typename name = object ["__typename" .= (typename :: Text), "login" .= (name :: Text)]
+                byActor who = (.by) <$> assertRight (parseEither decodeComment $ withAuthor who)
+                withAuthor who = edit (KeyMap.insert "author" who) comment
+            byActor (actor "Bot" "example-bot") >>= (@?= login "example-bot[bot]")
+            byActor (actor "Bot" "example-bot[bot]") >>= (@?= login "example-bot[bot]")
+            byActor (actor "User" "example-user") >>= (@?= login "example-user")
+            byActor (object ["login" .= ("example-bot" :: Text)]) >>= (@?= login "example-bot")
         , testCase "a timeline item of an unknown type, or a force push whose before commit is gone, fails by name" $ do
             push <- fullData >>= at (pullPath <> ["timelineItems"]) >>= nodeAt 0
             let as typename = edit (KeyMap.insert "__typename" typename)

@@ -3,9 +3,12 @@ origin of the current directory, every profile on the machine, and the
 one in use (@--profile NAME@, else the one the origin picks); for a
 command with state, that profile as a requirement with the state dir
 ('located', the one sequence every such command runs), for a gate
-command its @[gate]@ table and for @checks classify@ its @[checks]@
-table ('tableRequired'); for a GitHub command, the token and the client
-built with it. A local command never asks gh for anything here.
+command its @[gate]@ table, for @checks classify@ its @[checks]@ table
+and for @watch@ its @[watch]@ table ('tableRequired'); the repository
+the profile in use names ('repositoryInUse'); for a GitHub command, the
+token and the client built with it, and for one with state, the client
+and the state dir together ('GitHubSetting'). A local command never
+asks gh for anything here.
 -}
 module Console.AgentSessionTools.Setup
     ( Setting (..)
@@ -15,13 +18,15 @@ module Console.AgentSessionTools.Setup
     , profileRequired
     , Located (..)
     , located
+    , repositoryInUse
     , tableRequired
     , GateSetting (..)
     , gateSetting
     , gitHubClient
-    , ChecksSetting (..)
-    , checksSetting
+    , GitHubSetting (..)
+    , gitHubSetting
     , checksTableRequired
+    , watchTableRequired
     ) where
 
 import Data.Text (Text)
@@ -37,6 +42,7 @@ import AgentSessionTools.Doctor (Timed (..), timed)
 import AgentSessionTools.Files (Files)
 import AgentSessionTools.Git (Git, GitFailure, checkoutRoot, gitFailureExit, originUrl)
 import AgentSessionTools.GitHub.Client (Client, ClientSettings (..), githubApi, newClient, toolUserAgent)
+import AgentSessionTools.GitHub.Types (Repository)
 import AgentSessionTools.Process (Process)
 import AgentSessionTools.Profile
     ( ChecksProfile
@@ -48,6 +54,8 @@ import AgentSessionTools.Profile
     , ProfileName (..)
     , ProfileNotFoundData (..)
     , ProfileTableAbsentData (..)
+    , RepositoryProfile (..)
+    , WatchProfile
     , checksKeys
     , gateKeys
     , profileErrorExit
@@ -55,6 +63,7 @@ import AgentSessionTools.Profile
     , profileNamed
     , profilesDirectory
     , readProfiles
+    , watchKeys
     )
 import AgentSessionTools.Render (checkoutStop, profileStop, tokenStop)
 import AgentSessionTools.State (StateDir, stateDirectory)
@@ -155,6 +164,12 @@ located command shared = do
     pure Located {entry, root = checkout.root, stateDir, profilesDir}
 
 
+-- | The repository the profile in use names: its @[repository] origin@,
+-- which every GitHub command reads.
+repositoryInUse :: Located -> Repository
+repositoryInUse here = here.entry.profile.repository.origin
+
+
 -- | A table of the profile in use that the command needs, read by the
 -- function given: the table, or the error naming the file, the table
 -- and its keys.
@@ -200,11 +215,13 @@ gitHubClient command =
         Right token -> liftIO $ newClient ClientSettings {baseUrl = githubApi, userAgent = toolUserAgent, token}
 
 
--- | What every checks command reads first.
-data ChecksSetting = ChecksSetting
+-- | What every GitHub command with state reads first: the @checks@
+-- commands and @watch@.
+data GitHubSetting = GitHubSetting
     { here :: Located
     -- ^ The checkout, the profile in use (whose repository the commands
-    -- read) and the state dir, where @checks/\<pr\>.json@ lives.
+    -- read) and the state dir, where @checks/\<pr\>.json@ and
+    -- @watch/\<pr\>.json@ live.
     , client :: Client
     -- ^ The client with gh's token.
     }
@@ -213,15 +230,21 @@ data ChecksSetting = ChecksSetting
 -- | The checkout, the profile its origin picks, the state dir and the
 -- client, or the stop line of whichever is missing, under the command's
 -- name.
-checksSetting
-    :: (Git :> es, Files :> es, Clock :> es, Process :> es, IOE :> es) => Text -> Shared -> Eff es ChecksSetting
-checksSetting command shared = do
+gitHubSetting
+    :: (Git :> es, Files :> es, Clock :> es, Process :> es, IOE :> es) => Text -> Shared -> Eff es GitHubSetting
+gitHubSetting command shared = do
     here <- located command shared
     client <- gitHubClient command
-    pure ChecksSetting {here, client}
+    pure GitHubSetting {here, client}
 
 
 -- | The profile's @[checks]@ table, which @checks classify@ reads: the
 -- table, or the error naming the file, the table and its keys.
-checksTableRequired :: ChecksSetting -> Either ProfileError ChecksProfile
+checksTableRequired :: GitHubSetting -> Either ProfileError ChecksProfile
 checksTableRequired setting = tableRequired "checks" checksKeys (.checks) setting.here
+
+
+-- | The profile's @[watch]@ table, which @watch@ reads: the table, or
+-- the error naming the file, the table and its keys.
+watchTableRequired :: GitHubSetting -> Either ProfileError WatchProfile
+watchTableRequired setting = tableRequired "watch" watchKeys (.watch) setting.here

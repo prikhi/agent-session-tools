@@ -2,11 +2,12 @@
 refuses or errors ('Stop', rendered once by 'renderStop'); the stop
 builders of the wiring's reads, of the local commands (the command line,
 the profile, the checkout, the token, @scan@, @ps@, the @gate@ commands)
-and of @threads@, which reads GitHub; and the two builders the GitHub
-commands share, a read or write of GitHub that failed ('gitHubStop') and
-a state file that could not be used ('stateStop'). The @checks@
-commands' builders are "AgentSessionTools.Render.Stop.Checks";
-"AgentSessionTools.Render" re-exports both.
+and of @threads@ and @watch@, which read GitHub; and the two builders
+the GitHub commands share, a read or write of GitHub that failed
+('gitHubStop') and a state file that could not be used ('stateStop').
+The @checks@ commands' builders are
+"AgentSessionTools.Render.Stop.Checks"; "AgentSessionTools.Render"
+re-exports both.
 -}
 module AgentSessionTools.Render.Stop
     ( Stop (..)
@@ -17,6 +18,7 @@ module AgentSessionTools.Render.Stop
     , scanStop
     , psStop
     , threadsStop
+    , watchStop
     , tokenStop
     , gateErrorStop
     , supervisorErrorStop
@@ -51,7 +53,7 @@ import AgentSessionTools.Gate.Failure
 import AgentSessionTools.Gate.Types (GateName (unGateName), NamedGate (..), ProcessStanding (..))
 import AgentSessionTools.Git (GitFailure, describeGitFailure)
 import AgentSessionTools.GitHub.Failure (ApiFailure (..), describeApiFailure)
-import AgentSessionTools.GitHub.Types (NextCommand (..), Seconds (..))
+import AgentSessionTools.GitHub.Types (NextCommand (..), PullNumber (..), Seconds (..))
 import AgentSessionTools.Process (Pid (..), ProcessIdentity (..), describeProcessFailure, ownProcStatPath)
 import AgentSessionTools.Profile
     ( OriginHasNoProfileData (..)
@@ -70,6 +72,7 @@ import AgentSessionTools.State (StateFailure (..), StateProblem (..), describeSt
 import AgentSessionTools.Text (plainText, quoted, showText)
 import AgentSessionTools.Threads (ThreadsError (..))
 import AgentSessionTools.Token (TokenError, describeTokenError)
+import AgentSessionTools.Watch.Types (ActivityUnreadData (..), WatchError (..))
 
 
 -- | A stop line: what a command says on stderr when it refuses or errors.
@@ -213,6 +216,23 @@ psStop = \case
 threadsStop :: Maybe ProfileName -> ThreadsError -> Stop
 threadsStop profile failure =
     gitHubStop "threads" "the conversation could not be read" profile failure.unConversationUnread
+
+
+-- | @watch@ could not read GitHub ('gitHubStop', the read that failed
+-- named: the listing of the signed-in user's open pull requests, or the
+-- pull request whose activity could not be read; with @doctor@ next when
+-- GitHub refused the token or the account) or use a state file
+-- ('stateStop', with @rm -f@ next on one that does not decode).
+watchStop :: Maybe ProfileName -> WatchError -> Stop
+watchStop profile = \case
+    OpenPullsUnlisted failure -> gitHubStop "watch" "your open pull requests could not be listed" profile failure
+    ActivityUnread unread ->
+        gitHubStop
+            "watch"
+            ("pull request " <> showText unread.number.unPullNumber <> " could not be read")
+            profile
+            unread.failure
+    WatchStateUnusable failure -> stateStop "watch" failure
 
 
 -- | @agent-session-tools doctor@, under the profile when the run named

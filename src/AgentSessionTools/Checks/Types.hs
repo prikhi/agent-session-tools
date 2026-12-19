@@ -52,6 +52,7 @@ import AgentSessionTools.GitHub.Checks
     , JobRef
     , RunAttempt
     , StepName
+    , allPass
     , isRed
     )
 import AgentSessionTools.GitHub.Runs (Runner)
@@ -143,12 +144,14 @@ data StatusVerdict
       ConflictingBase Int
     | -- | A required check is still pending: how many of how many.
       RequiredPending RequiredCounts
+    | -- | Every required check passes or is 'Skipping' (a skipped check
+      -- does not block a merge; the rule is
+      -- 'AgentSessionTools.GitHub.Checks.allPass', which the @watch@
+      -- wake reads too): how many skip, of how many.
+      AllPass RequiredCounts
     | -- | No required check is on the rollup yet: the checks register
       -- once their run exists.
       NoRequiredCheck
-    | -- | Every required check passes or is 'Skipping' (a skipped check
-      -- does not block a merge): how many skip, of how many.
-      AllPass RequiredCounts
     deriving stock (Eq, Show)
 
 
@@ -167,21 +170,26 @@ data RequiredCounts = RequiredCounts
 -- tried in the order the sum lists them, the first clause that fits
 -- winning. The optional checks never count. The mergeable state
 -- @UNKNOWN@ decides nothing: GitHub computes it lazily, and a read does
--- not settle it. From two required checks, one failed and one passed,
--- on a mergeable head the verdict is @RequiredRed 1 of 2@; from two
--- passed and one skipped, @AllPass 1 of 3@.
+-- not settle it. The green clause is 'allPass' over the required
+-- checks' buckets, the rule the @watch@ wake shares; after the red and
+-- the pending clauses it holds exactly when a required check exists, so
+-- the empty rollup is what remains. From two required checks, one
+-- failed and one passed, on a mergeable head the verdict is
+-- @RequiredRed 1 of 2@; from two passed and one skipped,
+-- @AllPass 1 of 3@.
 statusVerdict :: ChecksStatusReport -> StatusVerdict
 statusVerdict report
     | red > 0 = RequiredRed RequiredCounts {counted = red, total}
     | report.mergeable == Conflicting = ConflictingBase total
     | pending > 0 = RequiredPending RequiredCounts {counted = pending, total}
-    | total == 0 = NoRequiredCheck
-    | otherwise = AllPass RequiredCounts {counted = skipping, total}
+    | allPass buckets = AllPass RequiredCounts {counted = skipping, total}
+    | otherwise = NoRequiredCheck
   where
-    total = length report.required
-    red = length $ filter (isRed . (.bucket)) report.required
-    pending = length $ filter ((== Pending) . (.bucket)) report.required
-    skipping = length $ filter ((== Skipping) . (.bucket)) report.required
+    buckets = map (.bucket) report.required
+    total = length buckets
+    red = length $ filter isRed buckets
+    pending = length $ filter (== Pending) buckets
+    skipping = length $ filter (== Skipping) buckets
 
 
 -- | The exit a verdict stands for: a red check and a conflicting head are

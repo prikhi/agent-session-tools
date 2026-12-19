@@ -124,6 +124,7 @@ import AgentSessionTools.Fake
     , RerunReply (..)
     , World (..)
     , emptyWorld
+    , groupTimeout
     , isGitHubCall
     , runClockFake
     , runFake
@@ -177,7 +178,7 @@ import AgentSessionTools.Render (renderChecksClassify, renderChecksRerun, render
 import AgentSessionTools.State (StateDir (..), StateFailure (..), StateProblem (..), decodeStateFile)
 
 
--- | The checks. The rerun group runs under 'rerunGroupTimeout', so a poll
+-- | The checks. The rerun group runs under 'groupTimeout', so a poll
 -- that never reaches its bound fails instead of hanging the suite.
 tests :: TestTree
 tests =
@@ -185,17 +186,9 @@ tests =
         "Checks"
         [ testGroup "status" statusTests
         , testGroup "classify" classifyTests
-        , localOption (mkTimeout rerunGroupTimeout) $ testGroup "rerun" rerunTests
+        , localOption (mkTimeout groupTimeout) $ testGroup "rerun" rerunTests
         , testGroup "the text" textTests
         ]
-
-
--- | The rerun group's timeout, 10 s in tasty's microseconds: the whole
--- suite runs in about 3 s on the fake clock, which never sleeps, so 10 s
--- is several times the suite's own run and tells a slow machine from a
--- hang.
-rerunGroupTimeout :: Integer
-rerunGroupTimeout = 10_000_000
 
 
 -- | @checks status@.
@@ -216,7 +209,7 @@ statusTests =
         assertGolden "checks-status.json" report
         required <- assertRight $ status world RequiredOnly
         (required.optional, required.required) @?= (Nothing, report.required)
-    , testCase "the exit by one world per clause and per clause order: red, conflicting, pending, empty, green" $ do
+    , testCase "the exit by one world per clause and per clause order: red, conflicting, pending, green, empty" $ do
         mapM_
             ( \(name, held, expected) -> do
                 report <- assertRight $ status held RequiredOnly
@@ -256,16 +249,11 @@ statusTests =
             (got, _, _) = runPureEff $ runFake world $ runActivityFake $ checksStatus input
         got @?= Left missing
         exitCode (statusCommandErrorExit missing) @?= exitCode UsageError
-    , testCase
-        ( "the next line of a pending head names checks status while no watch command exists; fails once"
-            <> " watch lands, since the next lines move to it"
-        )
-        $ do
-            assertBool "a watch command exists: the pending status and the running-run refusal name it next now" $
-                "watch" `notElem` concat programCommands
-            report <- assertRight $ status (worldWith $ checksOf [green, pending]) RequiredOnly
-            assertContains "next: agent-session-tools checks status 7\n" $
-                renderChecksStatus Nothing (PullNumber 7) report
+    , testCase "the next line of a pending head names watch N --wait, the command that waits for the change" $ do
+        assertBool "watch is a command of the program" $ "watch" `elem` concat programCommands
+        report <- assertRight $ status (worldWith $ checksOf [green, pending]) RequiredOnly
+        assertContains "next: agent-session-tools watch 7 --wait\n" $
+            renderChecksStatus Nothing (PullNumber 7) report
     , testCase "the help's state file is the path rule's: checks/<pr>.json under the state dir" $ do
         checksStateFile (StateDir "/s") (PullNumber 7) @?= "/s/checks/7.json"
         let relative = T.unpack $ T.replace "<pr>" "7" $ T.pack checksStateFileHelp
@@ -604,7 +592,7 @@ textTests =
                 ]
     , testCase
         ( "status: the verdict words per clause; next classify N after a red required check, git merge with the ref"
-            <> " quoted on a conflict, status again while pending or empty, none when green"
+            <> " quoted on a conflict, watch N --wait while pending or empty, none when green"
         )
         $ do
             let render = renderChecksStatus (Just $ ProfileName "example") (PullNumber 7)
@@ -627,8 +615,8 @@ textTests =
                     , ["next: git merge 'origin/main'"]
                     , ["next: git merge 'origin/main'"]
                     , ["next: git merge 'origin/main'"]
-                    , ["next: agent-session-tools --profile 'example' checks status 7"]
-                    , ["next: agent-session-tools --profile 'example' checks status 7"]
+                    , ["next: agent-session-tools --profile 'example' watch 7 --wait"]
+                    , ["next: agent-session-tools --profile 'example' watch 7 --wait"]
                     , []
                     , []
                     ]

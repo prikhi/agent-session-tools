@@ -1,9 +1,10 @@
 {- | The @checks@ commands' stop builders: why @status@, @classify@ and
 @rerun@ could not read or write, and why @rerun@ refused, each in the one
 stop-line form of "AgentSessionTools.Render.Stop" with its next command
-(@checks status N@ to read again, @checks classify N JOB@ to classify
-again, @doctor@ for a refused token, @rm -f@ on a state file the tool
-cannot read, none where the agent's next step is a fix or a finding).
+(@watch N --wait@ to wait for a running run, @checks status N@ to read
+the rollup again, @checks classify N JOB@ to classify again, @doctor@
+for a refused token, @rm -f@ on a state file the tool cannot read, none
+where the agent's next step is a fix or a finding).
 "AgentSessionTools.Render" re-exports them.
 -}
 module AgentSessionTools.Render.Stop.Checks
@@ -37,6 +38,7 @@ import AgentSessionTools.Profile (ProfileName)
 import AgentSessionTools.Render.Stop (Stop (..), gitHubStop, stateStop)
 import AgentSessionTools.State (StateFailure (..), describeStateProblem)
 import AgentSessionTools.Text (showText)
+import AgentSessionTools.Watch.Types (watchWaitNext)
 
 
 -- | The checks could not be read: GitHub is the site, the failure's own
@@ -115,8 +117,9 @@ checksRerunStop profile number = \case
 
 
 -- | @rerun@ refused, the site being where the fact was found. The run
--- still in progress (GitHub): @checks status N@ next, to read again. No
--- classification saved (the state file): @checks classify N JOB@ next.
+-- still in progress (GitHub): @watch N --wait@ next, which waits for the
+-- checks to settle. No classification saved (the state file): @checks
+-- classify N JOB@ next.
 -- The attempt moved since the classification (the saved classification
 -- and GitHub): @classify@ again. A rerun already recorded (the state
 -- file): no next command; a second red of the job after its rerun is a
@@ -132,7 +135,7 @@ checksRerunRefusalStop profile number job = \case
             ("run " <> showText runId.unRunId <> " is still in progress")
             "GitHub"
             "a rerun is posted once the run has completed"
-            (Just $ checksStatusNext profile number)
+            (Just $ watchWaitNext profile number)
     NotClassified _ ->
         stop
             ("no classification saved for " <> jobWords)

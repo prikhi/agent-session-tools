@@ -32,7 +32,6 @@ module AgentSessionTools.GitHub.Internal.Wire.Activity
     , decodeTimelineItem
     , decodeCheck
     , progressOf
-    , ghostLogin
 
       -- * The window
     , cutAtWindow
@@ -93,13 +92,14 @@ import AgentSessionTools.GitHub.Types
     , CommentSite (..)
     , LineRef (..)
     , LineStanding (..)
-    , Login
+    , Login (unLogin)
     , MergeableState
     , Path (..)
     , Readiness
     , Sha
     , ThreadResolution (..)
     , Url (..)
+    , ghostLogin
     , parseLogin
     , parseMergeableState
     , parseReviewState
@@ -290,14 +290,16 @@ decodeReview = withObject "review" $ \review -> do
     pure Review {by, at, state, body, commit, url}
 
 
--- | A @PullRequestReviewThread@: its site, whether it is resolved,
+-- | A @PullRequestReviewThread@: its site, whether it is resolved and by
+-- whom (@isResolved@ and @resolvedBy { login }@ through 'resolutionOf'),
 -- whether its line is outdated, and its comments, the root first. A
 -- thread with no comment, or with more comments than its one page holds,
 -- is refused by name.
 decodeReviewThread :: Value -> Parser ReviewThread
 decodeReviewThread = withObject "thread" $ \thread -> do
     site <- CommentSite . Path <$> thread .: "path" <*> lineRefOf thread
-    resolution <- resolutionOf <$> thread .: "isResolved"
+    resolver <- thread .:? "resolvedBy" >>= traverse decodeLogin
+    resolution <- (`resolutionOf` resolver) <$> thread .: "isResolved"
     standing <- standingOf <$> thread .: "isOutdated"
     comments <- thread .: "comments" >>= wholeConnection "comments" decodeComment >>= nonEmptyOf "comments"
     pure ReviewThread {site, resolution, standing, comments}
@@ -406,22 +408,35 @@ progressOf status Nothing = Right $ NotCompleted status
 progressOf status (Just _) = Left $ "conclusion: set, yet the status is " <> T.unpack (checkStatusName status)
 
 
--- | The login GitHub shows for a deleted account: "I take the place of
--- user accounts that have been deleted" (@github.com/ghost@). A literal
--- the parser accepts, so a refusal is a bug.
-ghostLogin :: Login
-ghostLogin = either (error . T.unpack) id $ parseLogin "ghost"
-
-
--- | An @Actor@'s login; GitHub sends @null@ for a deleted account, which
--- reads as 'ghostLogin'.
+-- | An @Actor@'s login: @null@ (a deleted account) reads as 'ghostLogin';
+-- a @Bot@ by its @__typename@ whose login lacks the @[bot]@ suffix gains
+-- it, since GraphQL names a GitHub App by its bare slug where the web,
+-- REST and the profile spell @name[bot]@ (the GraphQL reference's @Bot@
+-- object, on its Apps page, describes @login@ as the actor's username
+-- and spells no suffix rule, so the live reads decide); an actor node
+-- without the @__typename@ key (an older capture), or of any other
+-- type, reads its login as sent. From
+-- @{"__typename": "Bot", "login": "example-bot"}@ it is
+-- @example-bot[bot]@; from @{"login": "example-user"}@, @example-user@.
 actorOf :: Maybe Value -> Parser Login
-actorOf = maybe (pure ghostLogin) decodeLogin
+actorOf = maybe (pure ghostLogin) $ \actor -> do
+    login <- decodeLogin actor
+    typename <- withObject "Actor" (.:? "__typename") actor
+    case typename of
+        Just ("Bot" :: Text)
+            | not ("[bot]" `T.isSuffixOf` login.unLogin) ->
+                either (fail . T.unpack) pure $ parseLogin $ login.unLogin <> "[bot]"
+        _ -> pure login
 
 
--- | The @isResolved@ flag as a resolution.
-resolutionOf :: Bool -> ThreadResolution
-resolutionOf resolved = if resolved then Resolved else Unresolved
+-- | The @isResolved@ flag and the @resolvedBy@ login as a resolution: an
+-- unresolved thread is 'Unresolved' whatever @resolvedBy@ says; a
+-- resolved one carries the login when GitHub names one, 'Nothing' when
+-- it sends null. From @isResolved@ true and the login @example-user@ it
+-- is @Resolved (Just example-user)@; from true and null, @Resolved
+-- Nothing@; from false and any login, 'Unresolved'.
+resolutionOf :: Bool -> Maybe Login -> ThreadResolution
+resolutionOf resolved resolver = if resolved then Resolved resolver else Unresolved
 
 
 -- | The @isOutdated@ flag as a standing.

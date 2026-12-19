@@ -22,17 +22,15 @@ module AgentSessionTools.Cli.Gate
 
 import Data.Bifunctor (first)
 import System.Console.CmdArgs.Explicit (Arg (..))
-import Text.Read (readMaybe)
 
 import Data.Text qualified as T
 
-import AgentSessionTools.Cli.Internal.Spec (Node, Parse, Spec (..), group, leaf, nonEmptyText, valued)
+import AgentSessionTools.Cli.Internal.Spec (Node, Parse, Spec (..), boundHelp, group, leaf, parseBoundFlag, valued)
 import AgentSessionTools.Cli.Types (Command (..), GateCommandOptions (..), WaitOptions (..))
 import AgentSessionTools.Exit (Exit (..))
 import AgentSessionTools.Gate.Types (GateName, parseGateName, tailLength)
-import AgentSessionTools.GitHub.Types (Seconds (..))
+import AgentSessionTools.GitHub.Types (Seconds)
 import AgentSessionTools.Process (Argv (..))
-import AgentSessionTools.Profile (harnessCeiling, parseBound)
 
 
 -- | @gate@: the six commands.
@@ -118,21 +116,15 @@ wait =
                     <> "whole and inspect its last line; print whether it is running, passed, failed or vanished "
                     <> "(its supervisor gone with no EXIT line), the seconds since the launch and the last "
                     <> show tailLength
-                    <> " lines; after the bound still running, exit 4; call again to resume."
+                    <> " lines; still running after the bound (the profile's [gate] bound-seconds, or --bound), "
+                    <> "exit 4; call again to resume."
             , exits = waitExitHelp
             , requests = gateRequests
             , stateFiles = recordStateFile
             , start = startLine
             , flags =
-                [ valued
-                    ["bound"]
-                    "SECS"
-                    ( "Report after this many seconds instead of the profile's bound-seconds, exit 4; under "
-                        <> show harnessCeiling.unSeconds
-                        <> " (the harness's ceiling on one foreground command), else refused as a usage error, exit 2"
-                    )
-                    parseBoundFlag
-                    $ \value line -> GateLine {name = line.name, command = line.command, bound = Just value}
+                [ valued ["bound"] "SECS" (boundHelp "gate") parseBoundFlag $ \value line ->
+                    GateLine {name = line.name, command = line.command, bound = Just value}
                 ]
             , arguments = ([nameArgument], Nothing)
             , finish = \_ line -> (\name -> GateWait WaitOptions {name, bound = line.bound}) <$> nameOf line
@@ -320,16 +312,6 @@ commandArgument =
 -- which carry the value.
 parseGateNameRaw :: Parse GateName
 parseGateNameRaw raw = first T.unpack $ parseGateName $ T.pack raw
-
-
--- | @--bound@'s value: not empty, then whole seconds through the
--- profile's bound rule.
-parseBoundFlag :: Parse Seconds
-parseBoundFlag raw = do
-    text <- nonEmptyText raw
-    case readMaybe $ T.unpack text of
-        Just number -> first T.unpack $ parseBound number
-        Nothing -> Left $ "give whole seconds, not " <> raw
 
 
 -- | The name, which every command given @NAME@ (@wait@, @log@, @forget@)
