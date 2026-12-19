@@ -92,6 +92,7 @@ library
       AgentSessionTools.Git.Internal.Output
       AgentSessionTools.GitHub.Activity
       AgentSessionTools.GitHub.Checks
+      AgentSessionTools.GitHub.Checks.Names
       AgentSessionTools.GitHub.Client
       AgentSessionTools.GitHub.Effect.Activity
       AgentSessionTools.GitHub.Effect.Pulls

@@ -156,6 +156,9 @@ query =
                 , "isRequired(pullRequestNumber: $number) checkSuite { workflowRun { databaseId runAttempt } }"
                 , "context state targetUrl isRequired(pullRequestNumber: $number)"
                 ]
+        , testCase "every actor site asks __typename beside login: the three author sites, the four actor sites" $ do
+            T.count "author { __typename login }" activityQuery @?= 3
+            T.count "actor { __typename login }" activityQuery @?= 4
         , testCase "the variables: the first page reads every connection; a later page reads one from its cursor" $ do
             let facts =
                     [ "owner" .= ("example-org" :: Text)

@@ -184,15 +184,18 @@ What a poll of `gate wait` sees, the first row that fits winning:
   its command's `--help`. An agent may read them; nothing edits them by
   hand. Checked by the goldens that pin each state file's shape. The three
   so far:
-  - `watch/<pr>.json`: two kinds of thing beside the last poll's start
-    (the next window): the reported marks, written when an item is
-    reported and never otherwise, so each item prints once and `--since`
-    can still reach an older one (the comments reported with each one's
-    `updatedAt`, the reviews and line comments reported by url), and the
-    seen baselines, written at every poll, since a change against them is
-    the news (the pull request's state, the threads' last seen resolution,
-    the last head, the required checks' vendor facts, never a bucket, and
-    the last known mergeable value); written whole at the end of every run
+  - `watch/<pr>.json`: two kinds of thing beside the next window's start
+    (the whole second before the last poll's start: GitHub dates an item
+    at whole seconds and filters the timeline strictly at `since:`, so the
+    poll's own second is read again, and the marks keep what it holds from
+    printing twice): the reported marks, written when an item is reported
+    and never otherwise, so each item prints once and `--since` can still
+    reach an older one (the comments reported with each one's `updatedAt`,
+    the reviews and line comments reported by url), and the seen
+    baselines, written at every poll, since a change against them is the
+    news (the pull request's state, the threads' last seen resolution, the
+    last head, the required checks' vendor facts, never a bucket, and the
+    last known mergeable value); written whole at the end of every run
     that read without failure.
   - `gates/<name>.json`: a gate's launch record, which the supervisor
     writes and every gate command reads.

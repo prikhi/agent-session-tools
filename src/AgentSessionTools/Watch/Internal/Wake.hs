@@ -1,8 +1,8 @@
 {- | What @watch --wait@ decides: whether an item ends the wait under the
 rule asked for ('wakes', with the all-pass rule 'allPassing'), and the
-wait's next step after a poll ('nextWatchStep', over what the wait knows,
-'WaitFacts'). Pure; the poll loop in "AgentSessionTools.Watch" calls
-them.
+watch's wait's next step after a poll ('nextWatchStep', over what the
+wait knows, 'WaitFacts'). Pure; the poll loop in
+"AgentSessionTools.Watch" calls them.
 -}
 module AgentSessionTools.Watch.Internal.Wake
     ( wakes
@@ -16,7 +16,7 @@ import Data.Time (NominalDiffTime, UTCTime, diffUTCTime)
 
 import Data.Map.Strict qualified as Map
 
-import AgentSessionTools.GitHub.Checks (Bucket (..))
+import AgentSessionTools.GitHub.Checks (allPass)
 import AgentSessionTools.GitHub.Types (MergeableState (..), ReviewState (..), Seconds (..))
 import AgentSessionTools.Watch.Types (CheckSummary (..), NewsEvent (..), ReviewNews (..), WakeRule (..))
 
@@ -41,7 +41,7 @@ wakes rule event = case rule of
         PullClosed _ -> True
         PullMerged _ -> True
         PullReopened _ -> False
-        NewComment _ -> False
+        CommentAdded _ -> False
         CommentEdited _ -> False
         LineCommented _ -> False
         ThreadChanged _ -> False
@@ -49,16 +49,16 @@ wakes rule event = case rule of
 
 
 -- | Whether a summary's required checks all pass, as @checks status@
--- reads green ('AgentSessionTools.Checks.Types.statusVerdict'): at least
--- one required check, and every bucket present 'Pass' or 'Skipping' (a
--- skipped check does not block a merge; none pending, none red). From
--- one passed and one skipped, true; from one passed and one pending,
--- false; from no required check, false.
+-- reads green: the one rule 'allPass' over the buckets the summary
+-- counts (a bucket with no check is absent, so the keys are the buckets
+-- of the checks). From one passed and one skipped, true; from one passed
+-- and one pending, false; from no required check, false.
 allPassing :: CheckSummary -> Bool
-allPassing summary = not (Map.null summary.byBucket) && all (`elem` [Pass, Skipping]) (Map.keys summary.byBucket)
+allPassing summary = allPass $ Map.keys summary.byBucket
 
 
--- | What a wait knows after a poll, from which its next step is decided.
+-- | What the watch's wait knows after a poll, from which its next step
+-- is decided.
 data WaitFacts = WaitFacts
     { bound :: Seconds
     -- ^ The wait's bound.
@@ -76,7 +76,8 @@ data WaitFacts = WaitFacts
     deriving stock (Eq, Show)
 
 
--- | What a wait does after a poll.
+-- | What the watch's wait does after a poll (the gate's wait has its
+-- own step sum, 'AgentSessionTools.Gate.Internal.Wait.WaitNext').
 data WatchNext
     = -- | Report: an item of this poll woke the wait.
       ReportWoke
@@ -91,16 +92,17 @@ data WatchNext
     deriving stock (Eq, Show)
 
 
--- | The wait's next step after a poll, the first clause that fits
--- winning: an item that woke the wait reports; nothing open reports; the
--- bound elapsed (the time from the wait's start to this poll at or past
--- it) reports on the bound; else poll again after the interval, or after
--- what is left to the bound when that is shorter, so the last poll falls
--- at the bound, as the gate's wait does. From a bound of 180 s and an
--- interval of 60 s, a wait begun at 09:00:00 and a poll at 09:02:00 that
--- woke nothing with a pull request open, the step is to poll after 60 s;
--- a poll at 09:02:01, after 59 s; a poll at 09:03:00, to report on the
--- bound.
+-- | The watch's wait's next step after a poll, the first clause that
+-- fits winning: an item that woke the wait reports; nothing open
+-- reports; the bound elapsed (this poll's start is at or past the bound
+-- from the wait's start) reports on the bound; else poll again after
+-- the interval, or after what is left to the bound when that is
+-- shorter, so the last poll falls at the bound, as @gate wait --bound@
+-- does ('AgentSessionTools.Gate.Internal.Wait.nextWaitStep'). From a
+-- bound of 180 s and an interval of 60 s, a wait begun at 09:00:00 and
+-- a poll at 09:02:00 that woke nothing with a pull request open, the
+-- step is to poll after 60 s; a poll at 09:02:01, after 59 s; a poll at
+-- 09:03:00, to report on the bound.
 nextWatchStep :: WaitFacts -> WatchNext
 nextWatchStep facts
     | facts.woke = ReportWoke

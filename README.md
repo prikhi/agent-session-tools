@@ -47,14 +47,19 @@ Seven commands exist today:
 - `watch`: what changed on the pull requests you follow since the last
   poll, each item once: new comments, a review bot's edited comment, reviews,
   line comments, threads resolved or unresolved, the head moved, the
-  required checks' summary, the mergeable value, a close, a merge, a reopen.
-  `watch N...` polls the pull requests named; `watch` alone polls your open
-  pull requests; `watch N --since TIME` widens the window back to TIME,
-  never forward; `watch N --wait` polls until a decision
-  (`--wake decisions`, the default: an approval or changes requested, the
-  required checks all passing or skipping, a check newly red, a conflict,
-  a close or a merge) or any item (`--wake all`), under a bound
-  (`--bound SECS`), and exits 4 on the bound with the news held so far.
+  required checks' summary, the mergeable value, a close, a merge, a reopen;
+  a pull request's first poll prints the required checks' summary and the
+  mergeable value as they stand. `watch N...` polls the pull requests
+  named; `watch` alone polls your open pull requests; `watch N --since TIME`
+  widens the window back to TIME, never forward; `watch N --wait` polls
+  until a decision (`--wake decisions`, the default: a review approving or
+  requesting changes, the required checks all passing or skipping, a check
+  newly red, a conflict, a close or a merge) or any item (`--wake all`),
+  under a bound (`--bound SECS`), exits 4 on the bound with the news held
+  so far, and ends at once, exit 0, when no watched pull request is open.
+  Call a wait as the gate's wait is called, one foreground command with the
+  tool timeout at its ceiling:
+  [docs/use/gate-and-ps.md](docs/use/gate-and-ps.md#the-three-rules-under-a-tool-timeout).
 
 The commands to come will answer what a session cost and what sessions
 typed by hand. Every command prints a typed report, gives each exit code

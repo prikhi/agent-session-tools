@@ -246,10 +246,17 @@ lawTests =
     , testCase "watch's help: when to run it, the hand-offs, its kinds, flags, wake spellings, cost and state file" $ do
         watchHelp <- flatHelp ["watch"]
         assertContains "Run it after a push, before a reply, or instead of polling by hand" watchHelp
-        assertContains "then threads N before a reply, checks classify N on a red check, git merge of the" watchHelp
+        assertContains "then threads N before a reply, checks classify N on a red check, git merge" watchHelp
+        assertContains "git merge 'origin/<base>' on a conflict (the line checks status N prints)" watchHelp
         assertContains "none given: the signed-in user's open pull requests of this repository" watchHelp
         assertContains "24 hours back on its first poll" watchHelp
         assertContains "the window starts at TIME when that is earlier than its own start, never later" watchHelp
+        assertContains "the next plain call starts at the second before this call's poll" watchHelp
+        assertContains "A pull request's first poll prints the required checks' summary and the mergeable" watchHelp
+        assertContains
+            "value as they stand (every red then newly red), so a wait on settled checks ends on that poll"
+            watchHelp
+        assertContains "until an item wakes it, no watched pull request is open, or the bound" watchHelp
         assertContains "a verdict first (WARN when the bound elapsed, else OK)" watchHelp
         assertContains "its kind as one word: comment (a new one), edited (a comment by one of the profile's" watchHelp
         assertContains "mergeable (MERGEABLE or CONFLICTING), closed, merged, reopened" watchHelp
@@ -265,11 +272,15 @@ lawTests =
         assertContains "plus 1 per further 100 comments, reviews, threads, timeline items or checks" watchHelp
         assertContains "plus 1 per 100 open pull requests when no number is given" watchHelp
         assertContains "--wait repeats the poll every poll-seconds" watchHelp
-        assertContains "Exits: 0 the report printed (the news, nothing new, or a wait its event ended), 4" watchHelp
+        assertContains
+            "Exits: 0 the report printed (the news, nothing new, a wait its event ended, or a wait with nothing open)"
+            watchHelp
         assertContains "State files: watch/<pr>.json" watchHelp
         waitHelp <- T.unwords . T.words <$> shownHelp ["watch", "--help"]
-        assertContains "(exit 4 on the bound; call again)" waitHelp
-        assertContains "with the harness's command timeout at the ceiling (600000 ms), as gate wait is called" waitHelp
+        assertContains "(exit 4 on the bound; call again); a poll that finds no watched pull request open" waitHelp
+        assertContains "ends it at once, exit 0. Call it as one foreground command with your command timeout" waitHelp
+        assertContains "at the ceiling (600000 ms)" waitHelp
+        assertContains "(the second before the last poll's, or 24 hours back on a first poll)" waitHelp
         assertContains "instead of the profile's [watch] bound-seconds, exit 4. SECS is under 600 (600 s:" waitHelp
         assertContains "Without --wait it is refused as a usage error, exit 2" waitHelp
         gateWaitHelp <- T.unwords . T.words <$> shownHelp ["gate", "wait", "--help"]
@@ -601,6 +612,11 @@ refusals =
         watch'
     , refused "--bound without --wait names --wait" "--bound needs --wait: add it" ["watch", "--bound", "30"] watch'
     , refused "--wake without --wait names --wait" "--wake needs --wait: add it" ["watch", "4", "--wake", "all"] watch'
+    , refused
+        "--bound and --wake without --wait name both and --wait"
+        "--bound and --wake need --wait: add it"
+        ["watch", "4", "--bound", "30", "--wake", "all"]
+        watch'
     , refused "--wait takes yes or no" "--wait" ["watch", "4", "--wait=maybe"] watch'
     ]
   where

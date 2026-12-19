@@ -181,7 +181,9 @@
   state file's (`watch-state.json`), the second poll reporting nothing,
   the wait on the fake clock (woken by an approval; the bound with the
   held items, exit 4, the waits' sum; a set with nothing open ending
-  after its one poll), `--since`, the request counts, the failures
+  after its one poll; a mixed set waiting on; a standing red not waking,
+  a second red and a head move waking), `--since`, the saved start the
+  whole second before the poll's, the request counts, the failures
   writing no file, the exit list tied both ways and the text form; the
   whole group runs under the tasty timeout `groupTimeout` (the test
   `Fake`'s, shared with the checks' rerun group), since every case that

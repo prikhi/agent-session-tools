@@ -16,9 +16,11 @@ golden, the second poll reporting nothing, the later poll's report and
 its golden, @UNKNOWN@ as nothing and never saved over a known value, the
 wait on the fake clock (woken by an approval; the bound with the held
 items, exit 4, the waits' sum, the remainder; every item under @--wake
-all@; nothing open ending the wait at once), @--since@ widening the
-window and never narrowing it, a never-reported item revealed after a
-poll, the request counts against the fakes' calls, the failures with
+all@; nothing open ending the wait at once; a mixed set waiting on; a
+standing red not waking, a second red and a head move waking), @--since@
+widening the window and never narrowing it, a never-reported item
+revealed after a poll, the saved start the whole second before the
+poll's, the request counts against the fakes' calls, the failures with
 their exits and what is written, the exit list tied both ways, the
 help's state file tied to the path rule, and the text form (the verdict
 words per ending, the heading, every kind's line, the fold, the cut at
@@ -31,7 +33,7 @@ module AgentSessionTools.WatchTest
 import Data.Aeson (Value)
 import Data.ByteString (ByteString)
 import Data.List (nub)
-import Data.Time (NominalDiffTime, UTCTime (..), fromGregorian)
+import Data.Time (NominalDiffTime, UTCTime (..), addUTCTime, fromGregorian)
 import Effectful (Eff, runPureEff)
 import Effectful.State.Static.Local (State)
 import System.FilePath ((</>))
@@ -108,6 +110,7 @@ import AgentSessionTools.GitHub.Types
     , PullNumber (..)
     , ReviewState (..)
     , Seconds (..)
+    , Sha
     , ThreadResolution (..)
     , Url (..)
     )
@@ -198,7 +201,7 @@ pollTests =
     , testCase "the state after the poll: the marks in the order first written, the baselines seen; its golden" $ do
         let (_, after, _, _) = watchOn world $ input [7, 8] Nothing PollOnce
         state <- stateOn after 7
-        state.since @?= Just (utc 9 0)
+        state.since @?= Just (justBefore $ utc 9 0)
         state.pullState @?= Just Open
         map (\mark -> (mark.url, mark.updatedAt)) state.comments
             @?= [ (botEdited.url, utc 8 35)
@@ -217,14 +220,16 @@ pollTests =
         eight <- stateOn after 8
         (eight.headSha, eight.mergeable) @?= (Just $ fullSha "d", Nothing)
         map (.name) eight.checks @?= [CheckName "check"]
-    , testCase "a second poll of the same world reports nothing: the reported set holds; the file is rewritten" $ do
+    , testCase "a later poll of the same world reports nothing: the reported set holds; the file is rewritten" $ do
         let (_, after, _, _) = watchOn world $ input [7, 8] Nothing PollOnce
-            (again, after', calls, _) = watchOn after $ input [7, 8] Nothing PollOnce
+            (again, after', calls, _) = watchOnAt (utc 10 0) after $ input [7, 8] Nothing PollOnce
+            sinceFirst = justBefore $ utc 9 0
         report <- assertRight again
-        (report.pulls, report.since, report.ending) @?= ([], utc 9 0, SinglePoll)
-        calls @?= [GotActivity (PullNumber 7) (utc 9 0), GotActivity (PullNumber 8) (utc 9 0)]
+        (report.pulls, report.since, report.ending) @?= ([], sinceFirst, SinglePoll)
+        calls @?= [GotActivity (PullNumber 7) sinceFirst, GotActivity (PullNumber 8) sinceFirst]
+        -- A quiet pull request's file still moves on to the later poll.
         state <- stateOn after' 7
-        state.since @?= Just (utc 9 0)
+        state.since @?= Just (justBefore $ utc 10 0)
     , testCase "the later poll: a thread resolved, a close, a merge, a reopening, with login and time; its golden" $ do
         report <- assertRight $ resultOf $ watchOn laterWorld $ input [6, 7, 8] Nothing PollOnce
         map (map (\item -> (item.at, kindWord item.event)) . (.items)) report.pulls
@@ -258,7 +263,7 @@ waitTests =
         map kindsOf report.pulls @?= [["comment", "checks", "mergeable", "review"]]
         exitCode (watchExit report) @?= exitCode Done
         waits @?= [60]
-        calls @?= replicate 2 (GotActivity (PullNumber 9) firstWindow)
+        calls @?= replicate 2 (GotActivity (PullNumber 9) firstWindowStart)
     , testCase "nothing wakes: the bound elapses with the held items, exit 4, the waits summing to the bound" $ do
         let (result, after, calls, waits) = watchOn (waitWorld [activity9Of []]) $ input [9] Nothing decisions
         report <- assertRight result
@@ -269,7 +274,7 @@ waitTests =
         sum waits @?= 180
         length (filter isGitHubCall calls) @?= 4
         state <- stateOn after 9
-        state.since @?= Just (utc 9 3)
+        state.since @?= Just (justBefore $ utc 9 3)
     , testCase "--bound replaces the profile's bound; the next call resumes from the saved state and holds nothing" $ do
         let bounded = WaitFor WaitSettings {bound = Just $ Seconds 120, wake = DecisionsOnly}
             (result, after, _, waits) = watchOn (waitWorld [activity9Of []]) $ input [9] Nothing bounded
@@ -303,6 +308,35 @@ waitTests =
         report <- assertRight result
         (report.pulls, report.ending, waits) @?= ([], NothingOpen, [])
         exitCode (watchExit report) @?= exitCode Done
+    , testCase "a mixed set keeps waiting: one open quiet pull request beside a merged one runs to the bound" $ do
+        let merged8 = pullActivity 8 Merged (fullSha "d") MergeableUnknown [] [] [] [] []
+            mixed =
+                emptyWorld
+                    { activityReads = Map.fromList [((repository, PullNumber 9), [activity9Of []])]
+                    , activity = Map.fromList [((repository, PullNumber 8), merged8)]
+                    , disk = Map.fromList [(file 8, stateBytesOf $ settledState Merged "d")]
+                    }
+            (result, _, _, waits) = watchOn mixed $ input [8, 9] Nothing decisions
+        report <- assertRight result
+        (report.ending, waits) @?= (BoundElapsed $ Seconds 180, replicate 3 60)
+    , testCase "a standing red beside another check's change does not wake the wait: the bound, nothing newly red" $ do
+        let attempt2 = Just $ jobRef 100000000204 10000000200 2
+            pendingCheck = checkRun "check" Required (NotCompleted CheckInProgress) attempt2
+            changed = polledWorld [activity7, activity7Checks [pendingCheck, redCheck, optionalRed]]
+            (result, _, _, waits) = watchOn changed $ input [7] Nothing decisions
+        report <- assertRight result
+        (report.ending, waits) @?= (BoundElapsed $ Seconds 180, replicate 3 60)
+        [counted.newlyRed | PullNews {items} <- report.pulls, NewsItem {event = ChecksChanged counted} <- items]
+            @?= [[]]
+    , testCase "a second red beside a standing one wakes the wait: the new name alone is newly red" $ do
+        let attempt2 = Just $ jobRef 100000000204 10000000200 2
+            checkRed = checkRun "check" Required (CompletedWith ConclusionFailure) attempt2
+            reddened = polledWorld [activity7, activity7Checks [checkRed, redCheck, optionalRed]]
+            (result, _, _, waits) = watchOn reddened $ input [7] Nothing decisions
+        report <- assertRight result
+        (report.ending, waits) @?= (Woke, [60])
+        [counted.newlyRed | PullNews {items} <- report.pulls, NewsItem {event = ChecksChanged counted} <- items]
+            @?= [[CheckName "check"]]
     , testCase "the state and the held items carry across polls: a comment then its edit, each once" $ do
         let botComment updatedAt = editedComment 31 "example-bot[bot]" (utc 8 50) updatedAt "Summary."
             posted = activity9With [botComment $ utc 8 50]
@@ -311,6 +345,13 @@ waitTests =
         report <- assertRight result
         map kindsOf report.pulls @?= [["comment", "checks", "mergeable", "edited"]]
         waits @?= replicate 3 60
+    , testCase "a head move with the same red on the new head: every red is newly red, so the wait wakes" $ do
+        let moved = polledWorld [activity7, activity7At $ fullSha "c"]
+            (result, _, _, waits) = watchOn moved $ input [7] Nothing decisions
+        report <- assertRight result
+        (report.ending, waits) @?= (Woke, [60])
+        [counted.newlyRed | PullNews {items} <- report.pulls, NewsItem {event = ChecksChanged counted} <- items]
+            @?= [[CheckName "build"]]
     , testCase "the held items and a later poll's merge in time order: a later poll's earlier item prints first" $ do
         let early = conversationComment 32 "example-user" (utc 8 40) "Earlier."
             late = conversationComment 33 "example-user" (utc 8 50) "Later."
@@ -377,7 +418,7 @@ setTests =
                     ]
                 ]
         -- The human's edited comment was reported before: no second report under the wider window.
-        [c.url | PullNews {items} <- report.pulls, NewsItem {event = NewComment c} <- items]
+        [c.url | PullNews {items} <- report.pulls, NewsItem {event = CommentAdded c} <- items]
             @?= map (.url) [botLate, humanLate, olderComment, newComment, longComment]
     , testCase "--since later than the saved start leaves the window as saved: the flag only widens" $ do
         let (result, _, calls, _) = watchOn world $ input [7] (Just $ utc 8 30) PollOnce
@@ -404,9 +445,21 @@ setTests =
     , testCase "the empty set: the first-poll window, no pull request, no file written, the one search" $ do
         let (result, after, calls, _) = watchOn world $ input [] Nothing PollOnce
         report <- assertRight result
-        (report.since, report.pulls, report.ending) @?= (firstWindow, [], SinglePoll)
+        (report.since, report.pulls, report.ending) @?= (firstWindowStart, [], SinglePoll)
         calls @?= [ListedMyOpenPulls]
         Map.keys after.disk @?= Map.keys world.disk
+    , testCase "a never-polled pull request's first poll saves its head as seen and reports no head move" $ do
+        let (result, after, _, _) = watchOn (waitWorld [activity9Of []]) $ input [9] Nothing PollOnce
+        report <- assertRight result
+        map kindsOf report.pulls @?= [["comment", "checks", "mergeable"]]
+        state <- stateOn after 9
+        state.headSha @?= Just (fullSha "e")
+    , testCase "polled once then read closed with no closing item: the ghost login, via the command" $ do
+        let (_, after, _, _) = watchOn (waitWorld [activity9Of []]) $ input [9] Nothing PollOnce
+            closed = after {activityReads = Map.fromList [((repository, PullNumber 9), [activity9In Closed])]}
+        report <- assertRight $ resultOf $ watchOn closed $ input [9] Nothing PollOnce
+        map (map (\item -> (item.at, kindWord item.event)) . (.items)) report.pulls @?= [[(utc 9 0, "closed")]]
+        [by | PullNews {items} <- report.pulls, NewsItem {event = PullClosed by} <- items] @?= [login "ghost"]
     , testCase "repeated or unsorted numbers are polled once each, in number order" $ do
         let (result, _, calls, _) = watchOn world $ input [8, 7, 7] Nothing PollOnce
         report <- assertRight result
@@ -441,7 +494,7 @@ setTests =
         result @?= Left failure
         exitCode (watchErrorExit failure) @?= exitCode Unreachable
         state <- stateOn after 7
-        state.since @?= Just (utc 9 0)
+        state.since @?= Just (justBefore $ utc 9 0)
         eight <- stateOn after 8
         eight.since @?= Just (utc 8 0)
     , testCase "a first poll of a pull request merged inside the window reports the merge once, from its item" $ do
@@ -452,6 +505,20 @@ setTests =
             @?= [(utc 8 30, login "example-user")]
         again <- assertRight $ resultOf $ watchOn after $ input [9] Nothing PollOnce
         [() | PullNews {items} <- again.pulls, NewsItem {event = PullMerged _} <- items] @?= []
+    , testCase "an item dated in the poll's own second is read next time: the saved start is the second before" $ do
+        -- GitHub dates items at whole seconds: a comment made after a
+        -- read that began at 09:00:00.5 is dated 09:00:00, below a window
+        -- that started at the read's own clock.
+        let halfPast = UTCTime (fromGregorian 2026 12 8) (9 * 3600 + 0.5)
+            late = conversationComment 41 "example-user" (utc 9 0) "In the poll's second."
+            lateReview = reviewNumbered 9 "example-reviewer" (utc 9 0) ReviewCommented "Also then." (fullSha "e")
+            (_, after, _, _) = watchOnAt halfPast (waitWorld [activity9With []]) $ input [9] Nothing PollOnce
+            secondRead = activity9Of' [late] [lateReview]
+            later = after {activityReads = Map.fromList [((repository, PullNumber 9), [secondRead])]}
+        report <- assertRight $ resultOf $ watchOnAt (utc 9 1) later $ input [9] Nothing PollOnce
+        map kindsOf report.pulls @?= [["comment", "review"]]
+        state <- stateOn after 9
+        state.since @?= Just (UTCTime (fromGregorian 2026 12 8) (9 * 3600 - 1))
     , testCase "a closing whose item GitHub's timeline lacks: the ghost login at the poll's time, via the command" $ do
         let (_, after, _, _) = watchOn world $ input [7] Nothing PollOnce
             closed = activity7Of newThread Closed Conflicting pushes7
@@ -505,14 +572,16 @@ textTests =
         assertContains "2026-12-08T09:05:00Z  closed    example-reviewer\n" text
         assertContains "== #8 Pull request 8\n2026-12-08T09:10:00Z  merged    example-user\n" text
     , testCase "every bucket's word, the empty summary and a plain push with no count have their lines" $ do
-        let quiet7 = pullActivity 7 Open (fullSha "b") Conflicting [] [] [] [] []
+        -- Pull request 7 keeps its seen head and loses its one required
+        -- check; pull request 8's head moves with no commit item.
+        let bare7 = pullActivity 7 Open (fullSha "a") Conflicting [] [] [] [] []
             mixed8 = pullActivity 8 Open (fullSha "d") MergeableUnknown [] [] [] [] mixedChecks
-            activities = [((repository, PullNumber 7), quiet7), ((repository, PullNumber 8), mixed8)]
+            activities = [((repository, PullNumber 7), bare7), ((repository, PullNumber 8), mixed8)]
             held = world {activity = Map.fromList activities}
         report <- assertRight $ resultOf $ watchOn held $ input [7, 8] Nothing PollOnce
         let text = renderWatch Nothing [PullNumber 7, PullNumber 8] PollOnce report
-        assertContains "2026-12-08T09:00:00Z  head       a000000 -> b000000  push\n" text
         assertContains "2026-12-08T09:00:00Z  checks     no required check\n" text
+        assertContains "2026-12-08T09:00:00Z  head       c000000 -> d000000  push\n" text
         assertContains
             ( "2026-12-08T09:00:00Z  checks     pass 1 fail 1 cancel 1 pending 1 skipping 1  red: build, stopped"
                 <> "  new red: build, stopped\n"
@@ -524,7 +593,7 @@ textTests =
             cutLines = [line | line <- T.lines text, "    " `T.isPrefixOf` line, T.length line > bodyCutLength]
         map T.length cutLines @?= [4 + bodyCutLength + 3]
         map (T.takeEnd 3) cutLines @?= ["..."]
-        let whole = [c.body | PullNews {items} <- report.pulls, NewsItem {event = NewComment c} <- items]
+        let whole = [c.body | PullNews {items} <- report.pulls, NewsItem {event = CommentAdded c} <- items]
         map T.length (filter (== longComment.body) whole) @?= [450]
     , testCase "the cut counts after the line ends are stripped: a CRLF body cut at its CR prints no ?" $ do
         let crlf = conversationComment 8 "example-user" (utc 8 43) (T.replicate 399 "x" <> "\r\n" <> T.replicate 20 "y")
@@ -533,6 +602,11 @@ textTests =
         let text = renderWatch Nothing [PullNumber 7] PollOnce report
         assertContains ("\n    " <> T.replicate 399 "x" <> "\n") text
         assertNotContains "?" text
+    , testCase "a carriage return inside a body's line, not before a newline, is a control: shown as ?" $ do
+        let lone = conversationComment 8 "example-user" (utc 8 43) "a\rb"
+            held = world {activity = Map.insert (repository, PullNumber 7) (activity7Only [lone]) world.activity}
+        report <- assertRight $ resultOf $ watchOn held $ input [7] Nothing PollOnce
+        assertContains "\n    a?b\n" $ renderWatch Nothing [PullNumber 7] PollOnce report
     , testCase "the cut is at 400 characters, the design's figure: a body of 400 prints whole, one of 401 is cut" $ do
         let whole = conversationComment 8 "example-user" (utc 8 43) (T.replicate 400 "w")
             over = conversationComment 9 "example-user" (utc 8 44) (T.replicate 401 "v")
@@ -551,7 +625,7 @@ textTests =
         let (_, after, _, _) = watchOn world $ input [7, 8] Nothing PollOnce
         again <- assertRight $ resultOf $ watchOn after $ input [7, 8] Nothing PollOnce
         renderWatch Nothing [PullNumber 7, PullNumber 8] PollOnce again
-            @?= "OK: nothing new since 2026-12-08T09:00:00Z\n"
+            @?= "OK: nothing new since 2026-12-08T08:59:59Z\n"
         bounded <- assertRight $ resultOf $ watchOn (waitWorld [activity9Of []]) $ input [9] Nothing decisions
         let text = renderWatch (Just $ ProfileName "example") [PullNumber 9] decisions bounded
         assertVerdictAscii text
@@ -562,10 +636,21 @@ textTests =
         nothingOpen <- assertRight $ resultOf $ watchOn allClosedWorld $ input [7, 8] Nothing decisions
         renderWatch Nothing [PullNumber 7, PullNumber 8] decisions nothingOpen
             @?= "OK: nothing new since 2026-12-08T08:00:00Z; no watched pull request is open\n"
+    , testCase "a wait with nothing open whose poll found an item counts it on the verdict, the suffix kept" $ do
+        let late = conversationComment 51 "example-user" (utc 8 50) "Late."
+            closed7 = pullActivity 7 Closed (fullSha "b") MergeableUnknown [late] [] [] [] []
+            held = allClosedWorld {activity = Map.insert (repository, PullNumber 7) closed7 allClosedWorld.activity}
+        found <- assertRight $ resultOf $ watchOn held $ input [7, 8] Nothing decisions
+        let text = renderWatch Nothing [PullNumber 7, PullNumber 8] decisions found
+        take 2 (T.lines text)
+            @?= [ "OK: 1 item on 1 pull request since 2026-12-08T08:00:00Z; no watched pull request is open"
+                , "== #7 Pull request 7"
+                ]
+        assertNotContains "next:" text
     , testCase "a wait that woke prints the OK verdict with every item, the held ones first, and no next line" $ do
         woke <- assertRight $ resultOf $ watchOn (waitWorld [activity9Of [], approved]) $ input [9] Nothing decisions
         let text = renderWatch Nothing [PullNumber 9] decisions woke
-        take 1 (T.lines text) @?= ["OK: 4 items on 1 pull request since 2026-12-07T09:00:00Z"]
+        take 1 (T.lines text) @?= ["OK: 4 items on 1 pull request since 2026-12-07T08:59:59Z"]
         assertContains "2026-12-08T09:00:00Z  review     example-reviewer  APPROVED  " text
         assertNotContains "next:" text
     , testCase "the bound's next line resumes the same wait: the call's --bound and --wake all ride along" $ do
@@ -616,10 +701,17 @@ approved :: PullActivity
 approved = activity9Of [reviewNumbered 9 "example-reviewer" (utc 9 0) ReviewApproved "" (fullSha "e")]
 
 
--- | The window of a pull request never polled: 24 hours back from the
--- fake clock's start, 09:00 on 2026-12-07.
-firstWindow :: UTCTime
-firstWindow = UTCTime (fromGregorian 2026 12 7) (9 * 3600)
+-- | The window start of a pull request never polled: the whole second
+-- before 24 hours back from the fake clock's start, 08:59:59 on
+-- 2026-12-07.
+firstWindowStart :: UTCTime
+firstWindowStart = justBefore $ UTCTime (fromGregorian 2026 12 7) (9 * 3600)
+
+
+-- | The whole second before a whole-second time: what a poll at that
+-- time saves as the next window's start.
+justBefore :: UTCTime -> UTCTime
+justBefore = addUTCTime (-1)
 
 
 -- | What a run on the fakes yields: the result, the world after, the
@@ -629,7 +721,12 @@ type Ran a = (a, World, [FakeCall], [NominalDiffTime])
 
 -- | The command on a world, from 09:00 on the fake clock.
 watchOn :: World -> WatchInput -> Ran (Either WatchError WatchReport)
-watchOn held program =
+watchOn = watchOnAt (utc 9 0)
+
+
+-- | The command on a world, from the time given on the fake clock.
+watchOnAt :: UTCTime -> World -> WatchInput -> Ran (Either WatchError WatchReport)
+watchOnAt start held program =
     let (((result, waits), _), after, calls) =
             runPureEff $
                 runFake held $
@@ -637,7 +734,7 @@ watchOn held program =
                         runPullsFake $
                             runActivityFake $
                                 runLogCollect $
-                                    runClockFake (utc 9 0) (watch program :: Eff Stack (Either WatchError WatchReport))
+                                    runClockFake start (watch program :: Eff Stack (Either WatchError WatchReport))
      in (result, after, calls, waits)
 
 
@@ -788,6 +885,53 @@ activity7Of newest state mergeable timeline =
         [greenCheck, redCheck, optionalRed]
 
 
+-- | Pull request 7's activity as the main world holds it, at the head
+-- given: the same comments, reviews, threads, commits and checks.
+activity7At :: Sha -> PullActivity
+activity7At headSha =
+    pullActivity
+        7
+        Open
+        headSha
+        Conflicting
+        comments7
+        [oldCommented, oldChanges, approval]
+        [oldThread, newThread]
+        pushes7
+        [greenCheck, redCheck, optionalRed]
+
+
+-- | Pull request 7's activity as the main world holds it, with the
+-- checks given in place of its three.
+activity7Checks :: [Check] -> PullActivity
+activity7Checks =
+    pullActivity
+        7
+        Open
+        (fullSha "b")
+        Conflicting
+        comments7
+        [oldCommented, oldChanges, approval]
+        [oldThread, newThread]
+        pushes7
+
+
+-- | The main world after its poll, with pull request 7's successive
+-- activity reads scripted as given, the last repeating: a wait over a
+-- pull request whose every item was reported.
+polledWorld :: [PullActivity] -> World
+polledWorld scripted = after {activityReads = Map.fromList [((repository, PullNumber 7), scripted)]}
+  where
+    (_, after, _, _) = watchOn world $ input [7, 8] Nothing PollOnce
+
+
+-- | Pull request 9 in the state given, at head @e@, mergeable, with its
+-- one required check in progress and nothing else: what a read after a
+-- close answers when the timeline lacks the closing item.
+activity9In :: PullState -> PullActivity
+activity9In state = pullActivity 9 state (fullSha "e") Mergeable [] [] [] [] [checkInProgress]
+
+
 -- | Pull request 7's activity with the conversation comments given
 -- alone (no review, no thread), at head @b@ after its two commits, with
 -- the one green check.
@@ -827,17 +971,12 @@ activity9With comments = activity9Of' comments []
 -- | Pull request 9's activity with the comments and the reviews given:
 -- open at head @e@, mergeable, one required check in progress.
 activity9Of' :: [Comment] -> [Review] -> PullActivity
-activity9Of' comments reviews =
-    pullActivity
-        9
-        Open
-        (fullSha "e")
-        Mergeable
-        comments
-        reviews
-        []
-        []
-        [checkRun "check" Required (NotCompleted CheckInProgress) (Just $ jobRef 100000000204 10000000200 1)]
+activity9Of' comments reviews = pullActivity 9 Open (fullSha "e") Mergeable comments reviews [] [] [checkInProgress]
+
+
+-- | Pull request 9's required check @check@, in progress.
+checkInProgress :: Check
+checkInProgress = checkRun "check" Required (NotCompleted CheckInProgress) (Just $ jobRef 100000000204 10000000200 1)
 
 
 -- | What the poll at 08:00 left of pull request 7: the bot's and the

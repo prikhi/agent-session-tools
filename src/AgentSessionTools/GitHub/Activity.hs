@@ -1,8 +1,11 @@
 {- | A pull request's activity, its conversation alone, or its head's checks alone, as one query yields them:
 the pull request's own facts, its conversation comments within a window,
 its submitted reviews, its review threads whole, the timeline items
-since the window and the head commit's checks ('PullActivity'); the
-same query's comments, reviews and threads whole with no window, the
+since the window and the head commit's checks ('PullActivity'), with
+the reads of a timeline event (the commit it is, 'commitOf'; the force
+push it is, 'forcePushOf'; the login that put the pull request in a
+state, 'stateChangedBy'); the same query's comments, reviews and
+threads whole with no window, the
 timeline and the checks left out ('Conversation'); and the head commit's
 checks with the facts their reader needs, nothing else ('HeadChecks').
 The values these records share with the rest of the GitHub layer

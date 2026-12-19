@@ -1,14 +1,15 @@
-{- | The @watch@ types: the report ('WatchReport') with how the run ended,
-the sum the verdict line (the text form's first line) and the exit both
-read ('WatchEnding', 'watchExit'); the news ('PullNews', 'NewsItem',
-'NewsEvent' with its kind words, and the record each kind carries); the
-option sums the command line builds ('WaitMode', 'WaitSettings',
-'WakeRule' with its spelling, its parser and its help); why @watch@
-failed ('WatchError') with its exit function; the constants with their
-reasons ('bodyCutLength', 'firstWindowHours'); and the next command a
-report or a stop line names ('watchWaitNext', 'watchWaitSetNext'). The
-state file is "AgentSessionTools.Watch.State"; what counts as news is
-decided in "AgentSessionTools.Watch.Internal.News".
+{- | The @watch@ types: the report ('WatchReport') with how the run ended
+('WatchEnding'), which the verdict line (the text form's first line) and
+the exit ('watchExit') both read; the news ('PullNews', 'NewsItem',
+'NewsEvent' with the one word the text form prints for each kind,
+'kindWord', and the record each kind carries); the option sums the
+command line builds ('WaitMode', 'WaitSettings', 'WakeRule' with its
+spelling, its parser and its help); why @watch@ failed ('WatchError')
+with its exit function; the constants with their reasons
+('bodyCutLength', 'firstWindowHours'); and the next command a report or
+a stop line names ('watchWaitNext', 'watchWaitSetNext'). The state file
+is "AgentSessionTools.Watch.State"; what counts as news is decided in
+"AgentSessionTools.Watch.Internal.News".
 -}
 module AgentSessionTools.Watch.Types
     ( -- * The report
@@ -82,10 +83,11 @@ import AgentSessionTools.Text (quoted, showText)
 -- the window's start, and how the run ended.
 data WatchReport = WatchReport
     { since :: UTCTime
-    -- ^ The window's start the verdict names: the earliest window of the
-    -- set (a pull request's last poll's start, @--since@ when earlier, or
+    -- ^ The window's start the verdict names: the earliest window start
+    -- of the set (the whole second before a pull request's last poll's
+    -- start, @--since@ when earlier, or the whole second before
     -- 'firstWindowHours' back on its first poll); for an empty set,
-    -- @--since@ when given, else 'firstWindowHours' back.
+    -- @--since@ when given, else that first-poll default.
     , pulls :: [PullNews]
     -- ^ One per watched pull request with news, in number order; a pull
     -- request with nothing new is left out.
@@ -105,9 +107,10 @@ data WatchEnding
       SinglePoll
     | -- | The wait ended on an item that wakes under its rule.
       Woke
-    | -- | The wait ended after its one poll: no watched pull request is
+    | -- | The wait ended on its first poll: no watched pull request is
       -- open (the set is empty, or every one read merged or closed), so
-      -- no item could wake it.
+      -- no item could wake it; a close or a merge on a later poll is an
+      -- item that wakes the wait first, so no later poll ends this way.
       NothingOpen
     | -- | The wait's bound elapsed before any item woke it: the bound.
       BoundElapsed Seconds
@@ -136,11 +139,12 @@ data PullNews = PullNews
     , title :: Text
     -- ^ Its title, as the poll read it.
     , items :: [NewsItem]
-    -- ^ The items in time order, ties in the order the kinds are decided
-    -- (a comment, a review, a line comment, a thread, the head, the
-    -- checks, the mergeable value, the pull request's state); within a
-    -- wait, the items held before a poll's on a tie; each reported once
-    -- across polls.
+    -- ^ The items in time order, ties in the order their deciders run
+    -- ('AgentSessionTools.Watch.Internal.News': the comments, the
+    -- reviews, the line comments, the threads, the head, the checks, the
+    -- mergeable value, the pull request's state); within a wait, the
+    -- items held before a poll's on a tie; each reported once across
+    -- polls.
     }
     deriving stock (Eq, Show, Generic)
 
@@ -167,7 +171,7 @@ instance ToJSON NewsItem
 -- | What counts as news on a watched pull request.
 data NewsEvent
     = -- | A conversation comment created inside the window.
-      NewComment CommentNews
+      CommentAdded CommentNews
     | -- | A conversation comment by a login in the profile's @[watch]
       -- bots@ whose @updatedAt@ moved since it was reported, or that was
       -- created before the window and edited inside it: a review bot
@@ -209,7 +213,7 @@ instance ToJSON NewsEvent
 -- @reopened@. From a 'Reviewed' item it is @review@.
 kindWord :: NewsEvent -> Text
 kindWord = \case
-    NewComment _ -> "comment"
+    CommentAdded _ -> "comment"
     CommentEdited _ -> "edited"
     Reviewed _ -> "review"
     LineCommented _ -> "line"
@@ -277,10 +281,7 @@ data ThreadNews = ThreadNews
     { site :: CommentSite
     -- ^ The file and line the thread is on.
     , resolution :: ThreadResolution
-    -- ^ Whether it is marked resolved now, and by whom when GitHub names
-    -- the resolver; a resolver GitHub does not name is 'Nothing', not
-    -- @ghost@, since GitHub's field is a user, null when no user resolved
-    -- the thread.
+    -- ^ Its resolution now ('ThreadResolution').
     }
     deriving stock (Eq, Show, Generic)
 
@@ -331,8 +332,10 @@ data CheckSummary = CheckSummary
     -- ^ The required checks whose bucket is red (a Fail or a Cancel), in
     -- the rollup's order.
     , newlyRed :: [CheckName]
-    -- ^ The red checks that were not red when last seen (every red one on
-    -- a first poll), in the rollup's order: a standing red is no wake.
+    -- ^ The red checks that were not red when last seen on the same head
+    -- (every red one on a first poll, and every red one once the head
+    -- moved), in the rollup's order: a standing red is no wake; a red
+    -- the push did not fix is.
     }
     deriving stock (Eq, Show, Generic)
 
@@ -419,7 +422,9 @@ data ActivityUnreadData = ActivityUnreadData
 
 
 -- | A GitHub read's failure through 'apiFailureExit'; a state file the
--- tool could not use exits 'Unreachable'.
+-- tool could not use exits 'Unreachable', as
+-- 'AgentSessionTools.Checks.Failure.ClassifyStateUnusable' does: a file
+-- the tool could not read or write.
 watchErrorExit :: WatchError -> Exit
 watchErrorExit = \case
     OpenPullsUnlisted failure -> apiFailureExit failure

@@ -50,15 +50,16 @@ watch =
             { name = "watch"
             , help =
                 "Run it after a push, before a reply, or instead of polling by hand; then threads N before a reply, "
-                    <> "checks classify N on a red check, git merge of the base on a conflict. Print what changed on "
-                    <> "the pull requests N... (none given: the signed-in user's open pull requests of this "
-                    <> "repository) since each one's last poll, "
+                    <> "checks classify N on a red check, git merge 'origin/<base>' on a conflict (the line checks "
+                    <> "status N prints). Print what changed on the pull requests N... (none given: the signed-in "
+                    <> "user's open pull requests of this repository) since each one's last poll, "
                     <> show firstWindowHours
                     <> " hours back on its first poll, or since TIME (--since: RFC 3339 with a zone, "
                     <> sinceForms
                     <> "; the window starts at TIME when that is earlier than its own start, never later, and the "
-                    <> "next plain call starts at this call's poll): a verdict first (WARN when the bound elapsed, "
-                    <> "else OK), then per pull request a '== #N TITLE' heading and one line per item in time order, "
+                    <> "next plain call starts at the second before this call's poll): a verdict first (WARN when "
+                    <> "the bound elapsed, else OK), then per pull request a '== #N TITLE' heading and one line per "
+                    <> "item in time order, "
                     <> "its kind as one word: comment (a new one), edited (a comment by one of the profile's [watch] "
                     <> "bots, edited; a human's edit is not an item), review, line (a line comment), thread "
                     <> "(resolved or unresolved), head (the head moved), checks (the required checks' summary), "
@@ -66,8 +67,11 @@ watch =
                     <> "cut to "
                     <> show bodyCutLength
                     <> " characters (whole under --json). Each item prints once: the state file records what was "
-                    <> "reported. --wait polls every poll-seconds of the profile's [watch] table until an item wakes "
-                    <> "it or the bound (the table's bound-seconds, or --bound) elapses: --wake "
+                    <> "reported. A pull request's first poll prints the required checks' summary and the mergeable "
+                    <> "value as they stand (every red then newly red), so a wait on settled checks ends on that "
+                    <> "poll; the head and the threads print only when they changed since a poll before. --wait "
+                    <> "polls every poll-seconds of the profile's [watch] table until an item wakes it, no watched "
+                    <> "pull request is open, or the bound (the table's bound-seconds, or --bound) elapses: --wake "
                     <> decisions
                     <> " (the default) ends the wait on "
                     <> T.unpack (wakeRuleHelp DecisionsOnly)
@@ -88,7 +92,8 @@ watch =
                 [ valued
                     ["since"]
                     "TIME"
-                    ( "Start a window at TIME when that is earlier than its own start (the last poll's, or "
+                    ( "Start a window at TIME when that is earlier than its own start (the second before the "
+                        <> "last poll's, or "
                         <> show firstWindowHours
                         <> " hours back on a first poll); a later TIME leaves the window as it is. RFC 3339 with a "
                         <> "zone, "
@@ -98,10 +103,11 @@ watch =
                     withSinceFlag
                 , switch
                     ["wait"]
-                    ( "Poll until an item wakes the wait or the bound elapses (exit 4 on the bound; call again). "
-                        <> "Call it with the harness's command timeout at the ceiling ("
+                    ( "Poll until an item wakes the wait or the bound elapses (exit 4 on the bound; call again); a "
+                        <> "poll that finds no watched pull request open ends it at once, exit 0. Call it as one "
+                        <> "foreground command with your command timeout at the ceiling ("
                         <> show (harnessCeiling.unSeconds * 1000)
-                        <> " ms), as gate wait is called"
+                        <> " ms)"
                     )
                     withWait
                 , valued
@@ -275,6 +281,6 @@ watchRequests = getActivityRequests
 -- can return.
 watchExitHelp :: [(Exit, String)]
 watchExitHelp =
-    [ (Done, "the report printed (the news, nothing new, or a wait its event ended)")
+    [ (Done, "the report printed (the news, nothing new, a wait its event ended, or a wait with nothing open)")
     , (NotFinished, "the bound elapsed first (the held news printed, the state saved; call again)")
     ]

@@ -56,6 +56,7 @@ import AgentSessionTools.GitHub.Checks
     , RunId (..)
     , StepName (..)
     , WorkflowId (..)
+    , allPass
     , bucketOf
     , checkConclusionRestName
     , checkStatusRestName
@@ -482,6 +483,12 @@ buckets =
         , testCase "a red check is Fail or Cancel, a concluded one Pass, Fail or Cancel, by enumeration of Bucket" $ do
             map isRed [minBound .. maxBound] @?= [False, True, True, False, False]
             map isConcluded [minBound .. maxBound] @?= [True, True, True, False, False]
+        , testCase "allPass: at least one bucket, none pending, none red; a skipping one passes" $ do
+            [bucket | bucket <- [minBound .. maxBound], allPass [bucket]] @?= [Pass, Skipping]
+            allPass [Pass, Skipping] @?= True
+            allPass [Pass, Pending] @?= False
+            allPass [Skipping, Cancel] @?= False
+            allPass [] @?= False
         , testCase "a stopped conclusion is one of the Cancel bucket's four, by enumeration of CheckConclusion" $ do
             let table =
                     [ (ConclusionActionRequired, False)

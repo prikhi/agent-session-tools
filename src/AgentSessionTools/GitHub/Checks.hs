@@ -1,10 +1,12 @@
 {- | A check as GitHub reports it: its names and ids on the rollup
 (GitHub's @StatusCheckRollup@: every check run and status context on a
-commit) and in the workflow runs behind it, the vendor enums of a check
+commit) and in the workflow runs behind it (their own module,
+"AgentSessionTools.GitHub.Checks.Names", re-exported here), the vendor enums of a check
 run's status and conclusion and of a commit status, the tool's bucket
 over them with the sort into it ('bucketOf'), the reads of it ('isRed',
-'isConcluded'; 'isStopped' on a conclusion) and its word ('bucketWord'),
-and what a check on the rollup is with the job behind it ('jobBehind').
+'isConcluded'; 'isStopped' on a conclusion), its word ('bucketWord'),
+the green rule over a set of them ('allPass'), and what a check on the
+rollup is with the job behind it ('jobBehind').
 Each enum carries its spelling and its parser, in GraphQL's spelling
 and, for the two the REST jobs and runs API also sends, in REST's
 lowercase; the conventions are "AgentSessionTools.GitHub.Types"'s. The
@@ -49,6 +51,7 @@ module AgentSessionTools.GitHub.Checks
     , bucketOfProgress
     , isRed
     , isConcluded
+    , allPass
     , CheckRunProgress (..)
     , CheckFacts (..)
     , jobBehind
@@ -62,65 +65,18 @@ import GHC.Generics (Generic)
 
 import Data.Text qualified as T
 
+import AgentSessionTools.GitHub.Checks.Names
+    ( CheckName (..)
+    , JobId (..)
+    , JobName (..)
+    , RunAttempt (..)
+    , RunId (..)
+    , StepName (..)
+    , WorkflowId (..)
+    , checkNameOf
+    , jobNameOf
+    )
 import AgentSessionTools.GitHub.Types (fromName)
-
-
--- | A check's name as the rollup shows it (@build (ubuntu-latest)@).
-newtype CheckName = CheckName {unCheckName :: Text}
-    deriving stock (Eq, Ord, Show)
-    deriving newtype (ToJSON, FromJSON)
-
-
--- | A workflow job's name as the jobs API shows it; the same text as its
--- check's name, since a check run of a workflow job is named after the
--- job ('checkNameOf', 'jobNameOf').
-newtype JobName = JobName {unJobName :: Text}
-    deriving stock (Eq, Ord, Show)
-    deriving newtype (ToJSON, FromJSON)
-
-
--- | A job's name as the name of the check run it stands behind: the
--- same text. From @JobName "build"@ it is @CheckName "build"@.
-checkNameOf :: JobName -> CheckName
-checkNameOf job = CheckName job.unJobName
-
-
--- | A check's name as the job name an agent types for it (the @JOB@
--- argument): the same text. From @CheckName "build"@ it is
--- @JobName "build"@.
-jobNameOf :: CheckName -> JobName
-jobNameOf check = JobName check.unCheckName
-
-
--- | A job's database id; a re-run gives the job a new one.
-newtype JobId = JobId {unJobId :: Int}
-    deriving stock (Eq, Ord, Show)
-    deriving newtype (ToJSON, FromJSON)
-
-
--- | A workflow run's database id; a re-run keeps it.
-newtype RunId = RunId {unRunId :: Int}
-    deriving stock (Eq, Ord, Show)
-    deriving newtype (ToJSON, FromJSON)
-
-
--- | A workflow run's attempt; each re-run (GitHub's word) raises it.
-newtype RunAttempt = RunAttempt {unRunAttempt :: Int}
-    deriving stock (Eq, Ord, Show)
-    deriving newtype (ToJSON, FromJSON)
-
-
--- | A workflow's database id (@workflow_id@ on a run): the same for every
--- run of the workflow, so it names the workflow's runs on another
--- branch.
-newtype WorkflowId = WorkflowId {unWorkflowId :: Int}
-    deriving stock (Eq, Ord, Show)
-
-
--- | A step's name inside a job.
-newtype StepName = StepName {unStepName :: Text}
-    deriving stock (Eq, Ord, Show)
-    deriving newtype (ToJSON, FromJSON)
 
 
 -- | GitHub's check run status; the wire string is the vendor's value
@@ -410,6 +366,16 @@ isConcluded = \case
     Cancel -> True
     Pending -> False
     Skipping -> False
+
+
+-- | Whether required checks, by their buckets, are green as a set: at
+-- least one, none 'Pending', none red ('isRed'); a 'Skipping' check
+-- does not block a merge, so it counts as passing. The one rule the
+-- @checks status@ verdict and the @watch@ wake read. From
+-- @[Pass, Skipping]@ it is true; from @[Skipping]@, true; from
+-- @[Pass, Pending]@, false; from @[]@, false.
+allPass :: [Bucket] -> Bool
+allPass buckets = not (null buckets) && all (\bucket -> bucket /= Pending && not (isRed bucket)) buckets
 
 
 -- | A check run's progress: GitHub pairs COMPLETED with a conclusion and

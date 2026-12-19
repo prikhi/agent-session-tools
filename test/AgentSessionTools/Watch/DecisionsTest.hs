@@ -1,23 +1,24 @@
 {- | The watch's pure decisions, under the watch's own module name so
 the suite may import the Internal modules (the fence admits a test
-named under @AgentSessionTools.Watch@): the window's start and the
-report's; every clause of the news functions by one case each, and one
-case per clause order, each built so the facts satisfy the clause and
-the one after it, so a swap changes the answer (a conversation comment's
-five clauses, a review's, a line comment's and a thread's two, the
-head's with the push and the count, the required checks' with the red
-and newly red names, the mergeable value's, the pull request's state's
-three); the whole poll's items in time order with their tie order and
-the state it leaves; the merge of held and fresh items; the wake rule by
-enumeration of 'NewsEvent' under both rules, with the all-pass rule; and
-the wait's next step by its clause order.
+named under @AgentSessionTools.Watch@): the window's start, the
+report's, and the start a poll leaves; every clause of the news
+functions by one case each, and one case per clause order, each built
+so the facts satisfy the clause and the one after it, so a swap changes
+the answer (a conversation comment's five clauses, a review's, a line
+comment's and a thread's two, the head's with the push and the count,
+the required checks' with the red and newly red names and the head
+move, the mergeable value's, the pull request's state's three); the
+whole poll's items in time order with their tie order and the state it
+leaves; the merge of held and fresh items; the wake rule by enumeration
+of 'NewsEvent' under both rules, with the all-pass rule; and the wait's
+next step by its clause order.
 -}
 module AgentSessionTools.Watch.DecisionsTest
     ( tests
     ) where
 
 import Data.Text (Text)
-import Data.Time (UTCTime, addUTCTime)
+import Data.Time (UTCTime (..), addUTCTime, fromGregorian)
 import Test.Tasty (TestTree, testGroup)
 import Test.Tasty.HUnit (assertFailure, testCase, (@?=))
 
@@ -77,7 +78,7 @@ import AgentSessionTools.Watch.Internal.News
     , threadNews
     )
 import AgentSessionTools.Watch.Internal.Wake (WaitFacts (..), WatchNext (..), allPassing, nextWatchStep, wakes)
-import AgentSessionTools.Watch.Internal.Window (reportSince, windowStart)
+import AgentSessionTools.Watch.Internal.Window (reportSince, secondBefore, windowStart)
 import AgentSessionTools.Watch.State
     ( ReportedComment (..)
     , SeenCheck (..)
@@ -120,24 +121,29 @@ tests =
         ]
 
 
--- | 'windowStart' and 'reportSince'.
+-- | 'windowStart', 'reportSince' and 'secondBefore'.
 windowTests :: [TestTree]
 windowTests =
     [ testCase "the window starts at the saved start, else the first-poll default" $ do
-        windowStart Nothing (Just $ utc 8 0) firstWindow @?= utc 8 0
-        windowStart Nothing Nothing firstWindow @?= firstWindow
+        windowStart (Just $ utc 8 0) firstWindowStart Nothing @?= utc 8 0
+        windowStart Nothing firstWindowStart Nothing @?= firstWindowStart
     , testCase "--since earlier than the start widens the window to it; a later --since leaves it as it is" $ do
-        windowStart (Just $ utc 7 0) (Just $ utc 8 0) firstWindow @?= utc 7 0
-        windowStart (Just $ utc 9 0) (Just $ utc 8 0) firstWindow @?= utc 8 0
-        windowStart (Just $ utc 9 0) Nothing firstWindow @?= firstWindow
+        windowStart (Just $ utc 8 0) firstWindowStart (Just $ utc 7 0) @?= utc 7 0
+        windowStart (Just $ utc 8 0) firstWindowStart (Just $ utc 9 0) @?= utc 8 0
+        windowStart Nothing firstWindowStart (Just $ utc 9 0) @?= firstWindowStart
     , testCase "the report's since is the earliest start of the set; for an empty set --since, else the default" $ do
-        reportSince Nothing firstWindow [utc 8 0, utc 7 30] @?= utc 7 30
-        reportSince (Just $ utc 6 0) firstWindow [utc 8 0, utc 7 30] @?= utc 7 30
-        reportSince (Just $ utc 7 0) firstWindow [] @?= utc 7 0
-        reportSince Nothing firstWindow [] @?= firstWindow
+        reportSince [utc 8 0, utc 7 30] Nothing firstWindowStart @?= utc 7 30
+        reportSince [utc 8 0, utc 7 30] (Just $ utc 6 0) firstWindowStart @?= utc 7 30
+        reportSince [] (Just $ utc 7 0) firstWindowStart @?= utc 7 0
+        reportSince [] Nothing firstWindowStart @?= firstWindowStart
+    , testCase "the start a poll leaves is the whole second before it: a fraction floored, a whole second stepped" $ do
+        secondBefore (UTCTime day (9 * 3600 + 0.5)) @?= UTCTime day (9 * 3600 - 1)
+        secondBefore (UTCTime day (9 * 3600)) @?= UTCTime day (9 * 3600 - 1)
+        secondBefore (UTCTime day 0.2) @?= UTCTime (fromGregorian 2026 12 7) (24 * 3600 - 1)
     ]
   where
-    firstWindow = utc 1 0
+    firstWindowStart = utc 1 0
+    day = fromGregorian 2026 12 8
 
 
 -- | 'commentNews': the five clauses and their order, with the window's
@@ -175,7 +181,7 @@ commentTests =
     humanLate = editedComment 5 humanName (utc 7 30) (utc 9 5) "Old."
     botNew = conversationComment 6 botName (utc 9 0) "Posted."
     botNewEdited = editedComment 6 botName (utc 9 0) (utc 9 20) "Posted, updated."
-    new comment = NewsItem {at = comment.at, event = NewComment $ facts comment}
+    new comment = NewsItem {at = comment.at, event = CommentAdded $ facts comment}
     edited comment = NewsItem {at = comment.updatedAt, event = CommentEdited $ facts comment}
     facts comment = CommentNews {by = comment.by, body = comment.body, url = comment.url}
 
@@ -249,6 +255,8 @@ headTests =
     , testCase "the count is Nothing when the window lacks either head's item; the poll's time without the new one" $ do
         headNews polledAt (seenHead a) (at b [committed b (utc 8 20)])
             @?= Just (moved (utc 8 20) HeadNews {from = a, to = b, push = PlainPush Nothing})
+        headNews polledAt (seenHead a) (at b [committed a (utc 8 5)])
+            @?= Just (moved polledAt HeadNews {from = a, to = b, push = PlainPush Nothing})
         headNews polledAt (seenHead a) (at b [])
             @?= Just (moved polledAt HeadNews {from = a, to = b, push = PlainPush Nothing})
     , testCase "a force push ending at the head now names its pusher and counts nothing, even with both items held" $ do
@@ -285,18 +293,25 @@ headTests =
 
 
 -- | 'checksNews' and 'checkSummary': the two clauses, the red and the
--- newly red names.
+-- newly red names, the head move.
 checksTests :: [TestTree]
 checksTests =
     [ testCase "1: nothing seen and a required check now, or the facts changed: the summary at the poll's time" $ do
-        checksNews polledAt emptyWatchState [green]
+        checksNews polledAt emptyWatchState (onHead b [green])
             @?= Just NewsItem {at = polledAt, event = ChecksChanged $ summaryOf [(Pass, 1)] [] []}
-        checksNews polledAt (seenChecks [green]) [red]
+        checksNews polledAt (seenChecks [green]) (onHead b [red])
             @?= Just NewsItem {at = polledAt, event = ChecksChanged $ summaryOf [(Fail, 1)] [name] [name]}
+    , testCase "1: a standing red beside another check's change: the summary with the standing one not newly red" $
+        checksNews polledAt (seenChecks [red]) (onHead b [red, docsRed])
+            @?= Just NewsItem {at = polledAt, event = ChecksChanged $ summaryOf [(Fail, 2)] [name, docsName] [docsName]}
+    , testCase "1: the head moved: the same names and facts are news again, every red on the new head newly red" $ do
+        checksNews polledAt (seenChecks [red]) {headSha = Just a} (onHead b [red])
+            @?= Just NewsItem {at = polledAt, event = ChecksChanged $ summaryOf [(Fail, 1)] [name] [name]}
+        checksNews polledAt (seenChecks [red]) {headSha = Just b} (onHead b [red]) @?= Nothing
     , testCase "2: the same names and facts, in any order, or an optional check alone: nothing" $ do
-        checksNews polledAt (seenChecks [green]) [green] @?= Nothing
-        checksNews polledAt (seenChecks [green, docs]) [docs, green] @?= Nothing
-        checksNews polledAt emptyWatchState [optional] @?= Nothing
+        checksNews polledAt (seenChecks [green]) (onHead b [green]) @?= Nothing
+        checksNews polledAt (seenChecks [green, docs]) (onHead b [docs, green]) @?= Nothing
+        checksNews polledAt emptyWatchState (onHead b [optional]) @?= Nothing
     , testCase "the summary: a bucket per required check with its count, the red names in the rollup's order" $ do
         checkSummary [] (seenOf [green, red, docs]) @?= summaryOf [(Pass, 2), (Fail, 1)] [name] [name]
         checkSummary [] [] @?= summaryOf [] [] []
@@ -311,6 +326,10 @@ checksTests =
     ]
   where
     name = CheckName "check"
+    docsName = CheckName "docs"
+    a = fullSha "a"
+    b = fullSha "b"
+    onHead sha = pullActivity 7 Open sha Mergeable [] [] [] []
     green = checkRun "check" Required (CompletedWith ConclusionSuccess) (Just $ jobRef 100000000204 10000000200 1)
     red = checkRun "check" Required (CompletedWith ConclusionFailure) (Just $ jobRef 100000000204 10000000200 2)
     cancelled = checkRun "check" Required (CompletedWith ConclusionCancelled) Nothing
@@ -361,6 +380,7 @@ stateTests =
             @?= Just NewsItem {at = utc 9 5, event = PullClosed human}
     , testCase "2: nothing seen and no item in the window, or read open: nothing, saved silently" $ do
         pullStateNews polledAt emptyWatchState (inState Merged []) @?= Nothing
+        pullStateNews polledAt emptyWatchState (inState Closed []) @?= Nothing
         pullStateNews polledAt emptyWatchState (inState Open [reopening humanName (utc 9 12)]) @?= Nothing
     , testCase "3: the same state: nothing, even with a closing item in the window" $
         pullStateNews polledAt (seenState Closed) (inState Closed [closing humanName (utc 9 5)]) @?= Nothing
@@ -377,7 +397,7 @@ stateTests =
 pollTests :: [TestTree]
 pollTests =
     [ testCase "items at one time keep the kinds' order: thread, head, checks, mergeable, closed; earlier first" $ do
-        let (news, _) = newsOf bots poll seen
+        let (news, _) = newsOf bots seen poll
         map (\item -> (item.at, kindWord item.event)) news.items
             @?= [ (utc 8 50, "comment")
                 , (polledAt, "thread")
@@ -388,7 +408,7 @@ pollTests =
                 ]
         (news.number, news.title) @?= (PullNumber 7, "Pull request 7")
     , testCase "the items are in time order across the kinds: a head's commit dated before a comment comes first" $ do
-        let (news, _) = newsOf bots poll {activity = withCommit} seen
+        let (news, _) = newsOf bots seen poll {activity = withCommit}
         map (\item -> (item.at, kindWord item.event)) news.items
             @?= [ (utc 8 45, "head")
                 , (utc 8 50, "comment")
@@ -398,7 +418,7 @@ pollTests =
                 , (polledAt, "closed")
                 ]
     , testCase "the state left: the reported marks added, the baselines seen, UNKNOWN keeps the seen value" $ do
-        let (_, next) = newsOf bots poll seen
+        let (_, next) = newsOf bots seen poll
         map (\mark -> (mark.url, mark.updatedAt)) next.comments @?= [(comment.url, utc 8 50)]
         next.reviews @?= []
         next.lineComments @?= []
@@ -407,7 +427,7 @@ pollTests =
         map (.name) next.checks @?= [CheckName "check"]
         next.mergeable @?= Just Conflicting
         (next.since, seen.since) @?= (Just $ utc 8 0, Just $ utc 8 0)
-        let (_, unknown) = newsOf bots poll {activity = activityWith Closed MergeableUnknown []} seen
+        let (_, unknown) = newsOf bots seen poll {activity = activityWith Closed MergeableUnknown []}
         unknown.mergeable @?= Just Mergeable
     , testCase "the held items and a poll's fresh ones merge in time order, a held item first on a tie" $ do
         let held = [itemAt (utc 9 0) "held", itemAt (utc 9 5) "held later"]
@@ -422,7 +442,8 @@ pollTests =
     activityWith state mergeable timeline =
         pullActivity 7 state (fullSha "b") mergeable [comment] [] [resolved] timeline [green]
     withCommit = activityWith Closed Conflicting [committed (fullSha "b") (utc 8 45)]
-    poll = PollFacts {number = PullNumber 7, activity = activityWith Closed Conflicting [], polledAt, since = window}
+    poll =
+        PollFacts {number = PullNumber 7, activity = activityWith Closed Conflicting [], polledAt, windowStart = window}
     seen =
         emptyWatchState
             { since = Just $ utc 8 0
@@ -431,9 +452,9 @@ pollTests =
             , headSha = Just $ fullSha "a"
             , mergeable = Just Mergeable
             }
-    itemAt time body = NewsItem {at = time, event = NewComment CommentNews {by = human, body, url = comment.url}}
+    itemAt time body = NewsItem {at = time, event = CommentAdded CommentNews {by = human, body, url = comment.url}}
     bodyOf item = case item.event of
-        NewComment facts -> facts.body
+        CommentAdded facts -> facts.body
         other -> "not a comment: " <> kindWord other
 
 
@@ -465,7 +486,7 @@ wakeTests =
     ]
   where
     table =
-        [ ("NewComment", NewComment commentFacts, False)
+        [ ("CommentAdded", CommentAdded commentFacts, False)
         , ("CommentEdited", CommentEdited commentFacts, False)
         , ("Reviewed approved", Reviewed $ reviewIn ReviewApproved, True)
         , ("Reviewed commented", Reviewed $ reviewIn ReviewCommented, False)

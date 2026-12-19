@@ -2609,6 +2609,19 @@ the precedence clause places elsewhere).
 Doubts: `bucketOfProgress` sits beside it for the jobs' and steps'
 progress, which carry no `CheckFacts`.
 
+Amended 2026-12-19 (review round 2): `allPass :: [Bucket] -> Bool`
+joins `bucketOf` and `isRed` beside `Bucket`: the green rule over a set
+of required checks (at least one, none Pending, none red; a Skipping
+check does not block a merge), which `statusVerdict`'s green clause and
+the watch wake's `allPassing` both read, where the wake had restated
+the verdict's rule in its own words. Reason: one rule in two spellings
+drifts. The module then stood at 505 lines against the 500 limit and
+split by topic, as `Gate` did: the names and ids (the check and job
+names with their two conversions, the job, run and workflow ids, the
+attempt, the step name) are `GitHub.Checks.Names`, re-exported by
+`GitHub.Checks`, so every importer reads as before. Refused: a trimmed
+haddock to pass the limit (the reading row's own miss class).
+
 ## 2026-12-18: The workflow runs are their own read effect, and the REST spellings ride the shared enums
 
 `GitHub.Effect.Runs` holds five reads: a job, its log, a run, a run's
@@ -2784,6 +2797,13 @@ Amended 2026-12-18 (the re-pass):
   or a status context has no job, so its `classify JOB` would be a usage
   error the tool already knows (exit 2), and a next line is what to run
   next.
+
+Amended 2026-12-19 (review round 2): the green clause is `allPass` over
+the required checks' buckets (the entry "`bucketOf` lives beside
+`Bucket`, and a red check is Fail or Cancel"), tried after the pending
+clause and before the empty one, which is what remains once red and
+pending are excluded; the `StatusVerdict` constructors follow that
+order, and the exits are unchanged.
 
 ## 2026-12-18: `checks status` writes no state
 
@@ -3244,8 +3264,8 @@ a `User` and 0 of 39 unresolved did (read 2026-12-19). The fixtures
 needed no new key: every thread node of the seven fixtures that hold
 threads already carried `resolvedBy` (the captures came from a richer
 query than the tree asked); the key is read since this change, and the
-conversation group's haddock in `GitHub.WireTest` says so. The ripple:
-`Bounded` and `Enum` leave the type (the threads test lists the three
+conversation group's haddock in `GitHub.WireTest` says so. What else
+changed: `Bounded` and `Enum` leave the type (the threads test lists the three
 shapes by hand); the threads golden's resolution becomes a tagged object
 (`{"tag": "Resolved", "contents": "example-user"}`, `{"tag":
 "Unresolved"}`); `Login` decodes from JSON through its parser, since the
@@ -3318,6 +3338,21 @@ were last seen; every red one when nothing was seen), which the
 `decisions` wake reads (the wait's entry); the text form prints them as
 `new red: ...` after `red: ...`.
 
+Amended 2026-12-19 (review round 2): once the head moved, the checks
+seen count for nothing: the new head's rollup is a first sighting, so
+its summary is news whenever it holds a required check (an empty rollup
+on a fresh head is not, as on a first poll), and every red on it is
+newly red; `checksNews` takes the activity, for its head beside its
+checks. Reason: a required check seen red on the old head and read red
+on the new one within one poll (a fast status, settled before the poll
+after the push) was not newly red by name and did not wake the wait,
+though it is the new head's own first red and the thing the agent
+pushed to fix. Refused: the seen checks keyed by head in the state (a
+second list for one rule, where the saved head already says whose the
+checks are). Doubts: a push whose rollup is still empty at the first
+poll after it prints nothing for the checks on that poll and the
+summary on the next, while the head move itself prints at once.
+
 ## 2026-12-19: A head move counts the timeline's own commits, or nothing
 
 `HeadMoved` is news when the head read differs from the saved head.
@@ -3373,6 +3408,10 @@ for what it decides. `Render.Conversation` holds `bodyLines`,
 consumers; `commentLines` and `authorLine` are `Threads.Render`'s again,
 private, since the watch renders a comment on its own item line and the
 two had one consumer after the move.
+
+Amended 2026-12-19 (review round 2): `Watch.Internal.Window` holds
+`secondBefore` too, the start a poll leaves for the next call (the
+wait's entry).
 
 ## 2026-12-19: The watch's four flags are decided scope
 
@@ -3463,6 +3502,50 @@ Amended 2026-12-19 (review round 1):
 - The next line on the bound is unchanged: `watch [N...] --wait` with the
   call's `--bound` and `--wake all`, never `--since`.
 
+Amended 2026-12-19 (review round 2):
+
+- The saved `since` is the whole second before the last poll's start
+  (`secondBefore` in `Watch.Internal.Window`), and the first-poll
+  default is the whole second before 24 hours back. Reason: GitHub dates
+  an item at whole seconds and filters the timeline strictly at
+  `since:` (the review's adversarial reader's probe of 2026-12-19 over
+  this repository's pull request 4, merged at 04:08:12Z:
+  `since: 2026-12-19T04:08:11.999Z` returns the merge,
+  `since: 2026-12-19T04:08:12Z` returns no item), while a poll's start
+  is a nanosecond clock read (the sandbox's state file held
+  `since: 2026-12-19T12:26:22.940372492Z`), so an item dated in the
+  poll's own second and landing after its read fell between two windows
+  for good; the one-second overlap reads that second again, and the
+  marks and the baselines keep it from printing twice, as the overlap
+  with the last poll already does. The help's last window clause reads
+  "the next plain call starts at the second before this call's poll";
+  the state entry and `docs/agents/cli.md`'s State rule follow. Refused:
+  widening by the clock's skew too (unmeasured; a skew past a second
+  reopens this entry). Doubts: `--since T` at an item's exact second
+  keeps a comment dated T (the comments cut is inclusive) and loses a
+  timeline item dated T (GitHub's filter is strict); the flag's value is
+  taken as given, and a session that wants that item names a second
+  earlier.
+- The wake's `allPassing` reads `allPass` beside `Bucket`, the one
+  green rule `statusVerdict` reads too (the entry "`bucketOf` lives
+  beside `Bucket`, and a red check is Fail or Cancel"), where it had
+  restated the rule in its own words.
+- `Polled` holds the pull request, the title and the fresh items alone:
+  the open test reads the carried state's `pullState`, and the report's
+  news is built from the held items, so nothing is stored twice.
+- The names: a conversation comment created inside the window is
+  `CommentAdded`, named as its sibling `CommentEdited` is (the JSON tag
+  follows; the design patch at the close names it); the window start a
+  pull request reads with is `windowStart` on `WatchedPull` and on
+  `PollFacts`, and the first-poll default `firstWindowStart`, where
+  `since` named five fields with three meanings; the state's lookups
+  are `commentReportedAt` and `threadSeenResolution` beside
+  `reviewReported` and `lineCommentReported`, a lookup named for what it
+  answers and a predicate for what it asks; `newsOf`, `replacing`,
+  `adding`, `windowStart` and `reportSince` take the saved before the
+  read, as the module's other helpers do, and the two window functions
+  take their arguments in the order their haddocks name them.
+
 ## 2026-12-19: `--since TIME` is RFC 3339 with a zone
 
 `--since` takes `2026-12-19T03:00:00Z` (a fraction allowed) or an offset
@@ -3490,6 +3573,11 @@ parser's page: `time` 1.14's `Data.Time.Format.ISO8601`
 (`hackage.haskell.org/package/time-1.14/docs/Data-Time-Format-ISO8601.html`),
 whose `iso8601ParseM` reads a `UTCTime` from the `Z` form and a
 `ZonedTime` from the offset form.
+
+Amended 2026-12-19 (review round 2): the help's last clause reads "and
+the next plain call starts at the second before this call's poll",
+since the saved start is the whole second before the poll's (the wait's
+entry); the flag's own text says "the second before the last poll's".
 
 ## 2026-12-19: The watch state is `watch/<pr>.json`, lists of records, version 1
 
@@ -3530,6 +3618,12 @@ for an unreported item is the defect, and a baseline overwritten at
 every poll is right: `--since` earlier than a poll's window now reveals
 what that poll saw and did not report.
 
+Amended 2026-12-19 (review round 2): the file's `since` is the whole
+second before the last poll's start (the wait's entry); the lookups are
+`commentReportedAt`, `reviewReported`, `lineCommentReported` and
+`threadSeenResolution`; `AGENTS.md`'s Words list teaches "mark" and
+"baseline", the two kinds of thing the file holds.
+
 ## 2026-12-19: The checks' next lines name `watch N --wait`
 
 The pending or empty rollup's next line, `RunStillInProgress`'s stop and
@@ -3560,7 +3654,8 @@ Doubts: none; the design block is patched at the close.
 Amended 2026-12-19 (review round 1): the sum gains `NothingOpen` beside
 `SinglePoll`, `Woke` and `BoundElapsed`: a wait whose poll found no
 watched pull request open, exit 0, which the verdict names (the wait's
-entry); `watch.json`'s tag spells it.
+entry); the JSON `ending` tag spells it, as `watch.json` spells
+`SinglePoll`, and the nothing-open cases assert the ending as a value.
 
 ## 2026-12-19: `WatchError` gains `WatchStateUnusable`
 
@@ -3632,3 +3727,12 @@ a suffix-insensitive compare in the comment clauses, which would leave
 profile does not. Doubts: a `Bot` whose login GraphQL already spells
 with the suffix has not been seen; the decoder leaves such a login as
 sent.
+
+Amended 2026-12-19 (review round 2): the vendor pages behind the fact.
+The GraphQL reference's `Bot` object, on its Apps page
+(`docs.github.com/en/graphql/reference/apps`), is "A special type of
+user which takes actions on behalf of GitHub Apps." with `login` "The
+username of the actor."; no page read, GraphQL's or REST's, states
+whether that username carries the suffix, which is why the live read
+decides, as the head-move entry's reads do. The actor decoder's haddock
+names the page the same way.

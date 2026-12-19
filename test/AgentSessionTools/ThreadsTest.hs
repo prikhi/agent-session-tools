@@ -112,6 +112,9 @@ tests =
                     runPureEff $ runFake world $ runActivityFake $ threads $ input EveryThread (PullNumber 7)
             calls @?= [GotConversation $ PullNumber 7]
             length (filter isGitHubCall calls) @?= threadsRequests
+        , testCase "the conversation read answers from the scripted head: a world holding activityReads alone" $ do
+            let scripted = emptyWorld {activityReads = Map.fromList [((repository, PullNumber 7), [activity])]}
+            runWith scripted EveryThread (PullNumber 7) @?= run EveryThread (PullNumber 7)
         , testCase "a number GitHub does not have is NotFound at the pull request's path, the caller's usage error" $ do
             let missing = ConversationUnread $ NotFound $ pullPath repository $ PullNumber 8
             run EveryThread (PullNumber 8) @?= Left missing

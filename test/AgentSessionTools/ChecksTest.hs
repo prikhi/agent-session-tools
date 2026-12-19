@@ -209,7 +209,7 @@ statusTests =
         assertGolden "checks-status.json" report
         required <- assertRight $ status world RequiredOnly
         (required.optional, required.required) @?= (Nothing, report.required)
-    , testCase "the exit by one world per clause and per clause order: red, conflicting, pending, empty, green" $ do
+    , testCase "the exit by one world per clause and per clause order: red, conflicting, pending, green, empty" $ do
         mapM_
             ( \(name, held, expected) -> do
                 report <- assertRight $ status held RequiredOnly

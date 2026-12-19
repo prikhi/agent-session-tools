@@ -119,7 +119,7 @@ itemLines kindWidth item = line : bodyBlock
   where
     line = wholeSeconds item.at <> "  " <> T.justifyLeft kindWidth ' ' (kindWord item.event) <> "  " <> facts
     (facts, bodyBlock) = case item.event of
-        NewComment comment -> (commentFacts comment, cutLines comment.body)
+        CommentAdded comment -> (commentFacts comment, cutLines comment.body)
         CommentEdited comment -> (commentFacts comment, cutLines comment.body)
         Reviewed review ->
             ( loginWord review.by <> "  " <> reviewStateName review.state <> "  " <> urlWord review.url

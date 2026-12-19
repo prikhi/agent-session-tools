@@ -1,14 +1,17 @@
 {- | The @watch@ state file @watch/\<pr\>.json@: where it lies
-('watchStateFile'), its shape ('WatchState': the last poll's start; the
+('watchStateFile'), its shape ('WatchState': the next window's start; the
 reported marks, written when an item was reported and never otherwise,
 which are the conversation comments with each one's @updatedAt@, the
 reviews and the line comments; the seen baselines, written at every
 poll, which are the pull request's state, the threads with their
 resolution, the head, the required checks' facts and the known mergeable
-value), its codec ('watchStateCodec'), and the lookups by url
-('reportedUpdatedAt', 'reviewReported', 'lineCommentReported',
-'threadResolutionSeen') with the state at the poll's start ('withSince').
-The vendor's facts are saved, never a bucket; the decision that reads and
+value), its codec ('watchStateCodec'), the lookups by url
+('commentReportedAt', 'reviewReported', 'lineCommentReported',
+'threadSeenResolution'), and 'withSince', the state with a window start
+as its @since@. The vendor's facts are saved, never a bucket
+('AgentSessionTools.GitHub.Checks.Bucket'), since a bucket is computed
+from the facts ('AgentSessionTools.GitHub.Checks.bucketOf') and nothing
+is stored that another value determines; the decision that reads and
 rewrites the lists is "AgentSessionTools.Watch.Internal.News".
 -}
 module AgentSessionTools.Watch.State
@@ -19,10 +22,10 @@ module AgentSessionTools.Watch.State
     , watchStateFile
     , emptyWatchState
     , watchStateCodec
-    , reportedUpdatedAt
+    , commentReportedAt
     , reviewReported
     , lineCommentReported
-    , threadResolutionSeen
+    , threadSeenResolution
     , withSince
     ) where
 
@@ -45,7 +48,9 @@ import AgentSessionTools.State (StateCodec, StateDir, recordCodec, stateFilePath
 -- named.
 data WatchState = WatchState
     { since :: Maybe UTCTime
-    -- ^ The last poll's start, which the next call's window begins at;
+    -- ^ The window start the next call begins at: the whole second
+    -- before the last poll's start
+    -- ('AgentSessionTools.Watch.Internal.Window.secondBefore');
     -- 'Nothing' before the first poll.
     , pullState :: Maybe PullState
     -- ^ The pull request's state as last seen; 'Nothing' before the
@@ -68,9 +73,8 @@ data WatchState = WatchState
     -- ^ The required checks as last seen: each name with the vendor's
     -- facts.
     , mergeable :: Maybe MergeableState
-    -- ^ The mergeable value as last seen known: never @UNKNOWN@ (a poll
-    -- that reads it keeps the value saved); 'Nothing' while no poll read
-    -- a known one.
+    -- ^ The last known mergeable value: a poll that reads @UNKNOWN@
+    -- keeps the saved value; 'Nothing' until a poll reads a known one.
     }
     deriving stock (Eq, Show, Generic)
 
@@ -163,8 +167,8 @@ watchStateCodec = recordCodec 1
 -- | The @updatedAt@ a conversation comment was reported with, by its url;
 -- 'Nothing' for a comment never reported. From a state holding the url
 -- @u@ reported at 09:00, the lookup of @u@ is 09:00.
-reportedUpdatedAt :: Url -> WatchState -> Maybe UTCTime
-reportedUpdatedAt url state = (.updatedAt) <$> find ((== url) . (.url)) state.comments
+commentReportedAt :: Url -> WatchState -> Maybe UTCTime
+commentReportedAt url state = (.updatedAt) <$> find ((== url) . (.url)) state.comments
 
 
 -- | Whether a review was reported, by its url.
@@ -179,12 +183,12 @@ lineCommentReported url state = url `elem` state.lineComments
 
 -- | The resolution a thread was last seen with, by its root comment's
 -- url; 'Nothing' for a thread never seen.
-threadResolutionSeen :: Url -> WatchState -> Maybe ThreadResolution
-threadResolutionSeen url state = (.resolution) <$> find ((== url) . (.url)) state.threads
+threadSeenResolution :: Url -> WatchState -> Maybe ThreadResolution
+threadSeenResolution url state = (.resolution) <$> find ((== url) . (.url)) state.threads
 
 
--- | The state with the poll's start as its @since@, which the next
--- call's window begins at. From the empty state and 09:00, a state whose
--- since is 09:00 and nothing else set.
+-- | The state with the time given as its @since@, the window start the
+-- next call begins at. From the empty state and 08:59:59, a state whose
+-- since is 08:59:59 and nothing else set.
 withSince :: UTCTime -> WatchState -> WatchState
-withSince polledAt state = state {since = Just polledAt}
+withSince start state = state {since = Just start}
