@@ -1,25 +1,18 @@
 {-# LANGUAGE TypeFamilies #-}
 
-{- | Reading a pull request's activity, all of it, its conversation alone,
-or its head's checks alone: one GraphQL query per pull request. The
-activity read fetches the comments (newest first by @updatedAt@, read
-until the first older than the window), the reviews, the review threads,
-the timeline items since the window, the head's rollup with the required
-flag and run attempt, and whether it is mergeable. The conversation read
-asks the same query with the timeline and the checks left out and no
-window, so every comment, review and thread comes whole. The checks read
-asks it with the checks alone, so the head's rollup comes with the pull
-request's own facts and nothing else. Each connection is paged on its
-own cursor and checked against its stated count. A function whose
-effects include 'Activity' and no write effect can only read. The query
-and its variables are "AgentSessionTools.GitHub.Internal.Activity.Query";
-the decoders of its reply and the window cut are
-"AgentSessionTools.GitHub.Internal.Wire.Activity"; the conversation
-reply's decoders are "AgentSessionTools.GitHub.Internal.Wire.Conversation",
-the checks reply's "AgentSessionTools.GitHub.Internal.Wire.Checks". The
-requests one read makes are a constant beside it, plus one per page past
-the first of any connection, which the parity test checks against the
-fixture server's count.
+{- | Reading a pull request's activity, its conversation or its head's checks:
+one GraphQL query per pull request, asked whole, or with the timeline
+and the checks left out and no window, or with the checks alone; each
+connection paged on its own cursor and checked against its stated count.
+A function whose effects include 'Activity' and no write effect can only
+read. The query and its variables are
+"AgentSessionTools.GitHub.Internal.Activity.Query"; the reply decoders
+are "AgentSessionTools.GitHub.Internal.Wire.Activity" (the activity and
+the window cut), "AgentSessionTools.GitHub.Internal.Wire.Conversation"
+and "AgentSessionTools.GitHub.Internal.Wire.Checks". The requests one
+read makes are a constant beside it, plus one per page past the first of
+any connection, which the parity test checks against the fixture
+server's count.
 -}
 module AgentSessionTools.GitHub.Effect.Activity
     ( Activity (..)
@@ -155,7 +148,7 @@ getConversationRequests = 1
 -- 100 contexts; one more per further 100. The rate-limit cost: one
 -- query of the checks alone costs one point at a node count of 101,
 -- probed with @rateLimit { cost nodeCount }@ added to a copy of the
--- query (read 2026-12-18 on a rollup of 86 contexts).
+-- query on a rollup of 86 contexts.
 getChecksRequests :: Int
 getChecksRequests = 1
 

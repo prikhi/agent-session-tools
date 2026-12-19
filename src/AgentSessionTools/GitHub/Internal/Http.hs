@@ -1,10 +1,10 @@
-{- | The surfaces over one request to GitHub, for REST and GraphQL: one
-object, a paged listing (the @Link@ header), a write by POST or PATCH, a
-write whose body is ignored, the body behind a redirect (the one request
-that leaves the API host, with no token), a GraphQL document and a
-connection paged by cursor, each listing's count checked against the
-total GitHub stated. The request itself (the client, its turn, the send,
-the retries and the classification) is
+{- | The reads and writes over one request to GitHub, for REST and
+GraphQL: one object, a paged listing (the @Link@ header), a write by POST
+or PATCH, a write whose reply's body is ignored, the body behind a
+redirect (the one request that leaves the API host, with no token), a
+GraphQL document and a connection paged by cursor, each listing's count
+checked against the total GitHub stated. The request itself (the client,
+its turn, the send, the retries and the classification) is
 "AgentSessionTools.GitHub.Internal.Http.Request", whose client this
 module re-exports for the interpreters and the wiring.
 -}
@@ -83,7 +83,7 @@ import AgentSessionTools.GitHub.Internal.Http.Request
     , sendBare
     )
 import AgentSessionTools.GitHub.Internal.Http.Spacing (nextStart, readSpacing, requestSpacing, writeSpacing)
-import AgentSessionTools.GitHub.Internal.Http.Status (Reply (..), classifyRedirect)
+import AgentSessionTools.GitHub.Internal.Http.Status (Reply (..), classifyRedirect, classifyStorage)
 import AgentSessionTools.GitHub.Internal.Http.Transport (transportOf)
 import AgentSessionTools.GitHub.Internal.Http.Types (GraphQLDocument)
 import AgentSessionTools.GitHub.Types (ApiPath, graphqlPath)
@@ -201,12 +201,13 @@ postEmpty client path body = void <$> fetch client (PostRest body) path (request
 -- @Location@ names where the body is, then GET that URL on a bare
 -- request ('sendBare': the User-Agent alone, no token, no redirect
 -- followed, no retry). The first GET is a counted API request, sorted
--- through 'classifyRedirect' (a 302 without a @Location@, and every
--- other status, as any read's is); the second leaves the API host, and
--- its reply is read by status alone: a 404 is @Right Nothing@ (nothing
--- is stored there), a 2xx is the body, anything else is
--- 'UnexpectedStatus'. From a 302 to a URL that answers 200 with
--- @hello@, the answer is @Right (Just "hello")@.
+-- through 'classifyRedirect': a 302 carrying a @Location@ is let
+-- through; every other reply, a 302 with no @Location@ included, is
+-- sorted as any read's is. The second GET leaves the API host, and its
+-- reply is sorted by 'classifyStorage': a 404 is @Right Nothing@
+-- (nothing is stored there), a 2xx is the body, anything else is
+-- 'DownloadFailed'; an 'ApiFailure' either way. From a 302 to a URL that
+-- answers 200 with @hello@, the answer is @Right (Just "hello")@.
 getRedirectedBody
     :: (IOE :> es, Log :> es, Clock :> es)
     => Client
@@ -221,25 +222,26 @@ getRedirectedBody client path =
                 result <- liftIO $ try $ sendBare client.settings.userAgent target
                 pure $ case result of
                     Left (failure :: Req.HttpException) -> Left $ NoReply $ transportOf failure
-                    Right Nothing -> Left $ Undecodable "location: not an http(s) URL"
-                    Right (Just blob)
-                        | blob.status == 404 -> Right Nothing
-                        | blob.status >= 200 && blob.status < 300 -> Right $ Just blob.body
-                        | otherwise -> Left $ UnexpectedStatus blob.status
+                    Right Nothing -> Left $ Undecodable "location: scheme not http(s)"
+                    Right (Just download) -> classifyStorage download
 
 
 -- | Where a 302 points: its @Location@ header as a URI. A reply of
 -- another status is the status the tool did not expect here (the
 -- classifier let a 2xx through, as any read's would, but a body in
 -- place of a redirect is not what this read asked for); a @Location@
--- that is not a URL is 'Undecodable', naming the header.
+-- that is not a URI is 'Undecodable', naming the header; an
+-- 'ApiFailure' either way. A 302 with no @Location@ never reaches here
+-- through 'classifyRedirect', which sorts it first; the clause for it
+-- keeps this function total over any reply. From a 302 whose
+-- @Location@ is @https://storage.test/log@ it is that URI.
 redirectTarget :: Reply -> Either ApiFailure URI.URI
 redirectTarget reply
     | reply.status /= 302 = Left $ UnexpectedStatus reply.status
     | otherwise = case lookup "location" reply.headers of
         Nothing -> Left $ UnexpectedStatus reply.status
         Just location ->
-            maybe (Left $ Undecodable "location: not a URL") Right $ URI.mkURI $ decodeLenient location
+            maybe (Left $ Undecodable "location: not a URI") Right $ URI.mkURI $ decodeLenient location
 
 
 -- | POST a GraphQL document with its variables and decode the answer's

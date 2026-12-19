@@ -1,12 +1,13 @@
 {- | A workflow run and its jobs as the REST Actions API shows them: a
 job with its steps and the machine that ran it ('Job', 'Step', 'Runner'),
-a run with its attempt and the workflow and branch it ran for
-('WorkflowRun'), and a job's log as lines ('JobLog'). The ids, names and
-progress they share with the rollup are "AgentSessionTools.GitHub.Checks"'s,
-so one enum carries a status or a conclusion whichever API sent it. The
+a run with its attempt and its workflow ('WorkflowRun'), and a job's log
+as lines ('JobLog'). The ids, names and progress they share with the
+rollup are "AgentSessionTools.GitHub.Checks"'s, so 'CheckRunProgress'
+carries a status or a conclusion, from whichever API sent it. The
 runner, which a report carries and a state file holds, encodes to and
 decodes from JSON through aeson's generic encoding; the rest are read
-and judged, never stored.
+and judged, never stored. A field the tool does not read is not
+decoded (the rule of "AgentSessionTools.GitHub.Internal.Wire").
 -}
 module AgentSessionTools.GitHub.Runs
     ( Job (..)
@@ -21,11 +22,10 @@ import Data.Text (Text)
 import GHC.Generics (Generic)
 
 import AgentSessionTools.GitHub.Checks (CheckRunProgress, JobId, JobName, RunAttempt, RunId, StepName, WorkflowId)
-import AgentSessionTools.GitHub.Types (Branch, Sha)
 
 
 -- | One job of a workflow run (@GET /repos/{owner}/{repo}/actions/jobs/{job_id}@,
--- "Get a job for a workflow run"), as the latest read showed it.
+-- "Get a job for a workflow run").
 data Job = Job
     { jobId :: JobId
     -- ^ The job's id; a re-run gives the job a new one.
@@ -40,11 +40,9 @@ data Job = Job
     -- completed.
     , steps :: [Step]
     -- ^ Its steps as the API lists them, in order; none for a job no
-    -- machine took.
+    -- machine took (skipped, or cancelled before a runner took it).
     , runner :: Runner
     -- ^ The machine that ran it, and the labels it asked for.
-    , workflowName :: Maybe Text
-    -- ^ The workflow's name; 'Nothing' when the API sent null.
     }
     deriving stock (Eq, Show)
 
@@ -53,11 +51,10 @@ data Job = Job
 data Step = Step
     { name :: StepName
     -- ^ The step's name as the workflow spells it.
-    , number :: Int
-    -- ^ The step's number in the job; the numbers skip where the API
-    -- leaves hidden steps out, so it is not an index into the list.
     , progress :: CheckRunProgress
-    -- ^ How far the step got.
+    -- ^ How far the step got: the check run's enum, shared, since a
+    -- step's @status@ and @conclusion@ take the same values (the module
+    -- header).
     }
     deriving stock (Eq, Show)
 
@@ -89,10 +86,6 @@ data WorkflowRun = WorkflowRun
     -- ^ The latest attempt (@run_attempt@).
     , workflowId :: WorkflowId
     -- ^ The workflow the run is of (@workflow_id@).
-    , headBranch :: Branch
-    -- ^ The branch the run ran for (@head_branch@).
-    , headSha :: Sha
-    -- ^ The commit the run ran on (@head_sha@).
     , progress :: CheckRunProgress
     -- ^ How far the latest attempt got.
     }

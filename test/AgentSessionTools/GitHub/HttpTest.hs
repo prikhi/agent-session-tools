@@ -448,13 +448,23 @@ rateLimits =
         ]
 
 
--- | The redirect read and the empty-bodied post.
+-- | The redirect read and the empty-bodied post. The bare request's rule,
+-- no Authorization header on the storage host, imitates a vetted
+-- reference: gh's own download of a job log, whose redirect Go's
+-- @net/http@ client follows without forwarding the Authorization header
+-- to another host (the @Client.Do@ documentation: sensitive headers are
+-- dropped on a redirect to a different domain); the project's own probe
+-- found the download byte-identical with and without the token (the
+-- entry "A job's log is a redirect to GitHub's storage, fetched without
+-- the token").
 redirects :: TestTree
 redirects =
     testGroup
         "redirects and empty posts"
         [ testCase
-            "the redirect read: the 302's Location is fetched on a bare request, the User-Agent on it and no token; a 200 is the body"
+            ( "the redirect read: the 302's Location is fetched on a bare request, the User-Agent on it and no"
+                <> " token; a 200 is the body"
+            )
             $ withFixture (redirectServer $ jsonReply status200 [] "hello")
             $ \port seen -> do
                 client <- testClient port
@@ -466,22 +476,22 @@ redirects =
                     @?= [Just $ "Bearer " <> TE.encodeUtf8 testTokenText, Nothing]
                 map (lookup "user-agent" . (.headers)) requests
                     @?= replicate 2 (Just $ TE.encodeUtf8 toolUserAgent.unUserAgent)
-        , testCase "the redirect read: the storage's 404 is Right Nothing; another storage status is UnexpectedStatus" $ do
-            withFixture (redirectServer $ responseLBS status404 [] "<Error><Code>BlobNotFound</Code></Error>") $ \port _ -> do
+        , testCase "the redirect read: the storage's 404 is Right Nothing; another storage status, DownloadFailed" $ do
+            withFixture (redirectServer $ responseLBS status404 [] storageNotFound) $ \port _ -> do
                 client <- testClient port
                 (result, _, _) <- run $ getRedirectedBody client logs
                 assertRight result >>= (@?= Nothing)
             withFixture (redirectServer $ responseLBS status403 [] "") $ \port _ -> do
                 client <- testClient port
                 (result, _, _) <- run $ getRedirectedBody client logs
-                assertLeft result >>= (@?= UnexpectedStatus 403)
+                assertLeft result >>= (@?= DownloadFailed 403)
         , testCase "the redirect read: a 302 with no Location is UnexpectedStatus 302, nothing fetched after it" $
             withFixture (\_ -> pure $ responseLBS status302 [] "") $ \port seen -> do
                 client <- testClient port
                 (result, _, _) <- run $ getRedirectedBody client logs
                 assertLeft result >>= (@?= UnexpectedStatus 302)
                 seen >>= (@?= 1) . length
-        , testCase "the redirect read: a 500 from the API path is ServerError, as any read's; a 200 there is unexpected" $ do
+        , testCase "the redirect read: a 500 from the API path is ServerError, as any read's; a 200 there, unexpected" $ do
             withFixture (\_ -> pure $ jsonReply status500 [] "{}") $ \port _ -> do
                 client <- testClient port
                 (result, _, _) <- run $ getRedirectedBody client logs
@@ -490,7 +500,7 @@ redirects =
                 client <- testClient port
                 (result, _, _) <- run $ getRedirectedBody client logs
                 assertLeft result >>= (@?= UnexpectedStatus 200)
-        , testCase "postEmpty: a 201 with an empty body is Right (); a 403 is Challenged; one request each, a write" $ do
+        , testCase "postEmpty: a 201 with an empty body is Right (); a 403 is Challenged; one request each" $ do
             withFixture (\_ -> pure $ responseLBS status201 [] "") $ \port seen -> do
                 client <- testClient port
                 (result, _, _) <- run $ postEmpty client version (object [])
@@ -506,6 +516,8 @@ redirects =
         ]
   where
     logs = apiPath ["api", "logs"]
+    -- The storage's own 404 body, with the vendor's code.
+    storageNotFound = "<Error><Code>BlobNotFound</Code></Error>"
     -- The API path answers a 302 to the server's own blob path; the blob
     -- path answers the reply given.
     redirectServer blobReply request = pure $ case request.path of

@@ -2,12 +2,12 @@
 
 {- | Reading workflow runs and their jobs: one job by id, its log (a
 redirect to GitHub's storage, which answers nothing for a job no machine
-took), one run by id, a run's latest jobs (paged), and the newest
-completed runs of a workflow on a branch (one page, bounded). A function
-whose effects include 'Runs' and no write effect can only read them. The
-paths are functions beside the interpreter; the requests each operation
-makes are a constant beside it, which the parity test checks against the
-fixture server's count.
+took: skipped, or cancelled before a runner took it), one run by id, a
+run's latest jobs (paged), and the newest completed runs of a workflow
+on a branch (one page, bounded). A function whose effects include 'Runs'
+and no write effect can only read them. The paths are functions beside
+the interpreter; the requests each operation makes are a constant beside
+it, which the parity test checks against the fixture server's count.
 -}
 module AgentSessionTools.GitHub.Effect.Runs
     ( Runs (..)
@@ -27,6 +27,7 @@ module AgentSessionTools.GitHub.Effect.Runs
 
       -- * Paths
     , jobPath
+    , jobSegments
     , jobLogsPath
     , runPath
     , runJobsPath
@@ -56,6 +57,7 @@ import AgentSessionTools.GitHub.Internal.Wire.Runs
 import AgentSessionTools.GitHub.Runs (Job, JobLog, WorkflowRun)
 import AgentSessionTools.GitHub.Types (ApiPath, Branch (unBranch), Repository, apiPath, repositorySegments)
 import AgentSessionTools.Log (Log)
+import AgentSessionTools.Profile (RecentRuns (..))
 import AgentSessionTools.Text (showText)
 
 
@@ -69,40 +71,48 @@ data Runs :: Effect where
     GetRun :: Repository -> RunId -> Runs m (Either ApiFailure WorkflowRun)
     -- | A run's jobs of its latest attempt.
     ListRunJobs :: Repository -> RunId -> Runs m (Either ApiFailure [Job])
-    -- | The newest completed runs of a workflow on a branch, at most this
-    -- many, pushes alone.
-    ListWorkflowRuns :: Repository -> WorkflowId -> Branch -> Int -> Runs m (Either ApiFailure [WorkflowRun])
+    -- | The newest completed runs of a workflow on a branch, at most the
+    -- count given, pushes alone (pull request runs left out).
+    ListWorkflowRuns :: Repository -> WorkflowId -> Branch -> RecentRuns -> Runs m (Either ApiFailure [WorkflowRun])
 
 
 type instance DispatchOf Runs = Dynamic
 
 
--- | One job by id: its steps, its runner and its run's attempt.
+-- | One job by id: its steps, its runner and its run's attempt; an
+-- 'ApiFailure' when GitHub could not be read, 'NotFound' at the job's
+-- path for a job GitHub does not have.
 getJob :: (Runs :> es) => Repository -> JobId -> Eff es (Either ApiFailure Job)
 getJob repository jobId = send $ GetJob repository jobId
 
 
 -- | A job's log, whole: 'Nothing' for a job no machine took (skipped, or
--- cancelled before a runner took it), whose storage holds nothing.
+-- cancelled before a runner took it), whose storage holds nothing; an
+-- 'ApiFailure' when the API or the storage could not be read.
 getJobLog :: (Runs :> es) => Repository -> JobId -> Eff es (Either ApiFailure (Maybe JobLog))
 getJobLog repository jobId = send $ GetJobLog repository jobId
 
 
--- | One run by id, as its latest attempt stands.
+-- | One run by id, as its latest attempt stands; an 'ApiFailure' when
+-- GitHub could not be read, 'NotFound' at the run's path for a run
+-- GitHub does not have.
 getRun :: (Runs :> es) => Repository -> RunId -> Eff es (Either ApiFailure WorkflowRun)
 getRun repository runId = send $ GetRun repository runId
 
 
--- | A run's jobs of its latest attempt, in GitHub's order.
+-- | A run's jobs of its latest attempt, in GitHub's order; an
+-- 'ApiFailure' when GitHub could not be read.
 listRunJobs :: (Runs :> es) => Repository -> RunId -> Eff es (Either ApiFailure [Job])
 listRunJobs repository runId = send $ ListRunJobs repository runId
 
 
 -- | The newest completed runs of the workflow on the branch, pushes
--- alone (pull request runs left out), newest first, at most this many.
+-- alone (pull request runs left out), newest first, at most the count
+-- given; an 'ApiFailure' when GitHub could not be read.
 listWorkflowRuns
-    :: (Runs :> es) => Repository -> WorkflowId -> Branch -> Int -> Eff es (Either ApiFailure [WorkflowRun])
-listWorkflowRuns repository workflowId branch newest = send $ ListWorkflowRuns repository workflowId branch newest
+    :: (Runs :> es) => Repository -> WorkflowId -> Branch -> RecentRuns -> Eff es (Either ApiFailure [WorkflowRun])
+listWorkflowRuns repository workflowId branch recentRuns =
+    send $ ListWorkflowRuns repository workflowId branch recentRuns
 
 
 -- | Answer from GitHub. The job and the run are one object each. The
@@ -112,29 +122,38 @@ listWorkflowRuns repository workflowId branch newest = send $ ListWorkflowRuns r
 -- request, the download leaves the API host with no token, and the
 -- storage's 404 (a job no machine took) is 'Nothing'. A run's jobs are
 -- paged by the @Link@ header under @filter=latest@ ("List jobs for a
--- workflow run"). A workflow's runs are one page of at most the count
--- asked for, @status=completed@, @exclude_pull_requests=true@, on the
--- branch, newest first ("List workflow runs for a workflow"): a bounded
--- read, not a listing walked to its end, so no count is checked.
+-- workflow run"), each page object read from its bytes by @decodeJobs@
+-- and its array taken whole as the page's entries. A workflow's runs
+-- are one page of at most the count asked for, @status=completed@,
+-- @exclude_pull_requests=true@, on the branch, newest first ("List
+-- workflow runs for a workflow"): a bounded read, not a listing walked
+-- to its end, so no page count is checked against a @last@ link.
 runRunsGitHub :: (IOE :> es, Log :> es, Clock :> es) => Client -> Eff (Runs : es) a -> Eff es a
 runRunsGitHub client = interpret_ $ \case
     GetJob repository jobId -> getOne client (jobPath repository jobId) [] decodeJob
-    GetJobLog repository jobId -> fmap (fmap decodeJobLog) <$> getRedirectedBody client (jobLogsPath repository jobId)
+    GetJobLog repository jobId -> decodeLog <$> getRedirectedBody client (jobLogsPath repository jobId)
     GetRun repository runId -> getOne client (runPath repository runId) [] decodeWorkflowRun
     ListRunJobs repository runId ->
-        fmap concat <$> getPagesWith client (runJobsPath repository runId) [("filter", "latest")] decodeJobs id
-    ListWorkflowRuns repository workflowId branch newest ->
+        fmap concat <$> getPagesWith client (runJobsPath repository runId) [("filter", "latest")] decodeJobs entries
+    ListWorkflowRuns repository workflowId branch recentRuns ->
         getOne
             client
             (workflowRunsPath repository workflowId)
             [ ("branch", branch.unBranch)
             , ("status", "completed")
             , ("exclude_pull_requests", "true")
-            , ("per_page", showText newest)
+            , ("per_page", showText recentRuns.unRecentRuns)
             ]
             decodeWorkflowRunsPage
   where
+    -- A jobs page's bytes read as the jobs it holds.
     decodeJobs body = first T.pack $ Aeson.eitherDecode body >>= parseEither decodeRunJobsPage
+    -- A decoded page is already its entries, so the projection is the
+    -- identity.
+    entries = id
+    -- The log's bytes decoded under the failure and the Nothing of a
+    -- storage that holds none.
+    decodeLog = fmap (fmap decodeJobLog)
 
 
 -- | The requests one 'getJob' makes.
@@ -144,9 +163,8 @@ getJobRequests = 1
 
 -- | The requests one 'getJobLog' makes: the 302 from the API. The
 -- download of the body from GitHub's storage is not an API request: it
--- leaves the API host and moves no rate-limit counter (read 2026-12-18:
--- @x-ratelimit-used@ rose by one across the 302 and not across the
--- download).
+-- leaves the API host and moves no rate-limit counter (@x-ratelimit-used@
+-- rose by one across the 302 and not across the download).
 getJobLogRequests :: Int
 getJobLogRequests = 1
 
@@ -167,42 +185,46 @@ listWorkflowRunsRequests :: Int
 listWorkflowRunsRequests = 1
 
 
--- | @repos/<owner>/<name>/actions/jobs/<id>@.
+-- | @repos/{owner}/{repo}/actions/jobs/{job_id}@.
 jobPath :: Repository -> JobId -> ApiPath
 jobPath repository jobId = apiPath $ jobSegments repository jobId
 
 
--- | @repos/<owner>/<name>/actions/jobs/<id>/logs@.
+-- | @repos/{owner}/{repo}/actions/jobs/{job_id}/logs@.
 jobLogsPath :: Repository -> JobId -> ApiPath
 jobLogsPath repository jobId = apiPath $ jobSegments repository jobId <> ["logs"]
 
 
--- | The segments of a job's path: @repos/<owner>/<name>/actions/jobs/<id>@.
+-- | The segments of a job's path, @repos/{owner}/{repo}/actions/jobs/{job_id}@,
+-- which the paths under a job extend.
 jobSegments :: Repository -> JobId -> [Text]
 jobSegments repository jobId = repositorySegments repository <> ["actions", "jobs", showText jobId.unJobId]
 
 
--- | @repos/<owner>/<name>/actions/runs/<id>@.
+-- | @repos/{owner}/{repo}/actions/runs/{run_id}@.
 runPath :: Repository -> RunId -> ApiPath
 runPath repository runId = apiPath $ runSegments repository runId
 
 
--- | @repos/<owner>/<name>/actions/runs/<id>/jobs@.
+-- | @repos/{owner}/{repo}/actions/runs/{run_id}/jobs@.
 runJobsPath :: Repository -> RunId -> ApiPath
 runJobsPath repository runId = apiPath $ runSegments repository runId <> ["jobs"]
 
 
--- | The segments of a run's path: @repos/<owner>/<name>/actions/runs/<id>@.
+-- | The segments of a run's path, @repos/{owner}/{repo}/actions/runs/{run_id}@,
+-- which the paths under a run extend.
 runSegments :: Repository -> RunId -> [Text]
 runSegments repository runId = repositorySegments repository <> ["actions", "runs", showText runId.unRunId]
 
 
--- | @repos/<owner>/<name>/actions/workflows/<id>/runs@.
+-- | @repos/{owner}/{repo}/actions/workflows/{workflow_id}/runs@.
 workflowRunsPath :: Repository -> WorkflowId -> ApiPath
-workflowRunsPath repository workflowId =
-    apiPath $ repositorySegments repository <> ["actions", "workflows", workflowText workflowId, "runs"]
+workflowRunsPath repository workflowId = apiPath $ workflowSegments repository workflowId <> ["runs"]
 
 
--- | A workflow id as a path segment.
-workflowText :: WorkflowId -> Text
-workflowText workflowId = showText workflowId.unWorkflowId
+-- | The segments of a workflow's path,
+-- @repos/{owner}/{repo}/actions/workflows/{workflow_id}@, which the
+-- paths under a workflow extend.
+workflowSegments :: Repository -> WorkflowId -> [Text]
+workflowSegments repository workflowId =
+    repositorySegments repository <> ["actions", "workflows", showText workflowId.unWorkflowId]

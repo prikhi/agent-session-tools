@@ -20,6 +20,8 @@ module AgentSessionTools.Profile
     , RepositoryProfile (..)
     , WatchProfile (..)
     , ChecksProfile (..)
+    , RecentRuns (..)
+    , parseRecentRuns
     , GateProfile (..)
     , LogDir (..)
     , parseLogDir
@@ -98,12 +100,14 @@ import AgentSessionTools.Profile.Types
     , ProcedureName (..)
     , Profile (..)
     , Puppeteer (..)
+    , RecentRuns (..)
     , RepositoryProfile (..)
     , TranscriptProfile (..)
     , WatchProfile (..)
     , parseLogDir
     , parsePattern
     , parsePrice
+    , parseRecentRuns
     , patternMatches
     , patternSource
     )

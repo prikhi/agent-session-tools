@@ -25,7 +25,7 @@ import Data.Text qualified as T
 import Hedgehog.Gen qualified as Gen
 import Hedgehog.Range qualified as Range
 
-import AgentSessionTools.Assert (assertContains, assertLeft, assertPlainAscii)
+import AgentSessionTools.Assert (assertContains, assertLeft, assertNotContains, assertPlainAscii)
 import AgentSessionTools.Build (gateName, gateNames, word)
 import AgentSessionTools.Checks.Types (CheckScope (..), WriteMode (..))
 import AgentSessionTools.Cli (parseArgv)
@@ -36,6 +36,7 @@ import AgentSessionTools.Cli.Checks
     , classifyRequests
     , rerunExitHelp
     , rerunRequests
+    , rerunRequestsAtMost
     )
 import AgentSessionTools.Cli.Doctor (doctorExitHelp, doctorRequests, scanExitHelp, scanRequests)
 import AgentSessionTools.Cli.Gate
@@ -209,15 +210,24 @@ lawTests =
         assertContains "--all adds the optional checks" statusHelp
         assertContains "each further 100 adds one" statusHelp
         assertContains "State files: none" statusHelp
+        assertContains "a skipping required check counts as passing (the verdict says pass or skip)" statusHelp
         classifyHelp <- flatHelp ["checks", "classify"]
         assertContains "Run it before any rerun or fix on a red check of pull request N" classifyHelp
+        assertContains "JOB is the job's name as checks status lists it, in single quotes when it holds a" classifyHelp
+        assertContains
+            "Stopped (cancelled, timed out, failed at startup or stale), RunnerFailed (no step concluded)"
+            classifyHelp
+        assertContains "or Undecided where the evidence runs out before a clause can decide" classifyHelp
+        assertContains "a rerun is allowed for Stopped, RunnerFailed, Setup and Flaky" classifyHelp
         assertContains "each red job adds 2 (its job and its log) and each distinct run adds 3 plus" classifyHelp
         assertContains "State files: checks/<pr>.json" classifyHelp
         rerunHelp <- flatHelp ["checks", "rerun"]
         assertContains "Run it once, after classify" rerunHelp
         assertContains "every 5 s for up to 30 s" rerunHelp
-        assertContains "--dry-run runs every pre-check, prints the request" rerunHelp
-        assertContains "each further poll adds one (at most 6)" rerunHelp
+        assertContains "--dry-run runs every pre-check and posts nothing; the report names the request" rerunHelp
+        let atMost = "each further poll adds one, at most " <> T.pack (show rerunRequestsAtMost) <> " in all"
+        assertContains atMost rerunHelp
+        rerunRequestsAtMost @?= 9
         assertContains "State files: checks/<pr>.json" rerunHelp
     ]
   where
@@ -400,6 +410,9 @@ helpTests =
                 mapM_ (`assertContains` text) ["doctor", "scan", "gate", "ps", "threads", "checks"]
                 rerunHelp <- shown ["checks", "rerun", "--help"]
                 mapM_ (`assertContains` rerunHelp) ["--profile=NAME", "--json", "--dry-run", " N", " JOB"]
+                assertNotContains "[JOB]" rerunHelp
+                classifyHelp <- shown ["checks", "classify", "--help"]
+                assertContains " N [JOB]" classifyHelp
                 statusHelp <- shown ["checks", "status", "--help"]
                 mapM_ (`assertContains` statusHelp) ["--all", " N"]
                 doctorHelp <- shown ["doctor", "--help"]
@@ -493,7 +506,7 @@ refusals =
     , refused "checks rerun needs N" "give N, the pull request's number" ["checks", "rerun"] rerun'
     , refused
         "checks rerun needs JOB"
-        "give JOB, the job's name as the rollup shows it"
+        "give JOB, the job's name as checks status lists it"
         ["checks", "rerun", "7"]
         ["checks", "rerun"]
     , refused "checks rerun refuses an empty JOB" "JOB is the job's name" ["checks", "rerun", "7", ""] rerun'

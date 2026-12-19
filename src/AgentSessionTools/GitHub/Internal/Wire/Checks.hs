@@ -50,7 +50,9 @@ decodeChecksReply value = do
 
 -- | The head checks from the pull request's facts and the rollup's nodes
 -- whole: the head's commit id, the base branch, the mergeable state and
--- every check in the rollup's order.
+-- every check in the rollup's order. From facts on base @main@,
+-- mergeable @UNKNOWN@, and two nodes, the head checks carry @main@,
+-- @MergeableUnknown@ and those two checks.
 headChecksOf :: PullFacts -> [Check] -> HeadChecks
 headChecksOf facts checks =
     HeadChecks {headSha = facts.headSha, base = facts.base, mergeable = facts.mergeable, checks}

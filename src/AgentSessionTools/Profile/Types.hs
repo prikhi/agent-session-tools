@@ -10,6 +10,8 @@ module AgentSessionTools.Profile.Types
     , RepositoryProfile (..)
     , WatchProfile (..)
     , ChecksProfile (..)
+    , RecentRuns (..)
+    , parseRecentRuns
     , GateProfile (..)
     , LogDir (..)
     , parseLogDir
@@ -96,14 +98,31 @@ data WatchProfile = WatchProfile
 
 -- | @[checks]@.
 data ChecksProfile = ChecksProfile
-    { recentRuns :: Int
-    -- ^ Default-branch runs @checks classify@ inspects per job
-    -- (@recent-runs@), above zero.
+    { recentRuns :: RecentRuns
+    -- ^ Base-branch runs (the pull request's base) @checks classify@
+    -- inspects per job (@recent-runs@).
     , setupSteps :: [Pattern]
     -- ^ Step names that are setup, not the change's own work
     -- (@setup-steps@); none when the key is absent.
     }
     deriving stock (Eq, Show)
+
+
+-- | How many of the base branch's newest completed runs @checks
+-- classify@ reads per job: 1 to 100, since the runs come in one page
+-- and 100 is the most GitHub serves on one (@per_page@, "Using
+-- pagination in the REST API").
+newtype RecentRuns = RecentRuns {unRecentRuns :: Int}
+    deriving stock (Eq, Show)
+
+
+-- | A count of recent runs from a whole number: 1 to 100. From 5 it is
+-- 5; 0 and 101 are refused.
+parseRecentRuns :: Integer -> Either Text RecentRuns
+parseRecentRuns number
+    | number < 1 || number > 100 =
+        Left $ "give a whole number from 1 to 100 (one page of runs), not " <> T.pack (show number)
+    | otherwise = Right $ RecentRuns $ fromInteger number
 
 
 -- | @[gate]@.

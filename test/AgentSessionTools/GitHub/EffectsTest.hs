@@ -32,7 +32,15 @@ import Data.Text qualified as T
 import AgentSessionTools.Assert (assertRight)
 import AgentSessionTools.Build (branch, repository, summary, utc)
 import AgentSessionTools.Clock (Clock)
-import AgentSessionTools.Fake (FakeCall (..), World (..), emptyWorld, runClockFake, runFake, runLogCollect)
+import AgentSessionTools.Fake
+    ( FakeCall (..)
+    , ListedWorkflowRunsData (..)
+    , World (..)
+    , emptyWorld
+    , runClockFake
+    , runFake
+    , runLogCollect
+    )
 import AgentSessionTools.Fixture
     ( Handler
     , Recorded (..)
@@ -104,6 +112,7 @@ import AgentSessionTools.GitHub.Pull (FileStatus (..), PullFile (..), PullReques
 import AgentSessionTools.GitHub.Runs (Job (..), JobLog (..), WorkflowRun (..))
 import AgentSessionTools.GitHub.Types (ApiPath, Path (..), PullNumber (..))
 import AgentSessionTools.Log (Log)
+import AgentSessionTools.Profile (RecentRuns (..))
 
 
 -- | The parity cases and the request counts.
@@ -321,7 +330,8 @@ tests =
                 (real, seen) <- viaServer handler $ \client -> runActivityGitHub client program
                 let (onFake, calls) = fake world $ runActivityFake program
                 real @?= onFake
-                map (fmap (length . (.checks))) real @?= [Right 6, Left $ NotFound $ pullPath repository $ PullNumber 13]
+                map (fmap (length . (.checks))) real
+                    @?= [Right 6, Left $ NotFound $ pullPath repository $ PullNumber 13]
                 map (fmap (.base)) (take 1 real) @?= [Right $ branch "main"]
                 calls @?= [GotChecks (PullNumber 7), GotChecks (PullNumber 13)]
                 length seen @?= 2 * getChecksRequests
@@ -365,7 +375,9 @@ tests =
                 notFound <- gh "blob-not-found.xml"
                 let world =
                         emptyWorld
-                            { jobs = Map.fromList [((repository, failedJob.jobId), failedJob), ((repository, skippedJob.jobId), skippedJob)]
+                            { jobs =
+                                Map.fromList
+                                    [((repository, failedJob.jobId), failedJob), ((repository, skippedJob.jobId), skippedJob)]
                             , jobLogs = Map.fromList [((repository, failedJob.jobId), decodeJobLog logBytes)]
                             }
                     handler request = pure $ case request.path of
@@ -412,7 +424,7 @@ tests =
             real @?= fst (fake world $ runRunsFake program)
             map (fmap length) real @?= [Right 4, Left $ NotFound $ runJobsPath $ RunId 9]
             length seen @?= listRunJobsRequests 4 + listRunJobsRequests 0
-        , testCase "listRunJobs: 150 jobs over two pages, the Link header followed; the fake lists the same; one request per page" $ do
+        , testCase "listRunJobs: 150 jobs over two pages, the Link header followed; the fake lists the same; one per page" $ do
             jobs <- traverse (decoded decodeJob . Aeson.encode . jobObject) [1 .. 150]
             let world = emptyWorld {runJobs = Map.fromList [((repository, RunId 10000000200), jobs)]}
                 program :: (Runs :> es) => Eff es (Either ApiFailure [Job])
@@ -429,48 +441,56 @@ tests =
             $ do
                 raw <- gh "workflow-runs.json"
                 listed <- decoded decodeWorkflowRunsPage raw
-                let world = emptyWorld {workflowRuns = Map.fromList [((repository, WorkflowId 4000001, branch "main"), listed)]}
+                let held = Map.fromList [((repository, WorkflowId 4000001, branch "main"), listed)]
+                    world = emptyWorld {workflowRuns = held}
+                    newestThree =
+                        [ ("branch", Just "main")
+                        , ("status", Just "completed")
+                        , ("exclude_pull_requests", Just "true")
+                        , ("per_page", Just "3")
+                        ]
                     handler request = pure $ case (request.path, queryOf request) of
-                        ( ["repos", "example-org", "example-repo", "actions", "workflows", "4000001", "runs"]
-                            , [("branch", Just "main"), ("status", Just "completed"), ("exclude_pull_requests", Just "true"), ("per_page", Just "3")]
-                            ) ->
+                        (["repos", "example-org", "example-repo", "actions", "workflows", "4000001", "runs"], query)
+                            | query == newestThree ->
                                 ok raw
                         _ -> missing
                     program :: (Runs :> es) => Eff es (Either ApiFailure [WorkflowRun])
-                    program = listWorkflowRuns repository (WorkflowId 4000001) (branch "main") 3
+                    program = listWorkflowRuns repository (WorkflowId 4000001) (branch "main") (RecentRuns 3)
                 (real, seen) <- viaServer handler $ \client -> runRunsGitHub client program
                 real @?= fst (fake world $ runRunsFake program)
                 fmap (map (.runId)) real @?= Right (map RunId [10000000300, 10000000290, 10000000280])
                 length seen @?= listWorkflowRunsRequests
-                fst (fake world $ runRunsFake $ listWorkflowRuns repository (WorkflowId 4000001) (branch "main") 2)
+                fst (fake world $ runRunsFake $ listWorkflowRuns repository (WorkflowId 4000001) (branch "main") (RecentRuns 2))
                     @?= Right (take 2 listed)
-        , testCase "rerunJob: the 201 with no body is Right (); the fake records the post and raises the run's attempt" $ do
-            job <- gh "job-failed.json" >>= decoded decodeJob
-            run <- gh "run.json" >>= decoded decodeWorkflowRun
-            let world =
-                    emptyWorld
-                        { jobs = Map.fromList [((repository, job.jobId), job)]
-                        , runs = Map.fromList [((repository, run.runId), run)]
-                        }
-                handler request = pure $ case (request.method, request.path) of
-                    ("POST", ["repos", "example-org", "example-repo", "actions", "jobs", "100000000201", "rerun"]) ->
-                        responseLBS status201 [] ""
-                    _ -> missing
-                program :: (RunWrites :> es) => Eff es (Either ApiFailure ())
-                program = rerunJob repository (JobId 100000000201)
-            (real, seen) <- viaServer handler $ \client -> runRunWritesGitHub client program
-            let (onFake, after, calls) = runPureEff $ runFake world $ runRunWritesFake program
-            real @?= onFake
-            real @?= Right ()
-            calls @?= [PostedRerun $ JobId 100000000201]
-            fmap (.attempt) (Map.lookup (repository, run.runId) after.runs) @?= Just (RunAttempt 2)
-            length seen @?= rerunJobRequests
-            map (.body) seen @?= ["{}"]
-            fst (fake world $ runRunWritesFake $ rerunJob repository (JobId 9))
-                @?= Left (NotFound $ jobRerunPath $ JobId 9)
-        , testCase "a blocked world fails every read with its failure, the calls logged in order" $ do
+        , testCase
+            ( "rerunJob: the 201 with no body is Right () and a missing job NotFound at the rerun path, through"
+                <> " both; the fake raises the attempt"
+            )
+            $ do
+                job <- gh "job-failed.json" >>= decoded decodeJob
+                run <- gh "run.json" >>= decoded decodeWorkflowRun
+                let world =
+                        emptyWorld
+                            { jobs = Map.fromList [((repository, job.jobId), job)]
+                            , runs = Map.fromList [((repository, run.runId), run)]
+                            }
+                    handler request = pure $ case (request.method, request.path) of
+                        ("POST", ["repos", "example-org", "example-repo", "actions", "jobs", "100000000201", "rerun"]) ->
+                            responseLBS status201 [] ""
+                        _ -> missing
+                    program :: (RunWrites :> es) => Eff es [Either ApiFailure ()]
+                    program = sequence [rerunJob repository (JobId 100000000201), rerunJob repository (JobId 9)]
+                (real, seen) <- viaServer handler $ \client -> runRunWritesGitHub client program
+                let (onFake, after, calls) = runPureEff $ runFake world $ runRunWritesFake program
+                real @?= onFake
+                real @?= [Right (), Left $ NotFound $ jobRerunPath $ JobId 9]
+                calls @?= [PostedRerun $ JobId 100000000201, PostedRerun $ JobId 9]
+                fmap (.attempt) (Map.lookup (repository, run.runId) after.runs) @?= Just (RunAttempt 2)
+                length seen @?= 2 * rerunJobRequests
+                map (.body) seen @?= ["{}", "{}"]
+        , testCase "a blocked world fails every GitHub call with its failure, the calls logged in order" $ do
             let world = emptyWorld {blockedBy = Just Challenged}
-                program :: (Pulls :> es, Activity :> es) => Eff es [Either ApiFailure ()]
+                program :: (Pulls :> es, Activity :> es, Runs :> es, RunWrites :> es) => Eff es [Either ApiFailure ()]
                 program =
                     sequence
                         [ void <$> getPull repository (PullNumber 1)
@@ -478,6 +498,13 @@ tests =
                         , void <$> getFiles repository (PullNumber 1)
                         , void <$> getActivity repository (PullNumber 1) fixtureStart
                         , void <$> getConversation repository (PullNumber 1)
+                        , void <$> getChecks repository (PullNumber 1)
+                        , void <$> getJob repository (JobId 1)
+                        , void <$> getJobLog repository (JobId 1)
+                        , void <$> getRun repository (RunId 1)
+                        , void <$> listRunJobs repository (RunId 1)
+                        , void <$> listWorkflowRuns repository (WorkflowId 1) (branch "main") (RecentRuns 1)
+                        , void <$> rerunJob repository (JobId 1)
                         ]
                 calls =
                     [ GotPull (PullNumber 1)
@@ -485,8 +512,16 @@ tests =
                     , GotFiles (PullNumber 1)
                     , GotActivity (PullNumber 1) fixtureStart
                     , GotConversation (PullNumber 1)
+                    , GotChecks (PullNumber 1)
+                    , GotJob (JobId 1)
+                    , GotJobLog (JobId 1)
+                    , GotRun (RunId 1)
+                    , ListedRunJobs (RunId 1)
+                    , ListedWorkflowRuns ListedWorkflowRunsData {workflowId = WorkflowId 1, branch = branch "main"}
+                    , PostedRerun (JobId 1)
                     ]
-            fake world (runPullsFake $ runActivityFake program) @?= (replicate 5 (Left Challenged), calls)
+            fake world (runPullsFake $ runActivityFake $ runRunsFake $ runRunWritesFake program)
+                @?= (replicate 12 (Left Challenged), calls)
         ]
 
 
@@ -542,7 +577,9 @@ isJustHeader name request = isJust $ lookup name request.headers
 -- endpoint answers (a @Location@ on another host, here the same server).
 redirectTo :: Recorded -> BC.ByteString -> Response
 redirectTo request name =
-    responseLBS status302 [("location", "http://" <> fromMaybe "" (lookup "host" request.headers) <> "/blob/" <> name)] ""
+    responseLBS status302 [("location", "http://" <> host <> "/blob/" <> name)] ""
+  where
+    host = fromMaybe "" $ lookup "host" request.headers
 
 
 -- | A run's jobs listing of @n@ jobs in pages of @per_page@ under the
@@ -572,7 +609,6 @@ jobObject number =
         , "steps" .= ([] :: [Value])
         , "labels" .= ["ubuntu-latest" :: T.Text]
         , "runner_name" .= ("GitHub Actions 1" :: T.Text)
-        , "workflow_name" .= ("ci" :: T.Text)
         ]
 
 

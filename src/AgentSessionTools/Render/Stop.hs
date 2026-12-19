@@ -1,16 +1,12 @@
 {- | The stop lines: the one stderr line a command prints when it
-refuses or errors ('Stop', rendered once by 'renderStop'), the stop
-builders of the wiring's reads and of the local commands (the command
-line, the profile, the checkout, the token, @scan@, @ps@, @threads@, the
-@gate@ commands), each turning a typed refusal or error into that one
-form with its next command, and the two builders the GitHub commands
-share: a read or write of GitHub that failed, and a state file that
-could not be used. The tool's own words are ASCII; the what, the where
-and the why are folded as an echoed line is (a path, a name as typed or
-git's own line reaches them), and the next command is exact, since it
-runs as is. The @checks@ commands' builders are
-"AgentSessionTools.Render.Stop.Checks"; "AgentSessionTools.Render"
-re-exports both beside the report renderers.
+refuses or errors ('Stop', rendered once by 'renderStop'); the stop
+builders of the wiring's reads, of the local commands (the command line,
+the profile, the checkout, the token, @scan@, @ps@, the @gate@ commands)
+and of @threads@, which reads GitHub; and the two builders the GitHub
+commands share, a read or write of GitHub that failed ('gitHubStop') and
+a state file that could not be used ('stateStop'). The @checks@
+commands' builders are "AgentSessionTools.Render.Stop.Checks";
+"AgentSessionTools.Render" re-exports both.
 -}
 module AgentSessionTools.Render.Stop
     ( Stop (..)
@@ -26,7 +22,7 @@ module AgentSessionTools.Render.Stop
     , supervisorErrorStop
     , launchRefusalStop
     , namedGateRefusalStop
-    , apiReadStop
+    , gitHubStop
     , stateStop
     ) where
 
@@ -212,28 +208,11 @@ psStop = \case
     stop what path why = Stop {command = "ps", what, site = T.pack path, why, next = Nothing}
 
 
--- | The conversation could not be read: GitHub is the site, the failure's
--- own line the why; @doctor@ is the next command, under the profile the
--- run named, when GitHub refused the token or the account, since doctor
--- is what reads them; no other failure has a next command.
+-- | The conversation could not be read: 'gitHubStop' for @threads@,
+-- with @doctor@ next when GitHub refused the token or the account.
 threadsStop :: Maybe ProfileName -> ThreadsError -> Stop
 threadsStop profile failure =
-    Stop
-        { command = "threads"
-        , what = "the conversation could not be read"
-        , site = "GitHub"
-        , why = describeApiFailure failure.unConversationUnread
-        , next = case failure.unConversationUnread of
-            Challenged -> Just $ doctorNext profile
-            NotFound _ -> Nothing
-            RateLimited _ -> Nothing
-            ServerError _ -> Nothing
-            NoReply _ -> Nothing
-            Undecodable _ -> Nothing
-            UnexpectedStatus _ -> Nothing
-            PagingBroken _ -> Nothing
-            GraphQLErrors _ -> Nothing
-        }
+    gitHubStop "threads" "the conversation could not be read" profile failure.unConversationUnread
 
 
 -- | @agent-session-tools doctor@, under the profile when the run named
@@ -389,11 +368,11 @@ namedGateRefusalStop command profile = \case
 
 
 -- | A GitHub read or write that failed, for the command: GitHub is the
--- site, the failure's own line the why; @doctor@ under the run's profile
--- is the next command when GitHub refused the token or the account,
--- since doctor is what reads them; no other failure has one.
-apiReadStop :: Text -> Text -> Maybe ProfileName -> ApiFailure -> Stop
-apiReadStop command what profile failure =
+-- site, the failure's own line the why; @doctor@ under the command's
+-- profile is the next command when GitHub refused the token or the
+-- account, since doctor is what reads them; no other failure has one.
+gitHubStop :: Text -> Text -> Maybe ProfileName -> ApiFailure -> Stop
+gitHubStop command what profile failure =
     Stop
         { command
         , what
@@ -407,6 +386,7 @@ apiReadStop command what profile failure =
             NoReply _ -> Nothing
             Undecodable _ -> Nothing
             UnexpectedStatus _ -> Nothing
+            DownloadFailed _ -> Nothing
             PagingBroken _ -> Nothing
             GraphQLErrors _ -> Nothing
         }

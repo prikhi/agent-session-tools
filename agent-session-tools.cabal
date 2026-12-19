@@ -59,8 +59,10 @@ library
       AgentSessionTools.Checks
       AgentSessionTools.Checks.Failure
       AgentSessionTools.Checks.Internal.Classify
+      AgentSessionTools.Checks.Internal.Read
       AgentSessionTools.Checks.Internal.Rerun
       AgentSessionTools.Checks.Render
+      AgentSessionTools.Checks.State
       AgentSessionTools.Checks.Types
       AgentSessionTools.Cli
       AgentSessionTools.Cli.Checks

@@ -1,32 +1,72 @@
-{- | What @checks rerun@ decides from what it reads: whether the rerun is
-allowed, over the run as read now, the classification saved for the job
-and the reruns recorded ('rerunDecision', the five refusals in order);
-and the poll's next step after the post ('nextRerunPoll'), with the
-poll's interval and bound as named constants. Pure; the reads, the post
-and the poll are in "AgentSessionTools.Checks".
+{- | What @checks rerun@ decides from what it reads: the job behind the
+rollup entry of the name, a duplicated name resolved by the saved
+classifications ('rollupJob'); whether the rerun is allowed, over the
+run as read now, the classification saved for the job and whether a
+rerun is recorded ('rerunDecision', the five refusals in order); and the
+poll's next step after the post ('nextRerunPoll'). Pure; the reads, the
+post and the poll are in "AgentSessionTools.Checks".
 -}
 module AgentSessionTools.Checks.Internal.Rerun
-    ( RerunFacts (..)
+    ( rollupJob
+    , RerunFacts (..)
     , rerunDecision
-    , forbiddenOf
     , RerunPollNext (..)
     , nextRerunPoll
-    , rerunPollSeconds
-    , rerunPollBound
     ) where
 
+import Data.List (maximumBy)
+import Data.Maybe (mapMaybe)
+import Data.Ord (comparing)
 import Data.Time (NominalDiffTime, UTCTime, diffUTCTime)
 
 import AgentSessionTools.Checks.Failure
     ( AlreadyRerunData (..)
     , AttemptMovedData (..)
-    , ForbiddenClass (..)
+    , RerunError (..)
     , RerunRefusal (..)
+    , forbiddenOf
     )
-import AgentSessionTools.Checks.Types (Classified (..), RedClass (..), RerunRecord (..))
-import AgentSessionTools.GitHub.Checks (CheckRunProgress (..), JobId, JobName, JobRef (..))
+import AgentSessionTools.Checks.State (SavedClassification (..))
+import AgentSessionTools.Checks.Types (Classified (..), rerunPollBound, rerunPollSeconds)
+import AgentSessionTools.GitHub.Activity (Check (..))
+import AgentSessionTools.GitHub.Checks (CheckRunProgress (..), JobId, JobName, JobRef (..), checkNameOf, jobBehind)
 import AgentSessionTools.GitHub.Runs (WorkflowRun (..))
 import AgentSessionTools.GitHub.Types (Seconds (..))
+
+
+-- | The job behind the rollup entry of the name: a name on no entry is
+-- 'RerunJobNotOnRollup', a name whose entries have no job behind them is
+-- 'RerunNoJobBehind', a 'RerunError' each. One entry with a job is the
+-- one, classified or not ('rerunDecision' then refuses an unclassified
+-- one in its order). Several entries of the name (a matrix name shared
+-- across runs) are told apart by the classifications saved: the entry
+-- whose run carries a saved classification of the name; none means
+-- 'NotClassified', a 'RerunRefusal'; several, the one classified last.
+-- From a rollup with one entry @build@ behind job 5 of run 1, the
+-- reference to that job; from two entries @build@ of runs 1 and 2 with
+-- run 2's classified, run 2's job.
+rollupJob :: JobName -> [SavedClassification] -> [Check] -> Either RerunError (Either RerunRefusal JobRef)
+rollupJob job saved checks
+    | null named = Left $ RerunJobNotOnRollup job
+    | otherwise = case behind of
+        [] -> Left $ RerunNoJobBehind asCheck
+        [one] -> Right $ Right one
+        several -> Right $ case classifiedAmong several of
+            [] -> Left $ NotClassified job
+            candidates -> Right $ snd $ maximumBy (comparing fst) candidates
+  where
+    asCheck = checkNameOf job
+    named = filter ((== asCheck) . (.name)) checks
+    behind = mapMaybe (jobBehind . (.facts)) named
+    -- Each reference whose run carries a saved classification of the
+    -- name, with the time it was saved.
+    classifiedAmong references =
+        [ (classification.at, reference)
+        | reference <- references
+        , classification <- saved
+        , classification.evidence.job.runId == reference.runId
+        , classification.evidence.jobName == job
+        ]
 
 
 -- | What the rerun decision rests on.
@@ -37,47 +77,33 @@ data RerunFacts = RerunFacts
     -- ^ The job's name.
     , saved :: Maybe Classified
     -- ^ The classification saved for the run and the job name, if any.
-    , reruns :: [RerunRecord]
-    -- ^ Every rerun recorded for the pull request.
+    , recorded :: Bool
+    -- ^ Whether a rerun is already recorded for the run and the job name.
     }
     deriving stock (Eq, Show)
 
 
--- | The job to post a rerun for, or why not, the first clause that fits
--- winning: the run is still in progress; no classification is saved;
--- the run's attempt is not the classified one; a rerun is recorded for
--- the run and the job name; the class forbids one. From a completed run
--- at attempt 1, a classification at attempt 1 whose class is 'Flaky'
--- and no rerun recorded, the job's id.
+-- | The job to post a rerun for, or the 'RerunRefusal' why not, the
+-- first clause that fits winning: the run is still in progress; no
+-- classification is saved; the run's attempt is not the classified one;
+-- a rerun is recorded for the run and the job name; the class forbids
+-- one. From a completed run at attempt 1, a classification at attempt 1
+-- whose class is 'Flaky' and no rerun recorded, the job's id.
 rerunDecision :: RerunFacts -> Either RerunRefusal JobId
 rerunDecision facts = case (facts.run.progress, facts.saved) of
     (NotCompleted _, _) -> Left $ RunStillInProgress facts.run.runId
     (CompletedWith _, Nothing) -> Left $ NotClassified facts.jobName
     (CompletedWith _, Just evidence)
         | evidence.job.attempt /= facts.run.attempt ->
-            Left $ AttemptMoved AttemptMovedData {classified = evidence.job.attempt, current = facts.run.attempt}
-        | recorded -> Left $ AlreadyRerun AlreadyRerunData {runId = facts.run.runId, jobName = facts.jobName}
+            Left $
+                AttemptMoved AttemptMovedData {attemptClassified = evidence.job.attempt, current = facts.run.attempt}
+        | facts.recorded -> Left $ AlreadyRerun AlreadyRerunData {runId = facts.run.runId, jobName = facts.jobName}
         | Just forbidden <- forbiddenOf evidence.redClass -> Left $ ClassForbids forbidden
         | otherwise -> Right evidence.job.jobId
-  where
-    recorded = any (\record -> record.runId == facts.run.runId && record.jobName == facts.jobName) facts.reruns
 
 
--- | Why a class forbids a rerun, if it does: the change's own red is
--- fixed, a red base is waited for, an undecided class is classified
--- again; a stopped, runner-failed, setup or flaky job may be rerun.
-forbiddenOf :: RedClass -> Maybe ForbiddenClass
-forbiddenOf = \case
-    Ours -> Just ForbidsOurs
-    BaseRed -> Just ForbidsBaseRed
-    Undecided missing -> Just $ ForbidsUndecided missing
-    Stopped -> Nothing
-    RunnerFailed -> Nothing
-    Setup -> Nothing
-    Flaky -> Nothing
-
-
--- | What the poll does after a read of the run.
+-- | What the poll does after a read of the run that shows the attempt
+-- unmoved; a moved attempt ends the poll in the caller.
 data RerunPollNext
     = -- | Print the report: the bound elapsed.
       ReportRerun
@@ -98,18 +124,3 @@ nextRerunPoll began now
     | otherwise = ReportRerun
   where
     remaining = fromIntegral rerunPollBound.unSeconds - diffUTCTime now began
-
-
--- | How long between polls of the run's attempt after a rerun: 5 s, a
--- sixth of the bound, so the poll sees the attempt move within a few
--- seconds of GitHub registering it and asks GitHub at most six times.
-rerunPollSeconds :: Seconds
-rerunPollSeconds = Seconds 5
-
-
--- | How long a rerun waits for the run's attempt to move: 30 s, the
--- design's figure; GitHub registers a rerun within seconds, so an
--- attempt still unmoved after this is read back as differing from the
--- plan rather than waited on.
-rerunPollBound :: Seconds
-rerunPollBound = Seconds 30

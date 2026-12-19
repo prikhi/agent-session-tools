@@ -1,23 +1,14 @@
 {- | @agent-session-tools checks@: the head's required checks and nothing
-else, a red classified from its evidence before any rerun, and one
-rerun per run and job name, guarded on the run's attempt. Three
-commands, each over its input record. @status@ reads the head's rollup
-once and sorts every check into its bucket; it writes no state.
-@classify@ reads the rollup, then per distinct run the run, its jobs,
-the base branch's newest completed runs of the workflow and each of
-their job lists, and per red job the job and its log; decides each
-job's class by the pure rule; and saves the evidence per run id and job
-name in @checks/\<pr\>.json@. @rerun@ reads the rollup for the job's run,
-the state and the run as it stands, decides by the pure rule, posts the
-rerun (or prints it under @--dry-run@), records it before any poll, and
-polls the run's attempt until it moves or the bound elapses. The types
-are "AgentSessionTools.Checks.Types", the failures and refusals
-"AgentSessionTools.Checks.Failure", the decisions
+else, a red check classified from its evidence before any rerun, and one
+rerun per workflow run and job name, guarded on the run's attempt. Three
+commands over the effects, each with its input record: @status@,
+@classify@ (the class by 'classifiedOf', the evidence saved) and @rerun@
+(the decision by 'rerunDecision', then the post, the record and the
+poll). The types are "AgentSessionTools.Checks.Types", the failures and
+refusals "AgentSessionTools.Checks.Failure", the reads the commands share
+"AgentSessionTools.Checks.Internal.Read", the decisions
 "AgentSessionTools.Checks.Internal.Classify" and
-"AgentSessionTools.Checks.Internal.Rerun", whose poll constants are
-re-exported here for the command line's help. Each function names only
-the effects it uses, and none reads the clock for a saved time: the
-wiring reads it once and passes it in.
+"AgentSessionTools.Checks.Internal.Rerun".
 -}
 module AgentSessionTools.Checks
     ( -- * Status
@@ -31,12 +22,10 @@ module AgentSessionTools.Checks
       -- * Rerun
     , RerunInput (..)
     , rerun
-    , rerunPollSeconds
-    , rerunPollBound
     ) where
 
 import Control.Monad.Trans.Except (ExceptT (..), except, runExceptT)
-import Data.Bifunctor (bimap, first)
+import Data.Bifunctor (bimap)
 import Data.Functor ((<&>))
 import Data.List (nub)
 import Data.Map.Strict (Map)
@@ -55,63 +44,55 @@ import AgentSessionTools.Checks.Failure
 import AgentSessionTools.Checks.Internal.Classify
     ( ClassifyEvidence (..)
     , ClassifyTargets (..)
-    , RedJob (..)
     , baseBucketsOf
     , classifiedOf
     , selectTargets
     , siblingsOf
     )
+import AgentSessionTools.Checks.Internal.Read (orFail, readChecksState, readRollup, readRun)
 import AgentSessionTools.Checks.Internal.Rerun
     ( RerunFacts (..)
     , RerunPollNext (..)
     , nextRerunPoll
     , rerunDecision
-    , rerunPollBound
-    , rerunPollSeconds
+    , rollupJob
+    )
+import AgentSessionTools.Checks.State
+    ( ChecksState (..)
+    , RerunRecord (..)
+    , checksStateCodec
+    , classificationFor
+    , rerunRecorded
+    , withClassifications
+    , withRerun
     )
 import AgentSessionTools.Checks.Types
     ( CheckScope (..)
     , CheckVerdict (..)
-    , ChecksClassify (..)
-    , ChecksRerun (..)
-    , ChecksState (..)
-    , ChecksStatus (..)
+    , ChecksClassifyReport (..)
+    , ChecksRerunReport (..)
+    , ChecksStatusReport (..)
     , Classified
-    , RerunRecord (..)
     , WriteMode (..)
-    , checksStateCodec
-    , classificationFor
-    , emptyChecksState
-    , withClassification
-    , withRerun
     )
 import AgentSessionTools.Clock (Clock, now, wait)
 import AgentSessionTools.Files (Files)
 import AgentSessionTools.GitHub.Activity (Check (..), HeadChecks (..), Requirement (..))
-import AgentSessionTools.GitHub.Checks
-    ( CheckFacts (..)
-    , CheckName (..)
-    , CheckRunFacts (..)
-    , JobName (..)
-    , JobRef (..)
-    , RunAttempt
-    , RunId
-    , bucketOf
-    )
+import AgentSessionTools.GitHub.Checks (JobName, JobRef (..), RunAttempt, RunId (..), bucketOf)
 import AgentSessionTools.GitHub.Effect.Activity (Activity, getChecks)
-import AgentSessionTools.GitHub.Effect.RunWrites (RunWrites, rerunJob)
+import AgentSessionTools.GitHub.Effect.RunWrites (RunWrites, jobRerunPath, rerunJob)
 import AgentSessionTools.GitHub.Effect.Runs (Runs, getJob, getJobLog, getRun, listRunJobs, listWorkflowRuns)
 import AgentSessionTools.GitHub.Runs (Job (..), WorkflowRun (..))
 import AgentSessionTools.GitHub.Types (Branch, PullNumber, Repository)
 import AgentSessionTools.Log (Log)
-import AgentSessionTools.Profile (Pattern)
-import AgentSessionTools.State (readState, writeState)
+import AgentSessionTools.Profile (Pattern, RecentRuns)
+import AgentSessionTools.State (writeState)
 
 
 -- | What @status@ reads.
 data ChecksStatusInput = ChecksStatusInput
     { repository :: Repository
-    -- ^ The repository the run's profile names.
+    -- ^ The repository the command's profile names.
     , number :: PullNumber
     -- ^ The pull request's number.
     , scope :: CheckScope
@@ -124,18 +105,19 @@ data ChecksStatusInput = ChecksStatusInput
 -- with its bucket and, under 'EveryCheck', every optional one; a
 -- 'StatusCommandError' when the checks could not be read. The rollup is
 -- read once, through 'getChecks'; nothing is written.
-checksStatus :: (Activity :> es) => ChecksStatusInput -> Eff es (Either StatusCommandError ChecksStatus)
+checksStatus
+    :: (Activity :> es) => ChecksStatusInput -> Eff es (Either StatusCommandError ChecksStatusReport)
 checksStatus input = getChecks input.repository input.number <&> bimap StatusRead report
   where
-    report held =
-        ChecksStatus
-            { headSha = held.headSha
-            , base = held.base
-            , mergeable = held.mergeable
-            , required = verdicts Required held.checks
+    report rollup =
+        ChecksStatusReport
+            { headSha = rollup.headSha
+            , base = rollup.base
+            , mergeable = rollup.mergeable
+            , required = verdicts Required rollup.checks
             , optional = case input.scope of
                 RequiredOnly -> Nothing
-                EveryCheck -> Just $ verdicts Optional held.checks
+                EveryCheck -> Just $ verdicts Optional rollup.checks
             }
     verdicts requirement checks =
         [ CheckVerdict {name = check.name, bucket = bucketOf check.facts, facts = check.facts, url = check.url}
@@ -147,26 +129,28 @@ checksStatus input = getChecks input.repository input.number <&> bimap StatusRea
 -- | What @classify@ reads and keeps.
 data ClassifyInput = ClassifyInput
     { repository :: Repository
-    -- ^ The repository the run's profile names.
+    -- ^ The repository the command's profile names.
     , number :: PullNumber
     -- ^ The pull request's number.
-    , job :: Maybe JobName
+    , jobName :: Maybe JobName
     -- ^ The one job to classify, by its name on the rollup; every red
     -- required job when 'Nothing'.
-    , recentRuns :: Int
+    , recentRuns :: RecentRuns
     -- ^ How many of the base branch's newest completed runs to read, the
     -- profile's @recent-runs@.
     , setupSteps :: [Pattern]
-    -- ^ The step names that are setup, the profile's @setup-steps@.
+    -- ^ The step-name patterns whose match classifies a red job as
+    -- 'AgentSessionTools.Checks.Types.Setup', the profile's
+    -- @setup-steps@.
     , stateFile :: FilePath
     -- ^ The state file @checks/\<pr\>.json@.
-    , now :: UTCTime
-    -- ^ When the run started, saved with each classification.
+    , startedAt :: UTCTime
+    -- ^ When the command started, saved with each classification.
     }
     deriving stock (Eq, Show)
 
 
--- | The reads of one run every red job in it shares.
+-- | The reads every red job of one run shares.
 data RunReads = RunReads
     { jobs :: [Job]
     -- ^ The run's jobs of its latest attempt.
@@ -176,48 +160,52 @@ data RunReads = RunReads
     }
 
 
--- | The classification of every red job the input names: the rollup
--- read once; then, per distinct run, the run, its jobs, the base
+-- | Classify every red job the input names and save the evidence: the
+-- rollup read once; then, per distinct run, the run, its jobs, the base
 -- branch's newest completed runs of its workflow and each of their job
 -- lists; then, per red job, the job and its log; each job's class
--- decided by the pure rule; the state read, each classification
+-- decided by 'classifiedOf'; the state read, each classification
 -- replacing the entry of its run id and job name, and written whole
 -- when it changed. A 'ClassifyError' when a read failed, the state
 -- could not be used, or the job named is not a red job on the rollup.
 classify
     :: (Activity :> es, Runs :> es, Files :> es, Log :> es)
-    => ClassifyInput -> Eff es (Either ClassifyError ChecksClassify)
+    => ClassifyInput -> Eff es (Either ClassifyError ChecksClassifyReport)
 classify input = runExceptT $ do
-    held <- reading ClassifyRead $ getChecks input.repository input.number
-    selected <- except $ selectTargets input.job held.checks
-    runReads <- Map.fromList <$> traverse (readRun held.base) (nub $ map (.job.runId) selected.targets)
+    rollup <- readRollup ClassifyReadFailed input.repository input.number
+    selected <- except $ selectTargets input.jobName rollup.checks
+    runReads <- Map.fromList <$> traverse (runReadsOf rollup.base) (nub $ map (.runId) selected.targets)
     classified <- traverse (classifyTarget runReads) selected.targets
-    state <- fromMaybe emptyChecksState <$> reading ClassifyStateUnusable (readState input.stateFile checksStateCodec)
-    let state' = foldr (withClassification input.now) state (reverse classified)
+    state <- readChecksState ClassifyStateUnusable input.stateFile
+    let state' = withClassifications input.startedAt classified state
     if state' == state
         then pure ()
-        else reading ClassifyStateUnusable $ writeState input.stateFile checksStateCodec state'
-    pure ChecksClassify {headSha = held.headSha, classified, withoutJob = selected.withoutJob}
+        else orFail ClassifyStateUnusable $ writeState input.stateFile checksStateCodec state'
+    pure ChecksClassifyReport {headSha = rollup.headSha, classified, withoutJob = selected.withoutJob}
   where
-    readRun :: (Runs :> es) => Branch -> RunId -> ExceptT ClassifyError (Eff es) (RunId, RunReads)
-    readRun base runId = do
-        run <- reading ClassifyRead $ getRun input.repository runId
-        jobs <- reading ClassifyRead $ listRunJobs input.repository runId
-        baseRuns <- reading ClassifyRead $ listWorkflowRuns input.repository run.workflowId base input.recentRuns
-        baseJobs <- traverse (reading ClassifyRead . listRunJobs input.repository . (.runId)) baseRuns
+    runReadsOf :: (Runs :> es) => Branch -> RunId -> ExceptT ClassifyError (Eff es) (RunId, RunReads)
+    runReadsOf base runId = do
+        run <- readRun ClassifyReadFailed input.repository runId
+        jobs <- orFail ClassifyReadFailed $ listRunJobs input.repository runId
+        baseRuns <- orFail ClassifyReadFailed $ listWorkflowRuns input.repository run.workflowId base input.recentRuns
+        baseJobs <- traverse (orFail ClassifyReadFailed . listRunJobs input.repository . (.runId)) baseRuns
         pure (runId, RunReads {jobs, baseJobs})
-    classifyTarget :: (Runs :> es) => Map RunId RunReads -> RedJob -> ExceptT ClassifyError (Eff es) Classified
+    classifyTarget :: (Runs :> es) => Map RunId RunReads -> JobRef -> ExceptT ClassifyError (Eff es) Classified
     classifyTarget runReads target = do
-        job <- reading ClassifyRead $ getJob input.repository target.job.jobId
-        jobLog <- reading ClassifyRead $ getJobLog input.repository target.job.jobId
-        let ofRun = Map.findWithDefault RunReads {jobs = [], baseJobs = []} target.job.runId runReads
+        job <- orFail ClassifyReadFailed $ getJob input.repository target.jobId
+        jobLog <- orFail ClassifyReadFailed $ getJobLog input.repository target.jobId
+        -- The map holds every target's run id by construction, so a miss
+        -- is a bug in this function, not a run GitHub lacks.
+        let ofRun =
+                fromMaybe (error $ "no reads for run " <> show target.runId.unRunId <> ", which a target names") $
+                    Map.lookup target.runId runReads
         pure $
             classifiedOf
                 input.setupSteps
                 ClassifyEvidence
                     { job
                     , siblings = siblingsOf job.name ofRun.jobs
-                    , onDefaultBranch = baseBucketsOf job.name ofRun.baseJobs
+                    , onBaseBranch = baseBucketsOf job.name ofRun.baseJobs
                     , jobLog
                     }
 
@@ -225,70 +213,78 @@ classify input = runExceptT $ do
 -- | What @rerun@ reads, posts and keeps.
 data RerunInput = RerunInput
     { repository :: Repository
-    -- ^ The repository the run's profile names.
+    -- ^ The repository the command's profile names.
     , number :: PullNumber
     -- ^ The pull request's number.
-    , job :: JobName
+    , jobName :: JobName
     -- ^ The job to rerun, by its name on the rollup.
     , mode :: WriteMode
-    -- ^ Post the rerun, or print it.
+    -- ^ Post the rerun, or post nothing.
     , stateFile :: FilePath
     -- ^ The state file @checks/\<pr\>.json@.
-    , now :: UTCTime
-    -- ^ When the run started, recorded with the rerun.
+    , startedAt :: UTCTime
+    -- ^ When the command started, recorded with the rerun.
     }
     deriving stock (Eq, Show)
 
 
--- | The rerun of the job: the rollup read for the job's run (a name on
--- no rollup entry, or one with no job behind it, is a 'RerunError');
--- the state read; the run read as it stands; the decision by the pure
--- rule, a 'RerunRefusal' when it refuses; else the post through
--- 'RunWrites' (printed under 'DryRun'), and under 'Post' the rerun
--- recorded in the state before any poll, then the run's attempt polled
--- through the clock until it moves or the bound elapses. A 'RerunError'
--- when a read, the post or the state failed. Of several rollup entries
--- of the name, the first with a job behind it is the one.
+-- | Post one rerun of the job and record it: the rollup read for the
+-- job's run ('rollupJob', a 'RerunError' for a name on no rollup entry
+-- or with no job behind it); the state read; the run read as it stands;
+-- the decision by 'rerunDecision', a 'RerunRefusal' when it refuses;
+-- else the post through 'RunWrites' (under 'DryRun' nothing is posted
+-- and nothing recorded, the report carrying the request); under 'Post'
+-- the rerun recorded in the state before any poll, then the run's
+-- attempt polled through the clock until it moves or the bound elapses.
+-- A 'RerunError' when a read, the post or the state failed.
 rerun
     :: (Activity :> es, Runs :> es, RunWrites :> es, Files :> es, Log :> es, Clock :> es)
-    => RerunInput -> Eff es (Either RerunError (Either RerunRefusal ChecksRerun))
+    => RerunInput -> Eff es (Either RerunError (Either RerunRefusal ChecksRerunReport))
 rerun input = runExceptT $ do
-    held <- reading RerunRead $ getChecks input.repository input.number
-    jobRef <- except $ rollupJob input.job held.checks
-    state <- fromMaybe emptyChecksState <$> reading RerunStateUnusable (readState input.stateFile checksStateCodec)
-    run <- reading RerunRead $ getRun input.repository jobRef.runId
-    let facts =
-            RerunFacts
-                { run
-                , jobName = input.job
-                , saved = classificationFor run.runId input.job state
-                , reruns = state.reruns
-                }
-    case rerunDecision facts of
+    rollup <- readRollup RerunReadFailed input.repository input.number
+    state <- readChecksState RerunStateUnusable input.stateFile
+    resolved <- except $ rollupJob input.jobName state.classified rollup.checks
+    case resolved of
         Left refusal -> pure $ Left refusal
-        Right jobId -> do
-            reading RerunWrite $ rerunJob input.repository jobId
-            attemptAfter <- case input.mode of
-                DryRun -> pure Nothing
-                Post -> do
-                    let record = RerunRecord {runId = run.runId, jobName = input.job, at = input.now}
-                    reading RerunStateUnusable $ writeState input.stateFile checksStateCodec $ withRerun record state
-                    ExceptT $ pollAttempt run
-            pure $
-                Right
-                    ChecksRerun
-                        { job = jobRef
-                        , jobName = input.job
-                        , mode = input.mode
-                        , attemptBefore = run.attempt
-                        , attemptAfter
+        Right jobRef -> do
+            run <- readRun RerunReadFailed input.repository jobRef.runId
+            let facts =
+                    RerunFacts
+                        { run
+                        , jobName = input.jobName
+                        , saved = classificationFor run.runId input.jobName state
+                        , recorded = rerunRecorded run.runId input.jobName state
                         }
+            case rerunDecision facts of
+                Left refusal -> pure $ Left refusal
+                Right jobId -> do
+                    orFail RerunPostFailed $ rerunJob input.repository jobId
+                    attemptAfter <- case input.mode of
+                        DryRun -> pure Nothing
+                        Post -> do
+                            let record = RerunRecord {runId = run.runId, jobName = input.jobName, at = input.startedAt}
+                            orFail RerunRecordUnwritten $
+                                writeState input.stateFile checksStateCodec $
+                                    withRerun record state
+                            ExceptT $ pollAttempt input.repository run
+                    pure $
+                        Right
+                            ChecksRerunReport
+                                { job = jobRef
+                                , jobName = input.jobName
+                                , mode = input.mode
+                                , request = jobRerunPath input.repository jobId
+                                , attemptBefore = run.attempt
+                                , attemptAfter
+                                }
   where
     -- The run's attempt once it has moved from the one posted against,
     -- or Nothing when the bound elapsed first: each poll waits through
-    -- the clock, then reads the run.
-    pollAttempt :: (Runs :> es, Clock :> es) => WorkflowRun -> Eff es (Either RerunError (Maybe RunAttempt))
-    pollAttempt run = do
+    -- the clock, then reads the run; a read that fails ends the poll as
+    -- 'RerunReadFailed', the rerun recorded already.
+    pollAttempt
+        :: (Runs :> es, Clock :> es) => Repository -> WorkflowRun -> Eff es (Either RerunError (Maybe RunAttempt))
+    pollAttempt repository run = do
         began <- now
         let go = do
                 moment <- now
@@ -296,27 +292,9 @@ rerun input = runExceptT $ do
                     ReportRerun -> pure $ Right Nothing
                     PollRunAfter duration -> do
                         wait duration
-                        getRun input.repository run.runId >>= \case
-                            Left failure -> pure $ Left $ RerunRead failure
+                        getRun repository run.runId >>= \case
+                            Left failure -> pure $ Left $ RerunReadFailed failure
                             Right latest
                                 | latest.attempt /= run.attempt -> pure $ Right $ Just latest.attempt
                                 | otherwise -> go
         go
-
-
--- | The job behind the first rollup entry of the name that has one: a
--- name on no entry is 'RerunJobNotOnRollup'; a name whose entries have
--- no job behind them is 'RerunNoJobBehind'.
-rollupJob :: JobName -> [Check] -> Either RerunError JobRef
-rollupJob job checks
-    | null named = Left $ RerunJobNotOnRollup job
-    | otherwise = case [jobRef | check <- named, FromCheckRun facts <- [check.facts], Just jobRef <- [facts.job]] of
-        found : _ -> Right found
-        [] -> Left $ RerunNoJobBehind $ CheckName job.unJobName
-  where
-    named = [check | check <- checks, check.name.unCheckName == job.unJobName]
-
-
--- | A read whose failure is tagged as the command's error.
-reading :: (Functor m) => (e -> e') -> m (Either e a) -> ExceptT e' m a
-reading tag action = ExceptT $ first tag <$> action

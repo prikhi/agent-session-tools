@@ -17,7 +17,9 @@ module AgentSessionTools.Fake
     , DetachedReply (..)
     , Landing (..)
     , LoggedReply (..)
+    , RerunReply (..)
     , FakeCall (..)
+    , ListedWorkflowRunsData (..)
     , isGitHubCall
     , FakeState
     , runFake
@@ -106,9 +108,8 @@ data World = World
     -- ^ Each held run's jobs of its latest attempt.
     , workflowRuns :: Map (Repository, WorkflowId, Branch) [WorkflowRun]
     -- ^ Each workflow's completed runs on a branch, newest first.
-    , rerunMovesAttempt :: Bool
-    -- ^ Whether a rerun raises the run's attempt: on, as GitHub does;
-    -- off for a rerun whose read-back never moves.
+    , rerunReply :: RerunReply
+    -- ^ What the fake does to the held run once a rerun is posted.
     , disk :: Map FilePath ByteString
     -- ^ The local disk's files, by path.
     , links :: Map FilePath FilePath
@@ -161,7 +162,7 @@ emptyWorld =
         , runs = Map.empty
         , runJobs = Map.empty
         , workflowRuns = Map.empty
-        , rerunMovesAttempt = True
+        , rerunReply = RaisesAttempt
         , disk = Map.empty
         , links = Map.empty
         , directories = []
@@ -268,6 +269,20 @@ data LoggedReply = LoggedReply
     }
 
 
+-- | What the fake GitHub does to the job's run once a rerun is posted.
+data RerunReply
+    = -- | The run's attempt rises by one, as GitHub's does, so a poll
+      -- after the post sees it move.
+      RaisesAttempt
+    | -- | The run stays as it was: a rerun whose read-back never moves.
+      HoldsAttempt
+    | -- | The run is gone from the fake, so a poll's read fails
+      -- 'AgentSessionTools.GitHub.Failure.NotFound': a read that fails
+      -- after the post, which GitHub never does.
+      LosesRun
+    deriving stock (Eq, Show)
+
+
 -- | Which GitHub operation or program the code under test asked for, in
 -- order.
 data FakeCall
@@ -292,7 +307,7 @@ data FakeCall
     | -- | A run's jobs listed.
       ListedRunJobs RunId
     | -- | A workflow's runs on a branch listed.
-      ListedWorkflowRuns WorkflowId Branch
+      ListedWorkflowRuns ListedWorkflowRunsData
     | -- | A job's rerun posted.
       PostedRerun JobId
     | -- | A program run to its end.
@@ -301,6 +316,16 @@ data FakeCall
       StartedDetached Argv FilePath
     | -- | A program run to its end with its output in the log file.
       RanLogged Argv FilePath
+    deriving stock (Eq, Show)
+
+
+-- | The listing of a workflow's runs asked for.
+data ListedWorkflowRunsData = ListedWorkflowRunsData
+    { workflowId :: WorkflowId
+    -- ^ The workflow.
+    , branch :: Branch
+    -- ^ The branch its runs were asked on.
+    }
     deriving stock (Eq, Show)
 
 
@@ -318,7 +343,7 @@ isGitHubCall = \case
     GotJobLog _ -> True
     GotRun _ -> True
     ListedRunJobs _ -> True
-    ListedWorkflowRuns _ _ -> True
+    ListedWorkflowRuns _ -> True
     PostedRerun _ -> True
     RanProgram _ -> False
     StartedDetached _ _ -> False

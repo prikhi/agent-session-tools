@@ -7,8 +7,9 @@ interpreter's own 'conversationOf', so the sort is one function, and the
 head checks are the held activity's facts and checks. The runs fake
 answers jobs, logs, runs and listings from the world's maps, a job or
 run not held 'NotFound' at the real interpreter's path; the run writes
-fake records the post and raises the held run's attempt, unless the
-world keeps attempts still. Inside the GitHub fence, so the window cut
+fake records the post and does to the held run what the world's
+'RerunReply' says (raises its attempt, holds it, or loses the run).
+Inside the GitHub fence, so the window cut
 and the sort are reached as the real interpreter reaches them.
 -}
 module AgentSessionTools.GitHub.Fake
@@ -24,7 +25,14 @@ import Effectful.State.Static.Local (modify)
 
 import Data.Map.Strict qualified as Map
 
-import AgentSessionTools.Fake (FakeCall (..), FakeState, World (..), answer)
+import AgentSessionTools.Fake
+    ( FakeCall (..)
+    , FakeState
+    , ListedWorkflowRunsData (..)
+    , RerunReply (..)
+    , World (..)
+    , answer
+    )
 import AgentSessionTools.GitHub.Activity (HeadChecks (..), PullActivity (..))
 import AgentSessionTools.GitHub.Checks (RunAttempt (..))
 import AgentSessionTools.GitHub.Effect.Activity (Activity (..))
@@ -37,6 +45,7 @@ import AgentSessionTools.GitHub.Internal.Wire.Activity (cutAtWindow)
 import AgentSessionTools.GitHub.Internal.Wire.Conversation (conversationOf)
 import AgentSessionTools.GitHub.Pull (PullRequest (..))
 import AgentSessionTools.GitHub.Runs (Job (..), WorkflowRun (..))
+import AgentSessionTools.Profile (RecentRuns (..))
 
 
 -- | Answer from the world.
@@ -71,7 +80,8 @@ runActivityFake = interpret_ $ \case
         case Map.lookup (repository, number) world.activity of
             Nothing -> Left $ NotFound $ pullPath repository number
             Just held ->
-                Right HeadChecks {headSha = held.headSha, base = held.base, mergeable = held.mergeable, checks = held.checks}
+                Right
+                    HeadChecks {headSha = held.headSha, base = held.base, mergeable = held.mergeable, checks = held.checks}
   where
     within = \case
         AllWithin kept -> kept
@@ -82,7 +92,8 @@ runActivityFake = interpret_ $ \case
 -- held is 'NotFound' at the path the real interpreter would ask; a job
 -- held with no log answers 'Nothing', as the storage's 404 does; a
 -- workflow with no runs held on the branch answers none, as GitHub's
--- empty page does, the newest first and at most the count asked for.
+-- empty page does, the newest first and at most the recent runs asked
+-- for.
 runRunsFake :: (FakeState es) => Eff (Runs : es) a -> Eff es a
 runRunsFake = interpret_ $ \case
     GetJob repository jobId -> answer (GotJob jobId) $ \world ->
@@ -95,15 +106,18 @@ runRunsFake = interpret_ $ \case
         maybe (Left $ NotFound $ runPath repository runId) Right $ Map.lookup (repository, runId) world.runs
     ListRunJobs repository runId -> answer (ListedRunJobs runId) $ \world ->
         maybe (Left $ NotFound $ runJobsPath repository runId) Right $ Map.lookup (repository, runId) world.runJobs
-    ListWorkflowRuns repository workflowId branch newest -> answer (ListedWorkflowRuns workflowId branch) $ \world ->
-        Right $ take newest $ Map.findWithDefault [] (repository, workflowId, branch) world.workflowRuns
+    ListWorkflowRuns repository workflowId branch recentRuns ->
+        answer (ListedWorkflowRuns ListedWorkflowRunsData {workflowId, branch}) $ \world ->
+            Right $
+                take recentRuns.unRecentRuns $
+                    Map.findWithDefault [] (repository, workflowId, branch) world.workflowRuns
 
 
--- | Record the post and answer as GitHub's 201 does; the held run of the
--- job (found through the held job) has its attempt raised by one, so a
--- poll after the post sees it move, unless the world's 'rerunMovesAttempt'
--- is off, which keeps it still. A job not held is 'NotFound' at the
--- rerun path.
+-- | Record the post and answer as GitHub's 201 does; then the held run
+-- of the job (found through the held job) follows the world's
+-- 'RerunReply': its attempt raised by one, so a poll after the post sees
+-- it move; held still; or removed, so the poll's read fails. A job not
+-- held is 'NotFound' at the rerun path.
 runRunWritesFake :: (FakeState es) => Eff (RunWrites : es) a -> Eff es a
 runRunWritesFake = interpret_ $ \case
     RerunJob repository jobId -> do
@@ -113,10 +127,10 @@ runRunWritesFake = interpret_ $ \case
         case posted of
             Left failure -> pure $ Left failure
             Right runId -> do
-                modify $ \world ->
-                    if world.rerunMovesAttempt
-                        then world {runs = Map.adjust raise (repository, runId) world.runs}
-                        else world
+                modify $ \world -> case world.rerunReply of
+                    RaisesAttempt -> world {runs = Map.adjust raise (repository, runId) world.runs}
+                    HoldsAttempt -> world
+                    LosesRun -> world {runs = Map.delete (repository, runId) world.runs}
                 pure $ Right ()
   where
     raise run =
@@ -124,7 +138,5 @@ runRunWritesFake = interpret_ $ \case
             { runId = run.runId
             , attempt = RunAttempt $ run.attempt.unRunAttempt + 1
             , workflowId = run.workflowId
-            , headBranch = run.headBranch
-            , headSha = run.headSha
             , progress = run.progress
             }

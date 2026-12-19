@@ -10,10 +10,11 @@ which 'AgentSessionTools.Gate' re-exports, and the rendered text is
 pinned in "AgentSessionTools.RenderTest", so no test spells either
 twice.
 
-Coverage gap: 'launchedCodec' traps a record whose generic encoding is
-not an object with a pure @error@; a record's generic encoding is always
-an object, so no test reaches the trap, and none can without a second
-instance.
+Coverage gap: 'recordCodec', which builds 'launchedCodec' and the checks
+state's codec, traps a record whose generic encoding is not an object
+with a pure @error@; a record's generic encoding is always an object, so
+no test reaches the trap, and none can without a record type whose
+instance is hand-written otherwise.
 -}
 module AgentSessionTools.GateTest
     ( tests

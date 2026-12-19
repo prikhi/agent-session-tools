@@ -42,6 +42,7 @@ tests =
                 , (NoReply ConnectionRefused, "nothing listens")
                 , (Undecodable "field", "did not decode: field")
                 , (UnexpectedStatus 302, "unexpected status 302")
+                , (DownloadFailed 403, "download from GitHub's storage failed with status 403")
                 , (PagingBroken EmptyPageWithNext, "paging broken: an empty page")
                 , (GraphQLErrors ["m1", "m2"], "GraphQL errors: m1; m2")
                 ]
@@ -66,6 +67,7 @@ tests =
                 , (NoReply ConnectionRefused, Unreachable)
                 , (Undecodable "field", Unreachable)
                 , (UnexpectedStatus 302, Unreachable)
+                , (DownloadFailed 403, Unreachable)
                 , (PagingBroken EmptyPageWithNext, Unreachable)
                 , (GraphQLErrors ["m1", "m2"], Unreachable)
                 ]

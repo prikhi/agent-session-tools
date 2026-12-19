@@ -24,7 +24,8 @@ poll-seconds = 60
 bound-seconds = 540
 
 [checks]
-# Default-branch runs `checks classify` inspects per job.
+# Base-branch runs (the pull request's base) `checks classify` inspects per
+# job: 1 to 100, one page of runs.
 recent-runs = 5
 # Optional: step names (regex) that are setup, not the change's own work
 # (Setup: a red in a setup step, not in the change's own work); without them

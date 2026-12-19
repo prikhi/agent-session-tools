@@ -1,16 +1,19 @@
 {- | The @checks@ group's specs: @status@, @classify@ and @rerun@, each
 with its help, its exit list and its request count. The suite ties each
 exit list to the report's exit function and to the exits the report
-produces, and each request count to the fakes' call count. The two
-choices here: @N@ goes through the shared pull number argument, and
-@JOB@ is the job's name as the rollup shows it, read as the raw text
-(not empty; a matrix name with spaces is quoted for the shell).
+produces, each request count to the fakes' call count, and the help's
+state file to the path rule. The two choices here: @N@ goes through the
+shared pull number argument, and @JOB@ is the job's name as @checks
+status@ lists it, read as the raw text (not empty; a matrix name with a
+space or a parenthesis is quoted for the shell).
 -}
 module AgentSessionTools.Cli.Checks
     ( checks
     , checksStatusRequests
     , classifyRequests
     , rerunRequests
+    , rerunRequestsAtMost
+    , checksStateFileHelp
     , checksStatusExitHelp
     , classifyExitHelp
     , rerunExitHelp
@@ -18,8 +21,7 @@ module AgentSessionTools.Cli.Checks
 
 import System.Console.CmdArgs.Explicit (Arg (..))
 
-import AgentSessionTools.Checks (rerunPollBound, rerunPollSeconds)
-import AgentSessionTools.Checks.Types (CheckScope (..), WriteMode (..))
+import AgentSessionTools.Checks.Types (CheckScope (..), WriteMode (..), rerunPollBound, rerunPollSeconds)
 import AgentSessionTools.Cli.Internal.PullNumber (numberArgument, numberOf)
 import AgentSessionTools.Cli.Internal.Spec (Node, Spec (..), group, leaf, nonEmptyText, switch)
 import AgentSessionTools.Cli.Types (ChecksStatusOptions (..), ClassifyOptions (..), Command (..), RerunOptions (..))
@@ -36,10 +38,10 @@ checks :: Node
 checks =
     group
         "checks"
-        ( "The checks on a pull request's head: the required ones and nothing else, a red classified from its "
-            <> "evidence before any rerun, and one rerun per run and job name, guarded on the run's attempt. "
-            <> "Typical use: checks status N after a push and before a merge; checks classify N before any "
-            <> "rerun or fix on a red; checks rerun N JOB once, after classify. One command's flags: "
+        ( "The checks on a pull request's head: the required ones and nothing else, a red check classified from "
+            <> "its evidence before any rerun, and one rerun per workflow run and job name, guarded on the run's "
+            <> "attempt. Typical use: checks status N after a push and before a merge; checks classify N before "
+            <> "any rerun or fix on a red job; checks rerun N JOB once, after classify. One command's flags: "
             <> "checks COMMAND --help."
         )
         "give a command (status, classify, rerun)"
@@ -71,7 +73,7 @@ data RerunLine = RerunLine
     , job :: Maybe JobName
     -- ^ @JOB@, once read.
     , mode :: WriteMode
-    -- ^ Post, or print once @--dry-run@ is read.
+    -- ^ Post, or post nothing once @--dry-run@ is read.
     }
 
 
@@ -86,9 +88,12 @@ status =
                     <> "nothing else: a verdict first (FAIL when a required check is red or the head conflicts "
                     <> "with its base, WARN while a required check is pending or none is registered yet, else "
                     <> "OK), then one line per required check: its bucket (pass, fail, cancel, pending, "
-                    <> "skipping), its name and its details page; a cancelled check is red. --all adds the "
-                    <> "optional checks under their own heading. The requests per run read one page of 100 "
-                    <> "checks; each further 100 adds one."
+                    <> "skipping), its name and its details page; a cancelled check is red, and a skipping "
+                    <> "required check counts as passing (the verdict says pass or skip). For a conflicting, "
+                    <> "pending or empty head, the next command follows on its own line. --all adds the "
+                    <> "optional checks under their own heading, each red one followed by the classify command "
+                    <> "that names it. The requests per run read one page of 100 checks; each further 100 "
+                    <> "adds one."
             , exits = checksStatusExitHelp
             , requests = checksStatusRequests
             , stateFiles = "none"
@@ -97,7 +102,7 @@ status =
                 [ switch ["all"] "Print the optional checks too, after the required ones" $ \on line ->
                     StatusLine {number = line.number, scope = if on then EveryCheck else RequiredOnly}
                 ]
-            , arguments = ([numberArgument statusNumbered], end)
+            , arguments = ([numberArgument statusNumbered], Nothing)
             , finish = \_ line ->
                 (\number -> ChecksStatus ChecksStatusOptions {number, scope = line.scope}) <$> numberOf line.number
             }
@@ -111,25 +116,32 @@ classify =
             { name = "classify"
             , help =
                 "Run it before any rerun or fix on a red check of pull request N. For each red required job, "
-                    <> "or for JOB alone (the job's name as the rollup shows it, red whether required or not), "
-                    <> "read the job, its log, this run's jobs and the base branch's newest recent-runs completed "
-                    <> "runs of the workflow (the profile's [checks] table), and print its class, decided in this "
-                    <> "order: Stopped, RunnerFailed, Setup, BaseRed, Flaky, Ours, or Undecided with what the "
-                    <> "evidence lacked; with it the evidence: the runner, the failing step and its exit code, the "
-                    <> "base's buckets newest first, whether a sibling matrix job passed the step, and the log's "
-                    <> "tail ending at its error line. The evidence is saved per run id and job name for rerun. "
-                    <> "The requests per run count a head with no red job: each red job adds 2 (its job and its "
-                    <> "log) and each distinct run adds 3 plus recent-runs (the run, its jobs, the base's runs "
-                    <> "and each of their job lists)."
+                    <> "or for JOB alone (red whether required or not; JOB is the job's name as checks status "
+                    <> "lists it, in single quotes when it holds a space or a parenthesis, as the next lines "
+                    <> "print it), read the job, its log, this workflow run's jobs and the base branch's newest "
+                    <> "recent-runs completed runs of the workflow (the profile's [checks] table), and print a "
+                    <> "heading with its name, its class, its runner and attempt N, then the evidence: the "
+                    <> "runner, the failing step and its exit code, the base's buckets newest first (a skipping "
+                    <> "base run decides nothing), whether another job of the same matrix passed the step, and "
+                    <> "the log's tail ending at the log's last ##[error] line; a red check with no job behind "
+                    <> "it prints as no job behind. The classes, tried in this order with the first that fits "
+                    <> "winning: Stopped (cancelled, timed out, failed at startup or stale), RunnerFailed (no step "
+                    <> "concluded), Setup (a setup step failed), BaseRed (the base is red on the same job), "
+                    <> "Flaky (another job of the same matrix passed the step), Ours (the change's own failure), "
+                    <> "or Undecided where the evidence runs out before a clause can decide, with what it "
+                    <> "lacked; a rerun is allowed for Stopped, RunnerFailed, Setup and Flaky. The evidence is "
+                    <> "saved per run id and job name for rerun. The requests per run count a head with no red "
+                    <> "job: each red job adds 2 (its job and its log) and each distinct run adds 3 plus "
+                    <> "recent-runs (the run, its jobs, the base's runs and each of their job lists)."
             , exits = classifyExitHelp
             , requests = classifyRequests
-            , stateFiles = checksStateFile
+            , stateFiles = checksStateFileHelp
             , start = ClassifyLine {number = Nothing, job = Nothing}
             , flags = []
             , arguments =
                 (
                     [ numberArgument $ \number line -> ClassifyLine {number = Just number, job = line.job}
-                    , jobArgument $ \job line -> ClassifyLine {number = line.number, job = Just job}
+                    , jobArgument "[JOB]" $ \job line -> ClassifyLine {number = line.number, job = Just job}
                     ]
                 , Nothing
                 )
@@ -145,49 +157,50 @@ rerun =
         Spec
             { name = "rerun"
             , help =
-                "Run it once, after classify, to rerun the red job JOB (its name as the rollup shows it) of pull "
-                    <> "request N, with the jobs that depend on it. Refuse while the job's run is in progress, when "
-                    <> "no classification is saved for the job, when the run's attempt moved since it was "
-                    <> "classified, when a rerun is already recorded for the run and job, or when the class "
-                    <> "forbids one (Ours, BaseRed, Undecided); else post the rerun, record it, and poll the "
-                    <> "run's attempt every "
+                "Run it once, after classify, to rerun the red job JOB of pull request N, with the jobs that "
+                    <> "depend on it (JOB is the job's name as checks status lists it, in single quotes when it "
+                    <> "holds a space or a parenthesis, as the next lines print it). Refuse while the job's run "
+                    <> "is in progress, when no classification is saved for the job, when the run's attempt "
+                    <> "moved since it was classified, when a rerun is already recorded for the run and job, "
+                    <> "or when the class forbids one (Ours, BaseRed, Undecided); else post the rerun, record "
+                    <> "it, and poll the run's attempt every "
                     <> show rerunPollSeconds.unSeconds
                     <> " s for up to "
                     <> show rerunPollBound.unSeconds
-                    <> " s: exit 0 once it moved, 5 when it had not. --dry-run runs every pre-check, prints the "
-                    <> "request on its own line (before the report, under --json too) and posts nothing; "
-                    <> "nothing is recorded. The requests per run count the rollup, the run, the post and the "
-                    <> "first poll; each further poll adds one (at most 6)."
+                    <> " s: exit 0 once it moved, 5 when it had not. --dry-run runs every pre-check and posts "
+                    <> "nothing; the report names the request it would have posted (the text form on a line "
+                    <> "after the verdict, the JSON form in its request field). The requests per run count the "
+                    <> "rollup, the run, the post and the first poll; each further poll adds one, at most "
+                    <> show rerunRequestsAtMost
+                    <> " in all."
             , exits = rerunExitHelp
             , requests = rerunRequests
-            , stateFiles = checksStateFile
+            , stateFiles = checksStateFileHelp
             , start = RerunLine {number = Nothing, job = Nothing, mode = Post}
             , flags =
-                [ switch ["dry-run"] "Run the pre-checks and print the request instead of posting it" $ \on line ->
+                [ switch ["dry-run"] "Run the pre-checks and report the request instead of posting it" $ \on line ->
                     RerunLine {number = line.number, job = line.job, mode = if on then DryRun else Post}
                 ]
             , arguments =
                 (
                     [ numberArgument rerunNumbered
-                    , jobArgument $ \job line -> RerunLine {number = line.number, job = Just job, mode = line.mode}
+                    , jobArgument "JOB" $ \job line ->
+                        RerunLine {number = line.number, job = Just job, mode = line.mode}
                     ]
-                , end
+                , Nothing
                 )
             , finish = \_ line -> do
                 number <- numberOf line.number
-                job <- maybe (Left "give JOB, the job's name as the rollup shows it") Right line.job
+                job <- maybe (Left "give JOB, the job's name as checks status lists it") Right line.job
                 Right $ ChecksRerun RerunOptions {number, job, mode = line.mode}
             }
 
 
--- | The state file @classify@ and @rerun@ keep, as the help names it.
-checksStateFile :: String
-checksStateFile = "checks/<pr>.json"
-
-
--- | No argument takes the rest of the line.
-end :: Maybe (Arg b)
-end = Nothing
+-- | The state file @classify@ and @rerun@ keep, as the help names it;
+-- the suite ties it to the path rule
+-- 'AgentSessionTools.Checks.Types.checksStateFile'.
+checksStateFileHelp :: String
+checksStateFileHelp = "checks/<pr>.json"
 
 
 -- | A status line with @N@ read.
@@ -220,13 +233,26 @@ rerunRequests :: Int
 rerunRequests = getChecksRequests + getRunRequests + rerunJobRequests + getRunRequests
 
 
+-- | The most requests one @rerun@ run makes: the rollup, the run, the
+-- post, then one read per poll, the polls being the bound over the
+-- interval (six at 30 s and 5 s): nine.
+rerunRequestsAtMost :: Int
+rerunRequestsAtMost = getChecksRequests + getRunRequests + rerunJobRequests + polls * getRunRequests
+  where
+    polls = rerunPollBound.unSeconds `div` rerunPollSeconds.unSeconds
+
+
 -- | @status@'s exits with what each means here: the one list, which
 -- 'AgentSessionTools.Checks.Types.checksStatusExit' ranges over.
 checksStatusExitHelp :: [(Exit, String)]
 checksStatusExitHelp =
-    [ (Done, "every required check passes")
+    [ (Done, "every required check passes or skips")
     , (SubjectFailed, "a required check is red, or the head conflicts with its base")
-    , (NotFinished, "a required check is pending, or none is registered yet (call again)")
+    ,
+        ( NotFinished
+        , "a required check is pending, or none is registered yet (call again; each call spends one request, "
+            <> "so leave a minute between calls)"
+        )
     ]
 
 
@@ -239,27 +265,34 @@ classifyExitHelp = [(Done, "the classification printed")]
 
 
 -- | @rerun@'s exits with what each means here: the one list, which
--- 'AgentSessionTools.Checks.Types.checksRerunExit' and
--- 'AgentSessionTools.Checks.Failure.rerunRefusalExit' range over.
+-- 'AgentSessionTools.Checks.Types.checksRerunExit',
+-- 'AgentSessionTools.Checks.Failure.rerunRefusalExit' and, for a post
+-- GitHub refused or a record not written after a landed post,
+-- 'AgentSessionTools.Checks.Failure.rerunErrorExit' range over.
 rerunExitHelp :: [(Exit, String)]
 rerunExitHelp =
-    [ (Done, "the rerun posted and the run's attempt moved, or a dry run printed")
-    , (Refused, "a pre-check refused the rerun; the stop line names the next command")
-    , (ReadBackDiffers, "the rerun posted, and the attempt had not moved within the bound (check by hand)")
+    [ (Done, "the rerun posted and the run's attempt moved, or a dry run reported")
+    , (Refused, "a pre-check refused the rerun, or GitHub refused the post; the stop line names the next command")
+    ,
+        ( ReadBackDiffers
+        , "the rerun posted, and the attempt had not moved within the bound or the record could not be written "
+            <> "(check by hand)"
+        )
     ]
 
 
--- | @JOB@: the job's name as the rollup shows it, not empty, set into
--- the command's line by the function given; refused in the parser's
--- words, which name @JOB@.
-jobArgument :: (JobName -> b -> b) -> Arg b
-jobArgument set =
+-- | @JOB@: the job's name as @checks status@ lists it, not empty, set
+-- into the command's line by the function given; shown in the usage
+-- line as the type given (@JOB@, or @[JOB]@ where it is optional);
+-- refused in the parser's words, which name @JOB@.
+jobArgument :: String -> (JobName -> b -> b) -> Arg b
+jobArgument argType set =
     Arg
         { argValue = \raw line -> (\job -> set (JobName job) line) <$> parseJobRaw raw
-        , argType = "JOB"
+        , argType
         , argRequire = False
         }
   where
     parseJobRaw raw = case nonEmptyText raw of
         Right job -> Right job
-        Left _ -> Left "JOB is the job's name as the rollup shows it, not an empty one"
+        Left _ -> Left "JOB is the job's name as checks status lists it, not an empty one"

@@ -3,12 +3,14 @@ ok ('Nothing'), else the 'ApiFailure' it is (not found, rate limited,
 challenged, a server error, an unexpected status). A rate limit is read
 first, since GitHub answers it with a 403 that would otherwise read as a
 refusal of the token. 'classifyRedirect' is the same sort for the one
-read that expects a 302 with a @Location@.
+read that expects a 302 with a @Location@; 'classifyStorage' sorts the
+storage host's reply to the download that redirect names.
 -}
 module AgentSessionTools.GitHub.Internal.Http.Status
     ( Reply (..)
     , classify
     , classifyRedirect
+    , classifyStorage
     ) where
 
 import Data.Maybe (isJust)
@@ -55,9 +57,23 @@ classify now path reply
 -- carrying a @Location@ is ok ('Nothing'), since it is the redirect the
 -- read asked for; every other reply, a 302 with no @Location@ included,
 -- is sorted as 'classify' sorts it. From a 302 whose headers name a
--- location the answer is 'Nothing'; from a bare 302, 'UnexpectedStatus'
--- 302.
+-- location the answer is 'Nothing'; from a 302 with no @Location@,
+-- 'UnexpectedStatus' 302.
 classifyRedirect :: UTCTime -> ApiPath -> Reply -> Maybe ApiFailure
 classifyRedirect now path reply
     | reply.status == 302 && isJust (lookup "location" reply.headers) = Nothing
     | otherwise = classify now path reply
+
+
+-- | What the storage host's reply to a download holds, by its status
+-- alone (the host is not the API, so no rate limit or token refusal is
+-- read from it): a 404 is 'Nothing', since nothing is stored there; a
+-- 2xx is the body; anything else is 'DownloadFailed' with the status,
+-- an 'ApiFailure'. From a 200 with the body @hello@ it is
+-- @Right (Just "hello")@; from a 404, @Right Nothing@; from a 403,
+-- @Left (DownloadFailed 403)@.
+classifyStorage :: Reply -> Either ApiFailure (Maybe LBS.ByteString)
+classifyStorage reply
+    | reply.status == 404 = Right Nothing
+    | reply.status >= 200 && reply.status < 300 = Right $ Just reply.body
+    | otherwise = Left $ DownloadFailed reply.status

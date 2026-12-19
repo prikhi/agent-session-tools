@@ -4,8 +4,8 @@ wall clock and stderr logging; the gate's supervisor runs the same stack
 with the log's events dropped, since its stderr is the gate's log. A
 GitHub command runs on 'GitHubStack': the same, with the pull-request,
 activity and workflow-run reads and the run writes over the client the
-wiring built with the token; under @--dry-run@ the run writes print
-instead of posting. A command asks only for the effects it uses; running
+wiring built with the token; under @--dry-run@ the run writes post
+nothing. A command asks only for the effects it uses; running
 it here gives it no more than its own constraints allow.
 -}
 module Console.AgentSessionTools.Stack
@@ -25,7 +25,7 @@ import AgentSessionTools.Git (Git, runGitProcess)
 import AgentSessionTools.GitHub.Client (Client)
 import AgentSessionTools.GitHub.Effect.Activity (Activity, runActivityGitHub)
 import AgentSessionTools.GitHub.Effect.Pulls (Pulls, runPullsGitHub)
-import AgentSessionTools.GitHub.Effect.RunWrites (RunWrites, runRunWritesGitHub, runRunWritesPrinting)
+import AgentSessionTools.GitHub.Effect.RunWrites (RunWrites, runRunWritesDryRun, runRunWritesGitHub)
 import AgentSessionTools.GitHub.Effect.Runs (Runs, runRunsGitHub)
 import AgentSessionTools.Log (Log, runLogNowhere, runLogStderr)
 import AgentSessionTools.Process (Process, runProcessIO)
@@ -57,9 +57,9 @@ runGitHub client =
     runLocal . runPullsGitHub client . runActivityGitHub client . runRunsGitHub client . runRunWritesGitHub client
 
 
--- | 'runGitHub' with the run writes printed instead of posted: for
--- @--dry-run@, where every read is real and the one write is a stdout
--- line.
+-- | 'runGitHub' with the run writes posting nothing: for @--dry-run@,
+-- where every read is real and the one write answers as landed without
+-- being sent.
 runGitHubDryRun :: Client -> Eff GitHubStack a -> IO a
 runGitHubDryRun client =
-    runLocal . runPullsGitHub client . runActivityGitHub client . runRunsGitHub client . runRunWritesPrinting
+    runLocal . runPullsGitHub client . runActivityGitHub client . runRunsGitHub client . runRunWritesDryRun

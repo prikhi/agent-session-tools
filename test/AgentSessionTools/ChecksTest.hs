@@ -3,40 +3,48 @@ alone (the pure decisions are "AgentSessionTools.Checks.DecisionsTest",
 inside the fence). The world holds pull request 7's head with the six
 contexts of the checks reply fixture as held checks (three required
 check runs: passed, failed, in progress; an optional skipped one; an
-app's check with no job; a required status context), the failed shard's
-job, its log, its run at attempt 1, the run's four jobs (the gate, the
-failed shard, the shard that passed the step, the hosted check), and the
-base branch's three completed runs with their job lists; the profile's
-@recent-runs@ is 2 and its one setup pattern names a checkout step.
-Cases: the status report and its golden, 'checksStatusExit' by one world
-per clause, the classify report and its golden, the state file written
-and its golden, a classification replaced, the three job errors and
-their exit, the rerun on the fake with the attempt raised (the record
-written before the poll), the attempt held still (six polls summing to
-30 s, no sleep), the dry run through the printing interpreter, the
-request counts against the fakes' calls, the exit lists tied both ways,
-and the text forms.
+app's check with no job; a required status context), the failed matrix
+job, its log, its run at attempt 1, the run's four jobs (the job that
+picks the matrix, the failed matrix job, the matrix job that passed the
+step, a job a GitHub-hosted runner took), and the base branch's three
+completed runs with their job lists; the profile's @recent-runs@ is 2
+and its one setup pattern names a checkout step. Cases: the status
+report and its golden, 'checksStatusExit' by one world per clause and
+per clause order, the classify report and its golden, the state file
+written and its golden, a classification replaced, every error through
+its exit function and the failure paths through the commands, the rerun
+on the fake with the attempt raised (the record written before the
+poll, proved by the record failing before any poll), the attempt held
+still (six polls summing to 30 s, no sleep), the dry run through the
+interpreter that posts nothing, a duplicated name resolved by the saved
+classification, the request counts against the fakes' calls and the
+operation constants, the exit lists tied both ways, the help's state
+file tied to the path rule, and the text forms.
 
-Coverage gaps: the printing interpreter's stdout line is not captured
-here (the suite captures no stdout; the sandboxed live run in the pull
-request shows it); the live integration half of the rerun post (a real
-201 and the attempt moving on GitHub) has no case, since no red job
-exists on the tool's own repository and the build posts nothing: the
-parity case in "AgentSessionTools.GitHub.EffectsTest" is the post's
-receipt, and the first real rerun's read-back the integration's.
+Coverage gaps: the live integration half of the rerun post (a real 201
+and the attempt moving on GitHub) has no case here; the parity case in
+"AgentSessionTools.GitHub.EffectsTest" is the post's receipt, and the
+first real rerun's read-back the integration's. The checks state's
+codec is 'AgentSessionTools.State.recordCodec', whose bug trap no test
+reaches (the gap is written in "AgentSessionTools.GateTest"). The
+run-reads lookup in @classify@ traps a run id the targets did not name
+with a pure @error@; the map is built from the targets' own run ids, so
+no world reaches it.
 -}
 module AgentSessionTools.ChecksTest
     ( tests
     ) where
 
+import Control.Monad (forM_)
 import Data.Aeson (Value)
 import Data.List (nub, sort)
 import Data.Text (Text)
 import Data.Time (NominalDiffTime, UTCTime)
-import Effectful (Eff, runEff, runPureEff)
+import Effectful (Eff, runPureEff)
 import Effectful.State.Static.Local (State)
-import Test.Tasty (TestTree, testGroup)
-import Test.Tasty.HUnit (assertEqual, assertFailure, testCase, (@?=))
+import System.FilePath ((</>))
+import Test.Tasty (TestTree, localOption, mkTimeout, testGroup)
+import Test.Tasty.HUnit (assertBool, assertEqual, assertFailure, testCase, (@?=))
 
 import Data.Aeson qualified as Aeson
 import Data.ByteString.Lazy qualified as LBS
@@ -67,44 +75,52 @@ import AgentSessionTools.Checks
     )
 import AgentSessionTools.Checks.Failure
     ( ClassifyError (..)
-    , RerunError
+    , RerunError (..)
     , RerunRefusal (..)
     , StatusCommandError (..)
     , classifyErrorExit
+    , rerunErrorExit
     , rerunRefusalExit
     , statusCommandErrorExit
+    )
+import AgentSessionTools.Checks.State
+    ( ChecksState (..)
+    , RerunRecord (..)
+    , SavedClassification (..)
+    , checksStateCodec
+    , checksStateFile
     )
 import AgentSessionTools.Checks.Types
     ( CheckScope (..)
     , CheckVerdict (..)
-    , ChecksClassify (..)
-    , ChecksRerun (..)
-    , ChecksState (..)
-    , ChecksStatus (..)
+    , ChecksClassifyReport (..)
+    , ChecksRerunReport (..)
+    , ChecksStatusReport (..)
     , Classified (..)
     , FailingStep (..)
     , MissingEvidence (..)
     , RedClass (..)
-    , RerunRecord (..)
-    , SavedClassification (..)
     , WriteMode (..)
     , checksClassifyExit
     , checksRerunExit
-    , checksStateCodec
     , checksStatusExit
     )
 import AgentSessionTools.Cli.Checks
-    ( checksStatusExitHelp
+    ( checksStateFileHelp
+    , checksStatusExitHelp
     , checksStatusRequests
     , classifyExitHelp
     , classifyRequests
     , rerunExitHelp
     , rerunRequests
+    , rerunRequestsAtMost
     )
 import AgentSessionTools.Clock (Clock)
 import AgentSessionTools.Exit (Exit (..), exitCode)
 import AgentSessionTools.Fake
     ( FakeCall (..)
+    , ListedWorkflowRunsData (..)
+    , RerunReply (..)
     , World (..)
     , emptyWorld
     , isGitHubCall
@@ -113,7 +129,7 @@ import AgentSessionTools.Fake
     , runFilesFake
     , runLogCollect
     )
-import AgentSessionTools.Files (Files)
+import AgentSessionTools.Files (FileProblem (..), Files)
 import AgentSessionTools.GitHub.Activity (Check (..), PullActivity (..), Requirement (..))
 import AgentSessionTools.GitHub.Checks
     ( Bucket (..)
@@ -129,10 +145,17 @@ import AgentSessionTools.GitHub.Checks
     , StepName (..)
     , WorkflowId (..)
     )
-import AgentSessionTools.GitHub.Effect.Activity (Activity)
+import AgentSessionTools.GitHub.Effect.Activity (Activity, getChecksRequests)
 import AgentSessionTools.GitHub.Effect.Pulls (pullPath)
-import AgentSessionTools.GitHub.Effect.RunWrites (runRunWritesPrinting)
-import AgentSessionTools.GitHub.Effect.Runs (Runs)
+import AgentSessionTools.GitHub.Effect.RunWrites (jobRerunPath, runRunWritesDryRun)
+import AgentSessionTools.GitHub.Effect.Runs
+    ( Runs
+    , getJobLogRequests
+    , getJobRequests
+    , getRunRequests
+    , listRunJobsRequests
+    , listWorkflowRunsRequests
+    )
 import AgentSessionTools.GitHub.Failure (ApiFailure (..))
 import AgentSessionTools.GitHub.Fake (runActivityFake, runRunWritesFake, runRunsFake)
 import AgentSessionTools.GitHub.Pull (PullState (..))
@@ -146,20 +169,22 @@ import AgentSessionTools.GitHub.Types
     , parseNonZeroExit
     )
 import AgentSessionTools.Golden (assertGolden)
+import AgentSessionTools.HelpText (programCommands)
 import AgentSessionTools.Log (Log)
-import AgentSessionTools.Profile (Pattern, ProfileName (..), parsePattern)
+import AgentSessionTools.Profile (Pattern, ProfileName (..), RecentRuns (..), parsePattern)
 import AgentSessionTools.Render (renderChecksClassify, renderChecksRerun, renderChecksStatus)
-import AgentSessionTools.State (decodeStateFile)
+import AgentSessionTools.State (StateDir (..), StateFailure (..), StateProblem (..), decodeStateFile)
 
 
--- | The checks.
+-- | The checks. The rerun group runs under a timeout, so a poll that
+-- never reaches its bound fails instead of hanging the suite.
 tests :: TestTree
 tests =
     testGroup
         "Checks"
         [ testGroup "status" statusTests
         , testGroup "classify" classifyTests
-        , testGroup "rerun" rerunTests
+        , localOption (mkTimeout 10_000_000) $ testGroup "rerun" rerunTests
         , testGroup "the text" textTests
         ]
 
@@ -182,7 +207,7 @@ statusTests =
         assertGolden "checks-status.json" report
         required <- assertRight $ status world RequiredOnly
         (required.optional, required.required) @?= (Nothing, report.required)
-    , testCase "the exit by one world per clause: red, conflicting, pending, no required check, all green" $ do
+    , testCase "the exit by one world per clause and per clause order: red, conflicting, pending, empty, green" $ do
         mapM_
             ( \(name, held, expected) -> do
                 report <- assertRight $ status held RequiredOnly
@@ -190,6 +215,18 @@ statusTests =
             )
             clauseWorlds
         sort (nub [exitCode exit | (_, _, exit) <- clauseWorlds]) @?= sort (map (exitCode . fst) checksStatusExitHelp)
+    , testCase "a red optional check under --all leaves the exit 0; its row is followed by its classify next line" $ do
+        let redOptional = checkRun "lint (optional)" Optional failed (Just $ jobRef 100000000221 10000000220 1)
+            held = worldWith $ checksOf [green, redOptional]
+        report <- assertRight $ status held EveryCheck
+        exitCode (checksStatusExit report) @?= exitCode Done
+        T.lines (renderChecksStatus (Just $ ProfileName "example") (PullNumber 7) report)
+            @?= [ "OK: 1 required check passes"
+                , "pass  check  " <> detailsUrl "check"
+                , "optional:"
+                , "fail  lint (optional)  " <> detailsUrl "lint (optional)"
+                , "next: agent-session-tools --profile 'example' checks classify 7 'lint (optional)'"
+                ]
     , testCase "one checks read per run, as checksStatusRequests says" $ do
         let (_, _, calls) = runPureEff $ runFake world $ runActivityFake $ checksStatus $ statusInput RequiredOnly
         calls @?= [GotChecks $ PullNumber 7]
@@ -200,50 +237,76 @@ statusTests =
             (got, _, _) = runPureEff $ runFake world $ runActivityFake $ checksStatus input
         got @?= Left missing
         exitCode (statusCommandErrorExit missing) @?= exitCode UsageError
+    , testCase
+        ( "the next line of a pending head names checks status while no watch command exists; fails once"
+            <> " watch lands, since the next lines move to it"
+        )
+        $ do
+            assertBool "a watch command exists: the pending status and the running-run refusal name it next now" $
+                "watch" `notElem` concat programCommands
+            report <- assertRight $ status (worldWith $ checksOf [green, pending]) RequiredOnly
+            assertContains "next: agent-session-tools checks status 7\n" $
+                renderChecksStatus Nothing (PullNumber 7) report
+    , testCase "the help's state file is the path rule's: checks/<pr>.json under the state dir" $ do
+        checksStateFile (StateDir "/s") (PullNumber 7) @?= "/s/checks/7.json"
+        let relative = T.unpack $ T.replace "<pr>" "7" $ T.pack checksStateFileHelp
+        "/s" </> relative @?= checksStateFile (StateDir "/s") (PullNumber 7)
     ]
 
 
 -- | @checks classify@.
 classifyTests :: [TestTree]
 classifyTests =
-    [ testCase "the report: the shard classified Flaky with its evidence; its golden; the state and its golden" $ do
+    [ testCase "the report: the matrix job classified Flaky with its evidence; its golden; the state, its golden" $ do
         let (result, after, calls, waits) = classifyOn world $ classifyInput Nothing (utc 9 0)
         report <- assertRight result
         report.headSha @?= fullSha "a"
         report.withoutJob @?= []
-        held <- one report.classified
-        held.job @?= jobRef 100000000201 10000000200 1
-        held.jobName @?= JobName "Build (fast, p0:2)"
-        held.failingStep @?= Just FailingStep {step = StepName "Run the tests", exitCode = parse3}
-        fmap length held.logTail @?= Just 30
-        fmap last held.logTail @?= Just (logLine 340 "##[error]Process completed with exit code 3.")
-        (held.onDefaultBranch, held.siblingsPassed, held.redClass) @?= ([Pass, Pass], True, Flaky)
+        classified <- one report.classified
+        classified.job @?= jobRef 100000000201 10000000200 1
+        classified.jobName @?= JobName "Build (fast, p0:2)"
+        classified.failingStep @?= Just FailingStep {step = StepName "Run the tests", exitCode = parse3}
+        fmap length classified.logTail @?= Just 30
+        fmap last classified.logTail @?= Just (logLine 340 "##[error]Process completed with exit code 3.")
+        (classified.onBaseBranch, classified.siblingsPassed, classified.redClass) @?= ([Pass, Pass], True, Flaky)
         exitCode (checksClassifyExit report) @?= exitCode Done
         waits @?= []
         assertGolden "checks-classify.json" report
         state <- stateOn after
         map (.at) state.classified @?= [utc 9 0]
-        map (.evidence) state.classified @?= [held]
+        map (.evidence) state.classified @?= [classified]
         state.reruns @?= []
         stateFileOn after >>= assertGolden "checks-state.json"
-        length (filter isGitHubCall calls) @?= 8
         calls
             @?= [ GotChecks $ PullNumber 7
                 , GotRun $ RunId 10000000200
                 , ListedRunJobs $ RunId 10000000200
-                , ListedWorkflowRuns (WorkflowId 4000001) (branch "main")
+                , ListedWorkflowRuns ListedWorkflowRunsData {workflowId = WorkflowId 4000001, branch = branch "main"}
                 , ListedRunJobs $ RunId 10000000300
                 , ListedRunJobs $ RunId 10000000290
                 , GotJob $ JobId 100000000201
                 , GotJobLog $ JobId 100000000201
                 ]
+    , testCase "the request count is the constants' sum: the rollup, 2 per red job, 3 plus recent-runs per run" $ do
+        let (_, _, calls, _) = classifyOn world $ classifyInput Nothing (utc 9 0)
+            perRun = getRunRequests + listRunJobsRequests 4 + listWorkflowRunsRequests + 2 * listRunJobsRequests 1
+            expected = getChecksRequests + (getJobRequests + getJobLogRequests) + perRun
+        length (filter isGitHubCall calls) @?= expected
+        expected @?= 8
+    , testCase "two red matrix jobs of one run: the run, its jobs and the base are read once, both jobs classified" $ do
+        let (result, _, calls, _) = classifyOn twoRedShards $ classifyInput Nothing (utc 9 0)
+        fmap (map (.jobName) . (.classified)) result
+            @?= Right [JobName "Build (fast, p0:2)", JobName "Build (fast, p1:2)"]
+        filter (== GotRun (RunId 10000000200)) calls @?= [GotRun $ RunId 10000000200]
+        filter (== ListedRunJobs (RunId 10000000200)) calls @?= [ListedRunJobs $ RunId 10000000200]
+        length (filter isGitHubCall calls) @?= 10
     , testCase "the base decides: the newest same-named job failed is BaseRed; both read runs skipped is Undecided" $ do
         let failedBase = worldWithBase [baseJob failed] [baseJob passed]
             (baseRed, _, _, _) = classifyOn failedBase $ classifyInput Nothing (utc 9 0)
         fmap (map (.redClass) . (.classified)) baseRed @?= Right [BaseRed]
         let skippedBase = worldWithBase [baseJob skipped'] [baseJob skipped']
             (skipped, _, _, _) = classifyOn skippedBase $ classifyInput Nothing (utc 9 0)
-        fmap (map (.redClass) . (.classified)) skipped @?= Right [Undecided NoDefaultBranchRuns]
+        fmap (map (.redClass) . (.classified)) skipped @?= Right [Undecided NoBaseBranchRuns]
     , testCase "a second classify replaces the entry of the same run id and job name; a named job alone" $ do
         let (_, after, _, _) = classifyOn world $ classifyInput Nothing (utc 9 0)
             (again, after', _, _) = classifyOn after $ classifyInput (Just $ JobName "Build (fast, p0:2)") (utc 9 5)
@@ -260,12 +323,29 @@ classifyTests =
         errorOf (classifyInput (Just $ JobName "check") (utc 9 0)) @?= Left (JobNotRed $ CheckName "check")
         errorOf (classifyInput (Just $ JobName "external-gate") (utc 9 0))
             @?= Left (NoJobBehind $ CheckName "external-gate")
-        map
-            (exitCode . classifyErrorExit)
-            [JobNotOnRollup $ JobName "x", JobNotRed $ CheckName "x", NoJobBehind $ CheckName "x"]
-            @?= replicate 3 (exitCode UsageError)
         let (unnamed, _, _, _) = classifyOn redContextWorld $ classifyInput Nothing (utc 9 0)
         fmap (.withoutJob) unnamed @?= Right [CheckName "external-gate"]
+    , testCase "a blocked GitHub fails the read as ClassifyReadFailed; a state file the disk refuses is unusable" $ do
+        let (blocked, _, calls, _) = classifyOn world {blockedBy = Just Challenged} $ classifyInput Nothing (utc 9 0)
+        blocked @?= Left (ClassifyReadFailed Challenged)
+        calls @?= [GotChecks $ PullNumber 7]
+        let refused = world {readRefused = \path -> if path == stateFile then Just NoPermission else Nothing}
+            (unusable, after, _, _) = classifyOn refused $ classifyInput Nothing (utc 9 0)
+        unusable @?= Left (ClassifyStateUnusable $ StateFailure stateFile $ StateUnreadable NoPermission)
+        Map.lookup stateFile after.disk @?= Nothing
+    , testCase "every ClassifyError through classifyErrorExit: a read by its failure, the state 6, a wrong name 2" $
+        mapM_
+            ( \(failure, expected) ->
+                assertEqual (show failure) (exitCode expected) $ exitCode $ classifyErrorExit failure
+            )
+            -- One row per constructor, in the sum's order.
+            [ (ClassifyReadFailed Challenged, Unreachable)
+            , (ClassifyReadFailed $ NotFound $ pullPath repository $ PullNumber 8, UsageError)
+            , (ClassifyStateUnusable unwritable, Unreachable)
+            , (JobNotOnRollup $ JobName "x", UsageError)
+            , (JobNotRed $ CheckName "x", UsageError)
+            , (NoJobBehind $ CheckName "x", UsageError)
+            ]
     , testCase "the request count on a head with nothing red is classifyRequests: the rollup alone" $ do
         let (_, _, calls, _) = classifyOn (worldWith allGreen) $ classifyInput Nothing (utc 9 0)
         length (filter isGitHubCall calls) @?= classifyRequests
@@ -275,11 +355,27 @@ classifyTests =
         [exitCode $ checksClassifyExit report] @?= map (exitCode . fst) classifyExitHelp
     ]
   where
-    -- The main world's head with the status context failed: the shard's
-    -- run and the base's runs are still held, so the shard classifies.
+    -- The main world's head with the status context failed: the matrix
+    -- job's run and the base's runs are still held, so it classifies.
     redContextWorld = world {activity = Map.fromList [((repository, PullNumber 7), redContext)]}
     redContext = checksOf $ checkList <> [statusContext "external-gate" Required StatusFailure]
-    allGreen = checksOf [checkRun "check" Required passed (Just $ jobRef 100000000204 10000000200 1)]
+    allGreen = checksOf [green]
+    -- The main world with the second matrix job red too, with its own
+    -- log: two red jobs of one run.
+    twoRedShards =
+        world
+            { activity =
+                Map.fromList
+                    [
+                        ( (repository, PullNumber 7)
+                        , checksOf $ checkList <> [secondRed]
+                        )
+                    ]
+            , jobs = Map.insert (repository, JobId 100000000202) failedSecondShard world.jobs
+            , jobLogs = Map.insert (repository, JobId 100000000202) failedLog world.jobLogs
+            }
+    failedSecondShard = job 100000000202 "Build (fast, p1:2)" (CompletedWith ConclusionFailure) failedShard.steps
+    secondRed = checkRun "Build (fast, p1:2)" Required failed (Just $ jobRef 100000000202 10000000200 1)
 
 
 -- | @checks rerun@.
@@ -291,6 +387,7 @@ rerunTests =
         let (result, after', calls, waits) = rerunOn after $ rerunInput Post
         report <- assertRight result >>= assertRight
         (report.jobName, report.mode) @?= (JobName "Build (fast, p0:2)", Post)
+        report.request @?= jobRerunPath repository (JobId 100000000201)
         (report.attemptBefore, report.attemptAfter) @?= (RunAttempt 1, Just $ RunAttempt 2)
         exitCode (checksRerunExit report) @?= exitCode Done
         assertGolden "checks-rerun.json" report
@@ -307,15 +404,66 @@ rerunTests =
             @?= [RerunRecord {runId = RunId 10000000200, jobName = JobName "Build (fast, p0:2)", at = utc 9 30}]
     , testCase "the attempt held still: six polls summing to 30 s on the fake clock, no move, exit 5; record kept" $ do
         let (_, after, _, _) = classifyOn world $ classifyInput Nothing (utc 9 0)
-            (result, after', calls, waits) = rerunOn after {rerunMovesAttempt = False} $ rerunInput Post
+            (result, after', calls, waits) = rerunOn after {rerunReply = HoldsAttempt} $ rerunInput Post
         report <- assertRight result >>= assertRight
         report.attemptAfter @?= Nothing
         exitCode (checksRerunExit report) @?= exitCode ReadBackDiffers
+        length waits @?= rerunRequestsAtMost - rerunRequests + 1
         waits @?= replicate 6 5
         sum waits @?= 30
         length (filter (== GotRun (RunId 10000000200)) calls) @?= 7
+        length (filter isGitHubCall calls) @?= rerunRequestsAtMost
         state <- stateOn after'
         length state.reruns @?= 1
+    , testCase "the record is written before the poll: a record the disk refuses ends the run with no poll, exit 5" $ do
+        let (_, after, _, _) = classifyOn world $ classifyInput Nothing (utc 9 0)
+            refused = after {writeRefused = \path -> if path == stateFile then Just NoPermission else Nothing}
+            (result, _, calls, waits) = rerunOn refused $ rerunInput Post
+        result @?= Left (RerunRecordUnwritten $ StateFailure stateFile $ StateUnwritable NoPermission)
+        exitCode (rerunErrorExit $ RerunRecordUnwritten $ StateFailure stateFile $ StateUnwritable NoPermission)
+            @?= exitCode ReadBackDiffers
+        waits @?= []
+        calls @?= [GotChecks $ PullNumber 7, GotRun $ RunId 10000000200, PostedRerun $ JobId 100000000201]
+    , testCase "a poll read that fails after the post ends the run as RerunReadFailed with the rerun recorded" $ do
+        let (_, after, _, _) = classifyOn world $ classifyInput Nothing (utc 9 0)
+            (result, after', calls, waits) = rerunOn after {rerunReply = LosesRun} $ rerunInput Post
+        case result of
+            Left (RerunReadFailed (NotFound _)) -> pure ()
+            other -> assertFailure $ "expected the poll's read to fail as NotFound, got " <> show other
+        waits @?= [5]
+        calls
+            @?= [ GotChecks $ PullNumber 7
+                , GotRun $ RunId 10000000200
+                , PostedRerun $ JobId 100000000201
+                , GotRun $ RunId 10000000200
+                ]
+        state <- stateOn after'
+        length state.reruns @?= 1
+    , testCase "a post GitHub refuses is RerunPostFailed, exit 3, nothing recorded and no poll" $ do
+        let (_, after, _, _) = classifyOn world $ classifyInput Nothing (utc 9 0)
+            -- The post alone fails, as GitHub's 403 would make it.
+            refusing = after {failOn = \call -> if call == posted then Just Challenged else Nothing}
+            posted = PostedRerun $ JobId 100000000201
+            (result, after', calls, waits) = rerunOn refusing $ rerunInput Post
+        result @?= Left (RerunPostFailed Challenged)
+        exitCode (rerunErrorExit $ RerunPostFailed Challenged) @?= exitCode Refused
+        waits @?= []
+        calls @?= [GotChecks $ PullNumber 7, GotRun $ RunId 10000000200, PostedRerun $ JobId 100000000201]
+        state <- stateOn after'
+        state.reruns @?= []
+    , testCase "every RerunError through rerunErrorExit: a post GitHub refused is 3, a record unwritten after it 5" $
+        mapM_
+            (\(failure, expected) -> assertEqual (show failure) (exitCode expected) $ exitCode $ rerunErrorExit failure)
+            [ (RerunReadFailed Challenged, Unreachable)
+            , (RerunReadFailed $ NotFound $ pullPath repository $ PullNumber 8, UsageError)
+            , (RerunPostFailed Challenged, Refused)
+            , (RerunPostFailed $ UnexpectedStatus 422, Refused)
+            , (RerunPostFailed $ ServerError 502, Unreachable)
+            , (RerunStateUnusable unwritable, Unreachable)
+            , (RerunRecordUnwritten unwritable, ReadBackDiffers)
+            , (RerunJobNotOnRollup $ JobName "x", UsageError)
+            , (RerunNoJobBehind $ CheckName "x", UsageError)
+            ]
     , testCase "the refusals through the command: a fresh state is NotClassified; after a rerun, AttemptMoved; 3" $ do
         let (fresh, _, _, _) = rerunOn world $ rerunInput Post
         fresh @?= Right (Left $ NotClassified $ JobName "Build (fast, p0:2)")
@@ -327,33 +475,53 @@ rerunTests =
             other -> assertFailure $ "expected AttemptMoved after the fake raised the attempt, got " <> show other
         filter (== PostedRerun (JobId 100000000201)) calls @?= []
         exitCode (rerunRefusalExit $ NotClassified $ JobName "x") @?= exitCode Refused
+    , testCase "a job name with two rollup entries: the entry whose run carries the saved classification is rerun" $ do
+        let (_, after, _, _) = classifyOn world $ classifyInput Nothing (utc 9 0)
+            twoEntries =
+                after
+                    { activity = Map.fromList [((repository, PullNumber 7), checksOf $ laterEntry : checkList)]
+                    , runs = Map.insert (repository, RunId 10000000900) (workflowRun 10000000900 1 failed) after.runs
+                    }
+            (result, _, calls, _) = rerunOn twoEntries $ rerunInput Post
+        report <- assertRight result >>= assertRight
+        report.job @?= jobRef 100000000201 10000000200 1
+        filter (== PostedRerun (JobId 100000000201)) calls @?= [PostedRerun $ JobId 100000000201]
+        let (none, _, _, _) = rerunOn twoEntries {disk = Map.empty} $ rerunInput Post
+        none @?= Right (Left $ NotClassified $ JobName "Build (fast, p0:2)")
     , testCase "a job not on the rollup is the call's error" $ do
         let (result, _, _, _) = rerunOn world $ rerunInputFor (JobName "nope") Post
-        case result of
-            Left (failure :: RerunError) -> assertContains "nope" $ T.pack $ show failure
-            Right other -> assertFailure $ "expected an error, got " <> show other
-    , testCase "--dry-run: the pre-checks run, the printing interpreter answers, nothing posted or recorded; 0" $ do
+        result @?= Left (RerunJobNotOnRollup $ JobName "nope")
+        exitCode (rerunErrorExit $ RerunJobNotOnRollup $ JobName "nope") @?= exitCode UsageError
+    , testCase "--dry-run: the pre-checks run, nothing is posted or recorded, the report names the request; 0" $ do
         let (_, after, _, _) = classifyOn world $ classifyInput Nothing (utc 9 0)
-        (result, after', calls, waits) <- dryRunOn after $ rerunInput DryRun
+            (result, after', calls, waits) = dryRunOn after $ rerunInput DryRun
         report <- assertRight result >>= assertRight
         (report.mode, report.attemptAfter) @?= (DryRun, Nothing)
+        report.request @?= jobRerunPath repository (JobId 100000000201)
         exitCode (checksRerunExit report) @?= exitCode Done
         filter (== PostedRerun (JobId 100000000201)) calls @?= []
         waits @?= []
         state <- stateOn after'
         state.reruns @?= []
-        (fresh, _, _, _) <- dryRunOn world $ rerunInput DryRun
+        let (fresh, _, _, _) = dryRunOn world $ rerunInput DryRun
         fresh @?= Right (Left $ NotClassified $ JobName "Build (fast, p0:2)")
-    , testCase "the exits the rerun reports and refusals produce are exactly its help's list" $ do
+    , testCase "the exits the rerun reports, refusals and errors produce are exactly its help's list" $ do
         let (_, after, _, _) = classifyOn world $ classifyInput Nothing (utc 9 0)
             (movedRun, _, _, _) = rerunOn after $ rerunInput Post
-            (still, _, _, _) = rerunOn after {rerunMovesAttempt = False} $ rerunInput Post
+            (still, _, _, _) = rerunOn after {rerunReply = HoldsAttempt} $ rerunInput Post
         movedReport <- assertRight movedRun >>= assertRight
         stillReport <- assertRight still >>= assertRight
-        let refused = rerunRefusalExit $ NotClassified $ JobName "x"
-            exits = [checksRerunExit movedReport, checksRerunExit stillReport, refused]
+        let exits =
+                [ checksRerunExit movedReport
+                , checksRerunExit stillReport
+                , rerunRefusalExit $ NotClassified $ JobName "x"
+                , rerunErrorExit $ RerunPostFailed Challenged
+                , rerunErrorExit $ RerunRecordUnwritten unwritable
+                ]
         sort (nub $ map exitCode exits) @?= sort (map (exitCode . fst) rerunExitHelp)
     ]
+  where
+    laterEntry = checkRun "Build (fast, p0:2)" Required failed (Just $ jobRef 100000000901 10000000900 1)
 
 
 -- | The text forms.
@@ -373,24 +541,34 @@ textTests =
                 , "skipping  lint (optional)  " <> detailsUrl "lint (optional)"
                 , "pass      code-scan        " <> detailsUrl "code-scan"
                 ]
-    , testCase "status: the verdict words per clause, the merge next on a conflict, the status next if pending" $ do
-        let render = renderChecksStatus (Just $ ProfileName "example") (PullNumber 7)
-            rendered held = T.lines . render <$> assertRight held
-        verdicts <- traverse (\(_, held, _) -> rendered $ status held RequiredOnly) clauseWorlds
-        map (take 1) verdicts
-            @?= [ ["FAIL: 1 of 4 required checks red"]
-                , ["FAIL: CONFLICTING with base main, 1 required check"]
-                , ["WARN: 1 of 2 required checks pending"]
-                , ["WARN: no required check yet"]
-                , ["OK: 1 required check passes"]
-                ]
-        map (filter (T.isPrefixOf "next:")) verdicts
-            @?= [ []
-                , ["next: git merge origin/main"]
-                , ["next: agent-session-tools --profile 'example' checks status 7"]
-                , ["next: agent-session-tools --profile 'example' checks status 7"]
-                , []
-                ]
+    , testCase
+        "status: the verdict words per clause, the merge next on a conflict with the ref quoted, status next if pending"
+        $ do
+            let render = renderChecksStatus (Just $ ProfileName "example") (PullNumber 7)
+                rendered held = T.lines . render <$> assertRight held
+            verdicts <- traverse (\(_, held, _) -> rendered $ status held RequiredOnly) clauseWorlds
+            map (take 1) verdicts
+                @?= [ ["FAIL: 1 of 4 required checks red"]
+                    , ["FAIL: 1 of 1 required check red"]
+                    , ["FAIL: CONFLICTING with base main, 1 required check"]
+                    , ["FAIL: CONFLICTING with base main, 2 required checks"]
+                    , ["FAIL: CONFLICTING with base main, 0 required checks"]
+                    , ["WARN: 1 of 2 required checks pending"]
+                    , ["WARN: no required check yet"]
+                    , ["OK: 1 required check passes"]
+                    , ["OK: 2 required checks pass or skip"]
+                    ]
+            map (filter (T.isPrefixOf "next:")) verdicts
+                @?= [ []
+                    , []
+                    , ["next: git merge 'origin/main'"]
+                    , ["next: git merge 'origin/main'"]
+                    , ["next: git merge 'origin/main'"]
+                    , ["next: agent-session-tools --profile 'example' checks status 7"]
+                    , ["next: agent-session-tools --profile 'example' checks status 7"]
+                    , []
+                    , []
+                    ]
     , testCase "classify: the count, then the job's heading and its evidence, the tail's lines indented and folded" $ do
         let (result, _, _, _) = classifyOn world $ classifyInput Nothing (utc 9 0)
         report <- assertRight result
@@ -411,9 +589,9 @@ textTests =
         assertContains "colou?r" text
     , testCase "classify: a check without a job and a job without a log or a failing step render their own words" $ do
         let held =
-                ChecksClassify
+                ChecksClassifyReport
                     { headSha = fullSha "a"
-                    , classified = [noLogClassified]
+                    , classified = [classifiedWith (Undecided NoLog) [] Nothing]
                     , withoutJob = [CheckName "external-gate"]
                     }
         T.lines (renderChecksClassify held)
@@ -425,38 +603,79 @@ textTests =
                 , "  log: none"
                 , "no job behind: external-gate"
                 ]
-    , testCase "rerun: one line for a moved attempt, for one held still, and for a dry run" $ do
+        let emptyLog =
+                ChecksClassifyReport
+                    { headSha = fullSha "a"
+                    , classified = [classifiedWith Ours [] (Just [])]
+                    , withoutJob = []
+                    }
+        T.lines (renderChecksClassify emptyLog) !! 5 @?= "  log tail: empty"
+    , testCase "classify: every class word and every bucket word reach the text, by enumeration" $ do
+        forM_ classWords $ \(redClass, word) -> do
+            let text =
+                    renderChecksClassify
+                        ChecksClassifyReport
+                            { headSha = fullSha "a"
+                            , classified = [classifiedWith redClass [minBound .. maxBound] Nothing]
+                            , withoutJob = []
+                            }
+            assertVerdictAscii text
+            assertEqual (show redClass) ("Build (fast, p0:2)  " <> word <> "  -  attempt 1") $ T.lines text !! 1
+            assertEqual (show redClass) "  base: pass fail cancel pending skipping" $ T.lines text !! 3
+        sort (map (show . fst) classWords)
+            @?= sort (map show everyClass)
+    , testCase "rerun: one line for a moved attempt and for one held still; two for a dry run, the request second" $ do
         renderChecksRerun (moved Post $ Just $ RunAttempt 2)
             @?= "OK: rerun posted for Build (fast, p0:2) of run 10000000200; attempt 1 -> 2\n"
         renderChecksRerun (moved Post Nothing)
             @?= "FAIL: rerun posted for Build (fast, p0:2) of run 10000000200; attempt still 1 after 30 s\n"
         renderChecksRerun (moved DryRun Nothing)
-            @?= "OK: dry run, nothing posted; would rerun Build (fast, p0:2) of run 10000000200 at attempt 1\n"
+            @?= "OK: dry run, nothing posted\n"
+                <> "request: POST /repos/example-org/example-repo/actions/jobs/100000000201/rerun\n"
     ]
   where
+    everyClass = [Stopped, RunnerFailed, Setup, BaseRed, Flaky, Ours] <> map Undecided [minBound .. maxBound]
     moved mode attemptAfter =
-        ChecksRerun
+        ChecksRerunReport
             { job = jobRef 100000000201 10000000200 1
             , jobName = JobName "Build (fast, p0:2)"
             , mode
+            , request = jobRerunPath repository (JobId 100000000201)
             , attemptBefore = RunAttempt 1
             , attemptAfter
             }
-    noLogClassified =
-        Classified
-            { job = jobRef 100000000201 10000000200 1
-            , jobName = JobName "Build (fast, p0:2)"
-            , runner = Runner {name = Nothing, labels = ["example-large"]}
-            , failingStep = Nothing
-            , logTail = Nothing
-            , onDefaultBranch = []
-            , siblingsPassed = False
-            , redClass = Undecided NoLog
-            }
+    classWords =
+        [ (Stopped, "Stopped")
+        , (RunnerFailed, "RunnerFailed")
+        , (Setup, "Setup")
+        , (BaseRed, "BaseRed")
+        , (Flaky, "Flaky")
+        , (Ours, "Ours")
+        , (Undecided NoLog, "Undecided: no log")
+        , (Undecided NoBaseBranchRuns, "Undecided: no base-branch run of the job")
+        , (Undecided NoFailingStep, "Undecided: no failing step")
+        ]
+
+
+-- | A classification of the matrix job, taken by no machine, in the
+-- class with the base's buckets and the log tail given: no failing step,
+-- no sibling passed.
+classifiedWith :: RedClass -> [Bucket] -> Maybe [Text] -> Classified
+classifiedWith redClass onBaseBranch logTail =
+    Classified
+        { job = jobRef 100000000201 10000000200 1
+        , jobName = JobName "Build (fast, p0:2)"
+        , runner = Runner {name = Nothing, labels = ["example-large"]}
+        , failingStep = Nothing
+        , logTail
+        , onBaseBranch
+        , siblingsPassed = False
+        , redClass
+        }
 
 
 -- | The status command on a world, for the scope.
-status :: World -> CheckScope -> Either StatusCommandError ChecksStatus
+status :: World -> CheckScope -> Either StatusCommandError ChecksStatusReport
 status held scope =
     let (got, _, _) = runPureEff $ runFake held $ runActivityFake $ checksStatus $ statusInput scope in got
 
@@ -469,32 +688,38 @@ statusInput scope = ChecksStatusInput {repository, number = PullNumber 7, scope}
 -- | What classify reads: pull request 7, the job named, two base runs,
 -- the one setup pattern, the state file, the time given.
 classifyInput :: Maybe JobName -> UTCTime -> ClassifyInput
-classifyInput job' now =
+classifyInput jobName startedAt =
     ClassifyInput
         { repository
         , number = PullNumber 7
-        , job = job'
-        , recentRuns = 2
+        , jobName
+        , recentRuns = RecentRuns 2
         , setupSteps = [setupPattern]
         , stateFile
-        , now
+        , startedAt
         }
 
 
--- | What rerun reads and posts: the failed shard of pull request 7, in
--- the mode, at 09:30.
+-- | What rerun reads and posts: the failed matrix job of pull request
+-- 7, in the mode, at 09:30.
 rerunInput :: WriteMode -> RerunInput
 rerunInput = rerunInputFor $ JobName "Build (fast, p0:2)"
 
 
 -- | What rerun reads and posts, for the job named.
 rerunInputFor :: JobName -> WriteMode -> RerunInput
-rerunInputFor job' mode = RerunInput {repository, number = PullNumber 7, job = job', mode, stateFile, now = utc 9 30}
+rerunInputFor jobName mode =
+    RerunInput {repository, number = PullNumber 7, jobName, mode, stateFile, startedAt = utc 9 30}
 
 
 -- | The state file on the fake disk.
 stateFile :: FilePath
 stateFile = "/state/checks/7.json"
+
+
+-- | A state file the disk would not write.
+unwritable :: StateFailure
+unwritable = StateFailure stateFile $ StateUnwritable NoPermission
 
 
 -- | The one setup pattern: a step starting @Check out@.
@@ -508,29 +733,19 @@ type Ran a = (a, World, [FakeCall], [NominalDiffTime])
 
 
 -- | Classify on a world.
-classifyOn :: World -> ClassifyInput -> Ran (Either ClassifyError ChecksClassify)
+classifyOn :: World -> ClassifyInput -> Ran (Either ClassifyError ChecksClassifyReport)
 classifyOn held input = onFakes held $ classify input
 
 
 -- | Rerun on a world through the fake run writes.
-rerunOn :: World -> RerunInput -> Ran (Either RerunError (Either RerunRefusal ChecksRerun))
+rerunOn :: World -> RerunInput -> Ran (Either RerunError (Either RerunRefusal ChecksRerunReport))
 rerunOn held input = onFakes held $ runRunWritesFake $ rerun input
 
 
--- | Rerun on a world through the printing run writes, which need IO.
-dryRunOn :: World -> RerunInput -> IO (Ran (Either RerunError (Either RerunRefusal ChecksRerun)))
-dryRunOn held input = do
-    (((result, waits), _), after, calls) <-
-        runEff $
-            runFake held $
-                runFilesFake $
-                    runRunsFake $
-                        runActivityFake $
-                            runLogCollect $
-                                runClockFake (utc 9 30) $
-                                    runRunWritesPrinting $
-                                        rerun input
-    pure (result, after, calls, waits)
+-- | Rerun on a world through the run writes that post nothing, the
+-- interpreter @--dry-run@ installs.
+dryRunOn :: World -> RerunInput -> Ran (Either RerunError (Either RerunRefusal ChecksRerunReport))
+dryRunOn held input = onFakes held $ runRunWritesDryRun $ rerun input
 
 
 -- | A program on every fake, from the world: its result, the world
@@ -575,25 +790,25 @@ parse3 = parseNonZeroExit 3
 
 
 -- | The main world: pull request 7 with the six held checks, the failed
--- shard with its log and run, the run's four jobs, and the base branch's
--- three completed runs with their job lists (the shard passed in the two
--- the profile reads, failed in the third).
+-- matrix job with its log and run, the run's four jobs, and the base
+-- branch's three completed runs with their job lists (the matrix job
+-- passed in the two the profile reads, failed in the third).
 world :: World
 world = worldWithBase [baseJob passed] [baseJob passed]
 
 
 -- | The main world with the base branch's two newest runs holding the
 -- job lists given (the third, which the profile's two runs never
--- reach, holds a failed shard).
+-- reach, holds a failed matrix job).
 worldWithBase :: [Job] -> [Job] -> World
 worldWithBase newestJobs secondJobs =
     (worldWith sixChecks)
         { jobs = Map.fromList [((repository, JobId 100000000201), failedShard)]
         , jobLogs = Map.fromList [((repository, JobId 100000000201), failedLog)]
-        , runs = Map.fromList [((repository, RunId 10000000200), workflowRun 10000000200 1 "topic" failed)]
+        , runs = Map.fromList [((repository, RunId 10000000200), workflowRun 10000000200 1 failed)]
         , runJobs =
             Map.fromList
-                [ ((repository, RunId 10000000200), [gate, failedShard, passedShard, hostedCheck])
+                [ ((repository, RunId 10000000200), [matrixPicker, failedShard, passedShard, hostedCheck])
                 , ((repository, RunId 10000000300), newestJobs)
                 , ((repository, RunId 10000000290), secondJobs)
                 , ((repository, RunId 10000000280), [baseJob failed])
@@ -643,12 +858,27 @@ sixChecks = checksOf $ checkList <> [statusContext "external-gate" Required Stat
 -- | The five check runs of the checks reply fixture as held checks.
 checkList :: [Check]
 checkList =
-    [ checkRun "check" Required passed (Just $ jobRef 100000000204 10000000200 1)
-    , checkRun "Build (fast, p0:2)" Required failed (Just $ jobRef 100000000201 10000000200 1)
-    , checkRun "docs" Required (NotCompleted CheckInProgress) (Just $ jobRef 100000000211 10000000210 1)
+    [ green
+    , redRequired
+    , pending
     , checkRun "lint (optional)" Optional skipped' (Just $ jobRef 100000000221 10000000220 1)
     , appCheck
     ]
+
+
+-- | The required check run @check@, passed, behind the hosted job.
+green :: Check
+green = checkRun "check" Required passed (Just $ jobRef 100000000204 10000000200 1)
+
+
+-- | The required check run of the failed matrix job.
+redRequired :: Check
+redRequired = checkRun "Build (fast, p0:2)" Required failed (Just $ jobRef 100000000201 10000000200 1)
+
+
+-- | The required check run @docs@, in progress.
+pending :: Check
+pending = checkRun "docs" Required (NotCompleted CheckInProgress) (Just $ jobRef 100000000211 10000000210 1)
 
 
 -- | An app's check run @code-scan@: no workflow run behind it.
@@ -671,87 +901,93 @@ skipped' :: CheckRunProgress
 skipped' = CompletedWith ConclusionSkipped
 
 
--- | One world per clause of the status exit, with its name and the exit
--- expected: the main world's red; a conflicting head with one green
--- check; a pending check beside a green one; no required check (the
--- app's optional check alone); one green check with mergeability not
--- computed.
+-- | One world per clause of the status exit and per clause order, with
+-- its name and the exit expected: the main world's red; a red required
+-- check on a conflicting head (the red clause first); a conflicting
+-- head with one green check, with a pending check beside a green one,
+-- and with no required check (conflicting before pending and before
+-- empty); a pending check beside a green one; no required check (the
+-- app's optional check alone); one green check; a green check beside a
+-- skipping required one.
 clauseWorlds :: [(String, World, Exit)]
 clauseWorlds =
     [ ("a red required check", world, SubjectFailed)
+    , ("a red required check on a conflicting head", worldWith $ checksWith Conflicting [redRequired], SubjectFailed)
     , ("conflicting with every check green", worldWith $ checksWith Conflicting [green], SubjectFailed)
+    , ("conflicting with a pending required check", worldWith $ checksWith Conflicting [green, pending], SubjectFailed)
+    , ("conflicting with no required check", worldWith $ checksWith Conflicting [appCheck], SubjectFailed)
     , ("a pending required check", worldWith $ checksOf [green, pending], NotFinished)
     , ("no required check while unknown", worldWith $ checksOf [appCheck], NotFinished)
     , ("every check green while unknown", worldWith $ checksOf [green], Done)
+    , ("a skipping required check beside a green one", worldWith $ checksOf [green, skippingRequired], Done)
     ]
   where
-    green = checkRun "check" Required passed (Just $ jobRef 100000000204 10000000200 1)
-    pending = checkRun "docs" Required (NotCompleted CheckInProgress) (Just $ jobRef 100000000211 10000000210 1)
+    skippingRequired = checkRun "docs" Required skipped' (Just $ jobRef 100000000211 10000000210 1)
 
 
--- | The failed shard @Build (fast, p0:2)@: set up, checked out, built,
--- then the tests failed, the rest skipped.
+-- | The failed matrix job @Build (fast, p0:2)@: set up, checked out,
+-- built, then the tests failed, the rest skipped.
 failedShard :: Job
 failedShard =
     job
         100000000201
         "Build (fast, p0:2)"
         (CompletedWith ConclusionFailure)
-        [ step "Set up job" 1 $ CompletedWith ConclusionSuccess
-        , step "Check out the sources" 2 $ CompletedWith ConclusionSuccess
-        , step "Build" 5 $ CompletedWith ConclusionSuccess
-        , step "Run the tests" 6 $ CompletedWith ConclusionFailure
-        , step "Upload the report" 7 $ CompletedWith ConclusionSkipped
+        [ step "Set up job" $ CompletedWith ConclusionSuccess
+        , step "Check out the sources" $ CompletedWith ConclusionSuccess
+        , step "Build" $ CompletedWith ConclusionSuccess
+        , step "Run the tests" $ CompletedWith ConclusionFailure
+        , step "Upload the report" $ CompletedWith ConclusionSkipped
         ]
 
 
--- | The shard @Build (fast, p1:2)@, which passed every step.
+-- | The matrix job @Build (fast, p1:2)@, which passed every step.
 passedShard :: Job
 passedShard =
     job
         100000000202
         "Build (fast, p1:2)"
         (CompletedWith ConclusionSuccess)
-        [ step "Set up job" 1 $ CompletedWith ConclusionSuccess
-        , step "Check out the sources" 2 $ CompletedWith ConclusionSuccess
-        , step "Build" 5 $ CompletedWith ConclusionSuccess
-        , step "Run the tests" 6 $ CompletedWith ConclusionSuccess
-        , step "Upload the report" 7 $ CompletedWith ConclusionSuccess
+        [ step "Set up job" $ CompletedWith ConclusionSuccess
+        , step "Check out the sources" $ CompletedWith ConclusionSuccess
+        , step "Build" $ CompletedWith ConclusionSuccess
+        , step "Run the tests" $ CompletedWith ConclusionSuccess
+        , step "Upload the report" $ CompletedWith ConclusionSuccess
         ]
 
 
--- | The gate job @Build (fast)@, which picks the shards.
-gate :: Job
-gate =
+-- | The job @Build (fast)@ that picks the matrix.
+matrixPicker :: Job
+matrixPicker =
     job
         100000000200
         "Build (fast)"
         (CompletedWith ConclusionSuccess)
-        [step "Pick the shards" 2 $ CompletedWith ConclusionSuccess]
+        [step "Pick the matrix" $ CompletedWith ConclusionSuccess]
 
 
--- | The hosted job @check@.
+-- | The job @check@, which a GitHub-hosted runner took.
 hostedCheck :: Job
-hostedCheck = job 100000000204 "check" passed [step "Run the checks" 3 passed]
+hostedCheck = job 100000000204 "check" passed [step "Run the checks" passed]
 
 
--- | A base branch run's job of the shard's name, at the progress.
+-- | A base branch run's job of the matrix job's name, at the progress.
 baseJob :: CheckRunProgress -> Job
-baseJob progress = job 100000000301 "Build (fast, p0:2)" progress [step "Run the tests" 6 progress]
+baseJob progress = job 100000000301 "Build (fast, p0:2)" progress [step "Run the tests" progress]
 
 
 -- | The base branch's three completed runs, newest first.
 baseRuns :: [WorkflowRun]
 baseRuns =
-    [ workflowRun 10000000300 1 "main" (CompletedWith ConclusionSuccess)
-    , workflowRun 10000000290 1 "main" (CompletedWith ConclusionSuccess)
-    , workflowRun 10000000280 1 "main" (CompletedWith ConclusionFailure)
+    [ workflowRun 10000000300 1 (CompletedWith ConclusionSuccess)
+    , workflowRun 10000000290 1 (CompletedWith ConclusionSuccess)
+    , workflowRun 10000000280 1 (CompletedWith ConclusionFailure)
     ]
 
 
--- | The failed shard's log: 45 timestamped lines, a line with a tab and
--- a carriage return among the test output (echoed, so the tab stays and
--- the return folds), the exit-code line at 30, then cleanup.
+-- | The failed matrix job's log: 45 timestamped lines, a line with a tab
+-- and a carriage return among the test output (echoed, so the tab stays
+-- and the return folds), the exit-code line at 30, then cleanup.
 failedLog :: JobLog
 failedLog =
     JobLog

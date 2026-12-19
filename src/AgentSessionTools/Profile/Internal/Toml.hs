@@ -56,6 +56,7 @@ import AgentSessionTools.Profile.Types
     , parseLogDir
     , parsePattern
     , parsePrice
+    , parseRecentRuns
     )
 import AgentSessionTools.Text (showText)
 
@@ -113,10 +114,10 @@ watchTable = do
     pure WatchProfile {bots, pollSeconds, boundSeconds}
 
 
--- | @[checks]@.
+-- | @[checks]@: @recent-runs@ from 1 to 100, one page of runs.
 checksTable :: ParseTable l ChecksProfile
 checksTable = do
-    recentRuns <- reqKeyOf recentRunsKey $ whole recentRunsKey positive
+    recentRuns <- reqKeyOf recentRunsKey $ whole recentRunsKey parseRecentRuns
     setupSteps <- fromMaybe [] <$> optKeyOf setupStepsKey (validatedList setupStepsKey parsePattern)
     pure ChecksProfile {recentRuns, setupSteps}
 

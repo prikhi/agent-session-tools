@@ -2,20 +2,23 @@
 (GitHub's @StatusCheckRollup@: every check run and status context on a
 commit) and in the workflow runs behind it, the vendor enums of a check
 run's status and conclusion and of a commit status, the tool's bucket
-over them with the sort into it ('bucketOf', 'isRed'), and what a check
-on the rollup is; the design document's Shared types block, its check
-types. Each enum carries its spelling and its parser, in GraphQL's
-spelling and, for the two the REST jobs and runs API also sends, in
-REST's lowercase; the conventions are "AgentSessionTools.GitHub.Types"'s.
-The values a report carries (a name, an id, a bucket, a check's facts)
-encode to JSON, a wrapper as its content and a sum through aeson's
-generic encoding; the ids, the job name, the step name and the bucket,
-which a state file holds, decode too.
+over them with the sort into it ('bucketOf', 'isRed', 'isConcluded',
+'isStopped'), and what a check on the rollup is with the job behind it
+('jobBehind'). Each enum carries its spelling and its parser, in
+GraphQL's spelling and, for the two the REST jobs and runs API also
+sends, in REST's lowercase; the conventions are
+"AgentSessionTools.GitHub.Types"'s. The values a report carries (a name,
+an id, a bucket, a check's facts) encode to JSON, a wrapper as its
+content and a sum through aeson's generic encoding; the ids, the job
+name, the step name and the bucket, which a state file holds, decode
+too.
 -}
 module AgentSessionTools.GitHub.Checks
     ( -- * Names and ids
       CheckName (..)
     , JobName (..)
+    , checkNameOf
+    , jobNameOf
     , JobId (..)
     , RunId (..)
     , RunAttempt (..)
@@ -33,6 +36,7 @@ module AgentSessionTools.GitHub.Checks
     , parseCheckConclusion
     , checkConclusionRestName
     , parseCheckConclusionRest
+    , isStopped
     , CommitStatus (..)
     , commitStatusName
     , parseCommitStatus
@@ -42,8 +46,10 @@ module AgentSessionTools.GitHub.Checks
     , bucketOf
     , bucketOfProgress
     , isRed
+    , isConcluded
     , CheckRunProgress (..)
     , CheckFacts (..)
+    , jobBehind
     , CheckRunFacts (..)
     , JobRef (..)
     ) where
@@ -64,10 +70,24 @@ newtype CheckName = CheckName {unCheckName :: Text}
 
 
 -- | A workflow job's name as the jobs API shows it; the same text as its
--- check's name.
+-- check's name, since a check run of a workflow job is named after the
+-- job ('checkNameOf', 'jobNameOf').
 newtype JobName = JobName {unJobName :: Text}
     deriving stock (Eq, Ord, Show)
     deriving newtype (ToJSON, FromJSON)
+
+
+-- | A job's name as the name of the check run it stands behind: the
+-- same text. From @JobName "build"@ it is @CheckName "build"@.
+checkNameOf :: JobName -> CheckName
+checkNameOf job = CheckName job.unJobName
+
+
+-- | A check's name as the job name an agent types for it (the @JOB@
+-- argument): the same text. From @CheckName "build"@ it is
+-- @JobName "build"@.
+jobNameOf :: CheckName -> JobName
+jobNameOf check = JobName check.unCheckName
 
 
 -- | A job's database id; a re-run gives the job a new one.
@@ -93,7 +113,6 @@ newtype RunAttempt = RunAttempt {unRunAttempt :: Int}
 -- branch.
 newtype WorkflowId = WorkflowId {unWorkflowId :: Int}
     deriving stock (Eq, Ord, Show)
-    deriving newtype (ToJSON, FromJSON)
 
 
 -- | A step's name inside a job.
@@ -221,6 +240,25 @@ parseCheckConclusionRest :: Text -> Maybe CheckConclusion
 parseCheckConclusionRest = fromName checkConclusionRestName
 
 
+-- | Whether a conclusion says the run was stopped rather than finished:
+-- the 'Cancel' bucket's four (cancelled, a person's cancel included;
+-- timed out; failed at startup; marked stale), each named so a
+-- conclusion added later is sorted here by hand, never by a catch-all.
+-- Failure and action required are finished runs; success, neutral and
+-- skipped are not red at all.
+isStopped :: CheckConclusion -> Bool
+isStopped = \case
+    ConclusionCancelled -> True
+    ConclusionTimedOut -> True
+    ConclusionStartupFailure -> True
+    ConclusionStale -> True
+    ConclusionActionRequired -> False
+    ConclusionFailure -> False
+    ConclusionSuccess -> False
+    ConclusionNeutral -> False
+    ConclusionSkipped -> False
+
+
 -- | GitHub's commit status state; the wire string is the vendor's value
 -- (@StatusState@, the GraphQL reference's enums page).
 data CommitStatus
@@ -318,12 +356,23 @@ bucketOfProgress = \case
         ConclusionNeutral -> Skipping
 
 
--- | Whether a bucket is a red check: 'Fail' and 'Cancel' are; a cancelled
--- job is red (the design's Problem section). 'Pending' and 'Skipping'
--- are not.
+-- | Whether a bucket is a red check: 'Fail' and 'Cancel' are, so a
+-- cancelled job is red. 'Pending' and 'Skipping' are not.
 isRed :: Bucket -> Bool
 isRed = \case
     Pass -> False
+    Fail -> True
+    Cancel -> True
+    Pending -> False
+    Skipping -> False
+
+
+-- | Whether a bucket is a verdict on a finished check: 'Pass', 'Fail'
+-- and 'Cancel' are; a 'Pending' check has none yet and a 'Skipping' one
+-- never ran, so neither says whether the check would have passed.
+isConcluded :: Bucket -> Bool
+isConcluded = \case
+    Pass -> True
     Fail -> True
     Cancel -> True
     Pending -> False
@@ -356,6 +405,16 @@ data CheckFacts
 
 
 instance ToJSON CheckFacts
+
+
+-- | The workflow job behind a check, when one stands there: a check
+-- run's job; 'Nothing' for an app's check run and for a status context.
+-- From the facts of a check run whose job is @JobRef {jobId = 5, ...}@
+-- it is that reference; from a status context, 'Nothing'.
+jobBehind :: CheckFacts -> Maybe JobRef
+jobBehind = \case
+    FromCheckRun facts -> facts.job
+    FromStatusContext _ -> Nothing
 
 
 -- | A check run's progress and the workflow job behind it, when one

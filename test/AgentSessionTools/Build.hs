@@ -237,14 +237,14 @@ statusContext name requirement state =
     Check {name = CheckName name, facts = FromStatusContext state, requirement, url = Nothing}
 
 
--- | A step of a job: its name, its number and its progress.
-step :: Text -> Int -> CheckRunProgress -> Step
-step name number progress = Step {name = StepName name, number, progress}
+-- | A step of a job: its name and its progress.
+step :: Text -> CheckRunProgress -> Step
+step name progress = Step {name = StepName name, progress}
 
 
 -- | A job of run 10000000200 at attempt 1: its id, its name, its
 -- progress and its steps, on the runner @example-runner@ with the label
--- @example-large@, of the workflow @ci@.
+-- @example-large@.
 job :: Int -> Text -> CheckRunProgress -> [Step] -> Job
 job jobId name progress steps =
     Job
@@ -255,22 +255,13 @@ job jobId name progress steps =
         , progress
         , steps
         , runner = Runner {name = Just "example-runner", labels = ["example-large"]}
-        , workflowName = Just "ci"
         }
 
 
--- | A run of the workflow 4000001: its id, its attempt, the branch it
--- ran for and its progress, on commit @a@.
-workflowRun :: Int -> Int -> Text -> CheckRunProgress -> WorkflowRun
-workflowRun runId attempt headBranch progress =
-    WorkflowRun
-        { runId = RunId runId
-        , attempt = RunAttempt attempt
-        , workflowId = WorkflowId 4000001
-        , headBranch = branch headBranch
-        , headSha = fullSha "a"
-        , progress
-        }
+-- | A run of the workflow 4000001: its id, its attempt and its progress.
+workflowRun :: Int -> Int -> CheckRunProgress -> WorkflowRun
+workflowRun runId attempt progress =
+    WorkflowRun {runId = RunId runId, attempt = RunAttempt attempt, workflowId = WorkflowId 4000001, progress}
 
 
 -- | A line of a job's log as GitHub writes it: a timestamp at the second
@@ -294,7 +285,7 @@ classifiedAs redClass =
         , runner = Runner {name = Just "example-runner", labels = ["example-large"]}
         , failingStep = Just FailingStep {step = StepName "Run the tests", exitCode = Just code3}
         , logTail = Just [logLine 340 "##[error]Process completed with exit code 3."]
-        , onDefaultBranch = [Pass]
+        , onBaseBranch = [Pass]
         , siblingsPassed = True
         , redClass
         }

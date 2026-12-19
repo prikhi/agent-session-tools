@@ -7,24 +7,8 @@ from the activity decoders, with the sort its conversation gets; the
 checks read's reply and the head checks it builds; the REST Actions
 replies (a job, a run, the two page objects, a job's log) and the bucket
 every vendor value falls in, each enum enumerated through 'bucketOf' and
-its REST spelling through its parser.
-
-The checks reply (@checks-reply.json@) is derived from the activity
-captures' shape: the pull request's facts and its @commits@ object alone,
-holding six contexts (three required check runs: success, failure, in
-progress; an optional skipped one; an app's check run with no workflow
-run; a required status context with no target url) and @mergeable@
-@UNKNOWN@. The Actions fixtures (@job-failed.json@, @job-skipped.json@,
-@run.json@, @run-attempt-2.json@, @run-jobs.json@, @workflow-runs.json@)
-are synthetic replies in the captured shape of the REST reference's
-objects with neutral values: a self-hosted failed job whose step numbers
-skip as GitHub's do, a skipped job with its runner fields null, a run at
-attempt 1 and at 2, a run of four jobs (a gate, two matrix shards, a
-hosted check) and three completed runs on the base branch. The logs
-(@job-log-failed.txt@, @job-log-cancelled.txt@) are synthetic too: the
-byte order mark, timestamped lines, the runner lines a self-hosted log
-carries, one @##[error]@ line each; @blob-not-found.xml@ is the storage's
-404 body with made-up ids.
+its REST spelling through its parser. Each fixture's derivation is in
+the haddock of the group that reads it.
 -}
 module AgentSessionTools.GitHub.WireTest
     ( tests
@@ -75,7 +59,10 @@ import AgentSessionTools.GitHub.Checks
     , bucketOf
     , checkConclusionRestName
     , checkStatusRestName
+    , isConcluded
     , isRed
+    , isStopped
+    , jobBehind
     , parseCheckConclusionRest
     , parseCheckStatusRest
     )
@@ -326,7 +313,12 @@ conversation =
 
 
 -- | The checks reply: the facts and the rollup's six contexts, and the
--- head checks built from them.
+-- head checks built from them. The fixture (@checks-reply.json@) is
+-- derived from the activity captures' shape: the pull request's facts
+-- and its @commits@ object alone, holding six contexts (three required
+-- check runs: success, failure, in progress; an optional skipped one; an
+-- app's check run with no workflow run; a required status context with
+-- no target url) and @mergeable@ @UNKNOWN@.
 checksReply :: TestTree
 checksReply =
     testGroup
@@ -336,9 +328,11 @@ checksReply =
             (reply.pull.base, reply.pull.mergeable) @?= (branch "main", MergeableUnknown)
             (reply.checks.totalCount, reply.checks.hasNextPage, length reply.checks.nodes) @?= (6, False, 6)
             map (.name) reply.checks.nodes
-                @?= map CheckName ["check", "Build (fast, p0:2)", "docs", "lint (optional)", "code-scan", "external-gate"]
+                @?= map
+                    CheckName
+                    ["check", "Build (fast, p0:2)", "docs", "lint (optional)", "code-scan", "external-gate"]
             map (.requirement) reply.checks.nodes @?= [Required, Required, Required, Optional, Optional, Required]
-            map (jobOf . (.facts)) reply.checks.nodes
+            map (fmap (.jobId) . jobBehind . (.facts)) reply.checks.nodes
                 @?= [ Just (JobId 100000000204)
                     , Just (JobId 100000000201)
                     , Just (JobId 100000000211)
@@ -357,29 +351,37 @@ checksReply =
             noCommits <- editFile "checks-reply.json" ["data", "repository", "pullRequest"] $ KeyMap.delete "commits"
             failsNaming "commits" (atData decodeChecksReply) noCommits
         ]
-  where
-    jobOf = \case
-        FromCheckRun facts -> (.jobId) <$> facts.job
-        FromStatusContext _ -> Nothing
 
 
 -- | The REST Actions replies: a job, a run, the page objects and a log.
+-- The fixtures (@job-failed.json@, @job-skipped.json@, @run.json@,
+-- @run-attempt-2.json@, @run-jobs.json@, @workflow-runs.json@) are
+-- synthetic replies in the captured shape of the REST reference's
+-- objects with neutral values: a self-hosted failed job whose step
+-- numbers skip as GitHub's do, a skipped job with its runner fields
+-- null, a run at attempt 1 and at 2, a run of four jobs (the job that
+-- picks the matrix, two matrix jobs, a job a GitHub-hosted runner took)
+-- and three completed runs on the base branch. The logs
+-- (@job-log-failed.txt@, @job-log-cancelled.txt@) are synthetic too:
+-- the byte order mark, timestamped lines, the runner lines a
+-- self-hosted log carries, one @##[error]@ line each;
+-- @blob-not-found.xml@ is the storage's 404 body with made-up ids.
 runs :: TestTree
 runs =
     testGroup
         "workflow runs"
-        [ testCase "a failed self-hosted job: its ids, progress, steps with skipping numbers, runner and workflow" $ do
+        [ testCase "a failed self-hosted job: its ids, progress, steps in order and runner" $ do
             job <- decodeFile "job-failed.json" decodeJob
             (job.jobId, job.name, job.runId, job.attempt)
                 @?= (JobId 100000000201, JobName "Build (fast, p0:2)", RunId 10000000200, RunAttempt 1)
             job.progress @?= CompletedWith ConclusionFailure
-            map (.number) job.steps @?= [1, 2, 3, 4, 5, 6, 7, 8, 12, 13, 14]
+            length job.steps @?= 11
             map (.progress) (take 8 job.steps)
                 @?= replicate 5 (CompletedWith ConclusionSuccess)
-                    <> [CompletedWith ConclusionFailure, CompletedWith ConclusionSkipped, CompletedWith ConclusionSkipped]
+                    <> [CompletedWith ConclusionFailure]
+                    <> replicate 2 (CompletedWith ConclusionSkipped)
             (job.steps !! 5).name @?= StepName "Run the tests"
             job.runner @?= Runner {name = Just "example-runner", labels = ["example-large"]}
-            job.workflowName @?= Just "ci"
         , testCase "a skipped job: no step, no runner name, its labels still present" $ do
             job <- decodeFile "job-skipped.json" decodeJob
             (job.progress, job.steps) @?= (CompletedWith ConclusionSkipped, [])
@@ -394,10 +396,10 @@ runs =
         , testCase "a run at attempt 1, completed; the same run at attempt 2, in progress" $ do
             run <- decodeFile "run.json" decodeWorkflowRun
             (run.runId, run.attempt, run.workflowId) @?= (RunId 10000000200, RunAttempt 1, WorkflowId 4000001)
-            (run.headBranch, run.progress) @?= (branch "topic", CompletedWith ConclusionFailure)
-            run.headSha @?= commitId "20e4cdf1a8545b17192cbf8363c43700e5db2565"
+            run.progress @?= CompletedWith ConclusionFailure
             again <- decodeFile "run-attempt-2.json" decodeWorkflowRun
-            (again.runId, again.attempt, again.progress) @?= (RunId 10000000200, RunAttempt 2, NotCompleted CheckInProgress)
+            (again.runId, again.attempt) @?= (RunId 10000000200, RunAttempt 2)
+            again.progress @?= NotCompleted CheckInProgress
         , testCase "a run's jobs page: the four jobs under jobs, in order; the workflow's runs page: three, newest first" $ do
             jobs <- decodeFile "run-jobs.json" decodeRunJobsPage
             map (.name) jobs @?= map JobName ["Build (fast)", "Build (fast, p0:2)", "Build (fast, p1:2)", "check"]
@@ -443,13 +445,36 @@ buckets =
         , testCase "every status short of completed is Pending; every commit status through bucketOf" $ do
             map (checkRun . NotCompleted) [minBound .. maxBound] @?= replicate 6 Pending
             let table =
-                    [(StatusExpected, Pending), (StatusError, Fail), (StatusFailure, Fail), (StatusPending, Pending), (StatusSuccess, Pass)]
+                    [ (StatusExpected, Pending)
+                    , (StatusError, Fail)
+                    , (StatusFailure, Fail)
+                    , (StatusPending, Pending)
+                    , (StatusSuccess, Pass)
+                    ]
             map fst table @?= [minBound .. maxBound]
             map (bucketOf . FromStatusContext . fst) table @?= map snd table
-        , testCase "a red check is Fail or Cancel, by enumeration of Bucket" $
+        , testCase "a red check is Fail or Cancel, a concluded one Pass, Fail or Cancel, by enumeration of Bucket" $ do
             map isRed [minBound .. maxBound] @?= [False, True, True, False, False]
+            map isConcluded [minBound .. maxBound] @?= [True, True, True, False, False]
+        , testCase "a stopped conclusion is one of the Cancel bucket's four, by enumeration of CheckConclusion" $ do
+            let table =
+                    [ (ConclusionActionRequired, False)
+                    , (ConclusionTimedOut, True)
+                    , (ConclusionCancelled, True)
+                    , (ConclusionFailure, False)
+                    , (ConclusionSuccess, False)
+                    , (ConclusionNeutral, False)
+                    , (ConclusionSkipped, False)
+                    , (ConclusionStartupFailure, True)
+                    , (ConclusionStale, True)
+                    ]
+            map fst table @?= [minBound .. maxBound]
+            map (isStopped . fst) table @?= map snd table
+            [conclusion | conclusion <- [minBound .. maxBound], isStopped conclusion]
+                @?= [conclusion | conclusion <- [minBound .. maxBound], checkRun (CompletedWith conclusion) == Cancel]
         , testCase "the REST spellings round-trip through their parsers; each is the GraphQL spelling in lowercase" $ do
-            [status | status <- [minBound .. maxBound], parseCheckStatusRest (checkStatusRestName status) /= Just status] @?= []
+            [status | status <- [minBound .. maxBound], parseCheckStatusRest (checkStatusRestName status) /= Just status]
+                @?= []
             [c | c <- [minBound .. maxBound], parseCheckConclusionRest (checkConclusionRestName c) /= Just c] @?= []
             checkStatusRestName CheckInProgress @?= "in_progress"
             checkConclusionRestName ConclusionTimedOut @?= "timed_out"

@@ -3,14 +3,10 @@ User-Agent, the token and the time its next request may start), what a
 request is ('Outgoing'), its turn ('waitTurn'), the send with req
 ('send'; 'sendBare' for the one download that leaves the API host and
 carries no token), and 'fetch', which waits the turn, sends, retries a
-read and classifies the reply. Every request goes under the client's
-base URL with the tool's headers and the token (redacted from anything
-shown), keeps its distance from the previous request (300 ms; a second
-before a write), and follows no redirect. What a request may do (retry,
-wait a rate limit out, how close it may follow the last) is decided by
-its 'RequestKind', never its verb. Every wait goes through the 'Clock'
-effect. The surfaces over this ("AgentSessionTools.GitHub.Internal.Http")
-are what the interpreters call.
+read and classifies the reply. Every wait goes through the 'Clock'
+effect. The reads and writes over this
+("AgentSessionTools.GitHub.Internal.Http") are what the interpreters
+call.
 -}
 module AgentSessionTools.GitHub.Internal.Http.Request
     ( -- * Clients
@@ -236,7 +232,7 @@ send client outgoing uri = case useURI uri of
   where
     sendTo :: Url scheme -> Option scheme -> IO Reply
     sendTo url options = do
-        response <- runReq bareConfig $ case outgoing of
+        response <- runReq plainConfig $ case outgoing of
             GetRest -> req GET url NoReqBody lbsResponse $ options <> headers
             PostRest body -> req POST url (ReqBodyJson body) lbsResponse $ options <> headers
             PatchRest body -> req PATCH url (ReqBodyJson body) lbsResponse $ options <> headers
@@ -265,7 +261,7 @@ sendBare agent uri = case useURI uri of
   where
     sendTo :: Url scheme -> Option scheme -> IO Reply
     sendTo url options =
-        replyOf <$> runReq bareConfig (req GET url NoReqBody lbsResponse $ options <> userAgentHeader agent)
+        replyOf <$> runReq plainConfig (req GET url NoReqBody lbsResponse $ options <> userAgentHeader agent)
 
 
 -- | The @User-Agent@ header the tool sends on every request.
@@ -284,11 +280,11 @@ replyOf response =
         }
 
 
--- | req's configuration for every request of the tool: every status
--- returned for the classifier to judge, no redirect followed, no retry
--- of the library's own.
-bareConfig :: HttpConfig
-bareConfig =
+-- | req's configuration for every request of the tool, with none of the
+-- library's own behaviours: every status returned for the classifier to
+-- judge, no redirect followed, no retry.
+plainConfig :: HttpConfig
+plainConfig =
     defaultHttpConfig
         { httpConfigCheckResponse = \_ _ _ -> Nothing
         , httpConfigRedirectCount = 0

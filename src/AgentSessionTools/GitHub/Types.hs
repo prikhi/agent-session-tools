@@ -74,7 +74,7 @@ module AgentSessionTools.GitHub.Types
     , fromName
     ) where
 
-import Data.Aeson (FromJSON (..), ToJSON)
+import Data.Aeson (FromJSON (..), ToJSON (..))
 import Data.Char (isHexDigit, isUpper)
 import Data.Text (Text)
 import GHC.Generics (Generic)
@@ -379,6 +379,12 @@ data ApiPath = ApiPath
     -- ^ The path's segments below the surface's root.
     }
     deriving stock (Eq, Show)
+
+
+-- | As its rendered path ('renderApiPath'), the form a report shows an
+-- agent: @"/repos/example-org/example-repo"@.
+instance ToJSON ApiPath where
+    toJSON = toJSON . renderApiPath
 
 
 -- | Which API a path is on, both under the client's base URL.

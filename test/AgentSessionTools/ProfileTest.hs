@@ -50,6 +50,7 @@ import AgentSessionTools.Profile
     , ProfileUnreadableData (..)
     , ProfilesUnlistedData (..)
     , Puppeteer (..)
+    , RecentRuns (..)
     , RepositoryProfile (..)
     , TranscriptProfile (..)
     , WatchProfile (..)
@@ -83,7 +84,7 @@ tests =
                         , pollSeconds = Seconds 60
                         , boundSeconds = Seconds 540
                         }
-            fmap (.recentRuns) profile.checks @?= Just 5
+            fmap (.recentRuns) profile.checks @?= Just (RecentRuns 5)
             fmap (.setupSteps) profile.checks @?= Just []
             profile.gate
                 @?= Just GateProfile {logDir = LogDir "/tmp", pollSeconds = Seconds 15, boundSeconds = Seconds 540}
