@@ -1,0 +1,114 @@
+{
+  "data": {
+    "repository": {
+      "pullRequest": {
+        "title": "A title.",
+        "state": "OPEN",
+        "isDraft": false,
+        "headRefOid": "20e4cdf1a8545b17192cbf8363c43700e5db2565",
+        "baseRefName": "main",
+        "mergeable": "UNKNOWN",
+        "url": "https://github.test/example-org/example-repo/pull/7",
+        "commits": {
+          "nodes": [
+            {
+              "commit": {
+                "oid": "20e4cdf1a8545b17192cbf8363c43700e5db2565",
+                "statusCheckRollup": {
+                  "contexts": {
+                    "totalCount": 6,
+                    "pageInfo": {
+                      "hasNextPage": false,
+                      "endCursor": "CURSOR_6"
+                    },
+                    "nodes": [
+                      {
+                        "__typename": "CheckRun",
+                        "name": "check",
+                        "status": "COMPLETED",
+                        "conclusion": "SUCCESS",
+                        "databaseId": 100000000204,
+                        "detailsUrl": "https://github.test/example-org/example-repo/actions/runs/10000000200/job/100000000204",
+                        "isRequired": true,
+                        "checkSuite": {
+                          "workflowRun": {
+                            "databaseId": 10000000200,
+                            "runAttempt": 1
+                          }
+                        }
+                      },
+                      {
+                        "__typename": "CheckRun",
+                        "name": "Build (fast, p0:2)",
+                        "status": "COMPLETED",
+                        "conclusion": "FAILURE",
+                        "databaseId": 100000000201,
+                        "detailsUrl": "https://github.test/example-org/example-repo/actions/runs/10000000200/job/100000000201",
+                        "isRequired": true,
+                        "checkSuite": {
+                          "workflowRun": {
+                            "databaseId": 10000000200,
+                            "runAttempt": 1
+                          }
+                        }
+                      },
+                      {
+                        "__typename": "CheckRun",
+                        "name": "docs",
+                        "status": "IN_PROGRESS",
+                        "conclusion": null,
+                        "databaseId": 100000000211,
+                        "detailsUrl": "https://github.test/example-org/example-repo/actions/runs/10000000210/job/100000000211",
+                        "isRequired": true,
+                        "checkSuite": {
+                          "workflowRun": {
+                            "databaseId": 10000000210,
+                            "runAttempt": 1
+                          }
+                        }
+                      },
+                      {
+                        "__typename": "CheckRun",
+                        "name": "lint (optional)",
+                        "status": "COMPLETED",
+                        "conclusion": "SKIPPED",
+                        "databaseId": 100000000221,
+                        "detailsUrl": "https://github.test/example-org/example-repo/actions/runs/10000000220/job/100000000221",
+                        "isRequired": false,
+                        "checkSuite": {
+                          "workflowRun": {
+                            "databaseId": 10000000220,
+                            "runAttempt": 1
+                          }
+                        }
+                      },
+                      {
+                        "__typename": "CheckRun",
+                        "name": "code-scan",
+                        "status": "COMPLETED",
+                        "conclusion": "SUCCESS",
+                        "databaseId": 100000000231,
+                        "detailsUrl": "https://github.test/example-org/example-repo/runs/100000000231",
+                        "isRequired": false,
+                        "checkSuite": {
+                          "workflowRun": null
+                        }
+                      },
+                      {
+                        "__typename": "StatusContext",
+                        "context": "external-gate",
+                        "state": "SUCCESS",
+                        "targetUrl": null,
+                        "isRequired": true
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    }
+  }
+}

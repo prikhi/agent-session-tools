@@ -1,30 +1,35 @@
 {-# LANGUAGE TypeFamilies #-}
 
-{- | Reading a pull request's activity, all of it or its conversation alone:
-one GraphQL query per pull request. The activity read fetches the
-comments (newest first by @updatedAt@, read until the first older than
-the window), the reviews, the review threads, the timeline items since
-the window, the head's rollup with the required flag and run attempt,
-and whether it is mergeable. The conversation read asks the same query
-with the timeline and the checks left out and no window, so every
-comment, review and thread comes whole. Each connection is paged on its
+{- | Reading a pull request's activity, all of it, its conversation alone,
+or its head's checks alone: one GraphQL query per pull request. The
+activity read fetches the comments (newest first by @updatedAt@, read
+until the first older than the window), the reviews, the review threads,
+the timeline items since the window, the head's rollup with the required
+flag and run attempt, and whether it is mergeable. The conversation read
+asks the same query with the timeline and the checks left out and no
+window, so every comment, review and thread comes whole. The checks read
+asks it with the checks alone, so the head's rollup comes with the pull
+request's own facts and nothing else. Each connection is paged on its
 own cursor and checked against its stated count. A function whose
 effects include 'Activity' and no write effect can only read. The query
 and its variables are "AgentSessionTools.GitHub.Internal.Activity.Query";
 the decoders of its reply and the window cut are
 "AgentSessionTools.GitHub.Internal.Wire.Activity"; the conversation
-reply's decoders are "AgentSessionTools.GitHub.Internal.Wire.Conversation".
-The requests one read makes are a constant beside it, plus one per page
-past the first of any connection, which the parity test checks against
-the fixture server's count.
+reply's decoders are "AgentSessionTools.GitHub.Internal.Wire.Conversation",
+the checks reply's "AgentSessionTools.GitHub.Internal.Wire.Checks". The
+requests one read makes are a constant beside it, plus one per page past
+the first of any connection, which the parity test checks against the
+fixture server's count.
 -}
 module AgentSessionTools.GitHub.Effect.Activity
     ( Activity (..)
     , getActivity
     , getConversation
+    , getChecks
     , runActivityGitHub
     , getActivityRequests
     , getConversationRequests
+    , getChecksRequests
     ) where
 
 import Data.Aeson (Object, Value (..))
@@ -35,7 +40,7 @@ import Effectful (Dispatch (Dynamic), DispatchOf, Eff, Effect, IOE, (:>))
 import Effectful.Dispatch.Dynamic (interpret_, send)
 
 import AgentSessionTools.Clock (Clock)
-import AgentSessionTools.GitHub.Activity (Conversation, PullActivity)
+import AgentSessionTools.GitHub.Activity (Conversation, HeadChecks, PullActivity)
 import AgentSessionTools.GitHub.Effect.Pulls (pullPath)
 import AgentSessionTools.GitHub.Failure (ApiFailure (..))
 import AgentSessionTools.GitHub.Internal.Activity.Query
@@ -59,6 +64,7 @@ import AgentSessionTools.GitHub.Internal.Wire.Activity
     , decodeReviewsPage
     , decodeTimelinePage
     )
+import AgentSessionTools.GitHub.Internal.Wire.Checks (ChecksReply (..), decodeChecksReply, headChecksOf)
 import AgentSessionTools.GitHub.Internal.Wire.Conversation
     ( ConversationReply (..)
     , conversationOf
@@ -75,6 +81,9 @@ data Activity :: Effect where
     -- | One pull request's conversation: every comment, review and thread,
     -- with no window.
     GetConversation :: Repository -> PullNumber -> Activity m (Either ApiFailure Conversation)
+    -- | One pull request's head checks: the head's rollup whole, with the
+    -- pull request's facts the checks' reader needs.
+    GetChecks :: Repository -> PullNumber -> Activity m (Either ApiFailure HeadChecks)
 
 
 type instance DispatchOf Activity = Dynamic
@@ -97,6 +106,15 @@ getConversation :: (Activity :> es) => Repository -> PullNumber -> Eff es (Eithe
 getConversation repository number = send $ GetConversation repository number
 
 
+-- | One pull request's head checks: every check run and status context
+-- on the head commit's rollup, with the head's commit id, the base
+-- branch and the mergeable state; an 'ApiFailure' when GitHub could not
+-- be read, 'NotFound' at the pull request's path for a pull request
+-- GitHub does not have.
+getChecks :: (Activity :> es) => Repository -> PullNumber -> Eff es (Either ApiFailure HeadChecks)
+getChecks repository number = send $ GetChecks repository number
+
+
 -- | Answer from GitHub: the query's first page, then each connection
 -- that has a next page followed on its own cursor, the nodes checked
 -- against the first page's stated count. The comments of the activity
@@ -104,12 +122,14 @@ getConversation repository number = send $ GetConversation repository number
 -- listing read short is not paged on and not count-checked. The
 -- conversation read asks the same query with the timeline and the checks
 -- left out and no window, and follows its three connections to their
--- ends. A pull request GitHub does not have answers @NOT_FOUND@, which
--- is 'NotFound' at the pull request's path.
+-- ends. The checks read asks it with the checks alone and follows that
+-- one connection. A pull request GitHub does not have answers
+-- @NOT_FOUND@, which is 'NotFound' at the pull request's path.
 runActivityGitHub :: (IOE :> es, Log :> es, Clock :> es) => Client -> Eff (Activity : es) a -> Eff es a
 runActivityGitHub client = interpret_ $ \case
     GetActivity repository number since -> readActivity client repository number since
     GetConversation repository number -> readConversation client repository number
+    GetChecks repository number -> readChecks client repository number
 
 
 -- | The requests one 'getActivity' makes while no connection runs past
@@ -129,6 +149,15 @@ getActivityRequests = 1
 -- activity effect, over the one query" in @docs/agents/decisions.md@).
 getConversationRequests :: Int
 getConversationRequests = 1
+
+
+-- | The requests one 'getChecks' makes while the rollup fits one page of
+-- 100 contexts; one more per further 100. The rate-limit cost: one
+-- query of the checks alone costs one point at a node count of 101,
+-- probed with @rateLimit { cost nodeCount }@ added to a copy of the
+-- query (read 2026-12-18 on a rollup of 86 contexts).
+getChecksRequests :: Int
+getChecksRequests = 1
 
 
 -- | The first page, then every connection followed to its end; a
@@ -189,6 +218,27 @@ readConversation client repository number =
                 pure $ conversationOf <$> comments <*> reviews <*> reviewThreads
   where
     variablesFor = activityVariables repository number ConversationOnly
+
+
+-- | The first page of the checks connection with the pull request's
+-- facts, then the connection followed to its end with no window cut; an
+-- 'ApiFailure' when GitHub could not be read, a @NOT_FOUND@ on the way
+-- re-tagged 'NotFound' at the pull request's path.
+readChecks
+    :: (IOE :> es, Log :> es, Clock :> es)
+    => Client
+    -> Repository
+    -> PullNumber
+    -> Eff es (Either ApiFailure HeadChecks)
+readChecks client repository number =
+    notFoundAtPull repository number <$> do
+        postGraphQL client activityDocument (Object $ variablesFor FirstPage) decodeChecksReply >>= \case
+            Left failure -> pure $ Left failure
+            Right reply ->
+                fmap (headChecksOf reply.pull)
+                    <$> followActivity client variablesFor ChecksConnection decodeChecksPage AllWithin reply.checks
+  where
+    variablesFor = activityVariables repository number ChecksOnly
 
 
 -- | One connection followed past its first page on its own cursor: each

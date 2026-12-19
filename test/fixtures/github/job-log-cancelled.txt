@@ -1,0 +1,20 @@
+﻿2026-12-08T09:00:10.1000000Z Current runner version: '2.338.2'
+2026-12-08T09:00:10.1000100Z Runner name: 'example-runner'
+2026-12-08T09:00:10.1000200Z Runner group name: 'example-group'
+2026-12-08T09:00:10.1000300Z Machine name: 'example-machine'
+2026-12-08T09:00:10.1000400Z ##[group]Operating System
+2026-12-08T09:00:10.1000500Z Example Linux
+2026-12-08T09:00:10.1000600Z ##[endgroup]
+2026-12-08T09:00:12.0000000Z ##[group]Run the checkout action
+2026-12-08T09:00:12.0000100Z with: fetch-depth 1
+2026-12-08T09:00:12.0000200Z ##[endgroup]
+2026-12-08T09:00:20.0000000Z Checked out 20e4cdf1a8545b17192cbf8363c43700e5db2565
+2026-12-08T09:00:20.0000100Z ##[group]Build
+2026-12-08T09:02:00.0000000Z building target 7 of 12
+2026-12-08T09:02:30.0000000Z ##[error]The operation was canceled.
+2026-12-08T09:02:30.0000100Z ##[endgroup]
+2026-12-08T09:02:31.0000000Z ##[group]Post Check out the sources
+2026-12-08T09:02:31.0000100Z removing the credentials file
+2026-12-08T09:02:32.0000000Z ##[endgroup]
+2026-12-08T09:02:33.0000000Z Cleaning up the work directory
+2026-12-08T09:02:34.0000000Z Finished the job

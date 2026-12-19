@@ -1,10 +1,16 @@
 {- | A check as GitHub reports it: its names and ids on the rollup
 (GitHub's @StatusCheckRollup@: every check run and status context on a
-commit), the vendor enums of a check run's status and conclusion and of a
-commit status, the tool's bucket over them, and what a check on the
-rollup is; the design document's Shared types block, its check types.
-Each enum carries its spelling and its parser; the conventions are
-"AgentSessionTools.GitHub.Types"'s.
+commit) and in the workflow runs behind it, the vendor enums of a check
+run's status and conclusion and of a commit status, the tool's bucket
+over them with the sort into it ('bucketOf', 'isRed'), and what a check
+on the rollup is; the design document's Shared types block, its check
+types. Each enum carries its spelling and its parser, in GraphQL's
+spelling and, for the two the REST jobs and runs API also sends, in
+REST's lowercase; the conventions are "AgentSessionTools.GitHub.Types"'s.
+The values a report carries (a name, an id, a bucket, a check's facts)
+encode to JSON, a wrapper as its content and a sum through aeson's
+generic encoding; the ids, the job name, the step name and the bucket,
+which a state file holds, decode too.
 -}
 module AgentSessionTools.GitHub.Checks
     ( -- * Names and ids
@@ -13,28 +19,40 @@ module AgentSessionTools.GitHub.Checks
     , JobId (..)
     , RunId (..)
     , RunAttempt (..)
+    , WorkflowId (..)
     , StepName (..)
 
       -- * The vendor enums
     , CheckStatus (..)
     , checkStatusName
     , parseCheckStatus
+    , checkStatusRestName
+    , parseCheckStatusRest
     , CheckConclusion (..)
     , checkConclusionName
     , parseCheckConclusion
+    , checkConclusionRestName
+    , parseCheckConclusionRest
     , CommitStatus (..)
     , commitStatusName
     , parseCommitStatus
 
       -- * The tool's reading
     , Bucket (..)
+    , bucketOf
+    , bucketOfProgress
+    , isRed
     , CheckRunProgress (..)
     , CheckFacts (..)
     , CheckRunFacts (..)
     , JobRef (..)
     ) where
 
+import Data.Aeson (FromJSON, ToJSON)
 import Data.Text (Text)
+import GHC.Generics (Generic)
+
+import Data.Text qualified as T
 
 import AgentSessionTools.GitHub.Types (fromName)
 
@@ -42,36 +60,52 @@ import AgentSessionTools.GitHub.Types (fromName)
 -- | A check's name as the rollup shows it (@build (ubuntu-latest)@).
 newtype CheckName = CheckName {unCheckName :: Text}
     deriving stock (Eq, Ord, Show)
+    deriving newtype (ToJSON)
 
 
 -- | A workflow job's name as the jobs API shows it; the same text as its
 -- check's name.
 newtype JobName = JobName {unJobName :: Text}
     deriving stock (Eq, Ord, Show)
+    deriving newtype (ToJSON, FromJSON)
 
 
 -- | A job's database id; a re-run gives the job a new one.
 newtype JobId = JobId {unJobId :: Int}
     deriving stock (Eq, Ord, Show)
+    deriving newtype (ToJSON, FromJSON)
 
 
 -- | A workflow run's database id; a re-run keeps it.
 newtype RunId = RunId {unRunId :: Int}
     deriving stock (Eq, Ord, Show)
+    deriving newtype (ToJSON, FromJSON)
 
 
 -- | A workflow run's attempt; each re-run (GitHub's word) raises it.
 newtype RunAttempt = RunAttempt {unRunAttempt :: Int}
     deriving stock (Eq, Ord, Show)
+    deriving newtype (ToJSON, FromJSON)
+
+
+-- | A workflow's database id (@workflow_id@ on a run): the same for every
+-- run of the workflow, so it names the workflow's runs on another
+-- branch.
+newtype WorkflowId = WorkflowId {unWorkflowId :: Int}
+    deriving stock (Eq, Ord, Show)
+    deriving newtype (ToJSON, FromJSON)
 
 
 -- | A step's name inside a job.
 newtype StepName = StepName {unStepName :: Text}
     deriving stock (Eq, Ord, Show)
+    deriving newtype (ToJSON, FromJSON)
 
 
 -- | GitHub's check run status; the wire string is the vendor's value
--- (@CheckStatusState@, the GraphQL reference's enums page).
+-- (@CheckStatusState@, the GraphQL reference's enums page; the REST
+-- jobs and runs API spells the same six in lowercase, "Get a job for a
+-- workflow run", the @status@ enum).
 data CheckStatus
     = -- | The check run has been requested.
       CheckRequested
@@ -85,7 +119,10 @@ data CheckStatus
       CheckWaiting
     | -- | The check run is in pending state.
       CheckPending
-    deriving stock (Eq, Show, Bounded, Enum)
+    deriving stock (Eq, Show, Bounded, Enum, Generic)
+
+
+instance ToJSON CheckStatus
 
 
 -- | A check run status as GraphQL spells it.
@@ -103,6 +140,19 @@ checkStatusName = \case
 -- GitHub does not list, which the decoder reports by name.
 parseCheckStatus :: Text -> Maybe CheckStatus
 parseCheckStatus = fromName checkStatusName
+
+
+-- | A check run status as the REST jobs and runs API spells it: the
+-- GraphQL spelling in lowercase (@in_progress@), the REST reference's
+-- @status@ list.
+checkStatusRestName :: CheckStatus -> Text
+checkStatusRestName = T.toLower . checkStatusName
+
+
+-- | A check run status from REST's spelling; 'Nothing' for a spelling
+-- GitHub does not list, which the decoder reports by name.
+parseCheckStatusRest :: Text -> Maybe CheckStatus
+parseCheckStatusRest = fromName checkStatusRestName
 
 
 -- | GitHub's check run conclusion; the wire string is the vendor's value
@@ -126,7 +176,10 @@ data CheckConclusion
       ConclusionStartupFailure
     | -- | The check run was marked stale by GitHub; only GitHub uses it.
       ConclusionStale
-    deriving stock (Eq, Show, Bounded, Enum)
+    deriving stock (Eq, Show, Bounded, Enum, Generic)
+
+
+instance ToJSON CheckConclusion
 
 
 -- | A check run conclusion as GraphQL spells it.
@@ -149,6 +202,25 @@ parseCheckConclusion :: Text -> Maybe CheckConclusion
 parseCheckConclusion = fromName checkConclusionName
 
 
+-- | A check run conclusion as the REST jobs and runs API spells it: the
+-- GraphQL spelling in lowercase (@timed_out@). The REST reference's
+-- @conclusion@ list ("Get a job for a workflow run") holds seven of the
+-- nine: @success@, @failure@, @neutral@, @cancelled@, @skipped@,
+-- @timed_out@ and @action_required@; @startup_failure@ and @stale@ are
+-- GraphQL's alone, and the spelling here is the one REST would use, so
+-- the function is total over the enum.
+checkConclusionRestName :: CheckConclusion -> Text
+checkConclusionRestName = T.toLower . checkConclusionName
+
+
+-- | A check run conclusion from REST's spelling; 'Nothing' for a
+-- spelling GitHub does not list, which the decoder reports by name. The
+-- two spellings REST never sends are accepted, since the spelling
+-- function is total.
+parseCheckConclusionRest :: Text -> Maybe CheckConclusion
+parseCheckConclusionRest = fromName checkConclusionRestName
+
+
 -- | GitHub's commit status state; the wire string is the vendor's value
 -- (@StatusState@, the GraphQL reference's enums page).
 data CommitStatus
@@ -162,7 +234,10 @@ data CommitStatus
       StatusPending
     | -- | The status is successful.
       StatusSuccess
-    deriving stock (Eq, Show, Bounded, Enum)
+    deriving stock (Eq, Show, Bounded, Enum, Generic)
+
+
+instance ToJSON CommitStatus
 
 
 -- | A commit status state as GraphQL spells it.
@@ -200,7 +275,59 @@ data Bucket
       Pending
     | -- | ConclusionSkipped, ConclusionNeutral; neither red nor pending.
       Skipping
-    deriving stock (Eq, Show, Bounded, Enum)
+    deriving stock (Eq, Show, Bounded, Enum, Generic)
+
+
+instance ToJSON Bucket
+
+
+instance FromJSON Bucket
+
+
+-- | The bucket a check falls in, from its facts: the mapping the
+-- 'Bucket' constructors' own haddocks state, a check run's through
+-- 'bucketOfProgress' and a status context's by its state. From a check
+-- run completed with @FAILURE@ it is 'Fail'; from a status context
+-- @PENDING@, 'Pending'.
+bucketOf :: CheckFacts -> Bucket
+bucketOf = \case
+    FromCheckRun facts -> bucketOfProgress facts.progress
+    FromStatusContext state -> case state of
+        StatusSuccess -> Pass
+        StatusError -> Fail
+        StatusFailure -> Fail
+        StatusExpected -> Pending
+        StatusPending -> Pending
+
+
+-- | The bucket a check run's progress falls in: every status short of
+-- completed is 'Pending'; a conclusion sorts as the 'Bucket' haddocks
+-- state. From @CompletedWith ConclusionCancelled@ it is 'Cancel'.
+bucketOfProgress :: CheckRunProgress -> Bucket
+bucketOfProgress = \case
+    NotCompleted _ -> Pending
+    CompletedWith conclusion -> case conclusion of
+        ConclusionSuccess -> Pass
+        ConclusionFailure -> Fail
+        ConclusionActionRequired -> Fail
+        ConclusionCancelled -> Cancel
+        ConclusionTimedOut -> Cancel
+        ConclusionStartupFailure -> Cancel
+        ConclusionStale -> Cancel
+        ConclusionSkipped -> Skipping
+        ConclusionNeutral -> Skipping
+
+
+-- | Whether a bucket is a red check: 'Fail' and 'Cancel' are; a cancelled
+-- job is red (the design's Problem section). 'Pending' and 'Skipping'
+-- are not.
+isRed :: Bucket -> Bool
+isRed = \case
+    Pass -> False
+    Fail -> True
+    Cancel -> True
+    Pending -> False
+    Skipping -> False
 
 
 -- | A check run's progress: GitHub pairs COMPLETED with a conclusion and
@@ -212,7 +339,10 @@ data CheckRunProgress
       NotCompleted CheckStatus
     | -- | Completed, with this conclusion.
       CompletedWith CheckConclusion
-    deriving stock (Eq, Show)
+    deriving stock (Eq, Show, Generic)
+
+
+instance ToJSON CheckRunProgress
 
 
 -- | What a check on the rollup is: a check run (a workflow job or an
@@ -222,7 +352,10 @@ data CheckFacts
       FromCheckRun CheckRunFacts
     | -- | From a status context, its state.
       FromStatusContext CommitStatus
-    deriving stock (Eq, Show)
+    deriving stock (Eq, Show, Generic)
+
+
+instance ToJSON CheckFacts
 
 
 -- | A check run's progress and the workflow job behind it, when one
@@ -234,7 +367,10 @@ data CheckRunFacts = CheckRunFacts
     -- ^ Nothing when no workflow run stands behind the check run (an
     -- app's check).
     }
-    deriving stock (Eq, Show)
+    deriving stock (Eq, Show, Generic)
+
+
+instance ToJSON CheckRunFacts
 
 
 -- | A workflow job behind a check run: the job's id, its run's id and the
@@ -247,4 +383,10 @@ data JobRef = JobRef
     , attempt :: RunAttempt
     -- ^ The run's attempt the job ran in.
     }
-    deriving stock (Eq, Show)
+    deriving stock (Eq, Show, Generic)
+
+
+instance ToJSON JobRef
+
+
+instance FromJSON JobRef

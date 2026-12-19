@@ -1,31 +1,42 @@
 {- | The in-memory interpreters of the GitHub effects, answered from the
 'World' the way GitHub answers: a missing pull request is 'NotFound' at
 the path the real interpreter would ask, the activity's comments are cut
-at the window as the real interpreter cuts them, and the conversation is
+at the window as the real interpreter cuts them, the conversation is
 the held activity's comments, reviews and threads through the real
-interpreter's own 'conversationOf', so the sort is one function. Inside
-the GitHub fence, so the window cut and the sort are reached as the real
-interpreter reaches them.
+interpreter's own 'conversationOf', so the sort is one function, and the
+head checks are the held activity's facts and checks. The runs fake
+answers jobs, logs, runs and listings from the world's maps, a job or
+run not held 'NotFound' at the real interpreter's path; the run writes
+fake records the post and raises the held run's attempt, unless the
+world keeps attempts still. Inside the GitHub fence, so the window cut
+and the sort are reached as the real interpreter reaches them.
 -}
 module AgentSessionTools.GitHub.Fake
     ( runPullsFake
     , runActivityFake
+    , runRunsFake
+    , runRunWritesFake
     ) where
 
 import Effectful (Eff)
 import Effectful.Dispatch.Dynamic (interpret_)
+import Effectful.State.Static.Local (modify)
 
 import Data.Map.Strict qualified as Map
 
 import AgentSessionTools.Fake (FakeCall (..), FakeState, World (..), answer)
-import AgentSessionTools.GitHub.Activity (PullActivity (..))
+import AgentSessionTools.GitHub.Activity (HeadChecks (..), PullActivity (..))
+import AgentSessionTools.GitHub.Checks (RunAttempt (..))
 import AgentSessionTools.GitHub.Effect.Activity (Activity (..))
 import AgentSessionTools.GitHub.Effect.Pulls (Pulls (..), pullFilesPath, pullPath)
+import AgentSessionTools.GitHub.Effect.RunWrites (RunWrites (..), jobRerunPath)
+import AgentSessionTools.GitHub.Effect.Runs (Runs (..), jobLogsPath, jobPath, runJobsPath, runPath)
 import AgentSessionTools.GitHub.Failure (ApiFailure (..))
 import AgentSessionTools.GitHub.Internal.Http.Paging (WindowCut (..))
 import AgentSessionTools.GitHub.Internal.Wire.Activity (cutAtWindow)
 import AgentSessionTools.GitHub.Internal.Wire.Conversation (conversationOf)
 import AgentSessionTools.GitHub.Pull (PullRequest (..))
+import AgentSessionTools.GitHub.Runs (Job (..), WorkflowRun (..))
 
 
 -- | Answer from the world.
@@ -42,8 +53,9 @@ runPullsFake = interpret_ $ \case
 
 
 -- | Answer from the world: the held activity with its comments cut at the
--- window, or the conversation from the held activity's comments, reviews
--- and threads whole; a pull request not held is 'NotFound' at the pull
+-- window, the conversation from the held activity's comments, reviews
+-- and threads whole, or the head checks from the held activity's facts
+-- and checks; a pull request not held is 'NotFound' at the pull
 -- request's path, as the real interpreter re-tags GitHub's @NOT_FOUND@.
 runActivityFake :: (FakeState es) => Eff (Activity : es) a -> Eff es a
 runActivityFake = interpret_ $ \case
@@ -55,7 +67,64 @@ runActivityFake = interpret_ $ \case
         case Map.lookup (repository, number) world.activity of
             Nothing -> Left $ NotFound $ pullPath repository number
             Just held -> Right $ conversationOf held.comments held.reviews held.reviewThreads
+    GetChecks repository number -> answer (GotChecks number) $ \world ->
+        case Map.lookup (repository, number) world.activity of
+            Nothing -> Left $ NotFound $ pullPath repository number
+            Just held ->
+                Right HeadChecks {headSha = held.headSha, base = held.base, mergeable = held.mergeable, checks = held.checks}
   where
     within = \case
         AllWithin kept -> kept
         ReadShort kept -> kept
+
+
+-- | Answer from the world's maps: a job, a run or a run's job list not
+-- held is 'NotFound' at the path the real interpreter would ask; a job
+-- held with no log answers 'Nothing', as the storage's 404 does; a
+-- workflow with no runs held on the branch answers none, as GitHub's
+-- empty page does, the newest first and at most the count asked for.
+runRunsFake :: (FakeState es) => Eff (Runs : es) a -> Eff es a
+runRunsFake = interpret_ $ \case
+    GetJob repository jobId -> answer (GotJob jobId) $ \world ->
+        maybe (Left $ NotFound $ jobPath repository jobId) Right $ Map.lookup (repository, jobId) world.jobs
+    GetJobLog repository jobId -> answer (GotJobLog jobId) $ \world ->
+        case Map.lookup (repository, jobId) world.jobs of
+            Nothing -> Left $ NotFound $ jobLogsPath repository jobId
+            Just _ -> Right $ Map.lookup (repository, jobId) world.jobLogs
+    GetRun repository runId -> answer (GotRun runId) $ \world ->
+        maybe (Left $ NotFound $ runPath repository runId) Right $ Map.lookup (repository, runId) world.runs
+    ListRunJobs repository runId -> answer (ListedRunJobs runId) $ \world ->
+        maybe (Left $ NotFound $ runJobsPath repository runId) Right $ Map.lookup (repository, runId) world.runJobs
+    ListWorkflowRuns repository workflowId branch newest -> answer (ListedWorkflowRuns workflowId branch) $ \world ->
+        Right $ take newest $ Map.findWithDefault [] (repository, workflowId, branch) world.workflowRuns
+
+
+-- | Record the post and answer as GitHub's 201 does; the held run of the
+-- job (found through the held job) has its attempt raised by one, so a
+-- poll after the post sees it move, unless the world's 'rerunMovesAttempt'
+-- is off, which keeps it still. A job not held is 'NotFound' at the
+-- rerun path.
+runRunWritesFake :: (FakeState es) => Eff (RunWrites : es) a -> Eff es a
+runRunWritesFake = interpret_ $ \case
+    RerunJob repository jobId -> do
+        posted <- answer (PostedRerun jobId) $ \world ->
+            maybe (Left $ NotFound $ jobRerunPath repository jobId) (Right . (.runId)) $
+                Map.lookup (repository, jobId) world.jobs
+        case posted of
+            Left failure -> pure $ Left failure
+            Right runId -> do
+                modify $ \world ->
+                    if world.rerunMovesAttempt
+                        then world {runs = Map.adjust raise (repository, runId) world.runs}
+                        else world
+                pure $ Right ()
+  where
+    raise run =
+        WorkflowRun
+            { runId = run.runId
+            , attempt = RunAttempt $ run.attempt.unRunAttempt + 1
+            , workflowId = run.workflowId
+            , headBranch = run.headBranch
+            , headSha = run.headSha
+            , progress = run.progress
+            }

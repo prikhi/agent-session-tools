@@ -58,8 +58,10 @@ import AgentSessionTools.Git
     , TrackedFile
     )
 import AgentSessionTools.GitHub.Activity (PullActivity)
+import AgentSessionTools.GitHub.Checks (JobId, RunId, WorkflowId)
 import AgentSessionTools.GitHub.Failure (ApiFailure)
 import AgentSessionTools.GitHub.Pull (PullFile, PullRequest, PullSummary)
+import AgentSessionTools.GitHub.Runs (Job, JobLog, WorkflowRun)
 import AgentSessionTools.GitHub.Types (Branch, PullNumber, Repository, Sha, parseNonZeroExit)
 import AgentSessionTools.Log (Log (..), LogEvent)
 import AgentSessionTools.Process
@@ -89,9 +91,24 @@ data World = World
     , activity :: Map (Repository, PullNumber) PullActivity
     -- ^ What the activity query answers per pull request, held whole: the
     -- fake cuts the comments at the window as the real interpreter does,
-    -- answers the timeline as held, since GitHub applies that window, and
+    -- answers the timeline as held, since GitHub applies that window,
     -- answers the conversation read from the same comments, reviews and
-    -- threads.
+    -- threads, and the checks read from the same facts and checks.
+    , jobs :: Map (Repository, JobId) Job
+    -- ^ The workflow jobs the fake GitHub holds, by id.
+    , jobLogs :: Map (Repository, JobId) JobLog
+    -- ^ The logs of the held jobs; a job held with no log here is one no
+    -- machine took, whose log read answers nothing.
+    , runs :: Map (Repository, RunId) WorkflowRun
+    -- ^ The workflow runs the fake GitHub holds, by id; a rerun raises
+    -- the attempt of the job's run here.
+    , runJobs :: Map (Repository, RunId) [Job]
+    -- ^ Each held run's jobs of its latest attempt.
+    , workflowRuns :: Map (Repository, WorkflowId, Branch) [WorkflowRun]
+    -- ^ Each workflow's completed runs on a branch, newest first.
+    , rerunMovesAttempt :: Bool
+    -- ^ Whether a rerun raises the run's attempt: on, as GitHub does;
+    -- off for a rerun whose read-back never moves.
     , disk :: Map FilePath ByteString
     -- ^ The local disk's files, by path.
     , links :: Map FilePath FilePath
@@ -139,6 +156,12 @@ emptyWorld =
         , mine = Map.empty
         , pullFiles = Map.empty
         , activity = Map.empty
+        , jobs = Map.empty
+        , jobLogs = Map.empty
+        , runs = Map.empty
+        , runJobs = Map.empty
+        , workflowRuns = Map.empty
+        , rerunMovesAttempt = True
         , disk = Map.empty
         , links = Map.empty
         , directories = []
@@ -258,6 +281,20 @@ data FakeCall
       GotActivity PullNumber UTCTime
     | -- | The conversation read.
       GotConversation PullNumber
+    | -- | The head checks read.
+      GotChecks PullNumber
+    | -- | One job read.
+      GotJob JobId
+    | -- | A job's log read.
+      GotJobLog JobId
+    | -- | One run read.
+      GotRun RunId
+    | -- | A run's jobs listed.
+      ListedRunJobs RunId
+    | -- | A workflow's runs on a branch listed.
+      ListedWorkflowRuns WorkflowId Branch
+    | -- | A job's rerun posted.
+      PostedRerun JobId
     | -- | A program run to its end.
       RanProgram Argv
     | -- | A program started detached, with its log file.
@@ -276,6 +313,13 @@ isGitHubCall = \case
     GotFiles _ -> True
     GotActivity _ _ -> True
     GotConversation _ -> True
+    GotChecks _ -> True
+    GotJob _ -> True
+    GotJobLog _ -> True
+    GotRun _ -> True
+    ListedRunJobs _ -> True
+    ListedWorkflowRuns _ _ -> True
+    PostedRerun _ -> True
     RanProgram _ -> False
     StartedDetached _ _ -> False
     RanLogged _ _ -> False

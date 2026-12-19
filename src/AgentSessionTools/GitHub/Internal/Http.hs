@@ -1,15 +1,12 @@
-{- | The one place requests to GitHub are made, with req, for REST and GraphQL:
-every request goes under the client's base URL with the tool's headers
-and the token (redacted from anything shown), keeps its distance from
-the previous request (300 ms; a second before a write), follows no
-redirect, and has its reply classified by
-"AgentSessionTools.GitHub.Internal.Http.Status" before anything decodes
-it. A read alone is retried (a gateway error or a broken connection,
-twice), and a rate-limit reply is read for its wait. A listing is paged
-(the @Link@ header for REST, cursors for GraphQL) and its count checked
-against the total GitHub stated. What a request may do (retry, wait a
-rate limit out, how close it may follow the last) is decided by its
-'RequestKind', never its verb. Every wait goes through the 'Clock' effect.
+{- | The surfaces over one request to GitHub, for REST and GraphQL: one
+object, a paged listing (the @Link@ header), a write by POST or PATCH, a
+write whose body is ignored, the body behind a redirect (the one request
+that leaves the API host, with no token), a GraphQL document and a
+connection paged by cursor, each listing's count checked against the
+total GitHub stated. The request itself (the client, its turn, the send,
+the retries and the classification) is
+"AgentSessionTools.GitHub.Internal.Http.Request", whose client this
+module re-exports for the interpreters and the wiring.
 -}
 module AgentSessionTools.GitHub.Internal.Http
     ( -- * Clients
@@ -30,56 +27,34 @@ module AgentSessionTools.GitHub.Internal.Http
     , getPagesWith
     , postOne
     , patchOne
+    , postEmpty
+    , getRedirectedBody
     , postGraphQL
     , getGraphQLPages
     , followConnection
     ) where
 
 import Control.Applicative ((<|>))
-import Control.Concurrent.STM (TVar, atomically, newTVarIO, readTVar, writeTVar)
 import Control.Exception (try)
-import Control.Monad (when)
-import Data.Aeson (Object, Value (..), object, withObject, (.:?), (.=))
+import Control.Monad (void)
+import Data.Aeson (Object, Value (..), withObject, (.:?))
 import Data.Aeson.Types (Parser, parseEither)
 import Data.Bifunctor (first)
 import Data.Either (fromRight)
 import Data.List.NonEmpty (NonEmpty (..))
 import Data.Maybe (fromMaybe)
 import Data.Text (Text)
-import Data.Time (UTCTime, diffUTCTime)
+import Data.Time (UTCTime)
 import Effectful (Eff, IOE, liftIO, (:>))
-import Network.HTTP.Req
-    ( GET (..)
-    , HttpConfig (..)
-    , NoReqBody (..)
-    , Option
-    , PATCH (..)
-    , POST (..)
-    , ReqBodyJson (..)
-    , Url
-    , defaultHttpConfig
-    , header
-    , lbsResponse
-    , req
-    , responseBody
-    , responseStatusCode
-    , runReq
-    , toVanillaResponse
-    , useURI
-    )
-import Text.URI (URI)
 
 import Data.Aeson qualified as Aeson
-import Data.ByteString qualified as BS
 import Data.ByteString.Lazy qualified as LBS
 import Data.List.NonEmpty qualified as NE
 import Data.Text qualified as T
-import Data.Text.Encoding qualified as TE
-import Network.HTTP.Client qualified as Http
 import Network.HTTP.Req qualified as Req
 import Text.URI qualified as URI
 
-import AgentSessionTools.Clock (Clock, now, wait)
+import AgentSessionTools.Clock (Clock, now)
 import AgentSessionTools.GitHub.Failure (ApiFailure (..))
 import AgentSessionTools.GitHub.Internal.Http.Paging
     ( Connection (..)
@@ -92,65 +67,34 @@ import AgentSessionTools.GitHub.Internal.Http.Paging
     , pageStep
     , pagesCheck
     )
-import AgentSessionTools.GitHub.Internal.Http.RateLimit (rateLimitRetry, statedWait)
-import AgentSessionTools.GitHub.Internal.Http.Retry (retryException, retryReply, retryWait)
-import AgentSessionTools.GitHub.Internal.Http.Spacing (nextStart, readSpacing, requestSpacing, writeSpacing)
-import AgentSessionTools.GitHub.Internal.Http.Status (Reply (..), classify)
-import AgentSessionTools.GitHub.Internal.Http.Transport (transportOf)
-import AgentSessionTools.GitHub.Internal.Http.Types
-    ( BaseUrl (..)
-    , GraphQLDocument
-    , RequestKind (..)
-    , UserAgent (..)
-    , documentKind
-    , documentText
+import AgentSessionTools.GitHub.Internal.Http.RateLimit (statedWait)
+import AgentSessionTools.GitHub.Internal.Http.Request
+    ( Client (..)
+    , ClientSettings (..)
+    , GraphQLPost (..)
+    , Outgoing (..)
+    , Query
+    , apiVersion
+    , baseUri
+    , fetch
+    , fetchWith
+    , newClient
+    , requestUri
+    , sendBare
     )
-import AgentSessionTools.GitHub.Types (ApiPath (..), ApiSurface (..), Seconds (..), graphqlPath)
-import AgentSessionTools.Log (Log, LogEvent (..), RateLimitWaitData (..), RetriedData (..), logEvent)
-import AgentSessionTools.Token (Token, authorization)
-
-
--- | What a client is built from; the wiring reads it from the profile and
--- the token.
-data ClientSettings = ClientSettings
-    { baseUrl :: BaseUrl
-    -- ^ Where the API is.
-    , userAgent :: UserAgent
-    -- ^ What the tool calls itself.
-    , token :: Token
-    -- ^ The token every request carries.
-    }
-
-
--- | A configured client and the time its next request may start.
-data Client = Client
-    { settings :: ClientSettings
-    -- ^ What it was built from.
-    , nextSlot :: TVar (Maybe UTCTime)
-    -- ^ When the next request may start; 'Nothing' before the first.
-    }
-
-
--- | A client with no request made yet.
-newClient :: ClientSettings -> IO Client
-newClient settings = Client settings <$> newTVarIO Nothing
-
-
--- | GitHub's REST API version the tool is written against
--- (@X-GitHub-Api-Version@; "API versions": a request without the header
--- gets this version too, so the header pins what the tool reads).
-apiVersion :: BS.ByteString
-apiVersion = "2022-11-28"
+import AgentSessionTools.GitHub.Internal.Http.Spacing (nextStart, readSpacing, requestSpacing, writeSpacing)
+import AgentSessionTools.GitHub.Internal.Http.Status (Reply (..), classifyRedirect)
+import AgentSessionTools.GitHub.Internal.Http.Transport (transportOf)
+import AgentSessionTools.GitHub.Internal.Http.Types (GraphQLDocument)
+import AgentSessionTools.GitHub.Types (ApiPath, graphqlPath)
+import AgentSessionTools.Log (Log)
+import AgentSessionTools.Text (decodeLenient)
 
 
 -- | Entries per page, the most GitHub serves (@per_page@, "Using
 -- pagination in the REST API").
 pageSize :: Int
 pageSize = 100
-
-
--- | Query parameters, as name and value.
-type Query = [(Text, Text)]
 
 
 -- | One object from a path.
@@ -238,6 +182,64 @@ patchOne
 patchOne client path body decode = do
     fetched <- fetch client (PatchRest body) path $ requestUri client path []
     pure $ fetched >>= decodeWith decode . (.body)
+
+
+-- | POST a JSON body and ignore the reply's body: a write, never sent
+-- again, whose 2xx carries nothing to decode (a 201 with an empty body,
+-- which a JSON decode would refuse). From a 201 the answer is @Right
+-- ()@; from a 403, 'Challenged'.
+postEmpty
+    :: (IOE :> es, Log :> es, Clock :> es)
+    => Client
+    -> ApiPath
+    -> Value
+    -> Eff es (Either ApiFailure ())
+postEmpty client path body = void <$> fetch client (PostRest body) path (requestUri client path [])
+
+
+-- | The body behind a redirect: GET the path expecting a 302 whose
+-- @Location@ names where the body is, then GET that URL on a bare
+-- request ('sendBare': the User-Agent alone, no token, no redirect
+-- followed, no retry). The first GET is a counted API request, sorted
+-- through 'classifyRedirect' (a 302 without a @Location@, and every
+-- other status, as any read's is); the second leaves the API host, and
+-- its reply is read by status alone: a 404 is @Right Nothing@ (nothing
+-- is stored there), a 2xx is the body, anything else is
+-- 'UnexpectedStatus'. From a 302 to a URL that answers 200 with
+-- @hello@, the answer is @Right (Just "hello")@.
+getRedirectedBody
+    :: (IOE :> es, Log :> es, Clock :> es)
+    => Client
+    -> ApiPath
+    -> Eff es (Either ApiFailure (Maybe LBS.ByteString))
+getRedirectedBody client path =
+    fetchWith classifyRedirect client GetRest path (requestUri client path []) >>= \case
+        Left failure -> pure $ Left failure
+        Right reply -> case redirectTarget reply of
+            Left failure -> pure $ Left failure
+            Right target -> do
+                result <- liftIO $ try $ sendBare client.settings.userAgent target
+                pure $ case result of
+                    Left (failure :: Req.HttpException) -> Left $ NoReply $ transportOf failure
+                    Right Nothing -> Left $ Undecodable "location: not an http(s) URL"
+                    Right (Just blob)
+                        | blob.status == 404 -> Right Nothing
+                        | blob.status >= 200 && blob.status < 300 -> Right $ Just blob.body
+                        | otherwise -> Left $ UnexpectedStatus blob.status
+
+
+-- | Where a 302 points: its @Location@ header as a URI. A reply of
+-- another status is the status the tool did not expect here (the
+-- classifier let a 2xx through, as any read's would, but a body in
+-- place of a redirect is not what this read asked for); a @Location@
+-- that is not a URL is 'Undecodable', naming the header.
+redirectTarget :: Reply -> Either ApiFailure URI.URI
+redirectTarget reply
+    | reply.status /= 302 = Left $ UnexpectedStatus reply.status
+    | otherwise = case lookup "location" reply.headers of
+        Nothing -> Left $ UnexpectedStatus reply.status
+        Just location ->
+            maybe (Left $ Undecodable "location: not a URL") Right $ URI.mkURI $ decodeLenient location
 
 
 -- | POST a GraphQL document with its variables and decode the answer's
@@ -333,163 +335,6 @@ graphQLData at reply =
         | any ((`elem` [Just "FORBIDDEN", Just "INSUFFICIENT_SCOPES"]) . fst) errors = Challenged
         | any ((== Just "NOT_FOUND") . fst) errors = NotFound graphqlPath
         | otherwise = GraphQLErrors $ map snd errors
-
-
--- | A request as it goes out: what it is, with the body a write or a
--- GraphQL post sends.
-data Outgoing
-    = -- | A REST read.
-      GetRest
-    | -- | A REST write by POST, with its body.
-      PostRest Value
-    | -- | A REST write by PATCH, with its body.
-      PatchRest Value
-    | -- | A GraphQL document with its variables; the document says whether
-      -- it reads or writes.
-      PostGraphQL GraphQLPost
-
-
--- | A GraphQL document and the variables it is posted with.
-data GraphQLPost = GraphQLPost
-    { document :: GraphQLDocument
-    -- ^ The query or mutation.
-    , variables :: Value
-    -- ^ Its variables, a JSON object.
-    }
-
-
--- | Whether the request reads or writes.
-kindOf :: Outgoing -> RequestKind
-kindOf = \case
-    GetRest -> Read
-    PostRest _ -> Write
-    PatchRest _ -> Write
-    PostGraphQL post -> documentKind post.document
-
-
--- | Wait for the client's turn, send the request, and classify the reply;
--- a read is sent again after a gateway error or a broken connection
--- ('retryWait' times), and after a rate limit a read may wait it out
--- ('rateLimitRetry' times); every wait through the clock.
-fetch
-    :: (IOE :> es, Log :> es, Clock :> es)
-    => Client
-    -> Outgoing
-    -> ApiPath
-    -> URI
-    -> Eff es (Either ApiFailure Reply)
-fetch client outgoing path uri = attempt 0 0
-  where
-    kind = kindOf outgoing
-    attempt retried limited = do
-        waitTurn client kind
-        result <- liftIO $ try $ send client outgoing uri
-        at <- now
-        case result of
-            Left (failure :: Req.HttpException)
-                | retryException kind failure, Just delay <- retryWait retried -> again retried limited delay
-                | otherwise -> pure $ Left $ NoReply $ transportOf failure
-            Right reply
-                | retryReply kind reply.status, Just delay <- retryWait retried -> again retried limited delay
-                | otherwise -> case classify at path reply of
-                    Nothing -> pure $ Right reply
-                    Just (RateLimited stated)
-                        | Just delay <- rateLimitRetry kind limited stated -> do
-                            logEvent $ RateLimitWait RateLimitWaitData {path, wait = delay}
-                            wait $ fromIntegral delay.unSeconds
-                            attempt retried (limited + 1)
-                    Just failure -> pure $ Left failure
-    again retried limited delay = do
-        logEvent $ Retried RetriedData {path, attempt = retried + 1, wait = delay}
-        wait delay
-        attempt (retried + 1) limited
-
-
--- | Reserve the next start time for a request of the kind, at least its
--- 'requestSpacing' after the previous one, and wait until it.
-waitTurn :: (IOE :> es, Clock :> es) => Client -> RequestKind -> Eff es ()
-waitTurn client kind = do
-    at <- now
-    slot <- liftIO $ atomically $ do
-        previous <- readTVar client.nextSlot
-        let start = nextStart (requestSpacing kind) at previous
-        writeTVar client.nextSlot $ Just start
-        pure start
-    let delay = diffUTCTime slot at
-    when (delay > 0) $ wait delay
-
-
--- | One request, with no redirect followed, no retry of the library's own
--- (the request layer retries through the clock), and every status
--- returned for 'classify' to judge. Only a URI from 'requestUri' or a
--- next link 'pageStep' kept on the base URL's scheme reaches here, and
--- 'parseBaseUrl' admits http(s) alone, so a URI req cannot use is a bug.
-send :: Client -> Outgoing -> URI -> IO Reply
-send client outgoing uri = case useURI uri of
-    Just (Left (url, options)) -> sendTo url options
-    Just (Right (url, options)) -> sendTo url options
-    Nothing -> error $ "a request URI outside http(s) reached send: " <> T.unpack (URI.render uri)
-  where
-    sendTo :: Url scheme -> Option scheme -> IO Reply
-    sendTo url options = do
-        response <- runReq config $ case outgoing of
-            GetRest -> req GET url NoReqBody lbsResponse $ options <> headers
-            PostRest body -> req POST url (ReqBodyJson body) lbsResponse $ options <> headers
-            PatchRest body -> req PATCH url (ReqBodyJson body) lbsResponse $ options <> headers
-            PostGraphQL post -> req POST url (ReqBodyJson $ graphQLBody post) lbsResponse $ options <> headers
-        pure
-            Reply
-                { status = responseStatusCode response
-                , headers = Http.responseHeaders $ toVanillaResponse response
-                , body = responseBody response
-                }
-    graphQLBody post = object ["query" .= documentText post.document, "variables" .= post.variables]
-    headers :: Option scheme
-    headers =
-        header "User-Agent" (TE.encodeUtf8 client.settings.userAgent.unUserAgent)
-            <> header "Accept" "application/vnd.github+json"
-            <> header "X-GitHub-Api-Version" apiVersion
-            <> authorization client.settings.token
-    config =
-        defaultHttpConfig
-            { httpConfigCheckResponse = \_ _ _ -> Nothing
-            , httpConfigRedirectCount = 0
-            , httpConfigRetryJudge = \_ _ -> False
-            , httpConfigRetryJudgeException = \_ _ -> False
-            }
-
-
--- | The client's base URL, as a URI.
-baseUri :: Client -> URI
-baseUri client = client.settings.baseUrl.unBaseUrl
-
-
--- | The base URL, the path's surface and segments under it, and the
--- query.
-requestUri :: Client -> ApiPath -> Query -> URI
-requestUri client path query =
-    (baseUri client)
-        { URI.uriPath = (False,) <$> NE.nonEmpty (map segment $ surfaceSegments <> path.segments)
-        , URI.uriQuery = [URI.QueryParam (queryKey key) (queryValue value) | (key, value) <- query]
-        }
-  where
-    surfaceSegments = case path.surface of
-        Rest -> []
-        GraphQL -> ["graphql"]
-    -- A query key is a literal of this layer, and a value is a rendered
-    -- number or a non-empty search; modern-uri refuses only an empty text,
-    -- so a refusal here is a bug.
-    queryKey = either (error . show) id . URI.mkQueryKey
-    queryValue = either (error . show) id . URI.mkQueryValue
-
-
--- | A path segment; modern-uri escapes it when rendering, so no segment
--- text can change the path's shape. Every segment is non-empty (the
--- repository's two come through its parser, the rest are literals of
--- this layer and rendered numbers) and modern-uri refuses only an empty
--- one, so a refusal here is a bug.
-segment :: Text -> URI.RText 'URI.PathPiece
-segment = either (error . show) id . URI.mkPathPiece
 
 
 -- | Decode a body with a parser; the failure names aeson's path into the

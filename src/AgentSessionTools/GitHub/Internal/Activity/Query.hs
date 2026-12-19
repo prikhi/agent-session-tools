@@ -38,8 +38,9 @@ activityDocument = Query activityQuery
 -- | One query for everything the tool reads about a pull request. Each
 -- connection takes its own cursor and is read only when its flag is set,
 -- so a later page of one connection is the same text with that one flag
--- true and its cursor set, and the conversation read is the same text
--- with the timeline's and the checks' flags false. The fields are GitHub's
+-- true and its cursor set, the conversation read is the same text with
+-- the timeline's and the checks' flags false, and the checks read the
+-- same text with the checks' flag alone true. The fields are GitHub's
 -- GraphQL reference, objects @PullRequest@, @IssueComment@,
 -- @PullRequestReview@, @PullRequestReviewThread@,
 -- @PullRequestReviewComment@, @PullRequestCommit@,
@@ -61,8 +62,8 @@ activityDocument = Query activityQuery
 --   nodes), so the query asks for @filteredCount@.
 -- * @$since@ is nullable (@since: DateTime@ is a nullable argument of
 --   @timelineItems@, the reference's @PullRequest@ object): the
---   conversation read passes @null@ and leaves the timeline out, and a
---   field under @\@include(if: false)@ is absent
+--   conversation read and the checks read pass @null@ and leave the
+--   timeline out, and a field under @\@include(if: false)@ is absent
 --   from the reply (the GraphQL spec, Directives), while the variable
 --   stays used by the document, as the spec's All Variables Used rule
 --   asks.
@@ -186,6 +187,9 @@ data ActivityRead
       -- review threads, with no window; the timeline and the checks are
       -- left out.
       ConversationOnly
+    | -- | The head commit's checks alone, with the pull request's own
+      -- fields; the four other connections are left out.
+      ChecksOnly
     deriving stock (Eq, Show)
 
 
@@ -199,14 +203,17 @@ readsConnection = \case
         ReviewThreadsConnection -> True
         TimelineConnection -> False
         ChecksConnection -> False
+    ChecksOnly -> (== ChecksConnection)
 
 
 -- | The window's start a read names, as the @since@ variable: @null@ for
--- the conversation read, which leaves the timeline out.
+-- the conversation read and the checks read, which leave the timeline
+-- out.
 sinceVariable :: ActivityRead -> Value
 sinceVariable = \case
     WholeActivity since -> toJSON since
     ConversationOnly -> Null
+    ChecksOnly -> Null
 
 
 -- | Which page a request asks for.
@@ -238,7 +245,8 @@ data PageAfterData = PageAfterData
 -- @readTimeline@ @true@, the other cursors @null@ and the other flags
 -- @false@. For the conversation's first page: @since@ @null@,
 -- @readComments@, @readReviews@ and @readThreads@ @true@, @readTimeline@
--- and @readChecks@ @false@.
+-- and @readChecks@ @false@. For the checks' first page: @since@ @null@,
+-- @readChecks@ alone @true@.
 activityVariables :: Repository -> PullNumber -> ActivityRead -> ActivityPage -> Object
 activityVariables repository number activityRead page =
     KeyMap.fromList $

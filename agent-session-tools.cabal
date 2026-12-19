@@ -23,6 +23,8 @@ extra-source-files:
     test/fixtures/github/activity-full.json
     test/fixtures/github/activity-paged-1.json
     test/fixtures/github/activity-paged-2.json
+    test/fixtures/github/blob-not-found.xml
+    test/fixtures/github/checks-reply.json
     test/fixtures/github/conversation-paged-1.json
     test/fixtures/github/conversation-paged-2.json
     test/fixtures/github/conversation-reviews-paged-1.json
@@ -30,12 +32,20 @@ extra-source-files:
     test/fixtures/github/conversation-threads-paged-1.json
     test/fixtures/github/conversation-threads-paged-2.json
     test/fixtures/github/conversation.json
+    test/fixtures/github/job-failed.json
+    test/fixtures/github/job-log-cancelled.txt
+    test/fixtures/github/job-log-failed.txt
+    test/fixtures/github/job-skipped.json
     test/fixtures/github/pull-draft.json
     test/fixtures/github/pull-files.json
     test/fixtures/github/pull-open.json
     test/fixtures/github/pull.json
     test/fixtures/github/ready-answer.json
+    test/fixtures/github/run-attempt-2.json
+    test/fixtures/github/run-jobs.json
+    test/fixtures/github/run.json
     test/fixtures/github/search-issues.json
+    test/fixtures/github/workflow-runs.json
 extra-doc-files:
     AGENTS.md
     docs/agents/architecture.md
@@ -74,11 +84,14 @@ library
       AgentSessionTools.GitHub.Client
       AgentSessionTools.GitHub.Effect.Activity
       AgentSessionTools.GitHub.Effect.Pulls
+      AgentSessionTools.GitHub.Effect.Runs
+      AgentSessionTools.GitHub.Effect.RunWrites
       AgentSessionTools.GitHub.Failure
       AgentSessionTools.GitHub.Internal.Activity.Query
       AgentSessionTools.GitHub.Internal.Http
       AgentSessionTools.GitHub.Internal.Http.Paging
       AgentSessionTools.GitHub.Internal.Http.RateLimit
+      AgentSessionTools.GitHub.Internal.Http.Request
       AgentSessionTools.GitHub.Internal.Http.Retry
       AgentSessionTools.GitHub.Internal.Http.Spacing
       AgentSessionTools.GitHub.Internal.Http.Status
@@ -86,8 +99,11 @@ library
       AgentSessionTools.GitHub.Internal.Http.Types
       AgentSessionTools.GitHub.Internal.Wire
       AgentSessionTools.GitHub.Internal.Wire.Activity
+      AgentSessionTools.GitHub.Internal.Wire.Checks
       AgentSessionTools.GitHub.Internal.Wire.Conversation
+      AgentSessionTools.GitHub.Internal.Wire.Runs
       AgentSessionTools.GitHub.Pull
+      AgentSessionTools.GitHub.Runs
       AgentSessionTools.GitHub.Types
       AgentSessionTools.Log
       AgentSessionTools.Private

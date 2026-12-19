@@ -1,7 +1,9 @@
-{- | The Pulls and Activity effects' GitHub interpreters against a local
-server laid out as GitHub's API is, answering with the recorded replies,
-and the fakes with the same world, for the same program: equal results.
-Each operation's requests are counted against the constant beside it.
+{- | The Pulls, Activity, Runs and RunWrites effects' GitHub interpreters
+against a local server laid out as GitHub's API is, answering with the
+recorded replies, and the fakes with the same world, for the same
+program: equal results. Each operation's requests are counted against
+the constant beside it; the log's download, which leaves the API path,
+is counted apart and checked to carry no token.
 -}
 module AgentSessionTools.GitHub.EffectsTest
     ( tests
@@ -12,11 +14,11 @@ import Data.Aeson (Key, Value (..), eitherDecode, object, (.=))
 import Data.Aeson.Types (Parser, parseEither)
 import Data.Functor (void)
 import Data.List (sort)
-import Data.Maybe (fromMaybe)
+import Data.Maybe (fromMaybe, isJust)
 import Effectful (Eff, IOE, runEff, runPureEff, (:>))
 import Effectful.State.Static.Local (State)
-import Network.HTTP.Types (HeaderName, status200, status404)
-import Network.Wai (Response)
+import Network.HTTP.Types (HeaderName, status200, status201, status302, status404)
+import Network.Wai (Response, responseLBS)
 import Test.Tasty (TestTree, testGroup)
 import Test.Tasty.HUnit (testCase, (@?=))
 
@@ -28,7 +30,7 @@ import Data.Map.Strict qualified as Map
 import Data.Text qualified as T
 
 import AgentSessionTools.Assert (assertRight)
-import AgentSessionTools.Build (repository, summary, utc)
+import AgentSessionTools.Build (branch, repository, summary, utc)
 import AgentSessionTools.Clock (Clock)
 import AgentSessionTools.Fake (FakeCall (..), World (..), emptyWorld, runClockFake, runFake, runLogCollect)
 import AgentSessionTools.Fixture
@@ -42,12 +44,15 @@ import AgentSessionTools.Fixture
     , testClient
     , withFixture
     )
-import AgentSessionTools.GitHub.Activity (Comment (..), Conversation (..), PullActivity (..))
+import AgentSessionTools.GitHub.Activity (Comment (..), Conversation (..), HeadChecks (..), PullActivity (..))
+import AgentSessionTools.GitHub.Checks (JobId (..), RunAttempt (..), RunId (..), WorkflowId (..))
 import AgentSessionTools.GitHub.Client (Client)
 import AgentSessionTools.GitHub.Effect.Activity
     ( Activity
     , getActivity
     , getActivityRequests
+    , getChecks
+    , getChecksRequests
     , getConversation
     , getConversationRequests
     , runActivityGitHub
@@ -64,14 +69,40 @@ import AgentSessionTools.GitHub.Effect.Pulls
     , pullPath
     , runPullsGitHub
     )
+import AgentSessionTools.GitHub.Effect.RunWrites (RunWrites, rerunJob, rerunJobRequests, runRunWritesGitHub)
+import AgentSessionTools.GitHub.Effect.RunWrites qualified as RunWrites
+import AgentSessionTools.GitHub.Effect.Runs
+    ( Runs
+    , getJob
+    , getJobLog
+    , getJobLogRequests
+    , getJobRequests
+    , getRun
+    , getRunRequests
+    , listRunJobs
+    , listRunJobsRequests
+    , listWorkflowRuns
+    , listWorkflowRunsRequests
+    , runRunsGitHub
+    )
+import AgentSessionTools.GitHub.Effect.Runs qualified as Runs
 import AgentSessionTools.GitHub.Failure (ApiFailure (..), EntryCounts (..), PageCounts (..), PagingProblem (..))
-import AgentSessionTools.GitHub.Fake (runActivityFake, runPullsFake)
+import AgentSessionTools.GitHub.Fake (runActivityFake, runPullsFake, runRunWritesFake, runRunsFake)
 import AgentSessionTools.GitHub.Internal.Http.Paging (Connection (..))
 import AgentSessionTools.GitHub.Internal.Wire (SearchPage (..), decodePull, decodePullSummary, decodeSearchPage)
 import AgentSessionTools.GitHub.Internal.Wire.Activity (ActivityReply (..), activityOf, decodeActivityReply)
+import AgentSessionTools.GitHub.Internal.Wire.Checks (ChecksReply (..), decodeChecksReply)
 import AgentSessionTools.GitHub.Internal.Wire.Conversation (ConversationReply (..), decodeConversationReply)
+import AgentSessionTools.GitHub.Internal.Wire.Runs
+    ( decodeJob
+    , decodeJobLog
+    , decodeRunJobsPage
+    , decodeWorkflowRun
+    , decodeWorkflowRunsPage
+    )
 import AgentSessionTools.GitHub.Pull (FileStatus (..), PullFile (..), PullRequest, PullState (..), PullSummary (..))
-import AgentSessionTools.GitHub.Types (Path (..), PullNumber (..))
+import AgentSessionTools.GitHub.Runs (Job (..), JobLog (..), WorkflowRun (..))
+import AgentSessionTools.GitHub.Types (ApiPath, Path (..), PullNumber (..))
 import AgentSessionTools.Log (Log)
 
 
@@ -273,6 +304,170 @@ tests =
                 map (variableOf "reviewsAfter" . (.body)) seen @?= [Just Null, Just $ String "CURSOR_15"]
                 map (variableOf "readThreads" . (.body)) seen @?= [Just $ Bool True, Just $ Bool False]
                 real @?= fst (fake world $ runActivityFake program)
+        , testCase
+            ( "getChecks: the head's checks with the facts, the checks flag alone true and since null, then missing"
+                <> " as NotFound at the pull request's path; one request each"
+            )
+            $ do
+                raw <- gh "checks-reply.json"
+                held <- heldChecks raw
+                let world = emptyWorld {activity = Map.fromList [((repository, PullNumber 7), held)]}
+                    handler request = pure $ case (request.path, numberOf request.body) of
+                        (["graphql"], Just 7) -> ok raw
+                        (["graphql"], _) -> noPullRequest
+                        _ -> missing
+                    program :: (Activity :> es) => Eff es [Either ApiFailure HeadChecks]
+                    program = sequence [getChecks repository (PullNumber 7), getChecks repository (PullNumber 13)]
+                (real, seen) <- viaServer handler $ \client -> runActivityGitHub client program
+                let (onFake, calls) = fake world $ runActivityFake program
+                real @?= onFake
+                map (fmap (length . (.checks))) real @?= [Right 6, Left $ NotFound $ pullPath repository $ PullNumber 13]
+                map (fmap (.base)) (take 1 real) @?= [Right $ branch "main"]
+                calls @?= [GotChecks (PullNumber 7), GotChecks (PullNumber 13)]
+                length seen @?= 2 * getChecksRequests
+                map (variableOf "readChecks" . (.body)) seen @?= [Just $ Bool True, Just $ Bool True]
+                map (variableOf "readComments" . (.body)) seen @?= [Just $ Bool False, Just $ Bool False]
+                map (variableOf "since" . (.body)) seen @?= [Just Null, Just Null]
+        , testCase "getJob and getRun: found, and missing as NotFound at the same path; one request each" $ do
+            jobRaw <- gh "job-failed.json"
+            job <- decoded decodeJob jobRaw
+            runRaw <- gh "run.json"
+            run <- decoded decodeWorkflowRun runRaw
+            let world =
+                    emptyWorld
+                        { jobs = Map.fromList [((repository, job.jobId), job)]
+                        , runs = Map.fromList [((repository, run.runId), run)]
+                        }
+                handler request = pure $ case request.path of
+                    ["repos", "example-org", "example-repo", "actions", "jobs", "100000000201"] -> ok jobRaw
+                    ["repos", "example-org", "example-repo", "actions", "runs", "10000000200"] -> ok runRaw
+                    _ -> missing
+                program :: (Runs :> es) => Eff es ([Either ApiFailure Job], [Either ApiFailure WorkflowRun])
+                program =
+                    (,)
+                        <$> sequence [getJob repository (JobId 100000000201), getJob repository (JobId 9)]
+                        <*> sequence [getRun repository (RunId 10000000200), getRun repository (RunId 9)]
+            (real, seen) <- viaServer handler $ \client -> runRunsGitHub client program
+            let (onFake, calls) = fake world $ runRunsFake program
+            real @?= onFake
+            map (fmap (.attempt)) (fst real) @?= [Right $ RunAttempt 1, Left $ NotFound $ jobPath $ JobId 9]
+            map (fmap (.attempt)) (snd real) @?= [Right $ RunAttempt 1, Left $ NotFound $ runPath $ RunId 9]
+            calls @?= [GotJob (JobId 100000000201), GotJob (JobId 9), GotRun (RunId 10000000200), GotRun (RunId 9)]
+            length seen @?= 2 * getJobRequests + 2 * getRunRequests
+        , testCase
+            ( "getJobLog: the 302 then the storage's body on a bare request, and the storage's 404 as Nothing;"
+                <> " one API request each, the download uncounted and without the token"
+            )
+            $ do
+                failedJob <- gh "job-failed.json" >>= decoded decodeJob
+                skippedJob <- gh "job-skipped.json" >>= decoded decodeJob
+                logBytes <- gh "job-log-failed.txt"
+                notFound <- gh "blob-not-found.xml"
+                let world =
+                        emptyWorld
+                            { jobs = Map.fromList [((repository, failedJob.jobId), failedJob), ((repository, skippedJob.jobId), skippedJob)]
+                            , jobLogs = Map.fromList [((repository, failedJob.jobId), decodeJobLog logBytes)]
+                            }
+                    handler request = pure $ case request.path of
+                        ["repos", "example-org", "example-repo", "actions", "jobs", "100000000201", "logs"] ->
+                            redirectTo request "failed"
+                        ["repos", "example-org", "example-repo", "actions", "jobs", "100000000206", "logs"] ->
+                            redirectTo request "skipped"
+                        ["blob", "failed"] -> responseLBS status200 [("content-type", "text/plain")] logBytes
+                        ["blob", "skipped"] -> responseLBS status404 [("content-type", "application/xml")] notFound
+                        _ -> missing
+                    program :: (Runs :> es) => Eff es [Either ApiFailure (Maybe JobLog)]
+                    program =
+                        sequence
+                            [ getJobLog repository (JobId 100000000201)
+                            , getJobLog repository (JobId 100000000206)
+                            , getJobLog repository (JobId 9)
+                            ]
+                (real, seen) <- viaServer handler $ \client -> runRunsGitHub client program
+                let (onFake, calls) = fake world $ runRunsFake program
+                real @?= onFake
+                map (fmap (fmap (length . (.lines)))) real
+                    @?= [Right $ Just 45, Right Nothing, Left $ NotFound $ jobLogsPath $ JobId 9]
+                calls @?= [GotJobLog (JobId 100000000201), GotJobLog (JobId 100000000206), GotJobLog (JobId 9)]
+                let (api, blob) = (filter (isApiPath . (.path)) seen, filter (not . isApiPath . (.path)) seen)
+                length api @?= 3 * getJobLogRequests
+                map (.path) blob @?= [["blob", "failed"], ["blob", "skipped"]]
+                map (lookup "authorization" . (.headers)) blob @?= [Nothing, Nothing]
+                -- The security property: the token stays on the API host.
+                all (isJustHeader "authorization") api @?= True
+                all (isJustHeader "user-agent") blob @?= True
+        , testCase "listRunJobs: the run's four jobs under filter=latest on one page; the fake holds the same list" $ do
+            raw <- gh "run-jobs.json"
+            jobs <- decoded decodeRunJobsPage raw
+            let world = emptyWorld {runJobs = Map.fromList [((repository, RunId 10000000200), jobs)]}
+                handler request = pure $ case (request.path, queryOf request) of
+                    ( ["repos", "example-org", "example-repo", "actions", "runs", "10000000200", "jobs"]
+                        , [("filter", Just "latest"), ("per_page", Just "100")]
+                        ) ->
+                            ok raw
+                    _ -> missing
+                program :: (Runs :> es) => Eff es [Either ApiFailure [Job]]
+                program = sequence [listRunJobs repository (RunId 10000000200), listRunJobs repository (RunId 9)]
+            (real, seen) <- viaServer handler $ \client -> runRunsGitHub client program
+            real @?= fst (fake world $ runRunsFake program)
+            map (fmap length) real @?= [Right 4, Left $ NotFound $ runJobsPath $ RunId 9]
+            length seen @?= listRunJobsRequests 4 + listRunJobsRequests 0
+        , testCase "listRunJobs: 150 jobs over two pages, the Link header followed; the fake lists the same; one request per page" $ do
+            jobs <- traverse (decoded decodeJob . Aeson.encode . jobObject) [1 .. 150]
+            let world = emptyWorld {runJobs = Map.fromList [((repository, RunId 10000000200), jobs)]}
+                program :: (Runs :> es) => Eff es (Either ApiFailure [Job])
+                program = listRunJobs repository (RunId 10000000200)
+            (real, seen) <- viaServer (runJobsPages 150) $ \client -> runRunsGitHub client program
+            real @?= fst (fake world $ runRunsFake program)
+            fmap (map (.jobId)) real @?= Right (map (JobId . (200000000000 +)) [1 .. 150])
+            length seen @?= listRunJobsRequests 150
+            map (lookup "page" . queryOf) seen @?= [Nothing, Just (Just "2")]
+        , testCase
+            ( "listWorkflowRuns: one page of the newest completed pushes on the branch, at most the count asked;"
+                <> " the fake lists the same; one request"
+            )
+            $ do
+                raw <- gh "workflow-runs.json"
+                listed <- decoded decodeWorkflowRunsPage raw
+                let world = emptyWorld {workflowRuns = Map.fromList [((repository, WorkflowId 4000001, branch "main"), listed)]}
+                    handler request = pure $ case (request.path, queryOf request) of
+                        ( ["repos", "example-org", "example-repo", "actions", "workflows", "4000001", "runs"]
+                            , [("branch", Just "main"), ("status", Just "completed"), ("exclude_pull_requests", Just "true"), ("per_page", Just "3")]
+                            ) ->
+                                ok raw
+                        _ -> missing
+                    program :: (Runs :> es) => Eff es (Either ApiFailure [WorkflowRun])
+                    program = listWorkflowRuns repository (WorkflowId 4000001) (branch "main") 3
+                (real, seen) <- viaServer handler $ \client -> runRunsGitHub client program
+                real @?= fst (fake world $ runRunsFake program)
+                fmap (map (.runId)) real @?= Right (map RunId [10000000300, 10000000290, 10000000280])
+                length seen @?= listWorkflowRunsRequests
+                fst (fake world $ runRunsFake $ listWorkflowRuns repository (WorkflowId 4000001) (branch "main") 2)
+                    @?= Right (take 2 listed)
+        , testCase "rerunJob: the 201 with no body is Right (); the fake records the post and raises the run's attempt" $ do
+            job <- gh "job-failed.json" >>= decoded decodeJob
+            run <- gh "run.json" >>= decoded decodeWorkflowRun
+            let world =
+                    emptyWorld
+                        { jobs = Map.fromList [((repository, job.jobId), job)]
+                        , runs = Map.fromList [((repository, run.runId), run)]
+                        }
+                handler request = pure $ case (request.method, request.path) of
+                    ("POST", ["repos", "example-org", "example-repo", "actions", "jobs", "100000000201", "rerun"]) ->
+                        responseLBS status201 [] ""
+                    _ -> missing
+                program :: (RunWrites :> es) => Eff es (Either ApiFailure ())
+                program = rerunJob repository (JobId 100000000201)
+            (real, seen) <- viaServer handler $ \client -> runRunWritesGitHub client program
+            let (onFake, after, calls) = runPureEff $ runFake world $ runRunWritesFake program
+            real @?= onFake
+            real @?= Right ()
+            calls @?= [PostedRerun $ JobId 100000000201]
+            fmap (.attempt) (Map.lookup (repository, run.runId) after.runs) @?= Just (RunAttempt 2)
+            length seen @?= rerunJobRequests
+            map (.body) seen @?= ["{}"]
+            fst (fake world $ runRunWritesFake $ rerunJob repository (JobId 9))
+                @?= Left (NotFound $ jobRerunPath $ JobId 9)
         , testCase "a blocked world fails every read with its failure, the calls logged in order" $ do
             let world = emptyWorld {blockedBy = Just Challenged}
                 program :: (Pulls :> es, Activity :> es) => Eff es [Either ApiFailure ()]
@@ -308,6 +503,77 @@ heldActivity raw = do
             reply.reviewThreads.nodes
             reply.timeline.nodes
             reply.checks.nodes
+
+
+-- | The activity the checks reply's facts and contexts make, as the fake
+-- world holds it: the facts, the rollup's nodes, and no comment, review,
+-- thread or timeline item.
+heldChecks :: LBS.ByteString -> IO PullActivity
+heldChecks raw = do
+    reply <- decoded (atData decodeChecksReply) raw
+    pure $ activityOf reply.pull [] [] [] [] reply.checks.nodes
+
+
+-- | The paths the Runs interpreter asks, under the test repository.
+jobPath, jobLogsPath, jobRerunPath :: JobId -> ApiPath
+jobPath = Runs.jobPath repository
+jobLogsPath = Runs.jobLogsPath repository
+jobRerunPath = RunWrites.jobRerunPath repository
+
+
+-- | The run paths the Runs interpreter asks, under the test repository.
+runPath, runJobsPath :: RunId -> ApiPath
+runPath = Runs.runPath repository
+runJobsPath = Runs.runJobsPath repository
+
+
+-- | Whether a recorded path is on the API (under @repos@) rather than
+-- the blob path the log's redirect points at.
+isApiPath :: [T.Text] -> Bool
+isApiPath path = take 1 path == ["repos"]
+
+
+-- | Whether a recorded request carries the header.
+isJustHeader :: HeaderName -> Recorded -> Bool
+isJustHeader name request = isJust $ lookup name request.headers
+
+
+-- | A 302 to the server's own blob path of the name, as GitHub's logs
+-- endpoint answers (a @Location@ on another host, here the same server).
+redirectTo :: Recorded -> BC.ByteString -> Response
+redirectTo request name =
+    responseLBS status302 [("location", "http://" <> fromMaybe "" (lookup "host" request.headers) <> "/blob/" <> name)] ""
+
+
+-- | A run's jobs listing of @n@ jobs in pages of @per_page@ under the
+-- run's jobs path, as @{total_count, jobs}@ pages with the next and last
+-- links as GitHub writes them; each job is 'jobObject'.
+runJobsPages :: Int -> Handler
+runJobsPages total request = do
+    let listing = pagedListing total request
+    pure $
+        jsonReply status200 (listing.header "/repos/example-org/example-repo/actions/runs/10000000200/jobs" Nothing) $
+            Aeson.encode $
+                object ["total_count" .= total, "jobs" .= map jobObject listing.entries]
+
+
+-- | A completed, successful job object of the run, numbered: its id is
+-- the number past 200000000000, its name @job-<n>@, no step, a hosted
+-- runner; the least the decoder reads.
+jobObject :: Int -> Value
+jobObject number =
+    object
+        [ "id" .= (200000000000 + number)
+        , "run_id" .= (10000000200 :: Int)
+        , "run_attempt" .= (1 :: Int)
+        , "status" .= ("completed" :: T.Text)
+        , "conclusion" .= ("success" :: T.Text)
+        , "name" .= ("job-" <> T.pack (show number))
+        , "steps" .= ([] :: [Value])
+        , "labels" .= ["ubuntu-latest" :: T.Text]
+        , "runner_name" .= ("GitHub Actions 1" :: T.Text)
+        , "workflow_name" .= ("ci" :: T.Text)
+        ]
 
 
 -- | A variable of a GraphQL request body, when the body names it.

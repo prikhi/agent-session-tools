@@ -2518,3 +2518,138 @@ past the limit (a number read as a target).
 Doubts: a reader who expects every command's stops beside its report
 renderers looks in `<Command>.Render` first; the map lines say where
 they are.
+
+## 2026-12-18: The request layer splits: `Http.Request` holds the request, `Http` the surfaces
+
+`GitHub.Internal.Http` stood at 499 lines against the 500 limit and the
+checks need two more primitives (an empty-bodied post, a redirect read).
+`GitHub.Internal.Http.Request` now holds the client, what a request is,
+its turn, the send (and `sendBare`, the one send without the token) and
+`fetch` with its retries; `Http` keeps the surfaces (one object, a paged
+listing, a post, a patch, a GraphQL document, a connection) and
+re-exports the client. Reason: the precedent, "`Gate`, `Gate.Types` and
+`Render` split by topic at the size limit"; the request and the surfaces
+over it are two topics.
+
+Refused: the GraphQL surface cut out instead (its functions need
+`fetch`, `Outgoing` and `requestUri`, so the cut would export the
+request's internals to a sibling); a raised limit.
+
+Doubts: `fetchWith` takes a classifier so one read can let a 302
+through; a second caller of it would argue for a request-kind field
+instead.
+
+## 2026-12-18: The checks read is a third operation of the activity effect, over the one query
+
+`checks status` reads GitHub through `GetChecks`, a third operation of
+the `Activity` effect over the same query text, with the checks' flag
+alone true and `since` null, the checks connection paged on its own
+cursor as today; `HeadChecks` (the head, the base, the mergeable state,
+the checks) lives in `GitHub.Activity` beside `Conversation`, and the
+reply's decoder in `GitHub.Internal.Wire.Checks` composes
+`decodePullFacts` and `decodeChecksPage` of `Wire.Activity`. Reason: the
+conversation read refuted the window sentinel already (the entry "The
+conversation read is a second operation of the activity effect, over
+the one query"); a REST read of the head's check runs and statuses
+carries no required flag, and `isRequired(pullRequestNumber:)` is
+GraphQL's alone, while the required flag is the law this command
+enforces. The cost: one query of the checks alone cost 1 point at a
+node count of 101 (read 2026-12-18 with `rateLimit { cost nodeCount }`
+on a rollup of 86 contexts).
+
+Refused: `getActivity` with a window (four connections ride along); a
+REST read (no required flag).
+
+Doubts: a rollup past 100 contexts pages once more; none past 91 was
+seen in the live reads, and the parity case does not page it.
+
+## 2026-12-18: `bucketOf` lives beside `Bucket`, and a red check is Fail or Cancel
+
+`bucketOf :: CheckFacts -> Bucket` and `isRed :: Bucket -> Bool` live in
+`GitHub.Checks` beside `Bucket`; the ticket's `Checks.Internal.Bucket`
+module is not minted. The mapping is the `Bucket` haddock's own (gh
+v2.74.2, `aggregate.go`), checked live: gh's buckets on 86 contexts
+matched it. Reason: a helper over one type's constructors lives beside
+the type even when it decides (`docs/agents/architecture.md`, Module
+rules). A red check is Fail or Cancel: a cancelled job is red (the
+design's Problem section), which `gh pr checks` counts as neither red
+nor pending.
+
+Refused: the ticket's Internal module (a module for one function that
+the precedence clause places elsewhere).
+
+Doubts: `bucketOfProgress` sits beside it for the jobs' and steps'
+progress, which carry no `CheckFacts`.
+
+## 2026-12-18: The workflow runs are their own read effect, and the REST spellings ride the shared enums
+
+`GitHub.Effect.Runs` holds five reads: a job, its log, a run, a run's
+latest jobs (paged) and a workflow's newest completed runs on a branch
+(one page, bounded, pushes alone); the records are `GitHub.Runs`, the
+decoders `GitHub.Internal.Wire.Runs`. The REST `status` and `conclusion`
+decode into the tree's `CheckStatus` and `CheckConclusion` through
+lowercase spellings (`checkStatusRestName`, `checkConclusionRestName`)
+and `progressOf`, so one enum carries the vendor's values in both
+spellings. REST lists seven conclusions (`success, failure, neutral,
+cancelled, skipped, timed_out, action_required`, "Get a job for a
+workflow run"); `startup_failure` and `stale` are GraphQL's alone, and
+the REST spelling function is total over the enum, so its parser accepts
+the two REST never sends, which is harmless. `Runner.name` is a `Maybe`:
+`runner_name` is null for a job no machine took (read live on a skipped
+job and on one cancelled before a runner took it). Reason: the design's
+block names the jobs API fields; a second enum for the REST spellings
+would be a copy.
+
+Refused: a REST enum beside the GraphQL one (two names for one value);
+`listWorkflowRuns` walked to its end (`total_count` is capped at 2500,
+read live on two workflows, and the command wants the newest few).
+
+Doubts: a step's `number` skips where hidden steps are left out; it is
+kept as given and never used as an index.
+
+## 2026-12-18: A job's log is a redirect to GitHub's storage, fetched without the token
+
+`GET .../actions/jobs/{id}/logs` answers 302 with a `Location` on a
+storage host whose query carries the storage's own credential ("Download
+job logs for a workflow run": "Gets a redirect URL to download a plain
+text file of logs"). `getRedirectedBody` in `Http` reads the `Location`
+itself through `classifyRedirect` (a 302 with a `Location` is the
+redirect expected; every other reply sorts as any read's) and fetches it
+through `sendBare`: the User-Agent alone, no Authorization header, no
+redirect followed, no retry. The storage's 404 is `Right Nothing` (a job
+no machine took: skipped, or cancelled before a runner took it, read
+live), a 2xx the body, any other status `UnexpectedStatus`. The 302 is
+one counted request; the download moves no rate-limit counter (read
+live: `x-ratelimit-used` rose across the 302 and not across the
+download). The download is immediate: the link lived 10 minutes live
+against the page's "expires after 1 minute". The download is not
+logged: no plain request is, and the URL's query is a credential.
+
+Refused: following the redirect through req (the token would reach the
+storage host); `classify` gaining a 302 clause (every other read keeps
+`UnexpectedStatus 302`); a log event for the download (its URL is a
+credential; the host alone says little).
+
+Doubts: a started job that was cancelled has a log ending `##[error]The
+operation was canceled.` (read live), so "a cancelled job has no log"
+holds for never-started jobs alone; the design's block is patched at
+the close.
+
+## 2026-12-18: The job rerun is its own write effect, posted with no body to decode
+
+`GitHub.Effect.RunWrites` holds `RerunJob` (`POST
+.../actions/jobs/{id}/rerun` with an empty object), apart from the reads,
+with three interpreters: GitHub's through `postEmpty` (the 201 carries
+no body, "Re-run a job from a workflow run"; `postOne`'s JSON decode
+would refuse an empty body), the printing one `--dry-run` installs, and
+the suite's fake, which raises the held run's attempt. Reason: a
+posting effect is apart from the reads so a command that only reads
+cannot post (`AGENTS.md`, What a change adds).
+
+Refused: `postOne` with a decoder that accepts any value (an empty body
+is not JSON); a `run_id`-level rerun of the failed jobs (the ticket
+reruns one job and its dependents).
+
+Doubts: the live half of the post has no receipt in this change; the
+parity case's 201 is the build's, and the first real rerun's read-back
+(the attempt moving) is the integration's.

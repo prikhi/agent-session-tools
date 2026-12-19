@@ -1,10 +1,13 @@
 {- | Decoders from the activity query's reply into "AgentSessionTools.GitHub.Activity".
-The query itself is beside its interpreter in "AgentSessionTools.GitHub.Effect.Activity".
-The fixtures under @test/fixtures/github/activity-*.json@ are the query's
+The query itself is "AgentSessionTools.GitHub.Internal.Activity.Query",
+beside its interpreter "AgentSessionTools.GitHub.Effect.Activity". The
+fixtures under @test/fixtures/github/activity-*.json@ are the query's
 captured replies with neutral values. An enum value the tool does not
 know fails by name; an impossible pairing of the wire's fields (a check
 run completed with no conclusion) is refused at decoding. The window cut
-the comments pass through is here too.
+the comments pass through is here too. The pull request object's reader
+and the facts' decoder are exported for the conversation and checks
+replies, which compose them.
 -}
 module AgentSessionTools.GitHub.Internal.Wire.Activity
     ( -- * The first reply
@@ -12,6 +15,8 @@ module AgentSessionTools.GitHub.Internal.Wire.Activity
     , PullFacts (..)
     , decodeActivityReply
     , activityOf
+    , atPullRequest
+    , decodePullFacts
 
       -- * One connection, for a later page
     , decodeCommentsPage

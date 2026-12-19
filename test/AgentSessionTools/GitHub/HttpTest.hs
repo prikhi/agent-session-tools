@@ -2,7 +2,9 @@
 with the last-page count, GraphQL replies and cursor paging, statuses,
 the User-Agent on every request, the token as a Bearer header and in no
 output or log event, spacing by the request's kind, retries and rate
-limits, every wait through the clock.
+limits, every wait through the clock; the redirect read, whose second
+request leaves the API path with the User-Agent and no token, and the
+empty-bodied post.
 -}
 module AgentSessionTools.GitHub.HttpTest
     ( tests
@@ -16,7 +18,17 @@ import Data.Text (Text)
 import Data.Time (NominalDiffTime, addUTCTime)
 import Effectful (Eff, IOE, runEff)
 import Hedgehog (evalIO, forAll, property, withTests, (===))
-import Network.HTTP.Types (status200, status302, status401, status403, status404, status429, status500, status503)
+import Network.HTTP.Types
+    ( status200
+    , status201
+    , status302
+    , status401
+    , status403
+    , status404
+    , status429
+    , status500
+    , status503
+    )
 import Network.Wai (Response, responseLBS)
 import Test.Tasty (TestTree, testGroup)
 import Test.Tasty.HUnit (assertFailure, testCase, (@?=))
@@ -58,7 +70,9 @@ import AgentSessionTools.GitHub.Internal.Http
     ( getGraphQLPages
     , getOne
     , getPages
+    , getRedirectedBody
     , nextStart
+    , postEmpty
     , postGraphQL
     , postOne
     , readSpacing
@@ -89,6 +103,7 @@ tests =
         , spacing
         , retries
         , rateLimits
+        , redirects
         ]
 
 
@@ -431,6 +446,73 @@ rateLimits =
                 waits @?= []
                 seen >>= (@?= 1) . length
         ]
+
+
+-- | The redirect read and the empty-bodied post.
+redirects :: TestTree
+redirects =
+    testGroup
+        "redirects and empty posts"
+        [ testCase
+            "the redirect read: the 302's Location is fetched on a bare request, the User-Agent on it and no token; a 200 is the body"
+            $ withFixture (redirectServer $ jsonReply status200 [] "hello")
+            $ \port seen -> do
+                client <- testClient port
+                (result, _, _) <- run $ getRedirectedBody client logs
+                assertRight result >>= (@?= Just "hello")
+                requests <- seen
+                map (.path) requests @?= [["api", "logs"], ["blob", "log"]]
+                map (lookup "authorization" . (.headers)) requests
+                    @?= [Just $ "Bearer " <> TE.encodeUtf8 testTokenText, Nothing]
+                map (lookup "user-agent" . (.headers)) requests
+                    @?= replicate 2 (Just $ TE.encodeUtf8 toolUserAgent.unUserAgent)
+        , testCase "the redirect read: the storage's 404 is Right Nothing; another storage status is UnexpectedStatus" $ do
+            withFixture (redirectServer $ responseLBS status404 [] "<Error><Code>BlobNotFound</Code></Error>") $ \port _ -> do
+                client <- testClient port
+                (result, _, _) <- run $ getRedirectedBody client logs
+                assertRight result >>= (@?= Nothing)
+            withFixture (redirectServer $ responseLBS status403 [] "") $ \port _ -> do
+                client <- testClient port
+                (result, _, _) <- run $ getRedirectedBody client logs
+                assertLeft result >>= (@?= UnexpectedStatus 403)
+        , testCase "the redirect read: a 302 with no Location is UnexpectedStatus 302, nothing fetched after it" $
+            withFixture (\_ -> pure $ responseLBS status302 [] "") $ \port seen -> do
+                client <- testClient port
+                (result, _, _) <- run $ getRedirectedBody client logs
+                assertLeft result >>= (@?= UnexpectedStatus 302)
+                seen >>= (@?= 1) . length
+        , testCase "the redirect read: a 500 from the API path is ServerError, as any read's; a 200 there is unexpected" $ do
+            withFixture (\_ -> pure $ jsonReply status500 [] "{}") $ \port _ -> do
+                client <- testClient port
+                (result, _, _) <- run $ getRedirectedBody client logs
+                assertLeft result >>= (@?= ServerError 500)
+            withFixture (\_ -> pure $ jsonReply status200 [] "{}") $ \port _ -> do
+                client <- testClient port
+                (result, _, _) <- run $ getRedirectedBody client logs
+                assertLeft result >>= (@?= UnexpectedStatus 200)
+        , testCase "postEmpty: a 201 with an empty body is Right (); a 403 is Challenged; one request each, a write" $ do
+            withFixture (\_ -> pure $ responseLBS status201 [] "") $ \port seen -> do
+                client <- testClient port
+                (result, _, _) <- run $ postEmpty client version (object [])
+                assertRight result >>= (@?= ())
+                requests <- seen
+                map (.method) requests @?= ["POST"]
+                map (.body) requests @?= ["{}"]
+            withFixture (\_ -> pure $ jsonReply status403 [] "{\"message\":\"no\"}") $ \port seen -> do
+                client <- testClient port
+                (result, _, _) <- run $ postEmpty client version (object [])
+                assertLeft result >>= (@?= Challenged)
+                seen >>= (@?= 1) . length
+        ]
+  where
+    logs = apiPath ["api", "logs"]
+    -- The API path answers a 302 to the server's own blob path; the blob
+    -- path answers the reply given.
+    redirectServer blobReply request = pure $ case request.path of
+        ["api", "logs"] -> responseLBS status302 [("location", "http://127.0.0.1:" <> portOf request <> "/blob/log")] ""
+        ["blob", "log"] -> blobReply
+        _ -> jsonReply status404 [] "{\"message\":\"Not Found\"}"
+    portOf request = maybe "0" (BC.takeWhileEnd (/= ':')) $ lookup "host" request.headers
 
 
 -- | A retry event of the version path.

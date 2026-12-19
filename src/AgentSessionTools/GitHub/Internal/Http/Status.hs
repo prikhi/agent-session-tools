@@ -2,13 +2,16 @@
 ok ('Nothing'), else the 'ApiFailure' it is (not found, rate limited,
 challenged, a server error, an unexpected status). A rate limit is read
 first, since GitHub answers it with a 403 that would otherwise read as a
-refusal of the token.
+refusal of the token. 'classifyRedirect' is the same sort for the one
+read that expects a 302 with a @Location@.
 -}
 module AgentSessionTools.GitHub.Internal.Http.Status
     ( Reply (..)
     , classify
+    , classifyRedirect
     ) where
 
+import Data.Maybe (isJust)
 import Data.Time (UTCTime)
 import Network.HTTP.Types (ResponseHeaders)
 
@@ -46,3 +49,15 @@ classify now path reply
     | otherwise = Just $ UnexpectedStatus code
   where
     code = reply.status
+
+
+-- | The failure a reply stands for where a redirect is expected: a 302
+-- carrying a @Location@ is ok ('Nothing'), since it is the redirect the
+-- read asked for; every other reply, a 302 with no @Location@ included,
+-- is sorted as 'classify' sorts it. From a 302 whose headers name a
+-- location the answer is 'Nothing'; from a bare 302, 'UnexpectedStatus'
+-- 302.
+classifyRedirect :: UTCTime -> ApiPath -> Reply -> Maybe ApiFailure
+classifyRedirect now path reply
+    | reply.status == 302 && isJust (lookup "location" reply.headers) = Nothing
+    | otherwise = classify now path reply
