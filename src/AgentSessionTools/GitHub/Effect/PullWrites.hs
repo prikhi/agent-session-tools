@@ -6,14 +6,15 @@ One builder per operation makes its 'WriteRequest'; the real
 interpreter sends that request by its verb and answers 'Posted' with
 the decoded reply, and the dry-run interpreter sends nothing and
 answers 'NotSent' with the same request, so the request the report
-shows is the one sent. The request counts are at the module's foot.
+shows is the one sent; 'runPullWritesFor' picks one by the mode. The
+request counts are at the module's foot.
 -}
 module AgentSessionTools.GitHub.Effect.PullWrites
     ( PullWrites (..)
     , createPull
     , markReady
     , replaceBody
-    , pullWritesFor
+    , runPullWritesFor
     , runPullWritesGitHub
     , runPullWritesDryRun
 
@@ -35,7 +36,7 @@ import AgentSessionTools.Clock (Clock)
 import AgentSessionTools.GitHub.Effect.Pulls (pullPath, pullsPath)
 import AgentSessionTools.GitHub.Failure (ApiFailure)
 import AgentSessionTools.GitHub.Internal.Http (Client, patchOne, postGraphQL, postOne)
-import AgentSessionTools.GitHub.Internal.Http.Types (GraphQLDocument (..))
+import AgentSessionTools.GitHub.Internal.Http.Types (GraphQLDocument (Mutation))
 import AgentSessionTools.GitHub.Internal.Wire
     ( decodePull
     , decodeReadyAnswer
@@ -76,7 +77,8 @@ type instance DispatchOf PullWrites = Dynamic
 -- under @--dry-run@. An 'ApiFailure' when GitHub rejected or could not
 -- take the post.
 createPull
-    :: (PullWrites :> es) => Repository -> NewPull -> Eff es (Either ApiFailure (WriteAnswer PullRequest))
+    :: (PullWrites :> es)
+    => Repository -> NewPull -> Eff es (Either ApiFailure (WriteAnswer PullRequest))
 createPull repository new = send $ CreatePull repository new
 
 
@@ -98,9 +100,9 @@ replaceBody repository number body = send $ ReplaceBody repository number body
 
 -- | The interpreter the mode picks: GitHub's under 'Post', the one that
 -- sends nothing under 'DryRun'.
-pullWritesFor
+runPullWritesFor
     :: (IOE :> es, Log :> es, Clock :> es) => WriteMode -> Client -> Eff (PullWrites : es) a -> Eff es a
-pullWritesFor = \case
+runPullWritesFor = \case
     Post -> runPullWritesGitHub
     DryRun -> const runPullWritesDryRun
 
@@ -111,17 +113,17 @@ pullWritesFor = \case
 -- document and the request's body as the variables; the reply decoded
 -- as the operation says (the 201 and the 200 as the pull request, the
 -- mutation's payload's draft flag as the readiness). The request layer
--- waits through the clock.
+-- waits its turn, the spacing between requests, through the clock,
+-- hence 'Clock' in the constraint.
 runPullWritesGitHub
-    :: (IOE :> es, Log :> es, Clock :> es) => Client -> Eff (PullWrites : es) a -> Eff es a
+    :: forall es a. (IOE :> es, Log :> es, Clock :> es) => Client -> Eff (PullWrites : es) a -> Eff es a
 runPullWritesGitHub client = interpret_ $ \case
     CreatePull repository new -> sendRequest (openRequest repository new) decodePull
     MarkReady nodeId -> sendRequest (readyRequest nodeId) decodeReadyAnswer
     ReplaceBody repository number body -> sendRequest (bodyRequest repository number body) decodePull
   where
-    sendRequest
-        :: (IOE :> es, Log :> es, Clock :> es)
-        => WriteRequest -> (Aeson.Value -> Parser a) -> Eff es (Either ApiFailure (WriteAnswer a))
+    -- Over the signature's es (its forall scopes it), for any reply type.
+    sendRequest :: WriteRequest -> (Aeson.Value -> Parser b) -> Eff es (Either ApiFailure (WriteAnswer b))
     sendRequest request decode =
         fmap Posted <$> case request.method of
             RestPost -> postOne client request.path request.body decode
@@ -160,7 +162,8 @@ bodyRequest repository number body =
 
 
 -- | The mutation @markPullRequestReadyForReview@: its name, which the
--- request line prints, and its document 'readyMutation', which is
+-- request line prints, and its document, the text 'readyMutation'
+-- tagged as a mutation ('Mutation' of 'GraphQLDocument'), which is
 -- posted; one value, so the one shown is the one sent.
 readyCall :: MutationCall
 readyCall = MutationCall {name = "markPullRequestReadyForReview", document = Mutation readyMutation}

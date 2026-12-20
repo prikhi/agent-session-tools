@@ -23,7 +23,7 @@ import AgentSessionTools.State (StateCodec, StateDir, recordCodec, stateFilePath
 
 -- | The state file @pulls/\<pr\>.json@: the body as GitHub last returned
 -- it, exact (its line ends and trailing spaces kept), since the next
--- edit compares GitHub's body with it by equality.
+-- replace compares GitHub's body with it by equality.
 newtype SavedBody = SavedBody {body :: Text}
     deriving stock (Eq, Show, Generic)
 

@@ -1,12 +1,15 @@
 {- | The @pr@ types: what a write prints after its read-back
 ('WrittenPull'); the report of each command, a closed sum that the
-verdict line and the exit both read, each with its exit function
-beside it; why a text may not be posted ('TextRefusal', with where it
-sat) and why each writing command refuses ('OpenRefusal',
-'ReadyRefusal', 'BodyRefusal'), each with its exit function beside it;
-the field a read-back compares ('ReadBackField'); the option sum that
-the command line builds for @pr body@ ('BodySource'); the constants.
-Why a @pr@ command failed is "AgentSessionTools.Pull.Failure".
+verdict line (the text form's first line) and the exit both read, each
+with its exit function beside it; why a text may not be posted
+('TextRefusal', with where it sat) and why each writing command refuses
+('OpenRefusal', 'ReadyRefusal', 'BodyRefusal'), each with its exit
+function beside it: a refusal is found before any write, exit 3, where
+a failure ("AgentSessionTools.Pull.Failure") is a read, a write or a
+read-back that did not go through, and the stop line, the one stderr
+line of either, is "AgentSessionTools.Render.Stop.Pull"'s; the field a
+read-back compares ('ReadBackField'); the option sum the command line
+builds for @pr body@ ('BodySource'); the constants.
 -}
 module AgentSessionTools.Pull.Types
     ( -- * The reports
@@ -168,8 +171,8 @@ data PullFilesReport = PullFilesReport
     { number :: PullNumber
     -- ^ The pull request's number.
     , files :: [PullFile]
-    -- ^ Every file it changes, in GitHub's order, past GitHub's
-    -- per-page cut.
+    -- ^ Every file it changes, in GitHub's order, across every page of
+    -- GitHub's listing, not the first alone.
     }
     deriving stock (Eq, Show, Generic)
 
@@ -187,16 +190,17 @@ pullFilesExit _ = Done
 -- hold a private term; the size, the wrap and the encoding are the
 -- body's alone, since the title is parsed at the command line.
 data TextRefusal
-    = -- | A private term is in the text: the hit, with its line number,
-      -- the line and the term. The attribution trailer and the
-      -- attribution line are terms too, held in code.
+    = -- | A private term is in the text: the hit ('Hit': its @line@
+      -- number, the line's @text@ and the @term@). The attribution
+      -- trailer and the attribution line are terms too, held in code.
       PrivateTermFound Hit
     | -- | The body as sent (as 'AgentSessionTools.Pull.Internal.Prechecks.normalizeBody'
       -- leaves it) is longer than 'bodyLimit': its count of characters.
       BodyTooLong Int
-    | -- | A paragraph is wrapped: the numbers of the lines that continue
-      -- the line before them, counted from 1, of every wrapped paragraph
-      -- in the body.
+    | -- | A paragraph is broken over several lines, which GitHub keeps as
+      -- line breaks, so it would post as short ragged lines: the numbers
+      -- of the lines that continue the line before them, counted from 1,
+      -- of every such paragraph in the body.
       WrappedParagraph (NonEmpty Int)
     | -- | The file is not UTF-8: the offset in bytes of the first byte
       -- that is not.
@@ -267,14 +271,14 @@ data BranchNotPushedData = BranchNotPushedData
 data PullAlreadyOpenData = PullAlreadyOpenData
     { number :: PullNumber
     -- ^ The open pull request's number.
-    , savedBody :: SavedBodyStanding
-    -- ^ Whether @pulls/\<pr\>.json@ holds its body.
+    , savedBodyStanding :: SavedBodyStanding
+    -- ^ Whether @pulls/\<pr\>.json@ under the state dir holds its body.
     }
     deriving stock (Eq, Show)
 
 
 -- | Whether a pull request's body was read here: whether the state file
--- @pulls/\<pr\>.json@ exists for it.
+-- @pulls/\<pr\>.json@ under the state dir exists for it.
 data SavedBodyStanding
     = -- | The state file holds a body read before.
       BodySaved
@@ -287,8 +291,9 @@ data SavedBodyStanding
 -- since the stop line takes it from the command line.
 data ReadyRefusal
     = -- | Not among the logged-in user's open pull requests: not the
-      -- user's, not open, or no such pull request (the one search cannot
-      -- tell these apart).
+      -- user's, not open, or no such pull request (the one request
+      -- @ready@ makes, the search for the logged-in user's open pull
+      -- requests, cannot tell these apart).
       NotOurs
     | -- | The user's and open, but not a draft.
       NotADraft
@@ -304,7 +309,8 @@ pullReadyRefusalExit _ = Refused
 -- run is returned at once, in this order.
 data BodyRefusal
     = -- | The file's body may not be posted (the location is always the
-      -- body: the one text @body@ checks).
+      -- body, the one text @body@ checks; the pair stays so one text-stop
+      -- builder renders @open@'s refusal and @body@'s alike).
       BodyTextRefused TextRefusedData
     | -- | The file's body is empty once normalized: a replace that
       -- empties a body is a truncated or mis-redirected file far more
@@ -366,38 +372,39 @@ data BodySource
     deriving stock (Eq, Show)
 
 
--- | The file a body is replaced from, and whether the edit posts.
+-- | The file a body is replaced from, and whether the replace posts.
 data BodyFile = BodyFile
     { path :: FilePath
     -- ^ @FILE@.
     , mode :: WriteMode
-    -- ^ Post the edit, or report its request under @--dry-run@.
+    -- ^ Post the replace, or report its request under @--dry-run@; the
+    -- mode rides here, on the file source, since @--current@ posts
+    -- nothing and has none.
     }
     deriving stock (Eq, Show)
 
 
 -- | The most characters a pull request body may have: 65,536, as
 -- community captures of the API's refusal spell it; no documentation
--- page states it, and this project's own refusal was not quoted;
--- counted in characters.
---
--- Revisit at the first live 422 whose error names the body (the stop
--- line for such a rejection asks for the count sent beside GitHub's
--- message): the unit is then known, and three places retire with the
--- doubt: this haddock's "no page" clause, the size sentence under
--- Writes in @docs/agents/cli.md@, and the Doubts line of the entry
--- "@TextRefusal@ is one scan with four constructors" in
--- @docs/agents/decisions.md@.
+-- page states it, and no live refusal has been provoked by this project
+-- yet; the count is characters, since whether GitHub counts characters
+-- or bytes is unsettled. The first live 422 whose error names the body
+-- settles the unit (its stop line asks for the count sent beside
+-- GitHub's message), and with it this haddock's no-page clause, the
+-- size sentence under Writes in @docs/agents/cli.md@ and the Doubts
+-- line of the entry "@TextRefusal@ is one scan with four constructors"
+-- in @docs/agents/decisions.md@ retire.
 bodyLimit :: Int
 bodyLimit = 65536
 
 
 -- | The most characters of a body the text form of @pr body N
--- --current@ shows, counted over the indented lines as printed: 20,000.
--- The harness persists a command's output past about 30 KB and hands
--- the agent a 2 KB preview in its place, so the verdict, the block and
--- the closing line stay under that together, with room for a character
--- that is more than one byte; the whole body is in the state file and
--- under @--json@.
+-- --current@ shows, counted over the indented lines as printed, the
+-- first line like any other: 20,000. The bound it serves is in bytes:
+-- the harness keeps a command's output past about 30 KB in a file and
+-- hands the agent a 2 KB preview in its place, so the verdict, the
+-- block and the closing line stay under that together, the margin
+-- covering a character of more than one byte; the whole body is in the
+-- state file and under @--json@.
 currentBodyShown :: Int
 currentBodyShown = 20000

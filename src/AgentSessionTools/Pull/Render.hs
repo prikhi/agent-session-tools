@@ -86,11 +86,11 @@ renderPullBody = \case
 -- | The current body as text: @OK: the body of #N read, \<n\> lines,
 -- saved@ (n the body's lines; saved in the state file
 -- @pulls/\<pr\>.json@), then the body as an indented block through
--- 'bodyLines', cut once the block printed reaches 'currentBodyShown'
--- characters, on a line boundary, and then one line naming the lines
--- left out and where the whole body is. From a body @"a\\r\\nb"@ of pull
--- request 7 the text is @OK: the body of #7 read, 2 lines, saved@,
--- @    a@, @    b@.
+-- 'bodyLines', cut on a line boundary before the line that would carry
+-- the block printed past 'currentBodyShown' characters, and then one
+-- line naming the lines left out and where the whole body is. From a
+-- body @"a\\r\\nb"@ of pull request 7 the text is @OK: the body of #7
+-- read, 2 lines, saved@, @    a@, @    b@.
 renderPullBodyCurrent :: PullBodyCurrentReport -> Text
 renderPullBodyCurrent report = T.unlines $ verdict : shown <> leftOut
   where
@@ -100,7 +100,9 @@ renderPullBodyCurrent report = T.unlines $ verdict : shown <> leftOut
     leftOut =
         [ "the "
             <> count (length rest) "line"
-            <> " left out are in pulls/"
+            <> " left out "
+            <> (if length rest == 1 then "is" else "are")
+            <> " in pulls/"
             <> numberText report.number
             <> ".json under the state dir, and under --json"
         | not $ null rest
@@ -110,7 +112,8 @@ renderPullBodyCurrent report = T.unlines $ verdict : shown <> leftOut
 -- | The files report as text: @OK: \<n\> files on #N, +\<a\> -\<d\>@ (the
 -- additions and deletions summed), then one line per file in aligned
 -- columns: the vendor's status word, @+\<a\>@, @-\<d\>@ and the path
--- (echoed, so folded). From one file @src/a.hs@ added with 3 lines on
+-- (echoed, so folded by 'plainText'). From one file @src/a.hs@ added
+-- with 3 lines on
 -- pull request 7 the text is @OK: 1 file on #7, +3 -0@ then
 -- @added  +3  -0  src/a.hs@.
 renderPullFiles :: PullFilesReport -> Text
@@ -167,15 +170,17 @@ writtenWords written =
 
 
 -- | The lines that fit within the limit, counted with their newlines,
--- and the rest: the first line is always shown. From a limit of 3 and
--- the lines @a@, @b@, @c@ the shown are @a@, @b@ (two characters and a
--- newline each; @c@ would make seven) and the rest is @c@.
+-- and the rest: the cut falls before the first line that would carry
+-- the total past the limit, the first line like any other. From a
+-- limit of 4 and the lines @a@, @b@, @c@ (one character and a newline
+-- each) the shown are @a@, @b@ (2, then 4) and the rest is @c@ (6
+-- would pass).
 takeWithin :: Int -> [Text] -> ([Text], [Text])
 takeWithin limit = go 0
   where
     go _ [] = ([], [])
     go used (line : rest)
-        | used == 0 || used' <= limit = let (shown, left) = go used' rest in (line : shown, left)
+        | used' <= limit = let (shown, left) = go used' rest in (line : shown, left)
         | otherwise = ([], line : rest)
       where
         used' = used + T.length line + 1

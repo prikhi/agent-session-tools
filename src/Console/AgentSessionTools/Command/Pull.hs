@@ -1,12 +1,11 @@
 {- | The wiring for the @pr@ commands: the checkout, the profile its
 origin URL selects, the client with gh's token and the state dir, the
-private terms of every profile on the machine, then the command under
-the GitHub stack (which posts nothing under @--dry-run@), print, exit.
-@open@'s base is 'baseRequired'. Each chain reads the command's nested
-answer in order: an error stops first through 'orStop', the refusals
-second through 'orStops' (ready's one refusal through 'orStop'); the
-stop builders take the profile, so a next command carries the run's
-@--profile@.
+private terms of every profile, then the command under the GitHub
+stack, print, exit; @open@'s base is 'baseRequired'. Each chain reads
+the command's answer (an @Either@ error of an @Either@ refusals of the
+report) in order, the error through 'orStop', the refusals through
+'orStops'; the stop builders take the command's words
+("AgentSessionTools.Cli.Pull") and the profile the next commands carry.
 -}
 module Console.AgentSessionTools.Command.Pull
     ( runOpen
@@ -17,6 +16,7 @@ module Console.AgentSessionTools.Command.Pull
 
 import Effectful (liftIO)
 
+import AgentSessionTools.Cli.Pull (bodyCommand, filesCommand, openCommand, readyCommand)
 import AgentSessionTools.Cli.Types
     ( BodyOptions (..)
     , FilesOptions (..)
@@ -71,7 +71,7 @@ import Console.AgentSessionTools.Stack (runGitHub, runGitHubFor, runLocal)
 -- post under the GitHub stack.
 runOpen :: Shared -> OpenOptions -> IO ()
 runOpen shared options = do
-    setting <- runLocal $ gitHubSetting "pr open" shared
+    setting <- runLocal $ gitHubSetting openCommand shared
     base <- runLocal $ baseRequired options.base setting.here
     runGitHubFor options.mode setting.client $ do
         report <-
@@ -86,8 +86,8 @@ runOpen shared options = do
                     , terms = scanTerms setting.here.profiles
                     , stateDir = setting.here.stateDir
                     }
-                >>= orStop (pullStop "pr open" shared.profile) pullErrorExit
-                >>= orStops (pullOpenRefusalStop shared.profile options.bodyFile) pullOpenRefusalExit
+                >>= orStop (pullStop openCommand shared.profile) pullErrorExit
+                >>= orStops (pullOpenRefusalStop openCommand shared.profile options.bodyFile) pullOpenRefusalExit
         liftIO $ printReport shared renderPullOpen report
         liftIO $ finish $ pullOpenExit report
 
@@ -96,24 +96,25 @@ runOpen shared options = do
 -- GitHub stack; no state.
 runReady :: Shared -> ReadyOptions -> IO ()
 runReady shared options = do
-    setting <- runLocal $ gitHubSetting "pr ready" shared
+    setting <- runLocal $ gitHubSetting readyCommand shared
     runGitHubFor options.mode setting.client $ do
         report <-
             readyPull ReadyInput {repository = repositoryInUse setting.here, number = options.number}
-                >>= orStop (pullStop "pr ready" shared.profile) pullErrorExit
-                >>= orStop (pullReadyRefusalStop options.number) pullReadyRefusalExit
+                >>= orStop (pullStop readyCommand shared.profile) pullErrorExit
+                >>= orStop (pullReadyRefusalStop readyCommand options.number) pullReadyRefusalExit
         liftIO $ printReport shared renderPullReady report
         liftIO $ finish $ pullReadyExit report
 
 
 -- | Run @pr body@: from the file, the terms of every profile and the
--- state file, the reads and the edit under the GitHub stack; under
+-- state file, the reads and the replace under the GitHub stack; under
 -- @--current@, the read and the save.
 runBody :: Shared -> BodyOptions -> IO ()
 runBody shared options = do
-    setting <- runLocal $ gitHubSetting "pr body" shared
+    setting <- runLocal $ gitHubSetting bodyCommand shared
     let repository = repositoryInUse setting.here
         stateFile = pullStateFile setting.here.stateDir options.number
+        refusalStop = pullBodyRefusalStop bodyCommand shared.profile options.number
     case options.source of
         FromFile file -> runGitHubFor file.mode setting.client $ do
             report <-
@@ -125,14 +126,14 @@ runBody shared options = do
                         , terms = scanTerms setting.here.profiles
                         , stateFile
                         }
-                    >>= orStop (pullStop "pr body" shared.profile) pullErrorExit
-                    >>= orStops (pullBodyRefusalStop shared.profile options.number file.path) pullBodyRefusalExit
+                    >>= orStop (pullStop bodyCommand shared.profile) pullErrorExit
+                    >>= orStops (refusalStop file.path) pullBodyRefusalExit
             liftIO $ printReport shared renderPullBody report
             liftIO $ finish $ pullBodyExit report
         CurrentBody -> runGitHub setting.client $ do
             report <-
                 currentBody CurrentInput {repository, number = options.number, stateFile}
-                    >>= orStop (pullStop "pr body" shared.profile) pullErrorExit
+                    >>= orStop (pullStop bodyCommand shared.profile) pullErrorExit
             liftIO $ printReport shared renderPullBodyCurrent report
             liftIO $ finish $ pullBodyCurrentExit report
 
@@ -140,10 +141,10 @@ runBody shared options = do
 -- | Run @pr files@: the paged listing under the GitHub stack; no state.
 runFiles :: Shared -> FilesOptions -> IO ()
 runFiles shared options = do
-    setting <- runLocal $ gitHubSetting "pr files" shared
+    setting <- runLocal $ gitHubSetting filesCommand shared
     runGitHub setting.client $ do
         report <-
             listFiles FilesInput {repository = repositoryInUse setting.here, number = options.number}
-                >>= orStop (pullStop "pr files" shared.profile) pullErrorExit
+                >>= orStop (pullStop filesCommand shared.profile) pullErrorExit
         liftIO $ printReport shared renderPullFiles report
         liftIO $ finish $ pullFilesExit report

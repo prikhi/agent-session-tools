@@ -29,7 +29,7 @@ import Data.ByteString.Lazy qualified as LBS
 import Data.Map.Strict qualified as Map
 import Data.Text qualified as T
 
-import AgentSessionTools.Assert (assertRight)
+import AgentSessionTools.Assert (assertContains, assertRight)
 import AgentSessionTools.Build
     ( branch
     , codedError
@@ -47,8 +47,8 @@ import AgentSessionTools.Clock (Clock)
 import AgentSessionTools.Fake
     ( FakeCall (..)
     , FakeCheckout (..)
+    , ListedOpenPullsFromHeadData (..)
     , ListedWorkflowRunsData (..)
-    , OpenPullsFromData (..)
     , World (..)
     , emptyWorld
     , fakeCheckout
@@ -86,9 +86,9 @@ import AgentSessionTools.GitHub.Effect.PullWrites
     , createPullRequests
     , markReady
     , markReadyRequests
-    , pullWritesFor
     , replaceBody
     , replaceBodyRequests
+    , runPullWritesFor
     , runPullWritesGitHub
     )
 import AgentSessionTools.GitHub.Effect.Pulls
@@ -109,8 +109,8 @@ import AgentSessionTools.GitHub.Effect.RunWrites
     ( RunWrites
     , rerunJob
     , rerunJobRequests
+    , runRunWritesFor
     , runRunWritesGitHub
-    , runWritesFor
     )
 import AgentSessionTools.GitHub.Effect.RunWrites qualified as RunWrites
 import AgentSessionTools.GitHub.Effect.Runs
@@ -133,6 +133,7 @@ import AgentSessionTools.GitHub.Failure
     , EntryCounts (..)
     , PageCounts (..)
     , PagingProblem (..)
+    , RejectedCode (..)
     , RejectedError (..)
     )
 import AgentSessionTools.GitHub.Fake
@@ -300,18 +301,18 @@ tests =
                 answer <- gh "ready-answer.json"
                 let headSha = held.head.sha
                     -- One pull request held, so the opened one is numbered 5821 as the fixture is.
+                    held5820 = pull 5820 "example-user" Open (fullSha "b") Mergeable
+                    pushedCheckout =
+                        fakeCheckout "/srv/example-repo" "git@github.test:example-org/example-repo.git" headSha
                     opening =
                         emptyWorld
-                            { pulls = Map.fromList [(repository, [pull 5820 "example-user" Open (fullSha "b") Mergeable])]
+                            { pulls = Map.fromList [(repository, [held5820])]
                             , mine = Map.fromList [(repository, [draft5821])]
                             , viewer = login "example-user"
                             , checkout =
-                                Just
-                                    (fakeCheckout "/srv/example-repo" "git@github.test:example-org/example-repo.git" headSha)
-                                        { remoteBranches = Map.fromList [(branch "feature-2", headSha)]
-                                        }
+                                Just pushedCheckout {remoteBranches = Map.fromList [(branch "feature-2", headSha)]}
                             }
-                    editing = emptyWorld {pulls = Map.fromList [(repository, [held])]}
+                    replacing = emptyWorld {pulls = Map.fromList [(repository, [held])]}
                     new =
                         NewPull
                             { head = branch "feature-2"
@@ -332,8 +333,8 @@ tests =
                             es
                             (Either ApiFailure (WriteAnswer PullRequest), Either ApiFailure (WriteAnswer Readiness))
                     openThenReady = (,) <$> createPull repository new <*> markReady draft5821.nodeId
-                    edit :: (PullWrites :> es) => Eff es (Either ApiFailure (WriteAnswer PullRequest))
-                    edit = replaceBody repository (PullNumber 5821) "A body."
+                    replace :: (PullWrites :> es) => Eff es (Either ApiFailure (WriteAnswer PullRequest))
+                    replace = replaceBody repository (PullNumber 5821) "A body."
                 (realOpened, seenOpening) <- viaServer handler $ \client -> runPullWritesGitHub client openThenReady
                 let (onFake, after, calls) = runPureEff $ runFake opening $ runPullWritesFake openThenReady
                 realOpened @?= onFake
@@ -345,20 +346,24 @@ tests =
                 fmap (map (.readiness)) (Map.lookup repository after.pulls) @?= Just [Ready, Ready]
                 length seenOpening @?= createPullRequests + markReadyRequests
                 -- The server saw each request's own method and path: the one the dry run shows is the one sent.
-                (dryOpened, _) <- viaServer handler $ \client -> pullWritesFor DryRun client openThenReady
+                (dryOpened, _) <- viaServer handler $ \client -> runPullWritesFor DryRun client openThenReady
                 map (.method) seenOpening @?= ["POST", "POST"]
                 map (.path) seenOpening @?= [pullsPath, ["graphql"]]
                 requestLine (fst dryOpened) @?= Right "POST /repos/example-org/example-repo/pulls"
                 requestLine (snd dryOpened) @?= Right "POST /graphql markPullRequestReadyForReview"
-                (realEdited, seenEditing) <- viaServer handler $ \client -> runPullWritesGitHub client edit
-                realEdited @?= fst (fake editing $ runPullWritesFake edit)
-                realEdited @?= Right (Posted held)
-                length seenEditing @?= replaceBodyRequests
-                map (.method) seenEditing @?= ["PATCH"]
-                map (.path) seenEditing @?= [pullsPath <> ["5821"]]
-                map (.body) seenEditing @?= ["{\"body\":\"A body.\"}"]
-                (dryEdited, _) <- viaServer handler $ \client -> pullWritesFor DryRun client edit
-                requestLine dryEdited @?= Right "PATCH /repos/example-org/example-repo/pulls/5821"
+                -- The mutation's document and its variables went in the body, so the one shown is the one sent.
+                let mutationSent = T.pack $ BC.unpack $ LBS.toStrict $ LBS.concat $ drop 1 $ map (.body) seenOpening
+                assertContains "markPullRequestReadyForReview(input: {pullRequestId: $id})" mutationSent
+                assertContains "\"id\":\"NODE_5821\"" mutationSent
+                (realReplaced, seenReplacing) <- viaServer handler $ \client -> runPullWritesGitHub client replace
+                realReplaced @?= fst (fake replacing $ runPullWritesFake replace)
+                realReplaced @?= Right (Posted held)
+                length seenReplacing @?= replaceBodyRequests
+                map (.method) seenReplacing @?= ["PATCH"]
+                map (.path) seenReplacing @?= [pullsPath <> ["5821"]]
+                map (.body) seenReplacing @?= ["{\"body\":\"A body.\"}"]
+                (dryReplaced, _) <- viaServer handler $ \client -> runPullWritesFor DryRun client replace
+                requestLine dryReplaced @?= Right "PATCH /repos/example-org/example-repo/pulls/5821"
         , testCase "a 422 on the open is Rejected with GitHub's facts through both interpreters; nothing is held" $ do
             rejectedBody <- fixtureFile "github/rejected-write.json"
             let refusing = emptyWorld {failOn = \call -> if call == posting then Just (Rejected rejected) else Nothing}
@@ -368,11 +373,11 @@ tests =
                         (apiPath ["repos", "example-org", "example-repo", "pulls"])
                         422
                         "Validation Failed"
-                        [ (codedError "custom")
+                        [ (codedError CodeCustom)
                             { message = Just "A pull request already exists for example-org:feature-2."
                             , resource = Just "PullRequest"
                             }
-                        , (codedError "missing_field") {field = Just "head", resource = Just "PullRequest"}
+                        , (codedError CodeMissingField) {field = Just "head", resource = Just "PullRequest"}
                         ]
                 program :: (PullWrites :> es) => Eff es (Either ApiFailure (WriteAnswer PullRequest))
                 program = createPull repository plainNew
@@ -389,7 +394,7 @@ tests =
                     :: (PullWrites :> es, RunWrites :> es)
                     => Eff es (Either ApiFailure (WriteAnswer PullRequest), Either ApiFailure ())
                 program = (,) <$> createPull repository plainNew <*> rerunJob repository (JobId 9)
-                under mode client = runWritesFor mode client $ pullWritesFor mode client program
+                under mode client = runRunWritesFor mode client $ runPullWritesFor mode client program
             (dry, seenDry) <- viaServer (\_ -> pure missing) $ under DryRun
             length seenDry @?= 0
             requestLine (fst dry) @?= Right "POST /repos/example-org/example-repo/pulls"
@@ -762,7 +767,7 @@ tests =
                     [ GotPull (PullNumber 1)
                     , ListedMyOpenPulls
                     , GotFiles (PullNumber 1)
-                    , ListedOpenPullsFromHead OpenPullsFromData {headBranch = branch "topic", base = branch "main"}
+                    , listedFromHead "topic" "main"
                     , PostedPull (branch "topic")
                     , PostedReady (summaryWith 1 "example-user" Open Draft (utc 1 0)).nodeId
                     , ReplacedBody (PullNumber 1)
@@ -1044,7 +1049,7 @@ plainNew = NewPull {head = branch "feature-2", base = branch "main", title = tit
 -- | The listing by head and base recorded, from the branch into the base.
 listedFromHead :: T.Text -> T.Text -> FakeCall
 listedFromHead headBranch base =
-    ListedOpenPullsFromHead OpenPullsFromData {headBranch = branch headBranch, base = branch base}
+    ListedOpenPullsFromHead ListedOpenPullsFromHeadData {headBranch = branch headBranch, base = branch base}
 
 
 -- | 200 with a JSON body.

@@ -102,8 +102,7 @@ getFiles repository number = send $ GetFiles repository number
 -- the repository into the base branch (the second): one at most, since
 -- GitHub refuses a second from the same head into the same base (no
 -- page states it; the receipt is a community one, the action
--- @peter-evans/create-pull-request@ matching that refusal's message,
--- read 2026-12-20).
+-- @peter-evans/create-pull-request@ matching that refusal's message).
 listOpenPullsFromHead
     :: (Pulls :> es) => Repository -> Branch -> Branch -> Eff es (Either ApiFailure [PullRequest])
 listOpenPullsFromHead repository headBranch base = send $ ListOpenPullsFromHead repository headBranch base
@@ -120,7 +119,7 @@ listOpenPullsFromHead repository headBranch base = send $ ListOpenPullsFromHead 
 -- the decoder reads as not computed; the receipt is a live listing of
 -- this project's own repository, @gh api ... --jq '.[0] |
 -- has("mergeable")'@ answering false, the item holding 36 keys against
--- the single object's 48, read 2026-12-20).
+-- the single object's 48).
 runPullsGitHub :: (IOE :> es, Log :> es, Clock :> es) => Client -> Eff (Pulls : es) a -> Eff es a
 runPullsGitHub client = interpret_ $ \case
     GetPull repository number -> getOne client (pullPath repository number) [] decodePull

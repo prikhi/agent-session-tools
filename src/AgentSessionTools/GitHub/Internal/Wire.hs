@@ -47,6 +47,7 @@ import AgentSessionTools.GitHub.Failure
     , RejectedError (..)
     , RejectedReason (..)
     , RejectedWrite (..)
+    , parseRejectedCode
     )
 import AgentSessionTools.GitHub.Pull
     ( NewPull (..)
@@ -196,13 +197,15 @@ decodeReadyAnswer =
 -- | What GitHub said of a write it rejected with a 409 or a 422, at the
 -- path and the status: the shape of the page "Troubleshooting the REST
 -- API" (its heading "Validation failed"), a @message@ and an @errors@
--- array (absent: no errors), each error's @code@ required and its own
--- @message@, @field@ and @resource@ kept where present, nothing
--- composed. From @{"message": "Validation Failed", "errors":
--- [{"resource": "PullRequest", "field": "head", "code": "missing_field"}]}@
--- the reason is @GitHubSaid@ with the message and the one error
--- @RejectedError {code = "missing_field", message = Nothing, field = Just
--- "head", resource = Just "PullRequest"}@.
+-- array (absent: no errors), each error's @code@ required and one of
+-- the page's six ('AgentSessionTools.GitHub.Failure.RejectedCode'; an
+-- unlisted one fails by name) and its own @message@, @field@ and
+-- @resource@ kept where present, nothing composed. From @{"message":
+-- "Validation Failed", "errors": [{"resource": "PullRequest", "field":
+-- "head", "code": "missing_field"}]}@ the reason is @GitHubSaid@ with
+-- the message and the one error @RejectedError {code =
+-- CodeMissingField, message = Nothing, field = Just "head", resource =
+-- Just "PullRequest"}@.
 decodeRejectedWrite :: ApiPath -> Int -> Value -> Parser RejectedWrite
 decodeRejectedWrite path status = withObject "rejection" $ \rejection -> do
     message <- rejection .: "message"
@@ -211,7 +214,7 @@ decodeRejectedWrite path status = withObject "rejection" $ \rejection -> do
     pure RejectedWrite {path, status, reason = GitHubSaid GitHubSaidData {message, errors}}
   where
     rejectedError entry = do
-        code <- entry .: "code"
+        code <- entry .: "code" >>= vendorValue "code" parseRejectedCode
         message <- entry .:? "message"
         field <- entry .:? "field"
         resource <- entry .:? "resource"

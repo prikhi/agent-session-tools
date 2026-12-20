@@ -160,7 +160,7 @@ import AgentSessionTools.GitHub.Effect.Runs
     , listRunJobsRequests
     , listWorkflowRunsRequests
     )
-import AgentSessionTools.GitHub.Failure (ApiFailure (..), RejectedError (..), RejectedWrite)
+import AgentSessionTools.GitHub.Failure (ApiFailure (..), RejectedCode (..), RejectedError (..), RejectedWrite)
 import AgentSessionTools.GitHub.Fake (runActivityFake, runRunWritesFake, runRunsFake)
 import AgentSessionTools.GitHub.Pull (PullState (..))
 import AgentSessionTools.GitHub.Runs (Job (..), JobLog (..), Runner (..), WorkflowRun)
@@ -474,11 +474,11 @@ rerunTests =
         state.reruns @?= []
         -- GitHub's 422 on the post, now typed as Rejected: the same path, exit 3, nothing recorded.
         let rejecting = after {failOn = \call -> if call == posted then Just (Rejected rejectedRerun) else Nothing}
-            (rejected, after'', calls', _) = rerunOn rejecting $ rerunInput Post
+            (rejected, afterRejected, rejectedCalls, _) = rerunOn rejecting $ rerunInput Post
         rejected @?= Left (RerunPostFailed $ Rejected rejectedRerun)
         exitCode (rerunErrorExit $ RerunPostFailed $ Rejected rejectedRerun) @?= exitCode Refused
-        calls' @?= calls
-        stateOn after'' >>= \kept -> kept.reruns @?= []
+        rejectedCalls @?= calls
+        stateOn afterRejected >>= \kept -> kept.reruns @?= []
     , testCase "every RerunError through rerunErrorExit: a post GitHub refused is 3, a record unwritten after it 5" $
         mapM_
             (\(failure, expected) -> assertEqual (show failure) (exitCode expected) $ exitCode $ rerunErrorExit failure)
@@ -774,7 +774,7 @@ rejectedRerun =
         (jobRerunPath repository $ JobId 100000000201)
         422
         "Validation Failed"
-        [(codedError "custom") {message = Just "the run cannot be re-run"}]
+        [(codedError CodeCustom) {message = Just "the run cannot be re-run"}]
 
 
 -- | What rerun reads and posts, for the job named.

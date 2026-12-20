@@ -20,7 +20,7 @@ module AgentSessionTools.Fake
     , RerunReply (..)
     , FakeCall (..)
     , ListedWorkflowRunsData (..)
-    , OpenPullsFromData (..)
+    , ListedOpenPullsFromHeadData (..)
     , isGitHubCall
     , FakeState
     , runFake
@@ -333,7 +333,7 @@ data FakeCall
     | -- | A pull request's files read.
       GotFiles PullNumber
     | -- | The open pull requests from a head into a base listed.
-      ListedOpenPullsFromHead OpenPullsFromData
+      ListedOpenPullsFromHead ListedOpenPullsFromHeadData
     | -- | A pull request opened from the head branch.
       PostedPull Branch
     | -- | A draft marked ready, by its node id.
@@ -379,7 +379,7 @@ data ListedWorkflowRunsData = ListedWorkflowRunsData
 
 -- | The listing of the open pull requests from a head into a base asked
 -- for.
-data OpenPullsFromData = OpenPullsFromData
+data ListedOpenPullsFromHeadData = ListedOpenPullsFromHeadData
     { headBranch :: Branch
     -- ^ The head branch.
     , base :: Branch

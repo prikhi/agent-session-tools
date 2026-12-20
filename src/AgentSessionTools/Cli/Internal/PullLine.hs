@@ -16,16 +16,17 @@ module AgentSessionTools.Cli.Internal.PullLine
 
       -- * The setters
     , withTitle
-    , withBodyFile
+    , withOpenBody
     , withBase
     , withDraft
     , withOpenDryRun
     , readyNumbered
     , withReadyDryRun
-    , withBodyNumber
-    , withFile
+    , bodyNumbered
+    , withBodyFile
     , withCurrent
     , withBodyDryRun
+    , filesNumbered
     , bodySource
     ) where
 
@@ -89,8 +90,8 @@ withTitle title line =
 
 
 -- | An open line with @--body@ read.
-withBodyFile :: FilePath -> OpenLine -> OpenLine
-withBodyFile bodyFile line =
+withOpenBody :: FilePath -> OpenLine -> OpenLine
+withOpenBody bodyFile line =
     OpenLine
         { title = line.title
         , bodyFile = Just bodyFile
@@ -147,14 +148,14 @@ withReadyDryRun on line = ReadyLine {number = line.number, mode = if on then Dry
 
 
 -- | A body line with @N@ read.
-withBodyNumber :: PullNumber -> BodyLine -> BodyLine
-withBodyNumber number line =
+bodyNumbered :: PullNumber -> BodyLine -> BodyLine
+bodyNumbered number line =
     BodyLine {number = Just number, file = line.file, current = line.current, mode = line.mode}
 
 
 -- | A body line with @FILE@ read.
-withFile :: FilePath -> BodyLine -> BodyLine
-withFile file line = BodyLine {number = line.number, file = Just file, current = line.current, mode = line.mode}
+withBodyFile :: FilePath -> BodyLine -> BodyLine
+withBodyFile file line = BodyLine {number = line.number, file = Just file, current = line.current, mode = line.mode}
 
 
 -- | A body line with @--current@ read.
@@ -166,6 +167,11 @@ withCurrent on line = BodyLine {number = line.number, file = line.file, current 
 withBodyDryRun :: Bool -> BodyLine -> BodyLine
 withBodyDryRun on line =
     BodyLine {number = line.number, file = line.file, current = line.current, mode = if on then DryRun else Post}
+
+
+-- | A files line with @N@ read.
+filesNumbered :: PullNumber -> FilesLine -> FilesLine
+filesNumbered number _ = FilesLine {number = Just number}
 
 
 -- | Where @body@ takes the body from, by its line: the file, or GitHub's

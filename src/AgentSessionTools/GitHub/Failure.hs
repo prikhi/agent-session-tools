@@ -12,8 +12,14 @@ module AgentSessionTools.GitHub.Failure
     , RejectedReason (..)
     , GitHubSaidData (..)
     , RejectedError (..)
+    , RejectedCode (..)
+    , rejectedCodeName
+    , parseRejectedCode
     , describeApiFailure
+    , rejectedWords
     , apiFailureExit
+    , WriteFailureClass (..)
+    , writeFailureClass
     , TransportProblem (..)
     , describeTransportProblem
     , PagingProblem (..)
@@ -27,7 +33,7 @@ import Data.Text (Text)
 import Data.Text qualified as T
 
 import AgentSessionTools.Exit (Exit (..))
-import AgentSessionTools.GitHub.Types (ApiPath, Seconds (..), renderApiPath)
+import AgentSessionTools.GitHub.Types (ApiPath, Seconds (..), fromName, renderApiPath)
 import AgentSessionTools.Text (showText)
 
 
@@ -104,9 +110,8 @@ data GitHubSaidData = GitHubSaidData
 -- the entry's own @message@, @field@ and @resource@ are read where
 -- GitHub gives them (captures by the community show all three).
 data RejectedError = RejectedError
-    { code :: Text
-    -- ^ The error's code (@missing_field@, @invalid@, @custom@, among
-    -- the page's six).
+    { code :: RejectedCode
+    -- ^ The error's code, one of the page's six.
     , message :: Maybe Text
     -- ^ The entry's own message, when it has one.
     , field :: Maybe Text
@@ -115,6 +120,44 @@ data RejectedError = RejectedError
     -- ^ The resource the field belongs to, when GitHub names it.
     }
     deriving stock (Eq, Show)
+
+
+-- | The code of a rejection's error: the vendor's six, as the page
+-- "Troubleshooting the REST API" lists them under "Validation failed";
+-- the wire string is the vendor's value, and an unlisted one fails the
+-- decode by name, so the whole body is kept as sent ('UnshapedBody').
+data RejectedCode
+    = -- | @missing@: a resource does not exist.
+      CodeMissing
+    | -- | @missing_field@: a required parameter was not given.
+      CodeMissingField
+    | -- | @invalid@: a parameter's formatting is invalid.
+      CodeInvalid
+    | -- | @already_exists@: another resource has the same value as one
+      -- of the parameters (a unique key, such as a label's name).
+      CodeAlreadyExists
+    | -- | @unprocessable@: the parameters given were invalid.
+      CodeUnprocessable
+    | -- | @custom@: the entry's own @message@ says why.
+      CodeCustom
+    deriving stock (Eq, Show, Bounded, Enum)
+
+
+-- | A code as the page spells it: @missing_field@ for 'CodeMissingField'.
+rejectedCodeName :: RejectedCode -> Text
+rejectedCodeName = \case
+    CodeMissing -> "missing"
+    CodeMissingField -> "missing_field"
+    CodeInvalid -> "invalid"
+    CodeAlreadyExists -> "already_exists"
+    CodeUnprocessable -> "unprocessable"
+    CodeCustom -> "custom"
+
+
+-- | A code from the page's spelling; 'Nothing' for one the page does
+-- not list, which the decoder reports by name.
+parseRejectedCode :: Text -> Maybe RejectedCode
+parseRejectedCode = fromName rejectedCodeName
 
 
 -- | One line: what failed, and what to do where there is something to do.
@@ -136,17 +179,35 @@ describeApiFailure = \case
     DownloadFailed code -> "the download from GitHub's storage failed with status " <> showText code <> "; retry later"
     PagingBroken problem -> "paging broken: " <> describePagingProblem problem
     GraphQLErrors messages -> "GraphQL errors: " <> T.intercalate "; " messages
-    Rejected rejected ->
-        "GitHub refused the write (" <> showText rejected.status <> "): " <> case rejected.reason of
-            GitHubSaid held -> T.intercalate "; " $ held.message : map errorWords held.errors
-            UnshapedBody held -> held
+    Rejected rejected -> "GitHub refused the write (" <> showText rejected.status <> "): " <> saidWords rejected.reason
+
+
+-- | A rejected write's why for a stop line whose what says the refusal
+-- already: GitHub's status, then what it said ('saidWords'). From a 422
+-- saying @Validation Failed@ with one error of code @missing_field@ on
+-- the field @head@ of @PullRequest@ it is @a 422: Validation Failed;
+-- missing_field on head of PullRequest@.
+rejectedWords :: RejectedWrite -> Text
+rejectedWords rejected = "a " <> showText rejected.status <> ": " <> saidWords rejected.reason
+
+
+-- | What GitHub said of a rejected write, in words: its message, then
+-- each error's own message where it has one, else its code with its
+-- field and resource; a body not of GitHub's shape as it came. From
+-- @Validation Failed@ with one error of code @missing_field@ on the
+-- field @head@ of @PullRequest@ it is @Validation Failed; missing_field
+-- on head of PullRequest@.
+saidWords :: RejectedReason -> Text
+saidWords = \case
+    GitHubSaid held -> T.intercalate "; " $ held.message : map errorWords held.errors
+    UnshapedBody held -> held
   where
     errorWords :: RejectedError -> Text
     errorWords entry = case entry.message of
         Just own -> own
         Nothing ->
             T.unwords $
-                [entry.code]
+                [rejectedCodeName entry.code]
                     <> maybe [] (\name -> ["on", name]) entry.field
                     <> maybe [] (\kind -> ["of", kind]) entry.resource
 
@@ -170,6 +231,42 @@ apiFailureExit = \case
     PagingBroken _ -> Unreachable
     GraphQLErrors _ -> Unreachable
     Rejected _ -> Refused
+
+
+-- | What GitHub did with a write that failed: the one reading a writing
+-- command's exit and its stop line both follow, so the words and the
+-- code never part.
+data WriteFailureClass
+    = -- | GitHub refused the write as it stood; nothing was written: a 401
+      -- or 403 ('Challenged'), a 409 or 422 ('Rejected'), or a mutation
+      -- answered with errors ('GraphQLErrors').
+      WriteRefused
+    | -- | GitHub answered before taking the write; nothing was written: the
+      -- path not found, a rate limit, or a status the tool does not handle.
+      WriteNotTaken
+    | -- | GitHub gave no answer the tool could read, so the write may have
+      -- landed: no reply, a 5xx, or a reply that did not decode (a 2xx the
+      -- tool could not read); a download or paging problem cannot arise on
+      -- a write and sorts here.
+      WriteUnanswered
+    deriving stock (Eq, Show, Bounded, Enum)
+
+
+-- | The class of a write's failure. From a 'ServerError' it is
+-- 'WriteUnanswered'; from a 'NotFound', 'WriteNotTaken'.
+writeFailureClass :: ApiFailure -> WriteFailureClass
+writeFailureClass = \case
+    Rejected _ -> WriteRefused
+    Challenged -> WriteRefused
+    GraphQLErrors _ -> WriteRefused
+    NotFound _ -> WriteNotTaken
+    RateLimited _ -> WriteNotTaken
+    UnexpectedStatus _ -> WriteNotTaken
+    ServerError _ -> WriteUnanswered
+    NoReply _ -> WriteUnanswered
+    Undecodable _ -> WriteUnanswered
+    DownloadFailed _ -> WriteUnanswered
+    PagingBroken _ -> WriteUnanswered
 
 
 -- | Why the network gave no reply.

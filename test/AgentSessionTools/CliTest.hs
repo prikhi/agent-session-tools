@@ -260,8 +260,7 @@ lawTests =
         assertContains "under --json the status is spelled FileAdded, FileRemoved and so on" filesHelp
         assertContains "One request per 100 files" filesHelp
         assertContains "State files: none" filesHelp
-        prHelp' <- flatHelp ["pr"]
-        assertContains "the file list past gh pr view's 100-file cut" prHelp'
+        assertContains "the file list past gh pr view's 100-file cut" prHelp
     , testCase "every gate command's state file is named in its help, and gate run says it is internal" $ do
         forM_ gateWords $ \commandWord -> do
             help <- maybe (assertFailure "no help") pure $ helpOf ["gate", commandWord]

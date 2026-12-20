@@ -19,7 +19,13 @@ import Hedgehog.Gen qualified as Gen
 import Hedgehog.Range qualified as Range
 
 import AgentSessionTools.Build (codedError, rejectedWrite)
-import AgentSessionTools.GitHub.Failure (ApiFailure (..), RejectedError (..), RejectedReason (..), RejectedWrite (..))
+import AgentSessionTools.GitHub.Failure
+    ( ApiFailure (..)
+    , RejectedCode (..)
+    , RejectedError (..)
+    , RejectedReason (..)
+    , RejectedWrite (..)
+    )
 import AgentSessionTools.GitHub.Internal.Http.RateLimit
     ( fallbackWait
     , maxRateLimitRetries
@@ -56,7 +62,7 @@ tests =
             )
             $ do
                 let refused = "{\"message\":\"Validation Failed\",\"errors\":[{\"code\":\"custom\",\"message\":\"m\"}]}"
-                    custom = (codedError "custom") {message = Just "m"}
+                    custom = (codedError CodeCustom) {message = Just "m"}
                 classify Write clockNow path (Reply 422 json refused)
                     @?= Just (Rejected $ rejectedWrite path 422 "Validation Failed" [custom])
                 classify Write clockNow path (Reply 409 json "{\"message\":\"Conflict\"}")
@@ -65,6 +71,19 @@ tests =
                     @?= Just (UnexpectedStatus 409)
                 classify Write clockNow path (Reply 422 json "not json")
                     @?= Just (Rejected RejectedWrite {path, status = 422, reason = UnshapedBody "not json"})
+                -- A code the page does not list is not GitHub's shape to the decoder: the body is kept as sent.
+                let unlistedCode = "{\"message\":\"Validation Failed\",\"errors\":[{\"code\":\"exploded\"}]}"
+                classify Write clockNow path (Reply 422 json unlistedCode)
+                    @?= Just
+                        ( Rejected
+                            RejectedWrite
+                                { path
+                                , status = 422
+                                , reason =
+                                    UnshapedBody $
+                                        "{\"message\":\"Validation Failed\"," <> "\"errors\":[{\"code\":\"exploded\"}]}"
+                                }
+                        )
                 classify Write clockNow path (Reply 403 json "{}") @?= Just Challenged
                 classify Write clockNow path (Reply 404 json "{}") @?= Just (NotFound path)
                 classify Write clockNow path (Reply 201 json "{}") @?= Nothing

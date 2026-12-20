@@ -96,7 +96,7 @@ openPull input = runExceptT $ do
             orFail PullWriteFailed (createPull input.repository new) >>= \case
                 NotSent request -> pure $ Right OpenNotSent {request}
                 Posted created -> do
-                    pull <- readBackAgainst input.repository created.number $ expected new commit
+                    pull <- readBackAgainst input.repository created.number (expected new commit) Nothing
                     saveBody (pullStateFile input.stateDir created.number) pull
                     pure $ Right $ Opened $ writtenPull pull
   where
@@ -111,7 +111,7 @@ openPull input = runExceptT $ do
     -- What the read-back must show: open, the head as the branch (a
     -- 'Branch' on the request) at HEAD's commit (a 'PullHead' on the
     -- reply), the base, the title and the body as sent, the readiness
-    -- asked for; the write's own reply names no readiness.
+    -- asked for; the write's own reply is not compared (the Nothing above).
     expected :: NewPull -> Sha -> Expected
     expected new sha =
         Expected
@@ -121,7 +121,6 @@ openPull input = runExceptT $ do
             , title = Just new.title.unTitle
             , body = Just new.body
             , readiness = new.readiness
-            , answered = Nothing
             }
 
 

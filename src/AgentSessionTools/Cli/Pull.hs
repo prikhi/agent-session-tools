@@ -8,12 +8,16 @@ empty: 'parseTitle' is the rule); @N@ goes through the shared pull
 number argument; @FILE@ is @body@'s second positional, and @--current@
 its other form, which posts nothing, so with @--dry-run@ it is a usage
 error. A name ending in @Requests@ is a request count, the effects'
-convention. The lines as they are read, and their setters, are
+convention. The command lines as they are read, and their setters, are
 "AgentSessionTools.Cli.Internal.PullLine".
 -}
 module AgentSessionTools.Cli.Pull
     ( pr
     , openCommandWords
+    , openCommand
+    , readyCommand
+    , bodyCommand
+    , filesCommand
     , openRequests
     , readyRequests
     , bodyRequests
@@ -27,6 +31,7 @@ module AgentSessionTools.Cli.Pull
     ) where
 
 import Data.Bifunctor (first)
+import Data.Text (Text)
 import System.Console.CmdArgs.Explicit (Arg (..))
 
 import Data.Text qualified as T
@@ -36,15 +41,16 @@ import AgentSessionTools.Cli.Internal.PullLine
     , FilesLine (..)
     , OpenLine (..)
     , ReadyLine (..)
+    , bodyNumbered
     , bodySource
+    , filesNumbered
     , readyNumbered
     , withBase
     , withBodyDryRun
     , withBodyFile
-    , withBodyNumber
     , withCurrent
     , withDraft
-    , withFile
+    , withOpenBody
     , withOpenDryRun
     , withReadyDryRun
     , withTitle
@@ -77,9 +83,10 @@ pr :: Node
 pr =
     group
         prWord
-        ( "A pull request opened, marked ready or given a new body only after the pre-checks (the private "
-            <> "terms, the attribution terms, the body's size and its wrapped paragraphs, the branch pushed) and "
-            <> "read back after the write; the file list past gh pr view's 100-file cut. Typical use: pr open "
+        ( "A pull request opened, marked ready or given a new body only after the pre-checks (no private term "
+            <> "of any profile and no attribution trailer in the text, the body's size, its paragraphs one line "
+            <> "each, the branch pushed) and read back after the write; the file list past gh pr view's 100-file "
+            <> "cut. Typical use: pr open "
             <> "--title T --body FILE after the push; pr ready N when a draft is ready for review; pr body N "
             <> "--current then pr body N FILE to replace a body; pr files N before writing a body that lists the "
             <> "files. One command's flags: pr COMMAND --help."
@@ -93,10 +100,58 @@ prWord :: String
 prWord = "pr"
 
 
--- | @open@'s words as the command line spells them, @pr open@, which a
--- usage stop raised for it in the wiring names.
+-- | @open@'s words as the command line spells them, @pr open@: the one
+-- source for the usage stop the wiring raises when @open@ has no base
+-- (its @baseRequired@, whose error takes the words as a list) and for
+-- 'openCommand'.
 openCommandWords :: [String]
-openCommandWords = [prWord, "open"]
+openCommandWords = [prWord, openWord]
+
+
+-- | @open@'s word.
+openWord :: String
+openWord = "open"
+
+
+-- | @pr open@ as one text, the form the stop lines name a command in.
+openCommand :: Text
+openCommand = T.pack $ unwords openCommandWords
+
+
+-- | @pr ready@ as one text, the form the stop lines name a command in.
+readyCommand :: Text
+readyCommand = prCommand readyWord
+
+
+-- | @pr body@ as one text, the form the stop lines name a command in.
+bodyCommand :: Text
+bodyCommand = prCommand bodyWord
+
+
+-- | @pr files@ as one text, the form the stop lines name a command in.
+filesCommand :: Text
+filesCommand = prCommand filesWord
+
+
+-- | A leaf's words as the command line spells them, @pr@ then the word,
+-- as one text. From @ready@ it is @pr ready@.
+prCommand :: String -> Text
+prCommand word = T.pack $ unwords [prWord, word]
+
+
+-- | @ready@'s word.
+readyWord :: String
+readyWord = "ready"
+
+
+-- | @body@'s word.
+bodyWord :: String
+bodyWord = "body"
+
+
+-- | @files@'s word.
+filesWord :: String
+filesWord = "files"
 
 
 -- | @pr open --title T --body FILE [--base B] [--draft] [--dry-run]@.
@@ -104,7 +159,7 @@ open :: Node
 open =
     leaf
         Spec
-            { name = last openCommandWords
+            { name = openWord
             , help =
                 "Run it after the push, with the body in a file, to open a pull request from the current branch "
                     <> "into B (the profile's [repository] default-base without --base); --title and --body are "
@@ -145,7 +200,7 @@ open =
                         <> "an empty body is allowed"
                     )
                     parseFileFlag
-                    withBodyFile
+                    withOpenBody
                 , valued
                     ["base"]
                     "B"
@@ -170,7 +225,7 @@ ready :: Node
 ready =
     leaf
         Spec
-            { name = "ready"
+            { name = readyWord
             , help =
                 "Run it when a draft of yours is ready for review, on pull request N. N must be among the "
                     <> "logged-in user's open pull requests (one search) and a draft; then the draft flag is cleared "
@@ -197,7 +252,7 @@ body :: Node
 body =
     leaf
         Spec
-            { name = "body"
+            { name = bodyWord
             , help =
                 "Run it to replace the body of pull request N with FILE's, after pr body N --current has read the "
                     <> "body GitHub holds. With no body read yet, or GitHub's body not the one last read (another "
@@ -207,14 +262,15 @@ body =
                     <> "private terms, the attribution terms, the size, the wrapped paragraphs) and normalized as "
                     <> "pr open's is; a file empty once normalized is refused (an empty body is allowed at pr open "
                     <> "alone); a body equal to GitHub's after that is reported unchanged and nothing is sent. Else "
-                    <> "the body is posted, read back and compared with the plan, and GitHub's body is saved. "
+                    <> "the body is posted, read back and compared with what the write planned (the state, head, "
+                    <> "base, title, body and readiness it expects to read back), and GitHub's body is saved. "
                     <> "Prints OK with the number, draft or ready, the head's commit, the base and the url. "
                     <> "--current reads GitHub's body, saves it and prints it as an indented block, cut at "
                     <> show currentBodyShown
                     <> " characters on a line boundary, then one line naming the lines left out; the whole body "
                     <> "is in pulls/<pr>.json and under --json. --dry-run runs every pre-check, sends nothing and "
                     <> "reports the request (the text form on the line after the verdict, the JSON form in its "
-                    <> "request field). The request count per run below is the read, the edit and the read-back; "
+                    <> "request field). The request count per run below is the read, the replace and the read-back; "
                     <> show getPullRequests
                     <> " when the body is unchanged, and "
                     <> show bodyCurrentRequests
@@ -230,7 +286,7 @@ body =
                     withCurrent
                 , switch ["dry-run"] "Run the pre-checks and report the request instead of posting it" withBodyDryRun
                 ]
-            , arguments = ([numberArgument withBodyNumber, fileArgument withFile], Nothing)
+            , arguments = ([numberArgument bodyNumbered, fileArgument withBodyFile], Nothing)
             , finish = \_ line -> do
                 number <- numberOf line.number
                 source <- bodySource line
@@ -243,7 +299,7 @@ files :: Node
 files =
     leaf
         Spec
-            { name = "files"
+            { name = filesWord
             , help =
                 "Run it before writing a body that lists the files of pull request N: every file it changes, past "
                     <> "the 100-file cut of gh pr view --json files, one line each with its status (added, removed, "
@@ -255,7 +311,7 @@ files =
             , stateFiles = "none"
             , start = FilesLine {number = Nothing}
             , flags = []
-            , arguments = ([numberArgument $ \number _ -> FilesLine {number = Just number}], Nothing)
+            , arguments = ([numberArgument filesNumbered], Nothing)
             , finish = \_ line -> (\number -> PullFiles FilesOptions {number}) <$> numberOf line.number
             }
 
@@ -284,7 +340,7 @@ parseFileFlag = fmap T.unpack . nonEmptyText
 -- | @FILE@: the file holding the new body, through 'parseFileFlag', set
 -- into the command's line by the function given; shown as @[FILE]@,
 -- since @--current@ is the other form; a refusal names @FILE@, the
--- positional's own word, where the flag's refusal is prefixed with the
+-- positional's own word, whereas a flag's refusal is prefixed with the
 -- flag's name by the spec.
 fileArgument :: (FilePath -> b -> b) -> Arg b
 fileArgument set =
@@ -304,15 +360,15 @@ openRequests :: Int
 openRequests = listOpenPullsFromHeadRequests + createPullRequests + getPullRequests
 
 
--- | The requests one @ready@ run makes: the search (one page, which
--- holds up to 100 of the user's open pull requests: the argument is
--- this many matches), the mutation and the read-back.
+-- | The requests one @ready@ run makes: the search (its argument is a
+-- match count: one match, so one page, which holds up to 100 of the
+-- user's open pull requests), the mutation and the read-back.
 readyRequests :: Int
 readyRequests = listMyOpenPullsRequests 1 + markReadyRequests + getPullRequests
 
 
 -- | The requests one @body N FILE@ run makes when it posts: the read,
--- the edit and the read-back; the read alone when the body is
+-- the replace and the read-back; the read alone when the body is
 -- unchanged.
 bodyRequests :: Int
 bodyRequests = getPullRequests + replaceBodyRequests + getPullRequests
@@ -324,8 +380,8 @@ bodyCurrentRequests = getPullRequests
 
 
 -- | The requests one @files@ run makes on a pull request of up to 100
--- files: one page (the argument is this many files); each further 100
--- adds one.
+-- files: one page (its argument is a file count: one file, so one
+-- page); each further 100 adds one.
 filesRequests :: Int
 filesRequests = getFilesRequests 1
 

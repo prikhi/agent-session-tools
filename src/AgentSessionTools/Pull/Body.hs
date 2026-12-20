@@ -2,10 +2,10 @@
 a file only after the pre-checks and read back after
 ('replacePullBody'), or read from GitHub and saved ('currentBody').
 The facts are read in order (the file; the body saved in the state
-file; the pull request as GitHub holds it) and the edit decided by
+file; the pull request as GitHub holds it) and the replace decided by
 'AgentSessionTools.Pull.Internal.Prechecks.bodyPlan'. The state file
 is written after the read-back: a read-back that differs leaves it as
-it was (the body an earlier run saved), so the next edit refuses the
+it was (the body an earlier run saved), so the next replace refuses the
 pull request's body as moved. The types are "AgentSessionTools.Pull.Types".
 -}
 module AgentSessionTools.Pull.Body
@@ -83,13 +83,13 @@ replacePullBody input = runExceptT $ do
                 NotSent request -> pure $ Right ReplaceNotSent {request}
                 -- The reply's pull request is not used: the read-back is read instead.
                 Posted _ -> do
-                    pull <- readBackAgainst input.repository input.number $ expected current body
+                    pull <- readBackAgainst input.repository input.number (expected current body) Nothing
                     saveBody input.stateFile pull
                     pure $ Right $ BodyReplaced $ writtenPull pull
   where
     -- What the read-back must show: the pull request as read before
     -- the write (its open state among the fields), with the body
-    -- replaced; the write's own reply is not compared.
+    -- replaced; the write's own reply is not compared (the Nothing above).
     expected current body =
         Expected
             { state = current.state
@@ -98,7 +98,6 @@ replacePullBody input = runExceptT $ do
             , title = Just current.title
             , body = Just body
             , readiness = current.readiness
-            , answered = Nothing
             }
 
 

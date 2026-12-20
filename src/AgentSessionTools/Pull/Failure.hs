@@ -24,7 +24,7 @@ import Data.Text qualified as T
 import AgentSessionTools.Exit (Exit (..))
 import AgentSessionTools.Files (FileFailure (..), FileProblem (..))
 import AgentSessionTools.Git (GitFailure, gitFailureExit)
-import AgentSessionTools.GitHub.Failure (ApiFailure (..), apiFailureExit)
+import AgentSessionTools.GitHub.Failure (ApiFailure, WriteFailureClass (..), apiFailureExit, writeFailureClass)
 import AgentSessionTools.GitHub.Types (NextCommand (..), PullNumber, numberText)
 import AgentSessionTools.Profile (ProfileName (..))
 import AgentSessionTools.Pull.Types (ReadBackField)
@@ -38,9 +38,9 @@ data PullError
     = -- | A read of GitHub failed: the pull request, the listing, or the
       -- files.
       PullReadFailed ApiFailure
-    | -- | The write failed, or GitHub refused it: when GitHub refused it
-      -- nothing was written; when the call failed, the write may still
-      -- have landed.
+    | -- | The write failed; what GitHub did with it is its
+      -- 'writeFailureClass': refused or not taken, nothing was written;
+      -- unanswered, the write may have landed.
       PullWriteFailed ApiFailure
     | -- | The write landed and the pull request read back differs from
       -- the plan: every field that differs, in the comparison's order.
@@ -54,24 +54,27 @@ data PullError
     deriving stock (Eq, Show)
 
 
--- | A GitHub read's failure through 'apiFailureExit'. A write GitHub
--- itself refused is 'Refused', as a pre-check's refusal is, since
--- nothing was written: a 401 or 403 ('Challenged', the token's scope),
--- a 409 or 422 ('Rejected', the write as it stood, through
--- 'apiFailureExit'), or a mutation GitHub answered with errors
--- ('GraphQLErrors': a draft that stopped being one between the search
--- and the mutation, say). A write that could not be made goes through
--- 'apiFailureExit', since it may have landed. A read-back that differs
--- is 'ReadBackDiffers'. A git read the tool could not make is
--- unreachable. A body file that is not there is the caller's to fix (a
--- usage error); one the tool could not read is unreachable. A state
--- file the tool could not use is unreachable.
+-- | A GitHub read's failure through 'apiFailureExit'. A write's failure
+-- by its 'writeFailureClass': one GitHub refused ('WriteRefused': a 401
+-- or 403, a 409 or 422, or a mutation answered with errors, say a draft
+-- that stopped being one between the search and the mutation) is
+-- 'Refused', as a pre-check's refusal is, since nothing was written;
+-- one GitHub would not take ('WriteNotTaken': the path not found, a
+-- rate limit, a status the tool does not handle) goes through
+-- 'apiFailureExit', a path GitHub does not have being the caller's to
+-- fix; one GitHub did not answer ('WriteUnanswered') goes through
+-- 'apiFailureExit' too, 'Unreachable', since the write may have landed.
+-- A read-back that differs is 'ReadBackDiffers'. A git read the tool
+-- could not make is unreachable. A body file that is not there is the
+-- caller's to fix (a usage error); one the tool could not read is
+-- unreachable. A state file the tool could not use is unreachable.
 pullErrorExit :: PullError -> Exit
 pullErrorExit = \case
     PullReadFailed failure -> apiFailureExit failure
-    PullWriteFailed Challenged -> Refused
-    PullWriteFailed (GraphQLErrors _) -> Refused
-    PullWriteFailed failure -> apiFailureExit failure
+    PullWriteFailed failure -> case writeFailureClass failure of
+        WriteRefused -> Refused
+        WriteNotTaken -> apiFailureExit failure
+        WriteUnanswered -> apiFailureExit failure
     ReadBackDiffered _ -> ReadBackDiffers
     PullGitFailed failure -> gitFailureExit failure
     PullFileUnread failure
@@ -84,7 +87,8 @@ pullErrorExit = \case
 -- @agent-session-tools pr body N FILE@, under the profile when one was
 -- named, the file in single quotes so a space in it runs as is.
 pullBodyNext :: Maybe ProfileName -> PullNumber -> FilePath -> NextCommand
-pullBodyNext profile number file = pullCommandNext profile ["body", numberText number, quoted $ T.pack file]
+pullBodyNext profile number file =
+    pullCommandNext profile ["body", numberText number, quoted $ T.pack file]
 
 
 -- | The next command that reads the body and saves it:

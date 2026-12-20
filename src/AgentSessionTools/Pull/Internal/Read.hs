@@ -1,13 +1,13 @@
-{- | The reads, and the one write, the @pr@ commands share, deciding
-nothing: each lifted into the command's error ('orFail'); the body
-file as text ('readBodyFile'), the saved body ('readSavedBody'), one
-pull request ('readPull'), the read-back after a write
-('readBackAgainst': the pull request read again and compared with what
-the write expected through "AgentSessionTools.Pull.Internal.ReadBack",
-every differing field an error), the body saved verbatim ('saveBody',
-the one write) and the facts a write prints ('writtenPull'). In the
-commands' layer under the command's Internal tree, as
-"AgentSessionTools.Checks.Internal.Read" is for the @checks@ group.
+{- | The reads, and the one write, the @pr@ commands share, deciding nothing:
+each lifted into the command's error ('orFail'); the body file as text
+('readBodyFile'), the saved body ('readSavedBody'), one pull request
+('readPull'), the read-back after a write ('readBackAgainst': the pull
+request read again and compared with what the write expected through
+"AgentSessionTools.Pull.Internal.ReadBack", every differing field an
+error), the body saved verbatim ('saveBody', the one write) and the
+facts a write prints ('writtenPull'). In the commands' layer under the
+command's Internal tree, as "AgentSessionTools.Checks.Internal.Read" is
+for the @checks@ group.
 -}
 module AgentSessionTools.Pull.Internal.Read
     ( orFail
@@ -27,7 +27,7 @@ import Effectful (Eff, (:>))
 import AgentSessionTools.Files (Files, readBytes)
 import AgentSessionTools.GitHub.Effect.Pulls (Pulls, getPull)
 import AgentSessionTools.GitHub.Pull (PullHead (..), PullRequest (..))
-import AgentSessionTools.GitHub.Types (PullNumber, Repository)
+import AgentSessionTools.GitHub.Types (PullNumber, Readiness, Repository)
 import AgentSessionTools.Log (Log)
 import AgentSessionTools.Pull.Failure (PullError (..))
 import AgentSessionTools.Pull.Internal.Prechecks (DecodedBody, decodeBody)
@@ -63,13 +63,15 @@ readPull repository number = orFail PullReadFailed $ getPull repository number
 
 
 -- | The pull request read again after a write and compared with what
--- the write expected: the fields that differ ('differingFields') are
+-- the write expected and, for a write whose own reply reported a
+-- readiness, with that: the fields that differ ('differingFields') are
 -- 'ReadBackDiffered'; else the pull request as read.
 readBackAgainst
-    :: (Pulls :> es) => Repository -> PullNumber -> Expected -> ExceptT PullError (Eff es) PullRequest
-readBackAgainst repository number expected = do
+    :: (Pulls :> es)
+    => Repository -> PullNumber -> Expected -> Maybe Readiness -> ExceptT PullError (Eff es) PullRequest
+readBackAgainst repository number expected answered = do
     pull <- readPull repository number
-    case nonEmpty $ differingFields expected pull of
+    case nonEmpty $ differingFields expected answered pull of
         Just fields -> throwE $ ReadBackDiffered fields
         Nothing -> pure pull
 
@@ -83,7 +85,9 @@ saveBody path pull = orFail PullStateUnusable $ writeState path pullStateCodec S
 
 -- | The facts a write prints, from the pull request as read back: its
 -- number, readiness, head commit, base and url. From pull request 7
--- read back ready at commit @a@ into @main@ the value holds those five.
+-- read back ready at commit @a@ into @main@ at @https://github.test/o/r/pull/7@
+-- it is @WrittenPull {number = 7, readiness = Ready, headSha = a, base
+-- = main, url = https://github.test/o/r/pull/7}@.
 writtenPull :: PullRequest -> WrittenPull
 writtenPull pull =
     WrittenPull

@@ -14,8 +14,8 @@ what GitHub would: an opened pull request joins the held ones, numbered
 after them, its head's commit the pushed branch's (a head branch the
 fake checkout's remote lacks is GitHub's own 422, 'Rejected'); a draft
 readied by its node id, found among the search's summaries, is marked
-ready (the mutation reporting what the world's 'readyAnswer' says); an
-edited body replaces the held one; a pull request read after a write
+ready (the mutation reporting what the world's 'readyAnswer' says); a
+body replace puts the new body on the held one; a pull request read after a write
 answers from the world's scripted reads when it has them, so a
 read-back can differ. Inside the GitHub fence, so the window cut and
 the sort are reached as the real interpreter reaches them.
@@ -42,8 +42,8 @@ import AgentSessionTools.Fake
     ( FakeCall (..)
     , FakeCheckout (..)
     , FakeState
+    , ListedOpenPullsFromHeadData (..)
     , ListedWorkflowRunsData (..)
-    , OpenPullsFromData (..)
     , RerunReply (..)
     , World (..)
     , answer
@@ -55,7 +55,7 @@ import AgentSessionTools.GitHub.Effect.PullWrites (PullWrites (..))
 import AgentSessionTools.GitHub.Effect.Pulls (Pulls (..), pullFilesPath, pullPath, pullsPath)
 import AgentSessionTools.GitHub.Effect.RunWrites (RunWrites (..), jobRerunPath)
 import AgentSessionTools.GitHub.Effect.Runs (Runs (..), jobLogsPath, jobPath, runJobsPath, runPath)
-import AgentSessionTools.GitHub.Failure (ApiFailure (..), RejectedError (..))
+import AgentSessionTools.GitHub.Failure (ApiFailure (..), RejectedCode (..), RejectedError (..))
 import AgentSessionTools.GitHub.Internal.Http.Paging (WindowCut (..))
 import AgentSessionTools.GitHub.Internal.Wire.Activity (cutAtWindow)
 import AgentSessionTools.GitHub.Internal.Wire.Conversation (conversationOf)
@@ -99,7 +99,7 @@ runPullsFake = interpret_ $ \case
     GetFiles repository number -> answer (GotFiles number) $ \world ->
         maybe (Left $ NotFound $ pullFilesPath repository number) Right $ Map.lookup (repository, number) world.pullFiles
     ListOpenPullsFromHead repository headBranch base ->
-        answer (ListedOpenPullsFromHead OpenPullsFromData {headBranch, base}) $ \world ->
+        answer (ListedOpenPullsFromHead ListedOpenPullsFromHeadData {headBranch, base}) $ \world ->
             Right
                 [ held
                 | held <- Map.findWithDefault [] repository world.pulls
@@ -121,8 +121,8 @@ runPullsFake = interpret_ $ \case
 -- not have), its author the world's viewer, its mergeable state not yet
 -- computed; the mutation finds the draft among the search's summaries
 -- by node id (none: GraphQL's not-found) and marks it and its held
--- record ready; the body edit replaces the held body (not held:
--- 'NotFound' at the pull request's path).
+-- record ready; the body replace puts the new body on the held one (not
+-- held: 'NotFound' at the pull request's path).
 runPullWritesFake :: (FakeState es) => Eff (PullWrites : es) a -> Eff es a
 runPullWritesFake = interpret_ $ \case
     CreatePull repository new -> do
@@ -155,11 +155,11 @@ runPullWritesFake = interpret_ $ \case
                 world :: World <- get
                 pure $ Right $ Posted world.readyAnswer
     ReplaceBody repository number body -> do
-        edited <- answer (ReplacedBody number) $ \world ->
+        replacing <- answer (ReplacedBody number) $ \world ->
             case filter ((== number) . (.number)) (Map.findWithDefault [] repository world.pulls) of
                 held : _ -> Right $ withBody body held
                 [] -> Left $ NotFound $ pullPath repository number
-        case edited of
+        case replacing of
             Left failure -> pure $ Left failure
             Right replaced -> do
                 modify $ \world ->
@@ -173,7 +173,7 @@ runPullWritesFake = interpret_ $ \case
             (pullsPath repository)
             422
             "Validation Failed"
-            [(codedError "invalid") {field = Just "head", resource = Just "PullRequest"}]
+            [(codedError CodeInvalid) {field = Just "head", resource = Just "PullRequest"}]
     -- The change applied to the held record of the number, any other kept.
     onNumber :: (HasField "number" a PullNumber) => PullNumber -> (a -> a) -> a -> a
     onNumber number change held = if held.number == number then change held else held

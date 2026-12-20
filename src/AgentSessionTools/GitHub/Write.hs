@@ -1,13 +1,14 @@
 {- | A write to GitHub, as the pull writes make it: the mode a posting
 command runs in ('WriteMode': post, or post nothing under @--dry-run@,
-which the run writes share), the request a pull write sends
-('WriteRequest', with its verb 'WriteMethod', built once by the builder
-of "AgentSessionTools.GitHub.Effect.PullWrites" and sent by its real
-interpreter) and the answer an interpreter gives ('WriteAnswer': the
-reply when it posted, the request when it did not). The @pr@ reports
-carry a 'WriteRequest', and their text form prints it on the line
-after the verdict ('writeRequestLine'); the rerun's report carries a
-path alone.
+shared with the run writes of
+"AgentSessionTools.GitHub.Effect.RunWrites"), the request a pull write
+sends ('WriteRequest', with its verb 'WriteMethod', built once by the
+builder of "AgentSessionTools.GitHub.Effect.PullWrites" and sent by its
+real interpreter) and the answer an interpreter gives ('WriteAnswer':
+the reply when it posted, the request when it did not). Under
+@--dry-run@ the @pr@ reports carry a 'WriteRequest', and their text
+form prints it on the line after the verdict ('writeRequestLine');
+@checks rerun@'s report carries its path alone, an 'ApiPath'.
 -}
 module AgentSessionTools.GitHub.Write
     ( WriteMode (..)
@@ -27,15 +28,17 @@ import AgentSessionTools.GitHub.Types (ApiPath, renderApiPath)
 
 
 -- | Whether a posting command records its write and reads it back, or
--- does neither: the command's own branch. The post itself is the write
--- effect's interpreter's, which the wiring installs by the mode; under
--- @--dry-run@ it installs the one that sends nothing, so the dry run's
--- guarantee is the interpreter's, never a branch in the command.
+-- does neither: the one decision the command itself holds. The post
+-- belongs to the write effect's interpreter, which the wiring installs
+-- by the mode; under @--dry-run@ it installs the one that sends
+-- nothing, so the dry run's guarantee is the interpreter's, never a
+-- branch in the command.
 data WriteMode
     = -- | Record nothing and read nothing back; the interpreter installed
       -- with it posts nothing: a pull write answers the request it would
-      -- have sent, which the report carries, and the run write answers as
-      -- if it had landed: @--dry-run@.
+      -- have sent, which the report carries, and the run write
+      -- ("AgentSessionTools.GitHub.Effect.RunWrites") answers as if it
+      -- had landed: @--dry-run@.
       DryRun
     | -- | Post the request, record it and read it back.
       Post
@@ -47,7 +50,7 @@ instance ToJSON WriteMode
 
 -- | One request a pull write sends: the verb, the path and the body,
 -- built by the write effect's builder, so the real interpreter and the
--- dry-run one hold the one request.
+-- dry-run one hold the same request.
 data WriteRequest = WriteRequest
     { method :: WriteMethod
     -- ^ The verb.
@@ -68,12 +71,12 @@ data WriteRequest = WriteRequest
 -- {"id": "N"}, "mutation": "markPullRequestReadyForReview"}@.
 instance ToJSON WriteRequest where
     toJSON request =
-        object $
-            ["method" .= verbWord request.method, "path" .= request.path, "body" .= request.body]
-                <> case request.method of
-                    GraphQLMutation call -> ["mutation" .= call.name]
-                    RestPost -> []
-                    RestPatch -> []
+        object $ ["method" .= verbWord request.method, "path" .= request.path, "body" .= request.body] <> mutationKey
+      where
+        mutationKey = case request.method of
+            GraphQLMutation call -> ["mutation" .= call.name]
+            RestPost -> []
+            RestPatch -> []
 
 
 -- | The verbs the tool sends a write with.
@@ -115,8 +118,9 @@ verbWord = \case
 -- @markPullRequestReadyForReview@ it is
 -- @POST /graphql markPullRequestReadyForReview@.
 writeRequestLine :: WriteRequest -> Text
-writeRequestLine request =
-    verbWord request.method <> " " <> renderApiPath request.path <> case request.method of
+writeRequestLine request = verbWord request.method <> " " <> renderApiPath request.path <> mutationSuffix
+  where
+    mutationSuffix = case request.method of
         GraphQLMutation call -> " " <> call.name
         RestPost -> ""
         RestPatch -> ""

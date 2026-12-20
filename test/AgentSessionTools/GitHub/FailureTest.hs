@@ -10,7 +10,7 @@ module AgentSessionTools.GitHub.FailureTest
 
 import Data.Text (Text)
 import Test.Tasty (TestTree, testGroup)
-import Test.Tasty.HUnit (assertEqual, testCase)
+import Test.Tasty.HUnit (assertEqual, testCase, (@?=))
 
 import AgentSessionTools.Assert (assertContains, assertPlainAscii)
 import AgentSessionTools.Build (codedError, rejectedWrite)
@@ -20,13 +20,18 @@ import AgentSessionTools.GitHub.Failure
     , EntryCounts (..)
     , PageCounts (..)
     , PagingProblem (..)
+    , RejectedCode (..)
     , RejectedError (..)
     , RejectedReason (..)
     , RejectedWrite (..)
     , TransportProblem (..)
+    , WriteFailureClass (..)
     , apiFailureExit
     , describeApiFailure
     , describePagingProblem
+    , parseRejectedCode
+    , rejectedCodeName
+    , writeFailureClass
     )
 import AgentSessionTools.GitHub.Types (Seconds (..), apiPath)
 
@@ -55,6 +60,8 @@ tests =
                     )
                 , (Rejected noErrors, "GitHub refused the write (422): Validation Failed")
                 , (Rejected rejected {reason = UnshapedBody "<html>"}, "GitHub refused the write (422): <html>")
+                , -- The status is the rejection's own: a 409 says so.
+                  (Rejected conflict, "GitHub refused the write (409): Conflict")
                 ]
         , testCase "every paging problem's line is ASCII and names its cause" $
             mapM_
@@ -82,6 +89,27 @@ tests =
                 , (GraphQLErrors ["m1", "m2"], Unreachable)
                 , (Rejected rejected, Refused)
                 ]
+        , testCase "every write failure's class, by enumeration: refused, not taken, unanswered" $
+            mapM_
+                (\(failure, expected) -> assertEqual (show failure) expected $ writeFailureClass failure)
+                [ (Rejected rejected, WriteRefused)
+                , (Challenged, WriteRefused)
+                , (GraphQLErrors ["m1"], WriteRefused)
+                , (NotFound path, WriteNotTaken)
+                , (RateLimited $ Seconds 9, WriteNotTaken)
+                , (UnexpectedStatus 302, WriteNotTaken)
+                , (ServerError 502, WriteUnanswered)
+                , (NoReply ConnectionRefused, WriteUnanswered)
+                , -- A 2xx whose body did not decode: GitHub took the write.
+                  (Undecodable "field", WriteUnanswered)
+                , (DownloadFailed 403, WriteUnanswered)
+                , (PagingBroken EmptyPageWithNext, WriteUnanswered)
+                ]
+        , testCase "every rejection code round-trips through the page's spelling; an unlisted one is nothing" $ do
+            [code | code <- [minBound .. maxBound], parseRejectedCode (rejectedCodeName code) /= Just code] @?= []
+            map rejectedCodeName [minBound .. maxBound]
+                @?= ["missing", "missing_field", "invalid", "already_exists", "unprocessable", "custom"]
+            parseRejectedCode "exploded" @?= Nothing
         ]
   where
     -- A write GitHub rejected with two errors: one with its own message,
@@ -92,11 +120,12 @@ tests =
             path
             422
             "Validation Failed"
-            [ (codedError "custom") {message = Just "m1"}
-            , (codedError "missing_field") {field = Just "head", resource = Just "PullRequest"}
+            [ (codedError CodeCustom) {message = Just "m1"}
+            , (codedError CodeMissingField) {field = Just "head", resource = Just "PullRequest"}
             ]
     path = apiPath ["repos", "x"]
     noErrors = rejectedWrite path 422 "Validation Failed" []
+    conflict = rejectedWrite path 409 "Conflict" []
     describes :: Text -> Text -> IO ()
     describes fragment line = do
         assertPlainAscii line

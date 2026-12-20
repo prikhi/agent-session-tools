@@ -1,11 +1,10 @@
-{- | What @pr open@, @pr ready@ and @pr body@ check and plan before any
-write: the body file read as UTF-8 ('decodeBody'), the body as it is
-sent ('normalizeBody'), the text checks over a title or a body
-('checkText': the private terms, the size, the wrap), and the plan of
-each writing command over the facts it read ('openPlan', 'readyPlan',
-'bodyPlan'), every refusal of a run returned at once through 'both'.
-Pure; the commands under "AgentSessionTools.Pull" read the facts and
-call these.
+{- | What @pr open@, @pr ready@ and @pr body@ check and plan before any write:
+the body file read as UTF-8 ('decodeBody'), the body as it is sent
+('normalizeBody'), the text checks over a title or a body ('checkText':
+the private terms, the size, the wrap), and the plan of each writing
+command over the facts it read ('openPlan', 'readyPlan', 'bodyPlan'),
+every refusal of a run returned at once through 'both'. Pure; the
+commands under "AgentSessionTools.Pull" read the facts and call these.
 -}
 module AgentSessionTools.Pull.Internal.Prechecks
     ( -- * The text
@@ -121,7 +120,8 @@ data OpenFacts = OpenFacts
     , decoded :: DecodedBody
     -- ^ The body file decoded.
     , base :: Branch
-    -- ^ The base branch, defaulted already.
+    -- ^ The base branch: @--base@, or the profile's @default-base@
+    -- ('AgentSessionTools.Pull.Open.openBase').
     , readiness :: Readiness
     -- ^ Draft or ready, as asked.
     , headSha :: Sha
@@ -140,9 +140,9 @@ data BranchFacts = BranchFacts
     , standing :: RemoteStanding
     -- ^ Where it stands on the remote, against @HEAD@.
     , openFrom :: [OpenFromHead]
-    -- ^ The open pull requests from it into the base, from the listing
-    -- by head and base: one at most, since GitHub holds one open pull
-    -- request per head and base.
+    -- ^ The open pull requests from it into the base, as the listing by
+    -- head and base answers; GitHub holds one open pull request per head
+    -- and base, and each listed is refused, so nothing asserts it.
     }
     deriving stock (Eq, Show)
 
@@ -153,7 +153,8 @@ data OpenFromHead = OpenFromHead
     { pull :: PullRequest
     -- ^ The open pull request, as the listing shows it.
     , savedBody :: Maybe SavedBody
-    -- ^ Its body as saved in @pulls/\<pr\>.json@; 'Nothing' for no file.
+    -- ^ Its body as saved in @pulls/\<pr\>.json@ under the state dir;
+    -- 'Nothing' for no file.
     }
     deriving stock (Eq, Show)
 
@@ -186,12 +187,11 @@ openPlan terms facts = do
         PushedAtCommit -> []
     notPushedData onBranch remoteHead =
         BranchNotPushedData {branch = onBranch.name, localHead = facts.headSha, remoteHead}
-    -- The first alone: GitHub holds one open pull request per head and base.
-    alreadyOpen onBranch = take 1 $ map (PullAlreadyOpen . alreadyOpenData) onBranch.openFrom
+    alreadyOpen onBranch = map (PullAlreadyOpen . alreadyOpenData) onBranch.openFrom
     alreadyOpenData open =
         PullAlreadyOpenData
             { number = open.pull.number
-            , savedBody = maybe NoBodySaved (const BodySaved) open.savedBody
+            , savedBodyStanding = maybe NoBodySaved (const BodySaved) open.savedBody
             }
 
 
@@ -229,10 +229,10 @@ data BodyPlan
     deriving stock (Eq, Show)
 
 
--- | The edit to make ('BodyPlan'), or every 'BodyRefusal' at once, in
--- this order: the file's text refusals (a file that is not UTF-8 is its
--- only refusal), a body empty once normalized; no body ever read is a
--- refusal on its own, else GitHub's body not the one last read (the
+-- | The replace to make ('BodyPlan'), or every 'BodyRefusal' at once,
+-- in this order: the file's text refusals (a file that is not UTF-8 is
+-- its only refusal), a body empty once normalized; with no body read,
+-- that alone; with one read, GitHub's body not the one last read (the
 -- saved body compared with GitHub's verbatim). With nothing refused,
 -- the file's body normalized equal to GitHub's normalized is
 -- 'KeepBody'; else 'PostBody' with the normalized text. From a saved

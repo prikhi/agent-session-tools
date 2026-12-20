@@ -33,6 +33,10 @@ import AgentSessionTools.GitHub.Failure
     , RejectedError (..)
     , RejectedReason (..)
     , RejectedWrite (..)
+    , WriteFailureClass (..)
+    , describeApiFailure
+    , rejectedWords
+    , writeFailureClass
     )
 import AgentSessionTools.GitHub.Types (Branch (unBranch), NextCommand, PullNumber, Sha (unSha), numberText)
 import AgentSessionTools.Private (Hit (..), renderTerm)
@@ -56,23 +60,19 @@ import AgentSessionTools.Text (count, showText)
 
 
 -- | A @pr@ command could not read GitHub, write to it, read its write
--- back, read git, read the body file or use its state file, for the
--- command named under the profile named (which the next commands
--- carry). A GitHub read's or write's failure is in its own words
--- ('gitHubStop'; @doctor@ next for a refused token): a write GitHub
--- refused says so, with GitHub's message, and a rejection whose error
--- names the body asks for the count sent, since the limit's unit is
--- unsettled; a write GitHub did not answer says it may have landed. A
--- read-back that differs names every field that does and asks for a
--- look by hand. git's failure is in its own line, @doctor@ next. A body
--- file that could not be read names the file. A state file that does
--- not decode names @rm -f@ on it ('stateStop').
+-- back, read git, read the body file or use its state file: the stop
+-- line for the command (the first argument, as the stop prints it: @pr
+-- open@) under the profile (the second), which the next commands carry.
+-- A write's stop says in its what what GitHub did with the write
+-- ('writeFailureClass') and in its why GitHub's own words. A rejection
+-- whose error names the body asks for the count sent, since the size
+-- limit's unit is unsettled. The rest of the lines are in the case.
 pullStop :: Text -> Maybe ProfileName -> PullError -> Stop
 pullStop command profile = \case
     PullReadFailed failure -> gitHubStop command "GitHub could not be read" profile failure
     PullWriteFailed failure ->
         let stop = gitHubStop command (writeWhat failure) profile failure
-         in stop {why = stop.why <> bodyNamed failure}
+         in stop {why = writeWhy failure <> bodyNamed failure}
     ReadBackDiffered fields ->
         Stop
             { command
@@ -102,19 +102,16 @@ pullStop command profile = \case
             }
     PullStateUnusable failure -> stateStop command failure
   where
-    writeWhat = \case
-        Rejected _ -> "GitHub refused the write"
-        Challenged -> "GitHub refused the write"
-        GraphQLErrors _ -> "GitHub refused the write"
-        NotFound _ -> unanswered
-        RateLimited _ -> unanswered
-        ServerError _ -> unanswered
-        NoReply _ -> unanswered
-        Undecodable _ -> unanswered
-        UnexpectedStatus _ -> unanswered
-        DownloadFailed _ -> unanswered
-        PagingBroken _ -> unanswered
-    unanswered = "GitHub did not answer the write; it may have landed"
+    -- The what by the failure's class, the reading the exit follows too.
+    writeWhat failure = case writeFailureClass failure of
+        WriteRefused -> "GitHub refused the write"
+        WriteNotTaken -> "GitHub would not take the write; nothing was written"
+        WriteUnanswered -> "GitHub did not answer the write; it may have landed"
+    -- The why: a rejection's status and GitHub's words, the refusal
+    -- being in the what already; any other failure's own line.
+    writeWhy = \case
+        Rejected rejected -> rejectedWords rejected
+        other -> describeApiFailure other
     -- A rejection naming the body: the one live signal for the size
     -- limit's unit, so the agent is asked to report the count beside it.
     bodyNamed = \case
@@ -126,21 +123,20 @@ pullStop command profile = \case
         _ -> ""
 
 
--- | @open@ refused, one line per refusal in the order found, then one
--- next command on the last: when a pull request is open from the
--- branch already, @pr body N FILE@ under the profile (the body file the
--- call gave) when its body was read here, else @pr body N --current@;
--- else none. The text refusals as 'textStop' names them; a detached
--- @HEAD@ names its commit and asks for a branch; a branch not pushed
--- names it and, when origin has the branch at another commit, both
--- commits.
-pullOpenRefusalStop :: Maybe ProfileName -> FilePath -> NonEmpty OpenRefusal -> NonEmpty Stop
-pullOpenRefusalStop profile file refusals = withNext next $ fmap stopOf refusals
+-- | @open@ refused, one line per refusal in the order found, for the
+-- command (as the stop prints it: @pr open@). The next command follows
+-- the already-open refusal's saved-body standing: @pr body N FILE@
+-- (the body file the call gave) for a body read here, else @pr body N
+-- --current@, under the profile; none without that refusal. The text
+-- refusals as 'textStop' names them; a detached @HEAD@ names its commit
+-- and asks for a branch; a branch not pushed names it and, when origin
+-- has the branch at another commit, both commits.
+pullOpenRefusalStop :: Text -> Maybe ProfileName -> FilePath -> NonEmpty OpenRefusal -> NonEmpty Stop
+pullOpenRefusalStop command profile file refusals = withNext next $ fmap stopOf refusals
   where
-    command = "pr open"
     next = listToMaybe $ mapMaybe alreadyOpenNext $ NE.toList refusals
     alreadyOpenNext = \case
-        PullAlreadyOpen open -> Just $ case open.savedBody of
+        PullAlreadyOpen open -> Just $ case open.savedBodyStanding of
             BodySaved -> pullBodyNext profile open.number file
             NoBodySaved -> pullBodyCurrentNext profile open.number
         OpenTextRefused _ -> Nothing
@@ -169,7 +165,7 @@ pullOpenRefusalStop profile file refusals = withNext next $ fmap stopOf refusals
                 { command
                 , what = "a pull request is open from the branch already"
                 , site = "GitHub"
-                , why = "#" <> numberText open.number <> "; " <> alreadyOpenWords open.savedBody
+                , why = "#" <> numberText open.number <> "; " <> alreadyOpenWords open.savedBodyStanding
                 , next = Nothing
                 }
     alreadyOpenWords = \case
@@ -187,12 +183,13 @@ pullOpenRefusalStop profile file refusals = withNext next $ fmap stopOf refusals
                 <> "; push it first, then open"
 
 
--- | @ready@ refused: the number is not among the logged-in user's open
--- pull requests (not the user's, not open, or no such pull request: the
--- one search cannot tell), or it is and is not a draft; no next
--- command.
-pullReadyRefusalStop :: PullNumber -> ReadyRefusal -> Stop
-pullReadyRefusalStop number = \case
+-- | @ready@ refused, for the command (as the stop prints it: @pr
+-- ready@): the number is not among the logged-in user's open pull
+-- requests (not the user's, not open, or no such pull request: the one
+-- request @ready@ makes, the search for the logged-in user's open pull
+-- requests, cannot tell), or it is and is not a draft; no next command.
+pullReadyRefusalStop :: Text -> PullNumber -> ReadyRefusal -> Stop
+pullReadyRefusalStop command number = \case
     NotOurs ->
         Stop
             { command
@@ -209,19 +206,18 @@ pullReadyRefusalStop number = \case
             , why = "the logged-in user's and open, and ready for review already"
             , next = Nothing
             }
-  where
-    command = "pr ready"
 
 
--- | @body@ refused, one line per refusal in the order found, then one
--- next command on the last: @pr body N --current@ under the profile
--- when no body was read yet, or the body of the pull request moved
--- since it was last read; else none. The text refusals as 'textStop'
--- names them, in the body file; an empty body names the file.
-pullBodyRefusalStop :: Maybe ProfileName -> PullNumber -> FilePath -> NonEmpty BodyRefusal -> NonEmpty Stop
-pullBodyRefusalStop profile number file refusals = withNext next $ fmap stopOf refusals
+-- | @body@ refused, one line per refusal in the order found, for the
+-- command (as the stop prints it: @pr body@), then one next command on
+-- the last: @pr body N --current@ under the profile when no body was
+-- read yet, or the body of the pull request moved since it was last
+-- read; else none. The text refusals as 'textStop' names them, in the
+-- body file; an empty body names the file.
+pullBodyRefusalStop
+    :: Text -> Maybe ProfileName -> PullNumber -> FilePath -> NonEmpty BodyRefusal -> NonEmpty Stop
+pullBodyRefusalStop command profile number file refusals = withNext next $ fmap stopOf refusals
   where
-    command = "pr body"
     next =
         listToMaybe
             [ pullBodyCurrentNext profile number
@@ -235,7 +231,9 @@ pullBodyRefusalStop profile number file refusals = withNext next $ fmap stopOf r
                 { command
                 , what = "the body is empty"
                 , site = T.pack file
-                , why = "nothing but blank lines once normalized; a body is replaced with one, never emptied"
+                , why =
+                    "nothing but blank lines once normalized; a body is replaced with another, never emptied, "
+                        <> "since an empty file is a truncated or mis-redirected one far more often than a wish"
                 , next = Nothing
                 }
         BodyMovedSinceRead ->
@@ -296,7 +294,8 @@ textStop command file refused = case refused.refusal of
             { command
             , what = "the body is not UTF-8"
             , site = siteText Nothing
-            , why = "the bytes stop being UTF-8 at offset " <> showText offset <> "; write the file as UTF-8"
+            , why =
+                "the bytes stop being UTF-8 at offset " <> showText offset <> "; write the file as UTF-8"
             , next = Nothing
             }
   where

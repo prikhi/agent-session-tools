@@ -184,6 +184,10 @@ wrapTests =
         -- A tab right after a prose line is code too (a tab stop of four, the GFM spec's Tabs section).
         continuationLines "Text:\n\tcode\n" @?= []
         continuationLines "Text:\n   not code\n" @?= [2]
+        -- One to three spaces then a tab reach the same tab stop (the Tabs section's example "  ->foo->baz->->bim"
+        -- renders as an indented code block, the arrows its tabs).
+        continuationLines "Text:\n \tcode\n" @?= []
+        continuationLines "Text:\n   \tcode\n" @?= []
     , testCase "carriage returns do not hide a wrap: CRLF line ends, and a lone CR, which is a line end as sent" $ do
         continuationLines "one\r\ntwo\r\n" @?= [2]
         -- A lone CR is a line end to normalizeBody, so the body posts as two lines: the wrap is refused here too.
@@ -214,9 +218,9 @@ wrapTests =
 readBackTests :: [TestTree]
 readBackTests =
     [ testCase "as planned: no field differs; a plan with nothing planned compares the state and the readiness" $ do
-        differingFields planned readBack @?= []
-        differingFields unplanned readBack @?= []
-        differingFields unplanned (pullFrom 7 (branch "x") (fullSha "z") Draft "y" "w") @?= [ReadBackReadiness]
+        differing planned readBack @?= []
+        differing unplanned readBack @?= []
+        differing unplanned (pullFrom 7 (branch "x") (fullSha "z") Draft "y" "w") @?= [ReadBackReadiness]
     , testCase "each field made to differ names that field alone, by enumeration; a merged read-back is the state" $ do
         let cases =
                 [ (ReadBackState, closed)
@@ -227,31 +231,30 @@ readBackTests =
                 , (ReadBackReadiness, pullFrom 7 topic headA Draft "Add" "Body.")
                 ]
         map fst cases @?= [minBound .. maxBound]
-        mapM_ (\(field, pull) -> assertEqual (show field) [field] $ differingFields planned pull) cases
+        mapM_ (\(field, pull) -> assertEqual (show field) [field] $ differing planned pull) cases
         -- Every state but the planned one differs: one row per PullState constructor.
         mapM_
             ( \state ->
                 assertEqual (show state) [ReadBackState | state /= Open] $
-                    differingFields planned $
+                    differing planned $
                         pullAs state $
                             branch "main"
             )
             [minBound .. maxBound]
         -- A body planned closed reads back closed as planned.
-        differingFields (plannedAs Closed (Just "Body.") Nothing) closed @?= []
+        differing (plannedAs Closed (Just "Body.")) closed @?= []
     , testCase "the body is compared normalized on both sides; the title exactly" $ do
-        differingFields planned (pullFrom 7 topic headA Ready "Add" "Body. \r\n\n") @?= []
-        differingFields (plannedWith $ Just "Body.\r\n") readBack @?= []
-        differingFields planned (pullFrom 7 topic headA Ready "Add " "Body.") @?= [ReadBackTitle]
+        differing planned (pullFrom 7 topic headA Ready "Add" "Body. \r\n\n") @?= []
+        differing (plannedWith $ Just "Body.\r\n") readBack @?= []
+        differing planned (pullFrom 7 topic headA Ready "Add " "Body.") @?= [ReadBackTitle]
     , testCase "the write's own reply still a draft is the readiness differing, once, whatever was read back" $ do
-        let answeredDraft = plannedAs Open (Just "Body.") (Just Draft)
-        differingFields answeredDraft readBack @?= [ReadBackReadiness]
-        differingFields answeredDraft (pullFrom 7 topic headA Draft "Add" "Body.") @?= [ReadBackReadiness]
-        differingFields (plannedAs Open (Just "Body.") (Just Ready)) readBack @?= []
+        differingFields planned (Just Draft) readBack @?= [ReadBackReadiness]
+        differingFields planned (Just Draft) (pullFrom 7 topic headA Draft "Add" "Body.") @?= [ReadBackReadiness]
+        differingFields planned (Just Ready) readBack @?= []
     , testCase "several differing fields are listed in the sum's order: the state first, the readiness last" $ do
-        differingFields planned (pullFrom 7 topic (fullSha "b") Draft "Other" "Body.")
+        differing planned (pullFrom 7 topic (fullSha "b") Draft "Other" "Body.")
             @?= [ReadBackHead, ReadBackTitle, ReadBackReadiness]
-        differingFields planned (pullAs Closed $ branch "release") @?= [ReadBackState, ReadBackBase]
+        differing planned (pullAs Closed $ branch "release") @?= [ReadBackState, ReadBackBase]
         -- Every field at once lists the sum whole, in its order.
         let everything =
                 PullRequest
@@ -266,15 +269,15 @@ readBackTests =
                     , author = login "example-user"
                     , url = Url "https://github.test/example-org/example-repo/pull/7"
                     }
-        differingFields planned everything @?= [minBound .. maxBound]
+        differing planned everything @?= [minBound .. maxBound]
     ]
   where
     readBack = pullFrom 7 topic headA Ready "Add" "Body."
     planned = plannedWith $ Just "Body."
-    plannedWith body = plannedAs Open body Nothing
-    -- The plan at the state, with the body and the reply's readiness
-    -- given, the rest as the read-back holds them.
-    plannedAs state body answered =
+    plannedWith = plannedAs Open
+    -- The plan at the state, with the body given, the rest as the
+    -- read-back holds them.
+    plannedAs state body =
         Expected
             { state
             , head = Just PullHead {branch = topic, sha = headA}
@@ -282,7 +285,6 @@ readBackTests =
             , title = Just "Add"
             , body
             , readiness = Ready
-            , answered
             }
     unplanned =
         Expected
@@ -292,8 +294,9 @@ readBackTests =
             , title = Nothing
             , body = Nothing
             , readiness = Ready
-            , answered = Nothing
             }
+    -- The comparison for a write whose own reply is not compared (the REST writes).
+    differing expected = differingFields expected Nothing
     closed = pullAs Closed $ branch "main"
     baseElsewhere = pullAs Open $ branch "release"
     -- The read-back as planned but for its state and base, built whole.
@@ -341,9 +344,9 @@ openPlanTests =
             @?= Right ["OpenTextRefused InTitle", "OpenTextRefused InBody", "BranchNotPushed", "PullAlreadyOpen"]
     , testCase "a detached HEAD lists nothing else of the branch: its one refusal beside the text's" $
         openPlan terms (facts "Add" (NotUtf8At 0) Nothing) @?= Left (inBody (NotUtf8 0) :| [HeadDetached headA])
-    , testCase "an open pull request from the branch names the first alone, with the branch pushed at HEAD" $
+    , testCase "every open pull request from the branch is refused, one line each, with the branch pushed at HEAD" $
         openPlan terms (facts "Add" (Decoded "Body.") (Just pushed {openFrom = [open6 Nothing, open7]}))
-            @?= Left (alreadyOpen6 NoBodySaved :| [])
+            @?= Left (alreadyOpen6 NoBodySaved :| [alreadyOpen7])
     ]
   where
     facts titleText decoded branchFacts =
@@ -361,7 +364,8 @@ openPlanTests =
     inBody refusal = OpenTextRefused TextRefusedData {location = InBody, refusal}
     open6 savedBody = OpenFromHead {pull = pullFrom 6 topic headA Ready "Other" "Other.", savedBody}
     open7 = OpenFromHead {pull = pullFrom 7 topic headA Ready "Third" "Third.", savedBody = Nothing}
-    alreadyOpen6 savedBody = PullAlreadyOpen PullAlreadyOpenData {number = PullNumber 6, savedBody}
+    alreadyOpen6 savedBody = PullAlreadyOpen PullAlreadyOpenData {number = PullNumber 6, savedBodyStanding = savedBody}
+    alreadyOpen7 = PullAlreadyOpen PullAlreadyOpenData {number = PullNumber 7, savedBodyStanding = NoBodySaved}
     toList' (leading :| rest) = leading : rest
     constructorWord = \case
         OpenTextRefused refused -> "OpenTextRefused " <> show refused.location

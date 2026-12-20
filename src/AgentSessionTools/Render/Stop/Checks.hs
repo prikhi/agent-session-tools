@@ -32,7 +32,7 @@ import AgentSessionTools.Checks.Failure
 import AgentSessionTools.Checks.Render (redClassWords)
 import AgentSessionTools.Checks.Types (RedClass (..))
 import AgentSessionTools.GitHub.Checks (CheckName (..), JobName (..), RunAttempt (..), RunId (..))
-import AgentSessionTools.GitHub.Failure (ApiFailure (..), RejectedWrite (..), describeApiFailure)
+import AgentSessionTools.GitHub.Failure (ApiFailure (..), rejectedWords)
 import AgentSessionTools.GitHub.Types (PullNumber)
 import AgentSessionTools.Profile (ProfileName)
 import AgentSessionTools.Render.Stop (Stop (..), gitHubStop, stateStop)
@@ -80,9 +80,10 @@ checksClassifyStop profile number = \case
 -- is in its own words, @doctor@ next for a refused token. A post GitHub
 -- refused (a 403: the token's scope, or a run that cannot be re-run,
 -- the two refusals the endpoint's documentation lists; a 422, typed
--- 'Rejected': a request GitHub would not take, with GitHub's message)
--- names GitHub's refusal of the write, with @checks status N@ next; a
--- post that could not be made is in its own words. A post that landed
+-- 'Rejected': a request GitHub would not take) says so once, the why
+-- being GitHub's status and words ('rejectedWords'), with @checks
+-- status N@ next; a post that could not be made is in its own words. A
+-- post that landed
 -- whose record could not be written says both, names the file, and
 -- warns that a second rerun of the job would stack on the first. A name
 -- the rollup lacks, or one with no job behind it, names @checks status
@@ -92,11 +93,7 @@ checksRerunStop profile number = \case
     RerunReadFailed failure -> gitHubStop command "GitHub could not be read" profile failure
     RerunPostFailed Challenged ->
         gitHub "GitHub refused the rerun (403)" "the token lacks the scope, or the run cannot be re-run" statusAgain
-    RerunPostFailed (Rejected rejected) ->
-        gitHub
-            ("GitHub refused the rerun (" <> showText rejected.status <> ")")
-            (describeApiFailure $ Rejected rejected)
-            statusAgain
+    RerunPostFailed (Rejected rejected) -> gitHub "GitHub refused the rerun" (rejectedWords rejected) statusAgain
     RerunPostFailed failure -> gitHubStop command "the rerun could not be posted" profile failure
     RerunStateUnusable failure -> stateStop command failure
     RerunRecordUnwritten failure ->

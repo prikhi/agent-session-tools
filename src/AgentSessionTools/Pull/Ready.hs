@@ -55,13 +55,14 @@ readyPull input = runExceptT $ do
             orFail PullWriteFailed (markReady nodeId) >>= \case
                 NotSent request -> pure $ Right ReadyNotSent {request}
                 Posted answered -> do
-                    pull <- readBackAgainst input.repository input.number $ expected answered
+                    pull <- readBackAgainst input.repository input.number expected (Just answered)
                     pure $ Right $ MarkedReady $ writtenPull pull
   where
-    -- What the read-back must show: open and ready, with the readiness
-    -- the mutation's own reply reported; the rest was not planned here,
-    -- since ready reads nothing of the pull request before the write.
-    expected answered =
+    -- What the read-back must show: open and ready, the mutation's own
+    -- reply compared too (the Just above); the rest was not planned
+    -- here, since ready reads nothing of the pull request before the
+    -- write.
+    expected =
         Expected
             { state = Open
             , head = Nothing
@@ -69,5 +70,4 @@ readyPull input = runExceptT $ do
             , title = Nothing
             , body = Nothing
             , readiness = Ready
-            , answered = Just answered
             }

@@ -3,14 +3,15 @@
 {- | Writing to workflow runs: a job re-run, the one write the tool makes
 to GitHub Actions, kept apart from the reads, so a command that only
 reads cannot post. Two interpreters: GitHub's, and the one @--dry-run@
-installs, which posts nothing and answers as a landed post would. The
-path is a function beside the interpreter; the requests the operation
-makes are a constant beside it.
+installs, which posts nothing and answers as a landed post would;
+'runRunWritesFor' picks one by the mode. The path is a function beside
+the interpreter; the requests the operation makes are a constant beside
+it.
 -}
 module AgentSessionTools.GitHub.Effect.RunWrites
     ( RunWrites (..)
     , rerunJob
-    , runWritesFor
+    , runRunWritesFor
     , runRunWritesGitHub
     , runRunWritesDryRun
     , rerunJobRequests
@@ -51,8 +52,9 @@ rerunJob repository jobId = send $ RerunJob repository jobId
 
 -- | The interpreter the mode picks: GitHub's under 'Post', the one that
 -- posts nothing under 'DryRun'.
-runWritesFor :: (IOE :> es, Log :> es, Clock :> es) => WriteMode -> Client -> Eff (RunWrites : es) a -> Eff es a
-runWritesFor = \case
+runRunWritesFor
+    :: (IOE :> es, Log :> es, Clock :> es) => WriteMode -> Client -> Eff (RunWrites : es) a -> Eff es a
+runRunWritesFor = \case
     Post -> runRunWritesGitHub
     DryRun -> const runRunWritesDryRun
 

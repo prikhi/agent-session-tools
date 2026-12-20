@@ -25,9 +25,9 @@ import AgentSessionTools.Files (Files, runFilesIO)
 import AgentSessionTools.Git (Git, runGitProcess)
 import AgentSessionTools.GitHub.Client (Client)
 import AgentSessionTools.GitHub.Effect.Activity (Activity, runActivityGitHub)
-import AgentSessionTools.GitHub.Effect.PullWrites (PullWrites, pullWritesFor)
+import AgentSessionTools.GitHub.Effect.PullWrites (PullWrites, runPullWritesFor)
 import AgentSessionTools.GitHub.Effect.Pulls (Pulls, runPullsGitHub)
-import AgentSessionTools.GitHub.Effect.RunWrites (RunWrites, runWritesFor)
+import AgentSessionTools.GitHub.Effect.RunWrites (RunWrites, runRunWritesFor)
 import AgentSessionTools.GitHub.Effect.Runs (Runs, runRunsGitHub)
 import AgentSessionTools.GitHub.Write (WriteMode (..))
 import AgentSessionTools.Log (Log, runLogNowhere, runLogStderr)
@@ -67,13 +67,13 @@ runGitHubDryRun = runGitHubFor DryRun
 
 
 -- | The stack under the mode: every read real, each write effect's
--- interpreter picked by the effect's own function ('runWritesFor',
--- 'pullWritesFor'), so the wiring decides nothing.
+-- interpreter picked by the effect's own function ('runRunWritesFor',
+-- 'runPullWritesFor'), so the wiring decides nothing.
 runGitHubFor :: WriteMode -> Client -> Eff GitHubStack a -> IO a
 runGitHubFor mode client =
     runLocal
         . runPullsGitHub client
         . runActivityGitHub client
         . runRunsGitHub client
-        . runWritesFor mode client
-        . pullWritesFor mode client
+        . runRunWritesFor mode client
+        . runPullWritesFor mode client

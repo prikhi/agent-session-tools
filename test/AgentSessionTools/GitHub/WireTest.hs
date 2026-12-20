@@ -79,7 +79,7 @@ import AgentSessionTools.GitHub.Checks
     , parseCheckConclusionRest
     , parseCheckStatusRest
     )
-import AgentSessionTools.GitHub.Failure (RejectedError (..))
+import AgentSessionTools.GitHub.Failure (RejectedCode (..), RejectedError (..))
 import AgentSessionTools.GitHub.Internal.Http.Paging (Connection (..))
 import AgentSessionTools.GitHub.Internal.Wire
     ( SearchPage (..)
@@ -316,17 +316,24 @@ writes =
                         path
                         422
                         "Validation Failed"
-                        [ (codedError "custom")
+                        [ (codedError CodeCustom)
                             { message = Just "A pull request already exists for example-org:feature-2."
                             , resource = Just "PullRequest"
                             }
-                        , (codedError "missing_field") {field = Just "head", resource = Just "PullRequest"}
+                        , (codedError CodeMissingField) {field = Just "head", resource = Just "PullRequest"}
                         ]
                 bare <- editFile "rejected-write.json" [] $ KeyMap.delete "errors"
                 parseEither (decodeRejectedWrite path 422) bare
                     @?= Right (rejectedWrite path 422 "Validation Failed" [])
                 silent <- editFile "rejected-write.json" [] $ KeyMap.delete "message"
                 failsNaming "message" (decodeRejectedWrite path 422) silent
+                -- A code the page does not list fails by name: the vendor enum has no catch-all.
+                let unlisted =
+                        object
+                            [ "message" .= ("Validation Failed" :: Text)
+                            , "errors" .= [object ["code" .= ("exploded" :: Text)]]
+                            ]
+                failsNaming "code: unknown value \"exploded\"" (decodeRejectedWrite path 422) unlisted
         ]
 
 

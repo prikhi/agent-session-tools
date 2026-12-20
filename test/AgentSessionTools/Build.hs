@@ -128,6 +128,7 @@ import AgentSessionTools.GitHub.Checks
     )
 import AgentSessionTools.GitHub.Failure
     ( GitHubSaidData (..)
+    , RejectedCode
     , RejectedError (..)
     , RejectedReason (..)
     , RejectedWrite (..)
@@ -232,13 +233,13 @@ pull number author state headSha mergeable =
 -- into main, at the readiness, with the title and the body; its
 -- mergeable state not computed, as a fresh one's is.
 pullFrom :: Int -> Branch -> Sha -> Readiness -> Text -> Text -> PullRequest
-pullFrom number headBranch headSha readiness heading body =
+pullFrom number headBranch headSha readiness titleText body =
     PullRequest
         { number = PullNumber number
         , state = Open
         , head = PullHead {branch = headBranch, sha = headSha}
         , base = branch "main"
-        , title = heading
+        , title = titleText
         , body
         , readiness
         , mergeable = MergeableUnknown
@@ -288,7 +289,7 @@ rejectedWrite path status message errors =
 
 -- | An error entry of a rejection carrying its code alone: no message,
 -- field or resource.
-codedError :: Text -> RejectedError
+codedError :: RejectedCode -> RejectedError
 codedError code = RejectedError {code, message = Nothing, field = Nothing, resource = Nothing}
 
 

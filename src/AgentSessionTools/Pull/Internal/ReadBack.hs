@@ -21,10 +21,10 @@ import AgentSessionTools.Pull.Types (ReadBackField (..))
 
 -- | What the pull request must read back as: each field the write
 -- planned, 'Nothing' for one it did not. The state and the readiness
--- are never 'Nothing', since every write has both in hand: open and
--- ready plan an open pull request, body the state it read before the
--- write; open plans the readiness asked for, ready plans ready, body
--- the readiness read before.
+-- are never 'Nothing', since every write has both in hand. The state:
+-- open and ready plan open; body plans the state it read before the
+-- write. The readiness: open plans what was asked, ready plans ready,
+-- body what it read before.
 data Expected = Expected
     { state :: PullState
     -- ^ Open, closed or merged.
@@ -38,23 +38,23 @@ data Expected = Expected
     -- ^ The body, compared normalized on both sides.
     , readiness :: Readiness
     -- ^ Draft or ready.
-    , answered :: Maybe Readiness
-    -- ^ The readiness the write's own reply reported, when it reported
-    -- one (the mark-ready mutation's payload); a reply still a draft
-    -- counts as the readiness differing, whatever the read-back shows.
     }
     deriving stock (Eq, Show)
 
 
 -- | Every field of the pull request read back that differs from what
 -- the write expected, in 'ReadBackField''s order, each once; a field
--- the plan left out is not compared. From a plan of base @main@ read
--- back merged into @main@ with the planned title the fields are
+-- the plan left out is not compared. The second argument is the
+-- readiness the write's own reply reported, when it reported one (the
+-- mark-ready mutation's payload; 'Nothing' for the REST writes, whose
+-- reply is not compared): a reply still a draft is the readiness
+-- differing, whatever the read-back shows. From a plan of base @main@
+-- read back merged into @main@ with the planned title the fields are
 -- @[ReadBackState]@; from one read back open with another title,
 -- @[ReadBackTitle]@; from a ready plan whose mutation answered a draft,
 -- read back ready, @[ReadBackReadiness]@.
-differingFields :: Expected -> PullRequest -> [ReadBackField]
-differingFields expected pull =
+differingFields :: Expected -> Maybe Readiness -> PullRequest -> [ReadBackField]
+differingFields expected answered pull =
     [ReadBackState | pull.state /= expected.state]
         <> [ReadBackHead | differs expected.head pull.head]
         <> [ReadBackBase | differs expected.base pull.base]
@@ -62,7 +62,8 @@ differingFields expected pull =
         <> [ReadBackBody | differs (normalizeBody <$> expected.body) (normalizeBody pull.body)]
         <> [ReadBackReadiness | pull.readiness /= expected.readiness || answeredDiffers]
   where
-    answeredDiffers = differs expected.answered expected.readiness
+    -- The reply's readiness, when it reported one, against the planned one.
+    answeredDiffers = maybe False (/= expected.readiness) answered
     -- A planned value against the one found: a field not planned never differs.
     differs :: (Eq a) => Maybe a -> a -> Bool
     differs planned found = maybe False (/= found) planned

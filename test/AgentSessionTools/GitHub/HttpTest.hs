@@ -68,6 +68,7 @@ import AgentSessionTools.GitHub.Failure
     , EntryCounts (..)
     , PageCounts (..)
     , PagingProblem (..)
+    , RejectedCode (..)
     , RejectedError (..)
     , RejectedReason (..)
     , RejectedWrite (..)
@@ -304,11 +305,11 @@ statuses =
                                         version
                                         422
                                         "Validation Failed"
-                                        [ (codedError "custom")
+                                        [ (codedError CodeCustom)
                                             { message = Just "A pull request already exists for example-org:feature-2."
                                             , resource = Just "PullRequest"
                                             }
-                                        , (codedError "missing_field")
+                                        , (codedError CodeMissingField)
                                             { field = Just "head"
                                             , resource = Just "PullRequest"
                                             }

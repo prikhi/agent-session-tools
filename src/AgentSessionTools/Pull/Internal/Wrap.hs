@@ -1,22 +1,12 @@
 {- | Which lines of a body continue the line before them: GitHub renders
 a newline in a pull request body as a line break ("Basic writing and
-formatting syntax", Line breaks: in issues, pull requests and
-discussions a line break is rendered where it is written), so a
-paragraph wrapped at a width shows as ragged short lines.
+formatting syntax", Line breaks), so a wrapped paragraph posts ragged.
 'continuationLines' is conservative: it never flags a line in fenced
-code, a line that starts a Markdown block (a list item, a quote, a
-heading, a table row, HTML, a rule) or a line indented four spaces or
-more (code). It does flag a plain line after a list item or a quote, as
-continuing it. The block rules copy the GitHub Flavored Markdown Spec
-(github.github.com/gfm/, 0.29-gfm): Indented code blocks ('codeIndent'
-= 4; a tab counts to a tab stop of 4, the spec's Tabs section), Fenced
-code blocks, ATX headings, Thematic breaks, HTML blocks, Tables, Block
-quotes, List items. The Markdown parsers on Hackage (@commonmark@'s
-@Commonmark.Blocks@, @cmark@) were read and refused: a block parser is
-a dependency of its own for a conservative six-kind line classifier;
-the entry "The wrapped-paragraph refusal is added, lifted from the
-client's rule" in @docs/agents/decisions.md@. Pure; the pre-checks of
-"AgentSessionTools.Pull.Internal.Prechecks" call it.
+code, one that starts a Markdown block or one indented as code, the
+blocks as the GitHub Flavored Markdown Spec (github.github.com/gfm/,
+0.29-gfm) defines them, 'kind' naming each section; it does flag a
+plain line after a list item or a quote. Pure. Why no Markdown parser:
+the entry "The wrapped-paragraph refusal is added, lifted from the client's rule".
 -}
 module AgentSessionTools.Pull.Internal.Wrap
     ( continuationLines
@@ -74,22 +64,30 @@ continuationLines body = go False Blank $ zip [1 ..] $ T.lines lineEndsAsSent
         Standalone -> False
 
 
--- | One line's kind, by the first rule that fits: blank; code by its
--- indent (four spaces or a tab); a fence; a heading, a table row or
--- HTML by its first character; a rule (three or more of one of @-@,
--- @*@, @_@, spaces between allowed); a list item (@-@, @*@, @+@, a
--- number with @.@ or @)@) or a quote; else prose.
+-- | One line's kind, by the first rule that fits, each a section of the
+-- GFM spec: blank; code by its indent in columns (Indented code
+-- blocks, with a tab reaching the next 'tabStop'); a fence (Fenced
+-- code blocks); a heading, a table row or HTML by its first character
+-- (ATX headings, Tables, HTML blocks); a rule (Thematic breaks: three
+-- or more of one of @-@, @*@, @_@, spaces between allowed); a list item
+-- (List items: @-@, @*@, @+@, a number with @.@ or @)@) or a quote
+-- (Block quotes); else prose. From @" \\tcode"@ it is 'Standalone';
+-- from @"   code"@, 'Prose'.
 kind :: Text -> LineKind
 kind line
     | T.all isSpace line = Blank
-    | indent >= codeIndent || "\t" `T.isPrefixOf` line = Standalone
+    | indent >= codeIndent = Standalone
     | any (`T.isPrefixOf` stripped) ["```", "~~~"] = Fence
     | any (`T.isPrefixOf` stripped) ["#", "|", "<"] = Standalone
     | isRule = Standalone
     | any (`T.isPrefixOf` stripped) ["- ", "* ", "+ ", ">"] || numbered = Opener
     | otherwise = Prose
   where
-    indent = T.length $ T.takeWhile (== ' ') line
+    -- The leading spaces and tabs as columns: a space is one, a tab
+    -- reaches the next tab stop.
+    indent = foldl' column 0 $ T.unpack $ T.takeWhile (`elem` [' ', '\t']) line
+    column used ' ' = used + 1
+    column used _ = (used `div` tabStop + 1) * tabStop
     stripped = T.stripStart line
     isRule = T.length compact >= 3 && any (\mark -> T.all (== mark) compact) ['-', '*', '_']
     compact = T.filter (not . isSpace) stripped
@@ -98,7 +96,14 @@ kind line
          in not (T.null digits) && any (`T.isPrefixOf` after) [". ", ") "]
 
 
--- | The indent at which a line is code: four spaces (the GFM spec, 4.4
+-- | The indent at which a line is code: four columns (the GFM spec, 4.4
 -- Indented code blocks: "indented four or more spaces").
 codeIndent :: Int
 codeIndent = 4
+
+
+-- | The columns a tab reaches in block structure: the next multiple of
+-- four (the GFM spec, 2.2 Tabs: "tabs behave as if they were replaced
+-- by spaces with a tab stop of 4 characters").
+tabStop :: Int
+tabStop = 4
