@@ -107,8 +107,10 @@
   demand the same result and the same request count from each; among them,
   the pr writes by mode (under `DryRun` the server sees nothing and each
   answer is the request not sent; under `Post` the server sees each
-  request's verb and path) and a 422 on the open, `Rejected` with GitHub's
-  typed facts through both interpreters and nothing held. The job
+  request's verb and path, and the mutation's body carries its document
+  and the node id, so the request shown is the one sent) and a 422 on
+  the open, `Rejected` with GitHub's typed facts through both
+  interpreters and nothing held. The job
   log's redirect is served by the same server: its API path answers a 302
   whose `Location` is the server's own storage path, and the case asserts
   the second request carries no Authorization header and does carry the
@@ -127,8 +129,9 @@
   their derivation is the checks and runs groups' haddock in
   `GitHub.WireTest`. `rejected-write.json` is synthetic in the shape the
   REST troubleshooting page documents for a 422 (a `message`, an `errors`
-  array of entries with a `code`; the per-entry `message`, `field` and
-  `resource` as the community's captures show them). `pull-listed.json` is
+  array of entries with a `code`, one of the page's six, the vendor enum
+  `RejectedCode` in `GitHub.Failure`; the per-entry `message`, `field`
+  and `resource` as the community's captures show them). `pull-listed.json` is
   a pull request as the listing lists it: `pull-open.json` less the twelve
   keys a listing item lacks, the keys of a live listing's item (36, no
   `mergeable`) with neutral values; the derivation is named in the parity
@@ -235,10 +238,18 @@
   (`pr-ready.json`, `pr-ready-dry-run.json`) with its refusals and a
   read-back still a draft; `body` never read, moved, unchanged with
   nothing sent (`pr-body-unchanged.json`), replaced (`pr-body.json`,
-  `pr-body-dry-run.json`) and `--current` (`pr-body-current.json`, the
-  state file's `pulls-state.json` with a `\r\n` body, pinning the
-  verbatim save); `files` (`pr-files.json`); the request counts, the exit
-  lists tied both ways, the text forms. `AgentSessionTools.Pull.DecisionsTest`,
+  `pr-body-dry-run.json`), a read-back into another base or of another
+  readiness after the replace, and `--current` (`pr-body-current.json`,
+  the state file's `pulls-state.json` with a `\r\n` body, pinning the
+  verbatim save; the text form's cut: a long body cut on a line
+  boundary with the lines left out counted, the first line counted too,
+  a block landing on the limit printed whole); `files` (`pr-files.json`);
+  the request counts, the exit lists tied both ways, the text forms. The
+  write's failure classes by enumeration and the rejection codes' round
+  trip through the page's spelling are
+  `AgentSessionTools.GitHub.FailureTest`'s; `renderStops` over three
+  stops, each stop's line in order and the next line last and once, is
+  `AgentSessionTools.RenderTest`'s. `AgentSessionTools.Pull.DecisionsTest`,
   named under the tree for the fence, covers the pure decisions: the
   UTF-8 decode and the normalization (with its idempotence property),
   every clause of the text checks, the wrap rule's nine cases, the
@@ -252,9 +263,9 @@
   terms the pre-checks scan with (`terms = scanTerms
   setting.here.profiles` in `Console.AgentSessionTools.Command.Pull`;
   `scanTerms` itself is tested in `ScanTest`); the write mode's choice
-  of interpreter (`pullWritesFor mode client` in
-  `Console.AgentSessionTools.Stack`, a library function per write
-  effect, each with a parity case); `pr open`'s base default
+  of interpreter (`runPullWritesFor mode client` and `runRunWritesFor
+  mode client` in `Console.AgentSessionTools.Stack`, a library function
+  per write effect, each with a parity case); `pr open`'s base default
   (`baseRequired` in `Console.AgentSessionTools.Setup` calling
   `openBase`, whose three-row case is in `PullTest`); and the stops'
   printing (`orStops` in `Console.AgentSessionTools.Finish` calling

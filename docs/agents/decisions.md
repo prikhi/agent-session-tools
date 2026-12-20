@@ -3898,8 +3898,12 @@ old arm dead, and a refused rerun fell to the plain GitHub stop,
 losing its next line). The already-open check of `pr open` is a
 pre-check read, not GitHub's 422: `Pulls` gains `ListOpenPullsFromHead`
 (`GET /repos/{owner}/{repo}/pulls?head=OWNER:BRANCH&base=BASE&state=open`,
-one request, one page: at most one open pull request comes from a head
-into a base). Reason: the 422 for a duplicate names `OWNER:BRANCH`,
+one request, one page; GitHub holds one open pull request per head and
+base, the duplicate's 422 below being its refusal of a second, so one
+at most comes, and the plan refuses each the listing answers, one
+`PullAlreadyOpen` line each, asserting nothing of the count: the entry
+"The already-open refusal's next command follows the saved body").
+Reason: the 422 for a duplicate names `OWNER:BRANCH`,
 never the number (UNCERTAIN: no documentation page states that 422;
 the receipts are the action `peter-evans/create-pull-request`'s match
 on the message text "A pull request already exists for" in its
@@ -4134,9 +4138,13 @@ leaf count.
 the lines that continue the line before them, found by
 `Pull.Internal.Wrap.continuationLines`: a prose line after a prose line, or
 after a list item or a quote; never a line in fenced code, a heading, a
-table row, HTML, a rule, or a line indented four spaces or more (a tab
-counting as the spec's Tabs section says: in block structure a tab
-behaves as if replaced by spaces to a tab stop of 4). The lines are
+table row, HTML, a rule, or a line indented four columns or more, the
+indent counted in columns with a tab reaching the next tab stop of 4
+(`tabStop`, a named constant beside `codeIndent`; the spec's Tabs
+section: "tabs behave as if they were replaced by spaces with a tab
+stop of 4 characters", its second example two spaces then a tab before
+`foo`, an indented code block), so one to three spaces then a tab is
+code too. The lines are
 split as `normalizeBody` splits them (`\r\n` and a lone `\r` are line
 ends), so the numbers count the lines the body posts with: the entry
 "A body's lines are split on the newline, a carriage return before it
@@ -4272,30 +4280,43 @@ decodes); the first live open with an empty body is recorded here.
 
 ## 2026-12-20: A write's failure exits by its failure; every differing field is named
 
-`pullErrorExit`: `PullWriteFailed` of a `Rejected`, `Challenged` or
-`GraphQLErrors` failure is 3 (nothing written; the entry "A mutation
-GitHub refuses exits 3" for the third); every other write failure goes
-through `apiFailureExit`: a `NotFound` is 2, as a read's is, since
-the write's target was not found and nothing landed (no such pull
-request: one gone between `pr ready`'s search and its mutation); a
-transport or 5xx failure is 6, since the write may have landed and the
-pre-checks make the retry safe (`open` meets its own already-open
+`pullErrorExit`: `PullWriteFailed` exits by the class of its failure,
+read once by `writeFailureClass` in `GitHub.Failure`
+(`WriteFailureClass`: `WriteRefused`, `WriteNotTaken`,
+`WriteUnanswered`), the reading the stop line's `what` follows too
+(`writeWhat` in `Render.Stop.Pull`), so the words and the code never
+part. `WriteRefused` (`Rejected`, `Challenged`, `GraphQLErrors`) is 3,
+nothing written (the entry "A mutation GitHub refuses exits 3" for the
+third); the other two classes go through `apiFailureExit`.
+`WriteNotTaken`, a reply GitHub gave before taking the write, nothing
+landed: `NotFound` is 2, as a read's is, since the write's target was
+not found (no such pull request: one gone between `pr ready`'s search
+and its mutation); `RateLimited` and `UnexpectedStatus` are 6.
+`WriteUnanswered`, no answer the tool could read, so the write may
+have landed: `NoReply`, `ServerError` and `Undecodable` (a 2xx whose
+body did not decode) are 6, with `DownloadFailed` and `PagingBroken`
+sorted there since neither arises on a write; the retry is safe
+because the pre-checks refuse it (`open` meets its already-open
 pre-check; `ready`'s retry is refused as `NotADraft`; `body`'s as
 moved, the saved body being the one read before the write, with
-`pr body N --current` next); a reply GitHub gave without taking the
-write (a rate limit, a status the tool does not handle, a reply it
-could not decode) is 6 too, nothing landed; `ReadBackDiffered
-(NonEmpty ReadBackField)` is 5 with every differing field named, the
-client's list reshaped (the block's single field would hide a second);
+`pr body N --current` next). `ReadBackDiffered (NonEmpty
+ReadBackField)` is 5 with every differing field named, the client's
+list reshaped (the block's single field would hide a second);
 `PullGitFailed` 6, `PullFileUnread` 2 for a missing file and 6
-otherwise, `PullStateUnusable` 6. The stop line's `what` for a write's
-failure says which of the three it is: `GitHub refused the write` for
-the three that exit 3, `GitHub would not take the write; nothing was
-written` for the answers GitHub gave without taking it (the 404 among
-them), `GitHub did not answer the write; it may have landed` for the
-transport and 5xx failures alone (`writeWhat` in `Render.Stop.Pull`),
-so the agent reads the retry from the words as well as the exit.
-`apiFailureExit` itself gains a
+otherwise, `PullStateUnusable` 6. The stop line's `what` says the
+class: `GitHub refused the write`, `GitHub would not take the write;
+nothing was written`, `GitHub did not answer the write; it may have
+landed`, so the agent reads the retry from the words as well as the
+exit; its why is GitHub's own words, a rejection's as `rejectedWords`
+(`GitHub.Failure`, beside `describeApiFailure`) gives them, the status
+then what GitHub said, since the what says the refusal already:
+`agent-session-tools: pr open: GitHub refused the write (GitHub); a
+422: Validation Failed; <each error's words>.`; the rerun's stop the
+same way, `agent-session-tools: checks rerun: GitHub refused the rerun
+(GitHub); a 422: Validation Failed; ...` then `next:
+agent-session-tools checks status N`; `describeApiFailure`'s own line
+for a rejection, `GitHub refused the write (422): ...`, is unchanged
+and serves the reads' stops. `apiFailureExit` itself gains a
 third arm, `Rejected` to 3, past the two the title of the entry
 "`apiFailureExit` maps `NotFound` to a usage error and every other
 failure to unreachable" states: that entry's two reasons (a call the
@@ -4305,13 +4326,16 @@ write, which is the exit table's 3. The constructor is not spelled
 tree.
 
 Refused: the client's exit 5 for a write with no clear answer (the exit
-table's 6 says retry, which is safe here).
+table's 6 says retry, which is safe here); a reply that did not decode
+read as not taken (a 2xx is GitHub taking the write; what the tool
+could not read may have landed).
 
 Doubts: a 5xx on `open` whose write landed opens nothing twice, since
 the retry's listing finds it; `body`'s retry re-reads and compares. A
-rejection's stop line carries the phrase twice, the `what` and then
-`describeApiFailure`'s older line, `GitHub refused the write (422):
-...`, which `FailureTest` and the threads stop pin.
+rejection's stop line once carried the phrase twice, the `what` and
+then `describeApiFailure`'s line; `rejectedWords` retired the second
+(above), and `FailureTest` and the threads stop still pin the
+describer's line.
 
 ## 2026-12-20: The pr text forms and their words
 
@@ -4338,20 +4362,28 @@ checks' request line reads it too).
 
 The `--current` text form cuts the body at `currentBodyShown` in
 `Pull.Types`, 20,000 characters counted over the indented lines as
-printed, on a line boundary, the first line always shown, and ends
-with one line naming the lines left out and where the whole body is
-(`pulls/<pr>.json` under the state dir, and `--json`, which keeps the
-body exact). Reason: the
+printed, each with its newline, the first line like any other: the cut
+falls on a line boundary before the first line that would carry the
+block past the limit, so a block landing on it prints whole, and a
+body whose first line alone passes it prints no line of the body; when
+lines are left out the form ends with one line naming them and where
+the whole body is (`the 1 line left out is in pulls/<pr>.json under
+the state dir, and under --json`; the verb follows the count, `the 102
+lines left out are in`; `--json` keeps the body exact). Reason: the
 harness keeps an output past about 30 KB in a file and hands the agent
 a short preview in its place, so a real body (42,638 bytes on this
 repository's pull request 5 in the lane's live run) would never reach
-the agent inline; the watch's cut of a body is the precedent
-(`bodyCutLength`, the amendment of the entry "A body's lines are split
-on the newline, a carriage return before it dropped").
+the agent inline; the harness's bound is in bytes and the count is in
+characters, so the margin under 30 KB covers a character of more than
+one byte (the constant's reason); the watch's cut of a body is the
+precedent (`bodyCutLength`, the amendment of the entry "A body's lines
+are split on the newline, a carriage return before it dropped").
 
 Refused: the block's `PR #N draft|ready SHA BASE URL` as the first
 line (the tree's verdict lines open with the marker word); the whole
-body in the `--current` text form (above).
+body in the `--current` text form (above); the first line always shown
+(the bound is on the output whole, so a first line past the limit
+would breach it).
 
 Doubts: the cut's length is a judgment under the harness's bound,
 named in the constant's reason; a body under it prints whole.
@@ -4388,11 +4420,19 @@ where `RejectedReason` is `GitHubSaid GitHubSaidData`, the record
 `GitHubSaidData {message :: Text, errors :: [RejectedError]}`, for a
 body of the troubleshooting page's shape and
 `UnshapedBody Text` for any other, the text its first 200 characters
-(echoed input); `RejectedError` carries the entry's `code` and, where
-present, its `message`, `field` and `resource` (the names are the
-builder's, under the Types law). Nothing composes these into words but
-`describeApiFailure`, for the stop line; the fixture
-`rejected-write.json` and its decoder test follow the shape. Reason:
+(echoed input); `RejectedError` carries the entry's `code`, the vendor
+enum `RejectedCode` with the troubleshooting page's six (`missing`,
+`missing_field`, `invalid`, `already_exists`, `unprocessable`,
+`custom`), decoded by name through `fromName` (the Types law's vendor
+enum, no catch-all: an unlisted code fails the decode by name, and the
+whole body is then kept as `UnshapedBody`, GitHub's message inside it),
+and, where present, its `message`, `field` and `resource` (the names
+are the builder's, under the Types law). Nothing composes these into
+words but `saidWords` in `GitHub.Failure`, which `describeApiFailure`
+(a read's line) and `rejectedWords` (a write's stop, the entry "A
+write's failure exits by its failure; every differing field is named")
+share; the fixture `rejected-write.json`, its decoder test and the
+codes' round trip in `FailureTest` follow the shape. Reason:
 the Types law (a refusal's payload is typed facts; `Text` appears only
 as echoed input) and the one rendering at the boundary; the first
 build's `message :: Text` with `errors :: [Text]` held lines the
@@ -4409,7 +4449,8 @@ GitHub's or the body's by context (one field, two meanings).
 Doubts: the entry's fields (`code`, `message`, `field`, `resource`) are
 the troubleshooting page's and the community captures' (read on
 2026-12-20); a field GitHub adds goes unread until a decoder reads it,
-and the `--json` form shows what was decoded, not the body.
+a code GitHub adds drops the body to `UnshapedBody` until a constructor
+reads it, and the `--json` form shows what was decoded, not the body.
 
 ## 2026-12-20: The dry-run constructors and the write's words are renamed
 
@@ -4433,10 +4474,29 @@ operation and `listOpenPullsFrom` to `listOpenPullsFromHead` its
 function (the fake's `ListedOpenPullsFrom` to `ListedOpenPullsFromHead`
 with it), and
 `readyMutationName` to `readyCall`, which holds the mutation's name and
-its document as one value. Reason: the review table's coinage row (a
-taught word that names one concrete thing is replaced by that thing's
-name) and the plain-words law; one write with three words is three
-greps for one event.
+its document as one value. The second round's renames, by the same
+test: the choosers `pullWritesFor` and `runWritesFor` to
+`runPullWritesFor` and `runRunWritesFor` (the effect's `run` prefix, as
+their siblings); `withBodyNumber` to `bodyNumbered`, the open's
+`withBodyFile` to `withOpenBody` and the body's `withFile` to
+`withBodyFile`, with `filesNumbered` added beside them
+(`Cli.Internal.PullLine`); the command names `openCommand`,
+`readyCommand`, `bodyCommand` and `filesCommand` (`Cli.Pull`); the
+fake's `OpenPullsFromData` to `ListedOpenPullsFromHeadData`;
+`PullAlreadyOpenData.savedBody` to `savedBodyStanding`
+(`OpenFromHead.savedBody` keeps its name, being the body);
+`Expected.answered` dropped for a second argument of `differingFields`
+and `readBackAgainst`, the mutation's own answer; `heading` to
+`titleText` in the test builder `pullFrom`; the test bindings named
+for the edit to `replaced` and `replacing`; and the new names
+`WriteFailureClass` (`WriteRefused`, `WriteNotTaken`,
+`WriteUnanswered`), `writeFailureClass`, `rejectedWords`,
+`RejectedCode` with its six (`CodeMissing`, `CodeMissingField`,
+`CodeInvalid`, `CodeAlreadyExists`, `CodeUnprocessable`, `CodeCustom`),
+`rejectedCodeName`, `parseRejectedCode` and `tabStop`. Reason: the
+review table's coinage row (a taught word that names one concrete thing
+is replaced by that thing's name) and the plain-words law; one write
+with three words is three greps for one event.
 
 Refused: the help's "replace" changed to GitHub's own verb ("update",
 the PATCH page's word: a fourth word, and the agent reads the help);
@@ -4472,13 +4532,17 @@ reads them before the retry the exit does not suggest.
 ## 2026-12-20: The already-open refusal's next command follows the saved body
 
 `PullAlreadyOpen` carries `PullAlreadyOpenData`: the number, and
-`savedBody :: SavedBodyStanding`, whether a body of that pull request
-is saved in `pulls/<pr>.json` (`BodySaved` or `NoBodySaved`): the next
-line is `pr body N FILE` when one is saved and `pr body N --current`
-when none is, the stop's why saying which. `pr open` reads the state
-file for N on this refusal alone, a local read with no request, in the
-command beside the listing (`OpenFromHead {pull, savedBody :: Maybe
-SavedBody}` is the fact read; the pure plan maps it to the standing).
+`savedBodyStanding :: SavedBodyStanding`, whether a body of that pull
+request is saved in `pulls/<pr>.json` (`BodySaved` or `NoBodySaved`):
+the next line is `pr body N FILE` when one is saved and `pr body N
+--current` when none is, the stop's why saying which. `pr open` reads
+the state file for each pull request the listing answers on this
+refusal alone, a local read with no request, in the command beside the
+listing (`OpenFromHead {pull, savedBody :: Maybe SavedBody}` is the
+fact read; the pure plan maps each to its refusal, one line each, and
+takes no first one: GitHub holds one open pull request per head and
+base, so one at most comes, and nothing in the code asserts it; the
+first already-open refusal's next line is the stop's one next line).
 Reason: the theorem's "a result the agent can act
 on in one step": `pr body N FILE` on its first run is refused by
 `BodyNeverRead` whenever no body of N was read, so the first build's

@@ -27,13 +27,18 @@ here, and each says where the repository checks it.
   echoed line unchanged, and, in `AgentSessionTools.ThreadsTest`, print a
   body with `\r\n` line ends as two lines with no `?`.
 - `pr body N --current` prints the body GitHub holds as such a block,
-  cut once the block as printed reaches 20,000 characters, on a line
-  boundary, the first line always shown (`currentBodyShown` in
-  `AgentSessionTools.Pull.Types`), then one line naming the lines left
-  out and where the whole body is: `pulls/<pr>.json` under the state
-  dir, and `--json`. The harness keeps an output past about 30 KB in a
-  file and hands the agent a short preview in its place, so a body shown
-  whole would not reach it. Checked by the cut case of
+  cut on a line boundary before the first line that would carry the
+  block as printed past 20,000 characters (`currentBodyShown` in
+  `AgentSessionTools.Pull.Types`), the first line counted like any
+  other, so a block landing on the limit prints whole and a body whose
+  first line alone passes it prints no line of the body; then, when
+  lines are left out, one line naming them and where the whole body is
+  (`the 1 line left out is in pulls/<pr>.json under the state dir, and
+  under --json`; the verb follows the count: `the 102 lines left out
+  are in`). The harness's bound is in bytes (an output past about 30 KB
+  goes to a file, the agent handed a short preview in its place) and the
+  count is in characters; the margin covers a character of more than
+  one byte. Checked by the two cut cases of
   `AgentSessionTools.PullTest`.
 - A refusal or an error is one line on stderr, the stop line (`Stop` in
   `AgentSessionTools.Render.Stop`, re-exported by `Render`, rendered once
@@ -196,22 +201,30 @@ What a poll of `gate wait` sees, the first row that fits winning:
   `OpenNotSent`, `ReadyNotSent` or `ReplaceNotSent`, holding `method`,
   the verb sent (`POST`, `PATCH`), `path`, `body`, and for the mutation
   `mutation` with its name), through the write effect's interpreter that
-  sends nothing. A write's failure stops by what GitHub did. A write
-  GitHub refused stops with `GitHub refused the write` (a 401 or 403, a
-  409 or 422, or a mutation's errors; exit 3, nothing written). One
-  GitHub answered without taking stops with `GitHub would not take the
-  write; nothing was written`: a 404 exits 2 (the write's target was
-  not found: no such pull request, as one gone between `pr ready`'s
-  search and its mutation); a rate limit (its wait named), a status the
-  tool does not handle or a reply it could not decode exits 6. One
-  GitHub did not answer (the network, or a 5xx) stops with `GitHub did
-  not answer the write; it may
-  have landed` (exit 6: `doctor`, then retry; the pre-checks make the
-  retry safe: `open` meets its own already-open pre-check, `ready` is
-  refused as not a draft, and `body` as moved, since the saved body is
-  the one read before the write, with `pr body N --current` next). Checked
-  by `AgentSessionTools.PullTest` and
-  `AgentSessionTools.Pull.DecisionsTest`. The pre-checks, by command:
+  sends nothing. A write's failure stops by what GitHub did, in one of
+  three classes, read once (`writeFailureClass` in
+  `AgentSessionTools.GitHub.Failure`) for the exit and the stop line
+  both. GitHub refused the write (`Rejected`, a 409 or 422;
+  `Challenged`, a 401 or 403; `GraphQLErrors`, a mutation answered with
+  errors): `GitHub refused the write`, exit 3, nothing written; a
+  rejection's stop says the refusal once, GitHub's status and words as
+  the why (`agent-session-tools: pr open: GitHub refused the write
+  (GitHub); a 422: Validation Failed; <each error's words>.`). GitHub
+  answered without taking it: `GitHub would not take the write; nothing
+  was written`; a 404 (`NotFound`) exits 2, the write's target not found
+  (no such pull request, as one gone between `pr ready`'s search and its
+  mutation); a rate limit (its wait named) or a status the tool does not
+  handle exits 6. GitHub did not answer (the network, a 5xx, or a reply
+  the tool could not read, a 2xx whose body did not decode): `GitHub did
+  not answer the write; it may have landed`, exit 6 (`doctor`, then
+  retry; the retry is safe because the pre-checks refuse it: `open`
+  meets its already-open pre-check, `ready` is refused as not a draft,
+  `body` as moved, since the saved body is the one read before the
+  write, with `pr body N --current` next). Checked by
+  `AgentSessionTools.PullTest`, `AgentSessionTools.Pull.DecisionsTest`,
+  the class by enumeration in `AgentSessionTools.GitHub.FailureTest` and
+  the stop lines in `AgentSessionTools.RenderTest`. The pre-checks, by
+  command:
   - a text (`pr open`'s title and body; `pr body N FILE`'s file): the
     body's file read as UTF-8 (refused with the byte offset where it
     stops being UTF-8); the private terms; the body's size (65,536
