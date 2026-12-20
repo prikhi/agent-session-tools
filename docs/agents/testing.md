@@ -104,7 +104,11 @@
   retries run on the fake clock. The parity cases
   (`test/AgentSessionTools/GitHub/EffectsTest.hs`) run the same program
   through the real interpreter against the server and through the fake, and
-  demand the same result and the same request count from each. The job
+  demand the same result and the same request count from each; among them,
+  the pr writes by mode (under `DryRun` the server sees nothing and each
+  answer is the request not sent; under `Post` the server sees each
+  request's verb and path) and a 422 on the open, `Rejected` with GitHub's
+  typed facts through both interpreters and nothing held. The job
   log's redirect is served by the same server: its API path answers a 302
   whose `Location` is the server's own storage path, and the case asserts
   the second request carries no Authorization header and does carry the
@@ -125,9 +129,12 @@
   REST troubleshooting page documents for a 422 (a `message`, an `errors`
   array of entries with a `code`; the per-entry `message`, `field` and
   `resource` as the community's captures show them). `pull-listed.json` is
-  a pull request as the listing lists it: the keys of a live listing's
-  item (36, no `mergeable`) with neutral values; its derivation is the
-  by-head listing's haddock in `GitHub.Effect.Pulls`. The twelve:
+  a pull request as the listing lists it: `pull-open.json` less the twelve
+  keys a listing item lacks, the keys of a live listing's item (36, no
+  `mergeable`) with neutral values; the derivation is named in the parity
+  case that reads it (`listOpenPullsFromHead` in `GitHub.EffectsTest`), and
+  the live receipt is the by-head listing's haddock in
+  `GitHub.Effect.Pulls`. The twelve:
   - `rejected-write.json`
   - `pull-listed.json`
   - `checks-reply.json`

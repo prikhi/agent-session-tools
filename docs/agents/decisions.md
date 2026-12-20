@@ -3834,20 +3834,26 @@ request, so the report shows the request the real interpreter sends
 through one send" makes the send one source too). The entry "The
 dry-run request rides the report; the interpreter prints nothing"
 holds: the report carries the request (`OpenNotSent`, `ReadyNotSent`,
-`EditNotSent`, each a record constructor whose `request` field the JSON
-form carries beside its `tag`, as the helps say), the text form prints
-`request: <verb> <path>` after the verdict, `--json` is one document.
-The mutation's request carries its variables as the body and the
-mutation's name in the verb (`GraphQLMutation`), the document text
-being the constant `readyMutation`.
+`ReplaceNotSent`, each a record constructor whose `request` field the
+JSON form carries beside its `tag`, as the helps say: `method` the verb
+sent, `POST` or `PATCH`, then `path`, `body`, and for a mutation
+`mutation` with its name), the text form prints
+`request: <verb> <path>` after the verdict, a mutation's name after its
+path, and `--json` is one document. The mutation's request carries its
+variables
+as the body and, in the verb, the mutation's name and its document
+together (`GraphQLMutation MutationCall {name, document}`, the document
+the constant `readyMutation`), so the name the line prints and the
+document the real interpreter posts are one value.
 
 Refused: a dry-run interpreter answering a made-up reply (the number
 would be a lie the read-back then compares against); the client's
 refusing interpreter, which answers a forbidden failure and exits 3 (a
 dry run is done, exit 0, by the Agent UX rule).
 
-Doubts: the mutation's request shows the variables, not the document;
-the name in the verb and the constant beside it are the whole of it.
+Doubts: the mutation's request shows the variables and the mutation's
+name, not the document; the document rides the verb unprinted, and the
+`--json` form shows the name alone.
 
 ## 2026-12-20: A write's 409 or 422 is `Rejected`, typed, for writes alone; the already-open check is a listing
 
@@ -4043,7 +4049,11 @@ The modules: `Pull.Types`, `Pull.Failure`, `Pull.State`, `Pull.Open`,
 (the text checks and the three plans), `Pull.Internal.Wrap`,
 `Pull.Internal.ReadBack`, `Pull.Internal.Read` (the shared reads, the
 checks' precedent), `Pull.Render`, `Render.Stop.Pull`,
-`GitHub.Effect.PullWrites`, `Cli.Pull`,
+`GitHub.Effect.PullWrites`, `Cli.Pull` (the four specs alone),
+`Cli.Internal.PullLine` (what a `pr` command line holds as it is read:
+the four line records, their setters and `bodySource`, split off by
+topic when `Cli.Pull` crossed the size limit at 520 lines, under the
+`Cli.Internal.**` fence; `Cli.Pull` is 392 lines after),
 `Console.AgentSessionTools.Command.Pull`; no bare
 `AgentSessionTools.Pull`: the block spelled its types module so, and
 the tree spells a command's types module `<Command>.Types`; the four
@@ -4080,7 +4090,10 @@ Refused: `WriteMode` left in `Checks.Types` and imported by `Pull`
 
 Doubts: `Pull.Internal.Prechecks` holds the plans beside the text
 checks; a fourth Internal module for the plans was one more map line
-for one caller each.
+for one caller each. `Cli.Pull`'s split answers a size limit, which
+the session process reads as a signal, not a target; the line records
+were a topic of their own before the count said so (each setter
+rebuilds its record whole, since the four share field names).
 
 ## 2026-12-20: The budgets land at 31 of 31 words and 14 of 16 flags
 
@@ -4094,8 +4107,8 @@ to settle, filed as a ticket at the close. The four topic files of
 `docs/agents/` stand at 786 lines against the 650 the entry "The first
 milestone audit, one ticket late" set for the four together
 (architecture 125, cli 240, testing 239, writing 182 at review round
-1; 723 before this change; 822 after the round's docs fixes, cli 250
-and testing 265): the crossing asks the audit's question, which lives
+1; 723 before this change; 849 after the round's docs fixes, cli 270
+and testing 272): the crossing asks the audit's question, which lives
 in a ticket of the tracker (the tree names no ticket id: the Output
 law).
 
@@ -4174,14 +4187,24 @@ machine, the count is one number, the wrapped lines are joined last; a
 title gets the hits alone, one parsed line having no size or wrap to
 check. The terms are every profile's plus the held ones
 (`Scan.scanTerms` over the profiles `located` reads, which now carries
-them), the entry "`scan` runs with every profile's terms".
+them), the entry "`scan` runs with every profile's terms". An empty
+body is no text refusal: `pr body N FILE`'s `BodyEmpty` is
+`BodyRefusal`'s, a fact of the file once normalized, with no next
+command (the entry "`--base` defaults to the profile's `default-base`;
+an empty body opens and never replaces"), since a title is never empty
+(parsed) and the open's body may be.
 
 Refused: a second matcher for the pre-check (the scan's is the second
 instance's abstraction, already minted); the attribution refusal as its
 own constructor (one scan finds it, and the hit names the term).
 
 Doubts: the unit; the first live refusal settles it and this entry
-changes.
+changes. The trigger sits on the path: the stop line of a rejection
+whose error names the body asks the agent for the count sent beside
+GitHub's message (`bodyNamed` in `Render.Stop.Pull`), and `bodyLimit`'s
+haddock names the three places that retire with the doubt (its own
+no-page clause, the size sentence under Writes in `docs/agents/cli.md`,
+and this line).
 
 ## 2026-12-20: The title parses at the command line; the remaining refusals accumulate
 
@@ -4207,7 +4230,12 @@ one request, and the agent sees the whole picture.
 
 With no `--base`, the base is the profile's `[repository]
 default-base`; with neither, a usage stop names `--base` and the key.
-No git read of `origin/HEAD` for the API's branch name. The entry
+The choice is `openBase` in `Pull.Open`, pure (the flag, else the
+profile's default, else nothing); the wiring's `baseRequired`
+(`Console.AgentSessionTools.Setup`) calls it and turns its nothing into
+the usage stop, since the wiring may import a command module and never
+`Pull.Internal.*`. No git read of `origin/HEAD` for the API's branch
+name. The entry
 "`[repository]` is the only required table, and the default base falls
 back to `origin/HEAD`" refused a required `default-base` for the tool's
 own checkout's sake; `pr open` now needs the key or the flag, the cost
@@ -4242,7 +4270,12 @@ pre-check, `ready` and `body` are idempotent); `ReadBackMismatch
 (NonEmpty ReadBackField)` is 5 with every differing field named, the
 client's list reshaped (the block's single field would hide a second);
 `PullGitFailed` 6, `PullFileUnread` 2 for a missing file and 6
-otherwise, `PullStateUnusable` 6. `apiFailureExit` itself gains a
+otherwise, `PullStateUnusable` 6. The stop line's `what` for a write's
+failure says which of the two it is: `GitHub refused the write` for the
+three that exit 3, `GitHub did not answer the write; it may have
+landed` for the rest (`writeWhat` in `Render.Stop.Pull`), so the agent
+reads the retry from the words as well as the exit. `apiFailureExit`
+itself gains a
 third arm, `Rejected` to 3, past the two the title of the entry
 "`apiFailureExit` maps `NotFound` to a usage error and every other
 failure to unreachable" states: that entry's two reasons (a call the
@@ -4255,16 +4288,22 @@ Refused: the client's exit 5 for a write with no clear answer (the exit
 table's 6 says retry, which is safe here).
 
 Doubts: a 5xx on `open` whose write landed opens nothing twice, since
-the retry's listing finds it; `body`'s retry re-reads and compares.
+the retry's listing finds it; `body`'s retry re-reads and compares. A
+rejection's stop line carries the phrase twice, the `what` and then
+`describeApiFailure`'s older line, `GitHub refused the write (422):
+...`, which `FailureTest` and the threads stop pin.
 
 ## 2026-12-20: The pr text forms and their words
 
 The verdict line first, `OK:` then what the write did, every write
 carrying the same five facts in the block's order through one function
-(`#N`, `draft` or `ready`, the head's commit, the base, the url):
+(`writtenWords` in `Pull.Render`: `#N`, `draft` or `ready`, the head's
+commit, the base, the url):
 `OK: opened #N ready <sha> into <base> <url>` and its `draft` twin,
-the marked-ready and the replaced-body verdicts in the same shape with
-their own words (the words are `Pull.Render`'s), `OK: the body of #N
+`OK: marked ready: #N ready <sha> into <base> <url>`,
+`OK: body replaced: #N ready <sha> into <base> <url>` and its `draft`
+twin (a colon after the verb phrase where the number is not its
+object), `OK: the body of #N
 is unchanged; nothing sent`, `OK: dry run, nothing sent` then
 `request: <verb> <path>` (the checks' verdict is `OK: dry run, nothing
 posted`: the comma joins the verdict's two clauses, the dry run and
@@ -4277,10 +4316,12 @@ them. The request line's path is `renderApiPath`'s, with its leading
 slash, since `renderApiPath` is the one source of a path's text (the
 checks' request line reads it too).
 
-The `--current` text form cuts the body at a named constant in
-`Pull.Types` (characters, on a line boundary) and ends with one line
-naming the lines left out and where the whole body is (the state
-file's path, and `--json`, which keeps the body exact). Reason: the
+The `--current` text form cuts the body at `currentBodyShown` in
+`Pull.Types`, 20,000 characters counted over the indented lines as
+printed, on a line boundary, the first line always shown, and ends
+with one line naming the lines left out and where the whole body is
+(`pulls/<pr>.json` under the state dir, and `--json`, which keeps the
+body exact). Reason: the
 harness keeps an output past about 30 KB in a file and hands the agent
 a short preview in its place, so a real body (42,638 bytes on this
 repository's pull request 5 in the lane's live run) would never reach
@@ -4352,13 +4393,24 @@ and the `--json` form shows what was decoded, not the body.
 ## 2026-12-20: The dry-run constructors and the write's words are renamed
 
 `WouldOpen`, `WouldReady` and `WouldEdit` become `OpenNotSent`,
-`ReadyNotSent` and `EditNotSent` (the answer sum's own word, `NotSent`;
-the goldens' tags follow, the branch being unpushed); the body write
-carries one word, "replace" (`ReplaceBody` the operation, `BodyReplaced`
-the report's constructor, `ReplacedBody` the fake's call), where the
-first build had "edit" in the effect and the report and "patch" in the
-fake beside the help's "replace"; `Readied` becomes `MarkedReady`, the
-help's and the fake's words. Reason: the review table's coinage row (a
+`ReadyNotSent` and `ReplaceNotSent` (the answer sum's own word,
+`NotSent`; the goldens' tags follow, the branch being unpushed); the
+body write carries one word, "replace" (`EditBody` to `ReplaceBody` the
+operation, `editBody` to `replaceBody` its send, `replaceBody` the
+command to `replacePullBody`, `BodyEdited` to `BodyReplaced` the
+report's constructor, `PatchedBody` to `ReplacedBody` the fake's call,
+`encodeBodyEdit` to `encodeReplacedBody`), where the first build had
+"edit" in the effect and the report and "patch" in the fake beside the
+help's "replace"; `Readied` becomes `MarkedReady`, the help's and the
+fake's words. The round's other renames, each a reader's "what is X?"
+(the reader test): `Written` to `WrittenPull`, `ReadBackMismatch` to
+`ReadBackDiffered`, `PullRead` and `PullWrite` to `PullReadFailed` and
+`PullWriteFailed`, `NoCurrentBranch` to `HeadDetached`, `TextRefused`
+to `OpenTextRefused`, `wrappedLines` to `continuationLines`, `Kind` to
+`LineKind`, `listOpenPullsFrom` to `listOpenPullsFromHead` (the fake's
+`ListedOpenPullsFrom` to `ListedOpenPullsFromHead` with it), and
+`readyMutationName` to `readyCall`, which holds the mutation's name and
+its document as one value. Reason: the review table's coinage row (a
 taught word that names one concrete thing is replaced by that thing's
 name) and the plain-words law; one write with three words is three
 greps for one event.
@@ -4368,8 +4420,9 @@ the PATCH page's word: a fourth word, and the agent reads the help);
 `WouldEdit` kept as the report's name beside `NotSent` (two names for
 one answer).
 
-Doubts: `EditNotSent` keeps "edit" beside the body write's "replace",
-the one place the three words did not become one.
+Doubts: `ReadBackDiffered` sits one letter from `ReadBackDiffers`, the
+`Exit` constructor imported `(..)` across the tree; their types tell
+them apart, a reader's eye may not.
 
 ## 2026-12-20: A mutation GitHub refuses exits 3
 
@@ -4395,12 +4448,15 @@ reads them before the retry the exit does not suggest.
 
 ## 2026-12-20: The already-open refusal's next command follows the saved body
 
-`PullAlreadyOpen` carries, beside the number, whether a body of that
-pull request is saved in `pulls/<pr>.json` (a two-constructor sum, the
-builder's names): the next line is `pr body N FILE` when one is saved
-and `pr body N --current` when none is, the stop's why saying which.
-`pr open` reads the state file for N on this refusal alone, a local
-read with no request. Reason: the theorem's "a result the agent can act
+`PullAlreadyOpen` carries `PullAlreadyOpenData`: the number, and
+`savedBody :: SavedBodyStanding`, whether a body of that pull request
+is saved in `pulls/<pr>.json` (`BodySaved` or `NoBodySaved`): the next
+line is `pr body N FILE` when one is saved and `pr body N --current`
+when none is, the stop's why saying which. `pr open` reads the state
+file for N on this refusal alone, a local read with no request, in the
+command beside the listing (`OpenFromHead {pull, savedBody :: Maybe
+SavedBody}` is the fact read; the pure plan maps it to the standing).
+Reason: the theorem's "a result the agent can act
 on in one step": `pr body N FILE` on its first run is refused by
 `BodyNeverRead` whenever no body of N was read, so the first build's
 next line promised one step and cost three.
@@ -4417,9 +4473,12 @@ and names `--current`); the refusal reads nothing from GitHub to tell.
 
 `runPullWritesGitHub` sends the request the builder made through one
 function dispatching on `request.method`: `RestPost` to `postOne
-request.path request.body`, `RestPatch` to `patchOne`, `GraphQLMutation`
-to `postGraphQL` with the request's body as the variables, so the
-request the report shows and the request sent are one value; a parity
+request.path request.body`, `RestPatch` to `patchOne`, `GraphQLMutation
+call` to `postGraphQL` with `call.document` and the request's body as
+the variables (`readyCall` holds the name and the document as one
+`MutationCall`, the entry "The dry-run constructors and the write's
+words are renamed"), so the request the report shows and the request
+sent are one value; a parity
 case asserts the fixture server saw the request's method and path for
 all three writes. Reason: the entry "A pull write answers the request
 it did not send, built once for both interpreters" made the request
@@ -4445,9 +4504,12 @@ LIST item of `GET /pulls` carries no `mergeable` key (live,
 'repos/<owner>/<name>/pulls?state=closed&per_page=1' --jq '.[0] |
 has("mergeable")'` printed `false`; 36 keys against the single
 object's 48), and `decodePull` reads `mergeable` with `.:?`, so the
-listing decodes; the fixture has the 36 keys with neutral values, and
-the by-head listing's haddock in `GitHub.Effect.Pulls` carries the
-receipt. Reason: a fixture has the real reply's shape (the Tests law),
+listing decodes; the fixture has the 36 keys with neutral values
+(`pull-open.json` less the twelve keys a listing item lacks, the
+derivation named in the parity case that reads it,
+`listOpenPullsFromHead` in `GitHub.EffectsTest`), and the by-head
+listing's haddock in `GitHub.Effect.Pulls` carries the live receipt.
+Reason: a fixture has the real reply's shape (the Tests law),
 and the wrapped single object had the keys a list item lacks, so the
 parity case proved nothing about the listing's shape.
 

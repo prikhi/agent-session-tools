@@ -26,6 +26,15 @@ here, and each says where the repository checks it.
   elsewhere, pass a tab, a bullet and an accented letter through an
   echoed line unchanged, and, in `AgentSessionTools.ThreadsTest`, print a
   body with `\r\n` line ends as two lines with no `?`.
+- `pr body N --current` prints the body GitHub holds as such a block,
+  cut once the block as printed reaches 20,000 characters, on a line
+  boundary, the first line always shown (`currentBodyShown` in
+  `AgentSessionTools.Pull.Types`), then one line naming the lines left
+  out and where the whole body is: `pulls/<pr>.json` under the state
+  dir, and `--json`. The harness keeps an output past about 30 KB in a
+  file and hands the agent a short preview in its place, so a body shown
+  whole would not reach it. Checked by the cut case of
+  `AgentSessionTools.PullTest`.
 - A refusal or an error is one line on stderr, the stop line (`Stop` in
   `AgentSessionTools.Render.Stop`, re-exported by `Render`, rendered once
   by `renderStop`), in this form:
@@ -182,17 +191,27 @@ What a poll of `gate wait` sees, the first row that fits winning:
   it normalized on both sides; a `body` whose file is GitHub's body once
   normalized is reported unchanged and nothing is sent. `--dry-run`
   answers the request the write would have sent in the report
-  (`request: POST ...` on the line after the verdict; in the JSON form a
-  `request` field beside the `tag`, `OpenNotSent`, `ReadyNotSent` or
-  `EditNotSent`), through the write effect's interpreter that sends
-  nothing. Checked by `AgentSessionTools.PullTest` and
+  (`request: POST ...` on the line after the verdict, a mutation's name
+  after its path; in the JSON form a `request` field beside the `tag`,
+  `OpenNotSent`, `ReadyNotSent` or `ReplaceNotSent`, holding `method`,
+  the verb sent (`POST`, `PATCH`), `path`, `body`, and for the mutation
+  `mutation` with its name), through the write effect's interpreter that
+  sends nothing. A write GitHub answered with a refusal stops with
+  `GitHub refused the write` (a 401 or 403, a 409 or 422, or a mutation's
+  errors; exit 3, nothing written); one GitHub did not answer stops with
+  `GitHub did not answer the write; it may have landed` (exit 6:
+  `doctor`, then retry, which is safe, since `open` meets its own
+  already-open pre-check and `ready` and `body` are idempotent). Checked
+  by `AgentSessionTools.PullTest` and
   `AgentSessionTools.Pull.DecisionsTest`. The pre-checks, by command:
   - a text (`pr open`'s title and body; `pr body N FILE`'s file): the
     private terms; the body's size (65,536 characters: no documentation
     page states the limit, its source is community captures of the API's
     own message, and the project's own refused body of 89,880 bytes was
     not quoted back; counted as characters until a live refusal says
-    bytes); and the body's wrapped paragraphs (GitHub renders a newline
+    bytes, so the stop line of a rejection whose error names the body
+    asks for the count sent beside GitHub's message); and the body's
+    wrapped paragraphs (GitHub renders a newline
     in a pull request body as a line break, its page "Basic writing and
     formatting syntax", Line breaks, so a paragraph wrapped at a width
     shows as ragged lines: one line per paragraph).
@@ -203,7 +222,8 @@ What a poll of `gate wait` sees, the first row that fits winning:
     requests, and a draft (one search).
   - `pr body N FILE`: a body read before (`pr body N --current`),
     GitHub's body still the one read, and the file not empty once
-    normalized (an empty body is allowed at `pr open` alone).
+    normalized (`BodyEmpty`, with no next command; an empty body is
+    allowed at `pr open` alone).
 
 ## State
 
