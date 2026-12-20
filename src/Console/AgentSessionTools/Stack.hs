@@ -3,9 +3,9 @@ runs on 'LocalStack': git over the real programs, the real disk, the
 wall clock and stderr logging; the gate's supervisor runs the same stack
 with the log's events dropped, since its stderr is the gate's log. A
 GitHub command runs on 'GitHubStack': the same, with the pull-request,
-activity and workflow-run reads and the run writes over the client the
-wiring built with the token; under @--dry-run@ the run writes post
-nothing. A command asks only for the effects it uses; running
+activity and workflow-run reads and the run and pull writes over the
+client the wiring built with the token; under @--dry-run@ the writes
+post nothing. A command asks only for the effects it uses; running
 it here gives it no more than its own constraints allow.
 -}
 module Console.AgentSessionTools.Stack
@@ -15,6 +15,7 @@ module Console.AgentSessionTools.Stack
     , GitHubStack
     , runGitHub
     , runGitHubDryRun
+    , runGitHubFor
     ) where
 
 import Effectful (Eff, IOE, runEff)
@@ -24,9 +25,11 @@ import AgentSessionTools.Files (Files, runFilesIO)
 import AgentSessionTools.Git (Git, runGitProcess)
 import AgentSessionTools.GitHub.Client (Client)
 import AgentSessionTools.GitHub.Effect.Activity (Activity, runActivityGitHub)
+import AgentSessionTools.GitHub.Effect.PullWrites (PullWrites, runPullWritesFor)
 import AgentSessionTools.GitHub.Effect.Pulls (Pulls, runPullsGitHub)
-import AgentSessionTools.GitHub.Effect.RunWrites (RunWrites, runRunWritesDryRun, runRunWritesGitHub)
+import AgentSessionTools.GitHub.Effect.RunWrites (RunWrites, runRunWritesFor)
 import AgentSessionTools.GitHub.Effect.Runs (Runs, runRunsGitHub)
+import AgentSessionTools.GitHub.Write (WriteMode (..))
 import AgentSessionTools.Log (Log, runLogNowhere, runLogStderr)
 import AgentSessionTools.Process (Process, runProcessIO)
 
@@ -47,19 +50,30 @@ runLocalSilent = runEff . runLogNowhere . runClockIO . runFilesIO . runProcessIO
 
 
 -- | The effects of a command that reads GitHub, and may post to it.
-type GitHubStack = RunWrites : Runs : Activity : Pulls : LocalStack
+type GitHubStack = PullWrites : RunWrites : Runs : Activity : Pulls : LocalStack
 
 
 -- | Run a GitHub command's effects on the real machine, the reads and
 -- the writes through the client.
 runGitHub :: Client -> Eff GitHubStack a -> IO a
-runGitHub client =
-    runLocal . runPullsGitHub client . runActivityGitHub client . runRunsGitHub client . runRunWritesGitHub client
+runGitHub = runGitHubFor Post
 
 
--- | 'runGitHub' with the run writes posting nothing: for @--dry-run@,
--- where every read is real and the one write answers as landed without
--- being sent.
+-- | 'runGitHub' with the writes posting nothing: for @--dry-run@, where
+-- every read is real, the run write answers as if it had landed without
+-- being sent, and a pull write answers the request it would have sent.
 runGitHubDryRun :: Client -> Eff GitHubStack a -> IO a
-runGitHubDryRun client =
-    runLocal . runPullsGitHub client . runActivityGitHub client . runRunsGitHub client . runRunWritesDryRun
+runGitHubDryRun = runGitHubFor DryRun
+
+
+-- | The stack under the mode: every read real, each write effect's
+-- interpreter picked by the effect's own function ('runRunWritesFor',
+-- 'runPullWritesFor'), so the wiring decides nothing.
+runGitHubFor :: WriteMode -> Client -> Eff GitHubStack a -> IO a
+runGitHubFor mode client =
+    runLocal
+        . runPullsGitHub client
+        . runActivityGitHub client
+        . runRunsGitHub client
+        . runRunWritesFor mode client
+        . runPullWritesFor mode client

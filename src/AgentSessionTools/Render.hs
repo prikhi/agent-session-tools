@@ -2,12 +2,14 @@
 per-command renderers ("AgentSessionTools.Doctor.Render",
 "AgentSessionTools.Scan.Render", "AgentSessionTools.Gate.Render",
 "AgentSessionTools.Ps.Render", "AgentSessionTools.Threads.Render",
-"AgentSessionTools.Checks.Render", "AgentSessionTools.Watch.Render"),
-the stop lines ("AgentSessionTools.Render.Stop" and, for the @checks@
-commands, "AgentSessionTools.Render.Stop.Checks") and the JSON form of a
-report ('encodeReport', the typed report through aeson's generic
-encoding, so every echoed text stays exact), all re-exported here, so
-the wiring imports one module.
+"AgentSessionTools.Checks.Render", "AgentSessionTools.Watch.Render",
+"AgentSessionTools.Pull.Render"), the stop lines
+("AgentSessionTools.Render.Stop" and, for the @checks@ and @pr@
+commands, "AgentSessionTools.Render.Stop.Checks" and
+"AgentSessionTools.Render.Stop.Pull") and the JSON form of a report
+('encodeReport', the typed report through aeson's generic encoding, so
+every echoed text stays exact), all re-exported here, so the wiring
+imports one module.
 -}
 module AgentSessionTools.Render
     ( -- * Reports
@@ -24,11 +26,17 @@ module AgentSessionTools.Render
     , renderChecksClassify
     , renderChecksRerun
     , renderWatch
+    , renderPullOpen
+    , renderPullReady
+    , renderPullBody
+    , renderPullBodyCurrent
+    , renderPullFiles
     , encodeReport
 
       -- * Stop lines
     , Stop (..)
     , renderStop
+    , renderStops
     , usageStop
     , profileStop
     , checkoutStop
@@ -45,6 +53,10 @@ module AgentSessionTools.Render
     , checksRerunStop
     , checksRerunRefusalStop
     , watchStop
+    , pullStop
+    , pullOpenRefusalStop
+    , pullReadyRefusalStop
+    , pullBodyRefusalStop
     ) where
 
 import Data.Aeson (ToJSON, encode)
@@ -57,6 +69,13 @@ import AgentSessionTools.Checks.Render (renderChecksClassify, renderChecksRerun,
 import AgentSessionTools.Doctor.Render (renderDoctor)
 import AgentSessionTools.Gate.Render (renderForgotten, renderGateLog, renderGateStatus, renderLaunched, renderWaited)
 import AgentSessionTools.Ps.Render (renderPs)
+import AgentSessionTools.Pull.Render
+    ( renderPullBody
+    , renderPullBodyCurrent
+    , renderPullFiles
+    , renderPullOpen
+    , renderPullReady
+    )
 import AgentSessionTools.Render.Stop
     ( Stop (..)
     , checkoutStop
@@ -66,6 +85,7 @@ import AgentSessionTools.Render.Stop
     , profileStop
     , psStop
     , renderStop
+    , renderStops
     , scanStop
     , supervisorErrorStop
     , threadsStop
@@ -78,6 +98,12 @@ import AgentSessionTools.Render.Stop.Checks
     , checksRerunRefusalStop
     , checksRerunStop
     , checksStatusStop
+    )
+import AgentSessionTools.Render.Stop.Pull
+    ( pullBodyRefusalStop
+    , pullOpenRefusalStop
+    , pullReadyRefusalStop
+    , pullStop
     )
 import AgentSessionTools.Scan.Render (renderScan)
 import AgentSessionTools.Threads.Render (renderThreads)

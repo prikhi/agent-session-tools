@@ -1,6 +1,7 @@
 {- | Decoders from GitHub's JSON, and the encoders of what the tool sends:
-the decoders read into "AgentSessionTools.GitHub.Pull" and
-"AgentSessionTools.GitHub.Types", one fixture per decoder under
+the decoders read into "AgentSessionTools.GitHub.Pull",
+"AgentSessionTools.GitHub.Types" and, for a write GitHub rejected,
+"AgentSessionTools.GitHub.Failure", one fixture per decoder under
 @test/fixtures/github/@. Fields the tool does not use are ignored; an
 enum value the tool does not know fails by name; impossible combinations
 of the wire's fields (open and merged, say) are refused at decoding.
@@ -16,8 +17,10 @@ module AgentSessionTools.GitHub.Internal.Wire
 
       -- * Writes
     , encodeNewPull
+    , encodeReplacedBody
     , readyMutation
     , decodeReadyAnswer
+    , decodeRejectedWrite
 
       -- * Shared readers
     , decodeLogin
@@ -39,6 +42,13 @@ import Data.Time (UTCTime)
 import Data.Aeson qualified as Aeson
 import Data.Text qualified as T
 
+import AgentSessionTools.GitHub.Failure
+    ( GitHubSaidData (..)
+    , RejectedError (..)
+    , RejectedReason (..)
+    , RejectedWrite (..)
+    , parseRejectedCode
+    )
 import AgentSessionTools.GitHub.Pull
     ( NewPull (..)
     , PullFile (..)
@@ -46,12 +56,15 @@ import AgentSessionTools.GitHub.Pull
     , PullRequest (..)
     , PullState (..)
     , PullSummary (..)
+    , Title (unTitle)
     , parseFileStatus
     )
 import AgentSessionTools.GitHub.Types
-    ( Branch (unBranch)
+    ( ApiPath
+    , Branch (unBranch)
     , Login
     , MergeableState (..)
+    , NodeId
     , Path (..)
     , PullNumber (..)
     , Readiness (..)
@@ -59,6 +72,7 @@ import AgentSessionTools.GitHub.Types
     , Url (..)
     , parseBranch
     , parseLogin
+    , parseNodeId
     , parseSha
     )
 
@@ -86,24 +100,28 @@ decodePull = withObject "PullRequest" $ \pull -> do
         pure PullHead {branch, sha}
 
 
--- | An object's GraphQL id (@node_id@), which GraphQL mutations take.
-decodeNodeId :: Value -> Parser Text
-decodeNodeId = withObject "node" (.: "node_id")
+-- | An object's GraphQL id (@node_id@), which GraphQL mutations take,
+-- through 'parseNodeId'.
+decodeNodeId :: Value -> Parser NodeId
+decodeNodeId = withObject "node" $ \node -> node .: "node_id" >>= ruled "node_id" parseNodeId
 
 
 -- | A pull request as an item of @GET /search/issues@ shows it: an issue
 -- with a @pull_request@ object, whose @merged_at@ says whether it was
--- merged.
+-- merged; its @node_id@ is the pull request's own (the receipt: a search
+-- item of this project's own repository read live beside its REST
+-- object, the two @node_id@s equal; no page states it).
 decodePullSummary :: Value -> Parser PullSummary
 decodePullSummary = withObject "Issue" $ \item -> do
     number <- PullNumber <$> item .: "number"
+    nodeId <- decodeNodeId $ Object item
     title <- item .: "title"
     state <- item .: "pull_request" >>= withObject "pull_request" (.:? "merged_at") >>= pullState item
     readiness <- readinessOf <$> item .: "draft"
     author <- item .: "user" >>= decodeLogin
     url <- Url <$> item .: "html_url"
     updatedAt <- item .: "updated_at" >>= decodeTime
-    pure PullSummary {number, title, state, readiness, author, url, updatedAt}
+    pure PullSummary {number, nodeId, title, state, readiness, author, url, updatedAt}
 
 
 -- | A search's reply (@GET /search/issues@): the matches it states,
@@ -129,12 +147,15 @@ decodeSearchPage decode = withObject "search" $ \page -> do
 
 
 -- | One file of @GET /repos/{owner}/{repo}/pulls/{number}/files@: its
--- path and its status, which is one of the vendor's seven values.
+-- path, its status, which is one of the vendor's seven values, and its
+-- lines added and deleted.
 decodePullFile :: Value -> Parser PullFile
 decodePullFile = withObject "DiffEntry" $ \entry -> do
     path <- Path <$> entry .: "filename"
     status <- entry .: "status" >>= vendorValue "status" parseFileStatus
-    pure PullFile {path, status}
+    additions <- entry .: "additions"
+    deletions <- entry .: "deletions"
+    pure PullFile {path, status, additions, deletions}
 
 
 -- | @POST /repos/{owner}/{repo}/pulls@: the head branch of the same
@@ -144,10 +165,17 @@ encodeNewPull new =
     object
         [ "head" .= new.head.unBranch
         , "base" .= new.base.unBranch
-        , "title" .= new.title
+        , "title" .= new.title.unTitle
         , "body" .= new.body
         , "draft" .= (new.readiness == Draft)
         ]
+
+
+-- | @PATCH /repos/{owner}/{repo}/pulls/{number}@ with the body alone,
+-- so nothing else of the pull request changes. From @"A body."@ it is
+-- @{"body": "A body."}@.
+encodeReplacedBody :: Text -> Value
+encodeReplacedBody body = object ["body" .= body]
 
 
 -- | GraphQL's @markPullRequestReadyForReview@ for the pull request whose
@@ -164,6 +192,33 @@ decodeReadyAnswer =
         answer .: "markPullRequestReadyForReview"
             >>= withObject "payload" (.: "pullRequest")
             >>= withObject "PullRequest" (fmap readinessOf . (.: "isDraft"))
+
+
+-- | What GitHub said of a write it rejected with a 409 or a 422, at the
+-- path and the status: the shape of the page "Troubleshooting the REST
+-- API" (its heading "Validation failed"), a @message@ and an @errors@
+-- array (absent: no errors), each error's @code@ required and one of
+-- the page's six ('AgentSessionTools.GitHub.Failure.RejectedCode'; an
+-- unlisted one fails by name) and its own @message@, @field@ and
+-- @resource@ kept where present, nothing composed. From @{"message":
+-- "Validation Failed", "errors": [{"resource": "PullRequest", "field":
+-- "head", "code": "missing_field"}]}@ the reason is @GitHubSaid@ with
+-- the message and the one error @RejectedError {code =
+-- CodeMissingField, message = Nothing, field = Just "head", resource =
+-- Just "PullRequest"}@.
+decodeRejectedWrite :: ApiPath -> Int -> Value -> Parser RejectedWrite
+decodeRejectedWrite path status = withObject "rejection" $ \rejection -> do
+    message <- rejection .: "message"
+    entries <- fromMaybe [] <$> rejection .:? "errors"
+    errors <- traverse (withObject "error" rejectedError) entries
+    pure RejectedWrite {path, status, reason = GitHubSaid GitHubSaidData {message, errors}}
+  where
+    rejectedError entry = do
+        code <- entry .: "code" >>= vendorValue "code" parseRejectedCode
+        message <- entry .:? "message"
+        field <- entry .:? "field"
+        resource <- entry .:? "resource"
+        pure RejectedError {code, message, field, resource}
 
 
 -- | Open, closed or merged, from the object's @state@ and whether it was

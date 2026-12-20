@@ -26,6 +26,20 @@ here, and each says where the repository checks it.
   elsewhere, pass a tab, a bullet and an accented letter through an
   echoed line unchanged, and, in `AgentSessionTools.ThreadsTest`, print a
   body with `\r\n` line ends as two lines with no `?`.
+- `pr body N --current` prints the body GitHub holds as such a block,
+  cut on a line boundary before the first line that would carry the
+  block as printed past 20,000 characters (`currentBodyShown` in
+  `AgentSessionTools.Pull.Types`), the first line counted like any
+  other, so a block landing on the limit prints whole and a body whose
+  first line alone passes it prints no line of the body; then, when
+  lines are left out, one line naming them and where the whole body is
+  (`the 1 line left out is in pulls/<pr>.json under the state dir, and
+  under --json`; the verb follows the count: `the 102 lines left out
+  are in`). The harness's bound is in bytes (an output past about 30 KB
+  goes to a file, the agent handed a short preview in its place) and the
+  count is in characters; the margin covers a character of more than
+  one byte. Checked by the two cut cases of
+  `AgentSessionTools.PullTest`.
 - A refusal or an error is one line on stderr, the stop line (`Stop` in
   `AgentSessionTools.Render.Stop`, re-exported by `Render`, rendered once
   by `renderStop`), in this form:
@@ -86,8 +100,8 @@ codes; the parse-table test reads every command's `--help`.
 | --- | --- | --- |
 | 0 | done: the report printed, the gate passed, the write landed as planned | continue |
 | 1 | the subject failed: a red required check, a gate that exited nonzero or vanished, a broken doctor line, a private term found | read the report and fix the subject |
-| 2 | the call or the profile is what to fix: a usage or profile error, or a call naming a pull request GitHub does not have; a read may have run, nothing was written | fix the call or the profile |
-| 3 | refused before any write, by a pre-check or by GitHub's own refusal of the write (a 403 or a 422); the message names the next command when one exists | run the next command, or fix what the refusal names |
+| 2 | the call or the profile is what to fix: a usage or profile error, a call naming a pull request GitHub does not have (`pr ready` refuses first with 3: its one search cannot tell a missing number from another's), or a file the call names that is not there; a read may have run, nothing was written | fix the call or the profile |
+| 3 | refused before any write, by a pre-check or by GitHub's own refusal of the write (a 401 or 403 on a write, a 409 or a 422, or a mutation answered with `errors`); the message names the next command when one exists | run the next command, or fix what the refusal names |
 | 4 | not finished: the subject is still running (a wait's bound elapsed, or a status read found it pending); state saved where the command keeps state | call again, or wait |
 | 5 | written, but the read-back differs from the plan | check by hand before anything else |
 | 6 | the tool could not reach or read (GitHub, the network, a file it was told to read) | `doctor`, then retry |
@@ -173,7 +187,68 @@ What a poll of `gate wait` sees, the first row that fits winning:
   text of ours runs no such pre-check: `checks rerun` posts an empty
   object to a path built from the profile's repository and a job id, so
   there is no text to scan. Checked by the scan tests over the held terms,
-  and by the pre-check tests of each writer that posts text when it lands.
+  and by the pre-check tests of `pr open` and `pr body`, the writers that
+  post text.
+- The `pr` writes (`pr open`, `pr ready`, `pr body N FILE`) run every
+  pre-check first and print every refusal at once, then one next line. A
+  body is sent normalized (line ends to `\n`, trailing spaces and tabs
+  and the blank lines at both ends dropped) and the read-back compares
+  it normalized on both sides; a `body` whose file is GitHub's body once
+  normalized is reported unchanged and nothing is sent. `--dry-run`
+  answers the request the write would have sent in the report
+  (`request: POST ...` on the line after the verdict, a mutation's name
+  after its path; in the JSON form a `request` field beside the `tag`,
+  `OpenNotSent`, `ReadyNotSent` or `ReplaceNotSent`, holding `method`,
+  the verb sent (`POST`, `PATCH`), `path`, `body`, and for the mutation
+  `mutation` with its name), through the write effect's interpreter that
+  sends nothing. A write's failure stops by what GitHub did, in one of
+  three classes, read once (`writeFailureClass` in
+  `AgentSessionTools.GitHub.Failure`) for the exit and the stop line
+  both. GitHub refused the write (`Rejected`, a 409 or 422;
+  `Challenged`, a 401 or 403; `GraphQLErrors`, a mutation answered with
+  errors): `GitHub refused the write`, exit 3, nothing written; a
+  rejection's stop says the refusal once, GitHub's status and words as
+  the why (`agent-session-tools: pr open: GitHub refused the write
+  (GitHub); a 422: Validation Failed; <each error's words>.`). GitHub
+  answered without taking it: `GitHub would not take the write; nothing
+  was written`; a 404 (`NotFound`) exits 2, the write's target not found
+  (no such pull request, as one gone between `pr ready`'s search and its
+  mutation); a rate limit (its wait named) or a status the tool does not
+  handle exits 6. GitHub did not answer (the network, a 5xx, or a reply
+  the tool could not read, a 2xx whose body did not decode): `GitHub did
+  not answer the write; it may have landed`, exit 6 (`doctor`, then
+  retry; the retry is safe because the pre-checks refuse it: `open`
+  meets its already-open pre-check, `ready` is refused as not a draft,
+  `body` as moved, since the saved body is the one read before the
+  write, with `pr body N --current` next). Checked by
+  `AgentSessionTools.PullTest`, `AgentSessionTools.Pull.DecisionsTest`,
+  the class by enumeration in `AgentSessionTools.GitHub.FailureTest` and
+  the stop lines in `AgentSessionTools.RenderTest`. The pre-checks, by
+  command:
+  - a text (`pr open`'s title and body; `pr body N FILE`'s file): the
+    body's file read as UTF-8 (refused with the byte offset where it
+    stops being UTF-8); the private terms; the body's size (65,536
+    characters: no documentation page states the limit, its source is
+    community captures of the API's own message, and the project's own
+    refused body of 89,880 bytes was not quoted back; counted as
+    characters until a live rejection names bytes, so the stop line of a
+    rejection whose error names the body asks for the count sent beside
+    GitHub's message); and the body's
+    wrapped paragraphs (GitHub renders a newline
+    in a pull request body as a line break, its page "Basic writing and
+    formatting syntax", Line breaks, so a paragraph wrapped at a width
+    shows as ragged lines: one line per paragraph).
+  - `pr open`: `HEAD` on a branch that `origin` has at `HEAD`'s commit
+    (read from git, no network; when the remote-tracking ref is missing
+    the refusal says `origin has no <branch> here (never pushed, or not
+    fetched since)`), and no pull request open from it into the base
+    (one listing).
+  - `pr ready N`: the number among the logged-in user's open pull
+    requests, and a draft (one search).
+  - `pr body N FILE`: a body read before (`pr body N --current`),
+    GitHub's body still the one read, and the file not empty once
+    normalized (`BodyEmpty`, with no next command; an empty body is
+    allowed at `pr open` alone).
 
 ## State
 
@@ -182,7 +257,7 @@ What a poll of `gate wait` sees, the first row that fits winning:
   (`~/.local/state` when the variable is unset; the checkout key is the
   checkout root's path with every `/` as `-`). Each state file is named in
   its command's `--help`. An agent may read them; nothing edits them by
-  hand. Checked by the goldens that pin each state file's shape. The three
+  hand. Checked by the goldens that pin each state file's shape. The four
   so far:
   - `watch/<pr>.json`: two kinds of thing beside the next window's start
     (the whole second before the last poll's start: GitHub dates an item
@@ -203,6 +278,17 @@ What a poll of `gate wait` sees, the first row that fits winning:
     run id and job name, replaced on a new classify) and the reruns
     recorded, which `checks classify` writes and `checks rerun` reads and
     appends to.
+  - `pulls/<pr>.json`: the body as GitHub last returned it, verbatim (its
+    line ends and trailing spaces kept), which `pr open` and `pr body N
+    FILE` write after their read-back and `pr body N --current` after its
+    read; `pr body N FILE` reads it to refuse a body that moved under
+    another writer: GitHub's current body is compared with the saved one
+    by equality, so no hash is kept and the thing compared is the thing
+    saved; and `pr open` reads whether it exists to name the next command
+    when a pull request is open from the branch already (`pr body N FILE`
+    when a body is saved, `pr body N --current` when none is). A writer
+    saves after its read-back, so a read-back that differs leaves the
+    file as it was.
 - A gate's log is not state: it lives under the profile's `log-dir` as
   `agent-session-tools/<profile>/<checkout-key>/<name>.log`, and holds the
   supervisor's header line (the gate's name, when it started, the

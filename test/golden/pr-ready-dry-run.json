@@ -1,0 +1,9 @@
+{
+  "tag": "ReadyNotSent",
+  "request": {
+    "method": "POST",
+    "path": "/graphql",
+    "mutation": "markPullRequestReadyForReview",
+    "body": {"id": "NODE_7"}
+  }
+}

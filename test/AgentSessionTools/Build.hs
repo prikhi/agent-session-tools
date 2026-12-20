@@ -15,9 +15,20 @@ module AgentSessionTools.Build
     , login
     , branch
     , fullSha
+    , nodeId
+    , title
     , utc
     , pull
+    , pullFrom
+    , pullFile
     , summary
+    , summaryWith
+    , term
+    , bodyOnDisk
+    , longBody
+    , prCheckout
+    , rejectedWrite
+    , codedError
     , comment
     , review
     , thread
@@ -79,12 +90,14 @@ import Data.Text (Text)
 import Data.Time (UTCTime (..), fromGregorian)
 import Hedgehog (Gen)
 
+import Data.Map.Strict qualified as Map
 import Data.Text qualified as T
 import Data.Text.Encoding qualified as TE
 import Hedgehog.Gen qualified as Gen
 import Hedgehog.Range qualified as Range
 
 import AgentSessionTools.Checks.Types (Classified (..), FailingStep (..), RedClass)
+import AgentSessionTools.Fake (FakeCheckout (..), fakeCheckout)
 import AgentSessionTools.Gate (GateName, Launched (..), TreeState (..), logPath, parseGateName)
 import AgentSessionTools.Git (StatusLetter (..), StatusRow (..))
 import AgentSessionTools.GitHub.Activity
@@ -113,15 +126,33 @@ import AgentSessionTools.GitHub.Checks
     , StepName (..)
     , WorkflowId (..)
     )
-import AgentSessionTools.GitHub.Pull (PullHead (..), PullRequest (..), PullState, PullSummary (..))
+import AgentSessionTools.GitHub.Failure
+    ( GitHubSaidData (..)
+    , RejectedCode
+    , RejectedError (..)
+    , RejectedReason (..)
+    , RejectedWrite (..)
+    )
+import AgentSessionTools.GitHub.Pull
+    ( FileStatus
+    , PullFile (..)
+    , PullHead (..)
+    , PullRequest (..)
+    , PullState (..)
+    , PullSummary (..)
+    , Title
+    , parseTitle
+    )
 import AgentSessionTools.GitHub.Runs (Job (..), Runner (..), Step (..), WorkflowRun (..))
 import AgentSessionTools.GitHub.Types
-    ( Branch
+    ( ApiPath
+    , Branch
     , CommentSite (..)
     , LineRef
     , LineStanding
     , Login
     , MergeableState (..)
+    , NodeId
     , NonZeroExit
     , Path (..)
     , PullNumber (..)
@@ -135,9 +166,11 @@ import AgentSessionTools.GitHub.Types
     , Url (..)
     , parseBranch
     , parseLogin
+    , parseNodeId
     , parseNonZeroExit
     , parseSha
     )
+import AgentSessionTools.Private (Term, parseTerm)
 import AgentSessionTools.Process (Argv (..), Pid (..), ProcessIdentity (..), StartTicks (..))
 import AgentSessionTools.Profile (LogDir (..), ProfileName (..))
 import AgentSessionTools.Ps (Port, parsePort)
@@ -164,6 +197,16 @@ fullSha :: Text -> Sha
 fullSha prefix = either (error . T.unpack) id $ parseSha $ T.justifyLeft 39 '0' prefix <> "1"
 
 
+-- | A node id from a literal.
+nodeId :: Text -> NodeId
+nodeId = either (error . T.unpack) id . parseNodeId
+
+
+-- | A title from a literal.
+title :: Text -> Title
+title = either (error . T.unpack) id . parseTitle
+
+
 -- | 2026-12-08, at hours:minutes UTC.
 utc :: Int -> Int -> UTCTime
 utc hours minutes = UTCTime (fromGregorian 2026 12 8) (fromIntegral $ hours * 3600 + minutes * 60)
@@ -186,14 +229,85 @@ pull number author state headSha mergeable =
         }
 
 
+-- | An open pull request by @example-user@ from the branch at the commit
+-- into main, at the readiness, with the title and the body; its
+-- mergeable state not computed, as a fresh one's is.
+pullFrom :: Int -> Branch -> Sha -> Readiness -> Text -> Text -> PullRequest
+pullFrom number headBranch headSha readiness titleText body =
+    PullRequest
+        { number = PullNumber number
+        , state = Open
+        , head = PullHead {branch = headBranch, sha = headSha}
+        , base = branch "main"
+        , title = titleText
+        , body
+        , readiness
+        , mergeable = MergeableUnknown
+        , author = login "example-user"
+        , url = Url $ pullPage number
+        }
+
+
+-- | A file a pull request changes: its path, its status, and the lines
+-- it added and deleted.
+pullFile :: Text -> FileStatus -> Int -> Int -> PullFile
+pullFile path status additions deletions = PullFile {path = Path path, status, additions, deletions}
+
+
+-- | A private term from its spelling.
+term :: Text -> Term
+term = either (error . T.unpack) id . parseTerm
+
+
+-- | A body file's bytes, as UTF-8.
+bodyOnDisk :: Text -> ByteString
+bodyOnDisk = TE.encodeUtf8
+
+
+-- | A body of this many characters on one line, for the size check.
+longBody :: Int -> Text
+longBody characters = T.replicate characters "x"
+
+
+-- | The checkout the pr tests hold: at 'root', with the test
+-- repository's ssh origin, @HEAD@ on the branch at the commit, and the
+-- remote-tracking ref of the branch at that commit (pushed).
+prCheckout :: Branch -> Sha -> FakeCheckout
+prCheckout current headSha =
+    (fakeCheckout root "git@github.test:example-org/example-repo.git" headSha)
+        { currentBranch = Just current
+        , remoteBranches = Map.fromList [(current, headSha)]
+        }
+
+
+-- | A write GitHub rejected at the path with the status, in the shape
+-- the troubleshooting page documents: GitHub's message and its errors.
+rejectedWrite :: ApiPath -> Int -> Text -> [RejectedError] -> RejectedWrite
+rejectedWrite path status message errors =
+    RejectedWrite {path, status, reason = GitHubSaid GitHubSaidData {message, errors}}
+
+
+-- | An error entry of a rejection carrying its code alone: no message,
+-- field or resource.
+codedError :: RejectedCode -> RejectedError
+codedError code = RejectedError {code, message = Nothing, field = Nothing, resource = Nothing}
+
+
 -- | A ready pull request as a search lists it.
 summary :: Int -> Text -> PullState -> UTCTime -> PullSummary
-summary number author state updatedAt =
+summary number author state = summaryWith number author state Ready
+
+
+-- | A pull request as a search lists it, at the readiness given; its node
+-- id is @NODE_@ and its number.
+summaryWith :: Int -> Text -> PullState -> Readiness -> UTCTime -> PullSummary
+summaryWith number author state readiness updatedAt =
     PullSummary
         { number = PullNumber number
+        , nodeId = nodeId $ "NODE_" <> T.pack (show number)
         , title = "Pull request " <> T.pack (show number)
         , state
-        , readiness = Ready
+        , readiness
         , author = login author
         , url = Url $ "https://github.test/example-org/example-repo/pull/" <> T.pack (show number)
         , updatedAt

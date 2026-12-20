@@ -8,7 +8,10 @@ options record (the pull request's number and which threads to keep);
 number and the scope; the number and the job, if named; the number, the
 job and whether to post); @watch@ with an options record (the numbers,
 the window's start if given, and the wait with its bound and rule when
-asked). 'Parsed' is the
+asked); @pr open@, @ready@, @body@ and @files@ each with an options
+record (the title, the body file, the base if given, the readiness and
+whether to post; the number and whether to post; the number and where
+the body comes from; the number). 'Parsed' is the
 outcome of a parse: run the 'Invocation', or print a text (help or the
 version) and stop. The command line error and its exit function are
 here too. "AgentSessionTools.Cli" parses into them; the wiring modules
@@ -25,6 +28,10 @@ module AgentSessionTools.Cli.Types
     , ClassifyOptions (..)
     , RerunOptions (..)
     , WatchOptions (..)
+    , OpenOptions (..)
+    , ReadyOptions (..)
+    , BodyOptions (..)
+    , FilesOptions (..)
     , Parsed (..)
     , CommandLineError (..)
     , commandLineErrorExit
@@ -32,13 +39,16 @@ module AgentSessionTools.Cli.Types
 
 import Data.Time (UTCTime)
 
-import AgentSessionTools.Checks.Types (CheckScope, WriteMode)
+import AgentSessionTools.Checks.Types (CheckScope)
 import AgentSessionTools.Exit (Exit (UsageError))
 import AgentSessionTools.Gate.Types (GateName)
 import AgentSessionTools.GitHub.Checks (JobName)
-import AgentSessionTools.GitHub.Types (PullNumber, Seconds)
+import AgentSessionTools.GitHub.Pull (Title)
+import AgentSessionTools.GitHub.Types (Branch, PullNumber, Readiness, Seconds)
+import AgentSessionTools.GitHub.Write (WriteMode)
 import AgentSessionTools.Process (Argv)
 import AgentSessionTools.Profile (ProfileName)
+import AgentSessionTools.Pull.Types (BodySource)
 import AgentSessionTools.Threads.Types (ThreadSelection)
 import AgentSessionTools.Watch.Types (WaitMode)
 
@@ -102,6 +112,19 @@ data Command
       -- all|decisions]]@: what changed on the watched pull requests, with
       -- a bounded wait.
       Watch WatchOptions
+    | -- | @pr open --title T --body FILE [--base B] [--draft] [--dry-run]@:
+      -- a pull request opened from the current branch after the
+      -- pre-checks, and read back.
+      PullOpen OpenOptions
+    | -- | @pr ready N [--dry-run]@: a draft of the logged-in user's
+      -- marked ready for review, and read back.
+      PullReady ReadyOptions
+    | -- | @pr body N (FILE | --current) [--dry-run]@: a pull request's
+      -- body replaced from a file after the pre-checks, or read and
+      -- saved.
+      PullBody BodyOptions
+    | -- | @pr files N@: every file a pull request changes.
+      PullFiles FilesOptions
     deriving stock (Eq, Show)
 
 
@@ -178,6 +201,47 @@ data WatchOptions = WatchOptions
     , mode :: WaitMode
     -- ^ One poll, or a wait with its bound and rule under @--wait@.
     }
+    deriving stock (Eq, Show)
+
+
+-- | What @pr open@ takes.
+data OpenOptions = OpenOptions
+    { title :: Title
+    -- ^ @--title T@, parsed.
+    , bodyFile :: FilePath
+    -- ^ @--body FILE@.
+    , base :: Maybe Branch
+    -- ^ @--base B@; the profile's default base when not given.
+    , readiness :: Readiness
+    -- ^ A draft under @--draft@, else ready.
+    , mode :: WriteMode
+    -- ^ Post the pull request, or report its request under @--dry-run@.
+    }
+    deriving stock (Eq, Show)
+
+
+-- | What @pr ready@ takes.
+data ReadyOptions = ReadyOptions
+    { number :: PullNumber
+    -- ^ @N@, the pull request's number.
+    , mode :: WriteMode
+    -- ^ Post the mutation, or report it under @--dry-run@.
+    }
+    deriving stock (Eq, Show)
+
+
+-- | What @pr body@ takes.
+data BodyOptions = BodyOptions
+    { number :: PullNumber
+    -- ^ @N@, the pull request's number.
+    , source :: BodySource
+    -- ^ @FILE@ with whether to post, or @--current@.
+    }
+    deriving stock (Eq, Show)
+
+
+-- | What @pr files@ takes: @N@, the pull request's number.
+newtype FilesOptions = FilesOptions {number :: PullNumber}
     deriving stock (Eq, Show)
 
 

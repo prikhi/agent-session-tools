@@ -17,10 +17,10 @@ import Data.List (sort)
 import Data.Maybe (fromMaybe, isJust)
 import Effectful (Eff, IOE, runEff, runPureEff, (:>))
 import Effectful.State.Static.Local (State)
-import Network.HTTP.Types (HeaderName, status200, status201, status302, status404)
+import Network.HTTP.Types (HeaderName, status200, status201, status302, status404, status422)
 import Network.Wai (Response, responseLBS)
 import Test.Tasty (TestTree, testGroup)
-import Test.Tasty.HUnit (testCase, (@?=))
+import Test.Tasty.HUnit (assertFailure, testCase, (@?=))
 
 import Data.Aeson qualified as Aeson
 import Data.Aeson.KeyMap qualified as KeyMap
@@ -29,14 +29,29 @@ import Data.ByteString.Lazy qualified as LBS
 import Data.Map.Strict qualified as Map
 import Data.Text qualified as T
 
-import AgentSessionTools.Assert (assertRight)
-import AgentSessionTools.Build (branch, repository, summary, utc)
+import AgentSessionTools.Assert (assertContains, assertRight)
+import AgentSessionTools.Build
+    ( branch
+    , codedError
+    , fullSha
+    , login
+    , pull
+    , rejectedWrite
+    , repository
+    , summary
+    , summaryWith
+    , title
+    , utc
+    )
 import AgentSessionTools.Clock (Clock)
 import AgentSessionTools.Fake
     ( FakeCall (..)
+    , FakeCheckout (..)
+    , ListedOpenPullsFromHeadData (..)
     , ListedWorkflowRunsData (..)
     , World (..)
     , emptyWorld
+    , fakeCheckout
     , runClockFake
     , runFake
     , runLogCollect
@@ -65,6 +80,17 @@ import AgentSessionTools.GitHub.Effect.Activity
     , getConversationRequests
     , runActivityGitHub
     )
+import AgentSessionTools.GitHub.Effect.PullWrites
+    ( PullWrites
+    , createPull
+    , createPullRequests
+    , markReady
+    , markReadyRequests
+    , replaceBody
+    , replaceBodyRequests
+    , runPullWritesFor
+    , runPullWritesGitHub
+    )
 import AgentSessionTools.GitHub.Effect.Pulls
     ( Pulls
     , getFiles
@@ -73,11 +99,19 @@ import AgentSessionTools.GitHub.Effect.Pulls
     , getPullRequests
     , listMyOpenPulls
     , listMyOpenPullsRequests
+    , listOpenPullsFromHead
+    , listOpenPullsFromHeadRequests
     , pullFilesPath
     , pullPath
     , runPullsGitHub
     )
-import AgentSessionTools.GitHub.Effect.RunWrites (RunWrites, rerunJob, rerunJobRequests, runRunWritesGitHub)
+import AgentSessionTools.GitHub.Effect.RunWrites
+    ( RunWrites
+    , rerunJob
+    , rerunJobRequests
+    , runRunWritesFor
+    , runRunWritesGitHub
+    )
 import AgentSessionTools.GitHub.Effect.RunWrites qualified as RunWrites
 import AgentSessionTools.GitHub.Effect.Runs
     ( Runs
@@ -94,10 +128,29 @@ import AgentSessionTools.GitHub.Effect.Runs
     , runRunsGitHub
     )
 import AgentSessionTools.GitHub.Effect.Runs qualified as Runs
-import AgentSessionTools.GitHub.Failure (ApiFailure (..), EntryCounts (..), PageCounts (..), PagingProblem (..))
-import AgentSessionTools.GitHub.Fake (runActivityFake, runPullsFake, runRunWritesFake, runRunsFake)
+import AgentSessionTools.GitHub.Failure
+    ( ApiFailure (..)
+    , EntryCounts (..)
+    , PageCounts (..)
+    , PagingProblem (..)
+    , RejectedCode (..)
+    , RejectedError (..)
+    )
+import AgentSessionTools.GitHub.Fake
+    ( runActivityFake
+    , runPullWritesFake
+    , runPullsFake
+    , runRunWritesFake
+    , runRunsFake
+    )
 import AgentSessionTools.GitHub.Internal.Http.Paging (Connection (..))
-import AgentSessionTools.GitHub.Internal.Wire (SearchPage (..), decodePull, decodePullSummary, decodeSearchPage)
+import AgentSessionTools.GitHub.Internal.Wire
+    ( SearchPage (..)
+    , decodePull
+    , decodePullSummary
+    , decodeSearchPage
+    , readyMutation
+    )
 import AgentSessionTools.GitHub.Internal.Wire.Activity (ActivityReply (..), activityOf, decodeActivityReply)
 import AgentSessionTools.GitHub.Internal.Wire.Checks (ChecksReply (..), decodeChecksReply)
 import AgentSessionTools.GitHub.Internal.Wire.Conversation (ConversationReply (..), decodeConversationReply)
@@ -108,9 +161,25 @@ import AgentSessionTools.GitHub.Internal.Wire.Runs
     , decodeWorkflowRun
     , decodeWorkflowRunsPage
     )
-import AgentSessionTools.GitHub.Pull (FileStatus (..), PullFile (..), PullRequest, PullState (..), PullSummary (..))
+import AgentSessionTools.GitHub.Pull
+    ( FileStatus (..)
+    , NewPull (..)
+    , PullFile (..)
+    , PullHead (..)
+    , PullRequest (..)
+    , PullState (..)
+    , PullSummary (..)
+    )
 import AgentSessionTools.GitHub.Runs (Job (..), JobLog (..), WorkflowRun (..))
-import AgentSessionTools.GitHub.Types (ApiPath, Path (..), PullNumber (..))
+import AgentSessionTools.GitHub.Types
+    ( ApiPath
+    , MergeableState (..)
+    , Path (..)
+    , PullNumber (..)
+    , Readiness (..)
+    , apiPath
+    )
+import AgentSessionTools.GitHub.Write (WriteAnswer (..), WriteMode (..), writeRequestLine)
 import AgentSessionTools.Log (Log)
 import AgentSessionTools.Profile (RecentRuns (..))
 
@@ -122,8 +191,8 @@ tests =
         "Effects"
         [ testCase "getPull: found, and missing as NotFound at the same path; one request each" $ do
             raw <- gh "pull-open.json"
-            pull <- decoded decodePull raw
-            let world = emptyWorld {pulls = Map.fromList [(repository, [pull])]}
+            held <- decoded decodePull raw
+            let world = emptyWorld {pulls = Map.fromList [(repository, [held])]}
                 handler request = pure $ case request.path of
                     ["repos", "example-org", "example-repo", "pulls", "5821"] -> ok raw
                     _ -> missing
@@ -132,7 +201,7 @@ tests =
             (real, seen) <- viaServer handler $ \client -> runPullsGitHub client program
             let (onFake, calls) = fake world $ runPullsFake program
             real @?= onFake
-            real @?= (Right pull, Left $ NotFound $ pullPath repository $ PullNumber 13)
+            real @?= (Right held, Left $ NotFound $ pullPath repository $ PullNumber 13)
             calls @?= [GotPull $ PullNumber 5821, GotPull $ PullNumber 13]
             length seen @?= 2 * getPullRequests
         , testCase
@@ -172,11 +241,187 @@ tests =
             timedOut @?= Left (PagingBroken SearchIncomplete)
             let world = emptyWorld {failOn = \call -> if call == ListedMyOpenPulls then Just (PagingBroken SearchIncomplete) else Nothing}
             fst (fake world $ runPullsFake $ listMyOpenPulls repository) @?= timedOut
-            (overflow, _) <- viaServer (\_ -> pure $ search 101 False) $ \client -> runPullsGitHub client $ listMyOpenPulls repository
+            (overflow, _) <-
+                viaServer (\_ -> pure $ search 101 False) $ \client ->
+                    runPullsGitHub client $ listMyOpenPulls repository
             overflow @?= Left (PagingBroken $ CountMismatch EntryCounts {stated = 101, collected = 0})
+        , testCase
+            ( "listOpenPullsFromHead: the open pull requests from a head into a base, one request, the base"
+                <> " filtering too; the fake lists the same"
+            )
+            $ do
+                -- The listing's item: pull-listed.json, the single object pull-open.json less the twelve keys a
+                -- listing item lacks (merged, mergeable, rebaseable, mergeable_state, merged_by, comments,
+                -- review_comments, maintainer_can_modify, commits, additions, deletions, changed_files), 36 keys
+                -- as a live listing's item holds, no mergeable among them.
+                raw <- gh "pull-listed.json"
+                held <- decoded decodePull raw
+                held.mergeable @?= MergeableUnknown
+                let world = emptyWorld {pulls = Map.fromList [(repository, [held])]}
+                    pullsPath = ["repos", "example-org", "example-repo", "pulls"]
+                    handler request = pure $ case (request.path, lookup "head" query, lookup "base" query) of
+                        (path, Just (Just "example-org:feature-2"), Just (Just "main"))
+                            | path == pullsPath -> ok $ "[" <> raw <> "]"
+                        (path, Just (Just "example-org:feature-2"), Just (Just "release"))
+                            | path == pullsPath -> ok "[]"
+                        (path, Just (Just "example-org:other"), _) | path == pullsPath -> ok "[]"
+                        _ -> missing
+                      where
+                        query = queryOf request
+                    program :: (Pulls :> es) => Eff es [Either ApiFailure [PullRequest]]
+                    program =
+                        sequence
+                            [ listOpenPullsFromHead repository (branch "feature-2") (branch "main")
+                            , listOpenPullsFromHead repository (branch "other") (branch "main")
+                            , listOpenPullsFromHead repository (branch "feature-2") (branch "release")
+                            ]
+                (real, seen) <- viaServer handler $ \client -> runPullsGitHub client program
+                let (onFake, calls) = fake world $ runPullsFake program
+                real @?= onFake
+                real @?= [Right [held], Right [], Right []]
+                calls
+                    @?= [ listedFromHead "feature-2" "main"
+                        , listedFromHead "other" "main"
+                        , listedFromHead "feature-2" "release"
+                        ]
+                length seen @?= 3 * listOpenPullsFromHeadRequests
+                map queryOf (take 1 seen)
+                    @?= [
+                            [ ("head", Just "example-org:feature-2")
+                            , ("base", Just "main")
+                            , ("state", Just "open")
+                            , ("per_page", Just "100")
+                            ]
+                        ]
+        , testCase
+            ( "the pull writes: a 201 opens (the head's commit from the pushed branch), the mutation readies, a"
+                <> " 200 replaces the body; each sent as its request says; the fake does the same; one request each"
+            )
+            $ do
+                raw <- gh "pull-open.json"
+                held <- decoded decodePull raw
+                -- At creation GitHub has not computed mergeable yet: the 201 carries null (the REST page "Get a pull
+                -- request": "The value of the mergeable attribute can be true, false, or null. If the value is
+                -- null, then GitHub has started a background job to compute the mergeability.").
+                created <- withField "mergeable" Null raw
+                answer <- gh "ready-answer.json"
+                let headSha = held.head.sha
+                    -- One pull request held, so the opened one is numbered 5821 as the fixture is.
+                    held5820 = pull 5820 "example-user" Open (fullSha "b") Mergeable
+                    pushedCheckout =
+                        fakeCheckout "/srv/example-repo" "git@github.test:example-org/example-repo.git" headSha
+                    opening =
+                        emptyWorld
+                            { pulls = Map.fromList [(repository, [held5820])]
+                            , mine = Map.fromList [(repository, [draft5821])]
+                            , viewer = login "example-user"
+                            , checkout =
+                                Just pushedCheckout {remoteBranches = Map.fromList [(branch "feature-2", headSha)]}
+                            }
+                    replacing = emptyWorld {pulls = Map.fromList [(repository, [held])]}
+                    new =
+                        NewPull
+                            { head = branch "feature-2"
+                            , base = branch "main"
+                            , title = title "A title."
+                            , body = "A body."
+                            , readiness = Ready
+                            }
+                    pullsPath = ["repos", "example-org", "example-repo", "pulls"]
+                    handler request = pure $ case (request.method, request.path) of
+                        ("POST", path) | path == pullsPath -> jsonReply status201 [] created
+                        ("POST", ["graphql"]) -> ok $ "{\"data\":" <> answer <> "}"
+                        ("PATCH", path) | path == pullsPath <> ["5821"] -> ok raw
+                        _ -> missing
+                    openThenReady
+                        :: (PullWrites :> es)
+                        => Eff
+                            es
+                            (Either ApiFailure (WriteAnswer PullRequest), Either ApiFailure (WriteAnswer Readiness))
+                    openThenReady = (,) <$> createPull repository new <*> markReady draft5821.nodeId
+                    replace :: (PullWrites :> es) => Eff es (Either ApiFailure (WriteAnswer PullRequest))
+                    replace = replaceBody repository (PullNumber 5821) "A body."
+                (realOpened, seenOpening) <- viaServer handler $ \client -> runPullWritesGitHub client openThenReady
+                let (onFake, after, calls) = runPureEff $ runFake opening $ runPullWritesFake openThenReady
+                realOpened @?= onFake
+                case fst realOpened of
+                    Right (Posted opened) -> opened.number @?= PullNumber 5821
+                    other -> assertFailure $ "expected the opened pull request, got " <> show other
+                snd realOpened @?= Right (Posted Ready)
+                calls @?= [PostedPull $ branch "feature-2", PostedReady draft5821.nodeId]
+                fmap (map (.readiness)) (Map.lookup repository after.pulls) @?= Just [Ready, Ready]
+                length seenOpening @?= createPullRequests + markReadyRequests
+                -- The server saw each request's own method and path: the one the dry run shows is the one sent.
+                (dryOpened, _) <- viaServer handler $ \client -> runPullWritesFor DryRun client openThenReady
+                map (.method) seenOpening @?= ["POST", "POST"]
+                map (.path) seenOpening @?= [pullsPath, ["graphql"]]
+                requestLine (fst dryOpened) @?= Right "POST /repos/example-org/example-repo/pulls"
+                requestLine (snd dryOpened) @?= Right "POST /graphql markPullRequestReadyForReview"
+                -- The mutation's document and its variables went in the body, so the one shown is the one sent.
+                let mutationSent = T.pack $ BC.unpack $ LBS.toStrict $ LBS.concat $ drop 1 $ map (.body) seenOpening
+                assertContains "markPullRequestReadyForReview(input: {pullRequestId: $id})" mutationSent
+                assertContains "\"id\":\"NODE_5821\"" mutationSent
+                -- The document whole, its selection set included: the reply is decoded from what it selects
+                -- (the constant holds no quote, backslash or line end, so it is sent as written).
+                assertContains ("\"query\":\"" <> readyMutation <> "\"") mutationSent
+                (realReplaced, seenReplacing) <- viaServer handler $ \client -> runPullWritesGitHub client replace
+                realReplaced @?= fst (fake replacing $ runPullWritesFake replace)
+                realReplaced @?= Right (Posted held)
+                length seenReplacing @?= replaceBodyRequests
+                map (.method) seenReplacing @?= ["PATCH"]
+                map (.path) seenReplacing @?= [pullsPath <> ["5821"]]
+                map (.body) seenReplacing @?= ["{\"body\":\"A body.\"}"]
+                (dryReplaced, _) <- viaServer handler $ \client -> runPullWritesFor DryRun client replace
+                requestLine dryReplaced @?= Right "PATCH /repos/example-org/example-repo/pulls/5821"
+        , testCase "a 422 on the open is Rejected with GitHub's facts through both interpreters; nothing is held" $ do
+            rejectedBody <- fixtureFile "github/rejected-write.json"
+            let refusing = emptyWorld {failOn = \call -> if call == posting then Just (Rejected rejected) else Nothing}
+                posting = PostedPull $ branch "feature-2"
+                rejected =
+                    rejectedWrite
+                        (apiPath ["repos", "example-org", "example-repo", "pulls"])
+                        422
+                        "Validation Failed"
+                        [ (codedError CodeCustom)
+                            { message = Just "A pull request already exists for example-org:feature-2."
+                            , resource = Just "PullRequest"
+                            }
+                        , (codedError CodeMissingField) {field = Just "head", resource = Just "PullRequest"}
+                        ]
+                program :: (PullWrites :> es) => Eff es (Either ApiFailure (WriteAnswer PullRequest))
+                program = createPull repository plainNew
+            (real, seen) <-
+                viaServer (\_ -> pure $ jsonReply status422 [] rejectedBody) $ \client ->
+                    runPullWritesGitHub client program
+            let (onFake, after, _) = runPureEff $ runFake refusing $ runPullWritesFake program
+            real @?= Left (Rejected rejected)
+            real @?= onFake
+            Map.lookup repository after.pulls @?= Nothing
+            length seen @?= createPullRequests
+        , testCase "the write effects by mode: under DryRun the server sees nothing and the answers are not sent" $ do
+            let program
+                    :: (PullWrites :> es, RunWrites :> es)
+                    => Eff es (Either ApiFailure (WriteAnswer PullRequest), Either ApiFailure ())
+                program = (,) <$> createPull repository plainNew <*> rerunJob repository (JobId 9)
+                under mode client = runRunWritesFor mode client $ runPullWritesFor mode client program
+            (dry, seenDry) <- viaServer (\_ -> pure missing) $ under DryRun
+            length seenDry @?= 0
+            requestLine (fst dry) @?= Right "POST /repos/example-org/example-repo/pulls"
+            snd dry @?= Right ()
+            (posted, seenPosted) <- viaServer (\_ -> pure missing) $ under Post
+            map (.method) seenPosted @?= ["POST", "POST"]
+            posted
+                @?= ( Left $ NotFound $ apiPath ["repos", "example-org", "example-repo", "pulls"]
+                    , Left $ NotFound $ jobRerunPath $ JobId 9
+                    )
         , testCase "getFiles: every page followed and the last page checked; the fake holds the same list; one request per page" $ do
             let files =
-                    [ PullFile {path = Path $ "src/file-" <> T.pack (show number) <> ".hs", status = FileModified}
+                    [ PullFile
+                        { path = Path $ "src/file-" <> T.pack (show number) <> ".hs"
+                        , status = FileModified
+                        , additions = 1
+                        , deletions = 0
+                        }
                     | number <- [1 .. 250 :: Int]
                     ]
                 world = emptyWorld {pullFiles = Map.fromList [((repository, PullNumber 7), files)]}
@@ -496,12 +741,27 @@ tests =
                 map (.body) seen @?= ["{}", "{}"]
         , testCase "a blocked world fails every GitHub call with its failure, the calls logged in order" $ do
             let world = emptyWorld {blockedBy = Just Challenged}
-                program :: (Pulls :> es, Activity :> es, Runs :> es, RunWrites :> es) => Eff es [Either ApiFailure ()]
+                program
+                    :: (Pulls :> es, Activity :> es, Runs :> es, RunWrites :> es, PullWrites :> es)
+                    => Eff es [Either ApiFailure ()]
                 program =
                     sequence
                         [ void <$> getPull repository (PullNumber 1)
                         , void <$> listMyOpenPulls repository
                         , void <$> getFiles repository (PullNumber 1)
+                        , void <$> listOpenPullsFromHead repository (branch "topic") (branch "main")
+                        , void
+                            <$> createPull
+                                repository
+                                NewPull
+                                    { head = branch "topic"
+                                    , base = branch "main"
+                                    , title = title "T"
+                                    , body = ""
+                                    , readiness = Ready
+                                    }
+                        , void <$> markReady (summaryWith 1 "example-user" Open Draft (utc 1 0)).nodeId
+                        , void <$> replaceBody repository (PullNumber 1) ""
                         , void <$> getActivity repository (PullNumber 1) fixtureStart
                         , void <$> getConversation repository (PullNumber 1)
                         , void <$> getChecks repository (PullNumber 1)
@@ -516,6 +776,10 @@ tests =
                     [ GotPull (PullNumber 1)
                     , ListedMyOpenPulls
                     , GotFiles (PullNumber 1)
+                    , listedFromHead "topic" "main"
+                    , PostedPull (branch "topic")
+                    , PostedReady (summaryWith 1 "example-user" Open Draft (utc 1 0)).nodeId
+                    , ReplacedBody (PullNumber 1)
                     , GotActivity (PullNumber 1) fixtureStart
                     , GotConversation (PullNumber 1)
                     , GotChecks (PullNumber 1)
@@ -526,9 +790,19 @@ tests =
                     , ListedWorkflowRuns ListedWorkflowRunsData {workflowId = WorkflowId 1, branch = branch "main"}
                     , PostedRerun (JobId 1)
                     ]
-            fake world (runPullsFake $ runActivityFake $ runRunsFake $ runRunWritesFake program)
-                @?= (replicate 12 (Left Challenged), calls)
+            fake world (runPullsFake $ runActivityFake $ runRunsFake $ runRunWritesFake $ runPullWritesFake program)
+                @?= (replicate 16 (Left Challenged), calls)
         ]
+
+
+-- | A reply with one top-level field set to the value: the fixture as
+-- GitHub would send it in another state.
+withField :: Key -> Value -> LBS.ByteString -> IO LBS.ByteString
+withField key value raw = do
+    decodedValue <- assertRight $ eitherDecode raw
+    case decodedValue of
+        Object fields -> pure $ Aeson.encode $ Object $ KeyMap.insert key value fields
+        other -> fail $ "the fixture is not an object: " <> show other
 
 
 -- | The activity a captured first reply holds, whole, as the fake world
@@ -664,7 +938,12 @@ filesPages :: Int -> Maybe Int -> Handler
 filesPages total claimedLast request = do
     let listing = pagedListing total request
         entries =
-            [ object ["filename" .= ("src/file-" <> T.pack (show number) <> ".hs"), "status" .= ("modified" :: T.Text)]
+            [ object
+                [ "filename" .= ("src/file-" <> T.pack (show number) <> ".hs")
+                , "status" .= ("modified" :: T.Text)
+                , "additions" .= (1 :: Int)
+                , "deletions" .= (0 :: Int)
+                ]
             | number <- listing.entries
             ]
     pure $
@@ -681,6 +960,7 @@ searchPages total request = do
         items =
             [ object
                 [ "number" .= number
+                , "node_id" .= ("NODE_" <> T.pack (show number))
                 , "title" .= ("Pull request " <> T.pack (show number))
                 , "state" .= ("open" :: T.Text)
                 , "pull_request" .= object ["merged_at" .= Null]
@@ -755,6 +1035,30 @@ fake world program =
 -- (the conversation group's haddock in "AgentSessionTools.GitHub.WireTest").
 gh :: FilePath -> IO LBS.ByteString
 gh name = fixtureFile $ "github/" <> name
+
+
+-- | The request line of an answer not sent, else the answer as it was.
+requestLine :: (Show a) => Either ApiFailure (WriteAnswer a) -> Either String T.Text
+requestLine = \case
+    Right (NotSent request) -> Right $ writeRequestLine request
+    other -> Left $ show other
+
+
+-- | Draft 5821 by @example-user@, as the search lists it.
+draft5821 :: PullSummary
+draft5821 = summaryWith 5821 "example-user" Open Draft (utc 1 0)
+
+
+-- | A pull request to open from @feature-2@ into @main@, titled @T@,
+-- with no body, ready.
+plainNew :: NewPull
+plainNew = NewPull {head = branch "feature-2", base = branch "main", title = title "T", body = "", readiness = Ready}
+
+
+-- | The listing by head and base recorded, from the branch into the base.
+listedFromHead :: T.Text -> T.Text -> FakeCall
+listedFromHead headBranch base =
+    ListedOpenPullsFromHead ListedOpenPullsFromHeadData {headBranch = branch headBranch, base = branch base}
 
 
 -- | 200 with a JSON body.

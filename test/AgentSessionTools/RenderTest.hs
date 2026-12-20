@@ -10,6 +10,7 @@ module AgentSessionTools.RenderTest
     ( tests
     ) where
 
+import Data.List.NonEmpty (NonEmpty (..))
 import Data.Maybe (fromMaybe)
 import Data.Text (Text)
 import Test.Tasty (TestTree, testGroup)
@@ -19,18 +20,28 @@ import Data.List qualified as List
 import Data.List.NonEmpty qualified as NE
 import Data.Text qualified as T
 
-import AgentSessionTools.Assert (assertContains, assertNotContains, assertPlainAscii, assertVerdictAscii)
+import AgentSessionTools.Assert
+    ( assertContains
+    , assertLastLine
+    , assertNotContains
+    , assertPlainAscii
+    , assertVerdictAscii
+    )
 import AgentSessionTools.Build
-    ( code3
+    ( branch
+    , code3
+    , codedError
     , demo
     , fullSha
     , gateName
     , launched
     , modifiedRow
     , port
+    , rejectedWrite
     , renamedRow
     , repository
     , supervisorIdentity
+    , term
     , utc
     )
 import AgentSessionTools.Checks.Failure
@@ -89,9 +100,15 @@ import AgentSessionTools.Git
     )
 import AgentSessionTools.GitHub.Checks (CheckName (..), JobName (..), RunAttempt (..), RunId (..))
 import AgentSessionTools.GitHub.Effect.Pulls (pullPath)
-import AgentSessionTools.GitHub.Failure (ApiFailure (..), PagingProblem (..), TransportProblem (..))
+import AgentSessionTools.GitHub.Failure
+    ( ApiFailure (..)
+    , PagingProblem (..)
+    , RejectedCode (..)
+    , RejectedError (..)
+    , TransportProblem (..)
+    )
 import AgentSessionTools.GitHub.Types (NextCommand (..), PullNumber (..), Seconds (..), Sha (..), parseNonZeroExit)
-import AgentSessionTools.Private (Term, parseTerm)
+import AgentSessionTools.Private (Hit (..))
 import AgentSessionTools.Process
     ( Argv (..)
     , LogFileUnopenedData (..)
@@ -112,6 +129,20 @@ import AgentSessionTools.Profile
     , ProfilesUnlistedData (..)
     )
 import AgentSessionTools.Ps (PsError (..), PsReport (..), RunningProcess (..))
+import AgentSessionTools.Pull.Failure (PullError (..))
+import AgentSessionTools.Pull.Types
+    ( BodyRefusal (..)
+    , BranchNotPushedData (..)
+    , OpenRefusal (..)
+    , PullAlreadyOpenData (..)
+    , ReadBackField (..)
+    , ReadyRefusal (..)
+    , SavedBodyStanding (..)
+    , TextLocation (..)
+    , TextRefusal (..)
+    , TextRefusedData (..)
+    , readBackFieldName
+    )
 import AgentSessionTools.Render
     ( Stop (..)
     , checkoutStop
@@ -125,6 +156,10 @@ import AgentSessionTools.Render
     , namedGateRefusalStop
     , profileStop
     , psStop
+    , pullBodyRefusalStop
+    , pullOpenRefusalStop
+    , pullReadyRefusalStop
+    , pullStop
     , renderDoctor
     , renderForgotten
     , renderGateLog
@@ -133,6 +168,7 @@ import AgentSessionTools.Render
     , renderPs
     , renderScan
     , renderStop
+    , renderStops
     , renderWaited
     , scanStop
     , supervisorErrorStop
@@ -564,6 +600,7 @@ stopTests =
                 , (DownloadFailed 403, Nothing)
                 , (PagingBroken EmptyPageWithNext, Nothing)
                 , (GraphQLErrors ["x."], Nothing)
+                , (Rejected topicRejected, Nothing)
                 ]
         mapM_
             ( \(failure, next) ->
@@ -666,9 +703,10 @@ stopTests =
             refused
         assertContains "next: agent-session-tools checks status 7\n" refused
         assertNotContains "doctor" refused
+        -- A write's 422 is typed Rejected by the classifier now; an UnexpectedStatus is a post that could not be made.
         let unprocessable = renderStop $ checksRerunStop Nothing (PullNumber 7) $ RerunPostFailed $ UnexpectedStatus 422
-        assertContains "GitHub would not take the rerun (422)" unprocessable
-        assertContains "next: agent-session-tools checks status 7\n" unprocessable
+        assertContains "the rerun could not be posted (GitHub); unexpected status 422" unprocessable
+        assertNotContains "next:" unprocessable
         assertContains "next: agent-session-tools doctor\n" $
             renderStop $
                 checksRerunStop Nothing (PullNumber 7) $
@@ -682,6 +720,112 @@ stopTests =
         assertContains "the rerun posted, and its record could not be written (/s/checks/7.json)" unwritten
         assertContains "a second rerun of the job would stack on it" unwritten
         assertNotContains "next:" unwritten
+    , testCase "checks: a rerun GitHub rejected (a 422, Rejected) names the rejection, checks status next" $ do
+        let rejectedRerun =
+                renderStop $ checksRerunStop Nothing (PullNumber 7) $ RerunPostFailed $ Rejected topicRejected
+        -- The refusal is said once: the what, then GitHub's status and words as the why.
+        assertContains
+            ( "GitHub refused the rerun (GitHub); a 422: Validation Failed; A pull request already exists for "
+                <> "example-org:topic."
+            )
+            rejectedRerun
+        assertNotContains "GitHub refused the write" rejectedRerun
+        assertContains "next: agent-session-tools checks status 7\n" rejectedRerun
+        assertNotContains "doctor" rejectedRerun
+    , testCase "pr: several refusals print one line each, the next command on the last alone, under the profile" $ do
+        let refusals =
+                textRefused InTitle (PrivateTermFound hit7)
+                    :| [BranchNotPushed notPushed, PullAlreadyOpen $ alreadyOpen6 BodySaved]
+            stopLines = NE.toList $ renderStop <$> pullOpenRefusalStop "pr open" exampleProfile "/b.md" refusals
+        length stopLines @?= 3
+        map (length . T.lines) stopLines @?= [1, 1, 2]
+        assertEqual "the next line" (Just "next: agent-session-tools --profile 'example' pr body 6 '/b.md'") $
+            List.find (T.isPrefixOf "next:") $
+                T.lines $
+                    last stopLines
+        assertNotContains "next:" $ T.concat $ take 2 stopLines
+        -- No body of the open pull request saved here: --current is the next command, not FILE.
+        assertLastLine "next: agent-session-tools --profile 'example' pr body 6 --current" $
+            renderStops $
+                pullOpenRefusalStop "pr open" exampleProfile "/b.md" $
+                    PullAlreadyOpen (alreadyOpen6 NoBodySaved) :| []
+        -- No pull request open from the branch: no next line at all.
+        assertNotContains "next:" $
+            renderStops $
+                pullOpenRefusalStop "pr open" Nothing "/b.md" $
+                    HeadDetached aSha :| []
+        -- The body's state refusals name --current next, each alone; a text refusal alone names none.
+        assertLastLine "next: agent-session-tools pr body 7 --current" $
+            renderStops $
+                pullBodyRefusalStop "pr body" Nothing (PullNumber 7) "/b.md" $
+                    BodyTextRefused (textRefusedData InBody $ NotUtf8 0) :| [BodyNeverRead]
+        assertLastLine "next: agent-session-tools pr body 7 --current" $
+            renderStops $
+                pullBodyRefusalStop "pr body" Nothing (PullNumber 7) "/b.md" $
+                    BodyMovedSinceRead :| []
+        assertNotContains "next:" $
+            renderStops $
+                pullBodyRefusalStop "pr body" Nothing (PullNumber 7) "/b.md" $
+                    BodyTextRefused (textRefusedData InBody $ NotUtf8 0) :| [BodyEmpty]
+        -- git's failure names doctor under the run's profile, as the GitHub failures do.
+        assertContains "next: agent-session-tools --profile 'example' doctor\n" $
+            renderStop $
+                pullStop "pr files" exampleProfile $
+                    PullGitFailed notARepository
+        assertContains "next: agent-session-tools doctor\n" $
+            renderStop $
+                pullStop "pr files" Nothing $
+                    PullGitFailed notARepository
+        assertContains "next: rm -f '/s/pulls/7.json'\n" $
+            renderStop $
+                pullStop "pr body" Nothing $
+                    PullStateUnusable $
+                        StateFailure "/s/pulls/7.json" $
+                            StateUndecodable "x"
+    , testCase "pr: renderStops over three stops is each stop's line in order, the next line last and once" $ do
+        let stops =
+                pullOpenRefusalStop "pr open" exampleProfile "/b.md" $
+                    textRefused InTitle (PrivateTermFound hit7)
+                        :| [BranchNotPushed notPushed, PullAlreadyOpen $ alreadyOpen6 BodySaved]
+            text = renderStops stops
+        text @?= T.concat (map renderStop $ NE.toList stops)
+        length (T.lines text) @?= 4
+        map (T.isPrefixOf "agent-session-tools: pr open: ") (T.lines text) @?= [True, True, True, False]
+        assertLastLine "next: agent-session-tools --profile 'example' pr body 6 '/b.md'" text
+        -- The private-term stop never echoes the line's text, which may hold more than the term.
+        assertNotContains hit7.text $ renderStop $ firstOpenStop $ textRefused InBody $ PrivateTermFound hit7
+    , testCase "pr: every read-back field's name through the stop line, by enumeration" $ do
+        let fields = [minBound .. maxBound] :: [ReadBackField]
+            line = renderStop $ pullStop "pr body" Nothing $ ReadBackDiffered $ NE.fromList fields
+        map readBackFieldName fields @?= ["open state", "head", "base", "title", "body", "readiness"]
+        assertContains "the fields that differ: open state, head, base, title, body, readiness; check it by hand" line
+    , testCase "pr: a rejection naming the body asks for the count sent, since the limit's unit is unsettled" $ do
+        let onBody = [(codedError CodeCustom) {field = Just "body", resource = Just "PullRequest"}]
+            named = rejectedWrite (pullPath repository $ PullNumber 7) 422 "Validation Failed" onBody
+        assertContains "report the body's size in characters beside this message" $
+            renderStop $
+                pullStop "pr body" Nothing $
+                    PullWriteFailed $
+                        Rejected named
+        assertNotContains "report the body's size" $
+            renderStop $
+                pullStop "pr body" Nothing $
+                    PullWriteFailed $
+                        Rejected topicRejected
+    , testCase "pr: every text refusal through the stop renderer, by enumeration of the constructors" $ do
+        let everyRefusal = [PrivateTermFound hit7, BodyTooLong 1, WrappedParagraph (2 :| []), NotUtf8 0]
+            fragments =
+                [ "a private term in the body"
+                , "the body is too long"
+                , "a paragraph of the body is wrapped"
+                , "the body is not UTF-8"
+                ]
+        length everyRefusal @?= length fragments
+        mapM_
+            ( \(refusal, fragment) ->
+                assertContains fragment $ renderStop $ firstOpenStop $ textRefused InBody refusal
+            )
+            (zip everyRefusal fragments)
     , testCase "watch: the failed read named; a refused token names doctor; an undecodable state names rm -f" $ do
         T.lines (renderStop $ watchStop exampleProfile $ OpenPullsUnlisted Challenged)
             @?= [ "agent-session-tools: watch: your open pull requests could not be listed (GitHub); "
@@ -705,6 +849,12 @@ stopTests =
     shardJob = JobName "Build (fast, p0:2)"
     attemptsMoved = AttemptMovedData {classifiedAttempt = RunAttempt 1, currentAttempt = RunAttempt 2}
     missingPull = NotFound $ pullPath repository $ PullNumber 8
+    topicRejected =
+        rejectedWrite
+            (pullPath repository $ PullNumber 7)
+            422
+            "Validation Failed"
+            [(codedError CodeCustom) {message = Just "A pull request already exists for example-org:topic."}]
     namedGate = NamedGate {name = demo, recordFile = "/state/gates/demo.json"}
     stillRunning = GateStillRunningData {name = demo, supervisor = supervisorIdentity}
     starting = GateStillStartingData {name = demo, supervisor = Pid 7}
@@ -733,6 +883,10 @@ stopTests =
         , StopCase (threadsStopOf Nothing Challenged) "threads" "run doctor"
         , StopCase (threadsStopOf Nothing missingPull) "threads" "/pulls/8: not found"
         , StopCase (threadsStopOf Nothing $ GraphQLErrors ["x."]) "threads" "GraphQL errors: x"
+        , StopCase
+            (threadsStopOf Nothing $ Rejected topicRejected)
+            "threads"
+            "GitHub refused the write (422): Validation Failed; A pull request already exists for example-org:topic."
         , StopCase (launchRefusalStop Nothing $ GateStillRunning stillRunning) "gate launch" "demo is still running"
         , StopCase (launchRefusalStop Nothing $ GateStillStarting starting) "gate launch" "demo is still starting"
         , StopCase (namedGateRefusalStop "gate log" Nothing $ NoSuchGate namedGate) "gate log" "no gate named demo"
@@ -760,7 +914,8 @@ stopTests =
         , classifyCase (ClassifyNoJobBehind $ CheckName "deploy-approval") "deploy-approval has no workflow job"
         , rerunCase (RerunReadFailed Challenged) "GitHub could not be read"
         , rerunCase (RerunPostFailed Challenged) "GitHub refused the rerun (403)"
-        , rerunCase (RerunPostFailed $ UnexpectedStatus 422) "GitHub would not take the rerun (422)"
+        , rerunCase (RerunPostFailed $ Rejected topicRejected) "GitHub refused the rerun (GitHub); a 422: Validation"
+        , rerunCase (RerunPostFailed $ UnexpectedStatus 422) "the rerun could not be posted (GitHub); unexpected"
         , rerunCase (RerunPostFailed $ ServerError 502) "the rerun could not be posted"
         , rerunCase (RerunStateUnusable unwritable) "the state file could not be used"
         , rerunCase (RerunRecordUnwritten unwritable) "the rerun posted, and its record could not be written"
@@ -776,7 +931,72 @@ stopTests =
         , StopCase (watchStop exampleProfile $ OpenPullsUnlisted Challenged) "watch" "could not be listed"
         , StopCase (watchStop Nothing $ ActivityUnread unread8) "watch" "/pulls/8: not found"
         , StopCase (watchStop Nothing $ WatchStateUnusable unwritable) "watch" "the state file could not be used"
+        , pullCase (PullReadFailed Challenged) "GitHub could not be read"
+        , -- The rejection's why is GitHub's status and words, the refusal said once.
+          pullCase
+            (PullWriteFailed $ Rejected topicRejected)
+            "GitHub refused the write (GitHub); a 422: Validation Failed; A pull request already exists for"
+        , pullCase (PullWriteFailed Challenged) "GitHub refused the write (GitHub); GitHub refused the token"
+        , pullCase (PullWriteFailed $ GraphQLErrors ["Not a draft."]) "GitHub refused the write (GitHub); GraphQL"
+        , -- The three classes of a write's failure, one row each: refused (above), not taken, unanswered.
+          pullCase
+            (PullWriteFailed missingPull)
+            "GitHub would not take the write; nothing was written (GitHub); /repos/example-org/example-repo/pulls/8"
+        , pullCase
+            (PullWriteFailed $ RateLimited $ Seconds 9)
+            "GitHub would not take the write; nothing was written (GitHub); rate limited; try again after 9 s"
+        , pullCase
+            (PullWriteFailed $ ServerError 502)
+            "GitHub did not answer the write; it may have landed (GitHub); server error 502"
+        , pullCase
+            (PullWriteFailed $ NoReply ConnectionRefused)
+            "GitHub did not answer the write; it may have landed (GitHub); the connection was refused"
+        , pullCase (ReadBackDiffered $ ReadBackState :| [ReadBackTitle]) "the fields that differ: open state, title"
+        , pullCase (PullGitFailed notARepository) "git could not answer (the checkout)"
+        , pullCase (PullFileUnread $ FileFailure "/b.md" Missing) "the body file could not be read (/b.md)"
+        , pullCase (PullStateUnusable unwritable) "the state file could not be used"
+        , openCase
+            (textRefused InTitle $ PrivateTermFound hit7)
+            "a private term in the title (--title); the term secret-host; remove it"
+        , openCase (textRefused InBody $ PrivateTermFound hit7) "a private term in the body (/b.md:7); the term"
+        , openCase (textRefused InBody $ BodyTooLong 70000) "the body is too long (/b.md); 70000 characters, the limit"
+        , openCase
+            (textRefused InBody $ WrappedParagraph $ 2 :| [3])
+            "paragraphs of the body are wrapped (/b.md); GitHub keeps line breaks, so write one line per paragraph"
+        , openCase (textRefused InBody $ WrappedParagraph $ 2 :| []) "a paragraph of the body is wrapped (/b.md)"
+        , openCase (textRefused InBody $ NotUtf8 9) "the body is not UTF-8 (/b.md); the bytes stop being UTF-8 at"
+        , openCase (HeadDetached aSha) ("HEAD is detached (the checkout); HEAD is at " <> aSha.unSha)
+        , openCase (BranchNotPushed notPushed) $
+            "topic is not pushed at HEAD (the checkout); origin has no topic here"
+                <> " (never pushed, or not fetched since); push it first, then open"
+        , openCase (BranchNotPushed notPushed {remoteHead = Just aSha}) ("origin/topic is at " <> aSha.unSha)
+        , openCase
+            (PullAlreadyOpen $ alreadyOpen6 BodySaved)
+            "a pull request is open from the branch already (GitHub); #6; its body was read here, so replace it"
+        , openCase (PullAlreadyOpen $ alreadyOpen6 NoBodySaved) "#6; read its body, then replace it instead"
+        , StopCase
+            (pullReadyRefusalStop "pr ready" (PullNumber 7) NotOurs)
+            "pr ready"
+            "#7 is not among the logged-in user's open pull requests (GitHub); not ours, not open, or no such pull"
+        , StopCase
+            (pullReadyRefusalStop "pr ready" (PullNumber 7) NotADraft)
+            "pr ready"
+            "#7 is not a draft (GitHub); the logged-in user's and open, and ready for review already"
+        , bodyCase (BodyTextRefused $ textRefusedData InBody $ NotUtf8 0) "the body is not UTF-8 (/b.md)"
+        , bodyCase BodyEmpty "the body is empty (/b.md); nothing but blank lines once normalized"
+        , bodyCase BodyMovedSinceRead "the body of #7 moved since it was last read (GitHub); another writer changed it"
+        , bodyCase BodyNeverRead "no body of #7 was read yet (the state file)"
         ]
+    pullCase failure = StopCase (pullStop "pr open" Nothing failure) "pr open"
+    openCase refusal = StopCase (firstOpenStop refusal) "pr open"
+    bodyCase refusal = StopCase (firstBodyStop refusal) "pr body"
+    firstOpenStop refusal = NE.head $ pullOpenRefusalStop "pr open" Nothing "/b.md" $ refusal :| []
+    firstBodyStop refusal = NE.head $ pullBodyRefusalStop "pr body" Nothing (PullNumber 7) "/b.md" $ refusal :| []
+    textRefused location refusal = OpenTextRefused $ textRefusedData location refusal
+    textRefusedData location refusal = TextRefusedData {location, refusal}
+    alreadyOpen6 savedBody = PullAlreadyOpenData {number = PullNumber 6, savedBodyStanding = savedBody}
+    hit7 = Hit {line = 7, text = "see secret-host", term = term "secret-host"}
+    notPushed = BranchNotPushedData {branch = branch "topic", localHead = fullSha "b", remoteHead = Nothing}
     unread8 = ActivityUnreadData {number = PullNumber 8, failure = missingPull}
     classifyCase failure = StopCase (checksClassifyStop Nothing (PullNumber 7) failure) "checks classify"
     rerunCase failure = StopCase (checksRerunStop Nothing (PullNumber 7) failure) "checks rerun"
@@ -854,11 +1074,6 @@ hits =
             , PrivateTermHit (InAddedLine $ InAddedLineData aSha "src/b.hs" 7) (term "secret-host")
             ]
         }
-
-
--- | A term from its spelling.
-term :: Text -> Term
-term = either (error . T.unpack) id . parseTerm
 
 
 -- | A ps report with two processes, one with ports and one without, and

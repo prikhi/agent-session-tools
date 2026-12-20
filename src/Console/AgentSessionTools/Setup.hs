@@ -1,10 +1,13 @@
 {- | What one invocation reads before its command: the checkout root and
 origin of the current directory, every profile on the machine, and the
 one in use (@--profile NAME@, else the one the origin picks); for a
-command with state, that profile as a requirement with the state dir
-('located', the one sequence every such command runs), for a gate
-command its @[gate]@ table, for @checks classify@ its @[checks]@ table
-and for @watch@ its @[watch]@ table ('tableRequired'); the repository
+command with state, that profile as a requirement with the state dir and
+every profile ('located', the one sequence every such command runs:
+'Located' carries the profiles, whose private terms a posting command
+scans with), for a gate command its @[gate]@ table, for @checks
+classify@ its @[checks]@ table and for @watch@ its @[watch]@ table
+('tableRequired'), for @pr open@ its base ('baseRequired': @--base@,
+else the profile's @default-base@, else a usage stop); the repository
 the profile in use names ('repositoryInUse'); for a GitHub command, the
 token and the client built with it, and for one with state, the client
 and the state dir together ('GitHubSetting'). A local command never
@@ -27,6 +30,7 @@ module Console.AgentSessionTools.Setup
     , gitHubSetting
     , checksTableRequired
     , watchTableRequired
+    , baseRequired
     ) where
 
 import Data.Text (Text)
@@ -36,13 +40,14 @@ import System.FilePath ((</>))
 
 import Data.Text qualified as T
 
-import AgentSessionTools.Cli.Types (Shared (..))
+import AgentSessionTools.Cli.Pull (openCommandWords)
+import AgentSessionTools.Cli.Types (CommandLineError (..), Shared (..))
 import AgentSessionTools.Clock (Clock)
 import AgentSessionTools.Doctor (Timed (..), timed)
 import AgentSessionTools.Files (Files)
 import AgentSessionTools.Git (Git, GitFailure, checkoutRoot, gitFailureExit, originUrl)
 import AgentSessionTools.GitHub.Client (Client, ClientSettings (..), githubApi, newClient, toolUserAgent)
-import AgentSessionTools.GitHub.Types (Repository)
+import AgentSessionTools.GitHub.Types (Branch, Repository)
 import AgentSessionTools.Process (Process)
 import AgentSessionTools.Profile
     ( ChecksProfile
@@ -65,10 +70,11 @@ import AgentSessionTools.Profile
     , readProfiles
     , watchKeys
     )
+import AgentSessionTools.Pull.Open (openBase)
 import AgentSessionTools.Render (checkoutStop, profileStop, tokenStop)
 import AgentSessionTools.State (StateDir, stateDirectory)
 import AgentSessionTools.Token (ghProgram, readGhToken, tokenErrorExit)
-import Console.AgentSessionTools.Finish (orStop, stop)
+import Console.AgentSessionTools.Finish (orStop, stop, stopUsage)
 
 
 -- | What was read: the checkout, timed, every profile, and the one
@@ -136,7 +142,8 @@ profileRequired setting checkout =
 
 
 -- | What every command with state reads first: the checkout, the profile
--- in use and the state dir under it.
+-- in use, the state dir under it, the profiles directory and every
+-- profile on the machine.
 data Located = Located
     { entry :: ProfileEntry
     -- ^ The profile in use.
@@ -147,6 +154,9 @@ data Located = Located
     , profilesDir :: FilePath
     -- ^ Where the profiles were read from, which a missing table's error
     -- names.
+    , profiles :: [ProfileEntry]
+    -- ^ Every profile on the machine, whose private terms a posting
+    -- command's pre-checks run with, whichever profile is in use.
     }
 
 
@@ -161,7 +171,22 @@ located command shared = do
     checkout <- orStop (checkoutStop command cwd) gitFailureExit setting.checkout.value
     entry <- orStop (profileStop command) profileErrorExit $ profileRequired setting checkout
     stateDir <- liftIO $ stateDirectory entry.name checkout.root
-    pure Located {entry, root = checkout.root, stateDir, profilesDir}
+    pure Located {entry, root = checkout.root, stateDir, profilesDir, profiles = setting.profiles}
+
+
+-- | The base branch @pr open@ merges into, decided by
+-- 'AgentSessionTools.Pull.Open.openBase' (@--base B@ when given, else
+-- the profile's @[repository] default-base@); with neither, the usage
+-- stop naming both, exit 2.
+baseRequired :: (IOE :> es) => Maybe Branch -> Located -> Eff es Branch
+baseRequired given here =
+    maybe (liftIO $ stopUsage noBase) pure $ openBase given here.entry.profile.repository.defaultBase
+  where
+    noBase =
+        CommandLineError
+            { commandWords = openCommandWords
+            , problem = "give --base B, or set default-base under [repository] in the profile"
+            }
 
 
 -- | The repository the profile in use names: its @[repository] origin@,
@@ -219,9 +244,10 @@ gitHubClient command =
 -- commands and @watch@.
 data GitHubSetting = GitHubSetting
     { here :: Located
-    -- ^ The checkout, the profile in use (whose repository the commands
-    -- read) and the state dir, where @checks/\<pr\>.json@ and
-    -- @watch/\<pr\>.json@ live.
+    -- ^ Where the command runs, as 'located' read it: the checkout's
+    -- root, the profile in use (whose repository the commands read),
+    -- the state dir, where @checks/\<pr\>.json@, @watch/\<pr\>.json@ and
+    -- @pulls/\<pr\>.json@ live, and every profile on the machine.
     , client :: Client
     -- ^ The client with gh's token.
     }

@@ -98,8 +98,10 @@ data Spec b = Spec
     , arguments :: ([Arg b], Maybe (Arg b))
     -- ^ Its positional arguments in order, and what takes the rest.
     , finish :: Shared -> b -> Either String Command
-    -- ^ At the line's end: the required values, and the rules across
-    -- flags, checked in one place.
+    -- ^ At the line's end, from the shared options (which no command
+    -- reads here, hence the @\\_@ at every site) and the command's own
+    -- value: the required values, and the rules across flags, checked in
+    -- one place.
     }
 
 

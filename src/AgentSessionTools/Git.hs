@@ -1,8 +1,9 @@
 {-# LANGUAGE TypeFamilies #-}
 
 {- | Asking git about a checkout: the checkout root and its origin URL
-(less an http(s) userinfo) from a directory, @HEAD@, whether a branch is
-pushed and at a commit, the rows of @git status@, the tracked entries
+(less an http(s) userinfo) from a directory, @HEAD@, the branch it is
+on, whether a branch is pushed and at a commit, the rows of @git
+status@, the tracked entries
 with their kinds, the merge base with the default branch, and the commit
 messages and the added lines since it, through the @git@ program run as
 an argv over the 'Process' effect. Every read is local: nothing here
@@ -17,6 +18,7 @@ module AgentSessionTools.Git
     , originUrl
     , withoutUserInfo
     , headSha
+    , currentBranch
     , branchStanding
     , statusRows
     , trackedFiles
@@ -77,7 +79,7 @@ import AgentSessionTools.Git.Internal.Output
     , statusLetter
     , statusLetterChar
     )
-import AgentSessionTools.GitHub.Types (Branch (..), NonZeroExit (unNonZeroExit), Sha (..), parseSha)
+import AgentSessionTools.GitHub.Types (Branch (..), NonZeroExit (unNonZeroExit), Sha (..), parseBranch, parseSha)
 import AgentSessionTools.Process
     ( Argv (..)
     , Finished (..)
@@ -98,6 +100,8 @@ data Git :: Effect where
     OriginUrl :: FilePath -> Git m (Either GitFailure Text)
     -- | The commit @HEAD@ is at.
     HeadSha :: FilePath -> Git m (Either GitFailure Sha)
+    -- | The branch @HEAD@ is on, if any.
+    CurrentBranch :: FilePath -> Git m (Either GitFailure (Maybe Branch))
     -- | Where a branch stands on the remote, against a commit.
     BranchStanding :: FilePath -> Branch -> Sha -> Git m (Either GitFailure RemoteStanding)
     -- | The rows of @git status@.
@@ -145,6 +149,11 @@ withoutUserInfo url = case T.breakOn "://" url of
 -- | The commit @HEAD@ is at.
 headSha :: (Git :> es) => FilePath -> Eff es (Either GitFailure Sha)
 headSha = send . HeadSha
+
+
+-- | The branch @HEAD@ is on; 'Nothing' when @HEAD@ is detached.
+currentBranch :: (Git :> es) => FilePath -> Eff es (Either GitFailure (Maybe Branch))
+currentBranch = send . CurrentBranch
 
 
 -- | Whether the branch is pushed, and at the commit, as the last push or
@@ -259,6 +268,8 @@ data GitRead
       ReadOrigin
     | -- | @HEAD@.
       ReadHead
+    | -- | The current branch.
+      ReadBranch
     | -- | The remote-tracking branch.
       ReadStanding
     | -- | The status rows.
@@ -291,6 +302,7 @@ describeGitFailure = \case
         ReadRoot -> "finding the checkout root"
         ReadOrigin -> "reading the origin URL"
         ReadHead -> "reading HEAD"
+        ReadBranch -> "reading the current branch"
         ReadStanding -> "reading the remote-tracking branch"
         ReadStatus -> "reading the status"
         ReadTracked -> "listing the tracked entries"
@@ -315,6 +327,12 @@ runGitProcess = interpret_ $ \case
     CheckoutRoot cwd -> fmap (T.unpack . firstLine) <$> git ReadRoot cwd ["rev-parse", "--show-toplevel"]
     OriginUrl root -> fmap (withoutUserInfo . firstLine) <$> git ReadOrigin root ["remote", "get-url", "origin"]
     HeadSha root -> (>>= parsed ReadHead parseSha . firstLine) <$> git ReadHead root ["rev-parse", "HEAD"]
+    -- git-symbolic-ref's OPTIONS, --quiet: "exit with non-zero status
+    -- silently"; the 1 is a probe's (a detached HEAD exits 1 with
+    -- --quiet, 128 without; git 2.49.0), re-run by GitTest's detached
+    -- case.
+    CurrentBranch root ->
+        (>>= zeroOrOne ReadBranch parseBranch) <$> run root ["symbolic-ref", "--short", "--quiet", "HEAD"]
     BranchStanding root branch sha ->
         verify ReadStanding root ("refs/remotes/origin/" <> branch.unBranch) >>= \case
             Left failure -> pure $ Left failure
@@ -328,7 +346,7 @@ runGitProcess = interpret_ $ \case
         verify ReadMergeBase root base.unBaseRef >>= \case
             Left failure -> pure $ Left failure
             Right Nothing -> pure $ Right Nothing
-            Right (Just _) -> (>>= zeroOrOne ReadMergeBase) <$> run root ["merge-base", "HEAD", base.unBaseRef]
+            Right (Just _) -> (>>= zeroOrOne ReadMergeBase parseSha) <$> run root ["merge-base", "HEAD", base.unBaseRef]
     CommitsSince root base ->
         (>>= parsed ReadCommits parseCommits)
             <$> git ReadCommits root ["log", "-z", "--format=%H%n%B", range base]
@@ -351,11 +369,11 @@ runGitProcess = interpret_ $ \case
     -- @rev-parse --verify --quiet@: the object the ref names, or Nothing
     -- when the ref does not exist (exit 1, as git-rev-parse(1) documents
     -- @--quiet@).
-    verify which root ref = (>>= zeroOrOne which) <$> run root ["rev-parse", "--verify", "--quiet", ref]
+    verify which root ref = (>>= zeroOrOne which parseSha) <$> run root ["rev-parse", "--verify", "--quiet", ref]
     -- A read whose exit 1 is an answer (nothing there) and whose exit 0
-    -- prints a commit id.
-    zeroOrOne which finished = case finished.exit of
-        ExitedZero -> Just <$> parsed which parseSha (firstLine $ decodeLenient finished.stdout)
+    -- prints a value the parser reads.
+    zeroOrOne which parse finished = case finished.exit of
+        ExitedZero -> Just <$> parsed which parse (firstLine $ decodeLenient finished.stdout)
         ExitedNonZero code
             | code.unNonZeroExit == 1 -> Right Nothing
             | otherwise -> Left $ exited which code finished.stderr

@@ -27,7 +27,7 @@ import Hedgehog.Gen qualified as Gen
 import Hedgehog.Range qualified as Range
 
 import AgentSessionTools.Assert (assertContains, assertLeft, assertNotContains, assertPlainAscii)
-import AgentSessionTools.Build (gateName, gateNames, times, utc, word)
+import AgentSessionTools.Build (branch, gateName, gateNames, times, title, utc, word)
 import AgentSessionTools.Checks.Types (CheckScope (..), WriteMode (..), logTailLength)
 import AgentSessionTools.Cli (parseArgv)
 import AgentSessionTools.Cli.Checks
@@ -51,15 +51,34 @@ import AgentSessionTools.Cli.Gate
     , statusExitHelp
     , waitExitHelp
     )
+import AgentSessionTools.Cli.Pull
+    ( bodyCommand
+    , bodyCurrentRequests
+    , bodyExitHelp
+    , bodyRequests
+    , filesCommand
+    , filesExitHelp
+    , filesRequests
+    , openCommand
+    , openExitHelp
+    , openRequests
+    , readyCommand
+    , readyExitHelp
+    , readyRequests
+    )
 import AgentSessionTools.Cli.Threads (threadsExitHelp, threadsRequests)
 import AgentSessionTools.Cli.Types
-    ( ChecksStatusOptions (..)
+    ( BodyOptions (..)
+    , ChecksStatusOptions (..)
     , ClassifyOptions (..)
     , Command (..)
     , CommandLineError (..)
+    , FilesOptions (..)
     , GateCommandOptions (..)
     , Invocation (..)
+    , OpenOptions (..)
     , Parsed (..)
+    , ReadyOptions (..)
     , RerunOptions (..)
     , Shared (..)
     , ThreadsOptions (..)
@@ -70,10 +89,12 @@ import AgentSessionTools.Cli.Watch (watchExitHelp, watchRequests)
 import AgentSessionTools.Exit (Exit (NotFinished), exitCode)
 import AgentSessionTools.Gate.Types (GateName (unGateName))
 import AgentSessionTools.GitHub.Checks (JobName (..))
-import AgentSessionTools.GitHub.Types (PullNumber (..), Seconds (..))
+import AgentSessionTools.GitHub.Pull (Title (unTitle))
+import AgentSessionTools.GitHub.Types (Branch (unBranch), PullNumber (..), Readiness (..), Seconds (..))
 import AgentSessionTools.HelpText (commandWords, flagWords, helpOf, programCommands, programFlags)
 import AgentSessionTools.Process (Argv (..))
 import AgentSessionTools.Profile (ProfileName (..))
+import AgentSessionTools.Pull.Types (BodyFile (..), BodySource (..))
 import AgentSessionTools.Threads (ThreadSelection (..))
 import AgentSessionTools.Watch.Types (WaitMode (..), WaitSettings (..), WakeRule (..), wakeRuleName)
 
@@ -94,9 +115,9 @@ tests =
             none.commandWords @?= []
             assertContains "doctor" $ T.pack none.problem
             unknown <- assertLeft $ parseArgv ["bogus"]
-            unknown.problem @?= "unknown command bogus; give one of: doctor, scan, gate, ps, threads, checks, watch"
+            unknown.problem @?= "unknown command bogus; give one of: doctor, scan, gate, ps, threads, checks, watch, pr"
             lateUnknown <- assertLeft $ parseArgv ["--json", "bogus"]
-            lateUnknown.problem @?= "unknown command bogus; give one of: doctor, scan, gate, ps, threads, checks, watch"
+            lateUnknown.problem @?= unknown.problem
             inGroup <- assertLeft $ parseArgv ["gate", "bogus"]
             inGroup.commandWords @?= ["gate"]
             inGroup.problem @?= "unknown command bogus; give one of: launch, run, wait, status, log, forget"
@@ -127,6 +148,7 @@ lawTests =
                 <> [["ps"], ["threads"]]
                 <> map (\commandWord -> ["checks", commandWord]) checksWords
                 <> [["watch"]]
+                <> map (\commandWord -> ["pr", commandWord]) prWords
     , testCase "the help's flags are read from its flag table alone: a flag spelled in the description is not one" $ do
         flagWords
             ( "t post [OPTIONS]\n  Post it; --profile and --json go before --; every word\n"
@@ -134,8 +156,23 @@ lawTests =
                 <> "     --json          JSON\n  -? --help          Help\n"
             )
             @?= ["profile", "json"]
-        -- --bound is gate wait's and watch's, counted once.
-        programFlags @?= ["profile", "json", "bound", "unresolved", "all", "dry-run", "since", "wait", "wake"]
+        -- --bound is gate wait's and watch's, --dry-run checks rerun's and the pr writes', each counted once.
+        programFlags
+            @?= [ "profile"
+                , "json"
+                , "bound"
+                , "unresolved"
+                , "all"
+                , "dry-run"
+                , "since"
+                , "wait"
+                , "wake"
+                , "title"
+                , "body"
+                , "base"
+                , "draft"
+                , "current"
+                ]
     , testGroup
         "a command's help is ASCII, says what its exit codes mean, and states its request count and state files"
         [ testCase (unwords path) $ do
@@ -165,6 +202,13 @@ lawTests =
         (checksStatusRequests, classifyRequests, rerunRequests) @?= (1, 1, 4)
         requestsIn <$> helpOf ["watch"] @?= Just watchRequests
         watchRequests @?= 1
+        requestsIn <$> helpOf ["pr", "open"] @?= Just openRequests
+        requestsIn <$> helpOf ["pr", "ready"] @?= Just readyRequests
+        requestsIn <$> helpOf ["pr", "body"] @?= Just bodyRequests
+        requestsIn <$> helpOf ["pr", "files"] @?= Just filesRequests
+        (openRequests, readyRequests, bodyRequests, bodyCurrentRequests) @?= (3, 3, 3, 1)
+    , testCase "the stop lines' command texts are pr then the leaf's word: pr open, pr ready, pr body, pr files" $
+        [openCommand, readyCommand, bodyCommand, filesCommand] @?= ["pr open", "pr ready", "pr body", "pr files"]
     , testCase "the exits each help lists are the one list in the command's spec module, in order" $ do
         (helpOf ["doctor"] >>= codesIn) @?= Just (map (codeOf . fst) doctorExitHelp)
         (helpOf ["scan"] >>= codesIn) @?= Just (map (codeOf . fst) scanExitHelp)
@@ -182,6 +226,52 @@ lawTests =
         map (map (codeOf . fst) . snd) checksLists @?= [[0, 1, 4], [0], [0, 3, 5]]
         (helpOf ["watch"] >>= codesIn) @?= Just (map (codeOf . fst) watchExitHelp)
         map (codeOf . fst) watchExitHelp @?= [0, 4]
+        forM_ prLists $ \(commandWord, list) ->
+            assertEqual commandWord (Just $ map (codeOf . fst) list) $ helpOf ["pr", commandWord] >>= codesIn
+        map (map (codeOf . fst) . snd) prLists @?= [[0, 3, 5], [0, 3, 5], [0, 3, 5], [0]]
+    , testCase "each pr help opens with when to run it, names its flags and its cost, and its state file" $ do
+        prHelp <- flatHelp ["pr"]
+        assertContains "pr open --title T --body FILE after the push; pr ready N when a draft is ready" prHelp
+        assertContains "no private term of any profile and no attribution trailer in the text" prHelp
+        assertContains "the body's size, its paragraphs one line each, the branch pushed" prHelp
+        openHelp <- flatHelp ["pr", "open"]
+        assertContains "Run it after the push, with the body in a file" openHelp
+        assertContains "--title and --body are required" openHelp
+        assertContains "limit of 65536 characters (as community captures of GitHub's refusal spell it" openHelp
+        assertContains "GitHub keeps line breaks: its page Basic writing and formatting syntax, Line breaks" openHelp
+        assertContains "lines in fenced code, lists, tables, headings, quotes, HTML, rules and indented code" openHelp
+        assertContains "Every refusal prints at once, then the next command when one exists" openHelp
+        assertContains "The base is GitHub's to refuse (a 422 at the post, which the dry run cannot see)" openHelp
+        assertContains "The body is normalized before it is sent: CR and CRLF line ends become LF" openHelp
+        assertContains "an empty body is allowed" openHelp
+        assertContains "at the path given (relative to the current directory)" openHelp
+        assertContains "--dry-run runs every pre-check, sends nothing and reports the request" openHelp
+        assertContains "State files: pulls/<pr>.json" openHelp
+        readyHelp <- flatHelp ["pr", "ready"]
+        assertContains "Run it when a draft of yours is ready for review" readyHelp
+        assertContains "one page of 100 open pull requests of yours; each further 100 adds one" readyHelp
+        assertContains "or no such pull request" readyHelp
+        assertContains "State files: none" readyHelp
+        bodyHelp <- flatHelp ["pr", "body"]
+        assertContains "after pr body N --current has read the body GitHub holds" bodyHelp
+        assertContains "FILE or --current, one of them" bodyHelp
+        assertContains "FILE is read at the path given (relative to the current directory)" bodyHelp
+        assertContains "a file empty once normalized is refused (an empty body is allowed at pr open alone)" bodyHelp
+        assertContains "reported unchanged and nothing is sent" bodyHelp
+        assertContains "compared with what the write planned" bodyHelp
+        assertContains "(the state, head, base, title, body and readiness it expects to read back)" bodyHelp
+        assertContains "is the read, the replace and the read-back" bodyHelp
+        assertContains "cut at 20000 characters on a line boundary, then one line naming the lines left out" bodyHelp
+        assertContains "the whole body is in pulls/<pr>.json and under --json" bodyHelp
+        assertContains "1 when the body is unchanged, and 1 under --current" bodyHelp
+        assertContains "State files: pulls/<pr>.json" bodyHelp
+        filesHelp <- flatHelp ["pr", "files"]
+        assertContains "Run it before writing a body that lists the files of pull request N" filesHelp
+        assertContains "past the 100-file cut of gh pr view --json files" filesHelp
+        assertContains "under --json the status is spelled FileAdded, FileRemoved and so on" filesHelp
+        assertContains "One request per 100 files" filesHelp
+        assertContains "State files: none" filesHelp
+        assertContains "the file list past gh pr view's 100-file cut" prHelp
     , testCase "every gate command's state file is named in its help, and gate run says it is internal" $ do
         forM_ gateWords $ \commandWord -> do
             help <- maybe (assertFailure "no help") pure $ helpOf ["gate", commandWord]
@@ -303,6 +393,12 @@ lawTests =
         , ("forget", forgetExitHelp)
         ]
     checksLists = [("status", checksStatusExitHelp), ("classify", classifyExitHelp), ("rerun", rerunExitHelp)]
+    prLists = [("open", openExitHelp), ("ready", readyExitHelp), ("body", bodyExitHelp), ("files", filesExitHelp)]
+
+
+-- | The pr group's command words, in help order.
+prWords :: [String]
+prWords = ["open", "ready", "body", "files"]
 
 
 -- | The gate group's command words, in help order.
@@ -368,6 +464,7 @@ commandPath :: [String] -> [String]
 commandPath = \case
     "gate" : commandWord : _ -> ["gate", commandWord]
     "checks" : commandWord : _ -> ["checks", commandWord]
+    "pr" : commandWord : _ -> ["pr", commandWord]
     commandWord : _ -> [commandWord]
     [] -> []
 
@@ -467,9 +564,31 @@ table =
         , Invocation (Shared (Just $ ProfileName "p") True) $ Watch $ watchOf [] Nothing PollOnce
         )
     , (["wat", "4", "--wait=no"], plain $ Watch $ watchOf [4] Nothing PollOnce)
+    , (["pr", "open", "--title", "T", "--body", "b.md"], plain $ PullOpen $ openOf "T" "b.md" Nothing Ready Post)
+    ,
+        ( ["pr", "open", "--title=T", "--body=b.md", "--base", "main", "--draft", "--dry-run"]
+        , plain $ PullOpen $ openOf "T" "b.md" (Just "main") Draft DryRun
+        )
+    , (["pr", "open", "--body", "b.md", "--title", " T "], plain $ PullOpen $ openOf "T" "b.md" Nothing Ready Post)
+    , (["pr", "ready", "7"], plain $ PullReady ReadyOptions {number = PullNumber 7, mode = Post})
+    , (["pr", "ready", "7", "--dry-run"], plain $ PullReady ReadyOptions {number = PullNumber 7, mode = DryRun})
+    , (["pr", "body", "7", "b.md"], plain $ PullBody $ bodyOf 7 $ FromFile BodyFile {path = "b.md", mode = Post})
+    ,
+        ( ["pr", "body", "7", "b.md", "--dry-run"]
+        , plain $ PullBody $ bodyOf 7 $ FromFile BodyFile {path = "b.md", mode = DryRun}
+        )
+    , (["pr", "body", "7", "--current"], plain $ PullBody $ bodyOf 7 CurrentBody)
+    , (["pr", "files", "7"], plain $ PullFiles FilesOptions {number = PullNumber 7})
+    ,
+        ( ["--profile", "p", "--json", "pr", "files", "7"]
+        , Invocation (Shared (Just $ ProfileName "p") True) $ PullFiles FilesOptions {number = PullNumber 7}
+        )
     ]
   where
     plain = Invocation (Shared Nothing False)
+    openOf titleText bodyFile base readiness mode =
+        OpenOptions {title = title titleText, bodyFile, base = branch <$> base, readiness, mode}
+    bodyOf number source = BodyOptions {number = PullNumber number, source}
     watchOf numbers since mode = WatchOptions {numbers = map PullNumber numbers, since, mode}
     waitWith bound wake = WaitFor WaitSettings {bound, wake}
     named name program arguments = GateCommandOptions {name = gateName name, command = Argv {program, arguments}}
@@ -491,7 +610,11 @@ helpTests =
     ]
         <> [ testCase "the program's help lists its commands; a command's help its flags" $ do
                 text <- shown ["--help"]
-                mapM_ (`assertContains` text) ["doctor", "scan", "gate", "ps", "threads", "checks", "watch"]
+                mapM_ (`assertContains` text) ["doctor", "scan", "gate", "ps", "threads", "checks", "watch", "pr"]
+                openHelp <- shown ["pr", "open", "--help"]
+                mapM_ (`assertContains` openHelp) ["--title=T", "--body=FILE", "--base=B", "--draft", "--dry-run"]
+                bodyHelp <- shown ["pr", "body", "--help"]
+                mapM_ (`assertContains` bodyHelp) [" N [FILE]", "--current", "--dry-run"]
                 watchHelp <- shown ["watch", "--help"]
                 mapM_ (`assertContains` watchHelp) ["[N...]", "--since=TIME", "--wait", "--bound=SECS", "--wake=RULE"]
                 rerunHelp <- shown ["checks", "rerun", "--help"]
@@ -532,7 +655,8 @@ modePaths =
         <> map (\commandWord -> ["gate", commandWord]) gateWords
         <> [["ps"], ["threads"], ["checks"]]
         <> map (\commandWord -> ["checks", commandWord]) checksWords
-        <> [["watch"]]
+        <> [["watch"], ["pr"]]
+        <> map (\commandWord -> ["pr", commandWord]) prWords
 
 
 -- | Each validated flag and argument refuses a bad value, naming it;
@@ -618,8 +742,50 @@ refusals =
         ["watch", "4", "--bound", "30", "--wake", "all"]
         watch'
     , refused "--wait takes yes or no" "--wait" ["watch", "4", "--wait=maybe"] watch'
+    , refused "pr needs a command" "open" ["pr"] ["pr"]
+    , refused "pr open needs --title" "give --title T" ["pr", "open", "--body", "b.md"] open'
+    , refused "pr open needs --body" "give --body FILE" ["pr", "open", "--title", "T"] open'
+    , refused
+        "a two-line title names --title"
+        "--title: not a title (one line)"
+        ["pr", "open", "--title", "a\nb", "--body", "b"]
+        open'
+    , refused
+        "an empty title names --title"
+        "--title: not a title: it is empty"
+        ["pr", "open", "--title", " ", "--body", "b"]
+        open'
+    , refused "p is ambiguous between ps and pr, in the help's order" "ambiguous command p; it begins ps, pr" ["p"] []
+    , refused "an empty --body names it" "--body: give a value" ["pr", "open", "--title", "T", "--body", ""] open'
+    , refused
+        "--base with a space names it"
+        "--base: not a branch name"
+        ["pr", "open", "--title", "T", "--body", "b", "--base", "a b"]
+        open'
+    , refused "pr ready needs N" "give N, the pull request's number" ["pr", "ready"] ["pr", "ready"]
+    , refused "pr body needs N" "give N, the pull request's number" ["pr", "body"] body'
+    , refused
+        "pr body needs FILE or --current"
+        "give FILE, the file holding the new body, or --current"
+        ["pr", "body", "7"]
+        body'
+    , refused
+        "pr body refuses FILE with --current"
+        "give FILE or --current, not both"
+        ["pr", "body", "7", "b.md", "--current"]
+        body'
+    , refused
+        "pr body refuses --current with --dry-run"
+        "--current posts nothing: drop --dry-run"
+        ["pr", "body", "7", "--current", "--dry-run"]
+        body'
+    , refused "pr body refuses an empty FILE" "FILE is the file holding the new body" ["pr", "body", "7", ""] body'
+    , refused "pr files needs N" "give N, the pull request's number" ["pr", "files"] ["pr", "files"]
+    , refused "pr files takes one N" "8" ["pr", "files", "7", "8"] ["pr", "files"]
     ]
   where
+    open' = ["pr", "open"]
+    body' = ["pr", "body"]
     gateWait = ["gate", "wait"]
     watch' = ["watch"]
     status' = ["checks", "status"]
@@ -655,6 +821,10 @@ invocations = do
             , ChecksClassify <$> (ClassifyOptions <$> numbers <*> Gen.maybe jobNames)
             , ChecksRerun <$> (RerunOptions <$> numbers <*> jobNames <*> Gen.element [minBound .. maxBound])
             , Watch <$> watchOptions
+            , PullOpen <$> openOptions
+            , PullReady <$> (ReadyOptions <$> numbers <*> Gen.element [minBound .. maxBound])
+            , PullBody <$> (BodyOptions <$> numbers <*> bodySources)
+            , PullFiles . FilesOptions <$> numbers
             ]
     profile <- Gen.maybe $ ProfileName . T.pack <$> word
     json <- Gen.bool
@@ -682,6 +852,20 @@ invocations = do
     -- A job name as the rollup shows it: a word, or two words with a
     -- matrix suffix, which the shell passes as one argument.
     jobNames = JobName . T.pack <$> Gen.choice [word, (\base inner -> base <> " (" <> inner <> ")") <$> word <*> word]
+    -- A title of one or two words, which parses back to itself; a body
+    -- file and a base as words.
+    openOptions = do
+        titleText <- title . T.pack <$> Gen.choice [word, (\first' second -> first' <> " " <> second) <$> word <*> word]
+        bodyFile <- word
+        base <- Gen.maybe $ branch . T.pack <$> word
+        readiness <- Gen.element [minBound .. maxBound]
+        mode <- Gen.element [minBound .. maxBound]
+        pure OpenOptions {title = titleText, bodyFile, base, readiness, mode}
+    bodySources =
+        Gen.choice
+            [ (\path mode -> FromFile BodyFile {path, mode}) <$> word <*> Gen.element [minBound .. maxBound]
+            , pure CurrentBody
+            ]
 
 
 -- | The arguments that say this invocation, flags in their long form,
@@ -725,5 +909,16 @@ render invocation =
                         ["--wait"]
                             <> maybe [] (\bound -> ["--bound", show bound.unSeconds]) settings.bound
                             <> ["--wake", T.unpack $ wakeRuleName settings.wake]
+        PullOpen options ->
+            ["pr", "open", "--title", T.unpack options.title.unTitle, "--body", options.bodyFile]
+                <> maybe [] (\base -> ["--base", T.unpack base.unBranch]) options.base
+                <> ["--draft" | options.readiness == Draft]
+                <> ["--dry-run" | options.mode == DryRun]
+        PullReady options -> ["pr", "ready", show options.number.unPullNumber] <> ["--dry-run" | options.mode == DryRun]
+        PullBody options ->
+            ["pr", "body", show options.number.unPullNumber] <> case options.source of
+                FromFile held -> [held.path] <> ["--dry-run" | held.mode == DryRun]
+                CurrentBody -> ["--current"]
+        PullFiles options -> ["pr", "files", show options.number.unPullNumber]
     withCommand options =
         [T.unpack options.name.unGateName, "--", options.command.program] <> map T.unpack options.command.arguments

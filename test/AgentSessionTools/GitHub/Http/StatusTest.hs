@@ -18,7 +18,14 @@ import Data.ByteString.Char8 qualified as BC
 import Hedgehog.Gen qualified as Gen
 import Hedgehog.Range qualified as Range
 
-import AgentSessionTools.GitHub.Failure (ApiFailure (..))
+import AgentSessionTools.Build (codedError, rejectedWrite)
+import AgentSessionTools.GitHub.Failure
+    ( ApiFailure (..)
+    , RejectedCode (..)
+    , RejectedError (..)
+    , RejectedReason (..)
+    , RejectedWrite (..)
+    )
 import AgentSessionTools.GitHub.Internal.Http.RateLimit
     ( fallbackWait
     , maxRateLimitRetries
@@ -50,6 +57,37 @@ tests =
                 judge (Reply 302 [("location", "https://elsewhere.test/")] "") @?= Just (UnexpectedStatus 302)
                 judge (Reply 422 json "{}") @?= Just (UnexpectedStatus 422)
         , testCase
+            ( "a write's 409 or 422 is Rejected with the body's message; a read's stays unexpected;"
+                <> " a write's 403 and 404 as a read's"
+            )
+            $ do
+                let refused = "{\"message\":\"Validation Failed\",\"errors\":[{\"code\":\"custom\",\"message\":\"m\"}]}"
+                    custom = (codedError CodeCustom) {message = Just "m"}
+                classify Write clockNow path (Reply 422 json refused)
+                    @?= Just (Rejected $ rejectedWrite path 422 "Validation Failed" [custom])
+                classify Write clockNow path (Reply 409 json "{\"message\":\"Conflict\"}")
+                    @?= Just (Rejected $ rejectedWrite path 409 "Conflict" [])
+                classify Read clockNow path (Reply 409 json "{\"message\":\"Conflict\"}")
+                    @?= Just (UnexpectedStatus 409)
+                classify Write clockNow path (Reply 422 json "not json")
+                    @?= Just (Rejected RejectedWrite {path, status = 422, reason = UnshapedBody "not json"})
+                -- A code the page does not list is not GitHub's shape to the decoder: the body is kept as sent.
+                let unlistedCode = "{\"message\":\"Validation Failed\",\"errors\":[{\"code\":\"exploded\"}]}"
+                classify Write clockNow path (Reply 422 json unlistedCode)
+                    @?= Just
+                        ( Rejected
+                            RejectedWrite
+                                { path
+                                , status = 422
+                                , reason =
+                                    UnshapedBody $
+                                        "{\"message\":\"Validation Failed\"," <> "\"errors\":[{\"code\":\"exploded\"}]}"
+                                }
+                        )
+                classify Write clockNow path (Reply 403 json "{}") @?= Just Challenged
+                classify Write clockNow path (Reply 404 json "{}") @?= Just (NotFound path)
+                classify Write clockNow path (Reply 201 json "{}") @?= Nothing
+        , testCase
             "a rate limit is read before the status: retry-after, a spent budget's reset, a bare 429 as the fallback minute; a 403 with neither is challenged"
             $ do
                 judge (Reply 403 [("retry-after", "30")] "{}") @?= Just (RateLimited (Seconds 30))
@@ -78,9 +116,9 @@ tests =
             (maxRateLimitWait, maxRateLimitRetries) @?= (Seconds 120, 2)
             fallbackWait @?= Seconds 60
         , testCase "a redirect is let through with a Location and sorted as any read's without one" $ do
-            classifyRedirect clockNow path (Reply 302 [("location", "https://storage.test/log")] "") @?= Nothing
-            classifyRedirect clockNow path (Reply 302 [] "") @?= Just (UnexpectedStatus 302)
-            classifyRedirect clockNow path (Reply 404 json "{}") @?= Just (NotFound path)
+            classifyRedirect Read clockNow path (Reply 302 [("location", "https://storage.test/log")] "") @?= Nothing
+            classifyRedirect Read clockNow path (Reply 302 [] "") @?= Just (UnexpectedStatus 302)
+            classifyRedirect Read clockNow path (Reply 404 json "{}") @?= Just (NotFound path)
         , testCase
             ( "the storage's reply to a download: a 404 is nothing stored, a 2xx the body, the rest"
                 <> " DownloadFailed"
@@ -103,7 +141,7 @@ tests =
         ]
   where
     path = apiPath ["version"]
-    judge = classify clockNow path
+    judge = classify Read clockNow path
 
 
 -- | When the replies are judged: 1796972400 seconds into the epoch.

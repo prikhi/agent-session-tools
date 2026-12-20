@@ -48,6 +48,10 @@ Words these docs use, each defined once:
   header, never printed.
 - The owner: the person whose account holds this repository. A ruling: the
   answer that closes a question.
+- The client: the owner's tool this code was extracted from (the entry
+  "What the first build lifted from the client this code was extracted
+  from, and what it wrote fresh" in `docs/agents/decisions.md`), never the
+  HTTP `Client` (`AgentSessionTools.GitHub.Client`).
 - The tracker: where the tickets live; the session's harness connects to it,
   and the tree never names it (the Output group). The design document: the
   project's design, kept with the tracker's project; each ticket names its
@@ -68,11 +72,14 @@ Words these docs use, each defined once:
   the miss's class (every miss of the same kind, not this one alone).
 - A golden: a stored expected value a test compares a fresh value against.
 - A refusal: a command declining before any write, returned, exit 3, the
-  caller's to fix. A failure: a read or a write the tool could not make,
+  caller's to fix. A rejection: GitHub's own refusal of a write it was
+  sent (`Rejected`, a 409 or a 422), exit 3 as a refusal is, since nothing
+  was written. A failure: a read or a write the tool could not make,
   returned in `Either` and rendered once by the wiring. The stop line: the
-  one stderr line a command prints when it refuses or errors, in the one
-  form every command uses, with the next command on its own line when there
-  is one.
+  stderr line a command prints when it refuses or errors, in the one form
+  every command uses, one line per refusal when a command refuses on
+  several pre-checks, with the next command on its own line after the last
+  when there is one.
 - A state file: a versioned JSON file under the state dir
   (`$XDG_STATE_HOME/agent-session-tools/<profile>/<checkout-key>/`, the
   path in `docs/agents/cli.md`), one per command subject.
@@ -216,8 +223,10 @@ Checked by: the types themselves; review.
   function's haddock names the sum it returns.
 - No library exception, and none of its wording, crosses the boundary where
   it was caught.
-- A write that changes nothing is not a write: PROPOSED, it is skipped and
-  reported as unchanged, not posted, not read back.
+- A write whose content equals what is there already is not a write: it is
+  skipped and reported as unchanged, not posted, not read back; a write the
+  subject's state forbids (`pr ready` on a pull request already ready) is a
+  pre-check refusal, not an unchanged write.
 - A state file's version bumps on a change of meaning.
 - Every typed failure reaches stderr once: through `Log`, or as the stop
   line.
@@ -274,7 +283,8 @@ a header's first line is its map entry) are in `docs/agents/architecture.md`.
   module, tied to the report's exit function by tests (the help to the
   list, and the reports' exits to it); a request count (API requests per
   run) is a constant with a test against the call count in the fakes' logs
-  (a call through the client, or a program run that itself asks GitHub).
+  (a call through `GitHub.Client`, or a program run that itself asks
+  GitHub).
 
 Checked by: `ModuleRulesTest`; the hlint fences.
 
@@ -339,6 +349,9 @@ Checked by: the pre-push hook; `nix flake check`; review.
 - A ruling lands in a durable home (the Words list) in the turn (one
   message to the session and its reply) it is ruled.
 - A proposal is marked PROPOSED until the question it answers is closed.
+- A vendor fact no page or live run shows is marked UNCHECKED, with the
+  first observation that will record it; one resting on a community
+  capture alone, UNCERTAIN.
 - An instruction of the form "if nothing needs attention, do X" is a
   decision point: the non-empty result is presented and the owner decides.
 - Nothing is retired silently: a dropped, parked or retired item is
@@ -555,7 +568,8 @@ src/AgentSessionTools/      the library's AgentSessionTools.* modules; each modu
 src/Console/                the library's wiring modules: Main's dispatch table, one module per command group
 test/                       one tasty suite; test/Main.hs lists the groups
 test/ModuleRulesTest.hs     the module rules: the headers, the fences, the limits
-test/fixtures/github/       captured or derived GitHub replies with neutral values, one or more per decoder; the fixture server serves them
+test/fixtures/github/       GitHub replies with neutral values, captured, derived or written in a documented shape
+                            (docs/agents/testing.md), one or more per decoder; the fixture server serves them
 test/golden/                the stored JSON form of each report and each state file, which the suite compares and never writes
 ```
 
@@ -563,7 +577,11 @@ test/golden/                the stored JSON form of each report and each state f
 
 The module names are the tree's; the map is the headers' first lines
 (`docs/agents/architecture.md`, The map). `agent-session-tools --help`
-lists the commands; a command's module is `AgentSessionTools.<Command>`.
+lists the commands; a command's module is `AgentSessionTools.<Command>`,
+or, for a group whose leaves are each a command over effects, one module
+per leaf under `AgentSessionTools.<Group>.` (the group's module word
+spelled out where its command word is a short name: `pr`'s leaves are
+under `Pull`).
 
 - A command, one artifact per line:
   - a constructor of the `Command` sum (`AgentSessionTools.Cli.Types`)
@@ -574,7 +592,8 @@ lists the commands; a command's module is `AgentSessionTools.<Command>`.
     per run) as a constant with a test against the fakes' call count;
   - the group listed in `AgentSessionTools.Cli`'s program (the cmdargs
     program);
-  - a module `AgentSessionTools.<Command>` whose function is written over
+  - a module `AgentSessionTools.<Command>` (for such a group, one per leaf
+    under `AgentSessionTools.<Group>.`) whose function is written over
     the effects it requires, no more, and returns a typed report, with the
     exit function `<report>Exit` beside the report, its pure decisions under
     `AgentSessionTools.<Command>.Internal.*` (a helper over one type's
@@ -650,7 +669,8 @@ A new name is spelled out, except these: `argv`, `cwd`, `pid`, `cli`, `url`,
 `cmdline` (the kernel's own names under `/proc`); `id` (GitHub's own key,
 as the `/proc` names are the kernel's: `JobId`, `RunId`, `WorkflowId`);
 `ci` (the workflow file's own name, `.github/workflows/ci.yml`); `tcp` (a
-protocol name, beside `http`); `pull` (the design's own
+protocol name, beside `http`); `rest` (the API style's name, beside `api`);
+`utf8` (the encoding's registered name, beside `tcp`); `pull` (the design's own
 type names: `PullRequest`, `PullNumber`); `dir` (the design's keys: `log-dir`,
 `projects-dir`, `state dir`); `spec` (the ticket's word for a command's
 definition); the command words `pr`, `ps`; and `gh`, the CLI the tool runs.

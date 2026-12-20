@@ -1,0 +1,8 @@
+{
+  "number": 7,
+  "files": [
+    {"path": "src/a.hs", "status": "FileAdded", "additions": 3, "deletions": 0},
+    {"path": "src/b.hs", "status": "FileModified", "additions": 1, "deletions": 1},
+    {"path": "docs/c.md", "status": "FileRenamed", "additions": 0, "deletions": 0}
+  ]
+}

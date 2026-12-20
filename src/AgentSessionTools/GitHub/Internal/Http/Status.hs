@@ -1,10 +1,13 @@
-{- | A reply's status and headers sorted, before anything decodes the body:
+{- | A reply's status and headers sorted, and a rejected write's body read:
 ok ('Nothing'), else the 'ApiFailure' it is (not found, rate limited,
-challenged, a server error, an unexpected status). A rate limit is read
-first, since GitHub answers it with a 403 that would otherwise read as a
-refusal of the token. 'classifyRedirect' is the same sort for the one
-read that expects a 302 with a @Location@; 'classifyStorage' sorts the
-storage host's reply to the download that redirect names.
+challenged, a write rejected, a server error, an unexpected status). A
+rate limit is read first, since GitHub answers it with a 403 that would
+otherwise read as a refusal of the token; a write's 409 or 422 is the
+one sort that reads the body, for what GitHub said ('rejectedWrite'),
+every other sort reading the status and the headers alone.
+'classifyRedirect' is the same sort for the one read that expects a 302
+with a @Location@; 'classifyStorage' sorts the storage host's reply to
+the download that redirect names.
 -}
 module AgentSessionTools.GitHub.Internal.Http.Status
     ( Reply (..)
@@ -13,15 +16,22 @@ module AgentSessionTools.GitHub.Internal.Http.Status
     , classifyStorage
     ) where
 
+import Data.Aeson.Types (parseEither)
+import Data.Either (fromRight)
 import Data.Maybe (isJust)
 import Data.Time (UTCTime)
 import Network.HTTP.Types (ResponseHeaders)
 
+import Data.Aeson qualified as Aeson
 import Data.ByteString.Lazy qualified as LBS
+import Data.Text qualified as T
 
-import AgentSessionTools.GitHub.Failure (ApiFailure (..))
+import AgentSessionTools.GitHub.Failure (ApiFailure (..), RejectedReason (..), RejectedWrite (..))
 import AgentSessionTools.GitHub.Internal.Http.RateLimit (rateLimitOf)
+import AgentSessionTools.GitHub.Internal.Http.Types (RequestKind (..))
+import AgentSessionTools.GitHub.Internal.Wire (decodeRejectedWrite)
 import AgentSessionTools.GitHub.Types (ApiPath)
+import AgentSessionTools.Text (decodeLenient, plainText)
 
 
 -- | A reply as received, before any decoding.
@@ -36,21 +46,54 @@ data Reply = Reply
     deriving stock (Show)
 
 
--- | The failure a reply received at the time stands for, if any, in this
--- order: rate limited (a 403 or 429 carrying @retry-after@ or a zero
--- remaining budget), ok (2xx), challenged (a 401, or a 403 with neither
--- header), not found, server error (5xx), and anything else is a status
--- the tool does not handle (a redirect, say: none is followed).
-classify :: UTCTime -> ApiPath -> Reply -> Maybe ApiFailure
-classify now path reply
+-- | The failure a reply to a request of the kind, received at the time,
+-- stands for, if any, in this order: rate limited (a 403 or 429 carrying
+-- @retry-after@ or a zero remaining budget), ok (2xx), challenged (a
+-- 401, or a 403 with neither header), not found, a write rejected (a 409
+-- or 422 on a request that writes, with what GitHub said; a read's is
+-- unexpected, since a read has nothing to reject), server error (5xx),
+-- and anything else is a status the tool does not handle (a redirect,
+-- say: none is followed). The 422 is the page "Troubleshooting the REST
+-- API"'s; the 409 is UNCHECKED: no page lists one on the three pull
+-- writes, and the one instance is a client's classifier, kept so a
+-- conflict answers with GitHub's message rather than a bare status.
+classify :: RequestKind -> UTCTime -> ApiPath -> Reply -> Maybe ApiFailure
+classify kind now path reply
     | Just wait <- rateLimitOf now code reply.headers = Just $ RateLimited wait
     | code >= 200 && code < 300 = Nothing
     | code == 401 || code == 403 = Just Challenged
     | code == 404 = Just $ NotFound path
+    | kind == Write && code `elem` [409, 422] = Just $ Rejected $ rejectedWrite path code reply.body
     | code >= 500 && code < 600 = Just $ ServerError code
     | otherwise = Just $ UnexpectedStatus code
   where
     code = reply.status
+
+
+-- | What GitHub said of the write it rejected, from the reply's body:
+-- the shape 'decodeRejectedWrite' reads ('GitHubSaid'); a body not of
+-- that shape (not JSON, or JSON without a @message@) is 'UnshapedBody'
+-- with its first 'rejectedBodyLength' characters, folded through
+-- 'plainText' (every control but the tab shown as @?@). From a 422
+-- whose body is @<html>@ the reason is @UnshapedBody "<html>"@.
+rejectedWrite :: ApiPath -> Int -> LBS.ByteString -> RejectedWrite
+rejectedWrite path status body =
+    fromRight fallback $ Aeson.eitherDecode body >>= parseEither (decodeRejectedWrite path status)
+  where
+    fallback =
+        RejectedWrite
+            { path
+            , status
+            , reason = UnshapedBody $ plainText $ T.take rejectedBodyLength $ decodeLenient $ LBS.toStrict body
+            }
+
+
+-- | How much of a rejected write's body that is not of GitHub's shape
+-- the reason keeps: 200 characters, a judgment (enough to show what
+-- answered, not a whole page), as 'AgentSessionTools.Checks.Types.logTailLength'
+-- is one.
+rejectedBodyLength :: Int
+rejectedBodyLength = 200
 
 
 -- | The failure a reply stands for where a redirect is expected: a 302
@@ -59,10 +102,10 @@ classify now path reply
 -- is sorted as 'classify' sorts it. From a 302 whose headers name a
 -- location the answer is 'Nothing'; from a 302 with no @Location@,
 -- 'UnexpectedStatus' 302.
-classifyRedirect :: UTCTime -> ApiPath -> Reply -> Maybe ApiFailure
-classifyRedirect now path reply
+classifyRedirect :: RequestKind -> UTCTime -> ApiPath -> Reply -> Maybe ApiFailure
+classifyRedirect kind now path reply
     | reply.status == 302 && isJust (lookup "location" reply.headers) = Nothing
-    | otherwise = classify now path reply
+    | otherwise = classify kind now path reply
 
 
 -- | What the storage host's reply to a download holds, by its status

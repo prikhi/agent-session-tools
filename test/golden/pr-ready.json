@@ -1,0 +1,10 @@
+{
+  "tag": "MarkedReady",
+  "contents": {
+    "number": 7,
+    "readiness": "Ready",
+    "headSha": "a000000000000000000000000000000000000001",
+    "base": "main",
+    "url": "https://github.test/example-org/example-repo/pull/7"
+  }
+}

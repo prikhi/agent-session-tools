@@ -38,9 +38,11 @@ extra-source-files:
     test/fixtures/github/job-skipped.json
     test/fixtures/github/pull-draft.json
     test/fixtures/github/pull-files.json
+    test/fixtures/github/pull-listed.json
     test/fixtures/github/pull-open.json
     test/fixtures/github/pull.json
     test/fixtures/github/ready-answer.json
+    test/fixtures/github/rejected-write.json
     test/fixtures/github/run-attempt-2.json
     test/fixtures/github/run-jobs.json
     test/fixtures/github/run.json
@@ -68,8 +70,10 @@ library
       AgentSessionTools.Cli.Checks
       AgentSessionTools.Cli.Doctor
       AgentSessionTools.Cli.Gate
+      AgentSessionTools.Cli.Internal.PullLine
       AgentSessionTools.Cli.Internal.PullNumber
       AgentSessionTools.Cli.Internal.Spec
+      AgentSessionTools.Cli.Pull
       AgentSessionTools.Cli.Threads
       AgentSessionTools.Cli.Types
       AgentSessionTools.Cli.Watch
@@ -96,6 +100,7 @@ library
       AgentSessionTools.GitHub.Client
       AgentSessionTools.GitHub.Effect.Activity
       AgentSessionTools.GitHub.Effect.Pulls
+      AgentSessionTools.GitHub.Effect.PullWrites
       AgentSessionTools.GitHub.Effect.Runs
       AgentSessionTools.GitHub.Effect.RunWrites
       AgentSessionTools.GitHub.Failure
@@ -117,6 +122,7 @@ library
       AgentSessionTools.GitHub.Pull
       AgentSessionTools.GitHub.Runs
       AgentSessionTools.GitHub.Types
+      AgentSessionTools.GitHub.Write
       AgentSessionTools.Log
       AgentSessionTools.Private
       AgentSessionTools.Process
@@ -126,10 +132,23 @@ library
       AgentSessionTools.Ps
       AgentSessionTools.Ps.Internal.Proc
       AgentSessionTools.Ps.Render
+      AgentSessionTools.Pull.Body
+      AgentSessionTools.Pull.Failure
+      AgentSessionTools.Pull.Files
+      AgentSessionTools.Pull.Internal.Prechecks
+      AgentSessionTools.Pull.Internal.Read
+      AgentSessionTools.Pull.Internal.ReadBack
+      AgentSessionTools.Pull.Internal.Wrap
+      AgentSessionTools.Pull.Open
+      AgentSessionTools.Pull.Ready
+      AgentSessionTools.Pull.Render
+      AgentSessionTools.Pull.State
+      AgentSessionTools.Pull.Types
       AgentSessionTools.Render
       AgentSessionTools.Render.Conversation
       AgentSessionTools.Render.Stop
       AgentSessionTools.Render.Stop.Checks
+      AgentSessionTools.Render.Stop.Pull
       AgentSessionTools.Scan
       AgentSessionTools.Scan.Render
       AgentSessionTools.State
@@ -149,6 +168,7 @@ library
       Console.AgentSessionTools.Command.Doctor
       Console.AgentSessionTools.Command.Gate
       Console.AgentSessionTools.Command.Ps
+      Console.AgentSessionTools.Command.Pull
       Console.AgentSessionTools.Command.Threads
       Console.AgentSessionTools.Command.Watch
       Console.AgentSessionTools.Finish
@@ -247,6 +267,8 @@ test-suite agent-session-tools-test
       AgentSessionTools.ProfileTest
       AgentSessionTools.Ps.DecisionsTest
       AgentSessionTools.PsTest
+      AgentSessionTools.Pull.DecisionsTest
+      AgentSessionTools.PullTest
       AgentSessionTools.RenderTest
       AgentSessionTools.ScanTest
       AgentSessionTools.Scratch

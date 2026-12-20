@@ -20,6 +20,7 @@ module AgentSessionTools.Fake
     , RerunReply (..)
     , FakeCall (..)
     , ListedWorkflowRunsData (..)
+    , ListedOpenPullsFromHeadData (..)
     , isGitHubCall
     , FakeState
     , runFake
@@ -65,7 +66,17 @@ import AgentSessionTools.GitHub.Checks (JobId, RunId, WorkflowId)
 import AgentSessionTools.GitHub.Failure (ApiFailure)
 import AgentSessionTools.GitHub.Pull (PullFile, PullRequest, PullSummary)
 import AgentSessionTools.GitHub.Runs (Job, JobLog, WorkflowRun)
-import AgentSessionTools.GitHub.Types (Branch, PullNumber, Repository, Sha, parseNonZeroExit)
+import AgentSessionTools.GitHub.Types
+    ( Branch
+    , Login
+    , NodeId
+    , PullNumber
+    , Readiness (..)
+    , Repository
+    , Sha
+    , ghostLogin
+    , parseNonZeroExit
+    )
 import AgentSessionTools.Log (Log (..), LogEvent)
 import AgentSessionTools.Process
     ( Argv (..)
@@ -117,6 +128,20 @@ data World = World
     -- ^ Each workflow's completed runs on a branch, newest first.
     , rerunReply :: RerunReply
     -- ^ What the fake does to the held run once a rerun is posted.
+    , viewer :: Login
+    -- ^ The login the fake GitHub's token belongs to: the author of a
+    -- pull request the fake opens; the ghost login until a test names
+    -- one.
+    , pullReads :: Map (Repository, PullNumber) [PullRequest]
+    -- ^ What the successive reads of a pull request answer, in order,
+    -- each read consuming one and the last repeating: a pull request
+    -- read back after a write as something other than what was written.
+    -- A pull request not here, or whose list is empty, answers from
+    -- 'pulls'.
+    , readyAnswer :: Readiness
+    -- ^ What the mark-ready mutation reports after: 'Ready', as
+    -- GitHub's payload does; 'Draft' for a payload that still shows a
+    -- draft.
     , disk :: Map FilePath ByteString
     -- ^ The local disk's files, by path.
     , links :: Map FilePath FilePath
@@ -171,6 +196,9 @@ emptyWorld =
         , runJobs = Map.empty
         , workflowRuns = Map.empty
         , rerunReply = RaisesAttempt
+        , viewer = ghostLogin
+        , pullReads = Map.empty
+        , readyAnswer = Ready
         , disk = Map.empty
         , links = Map.empty
         , directories = []
@@ -201,6 +229,9 @@ data FakeCheckout = FakeCheckout
     -- ^ The origin URL as the checkout spells it.
     , headSha :: Sha
     -- ^ The commit @HEAD@ is at.
+    , currentBranch :: Maybe Branch
+    -- ^ The branch @HEAD@ is on; 'Nothing' for a detached @HEAD@, which
+    -- is what 'fakeCheckout' makes until a test sets a branch.
     , remoteBranches :: Map Branch Sha
     -- ^ The remote-tracking refs @origin/<branch>@ and what they point at.
     , status :: [StatusRow]
@@ -223,6 +254,7 @@ fakeCheckout root origin headSha =
         { root
         , origin
         , headSha
+        , currentBranch = Nothing
         , remoteBranches = Map.empty
         , status = []
         , tracked = []
@@ -300,6 +332,14 @@ data FakeCall
       ListedMyOpenPulls
     | -- | A pull request's files read.
       GotFiles PullNumber
+    | -- | The open pull requests from a head into a base listed.
+      ListedOpenPullsFromHead ListedOpenPullsFromHeadData
+    | -- | A pull request opened from the head branch.
+      PostedPull Branch
+    | -- | A draft marked ready, by its node id.
+      PostedReady NodeId
+    | -- | A pull request's body replaced.
+      ReplacedBody PullNumber
     | -- | The activity read, with the window's start.
       GotActivity PullNumber UTCTime
     | -- | The conversation read.
@@ -337,6 +377,17 @@ data ListedWorkflowRunsData = ListedWorkflowRunsData
     deriving stock (Eq, Show)
 
 
+-- | The listing of the open pull requests from a head into a base asked
+-- for.
+data ListedOpenPullsFromHeadData = ListedOpenPullsFromHeadData
+    { headBranch :: Branch
+    -- ^ The head branch.
+    , base :: Branch
+    -- ^ The base branch.
+    }
+    deriving stock (Eq, Show)
+
+
 -- | Whether the call went to GitHub, which the request-count tests
 -- count; a program run is local.
 isGitHubCall :: FakeCall -> Bool
@@ -344,6 +395,10 @@ isGitHubCall = \case
     GotPull _ -> True
     ListedMyOpenPulls -> True
     GotFiles _ -> True
+    ListedOpenPullsFromHead _ -> True
+    PostedPull _ -> True
+    PostedReady _ -> True
+    ReplacedBody _ -> True
     GotActivity _ _ -> True
     GotConversation _ -> True
     GotChecks _ -> True
@@ -511,6 +566,7 @@ runGitFake = interpret_ $ \case
     CheckoutRoot cwd -> inCheckout cwd ReadRoot $ \held -> held.root
     OriginUrl root -> inCheckout root ReadOrigin $ \held -> held.origin
     HeadSha root -> inCheckout root ReadHead $ \held -> held.headSha
+    CurrentBranch root -> inCheckout root ReadBranch $ \held -> held.currentBranch
     BranchStanding root branch sha -> inCheckout root ReadStanding $ \held ->
         case Map.lookup branch held.remoteBranches of
             Nothing -> NotPushed

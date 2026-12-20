@@ -91,12 +91,12 @@ observes.
 Accepted, a refusal sum:
 
 ```haskell
--- | Why opening a pull request refused before any write.
-data OpenRefusal
+-- | Why publishing a release refused before any write.
+data ReleaseRefusal
     = -- | The title spans more than one line.
       TitleNotOneLine
     | -- | A private term is in the title or the body; the term found.
-      PrivateTermFound Text
+      PrivateTermInText Text
 ```
 
 Accepted, a worked example on a function that transforms a shape:

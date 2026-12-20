@@ -1,8 +1,9 @@
 {- | A pull request as GitHub shows it: the whole record read by number,
 the summary a search lists, the files it changes, and the pull request
-the tool opens. Each vendor enum has its spelling and its parser beside
-it; the state, which a state file holds, encodes to and decodes from
-JSON through aeson's generic encoding.
+the tool opens, whose title is parsed into its own type ('Title'). Each
+vendor enum has its spelling and its parser beside it; the state, which
+a state file holds, encodes to and decodes from JSON through aeson's
+generic encoding, and a file, which the files report carries, encodes.
 -}
 module AgentSessionTools.GitHub.Pull
     ( PullState (..)
@@ -11,6 +12,8 @@ module AgentSessionTools.GitHub.Pull
     , PullHead (..)
     , PullRequest (..)
     , PullSummary (..)
+    , Title (unTitle)
+    , parseTitle
     , NewPull (..)
     , FileStatus (..)
     , fileStatusName
@@ -23,10 +26,13 @@ import Data.Text (Text)
 import Data.Time (UTCTime)
 import GHC.Generics (Generic)
 
+import Data.Text qualified as T
+
 import AgentSessionTools.GitHub.Types
     ( Branch
     , Login
     , MergeableState
+    , NodeId
     , Path
     , PullNumber
     , Readiness
@@ -106,11 +112,15 @@ data PullRequest = PullRequest
     deriving stock (Eq, Show)
 
 
--- | A pull request as a search lists it: what a listing shows; the whole
--- record is a t'PullRequest' read by number.
+-- | A pull request as a search lists it: what a listing shows, which
+-- the record read by number (t'PullRequest') carries too, but for the
+-- node id, which the summary alone carries: @pr ready@ finds its draft
+-- in the search, and nothing reads the record before that mutation.
 data PullSummary = PullSummary
     { number :: PullNumber
     -- ^ Its number.
+    , nodeId :: NodeId
+    -- ^ Its GraphQL id, which the ready mutation takes.
     , title :: Text
     -- ^ The title, one line.
     , state :: PullState
@@ -127,14 +137,35 @@ data PullSummary = PullSummary
     deriving stock (Eq, Show)
 
 
+-- | A pull request's title as the tool sends one: one line, no space at
+-- either end, not empty; built by its parser, whose checks are the whole
+-- rule. A title GitHub shows ('PullRequest', 'PullSummary') stays text:
+-- it is GitHub's value, read, not parsed.
+newtype Title = Title {unTitle :: Text}
+    deriving stock (Eq, Show)
+
+
+-- | A title from its text: the line check runs before the strip, so one
+-- with a newline or a carriage return anywhere, a trailing one included,
+-- is refused rather than stripped; then the space around it is stripped;
+-- an empty one is refused. From @"  A title. "@ it is @A title.@.
+parseTitle :: Text -> Either Text Title
+parseTitle raw
+    | T.any (`elem` ['\n', '\r']) raw = Left $ "not a title (one line): " <> raw
+    | T.null stripped = Left "not a title: it is empty"
+    | otherwise = Right $ Title stripped
+  where
+    stripped = T.strip raw
+
+
 -- | A pull request to open: a branch of the repository into another.
 data NewPull = NewPull
     { head :: Branch
     -- ^ The branch to merge.
     , base :: Branch
     -- ^ The branch to merge into.
-    , title :: Text
-    -- ^ The title, one line.
+    , title :: Title
+    -- ^ The title.
     , body :: Text
     -- ^ The body.
     , readiness :: Readiness
@@ -162,7 +193,10 @@ data FileStatus
       FileChanged
     | -- | Listed, yet unchanged.
       FileUnchanged
-    deriving stock (Eq, Show, Bounded, Enum)
+    deriving stock (Eq, Show, Bounded, Enum, Generic)
+
+
+instance ToJSON FileStatus
 
 
 -- | A file status as REST spells it.
@@ -189,5 +223,12 @@ data PullFile = PullFile
     -- ^ The file's path in the repository.
     , status :: FileStatus
     -- ^ What the pull request did to it.
+    , additions :: Int
+    -- ^ The lines it added.
+    , deletions :: Int
+    -- ^ The lines it deleted.
     }
-    deriving stock (Eq, Show)
+    deriving stock (Eq, Show, Generic)
+
+
+instance ToJSON PullFile

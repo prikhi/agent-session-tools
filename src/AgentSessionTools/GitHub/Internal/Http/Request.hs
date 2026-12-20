@@ -153,9 +153,10 @@ kindOf = \case
 
 
 -- | Wait for the client's turn, send the request, and classify the reply
--- through 'classify'; a read is sent again after a gateway error or a
--- broken connection ('retryWait' times), and after a rate limit a read
--- may wait it out ('rateLimitRetry' times); every wait through the clock.
+-- through 'classify', which is told whether the request writes; a read
+-- is sent again after a gateway error or a broken connection
+-- ('retryWait' times), and after a rate limit a read may wait it out
+-- ('rateLimitRetry' times); every wait through the clock.
 fetch
     :: (IOE :> es, Log :> es, Clock :> es)
     => Client
@@ -172,7 +173,7 @@ fetch = fetchWith classify
 -- same.
 fetchWith
     :: (IOE :> es, Log :> es, Clock :> es)
-    => (UTCTime -> ApiPath -> Reply -> Maybe ApiFailure)
+    => (RequestKind -> UTCTime -> ApiPath -> Reply -> Maybe ApiFailure)
     -> Client
     -> Outgoing
     -> ApiPath
@@ -191,7 +192,7 @@ fetchWith classifier client outgoing path uri = attempt 0 0
                 | otherwise -> pure $ Left $ NoReply $ transportOf failure
             Right reply
                 | retryReply kind reply.status, Just delay <- retryWait retried -> again retried limited delay
-                | otherwise -> case classifier at path reply of
+                | otherwise -> case classifier kind at path reply of
                     Nothing -> pure $ Right reply
                     Just (RateLimited stated)
                         | Just delay <- rateLimitRetry kind limited stated -> do

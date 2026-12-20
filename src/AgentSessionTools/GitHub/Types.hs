@@ -1,15 +1,16 @@
 {- | GitHub's values and the tool's own scalars: a login, a sha, a branch,
-a pull number, a URL, the states of a pull request and of a review, the
-repository, the path a request names, and three of the tool's own (a next
-command, seconds, a nonzero exit at 1 to 255); the design document's
-Shared types block, as written. The block's check types, its failures and
-its pull-request records are the three modules beside this one
-("AgentSessionTools.GitHub.Checks", "AgentSessionTools.GitHub.Failure",
-"AgentSessionTools.GitHub.Pull"). Every GitHub value is one listed
+a pull number, a node id, a URL, the states of a pull request and of a
+review, the repository, the path a request names, and three of the
+tool's own (a next command, seconds, a nonzero exit at 1 to 255); the
+design document's Shared types block, as written. The block's check
+types, its failures, its pull-request records and its writes are the
+four modules beside this one ("AgentSessionTools.GitHub.Checks",
+"AgentSessionTools.GitHub.Failure", "AgentSessionTools.GitHub.Pull",
+"AgentSessionTools.GitHub.Write"). Every GitHub value is one listed
 constructor; the decoders under "AgentSessionTools.GitHub.Internal.Wire"
 fail on an unlisted string by name, naming the field and the value. A
 value with rules is parsed here, its constructor hidden behind the parser
-('Sha', 'NonZeroExit', 'Login', 'Branch'); 'Repository' has its parser
+('Sha', 'NonZeroExit', 'Login', 'Branch', 'NodeId'); 'Repository' has its parser
 and keeps its constructor for the tests; 'PullNumber' has its parser for
 a number typed by hand and keeps its constructor for the decoders, which
 take GitHub's number as given; the other wrappers state a convention,
@@ -28,6 +29,7 @@ module AgentSessionTools.GitHub.Types
     ( -- * Ids and names
       PullNumber (..)
     , parsePullNumber
+    , numberText
     , Sha (unSha)
     , parseSha
     , Login (unLogin)
@@ -35,6 +37,8 @@ module AgentSessionTools.GitHub.Types
     , ghostLogin
     , Branch (unBranch)
     , parseBranch
+    , NodeId (unNodeId)
+    , parseNodeId
     , Path (..)
     , Url (..)
 
@@ -46,6 +50,7 @@ module AgentSessionTools.GitHub.Types
 
       -- * The pull request
     , Readiness (..)
+    , readinessName
     , MergeableState (..)
     , mergeableStateName
     , parseMergeableState
@@ -103,6 +108,11 @@ parsePullNumber :: Int -> Maybe PullNumber
 parsePullNumber number
     | number >= 1 = Just $ PullNumber number
     | otherwise = Nothing
+
+
+-- | The number as text, without a sign: @7@ from pull request 7.
+numberText :: PullNumber -> Text
+numberText number = T.pack $ show number.unPullNumber
 
 
 -- | A full commit id: 40 lowercase hex digits, built by its parser.
@@ -173,6 +183,19 @@ parseBranch raw
     | otherwise = Right $ Branch raw
 
 
+-- | A GraphQL object id, as GitHub spells it: the REST object's
+-- @node_id@, which a GraphQL mutation takes; built by its parser.
+newtype NodeId = NodeId {unNodeId :: Text}
+    deriving stock (Eq, Ord, Show)
+
+
+-- | A node id from its text: not empty.
+parseNodeId :: Text -> Either Text NodeId
+parseNodeId raw
+    | T.null raw = Left "not a node id: it is empty"
+    | otherwise = Right $ NodeId raw
+
+
 -- | A path inside the repository.
 newtype Path = Path {unPath :: Text}
     deriving stock (Eq, Ord, Show)
@@ -229,7 +252,17 @@ data Readiness
       Draft
     | -- | Ready for review.
       Ready
-    deriving stock (Eq, Show, Bounded, Enum)
+    deriving stock (Eq, Show, Bounded, Enum, Generic)
+
+
+instance ToJSON Readiness
+
+
+-- | A readiness as the verdict lines print it: @draft@ or @ready@.
+readinessName :: Readiness -> Text
+readinessName = \case
+    Draft -> "draft"
+    Ready -> "ready"
 
 
 -- | GitHub's mergeable state; the wire string is the vendor's value

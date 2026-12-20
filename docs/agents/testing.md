@@ -30,12 +30,16 @@
   no capture has the read's shape, the derivation named in the test home
   that reads it (`conversation.json`: the conversation group's haddock in
   `GitHub.WireTest`; the paged pairs: the `gh` helper's haddock in
-  `GitHub.EffectsTest`, their one reader). A key a capture holds that the
-  tree does not read yet stays in the fixture, and the note says so once
-  it is read: the thread nodes of the activity and conversation captures
-  carry `resolvedBy`, which `decodeReviewThread` reads into the thread's
-  resolution. No actual login, title, body, host or repository name,
-  because the tree is public.
+  `GitHub.EffectsTest`, their one reader). Or, where no capture exists
+  because the reply is a refusal a test must not provoke, it is written in
+  the shape a vendor page documents, the page named in the test home that
+  reads it (`rejected-write.json`: the writes group's haddock in
+  `GitHub.WireTest`, the REST troubleshooting page's 422). A key a
+  capture holds that the tree does not read yet stays in the fixture, and
+  the note says so once it is read: the thread nodes of the activity and
+  conversation captures carry `resolvedBy`, which `decodeReviewThread`
+  reads into the thread's resolution. No actual login, title, body, host
+  or repository name, because the tree is public.
 - A GitHub effect's fake and its real interpreter agree: a parity test runs
   the same program through both, the real one against a local fixture
   server, and demands the same result from each.
@@ -79,7 +83,17 @@
   fetched without the token" in `docs/agents/decisions.md`); `RunWrites`,
   recording the post and doing to the held run what the world's
   `RerunReply` says: raising its attempt, holding it still, or losing
-  the run so the poll's read fails) are
+  the run so the poll's read fails; `PullWrites`, recording each post and
+  doing to the held pull requests what GitHub would: an opened one joins
+  the held ones numbered after them, its head's commit the fake checkout's
+  pushed branch's, its author the world's `viewer`, and a head the fake
+  checkout's remote lacks is refused as GitHub's 422 would (`Rejected`); a
+  draft readied by node id is found among the search's summaries, the
+  mutation answering the world's `readyAnswer` (`Ready`, as GitHub's
+  payload does; `Draft` for a payload that still shows a draft); a
+  replaced body replaces the held one; a pull request read after a write
+  answers from the world's `pullReads` when scripted, so a read-back can
+  differ) are
   `test/AgentSessionTools/GitHub/Fake.hs`, inside the GitHub fence, so the
   window cut and the conversation's sort are reached as the real
   interpreter reaches them.
@@ -90,7 +104,13 @@
   retries run on the fake clock. The parity cases
   (`test/AgentSessionTools/GitHub/EffectsTest.hs`) run the same program
   through the real interpreter against the server and through the fake, and
-  demand the same result and the same request count from each. The job
+  demand the same result and the same request count from each; among them,
+  the pr writes by mode (under `DryRun` the server sees nothing and each
+  answer is the request not sent; under `Post` the server sees each
+  request's verb and path, and the mutation's body carries its document
+  whole and the node id, so the request shown is the one sent) and a 422 on
+  the open, `Rejected` with GitHub's typed facts through both
+  interpreters and nothing held. The job
   log's redirect is served by the same server: its API path answers a 302
   whose `Location` is the server's own storage path, and the case asserts
   the second request carries no Authorization header and does carry the
@@ -107,7 +127,19 @@
   through `fixtureFile`, and the fixture server serves it in a parity case.
   The checks and Actions fixtures are synthetic in the captured shape;
   their derivation is the checks and runs groups' haddock in
-  `GitHub.WireTest`. The ten:
+  `GitHub.WireTest`. `rejected-write.json` is synthetic in the shape the
+  REST troubleshooting page documents for a 422 (a `message`, an `errors`
+  array of entries with a `code`, one of the page's six, the vendor enum
+  `RejectedCode` in `GitHub.Failure`; the per-entry `message`, `field`
+  and `resource` as the community's captures show them). `pull-listed.json` is
+  a pull request as the listing lists it: `pull-open.json` less the twelve
+  keys a listing item lacks, the keys of a live listing's item (36, no
+  `mergeable`) with neutral values; the derivation is named in the parity
+  case that reads it (`listOpenPullsFromHead` in `GitHub.EffectsTest`), and
+  the live receipt is the by-head listing's haddock in
+  `GitHub.Effect.Pulls`. The twelve:
+  - `rejected-write.json`
+  - `pull-listed.json`
   - `checks-reply.json`
   - `job-failed.json`
   - `job-skipped.json`
@@ -138,7 +170,9 @@
   number of entries comes back whole and in order through the paging
   (`HttpTest`); a launch record encoded and decoded through its codec is
   itself (`GateTest`); a log's header line rendered and parsed is itself
-  (`Gate.DecisionsTest`).
+  (`Gate.DecisionsTest`); normalizing a body twice changes nothing, and
+  paragraphs of one line each pass the wrap rule while joining two lines
+  of one flags exactly that line (`Pull.DecisionsTest`).
 - The gate and ps groups: `AgentSessionTools.GateTest` and
   `AgentSessionTools.PsTest` run each command on the fakes through its
   public surface (one case per liveness, refusal and error constructor; the
@@ -194,6 +228,55 @@
   covers every clause of the news functions, one case per clause and per
   clause order, the wake rule by enumeration of `NewsEvent` under both
   rules, and the wait's step.
+- The pr group: `AgentSessionTools.PullTest` runs the four commands on the
+  fakes through their public surface over one checkout on a pushed branch,
+  a body file on the fake disk and the held pull requests: `open` opened
+  and read back (the goldens `pr-open.json`, `pr-open-dry-run.json`; the
+  state file holding the read-back's body), as a draft and as a dry run,
+  each refusal beside the case that passes and several at once, GitHub
+  refusing or failing the post, a read-back that differs; `ready`
+  (`pr-ready.json`, `pr-ready-dry-run.json`) with its refusals and a
+  read-back still a draft; `body` never read, moved, unchanged with
+  nothing sent (`pr-body-unchanged.json`), replaced (`pr-body.json`,
+  `pr-body-dry-run.json`), a read-back into another base or of another
+  readiness after the replace, a draft's body replaced and read back a
+  draft, and `--current` (`pr-body-current.json`,
+  the state file's `pulls-state.json` with a `\r\n` body, pinning the
+  verbatim save; the text form's cut: a long body cut on a line
+  boundary with the lines left out counted, the first line counted too,
+  a block landing on the limit printed whole); `files` (`pr-files.json`);
+  the request counts, the exit lists tied both ways, the text forms. The
+  write's failure classes by enumeration and the rejection codes' round
+  trip through the page's spelling are
+  `AgentSessionTools.GitHub.FailureTest`'s; `renderStops` over three
+  stops, each stop's line in order and the next line last and once, is
+  `AgentSessionTools.RenderTest`'s. `AgentSessionTools.Pull.DecisionsTest`,
+  named under the tree for the fence, covers the pure decisions: the
+  UTF-8 decode and the normalization (with its idempotence property),
+  every clause of the text checks, the wrap rule's thirteen cases, the
+  read-back comparison by enumeration of `ReadBackField`, and the open,
+  ready and body plans clause by clause and in order.
+- The wiring (`Console.*`) is outside the suite's reach: `test/Main.hs`
+  imports no wiring module (`ModuleRulesTest` checks it, since the hlint
+  fence admits any module named `Main`), so a line the wiring alone holds
+  is a coverage gap no test closes. Four such lines feed the pr writes,
+  each the wiring's call of a library function the suite does test: the
+  terms the pre-checks scan with (`terms = scanTerms
+  setting.here.profiles` in `Console.AgentSessionTools.Command.Pull`;
+  `scanTerms` itself is tested in `ScanTest`); the write mode's choice
+  of interpreter (`runPullWritesFor mode client` and `runRunWritesFor
+  mode client` in `Console.AgentSessionTools.Stack`, a library function
+  per write effect, each with a parity case); `pr open`'s base default
+  (`baseRequired` in `Console.AgentSessionTools.Setup` calling
+  `openBase`, whose three-row case is in `PullTest`); and the stops'
+  printing (`orStops` in `Console.AgentSessionTools.Finish` calling
+  `renderStops`). The receipt is the live run the close takes each time,
+  one run per link: under a sandbox profile whose `[private] terms`
+  holds a term, a body carrying it is refused; a `--dry-run` posts
+  nothing; `pr open --dry-run --json` with no `--base` under a profile
+  with `default-base` carries that base in the request's body, and with
+  neither the usage error names `--base`; and a body refused on two
+  pre-checks prints both stops, then one next line.
 - `ModuleRulesTest`: the module rules over the real tree, and over decoys
   that break each one (a Main too long or importing a command; a suite Main
   importing a wiring module; an Internal module with no fence; a module
@@ -205,5 +288,6 @@
 - `AgentSessionTools.ExitTest`: the seven exits through `exitCode`, by
   enumeration. Each command's exit list (`doctorExitHelp`, `scanExitHelp`,
   the six gate lists, `psExitHelp`, `threadsExitHelp`, the three checks
-  lists and `watchExitHelp`, in the command's spec module) is tied by tests
-  to the help it prints and to the exits the command's reports produce.
+  lists, `watchExitHelp` and the four pr lists, in the command's spec
+  module) is tied by tests to the help it prints and to the exits the
+  command's reports produce.
