@@ -19,6 +19,7 @@ import AgentSessionTools.GitHub.Failure
     , EntryCounts (..)
     , PageCounts (..)
     , PagingProblem (..)
+    , RejectedWrite (..)
     , TransportProblem (..)
     , apiFailureExit
     , describeApiFailure
@@ -45,6 +46,8 @@ tests =
                 , (DownloadFailed 403, "download from GitHub's storage failed with status 403")
                 , (PagingBroken EmptyPageWithNext, "paging broken: an empty page")
                 , (GraphQLErrors ["m1", "m2"], "GraphQL errors: m1; m2")
+                , (Rejected rejected, "GitHub refused the write (422): Validation Failed; m1; m2")
+                , (Rejected rejected {errors = []}, "GitHub refused the write (422): Validation Failed")
                 ]
         , testCase "every paging problem's line is ASCII and names its cause" $
             mapM_
@@ -70,9 +73,18 @@ tests =
                 , (DownloadFailed 403, Unreachable)
                 , (PagingBroken EmptyPageWithNext, Unreachable)
                 , (GraphQLErrors ["m1", "m2"], Unreachable)
+                , (Rejected rejected, Refused)
                 ]
         ]
   where
+    -- A write GitHub refused with two errors.
+    rejected =
+        RejectedWrite
+            { path = apiPath ["repos", "x"]
+            , status = 422
+            , message = "Validation Failed"
+            , errors = ["m1", "m2"]
+            }
     describes :: Text -> Text -> IO ()
     describes fragment line = do
         assertPlainAscii line

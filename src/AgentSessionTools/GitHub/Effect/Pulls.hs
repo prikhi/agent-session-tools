@@ -1,24 +1,30 @@
 {-# LANGUAGE TypeFamilies #-}
 
 {- | Reading pull requests: one by number, the logged-in user's open ones
-(a search, paginated), and a pull request's files (paginated). A
-function whose effects include 'Pulls' and no write effect can only read
-them. The requests each operation makes are a constant beside it, which
-the parity test checks against the fixture server's count.
+(a search, paginated), a pull request's files (paginated), and the open
+ones from a head branch into a base (the listing filtered by GitHub,
+one page). A function whose effects include 'Pulls' and no write effect
+can only read them. The requests each operation makes are a constant
+beside it, which the parity test checks against the fixture server's
+count.
 -}
 module AgentSessionTools.GitHub.Effect.Pulls
     ( Pulls (..)
     , getPull
     , listMyOpenPulls
     , getFiles
+    , listOpenPullsFrom
     , runPullsGitHub
 
       -- * Requests per operation
     , getPullRequests
     , listMyOpenPullsRequests
     , getFilesRequests
+    , listOpenPullsFromRequests
     , myOpenPullsQuery
+    , openPullsFromQuery
     , pullPath
+    , pullsPath
     , pullFilesPath
     , searchPath
     ) where
@@ -37,7 +43,7 @@ import Data.Text qualified as T
 
 import AgentSessionTools.Clock (Clock)
 import AgentSessionTools.GitHub.Failure (ApiFailure (..), PagingProblem (..))
-import AgentSessionTools.GitHub.Internal.Http (Client, getOne, getPages, getPagesWith, pageSize)
+import AgentSessionTools.GitHub.Internal.Http (Client, Query, getOne, getPages, getPagesWith, pageSize)
 import AgentSessionTools.GitHub.Internal.Http.Paging (countCheck)
 import AgentSessionTools.GitHub.Internal.Wire
     ( SearchPage (..)
@@ -49,8 +55,10 @@ import AgentSessionTools.GitHub.Internal.Wire
 import AgentSessionTools.GitHub.Pull (PullFile, PullRequest, PullSummary)
 import AgentSessionTools.GitHub.Types
     ( ApiPath
+    , Branch (unBranch)
     , PullNumber (..)
-    , Repository
+    , Repository (..)
+    , RepositoryOwner (..)
     , apiPath
     , renderRepository
     , repositorySegments
@@ -66,6 +74,9 @@ data Pulls :: Effect where
     ListMyOpenPulls :: Repository -> Pulls m (Either ApiFailure [PullSummary])
     -- | Every file a pull request changes.
     GetFiles :: Repository -> PullNumber -> Pulls m (Either ApiFailure [PullFile])
+    -- | The open pull requests from a head branch of the repository into
+    -- a base branch.
+    ListOpenPullsFrom :: Repository -> Branch -> Branch -> Pulls m (Either ApiFailure [PullRequest])
 
 
 type instance DispatchOf Pulls = Dynamic
@@ -87,11 +98,21 @@ getFiles :: (Pulls :> es) => Repository -> PullNumber -> Eff es (Either ApiFailu
 getFiles repository number = send $ GetFiles repository number
 
 
+-- | The open pull requests from the head branch of the repository into
+-- the base branch: one at most, since GitHub refuses a second from the
+-- same head into the same base ("Create a pull request").
+listOpenPullsFrom :: (Pulls :> es) => Repository -> Branch -> Branch -> Eff es (Either ApiFailure [PullRequest])
+listOpenPullsFrom repository headBranch base = send $ ListOpenPullsFrom repository headBranch base
+
+
 -- | Answer from GitHub. The listing is one search (@GET /search/issues@
 -- with 'myOpenPullsQuery'), paged by its @Link@ header in pages of
 -- 'pageSize' like any listing: a search that timed out on any page, or
 -- one whose pages hold a different number of items than @total_count@
--- states, is 'PagingBroken'. The files are a paged listing.
+-- states, is 'PagingBroken'. The files are a paged listing, as is the
+-- listing by head and base (@GET /repos/{owner}/{repo}/pulls@ with
+-- 'openPullsFromQuery': "List pull requests", whose items are pull
+-- request objects).
 runPullsGitHub :: (IOE :> es, Log :> es, Clock :> es) => Client -> Eff (Pulls : es) a -> Eff es a
 runPullsGitHub client = interpret_ $ \case
     GetPull repository number -> getOne client (pullPath repository number) [] decodePull
@@ -99,6 +120,8 @@ runPullsGitHub client = interpret_ $ \case
         getPagesWith client searchPath [("q", myOpenPullsQuery repository)] decodeSearch (.items)
             <&> (>>= complete)
     GetFiles repository number -> getPages client (pullFilesPath repository number) [] decodePullFile
+    ListOpenPullsFrom repository headBranch base ->
+        getPages client (pullsPath repository) (openPullsFromQuery repository headBranch base) decodePull
   where
     decodeSearch body =
         first T.pack $ Aeson.eitherDecode body >>= parseEither (decodeSearchPage decodePullSummary)
@@ -127,12 +150,36 @@ getFilesRequests :: Int -> Int
 getFilesRequests files = max 1 $ (files + pageSize - 1) `div` pageSize
 
 
+-- | The requests one 'listOpenPullsFrom' makes: one, since at most one
+-- open pull request comes from a head into a base, so the listing is
+-- one page.
+listOpenPullsFromRequests :: Int
+listOpenPullsFromRequests = 1
+
+
 -- | The search for the logged-in user's open pull requests of the
 -- repository: @repo:@, @is:pr@, @is:open@ and @author:\@me@ ("Searching
 -- issues and pull requests").
 myOpenPullsQuery :: Repository -> Text
 myOpenPullsQuery repository =
     T.unwords ["repo:" <> renderRepository repository, "is:pr", "is:open", "author:@me"]
+
+
+-- | The query of the listing by head and base ("List pull requests"):
+-- @head@ as @OWNER:BRANCH@ with the repository's owner, @base@ and
+-- @state=open@. From @example-org/example-repo@, @topic@ and @main@
+-- it is @head=example-org:topic&base=main&state=open@.
+openPullsFromQuery :: Repository -> Branch -> Branch -> Query
+openPullsFromQuery repository headBranch base =
+    [ ("head", repository.owner.unRepositoryOwner <> ":" <> headBranch.unBranch)
+    , ("base", base.unBranch)
+    , ("state", "open")
+    ]
+
+
+-- | @repos/<owner>/<name>/pulls@: the listing, and where one is opened.
+pullsPath :: Repository -> ApiPath
+pullsPath repository = apiPath $ repositorySegments repository <> ["pulls"]
 
 
 -- | @repos/<owner>/<name>/pulls/<number>@.

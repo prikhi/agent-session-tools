@@ -1,5 +1,7 @@
 {- | The @checks@ types: the option sums the command line builds
-('CheckScope', 'WriteMode'); the status report ('ChecksStatusReport', one
+('CheckScope', and 'WriteMode', which every posting command shares and
+"AgentSessionTools.GitHub.Write" holds, re-exported here for the checks'
+readers); the status report ('ChecksStatusReport', one
 'CheckVerdict' per check) with the verdict the text form's first line
 and the exit both read ('StatusVerdict', 'statusVerdict') and the exit
 function beside it; the classify report ('ChecksClassifyReport'), the
@@ -57,6 +59,7 @@ import AgentSessionTools.GitHub.Checks
     )
 import AgentSessionTools.GitHub.Runs (Runner)
 import AgentSessionTools.GitHub.Types (ApiPath, Branch, MergeableState (..), NonZeroExit, Seconds (..), Sha, Url)
+import AgentSessionTools.GitHub.Write (WriteMode (..))
 
 
 -- | Which checks the status report lists.
@@ -66,26 +69,6 @@ data CheckScope
     | -- | The required checks, then the optional ones: @--all@.
       EveryCheck
     deriving stock (Eq, Show, Bounded, Enum)
-
-
--- | Whether a posting command records and polls after its post, or does
--- neither. The post itself goes through the write effect's interpreter
--- either way; under @--dry-run@ the wiring installs the interpreter that
--- sends nothing
--- ('AgentSessionTools.GitHub.Effect.RunWrites.runRunWritesDryRun'), so
--- the dry run's guarantee is the interpreter's, never a branch in the
--- command.
-data WriteMode
-    = -- | Record nothing and poll nothing; the interpreter installed
-      -- with it posts nothing, and the report carries the request that
-      -- would have been posted: @--dry-run@.
-      DryRun
-    | -- | Post the request, record it and poll.
-      Post
-    deriving stock (Eq, Show, Bounded, Enum, Generic)
-
-
-instance ToJSON WriteMode
 
 
 -- | The head's checks: the required ones always, the optional ones under

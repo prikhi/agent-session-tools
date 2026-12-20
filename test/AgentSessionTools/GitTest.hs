@@ -39,6 +39,7 @@ import AgentSessionTools.Git
     , branchStanding
     , checkoutRoot
     , commitsSince
+    , currentBranch
     , defaultBaseRef
     , describeGitFailure
     , gitFailureExit
@@ -93,6 +94,12 @@ tests =
             withoutUserInfo "https://github.com/o/r.git" @?= "https://github.com/o/r.git"
             withoutUserInfo "ssh://git@github.com/o/r.git" @?= "ssh://git@github.com/o/r.git"
             withoutUserInfo "git@github.com:o/r.git" @?= "git@github.com:o/r.git"
+        , testCase "the current branch: main on the checkout; nothing once HEAD is detached at its commit" $
+            withScratchRepo $ \repo -> do
+                run (currentBranch repo) >>= (@?= Right (Just $ branch "main"))
+                _ <- gitIn repo ["checkout", "-q", "--detach"]
+                run (currentBranch repo) >>= (@?= Right Nothing)
+                run (headSha repo) >>= either (assertFailure . show) (const $ pure ())
         , testCase "a branch's standing: pushed at the commit, pushed elsewhere after a commit, never pushed" $
             withScratchRepo $ \repo -> do
                 pushed <- assertRight =<< run (headSha repo)
@@ -258,6 +265,7 @@ tests =
                     [ (ReadRoot, "checkout root")
                     , (ReadOrigin, "origin URL")
                     , (ReadHead, "HEAD")
+                    , (ReadBranch, "current branch")
                     , (ReadStanding, "remote-tracking branch")
                     , (ReadStatus, "status")
                     , (ReadTracked, "tracked entries")

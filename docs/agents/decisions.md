@@ -3814,3 +3814,156 @@ Doubts: a Refused line names a thing in the words of its day, and a grep
 for the place may miss the same thing under a new name; the coinage
 report's rule, that a taught word naming one concrete thing is replaced
 by that thing's name, keeps Refused lines in the names a grep finds.
+
+## 2026-12-20: A pull write answers the request it did not send, built once for both interpreters
+
+`GitHub.Effect.PullWrites` holds `CreatePull`, `MarkReady` and
+`EditBody`, each answering `Either ApiFailure (WriteAnswer a)` where
+`WriteAnswer a = Posted a | NotSent WriteRequest`
+(`GitHub.Write`). The real interpreter sends the request one pure
+builder per operation makes (`openRequest`, `readyRequest`,
+`bodyRequest`: the verb, the path and the body) and answers `Posted`
+with the decoded reply; the interpreter `--dry-run` installs answers
+`NotSent` with that same request and sends nothing. Reason: the rerun's
+dry-run interpreter could answer as landed (`Right ()`) because nothing
+of a rerun is read back; a pull write's reply carries the number and the
+record the read-back compares, which no interpreter can invent, so the
+dry run must show in the answer type, and one builder keeps the request
+the report shows the request the real interpreter sends (one source).
+The entry "The dry-run request rides the report; the interpreter prints
+nothing" holds: the report carries the request (`WouldOpen`,
+`WouldReady`, `WouldEdit`), the text form prints `request: <verb>
+<path>` after the verdict, `--json` is one document. The mutation's
+request carries its variables as the body and the mutation's name in
+the verb (`GraphQLMutation`), the document text being the constant
+`readyMutation`.
+
+Refused: a dry-run interpreter answering a made-up reply (the number
+would be a lie the read-back then compares against); the client's
+refusing interpreter, which answers a forbidden failure and exits 3 (a
+dry run is done, exit 0, by the Agent UX rule).
+
+Doubts: the mutation's request shows the variables, not the document;
+the name in the verb and the constant beside it are the whole of it.
+
+## 2026-12-20: A write's 409 or 422 is `Rejected`, typed, for writes alone; the already-open check is a listing
+
+`ApiFailure` gains `Rejected RejectedWrite` (`path`, `status`,
+`message`, `errors`), decoded by `classify` from the reply's body for a
+request that writes (`RequestKind` is now the classifier's first
+argument) and never for a read, whose 409 or 422 stays
+`UnexpectedStatus`: the entry "The errors law restated to the tree's
+taxonomy" refused the constructor until the pull-request writes
+arrived, which is now. The body's shape is the REST troubleshooting
+page's (a `message`, an `errors` array whose entries carry a `code`;
+docs.github.com/en/rest/using-the-rest-api/troubleshooting-the-rest-api,
+"Validation failed"); an entry's own `message` is kept where it has one,
+else its `code` with its `field` and `resource` in words; a body not of
+that shape keeps its first 200 characters as the message, folded. A
+rejected write exits 3 (`apiFailureExit`, and `pullErrorExit` for
+`PullWrite`), as a pre-check's refusal does, since nothing was written.
+The already-open check of `pr open` is a pre-check read, not GitHub's
+422: `Pulls` gains `ListOpenPullsFrom` (`GET
+/repos/{owner}/{repo}/pulls?head=OWNER:BRANCH&base=BASE&state=open`,
+one request, one page: at most one open pull request comes from a head
+into a base). Reason: the 422 names `OWNER:BRANCH`, never the number,
+so the block's `PullAlreadyOpen PullNumber` and its next line `pr body
+N FILE` cannot come from it; the entry "The user's open pull requests
+come from one search" refused the unfiltered listing filtered here, and
+a listing GitHub filters by head and base is one request.
+
+Refused: `PullAlreadyOpen` carrying the branch (the next command could
+not name N); the 422 parsed for the number (it holds none).
+
+Doubts: the 422 for a head not on the remote is not documented and was
+not provoked; it reaches the stop line as GitHub's message.
+
+## 2026-12-20: The pushed-branch check reads git without the network
+
+`Git` gains `CurrentBranch` (`git symbolic-ref --short --quiet HEAD`;
+exit 1 is a detached `HEAD`, `Nothing`), and `pr open` reads it, then
+`branchStanding` against `HEAD`'s commit (the remote-tracking ref
+`origin/<branch>`, as the last push or fetch left it). A detached
+`HEAD` is its own refusal, `NoCurrentBranch`, with the commit;
+`BranchNotPushedData` carries `remoteHead :: Maybe Sha`, so the stop
+line says where each side stands. Reason: the tree's form of the check
+is the no-network one; a stale remote-tracking ref yields a safe false
+refusal (nothing written), GitHub's own 422 on a missing head is the
+backstop, and the read-back's head compare catches a head the remote
+moved.
+
+Refused: `ls-remote` (a network round trip outside the API, possibly a
+credential prompt); `@{push}` or `@{u}` (a branch with no upstream
+errors rather than answering "not pushed").
+
+Doubts: a branch pushed from another machine and never fetched here
+reads as not pushed; the stop line says to push, and a fetch mends it.
+
+## 2026-12-20: `pr ready` decides ours-and-draft from the search, and the node id rides the summary
+
+The number must be among `listMyOpenPulls`'s items (`author:@me
+is:open`: not among them is `NotOurs`, whose stop line says "not ours,
+or not open"), the item's readiness must be `Draft` (else `NotADraft`),
+and the item's `node_id` feeds the mutation: `PullSummary` gains
+`nodeId :: NodeId` (a newtype in `GitHub.Types` with its parser; a
+search item's `node_id` is the pull request's own). The read-back is
+the `GET`, compared on the state and the readiness alone, since `ready`
+reads nothing else of the pull request before the write; the mutation's
+own payload still showing a draft counts as the readiness differing.
+Reason: the entry "The core reads nothing about the logged-in user"
+anticipated this in its Doubts line; no new read, one request.
+
+Refused: `GET /user` and a login compare (a new read for what the
+search answers); the mutation's three-request form of the client (the
+node id read, the mutation, the read-back inside one effect operation:
+the counts stay constants per operation here).
+
+Doubts: a pull request of ours opened a moment ago may not be in the
+search yet; the stop line says not ours or not open, and a second call
+finds it.
+
+## 2026-12-20: `PullFile` keeps its name and gains its counts; the file statuses keep their prefix
+
+`PullFile` gains `additions` and `deletions` (the fixture and the live
+page carry the keys); the block's `File` is not taken (a rename with no
+reason, and `PullFile` says more), nor its bare `Added`, `Modified`,
+`Renamed`, `Copied` (they collide with `StatusLetter`'s constructors in
+`Git.Internal.Output`). The report is the number and the files; the text
+form one line per file in aligned columns (the vendor's status word,
+`+a`, `-d`, the path through the fold) under a verdict that counts the
+files and sums the lines.
+
+Refused: a rename to `File`; the bare constructors.
+
+Doubts: none.
+
+## 2026-12-20: The pr modules follow the checks group; `WriteMode` moves to `GitHub.Write`; `Title` lives on `NewPull`
+
+The modules: `Pull.Types`, `Pull.Failure`, `Pull.State`, `Pull.Open`,
+`Pull.Ready`, `Pull.Body`, `Pull.Files`, `Pull.Internal.Prechecks`
+(the text checks and the three plans), `Pull.Internal.Wrap`,
+`Pull.Internal.ReadBack`, `Pull.Internal.Read` (the shared reads, the
+checks' precedent), `Pull.Render`, `Render.Stop.Pull`,
+`GitHub.Effect.PullWrites`, `Cli.Pull`,
+`Console.AgentSessionTools.Command.Pull`; no bare
+`AgentSessionTools.Pull` (the block spelled its types module so; the
+tree spells it `<Command>.Types`, and `Checks` beside `GitHub.Checks`
+is the precedent for `Pull` beside `GitHub.Pull`). `WriteMode` moves
+from `Checks.Types` to `GitHub.Write`, beside `WriteRequest`,
+`WriteMethod` and `WriteAnswer`, at its second instance (the
+abstraction rule); `Checks.Types` re-exports it so the checks' readers
+are untouched. `Title` with `parseTitle` (one line, trimmed, not empty)
+lives in `GitHub.Pull` beside `NewPull`, whose `title` is a `Title`: a
+value with rules is parsed once into its own type, and the dependency
+direction forbids `GitHub.Pull` importing a command's types;
+`PullRequest.title` stays text, GitHub's value read, not parsed.
+`Readiness`, `FileStatus` and `PullFile` gain `ToJSON`, since the pr
+reports carry them.
+
+Refused: `WriteMode` left in `Checks.Types` and imported by `Pull`
+(a command importing another command's types); `Title` in
+`Pull.Types` (then `GitHub.Pull` could not name it).
+
+Doubts: `Pull.Internal.Prechecks` holds the plans beside the text
+checks; a fourth Internal module for the plans was one more map line
+for one caller each.

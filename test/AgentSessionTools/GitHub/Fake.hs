@@ -8,27 +8,40 @@ head checks are the held activity's facts and checks. The runs fake
 answers jobs, logs, runs and listings from the world's maps, a job or
 run not held 'NotFound' at the real interpreter's path; the run writes
 fake records the post and does to the held run what the world's
-'RerunReply' says (raises its attempt, holds it, or loses the run).
-Inside the GitHub fence, so the window cut
-and the sort are reached as the real interpreter reaches them.
+'RerunReply' says (raises its attempt, holds it, or loses the run). The
+pull writes fake records each post and does to what the world holds
+what GitHub would: an opened pull request joins the held ones, numbered
+after them, its head's commit the pushed branch's (a head branch the
+fake checkout's remote lacks is GitHub's own 422, 'Rejected'); a draft
+readied by its node id, found among the search's summaries, is marked
+ready (the mutation reporting what the world's 'readyAnswer' says); an
+edited body replaces the held one; a pull request read after a write
+answers from the world's scripted reads when it has them, so a
+read-back can differ. Inside the GitHub fence, so the window cut and
+the sort are reached as the real interpreter reaches them.
 -}
 module AgentSessionTools.GitHub.Fake
     ( runPullsFake
+    , runPullWritesFake
     , runActivityFake
     , runRunsFake
     , runRunWritesFake
     ) where
 
+import Data.Text (Text)
 import Effectful (Eff)
 import Effectful.Dispatch.Dynamic (interpret_)
-import Effectful.State.Static.Local (modify)
+import Effectful.State.Static.Local (get, modify)
 
 import Data.Map.Strict qualified as Map
+import Data.Text qualified as T
 
 import AgentSessionTools.Fake
     ( FakeCall (..)
+    , FakeCheckout (..)
     , FakeState
     , ListedWorkflowRunsData (..)
+    , OpenPullsFromData (..)
     , RerunReply (..)
     , World (..)
     , answer
@@ -36,29 +49,170 @@ import AgentSessionTools.Fake
 import AgentSessionTools.GitHub.Activity (HeadChecks (..), PullActivity (..))
 import AgentSessionTools.GitHub.Checks (RunAttempt (..))
 import AgentSessionTools.GitHub.Effect.Activity (Activity (..))
-import AgentSessionTools.GitHub.Effect.Pulls (Pulls (..), pullFilesPath, pullPath)
+import AgentSessionTools.GitHub.Effect.PullWrites (PullWrites (..))
+import AgentSessionTools.GitHub.Effect.Pulls (Pulls (..), pullFilesPath, pullPath, pullsPath)
 import AgentSessionTools.GitHub.Effect.RunWrites (RunWrites (..), jobRerunPath)
 import AgentSessionTools.GitHub.Effect.Runs (Runs (..), jobLogsPath, jobPath, runJobsPath, runPath)
-import AgentSessionTools.GitHub.Failure (ApiFailure (..))
+import AgentSessionTools.GitHub.Failure (ApiFailure (..), RejectedWrite (..))
 import AgentSessionTools.GitHub.Internal.Http.Paging (WindowCut (..))
 import AgentSessionTools.GitHub.Internal.Wire.Activity (cutAtWindow)
 import AgentSessionTools.GitHub.Internal.Wire.Conversation (conversationOf)
-import AgentSessionTools.GitHub.Pull (PullRequest (..))
+import AgentSessionTools.GitHub.Pull
+    ( NewPull (..)
+    , PullHead (..)
+    , PullRequest (..)
+    , PullState (..)
+    , PullSummary (..)
+    , Title (..)
+    )
 import AgentSessionTools.GitHub.Runs (Job (..), WorkflowRun (..))
+import AgentSessionTools.GitHub.Types
+    ( MergeableState (..)
+    , PullNumber (..)
+    , Readiness (..)
+    , Url (..)
+    , graphqlPath
+    , renderRepository
+    )
+import AgentSessionTools.GitHub.Write (WriteAnswer (..))
 import AgentSessionTools.Profile (RecentRuns (..))
 
 
--- | Answer from the world.
+-- | Answer from the world: one pull request from the next of its
+-- scripted reads when the world holds one (the read consuming it, the
+-- last repeating), else the held record.
 runPullsFake :: (FakeState es) => Eff (Pulls : es) a -> Eff es a
 runPullsFake = interpret_ $ \case
-    GetPull repository number -> answer (GotPull number) $ \world ->
-        case filter ((== number) . (.number)) (Map.findWithDefault [] repository world.pulls) of
-            found : _ -> Right found
-            [] -> Left $ NotFound $ pullPath repository number
+    GetPull repository number -> do
+        held <- answer (GotPull number) $ \world ->
+            case Map.lookup (repository, number) world.pullReads of
+                Just (next : _) -> Right next
+                _ -> case filter ((== number) . (.number)) (Map.findWithDefault [] repository world.pulls) of
+                    found : _ -> Right found
+                    [] -> Left $ NotFound $ pullPath repository number
+        modify $ \world -> world {pullReads = Map.adjust advance (repository, number) world.pullReads}
+        pure held
     ListMyOpenPulls repository -> answer ListedMyOpenPulls $ \world ->
         Right $ Map.findWithDefault [] repository world.mine
     GetFiles repository number -> answer (GotFiles number) $ \world ->
         maybe (Left $ NotFound $ pullFilesPath repository number) Right $ Map.lookup (repository, number) world.pullFiles
+    ListOpenPullsFrom repository headBranch base ->
+        answer (ListedOpenPullsFrom OpenPullsFromData {headBranch, base}) $ \world ->
+            Right
+                [ held
+                | held <- Map.findWithDefault [] repository world.pulls
+                , held.head.branch == headBranch
+                , held.base == base
+                , held.state == Open
+                ]
+  where
+    -- One scripted read consumed; the last stays, so it repeats.
+    advance = \case
+        _ : rest@(_ : _) -> rest
+        lastRead -> lastRead
+
+
+-- | Record the post and do to the held pull requests what GitHub would.
+-- An opened pull request is numbered one past the highest held in the
+-- repository, its head's commit the fake checkout's remote-tracking ref
+-- of the head branch (none: the 422 GitHub answers for a head it does
+-- not have), its author the world's viewer, its mergeable state not yet
+-- computed; the mutation finds the draft among the search's summaries
+-- by node id (none: GraphQL's not-found) and marks it and its held
+-- record ready; the body edit replaces the held body (not held:
+-- 'NotFound' at the pull request's path).
+runPullWritesFake :: (FakeState es) => Eff (PullWrites : es) a -> Eff es a
+runPullWritesFake = interpret_ $ \case
+    CreatePull repository new -> do
+        posted <- answer (PostedPull new.head) $ \world ->
+            case world.checkout >>= Map.lookup new.head . (.remoteBranches) of
+                Nothing -> Left $ Rejected $ noSuchHead repository
+                Just sha -> Right $ opened repository new sha world
+        case posted of
+            Left failure -> pure $ Left failure
+            Right created -> do
+                modify $ \world -> world {pulls = Map.insertWith (flip (<>)) repository [created] world.pulls}
+                pure $ Right $ Posted created
+    MarkReady nodeId -> do
+        found <- answer (PostedReady nodeId) $ \world ->
+            case [(repository, held.number) | (repository, listed) <- Map.toList world.mine, held <- listed, held.nodeId == nodeId] of
+                key : _ -> Right key
+                [] -> Left $ NotFound graphqlPath
+        case found of
+            Left failure -> pure $ Left failure
+            Right (repository, number) -> do
+                modify $ \world ->
+                    world
+                        { pulls = Map.adjust (map $ \held -> if held.number == number then readied held else held) repository world.pulls
+                        , mine =
+                            Map.adjust (map $ \held -> if held.number == number then readiedSummary held else held) repository world.mine
+                        }
+                world :: World <- get
+                pure $ Right $ Posted world.readyAnswer
+    EditBody repository number body -> do
+        edited <- answer (PatchedBody number) $ \world ->
+            case filter ((== number) . (.number)) (Map.findWithDefault [] repository world.pulls) of
+                held : _ -> Right $ withBody body held
+                [] -> Left $ NotFound $ pullPath repository number
+        case edited of
+            Left failure -> pure $ Left failure
+            Right replaced -> do
+                modify $ \world ->
+                    world
+                        { pulls = Map.adjust (map $ \held -> if held.number == number then replaced else held) repository world.pulls
+                        }
+                pure $ Right $ Posted replaced
+  where
+    noSuchHead repository =
+        RejectedWrite
+            { path = pullsPath repository
+            , status = 422
+            , message = "Validation Failed"
+            , errors = ["invalid on head of PullRequest"]
+            }
+    -- Numbered one past the highest held in the repository.
+    opened repository new sha world =
+        let next = 1 + maximum (0 : map (.number.unPullNumber) (Map.findWithDefault [] repository world.pulls))
+         in PullRequest
+                { number = PullNumber next
+                , state = Open
+                , head = PullHead {branch = new.head, sha}
+                , base = new.base
+                , title = new.title.unTitle
+                , body = new.body
+                , readiness = new.readiness
+                , mergeable = MergeableUnknown
+                , author = world.viewer
+                , url = Url $ "https://github.test/" <> renderRepository repository <> "/pull/" <> T.pack (show next)
+                }
+    readied = withReadiness Ready
+    readiedSummary held =
+        PullSummary
+            { number = held.number
+            , nodeId = held.nodeId
+            , title = held.title
+            , state = held.state
+            , readiness = Ready
+            , author = held.author
+            , url = held.url
+            , updatedAt = held.updatedAt
+            }
+    withReadiness readiness held = rebuilt held held.body readiness
+    withBody :: Text -> PullRequest -> PullRequest
+    withBody body held = rebuilt held body held.readiness
+    rebuilt held body readiness =
+        PullRequest
+            { number = held.number
+            , state = held.state
+            , head = held.head
+            , base = held.base
+            , title = held.title
+            , body
+            , readiness
+            , mergeable = held.mergeable
+            , author = held.author
+            , url = held.url
+            }
 
 
 -- | Answer from the world: the three reads answer from the one held

@@ -25,6 +25,8 @@ import Network.HTTP.Types
     , status401
     , status403
     , status404
+    , status409
+    , status422
     , status429
     , status500
     , status503
@@ -49,6 +51,7 @@ import AgentSessionTools.Fake (runClockFake, runLogCollect)
 import AgentSessionTools.Fixture
     ( Handler
     , Recorded (..)
+    , fixtureFile
     , fixtureStart
     , jsonReply
     , newCounter
@@ -63,6 +66,7 @@ import AgentSessionTools.GitHub.Failure
     , EntryCounts (..)
     , PageCounts (..)
     , PagingProblem (..)
+    , RejectedWrite (..)
     , TransportProblem (..)
     , describeApiFailure
     )
@@ -72,6 +76,7 @@ import AgentSessionTools.GitHub.Internal.Http
     , getPages
     , getRedirectedBody
     , nextStart
+    , patchOne
     , postEmpty
     , postGraphQL
     , postOne
@@ -281,6 +286,38 @@ statuses =
                 assertLeft result >>= \case
                     Undecodable why | "version" `T.isInfixOf` why -> pure ()
                     other -> assertFailure $ "expected Undecodable naming version, got " <> show other
+        , testCase "a 422 on a POST is Rejected with GitHub's message and errors; the same body on a GET is unexpected" $ do
+            rejectedBody <- fixtureFile "github/rejected-write.json"
+            withFixture (\_ -> pure $ jsonReply status422 [] rejectedBody) $ \port seen -> do
+                client <- testClient port
+                (posted, _, _) <- run $ postOne client version (object []) anyValue
+                assertLeft posted
+                    >>= ( @?=
+                            Rejected
+                                RejectedWrite
+                                    { path = version
+                                    , status = 422
+                                    , message = "Validation Failed"
+                                    , errors =
+                                        [ "A pull request already exists for example-org:feature-2."
+                                        , "missing_field on head of PullRequest"
+                                        ]
+                                    }
+                        )
+                (got, _, _) <- run $ getOne client version [] anyValue
+                assertLeft got >>= (@?= UnexpectedStatus 422)
+                seen >>= (@?= 2) . length
+        , testCase "a 409 on a PATCH is Rejected; a 422 whose body is not GitHub's shape carries its first characters" $ do
+            withFixture (\_ -> pure $ jsonReply status409 [] "{\"message\":\"Conflict\",\"errors\":[]}") $ \port seen -> do
+                client <- testClient port
+                (result, _, _) <- run $ patchOne client version (object []) anyValue
+                assertLeft result >>= (@?= Rejected RejectedWrite {path = version, status = 409, message = "Conflict", errors = []})
+                seen >>= (@?= 1) . length
+            withFixture (\_ -> pure $ responseLBS status422 [] "<html>\nnot json") $ \port _ -> do
+                client <- testClient port
+                (result, _, _) <- run $ postOne client version (object []) anyValue
+                assertLeft result
+                    >>= (@?= Rejected RejectedWrite {path = version, status = 422, message = "<html>?not json", errors = []})
         ]
 
 

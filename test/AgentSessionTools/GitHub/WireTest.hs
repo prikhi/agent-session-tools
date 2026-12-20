@@ -29,7 +29,7 @@ import Data.List.NonEmpty qualified as NE
 import Data.Text qualified as T
 
 import AgentSessionTools.Assert (assertContains, assertLeft, assertRight)
-import AgentSessionTools.Build (branch, comment, fullSha, login, review, thread, utc)
+import AgentSessionTools.Build (branch, comment, fullSha, login, nodeId, review, thread, title, utc)
 import AgentSessionTools.Fixture (atData, fixtureFile)
 import AgentSessionTools.GitHub.Activity
     ( Check (..)
@@ -67,6 +67,7 @@ import AgentSessionTools.GitHub.Checks
     , parseCheckConclusionRest
     , parseCheckStatusRest
     )
+import AgentSessionTools.GitHub.Failure (RejectedWrite (..))
 import AgentSessionTools.GitHub.Internal.Http.Paging (Connection (..))
 import AgentSessionTools.GitHub.Internal.Wire
     ( SearchPage (..)
@@ -75,7 +76,9 @@ import AgentSessionTools.GitHub.Internal.Wire
     , decodePullFile
     , decodePullSummary
     , decodeReadyAnswer
+    , decodeRejectedWrite
     , decodeSearchPage
+    , encodeBodyEdit
     , encodeNewPull
     , readyMutation
     )
@@ -101,8 +104,10 @@ import AgentSessionTools.GitHub.Pull
     , PullRequest (..)
     , PullState (..)
     , PullSummary (..)
+    , Title (unTitle)
     , fileStatusName
     , parseFileStatus
+    , parseTitle
     )
 import AgentSessionTools.GitHub.Runs (Job (..), JobLog (..), Runner (..), Step (..), WorkflowRun (..))
 import AgentSessionTools.GitHub.Types
@@ -116,6 +121,8 @@ import AgentSessionTools.GitHub.Types
     , Sha
     , ThreadResolution (..)
     , Url (..)
+    , apiPath
+    , parseNodeId
     , parseSha
     )
 
@@ -172,8 +179,11 @@ pulls =
             failsNaming "sha: not a full commit id" decodePull short
             spaced <- editFile "pull-open.json" ["base"] $ KeyMap.insert "ref" "two words"
             failsNaming "ref: not a branch name" decodePull spaced
-        , testCase "the node id, which the ready mutation takes" $
-            decodeFile "pull-draft.json" decodeNodeId >>= (@?= "NODE_c172bd1550")
+        , testCase "the node id, which the ready mutation takes, through its parser; an empty one is refused by name" $ do
+            decodeFile "pull-draft.json" decodeNodeId >>= (@?= nodeId "NODE_c172bd1550")
+            parseNodeId "" @?= Left "not a node id: it is empty"
+            blank <- editFile "pull-draft.json" [] $ KeyMap.insert "node_id" ""
+            failsNaming "node_id: not a node id" decodeNodeId blank
         ]
 
 
@@ -190,6 +200,7 @@ summaries =
                     [one] -> pure one
                     other -> assertFailure $ "expected one item, got " <> show (length other)
                 item.number @?= PullNumber 5811
+                item.nodeId @?= nodeId "NODE_a617902b55"
                 item.title @?= "A title."
                 item.state @?= Merged
                 item.readiness @?= Ready
@@ -217,12 +228,12 @@ files :: TestTree
 files =
     testGroup
         "files"
-        [ testCase "each file's path and status" $ do
+        [ testCase "each file's path, status, and its lines added and deleted" $ do
             got <- decodeFile "pull-files.json" $ arrayOf decodePullFile
             got
-                @?= [ PullFile {path = Path "src/Example/Added.hs", status = FileAdded}
-                    , PullFile {path = Path "src/Example/Changed.hs", status = FileModified}
-                    , PullFile {path = Path "src/Example/Moved.hs", status = FileRenamed}
+                @?= [ PullFile {path = Path "src/Example/Added.hs", status = FileAdded, additions = 3, deletions = 0}
+                    , PullFile {path = Path "src/Example/Changed.hs", status = FileModified, additions = 1, deletions = 1}
+                    , PullFile {path = Path "src/Example/Moved.hs", status = FileRenamed, additions = 0, deletions = 0}
                     ]
         , testCase "every status round-trips through the vendor's spelling; an unknown one fails by name" $ do
             [status | status <- [minBound .. maxBound], parseFileStatus (fileStatusName status) /= Just status] @?= []
@@ -236,7 +247,7 @@ writes =
     testGroup
         "writes"
         [ testCase "a new pull request: the head branch of the same repository, the base, the title and body, the draft flag" $ do
-            let new readiness = NewPull {head = branch "topic", base = branch "main", title = "T", body = "B", readiness}
+            let new readiness = NewPull {head = branch "topic", base = branch "main", title = title "T", body = "B", readiness}
                 expected draft =
                     object
                         [ "head" .= ("topic" :: Text)
@@ -257,6 +268,34 @@ writes =
                     editFile "ready-answer.json" ["markPullRequestReadyForReview", "pullRequest"] $
                         KeyMap.insert "isDraft" (Aeson.Bool True)
                 parseEither decodeReadyAnswer stillDraft @?= Right Draft
+        , testCase "a title: stripped of the space around it, one line, not empty; the parser is the rule" $ do
+            fmap (.unTitle) (parseTitle "  A title. ") @?= Right "A title."
+            parseTitle "Two\nlines" @?= Left "a title is one line: Two\nlines"
+            parseTitle "A return\r" @?= Left "a title is one line: A return\r"
+            parseTitle "   " @?= Left "a title is not empty"
+        , testCase "a body edit: the body alone, so the PATCH changes nothing else" $
+            encodeBodyEdit "A new body." @?= object ["body" .= ("A new body." :: Text)]
+        , testCase
+            ( "a rejected write (the REST troubleshooting page's 422 shape: the message, each error's code): an"
+                <> " error's own message when it has one, else its code with the field and the resource"
+            )
+            $ do
+                let path = apiPath ["repos", "example-org", "example-repo", "pulls"]
+                got <- decodeFile "rejected-write.json" $ decodeRejectedWrite path 422
+                got
+                    @?= RejectedWrite
+                        { path
+                        , status = 422
+                        , message = "Validation Failed"
+                        , errors =
+                            [ "A pull request already exists for example-org:feature-2."
+                            , "missing_field on head of PullRequest"
+                            ]
+                        }
+                bare <- editFile "rejected-write.json" [] $ KeyMap.delete "errors"
+                fmap (.errors) (parseEither (decodeRejectedWrite path 422) bare) @?= Right []
+                silent <- editFile "rejected-write.json" [] $ KeyMap.delete "message"
+                failsNaming "message" (decodeRejectedWrite path 422) silent
         ]
 
 

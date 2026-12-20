@@ -409,6 +409,7 @@ gitHubStop command what profile failure =
             DownloadFailed _ -> Nothing
             PagingBroken _ -> Nothing
             GraphQLErrors _ -> Nothing
+            Rejected _ -> Nothing
         }
 
 

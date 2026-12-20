@@ -1,0 +1,17 @@
+{
+  "message": "Validation Failed",
+  "errors": [
+    {
+      "resource": "PullRequest",
+      "code": "custom",
+      "message": "A pull request already exists for example-org:feature-2."
+    },
+    {
+      "resource": "PullRequest",
+      "field": "head",
+      "code": "missing_field"
+    }
+  ],
+  "documentation_url": "https://docs.github.test/rest/pulls/pulls#create-a-pull-request",
+  "status": "422"
+}

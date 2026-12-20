@@ -79,7 +79,13 @@
   fetched without the token" in `docs/agents/decisions.md`); `RunWrites`,
   recording the post and doing to the held run what the world's
   `RerunReply` says: raising its attempt, holding it still, or losing
-  the run so the poll's read fails) are
+  the run so the poll's read fails; `PullWrites`, recording each post and
+  doing to the held pull requests what GitHub would: an opened one joins
+  the held ones numbered after them, its head's commit the fake checkout's
+  pushed branch's, its author the world's `viewer`; a draft readied by node
+  id is found among the search's summaries; an edited body replaces the
+  held one; a pull request read after a write answers from the world's
+  `pullReads` when scripted, so a read-back can differ) are
   `test/AgentSessionTools/GitHub/Fake.hs`, inside the GitHub fence, so the
   window cut and the conversation's sort are reached as the real
   interpreter reaches them.
@@ -107,7 +113,11 @@
   through `fixtureFile`, and the fixture server serves it in a parity case.
   The checks and Actions fixtures are synthetic in the captured shape;
   their derivation is the checks and runs groups' haddock in
-  `GitHub.WireTest`. The ten:
+  `GitHub.WireTest`. `rejected-write.json` is synthetic in the shape the
+  REST troubleshooting page documents for a 422 (a `message`, an `errors`
+  array of entries with a `code`; the per-entry `message`, `field` and
+  `resource` as the community's captures show them). The eleven:
+  - `rejected-write.json`
   - `checks-reply.json`
   - `job-failed.json`
   - `job-skipped.json`

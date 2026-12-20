@@ -1,11 +1,13 @@
 {- | Why a request to GitHub failed: the one failure sum every GitHub
 call returns (the design document's Shared types block, its failures;
-'ApiFailure'), the problem below HTTP it may wrap ('TransportProblem'),
-the paging problem it may wrap ('PagingProblem'), one line for each, and
-the exit a failure stands for ('apiFailureExit').
+'ApiFailure'), the write GitHub refused that it may wrap
+('RejectedWrite'), the problem below HTTP it may wrap
+('TransportProblem'), the paging problem it may wrap ('PagingProblem'),
+one line for each, and the exit a failure stands for ('apiFailureExit').
 -}
 module AgentSessionTools.GitHub.Failure
     ( ApiFailure (..)
+    , RejectedWrite (..)
     , describeApiFailure
     , apiFailureExit
     , TransportProblem (..)
@@ -52,6 +54,30 @@ data ApiFailure
     | -- | An HTTP 200 whose body carries @errors@ none of which is a
       -- classified one (not found, forbidden, rate limited): their messages.
       GraphQLErrors [Text]
+    | -- | A write GitHub refused as it stood (a 409 or a 422 on a request
+      -- that writes; a read's 409 or 422 is an 'UnexpectedStatus'): what
+      -- GitHub said. Nothing was written.
+      Rejected RejectedWrite
+    deriving stock (Eq, Show)
+
+
+-- | What GitHub said of a write it refused: the REST troubleshooting
+-- page's 422 shape, a @message@ and an @errors@ array, each error with a
+-- @code@ and, where GitHub gives them, a @message@, a @field@ and a
+-- @resource@.
+data RejectedWrite = RejectedWrite
+    { path :: ApiPath
+    -- ^ The path written to.
+    , status :: Int
+    -- ^ The status: 409 or 422.
+    , message :: Text
+    -- ^ GitHub's top-level @message@ (@Validation Failed@); for a body
+    -- not of GitHub's shape, its first characters, folded as an echoed
+    -- line is.
+    , errors :: [Text]
+    -- ^ One line per entry of @errors@: the entry's own @message@ where
+    -- it has one, else its @code@ with its @field@ and @resource@.
+    }
     deriving stock (Eq, Show)
 
 
@@ -68,12 +94,19 @@ describeApiFailure = \case
     DownloadFailed code -> "the download from GitHub's storage failed with status " <> showText code <> "; retry later"
     PagingBroken problem -> "paging broken: " <> describePagingProblem problem
     GraphQLErrors messages -> "GraphQL errors: " <> T.intercalate "; " messages
+    Rejected rejected ->
+        "GitHub refused the write ("
+            <> showText rejected.status
+            <> "): "
+            <> T.intercalate "; " (rejected.message : rejected.errors)
 
 
 -- | The exit a failure stands for. A path GitHub does not have is the
--- caller's to fix, since the call named it: 'UsageError'. Every other
--- failure is a call the tool could not make: 'Unreachable'; the stop
--- line says what to do, where there is something to do.
+-- caller's to fix, since the call named it: 'UsageError'. A write
+-- GitHub refused as it stood is 'Refused', as a pre-check's refusal is,
+-- since nothing was written. Every other failure is a call the tool
+-- could not make: 'Unreachable'; the stop line says what to do, where
+-- there is something to do.
 apiFailureExit :: ApiFailure -> Exit
 apiFailureExit = \case
     NotFound _ -> UsageError
@@ -86,6 +119,7 @@ apiFailureExit = \case
     DownloadFailed _ -> Unreachable
     PagingBroken _ -> Unreachable
     GraphQLErrors _ -> Unreachable
+    Rejected _ -> Refused
 
 
 -- | Why the network gave no reply.

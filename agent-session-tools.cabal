@@ -41,6 +41,7 @@ extra-source-files:
     test/fixtures/github/pull-open.json
     test/fixtures/github/pull.json
     test/fixtures/github/ready-answer.json
+    test/fixtures/github/rejected-write.json
     test/fixtures/github/run-attempt-2.json
     test/fixtures/github/run-jobs.json
     test/fixtures/github/run.json
@@ -96,6 +97,7 @@ library
       AgentSessionTools.GitHub.Client
       AgentSessionTools.GitHub.Effect.Activity
       AgentSessionTools.GitHub.Effect.Pulls
+      AgentSessionTools.GitHub.Effect.PullWrites
       AgentSessionTools.GitHub.Effect.Runs
       AgentSessionTools.GitHub.Effect.RunWrites
       AgentSessionTools.GitHub.Failure
@@ -117,6 +119,7 @@ library
       AgentSessionTools.GitHub.Pull
       AgentSessionTools.GitHub.Runs
       AgentSessionTools.GitHub.Types
+      AgentSessionTools.GitHub.Write
       AgentSessionTools.Log
       AgentSessionTools.Private
       AgentSessionTools.Process

@@ -89,7 +89,7 @@ import AgentSessionTools.Git
     )
 import AgentSessionTools.GitHub.Checks (CheckName (..), JobName (..), RunAttempt (..), RunId (..))
 import AgentSessionTools.GitHub.Effect.Pulls (pullPath)
-import AgentSessionTools.GitHub.Failure (ApiFailure (..), PagingProblem (..), TransportProblem (..))
+import AgentSessionTools.GitHub.Failure (ApiFailure (..), PagingProblem (..), RejectedWrite (..), TransportProblem (..))
 import AgentSessionTools.GitHub.Types (NextCommand (..), PullNumber (..), Seconds (..), Sha (..), parseNonZeroExit)
 import AgentSessionTools.Private (Term, parseTerm)
 import AgentSessionTools.Process
@@ -564,6 +564,7 @@ stopTests =
                 , (DownloadFailed 403, Nothing)
                 , (PagingBroken EmptyPageWithNext, Nothing)
                 , (GraphQLErrors ["x."], Nothing)
+                , (Rejected rejectedWrite, Nothing)
                 ]
         mapM_
             ( \(failure, next) ->
@@ -705,6 +706,13 @@ stopTests =
     shardJob = JobName "Build (fast, p0:2)"
     attemptsMoved = AttemptMovedData {classifiedAttempt = RunAttempt 1, currentAttempt = RunAttempt 2}
     missingPull = NotFound $ pullPath repository $ PullNumber 8
+    rejectedWrite =
+        RejectedWrite
+            { path = pullPath repository $ PullNumber 7
+            , status = 422
+            , message = "Validation Failed"
+            , errors = ["A pull request already exists for example-org:topic."]
+            }
     namedGate = NamedGate {name = demo, recordFile = "/state/gates/demo.json"}
     stillRunning = GateStillRunningData {name = demo, supervisor = supervisorIdentity}
     starting = GateStillStartingData {name = demo, supervisor = Pid 7}
@@ -733,6 +741,10 @@ stopTests =
         , StopCase (threadsStopOf Nothing Challenged) "threads" "run doctor"
         , StopCase (threadsStopOf Nothing missingPull) "threads" "/pulls/8: not found"
         , StopCase (threadsStopOf Nothing $ GraphQLErrors ["x."]) "threads" "GraphQL errors: x"
+        , StopCase
+            (threadsStopOf Nothing $ Rejected rejectedWrite)
+            "threads"
+            "GitHub refused the write (422): Validation Failed; A pull request already exists for example-org:topic."
         , StopCase (launchRefusalStop Nothing $ GateStillRunning stillRunning) "gate launch" "demo is still running"
         , StopCase (launchRefusalStop Nothing $ GateStillStarting starting) "gate launch" "demo is still starting"
         , StopCase (namedGateRefusalStop "gate log" Nothing $ NoSuchGate namedGate) "gate log" "no gate named demo"
