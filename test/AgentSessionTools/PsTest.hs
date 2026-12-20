@@ -129,6 +129,7 @@ fakeTests =
         length (filter isGitHubCall calls) @?= psRequests
     , testCase "the exits the reports of ps produce are exactly its help's list" $ do
         report <- assertRight $ run fakeTable
+        -- The report as read and one emptied: the exit is one constant, whatever the report holds.
         nub [psExit report, psExit report {processes = []}] @?= map fst psExitHelp
     ]
   where

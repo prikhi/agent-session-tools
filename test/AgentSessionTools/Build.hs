@@ -87,7 +87,6 @@ module AgentSessionTools.Build
     , tokens
     , microdollars
     , projectsDir
-    , projectDir
     , sessionFile
     , subagentsDir
     , exampleSession
@@ -106,7 +105,7 @@ import Data.List.NonEmpty (NonEmpty)
 import Data.Map.Strict (Map)
 import Data.Maybe (fromMaybe)
 import Data.Text (Text)
-import Data.Time (UTCTime (..), fromGregorian)
+import Data.Time (UTCTime (..), addUTCTime, fromGregorian)
 import Hedgehog (Gen)
 import System.FilePath ((</>))
 
@@ -705,14 +704,12 @@ modelPrices input cacheWrite cacheRead output =
 
 
 -- | The prices the transcript tests run at: @claude-example-5@ at 3,
--- 3.75, 0.3 and 15 USD per million tokens, @claude-example-mini@ at 1,
--- 1.25, 0.1 and 5; no row for @\<synthetic\>@.
+-- 3.75, 0.3 and 15 USD per million tokens; no row for
+-- @claude-example-mini@ (a model with tokens and no row, the WARN case)
+-- nor for @\<synthetic\>@ (a model with no tokens, which costs 0 with no
+-- row).
 transcriptPrices :: Map ModelName ModelPrices
-transcriptPrices =
-    Map.fromList
-        [ (modelName "claude-example-5", modelPrices 3 3.75 0.3 15)
-        , (modelName "claude-example-mini", modelPrices 1 1.25 0.1 5)
-        ]
+transcriptPrices = Map.fromList [(modelName "claude-example-5", modelPrices 3 3.75 0.3 15)]
 
 
 -- | Token counts: input, cache write, cache read, output.
@@ -731,8 +728,8 @@ projectsDir = ProjectsDir "/srv/example/.claude/projects"
 
 
 -- | The project dir the fixture session sits in: the fake checkout
--- 'root' as the harness keys a session's start directory, every @/@
--- as @-@.
+-- 'root' as the harness keys a session's start directory (the rule is
+-- 'ProjectsDir''s haddock).
 projectDir :: FilePath
 projectDir = projectsDir.unProjectsDir </> "-srv-example-repo"
 
@@ -759,9 +756,9 @@ turnAt :: UTCTime -> [Channel] -> Text -> Turn
 turnAt at channels text = Turn {at, channels = NE.fromList channels, text}
 
 
--- | 2026-12-08, at hours:minutes:seconds UTC.
+-- | 'utc''s day, 2026-12-08, at hours:minutes:seconds UTC.
 clock :: Int -> Int -> Int -> UTCTime
-clock hours minutes seconds = UTCTime (fromGregorian 2026 12 8) (fromIntegral $ hours * 3600 + minutes * 60 + seconds)
+clock hours minutes seconds = addUTCTime (fromIntegral seconds) $ utc hours minutes
 
 
 -- | Generated gate names: a 'word', which starts with a letter or digit.

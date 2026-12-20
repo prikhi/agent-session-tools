@@ -76,21 +76,27 @@ Nine commands exist today:
   a pull request of more than 100 files, `gh pr view N --json files --jq
   '.files | length'` prints 100). Every refusal prints at once; `--dry-run`
   reports the exact request.
-- `transcript`: a session's own record, read from the jsonl the harness
-  keeps and its subagents dir. `transcript usage SESSION` answers what the
-  session cost: its tokens per model over its jsonl and every subagent
-  file, each message counted once, priced from the profile's
-  `[transcript.prices]` (a model without a row prints WARN), the
-  subagents' spend beneath. `transcript turns SESSION [--since TIME]
-  [--last N]` answers what you told the session: your turns from all three
-  places the harness writes them (the typed record, a message queued
-  while the agent worked, as delivered and as it entered the queue),
-  oldest first, each once with the channels it was seen in, so a session
-  resumed after a compaction reads your last instruction before trusting
-  any summary. `SESSION` is a session id, found under any project dir of
-  the profile's `projects-dir`, or a jsonl's path.
+- `transcript`: a session's own transcript, read from the jsonl the
+  harness keeps and its subagents dir. `transcript usage SESSION` answers
+  what the session cost: its tokens per model over its jsonl and every
+  subagent file, each message counted once, priced from the profile's
+  `[transcript.prices]` (one row per model, named as the jsonl spells it,
+  with USD per million tokens as `input`, `cache-write`, `cache-read` and
+  `output`, as `profiles/example.toml` shows; a model without a row prints
+  WARN), the subagents' spend beneath. `transcript turns SESSION
+  [--since TIME] [--last N]` answers what you told the session: your turns
+  from the three channels the harness writes them in (`user`: the user
+  record you typed; `queued_command`: a message you typed while the agent
+  worked, as delivered; `enqueue`: the same message as it entered the
+  queue), oldest first, each message once with the channels it was seen
+  in, so a session resumed after a compaction reads your last instruction
+  before trusting any summary. `SESSION` is a session id, found as
+  `<id>.jsonl` in the first directory, in name order, beneath the
+  profile's `projects-dir` (the harness's projects dir, one directory per
+  session's start directory) that holds it, or a jsonl's path.
 
-The command to come will answer what sessions typed by hand. Every command
+A command to come, `census`, will count what sessions typed by hand instead
+of running a command. Every command
 prints a typed report, gives each exit code
 one meaning, and never prints the GitHub token. Agents are the readers:
 the rules for changing the tool, the layout and the checks are in
@@ -108,7 +114,9 @@ nix profile install github:prikhi/agent-session-tools
 ```
 
 Then, in a checkout: `agent-session-tools doctor`. It names what is
-missing.
+missing. Every command but `doctor`, `scan` and `ps` needs a profile: run
+it inside a checkout whose origin a profile names, or pass
+`--profile NAME`.
 
 To work on it, clone `git@github.com:prikhi/agent-session-tools.git`, enter
 `nix develop`, and run `nix flake check` for every check.

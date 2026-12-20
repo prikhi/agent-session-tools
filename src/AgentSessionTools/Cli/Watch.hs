@@ -5,7 +5,7 @@ and the help's state file to the path rule. The choices here: the
 numbers are the rest arguments (what takes the rest, after the
 positional ones), zero or more, each through the shared pull number
 parser; @--since TIME@ is RFC 3339 with a zone (@Z@ or an offset),
-through the parse @transcript turns@ shares
+through the shared @--since@ parse
 ("AgentSessionTools.Cli.Internal.Spec"); @--bound@ goes through the
 bound rule every wait shares; @--bound@ or @--wake@ without @--wait@ is
 refused, naming @--wait@.
@@ -109,6 +109,7 @@ watch =
                         <> " hours back on a first poll); a later TIME leaves the window as it is. RFC 3339 with a "
                         <> "zone, "
                         <> sinceForms
+                        <> "; another form is a usage error, exit 2"
                     )
                     parseSince
                     withSinceFlag

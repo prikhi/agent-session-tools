@@ -62,6 +62,14 @@ Words these docs use, each defined once:
   The run notes: the session's own record of a run, kept outside the tree
   (its log with time stamps, the readers' reports, the gate logs); the
   session names their path in the ticket's first comment.
+- A transcript record: one line of the transcript's jsonl, a JSON object
+  with a `type` (never the gate's record above). The user: the person
+  typing to the session, whose records the harness marks `human`. A turn:
+  one message of the user's to the session, as `transcript turns` prints
+  it. A channel: one of the three record kinds the harness writes a
+  user's message in: a user record, a queued-command attachment, an
+  enqueue. A subagent: an agent the session delegated to, whose
+  transcript lies under the session's `subagents/` dir.
 - The durable homes: this repository, the tracker and a commit message,
   where a ruling lands and a run resumes from; the run notes named in the
   ticket hold the rest, on the machine that wrote them.
@@ -346,8 +354,8 @@ Checked by: the pre-push hook; `nix flake check`; review.
 - Quotation marks mean verbatim: a quoted text is never tidied.
 - A timestamp is read from `date` or from git in the same step that writes
   it, never computed from an earlier read.
-- A ruling lands in a durable home (the Words list) in the turn (one
-  message to the session and its reply) it is ruled.
+- A ruling lands in a durable home (the Words list) in the reply to the
+  turn that rules it.
 - A proposal is marked PROPOSED until the question it answers is closed.
 - A vendor fact no page or live run shows is marked UNCHECKED, with the
   first observation that will record it; one resting on a community
@@ -570,6 +578,8 @@ test/                       one tasty suite; test/Main.hs lists the groups
 test/ModuleRulesTest.hs     the module rules: the headers, the fences, the limits
 test/fixtures/github/       GitHub replies with neutral values, captured, derived or written in a documented shape
                             (docs/agents/testing.md), one or more per decoder; the fixture server serves them
+test/fixtures/transcript/   the harness's transcript shapes with neutral values, written from a reading of real files, never captured
+                            (docs/agents/testing.md; the derivation in AgentSessionTools.TranscriptTest's header)
 test/golden/                the stored JSON form of each report and each state file, which the suite compares and never writes
 ```
 
@@ -577,11 +587,13 @@ test/golden/                the stored JSON form of each report and each state f
 
 The module names are the tree's; the map is the headers' first lines
 (`docs/agents/architecture.md`, The map). `agent-session-tools --help`
-lists the commands; a command's module is `AgentSessionTools.<Command>`,
-or, for a group whose leaves are each a command over effects, one module
-per leaf under `AgentSessionTools.<Group>.` (the group's module word
-spelled out where its command word is a short name: `pr`'s leaves are
-under `Pull`).
+lists the commands; a command's module is `AgentSessionTools.<Command>`.
+A group takes one of two forms: a group whose leaves share their reads
+keeps one module under the group's name (`checks`, `gate`, `transcript`);
+a group whose leaves are each a command over effects of their own gets
+one module per leaf under `AgentSessionTools.<Group>.` (the group's
+module word spelled out where its command word is a short name: `pr`'s
+leaves are under `Pull`).
 
 - A command, one artifact per line:
   - a constructor of the `Command` sum (`AgentSessionTools.Cli.Types`)
@@ -672,8 +684,11 @@ as the `/proc` names are the kernel's: `JobId`, `RunId`, `WorkflowId`);
 protocol name, beside `http`); `rest` (the API style's name, beside `api`);
 `utf8` (the encoding's registered name, beside `tcp`); `pull` (the design's own
 type names: `PullRequest`, `PullNumber`); `dir` (the design's keys: `log-dir`,
-`projects-dir`, `state dir`); `spec` (the ticket's word for a command's
-definition); the command words `pr`, `ps`; and `gh`, the CLI the tool runs.
+`projects-dir`, `state dir`); `ref` (git's own word for a name that points at
+a commit, as `sha` is: `BaseRef`, `SessionRef`); `meta` (the harness's own
+file name, `<agent>.meta.json`, as the `/proc` names are the kernel's);
+`spec` (the ticket's word for a command's definition); the command words
+`pr`, `ps`; and `gh`, the CLI the tool runs.
 
 ## Language and extensions
 

@@ -25,7 +25,6 @@ module AgentSessionTools.Profile
     , GateProfile (..)
     , LogDir (..)
     , parseLogDir
-    , parseAbsoluteDir
     , watchKeys
     , gateKeys
     , checksKeys
@@ -118,7 +117,6 @@ import AgentSessionTools.Profile.Types
     , RepositoryProfile (..)
     , TranscriptProfile (..)
     , WatchProfile (..)
-    , parseAbsoluteDir
     , parseLogDir
     , parsePattern
     , parsePrice

@@ -98,7 +98,13 @@ import AgentSessionTools.Process (Argv (..))
 import AgentSessionTools.Profile (ProfileName (..))
 import AgentSessionTools.Pull.Types (BodyFile (..), BodySource (..))
 import AgentSessionTools.Threads (ThreadSelection (..))
-import AgentSessionTools.Transcript.Types (SessionId (..), SessionRef (..), TurnsOptions (..), UsageOptions (..))
+import AgentSessionTools.Transcript.Types
+    ( SessionId (..)
+    , SessionRef (..)
+    , TurnCount (..)
+    , TurnsOptions (..)
+    , UsageOptions (..)
+    )
 import AgentSessionTools.Watch.Types (WaitMode (..), WaitSettings (..), WakeRule (..), wakeRuleName)
 
 
@@ -389,33 +395,44 @@ lawTests =
         assertContains "instead of the profile's [gate] bound-seconds, exit 4. SECS is under 600 (600 s:" gateWaitHelp
     , testCase "each transcript help opens with when to run it, names SESSION, its flags, its exits and its cost" $ do
         groupHelp <- flatHelp ["transcript"]
-        assertContains "transcript usage SESSION at a run's close, for the time table's cost" groupHelp
+        assertContains "transcript usage SESSION at a run's close, for the run's cost" groupHelp
         assertContains "transcript turns SESSION --last 3 after a compaction or at a resume" groupHelp
         usageHelp <- flatHelp ["transcript", "usage"]
-        assertContains "Run it at a run's close, for the time table's cost" usageHelp
+        assertContains "Run it at a run's close, for the run's cost" usageHelp
+        assertContains "each message counted once, summed per model" usageHelp
+        assertContains "WARN in its place when a model with tokens has no price row" usageHelp
+        assertContains "when any assistant record was left out (no message id, model or usage, so its tokens" usageHelp
+        assertContains "one WARN line when the one-hour cache tier's tokens are not 0 (the cost is a floor" usageHelp
         assertContains
-            "deduped by message id (one message spans several records; the last carries its final usage)"
+            "SESSION is a session id, found as <id>.jsonl in the first directory beneath projects-dir, in name order"
             usageHelp
-        assertContains "WARN in its place when a model has no price row" usageHelp
-        assertContains "SESSION is a session id, found as <id>.jsonl under any project dir of projects-dir" usageHelp
-        assertContains "Under --json the cost is to the microdollar" usageHelp
+        assertContains "Under --json the cost is to the microdollar (six decimals)" usageHelp
         assertContains
             "A session not found exits 2; a file that could not be read, or a line that does not decode, 6"
             usageHelp
         assertContains "Requests per run: 0" usageHelp
         assertContains "State files: none" usageHelp
+        assertNotContains "time table" usageHelp
         turnsHelp <- flatHelp ["transcript", "turns"]
         assertContains "Run it after a compaction or at a resume, before any summary is trusted" turnsHelp
-        assertContains
-            "a turn seen in two channels (an enqueue and its delivery within 2 s) prints once with both"
-            turnsHelp
-        assertContains "its channels (user, queued_command, enqueue)" turnsHelp
+        assertContains "from three channels: user, a user record of human origin or a slash command" turnsHelp
+        assertContains "queued_command, a queued-command attachment of human origin" turnsHelp
+        assertContains "enqueue, the harness's record of a message as it entered the queue" turnsHelp
+        assertContains "A message the harness recorded in two channels prints once, both named" turnsHelp
         assertContains "State files: none" turnsHelp
+        assertNotContains "2 s" turnsHelp
         turnsFlags <- T.unwords . T.words <$> shownHelp ["transcript", "turns", "--help"]
         assertContains "--since=TIME" turnsFlags
         assertContains "Keep the turns at or after TIME: RFC 3339 with a zone, 2026-12-19T03:00:00Z or" turnsFlags
+        assertContains "another form is a usage error, exit 2" turnsFlags
         assertContains "--last=N" turnsFlags
-        assertContains "Keep the newest N turns, printed in time order; N is 1 or more" turnsFlags
+        assertContains "Keep the newest N turns, printed in time order; N is 1 or more, else a usage error" turnsFlags
+    , testCase "the program's help says every command can exit 2 and 6, so a command's own list shows the others" $ do
+        programHelp <- T.unwords . T.words <$> shownHelp ["--help"]
+        assertContains "Every command can exit 2 (the call or the profile is what to fix) or 6" programHelp
+        assertContains "a command's own list shows its other exits" programHelp
+        watchSince <- T.unwords . T.words <$> shownHelp ["watch", "--help"]
+        assertContains "2026-12-19T03:00:00+05:00; another form is a usage error, exit 2" watchSince
     ]
   where
     noCodes = ["its help gives no exit codes (\"Exits: N meaning, ...\")"]
@@ -639,14 +656,12 @@ table =
         )
     , (["transcript", "turns", "example-session"], plain $ TranscriptTurns $ turnsOf "example-session" Nothing Nothing)
     ,
-        ( ["transcript", "turns", "example-session", "--since", "2026-12-08T03:00:00Z"]
-        , plain $ TranscriptTurns $ turnsOf "example-session" (Just $ utc 3 0) Nothing
-        )
-    ,
         ( ["transcript", "turns", "--last", "3", "example-session"]
         , plain $ TranscriptTurns $ turnsOf "example-session" Nothing (Just 3)
         )
-    ,
+    , -- The one --since row: the flag reaches the shared parse (the offset form read as UTC); the forms' proof
+      -- is the watch rows'.
+
         ( ["transcript", "turns", "example-session", "--since=2026-12-08T08:00:00+05:00", "--last=1"]
         , plain $ TranscriptTurns $ turnsOf "example-session" (Just $ utc 3 0) (Just 1)
         )
@@ -659,7 +674,7 @@ table =
   where
     plain = Invocation (Shared Nothing False)
     byId = ById . SessionId
-    turnsOf session since newest = TurnsOptions {session = byId session, since, last = newest}
+    turnsOf session since limit = TurnsOptions {session = byId session, since, last = TurnCount <$> limit}
     openOf titleText bodyFile base readiness mode =
         OpenOptions {title = title titleText, bodyFile, base = branch <$> base, readiness, mode}
     bodyOf number source = BodyOptions {number = PullNumber number, source}
@@ -885,9 +900,25 @@ refusals =
         turns'
     , refused "--last empty" "--last: N is a whole number" ["transcript", "turns", "s", "--last="] turns'
     , refused
-        "--since without a zone names the forms"
-        "--since: TIME is RFC 3339 with a zone, 2026-12-19T03:00:00Z or 2026-12-19T03:00:00+05:00, not 2026-12-20"
-        ["transcript", "turns", "s", "--since", "2026-12-20"]
+        "--last with a space is no number, in the same words (readDecimal, not a bare read)"
+        "--last: N is a whole number of 1 or more, not  3"
+        ["transcript", "turns", "s", "--last", " 3"]
+        turns'
+    , refused
+        "--last past the Int bound names the bound, not the whole-number rule"
+        "--last: N is at most 9223372036854775807, not 99999999999999999999"
+        ["transcript", "turns", "s", "--last", "99999999999999999999"]
+        turns'
+    , refused
+        "t is ambiguous between threads and transcript, in the help's order"
+        "ambiguous command t; it begins threads, transcript"
+        ["t"]
+        []
+    , -- The one --since refusal row: the flag is named; the forms' proof is the watch rows'.
+      refused
+        "--since names --since"
+        "--since: TIME is RFC 3339 with a zone"
+        ["transcript", "turns", "s", "--since", "x"]
         turns'
     ]
   where
@@ -935,7 +966,7 @@ invocations = do
             , PullBody <$> (BodyOptions <$> numbers <*> bodySources)
             , PullFiles . FilesOptions <$> numbers
             , TranscriptUsage . UsageOptions <$> sessionRefs
-            , TranscriptTurns <$> (TurnsOptions <$> sessionRefs <*> Gen.maybe times <*> Gen.maybe newest)
+            , TranscriptTurns <$> (TurnsOptions <$> sessionRefs <*> Gen.maybe times <*> Gen.maybe turnCounts)
             ]
     profile <- Gen.maybe $ ProfileName . T.pack <$> word
     json <- Gen.bool
@@ -989,7 +1020,7 @@ invocations = do
                     , (<> ".jsonl") <$> word
                     ]
             ]
-    newest = Gen.int (Range.linear 1 999)
+    turnCounts = TurnCount <$> Gen.int (Range.linear 1 999)
 
 
 -- | The arguments that say this invocation, flags in their long form,
@@ -1048,7 +1079,7 @@ render invocation =
         TranscriptTurns options ->
             ["transcript", "turns", sessionWord options.session]
                 <> maybe [] (\since -> ["--since", iso8601Show since]) options.since
-                <> maybe [] (\newest -> ["--last", show newest]) options.last
+                <> maybe [] (\limit -> ["--last", show limit.unTurnCount]) options.last
     withCommand options =
         [T.unpack options.name.unGateName, "--", options.command.program] <> map T.unpack options.command.arguments
     sessionWord = \case

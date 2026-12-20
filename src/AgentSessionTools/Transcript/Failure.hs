@@ -1,14 +1,20 @@
-{- | Why a @transcript@ command stops: the session not found, or a file
-of it that could not be read or is not a transcript ('TranscriptError',
-with the file and the problem: 'TranscriptUnreadableData',
-'TranscriptProblem', 'LineUndecodableData'), with its exit function and
-the why of its stop line beside it. No next command: the tool owns no
-transcript, so it names none to remove.
+{- | Why a @transcript@ command stops: the session not found, the
+profile's projects dir unlistable, or a file of the session that could
+not be read or is not a transcript ('TranscriptError', with
+'ProjectsDirUnlistableData' and 'TranscriptUnreadableData': the path,
+which of the session's files it is ('TranscriptFileKind') and the
+problem ('TranscriptProblem', 'LineNotUtf8Data', 'LineUndecodableData')),
+with its exit function and the why of its stop line beside it. The stop
+line carries no next command: no file of the tool's is there to remove
+or to run again.
 -}
 module AgentSessionTools.Transcript.Failure
     ( TranscriptError (..)
+    , ProjectsDirUnlistableData (..)
     , TranscriptUnreadableData (..)
+    , TranscriptFileKind (..)
     , TranscriptProblem (..)
+    , LineNotUtf8Data (..)
     , LineUndecodableData (..)
     , transcriptErrorExit
     , describeTranscriptError
@@ -16,40 +22,85 @@ module AgentSessionTools.Transcript.Failure
 
 import Data.Text (Text)
 
+import Data.Text qualified as T
+
 import AgentSessionTools.Exit (Exit (..))
 import AgentSessionTools.Files (FileProblem, describeFileProblem)
+import AgentSessionTools.Profile.Types (ProjectsDir)
 import AgentSessionTools.Text (showText)
-import AgentSessionTools.Transcript.Types (SessionId (..), SessionRef (..))
+import AgentSessionTools.Transcript.Types (SessionId (..), SessionRef (..), jsonlExtension)
 
 
 -- | Why a transcript command failed.
 data TranscriptError
-    = -- | No session as named: an id with no @\<id\>.jsonl@ under any
-      -- project dir, or a path with nothing at it.
+    = -- | No session as named: an id with no @\<id\>.jsonl@ in any
+      -- directory beneath the projects dir, or a path with nothing at it.
       TranscriptNotFound SessionRef
+    | -- | The profile's projects dir could not be listed, so no id can be
+      -- searched under it.
+      ProjectsDirUnlistable ProjectsDirUnlistableData
     | -- | A file of the session could not be read, or is not a
       -- transcript.
       TranscriptUnreadable TranscriptUnreadableData
     deriving stock (Eq, Show)
 
 
+-- | The projects dir and what was wrong.
+data ProjectsDirUnlistableData = ProjectsDirUnlistableData
+    { dir :: ProjectsDir
+    -- ^ The profile's projects dir.
+    , problem :: FileProblem
+    -- ^ Why the disk refused the listing.
+    }
+    deriving stock (Eq, Show)
+
+
 -- | The file and what was wrong.
 data TranscriptUnreadableData = TranscriptUnreadableData
-    { file :: FilePath
-    -- ^ The session's jsonl, a subagent's jsonl or meta file, or the
-    -- projects dir.
+    { path :: FilePath
+    -- ^ The file or directory that could not be read.
+    , kind :: TranscriptFileKind
+    -- ^ Which of the session's files it is.
     , problem :: TranscriptProblem
     -- ^ Why.
     }
     deriving stock (Eq, Show)
 
 
+-- | Which of a session's files a path is.
+data TranscriptFileKind
+    = -- | The session's own jsonl.
+      SessionJsonl
+    | -- | A subagent's jsonl under the subagents dir.
+      SubagentJsonl
+    | -- | A subagent's meta file beside its jsonl.
+      SubagentMeta
+    | -- | The subagents dir itself.
+      SubagentsDir
+    deriving stock (Eq, Show, Bounded, Enum)
+
+
 -- | What was wrong with a file of the session.
 data TranscriptProblem
     = -- | The disk refused the read or the listing.
       FileUnreadable FileProblem
+    | -- | The file holds no record at all: a transcript holds at least
+      -- its first.
+      NoRecord
+    | -- | A line of the file is not UTF-8.
+      LineNotUtf8 LineNotUtf8Data
     | -- | A line of the file is not a JSON record.
       LineUndecodable LineUndecodableData
+    deriving stock (Eq, Show)
+
+
+-- | The line that is not UTF-8.
+data LineNotUtf8Data = LineNotUtf8Data
+    { line :: Int
+    -- ^ The line's number, from 1.
+    , byte :: Int
+    -- ^ The offset in bytes, from 0, where the line's valid UTF-8 ends.
+    }
     deriving stock (Eq, Show)
 
 
@@ -64,24 +115,33 @@ data LineUndecodableData = LineUndecodableData
 
 
 -- | A session not found is the call's to fix (a file the call names is
--- not there); a file the tool could not read, or could not decode, is a
--- read it could not make.
+-- not there); a projects dir the tool could not list, and a file it
+-- could not read or could not decode, are a read it could not make.
 transcriptErrorExit :: TranscriptError -> Exit
 transcriptErrorExit = \case
     TranscriptNotFound _ -> UsageError
+    ProjectsDirUnlistable _ -> Unreachable
     TranscriptUnreadable _ -> Unreachable
 
 
 -- | Why, and the next step; the caller names the file or the directory.
--- From a session id @x@ not found it is @no x.jsonl under any project
--- dir there; check the id, or give the jsonl's path@; from line 3 not
+-- From a session id @x@ not found it is @no x.jsonl in any directory
+-- beneath it; check the id, or give the jsonl's path@; from line 3 not
 -- decoding, @line 3 does not decode: \<the decoder's message\>@.
 describeTranscriptError :: TranscriptError -> Text
 describeTranscriptError = \case
     TranscriptNotFound (ById session) ->
-        "no " <> session.unSessionId <> ".jsonl under any project dir there; check the id, or give the jsonl's path"
+        "no "
+            <> session.unSessionId
+            <> T.pack jsonlExtension
+            <> " in any directory beneath it; check the id, or give the jsonl's path"
     TranscriptNotFound (ByPath _) -> "it does not exist; check the path"
+    ProjectsDirUnlistable unlistable ->
+        describeFileProblem unlistable.problem <> "; fix the profile's [transcript] projects-dir"
     TranscriptUnreadable unreadable -> case unreadable.problem of
         FileUnreadable problem -> describeFileProblem problem
+        NoRecord -> "it holds no record; a transcript holds at least its first line"
+        LineNotUtf8 notUtf8 ->
+            "line " <> showText notUtf8.line <> " is not UTF-8: its bytes stop being UTF-8 at " <> showText notUtf8.byte
         LineUndecodable undecodable ->
             "line " <> showText undecodable.line <> " does not decode: " <> undecodable.why

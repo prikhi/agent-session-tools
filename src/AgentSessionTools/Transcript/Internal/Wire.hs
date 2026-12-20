@@ -1,28 +1,33 @@
 {- | Decoders for the transcript's record shapes: one line of the
 harness's jsonl into a 'Record' (an assistant record with its usage; the
-three kinds an owner's turn can sit in; any other kind kept as 'Other'
+three kinds a user's turn can sit in; any other kind kept as 'Other'
 with its type string, an open set the harness grows freely), a whole
-file into its records with the first line that does not decode named,
-and a subagent's meta file into its description. aeson owns the JSON
-('eitherDecodeStrict'' to a value, then 'withObject' and the key
+file into its records, or the first line that does not decode, by its
+number, and a subagent's meta file into its description. Each line is checked
+as UTF-8 first (text's 'TE.decodeUtf8''), then aeson owns the JSON
+('eitherDecodeStrictText' to a value, then 'withObject' and the key
 readers), the timestamp decodes through aeson's @FromJSON UTCTime@ and
 bytestring's "Data.ByteString.Char8" splits the lines. The harness's
-format has no documentation page: the shapes are the census of real
-transcripts the suite's fixtures were written from (the derivation in
-"AgentSessionTools.TranscriptTest").
+format has no documentation page for its record shapes: they were read
+from real transcripts, which the suite's fixtures were written from (the
+derivation in "AgentSessionTools.TranscriptTest"); the usage object's
+counts are the vendor's (the prompt-caching page, Tracking cache
+performance:
+<https://platform.claude.com/docs/en/build-with-claude/prompt-caching>).
 -}
 module AgentSessionTools.Transcript.Internal.Wire
     ( Record (..)
     , AssistantData (..)
+    , MessageId (..)
     , UserData (..)
     , AttachmentData (..)
     , QueueOperationData (..)
-    , decodeRecord
     , decodeTranscript
-    , decodeAgentMeta
+    , decodeRecord
+    , decodeSubagentMeta
     ) where
 
-import Data.Aeson (Object, Value (..), eitherDecodeStrict', withObject, (.!=), (.:), (.:?))
+import Data.Aeson (Object, Value (..), eitherDecodeStrict', eitherDecodeStrictText, withObject, (.!=), (.:), (.:?))
 import Data.Aeson.Types (Parser, parseEither)
 import Data.Bifunctor (first)
 import Data.ByteString (ByteString)
@@ -32,11 +37,12 @@ import Data.Text (Text)
 import Data.Time (UTCTime)
 
 import Data.Aeson.KeyMap qualified as KeyMap
-import Data.ByteString.Char8 qualified as C8
+import Data.ByteString.Char8 qualified as BC
 import Data.Text qualified as T
+import Data.Text.Encoding qualified as TE
 
 import AgentSessionTools.Profile.Types (ModelName (..))
-import AgentSessionTools.Transcript.Failure (LineUndecodableData (..))
+import AgentSessionTools.Transcript.Failure (LineNotUtf8Data (..), LineUndecodableData (..), TranscriptProblem (..))
 import AgentSessionTools.Transcript.Types (Tokens (..))
 
 
@@ -45,13 +51,12 @@ import AgentSessionTools.Transcript.Types (Tokens (..))
 data Record
     = -- | @assistant@: one content block of a model's message.
       AssistantRecord AssistantData
-    | -- | @user@: a typed turn, a tool result, or a line the harness
-      -- wrote in the user's role.
+    | -- | @user@: a turn the user typed, a tool result, or a line the
+      -- harness wrote in the user's role.
       UserRecord UserData
     | -- | @attachment@: what the harness attached to a turn.
       AttachmentRecord AttachmentData
-    | -- | @queue-operation@: a message queue's enqueue, dequeue or
-      -- removal.
+    | -- | @queue-operation@: a message queue's operation.
       QueueOperationRecord QueueOperationData
     | -- | Any other kind: its @type@ string.
       Other Text
@@ -62,16 +67,26 @@ data Record
 data AssistantData = AssistantData
     { at :: Maybe UTCTime
     -- ^ @timestamp@, when the record has one.
-    , messageId :: Maybe Text
-    -- ^ @message.id@, shared by every record of one message; 'Nothing'
-    -- when null or missing.
+    , messageId :: Maybe MessageId
+    -- ^ @message.id@; 'Nothing' when null or missing.
     , model :: Maybe ModelName
     -- ^ @message.model@; 'Nothing' when null or missing.
     , usage :: Maybe Tokens
     -- ^ @message.usage@'s four counts; 'Nothing' when null, missing, or
     -- missing any of the four.
+    , cacheWriteOneHour :: Int
+    -- ^ @message.usage.cache_creation.ephemeral_1h_input_tokens@, the
+    -- one-hour cache tier's tokens; 0 when the usage, the
+    -- @cache_creation@ object or the count is null or missing (older
+    -- files carry no @cache_creation@).
     }
     deriving stock (Eq, Show)
+
+
+-- | A message's id as the transcript spells it, shared by every record
+-- of one message (one record per content block).
+newtype MessageId = MessageId {unMessageId :: Text}
+    deriving stock (Eq, Ord, Show)
 
 
 -- | A user record's fields.
@@ -80,7 +95,7 @@ data UserData = UserData
     -- ^ @timestamp@, when the record has one.
     , isMeta :: Bool
     -- ^ @isMeta@: a line the harness wrote in the user's role (a caveat,
-    -- a reminder, a peer's message); false when missing.
+    -- a reminder, a subagent's report); false when missing.
     , isCompactSummary :: Bool
     -- ^ @isCompactSummary@: the summary a compaction wrote; false when
     -- missing.
@@ -89,10 +104,14 @@ data UserData = UserData
     , origin :: Maybe Text
     -- ^ @origin.kind@: @human@, @peer@, @task-notification@; 'Nothing'
     -- when missing.
+    , promptSource :: Maybe Text
+    -- ^ @promptSource@: @typed@, @queued@ (a message typed while the
+    -- agent worked, delivered as this turn), @system@ and the harness's
+    -- other words; 'Nothing' when missing.
     , text :: Maybe Text
     -- ^ @message.content@ as text: the string as is, or the @text@
-    -- blocks of an array joined by one blank line with a block of
-    -- another type as @[\<its type\>]@; 'Nothing' when missing.
+    -- blocks of an array joined by one blank line, a block of another
+    -- type as @[\<its type\>]@; 'Nothing' when missing.
     }
     deriving stock (Eq, Show)
 
@@ -103,7 +122,7 @@ data AttachmentData = AttachmentData
     -- ^ @timestamp@, when the record has one.
     , kind :: Text
     -- ^ @attachment.type@: @queued_command@, @total_tokens_reminder@ and
-    -- the harness's other kinds.
+    -- the harness's other kinds; a record lacking it fails its line.
     , origin :: Maybe Text
     -- ^ @attachment.origin.kind@; 'Nothing' when missing.
     , prompt :: Maybe Text
@@ -118,21 +137,44 @@ data QueueOperationData = QueueOperationData
     { at :: Maybe UTCTime
     -- ^ @timestamp@, when the record has one.
     , operation :: Text
-    -- ^ @operation@: @enqueue@, @dequeue@, @remove@, @popAll@.
+    -- ^ @operation@: @enqueue@, @dequeue@, @remove@, @popAll@; a record
+    -- lacking it fails its line.
     , content :: Maybe Text
     -- ^ @content@, the message's text; 'Nothing' when missing.
     }
     deriving stock (Eq, Show)
 
 
--- | One line as a record: JSON with a @type@ string, else the decoder's
--- message. From
+-- | A whole file as its records, line by line: a file with no line at
+-- all is 'NoRecord'; the first line that is not UTF-8 names its number,
+-- from 1, and the offset in bytes where its valid UTF-8 ends (text's
+-- 'TE.validateUtf8Chunk', as the pull request pre-checks read a body
+-- file); the first line that does not decode ('decodeRecord') names its
+-- number with the decoder's message, a partial last line (a file still
+-- being written) refused like any other. From two records and a third
+-- line @{"type"@ the result names line 3; from a second line
+-- @{"a":"\\xff"}@, line 2 at byte 6.
+decodeTranscript :: ByteString -> Either TranscriptProblem [Record]
+decodeTranscript bytes = case BC.lines bytes of
+    [] -> Left NoRecord
+    raws -> traverse numbered $ zip [1 ..] raws
+  where
+    numbered (line, raw) = do
+        text <- first (const $ notUtf8 line raw) $ TE.decodeUtf8' raw
+        first (\why -> LineUndecodable LineUndecodableData {line, why}) $ decodeRecord text
+    notUtf8 line raw = LineNotUtf8 LineNotUtf8Data {line, byte = fst $ TE.validateUtf8Chunk raw}
+
+
+-- | One line, already UTF-8, as a record: JSON with a @type@ string,
+-- else the decoder's message. From
 -- @{"type":"queue-operation","operation":"enqueue","content":"x"}@
 -- (no timestamp) it is @QueueOperationRecord@ with 'Nothing' for the
 -- time, @enqueue@ and @x@; from @{"type":"mode"}@, @Other "mode"@;
--- @{"a":1}@ and @not json@ are refused.
-decodeRecord :: ByteString -> Either Text Record
-decodeRecord raw = first T.pack $ eitherDecodeStrict' raw >>= parseEither record
+-- @{"a":1}@ and @not json@ are refused, as are an attachment record
+-- without its @attachment@ object or its @type@ and a queue-operation
+-- record without its @operation@.
+decodeRecord :: Text -> Either Text Record
+decodeRecord raw = first T.pack $ eitherDecodeStrictText raw >>= parseEither record
   where
     record = withObject "record" $ \object -> do
         kind <- object .: "type"
@@ -144,42 +186,74 @@ decodeRecord raw = first T.pack $ eitherDecodeStrict' raw >>= parseEither record
             _ -> pure $ Other kind
 
 
+-- | A subagent's meta file's @description@, when the file decodes and
+-- holds a string one; a meta that does not decode is no description,
+-- since the meta is optional and a subagent file may have none. From
+-- @{"agentType":"general-purpose","description":"an example lane"}@ it
+-- is @Just "an example lane"@; from @{"agentType":"x"}@ and from
+-- @not json@, 'Nothing'.
+decodeSubagentMeta :: ByteString -> Maybe Text
+decodeSubagentMeta bytes = fromRight Nothing $ eitherDecodeStrict' bytes >>= parseEither description
+  where
+    description = withObject "meta" (.:? "description")
+
+
 -- | An assistant record's fields: each of @message.id@, @message.model@
--- and @message.usage@ 'Nothing' when null or missing, and the usage
--- 'Nothing' too when any of its four counts is.
+-- and @message.usage@ 'Nothing' when null or missing, the usage
+-- 'Nothing' too when any of its four counts is, and the one-hour tier 0
+-- when missing. From
+-- @{"type":"assistant","message":{"id":"m","model":"x","usage":{"input_tokens":1,@
+-- @"cache_creation_input_tokens":2,"cache_read_input_tokens":3,"output_tokens":4}}}@
+-- (no timestamp) it is 'Nothing' for the time, @m@, @x@, the four
+-- counts 1, 2, 3 and 4, and 0 for the one-hour tier.
 assistant :: Object -> Parser AssistantData
 assistant object = do
     at <- object .:? "timestamp"
-    message <- object .:? "message"
-    messageId <- maybe (pure Nothing) (.:? "id") message
-    model <- maybe (pure Nothing) (fmap (fmap ModelName) . (.:? "model")) message
-    usage <- maybe (pure Nothing) (\held -> held .:? "usage" >>= maybe (pure Nothing) tokens) message
-    pure AssistantData {at, messageId, model, usage}
+    message <- object .:? "message" .!= KeyMap.empty
+    messageId <- fmap MessageId <$> message .:? "id"
+    model <- fmap ModelName <$> message .:? "model"
+    usage <- message .:? "usage" .!= KeyMap.empty
+    tokens <- counts usage
+    tiers <- usage .:? "cache_creation" .!= KeyMap.empty
+    cacheWriteOneHour <- tiers .:? "ephemeral_1h_input_tokens" .!= 0
+    pure AssistantData {at, messageId, model, usage = tokens, cacheWriteOneHour}
   where
-    tokens held = do
-        input <- held .:? "input_tokens"
-        cacheWrite <- held .:? "cache_creation_input_tokens"
-        cacheRead <- held .:? "cache_read_input_tokens"
-        output <- held .:? "output_tokens"
-        pure $ Tokens <$> input <*> cacheWrite <*> cacheRead <*> output
+    counts usage = do
+        inputCount <- usage .:? "input_tokens"
+        cacheWriteCount <- usage .:? "cache_creation_input_tokens"
+        cacheReadCount <- usage .:? "cache_read_input_tokens"
+        outputCount <- usage .:? "output_tokens"
+        pure $ do
+            input <- inputCount
+            cacheWrite <- cacheWriteCount
+            cacheRead <- cacheReadCount
+            output <- outputCount
+            pure Tokens {input, cacheWrite, cacheRead, output}
 
 
 -- | A user record's fields: the flags false when missing, the content
--- as text when it is a string or an array of blocks.
+-- as text when it is a string or an array of blocks. From
+-- @{"type":"user","message":{"content":"x"},"origin":{"kind":"human"},"promptSource":"typed"}@
+-- (no timestamp) it is 'Nothing' for the time, no flag set, @human@,
+-- @typed@ and @x@.
 user :: Object -> Parser UserData
 user object = do
     at <- object .:? "timestamp"
     isMeta <- object .:? "isMeta" .!= False
     isCompactSummary <- object .:? "isCompactSummary" .!= False
+    let isToolResult = KeyMap.member "toolUseResult" object
     origin <- originKind object
-    message <- object .:? "message"
-    text <- maybe (pure Nothing) (\held -> held .:? "content" >>= traverse contentText) message
-    pure UserData {at, isMeta, isCompactSummary, isToolResult = KeyMap.member "toolUseResult" object, origin, text}
+    promptSource <- object .:? "promptSource"
+    message <- object .:? "message" .!= KeyMap.empty
+    text <- message .:? "content" >>= traverse contentText
+    pure UserData {at, isMeta, isCompactSummary, isToolResult, origin, promptSource, text}
 
 
 -- | A content value as text: a string as is; an array's @text@ blocks
--- joined by one blank line, a block of another type as @[\<its type\>]@.
--- From @[{"type":"text","text":"a"},{"type":"image"},{"type":"text","text":"b"}]@
+-- joined by one blank line, a block of another type as @[\<its type\>]@;
+-- a value of another type, a block that is not an object, and a text
+-- block without its @text@ are refused (the line fails). From
+-- @[{"type":"text","text":"a"},{"type":"image"},{"type":"text","text":"b"}]@
 -- it is @"a\\n\\n[image]\\n\\nb"@.
 contentText :: Value -> Parser Text
 contentText = \case
@@ -194,8 +268,11 @@ contentText = \case
             _ -> pure $ "[" <> kind <> "]"
 
 
--- | An attachment record's fields: the attachment's type, origin and
--- prompt.
+-- | An attachment record's fields: refused without an @attachment@
+-- object with a @type@. From
+-- @{"type":"attachment","attachment":{"type":"queued_command","origin":{"kind":"human"},"prompt":"x"}}@
+-- (no timestamp) it is 'Nothing' for the time, @queued_command@, @human@
+-- and @x@.
 attachment :: Object -> Parser AttachmentData
 attachment object = do
     at <- object .:? "timestamp"
@@ -206,7 +283,9 @@ attachment object = do
     pure AttachmentData {at, kind, origin, prompt}
 
 
--- | A queue-operation record's fields.
+-- | A queue-operation record's fields: refused without @operation@. From
+-- @{"type":"queue-operation","operation":"enqueue","content":"x"}@ (no
+-- timestamp) it is 'Nothing' for the time, @enqueue@ and @x@.
 queueOperation :: Object -> Parser QueueOperationData
 queueOperation object = do
     at <- object .:? "timestamp"
@@ -216,29 +295,9 @@ queueOperation object = do
 
 
 -- | An object's @origin.kind@, 'Nothing' when the object has no
--- @origin@ or the origin no @kind@.
+-- @origin@ or the origin no @kind@. From @{"origin":{"kind":"human"}}@
+-- it is @Just "human"@; from @{}@, 'Nothing'.
 originKind :: Object -> Parser (Maybe Text)
-originKind object = object .:? "origin" >>= maybe (pure Nothing) (.:? "kind")
-
-
--- | A whole file as its records, line by line through 'decodeRecord';
--- the first line that does not decode names its number, from 1, with
--- the decoder's message, a partial last line (a file still being
--- written) as any other. From two records and a third line @{"type"@
--- the result names line 3.
-decodeTranscript :: ByteString -> Either LineUndecodableData [Record]
-decodeTranscript bytes = traverse numbered $ zip [1 ..] $ C8.lines bytes
-  where
-    numbered (line, raw) = first (\why -> LineUndecodableData {line, why}) $ decodeRecord raw
-
-
--- | A subagent's meta file's @description@, when the file decodes and
--- holds a string one; a meta that does not decode is no description,
--- since the meta is optional and a subagent file may have none. From
--- @{"agentType":"general-purpose","description":"an example lane"}@ it
--- is @Just "an example lane"@; from @{"agentType":"x"}@ and from
--- @not json@, 'Nothing'.
-decodeAgentMeta :: ByteString -> Maybe Text
-decodeAgentMeta bytes = fromRight Nothing $ eitherDecodeStrict' bytes >>= parseEither description
-  where
-    description = withObject "meta" (.:? "description")
+originKind object = do
+    origin <- object .:? "origin" .!= KeyMap.empty
+    origin .:? "kind"

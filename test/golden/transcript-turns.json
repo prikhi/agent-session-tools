@@ -2,25 +2,25 @@
   "session": "example-session",
   "file": "/srv/example/.claude/projects/-srv-example-repo/example-session.jsonl",
   "turns": [
-    {"at": "2026-12-08T09:00:00Z", "channels": ["Typed"], "text": "Start the example run."},
-    {"at": "2026-12-08T09:05:00.1Z", "channels": ["QueueOperation", "QueuedCommand"], "text": "Also check the example log."},
-    {"at": "2026-12-08T09:07:00Z", "channels": ["QueueOperation", "Typed"], "text": "Then stop."},
+    {"at": "2026-12-08T09:00:00Z", "channels": ["user"], "text": "Start the example run."},
+    {"at": "2026-12-08T09:05:00.1Z", "channels": ["enqueue", "queued_command"], "text": "Also check the example log."},
+    {"at": "2026-12-08T09:06:30Z", "channels": ["enqueue", "user"], "text": "Then stop."},
     {
       "at": "2026-12-08T09:10:00Z",
-      "channels": ["Typed"],
+      "channels": ["user"],
       "text": "<command-message>example-skill is running</command-message>\n<command-name>/example-skill</command-name>\n<command-args>run it</command-args>"
     },
     {
       "at": "2026-12-08T09:12:00Z",
-      "channels": ["Typed"],
+      "channels": ["user"],
       "text": "<command-message>example-skill is running</command-message>\n<command-name>/example-skill</command-name>"
     },
     {
       "at": "2026-12-08T09:15:00Z",
-      "channels": ["Typed"],
+      "channels": ["user"],
       "text": "<command-name>/clear</command-name>\n<command-message>clear</command-message>\n<command-args></command-args>"
     },
-    {"at": "2026-12-08T09:20:00Z", "channels": ["Typed"], "text": "Line one\r\nLine\ttwo\u0007bell"}
+    {"at": "2026-12-08T09:20:00Z", "channels": ["user"], "text": "Line one\r\nLine\ttwo\u0007bell"}
   ],
   "found": 7
 }

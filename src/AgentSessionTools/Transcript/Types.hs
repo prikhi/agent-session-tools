@@ -1,27 +1,36 @@
 {- | The @transcript@ types: how the command line names a session
-('SessionRef', through 'parseSessionRef'; 'SessionId'); the usage report
+('SessionRef', through 'parseSessionRef'; 'SessionId') and where a
+session's files sit ('sessionFileName', 'subagentsDirOf', 'metaFileOf',
+'sessionIdOf', the extension 'jsonlExtension'); the usage report
 ('UsageReport': the session's tokens and cost per model over its jsonl
 and its subagent files, each subagent's beneath, with 'ModelUsage',
-'Tokens', 'Cost', 'AgentUsage' and 'AgentName') and the turns report
-('TurnsReport': the owner's turns from the three channels, with 'Turn'
-and 'Channel', whose harness word the text form prints through
-'channelWord'), each with its exit function beside it; and the option
-records the command line builds ('UsageOptions', 'TurnsOptions'). Why a
-transcript command stops is "AgentSessionTools.Transcript.Failure".
+'Tokens', 'Cost', 'SubagentUsage' and 'SubagentName') and the turns
+report ('TurnsReport': the user's turns from the three channels, with
+'Turn' and 'Channel', whose harness's own word, @user@,
+@queued_command@ or @enqueue@, both the text and the JSON form print
+through 'channelWord'), each with its exit function beside it; and the
+option records the command line builds ('UsageOptions', 'TurnsOptions',
+with 'TurnCount' through 'parseTurnCount'). Why a transcript command
+stops is "AgentSessionTools.Transcript.Failure".
 -}
 module AgentSessionTools.Transcript.Types
     ( -- * Naming a session
       SessionRef (..)
     , SessionId (..)
     , parseSessionRef
+    , jsonlExtension
+    , sessionFileName
+    , subagentsDirOf
+    , metaFileOf
+    , sessionIdOf
 
       -- * The usage report
     , UsageReport (..)
     , ModelUsage (..)
     , Tokens (..)
     , Cost (..)
-    , AgentUsage (..)
-    , AgentName (..)
+    , SubagentUsage (..)
+    , SubagentName (..)
     , usageExit
 
       -- * The turns report
@@ -34,25 +43,30 @@ module AgentSessionTools.Transcript.Types
       -- * Options
     , UsageOptions (..)
     , TurnsOptions (..)
+    , TurnCount (..)
+    , parseTurnCount
     ) where
 
-import Data.Aeson (ToJSON)
+import Data.Aeson (ToJSON (..))
+import Data.Char (isDigit)
 import Data.Fixed (Micro)
 import Data.List.NonEmpty (NonEmpty)
 import Data.Text (Text)
 import Data.Time (UTCTime)
 import GHC.Generics (Generic)
+import System.FilePath (replaceExtension, takeBaseName, takeDirectory, (</>))
 
 import Data.Text qualified as T
 
 import AgentSessionTools.Exit (Exit (..))
 import AgentSessionTools.Profile.Types (ModelName)
+import AgentSessionTools.Text (readDecimal, showText)
 
 
 -- | How the command line names a session.
 data SessionRef
-    = -- | A session id, found as @\<id\>.jsonl@ under any project dir of
-      -- the profile's projects dir.
+    = -- | A session id, found as @\<id\>.jsonl@ under the first directory
+      -- beneath the profile's projects dir, in name order, that holds it.
       ById SessionId
     | -- | A jsonl's path; its subagents dir is
       -- @\<dir\>/\<base name\>/subagents/@.
@@ -71,32 +85,70 @@ newtype SessionId = SessionId {unSessionId :: Text}
 -- holding a @/@ or ending in @.jsonl@ is a path; else it is a session
 -- id, whose form is not checked. From @example-session@ it is
 -- @ById "example-session"@; from @a/b.jsonl@ and from @b.jsonl@,
--- @ByPath@ of the text.
+-- @ByPath@ of the text; from @a.jsonl.bak@, @ById@ of it.
 parseSessionRef :: Text -> Either Text SessionRef
 parseSessionRef raw
     | T.null raw = Left "SESSION is a session id or a jsonl's path, not an empty one"
-    | "/" `T.isInfixOf` raw || ".jsonl" `T.isSuffixOf` raw = Right $ ByPath $ T.unpack raw
+    | "/" `T.isInfixOf` raw || T.pack jsonlExtension `T.isSuffixOf` raw = Right $ ByPath $ T.unpack raw
     | otherwise = Right $ ById $ SessionId raw
 
 
+-- | The extension of a transcript file, with its dot: @.jsonl@.
+jsonlExtension :: String
+jsonlExtension = ".jsonl"
+
+
+-- | A session's jsonl's name under its directory: the id with the
+-- extension. From the id @s@ it is @s.jsonl@.
+sessionFileName :: SessionId -> FilePath
+sessionFileName session = T.unpack session.unSessionId <> jsonlExtension
+
+
+-- | A session's subagents dir: beside its jsonl, under the jsonl's base
+-- name. From @/p/d/s.jsonl@ it is @/p/d/s/subagents@.
+subagentsDirOf :: FilePath -> FilePath
+subagentsDirOf file = takeDirectory file </> takeBaseName file </> "subagents"
+
+
+-- | A subagent's meta file: beside its jsonl, the extension replaced by
+-- @.meta.json@. From @/p/d/s/subagents/agent-1.jsonl@ it is
+-- @/p/d/s/subagents/agent-1.meta.json@.
+metaFileOf :: FilePath -> FilePath
+metaFileOf file = replaceExtension file "meta.json"
+
+
+-- | The session's id for the report: the id as named, or a path's base
+-- name. From @ById "s"@ it is @s@; from @ByPath "/p/d/s.jsonl"@, @s@.
+sessionIdOf :: SessionRef -> FilePath -> SessionId
+sessionIdOf reference file = case reference of
+    ById session -> session
+    ByPath _ -> SessionId $ T.pack $ takeBaseName file
+
+
 -- | A session's spend: its tokens and cost per model over its jsonl and
--- every file under its subagents dir, with each subagent's beneath;
+-- every jsonl under its subagents dir, with each subagent's beneath;
 -- read by the agent reporting a run's cost.
 data UsageReport = UsageReport
     { session :: SessionId
     -- ^ The session's id.
     , file :: FilePath
-    -- ^ The session's jsonl as resolved, so the next read names the
-    -- path.
+    -- ^ The session's jsonl as resolved, so the agent's next read names
+    -- the path.
     , byModel :: [ModelUsage]
     -- ^ One entry per model seen in the jsonl and its subagent files
     -- together, sorted by model name.
-    , agents :: [AgentUsage]
+    , subagents :: [SubagentUsage]
     -- ^ One entry per subagent file, sorted by name; none when the
     -- session has no subagents dir.
-    , withoutUsage :: Int
-    -- ^ The assistant records with a null or missing message id, model
-    -- or usage, over every file: the records the sums leave out.
+    , leftOut :: Int
+    -- ^ The assistant records left out of the sums, over every file: no
+    -- message id, no model or no usage.
+    , cacheWriteOneHour :: Int
+    -- ^ The one-hour cache tier's tokens
+    -- (@cache_creation.ephemeral_1h_input_tokens@) over every file,
+    -- each message counted once as the sums are: they are in
+    -- 'cacheWrite' and priced at the profile's one @cache-write@ price,
+    -- the five-minute tier's, so a count above 0 makes the cost a floor.
     }
     deriving stock (Eq, Show, Generic)
 
@@ -111,8 +163,9 @@ data ModelUsage = ModelUsage
     , tokens :: Tokens
     -- ^ Its tokens, summed over its messages.
     , cost :: Maybe Cost
-    -- ^ Its cost at the profile's prices; 'Nothing' when the profile has
-    -- no price row for it, which the text form prints as WARN.
+    -- ^ Its cost at the profile's prices, 0 when it has no tokens at
+    -- all; 'Nothing' when it has tokens and the profile has no price
+    -- row for it.
     }
     deriving stock (Eq, Show, Generic)
 
@@ -120,14 +173,19 @@ data ModelUsage = ModelUsage
 instance ToJSON ModelUsage
 
 
--- | Token counts by kind, as the harness's usage object names them.
+-- | Token counts by kind, as the harness's usage object names them (the
+-- vendor's prompt-caching page, Tracking cache performance:
+-- <https://platform.claude.com/docs/en/build-with-claude/prompt-caching>).
 data Tokens = Tokens
     { input :: Int
-    -- ^ @input_tokens@.
+    -- ^ @input_tokens@: the input tokens neither read from nor written
+    -- to the cache.
     , cacheWrite :: Int
-    -- ^ @cache_creation_input_tokens@, both cache tiers together.
+    -- ^ @cache_creation_input_tokens@: the tokens written to the cache,
+    -- both tiers together, since the page says it equals the sum of the
+    -- @cache_creation@ object's five-minute and one-hour counts.
     , cacheRead :: Int
-    -- ^ @cache_read_input_tokens@.
+    -- ^ @cache_read_input_tokens@: the tokens read from the cache.
     , output :: Int
     -- ^ @output_tokens@.
     }
@@ -137,31 +195,34 @@ data Tokens = Tokens
 instance ToJSON Tokens
 
 
--- | A cost in US dollars to the microdollar: computed exactly and
--- rounded half-even once; the JSON form is a number.
-newtype Cost = Cost {unCostUsd :: Micro}
-    deriving stock (Eq, Ord, Show)
+-- | A cost in US dollars to the microdollar (six decimals): computed
+-- exactly and rounded half-even once. The JSON form is aeson's number,
+-- which prints a value under 0.1 with an exponent (@9.525e-3@), the
+-- form every JSON reader takes as the same number.
+newtype Cost = Cost {unCost :: Micro}
+    deriving stock (Eq, Show)
     deriving newtype (ToJSON)
 
 
 -- | One subagent's spend.
-data AgentUsage = AgentUsage
-    { agent :: AgentName
-    -- ^ The subagent.
+data SubagentUsage = SubagentUsage
+    { name :: SubagentName
+    -- ^ The subagent's file name.
     , description :: Maybe Text
-    -- ^ The @description@ of its @.meta.json@, when the file is there
-    -- and holds one.
+    -- ^ The @description@ of its @.meta.json@ when the file is there,
+    -- decodes and holds a string one; 'Nothing' when the file is
+    -- absent, does not decode or holds none.
     , byModel :: [ModelUsage]
     -- ^ One entry per model seen in its file, sorted by model name.
     }
     deriving stock (Eq, Show, Generic)
 
 
-instance ToJSON AgentUsage
+instance ToJSON SubagentUsage
 
 
--- | A subagent's file name without the extension.
-newtype AgentName = AgentName {unAgentName :: Text}
+-- | A subagent's file name without the extension (@agent-\<17 hex\>@).
+newtype SubagentName = SubagentName {unSubagentName :: Text}
     deriving stock (Eq, Show)
     deriving newtype (ToJSON)
 
@@ -171,18 +232,20 @@ usageExit :: UsageReport -> Exit
 usageExit _ = Done
 
 
--- | The owner's turns from the three channels, in time order, each once
--- with the channels it was seen in; read on resume.
+-- | The user's turns from the three channels, in time order, each once
+-- with the channels it was seen in; read by the agent resuming a
+-- session, before it trusts any summary.
 data TurnsReport = TurnsReport
     { session :: SessionId
     -- ^ The session's id.
     , file :: FilePath
-    -- ^ The session's jsonl as resolved.
+    -- ^ The session's jsonl as resolved, so the agent's next read names
+    -- the path.
     , turns :: [Turn]
     -- ^ The turns kept, oldest first.
     , found :: Int
     -- ^ How many turns the session holds before @--since@ and @--last@
-    -- cut, so the verdict says how many were left out.
+    -- cut; the verdict prints it beside how many are shown.
     }
     deriving stock (Eq, Show, Generic)
 
@@ -190,16 +253,15 @@ data TurnsReport = TurnsReport
 instance ToJSON TurnsReport
 
 
--- | A turn of the owner's, verbatim.
+-- | A turn of the user's, verbatim.
 data Turn = Turn
     { at :: UTCTime
     -- ^ When it was written: the earliest of its channels' timestamps.
     , channels :: NonEmpty Channel
     -- ^ Every channel it was seen in, in time order: an enqueue and its
-    -- delivery within two seconds are one turn.
+    -- delivery are one turn.
     , text :: Text
-    -- ^ The text as the harness holds it; the text form folds it, the
-    -- JSON form keeps it exact.
+    -- ^ The text as the harness holds it.
     }
     deriving stock (Eq, Show, Generic)
 
@@ -207,22 +269,26 @@ data Turn = Turn
 instance ToJSON Turn
 
 
--- | Where an owner's turn can sit in the transcript.
+-- | Where a user's turn can sit in the transcript.
 data Channel
-    = -- | A user record whose content is the typed text: one of human
-      -- origin, or a slash command the owner typed.
+    = -- | A user record whose content is the typed text: one whose
+      -- @origin.kind@ is @human@, or a slash command the user typed.
       Typed
-    | -- | An attachment record of the queued-command kind, of human
+    | -- | An attachment record of the queued-command kind, of the same
       -- origin: a message typed while the agent worked, as delivered.
       QueuedCommand
-    | -- | A record of type queue-operation with an enqueue operation that
-      -- is not one of the harness's notifications: the message as it
-      -- entered the queue.
+    | -- | A record of type queue-operation with an enqueue operation
+      -- whose content does not open with one of the harness's own tags
+      -- (@\<task-notification\>@, @\<agent-message@,
+      -- @\<cross-session-message@): the message as it entered the queue.
       QueueOperation
-    deriving stock (Eq, Show, Bounded, Enum, Generic)
+    deriving stock (Eq, Show, Bounded, Enum)
 
 
-instance ToJSON Channel
+-- | The harness's own word for the channel ('channelWord'), the one the
+-- text form prints.
+instance ToJSON Channel where
+    toJSON = toJSON . channelWord
 
 
 -- | A channel as the harness's own word for its record: @user@,
@@ -250,7 +316,30 @@ data TurnsOptions = TurnsOptions
     -- ^ @SESSION@.
     , since :: Maybe UTCTime
     -- ^ @--since TIME@: keep the turns at or after it.
-    , last :: Maybe Int
+    , last :: Maybe TurnCount
     -- ^ @--last N@: keep the newest N.
     }
     deriving stock (Eq, Show)
+
+
+-- | How many of the newest turns @--last N@ keeps: 1 or more.
+newtype TurnCount = TurnCount {unTurnCount :: Int}
+    deriving stock (Eq, Show)
+
+
+-- | A turn count from its text, the first clause that fits winning:
+-- decimal digits through 'readDecimal' (read as an unbounded
+-- 'Integer', then bounded by 'Int'), 1 or more; digits past the bound
+-- are refused naming the bound; anything else (0, a sign, a space, a
+-- letter) is refused naming the rule; a refusal names @N@ and carries
+-- the text. From @3@ it is 3; @0@, @x@, @-1@ and @" 3"@ are refused as
+-- not a whole number of 1 or more, @99999999999999999999@ as past the
+-- bound.
+parseTurnCount :: Text -> Either Text TurnCount
+parseTurnCount raw
+    | Just number <- readDecimal raw, number >= 1 = Right $ TurnCount number
+    | Nothing <- readDecimal raw
+    , not (T.null raw)
+    , T.all isDigit raw =
+        Left $ "N is at most " <> showText (maxBound :: Int) <> ", not " <> raw
+    | otherwise = Left $ "N is a whole number of 1 or more, not " <> raw

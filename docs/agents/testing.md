@@ -40,11 +40,17 @@
   conversation captures carry `resolvedBy`, which `decodeReviewThread`
   reads into the thread's resolution. No actual login, title, body, host
   or repository name, because the tree is public. Or, where no page
-  documents the format and a capture would hold private text (the
-  harness's transcripts under `test/fixtures/transcript/`), it is written
-  from a census of real files, the record kinds, their keys and shapes
-  kept and every value neutral, the derivation named in the test home
-  that reads it (the header of `AgentSessionTools.TranscriptTest`).
+  documents the record shapes and a capture would hold private text (the
+  harness's transcripts under `test/fixtures/transcript/`: the harness's
+  hooks page, https://code.claude.com/docs/en/hooks, "Common input
+  fields", names `transcript_path` as a jsonl under the projects dir,
+  "written asynchronously and may lag the in-memory conversation", and
+  lists no record key), it is written from real files read whole, the
+  record kinds, their keys and shapes kept and every value neutral, the
+  derivation named in the test home that reads it (the header of
+  `AgentSessionTools.TranscriptTest`; the entry "A fixture is written
+  from real files where no page documents the shapes and a capture would
+  hold private text" in `docs/agents/decisions.md`).
 - A GitHub effect's fake and its real interpreter agree: a parity test runs
   the same program through both, the real one against a local fixture
   server, and demands the same result from each.
@@ -67,7 +73,8 @@
   `-Werror`, with git added to the build (the sandbox has none); in the dev
   shell, `cabal test`.
 - The suite reads `.hlint.yaml`, `profiles/example.toml`,
-  `test/fixtures/github/` and `test/golden/` from the working directory;
+  `test/fixtures/github/`, `test/fixtures/transcript/` and `test/golden/`
+  from the working directory;
   the flake's file set carries them, so the check sees the same files as
   the dev shell.
 - The fake World (`test/AgentSessionTools/Fake.hs`): in-memory interpreters
@@ -266,26 +273,47 @@
   from the files under `test/fixtures/transcript/` (a synthetic session
   in the harness's shapes, laid out as the harness lays one out: the
   jsonl in a project dir under the fake projects dir, a project dir
-  sorted before it holding another session, and the subagents dir beside the
-  jsonl with an old-form agent file whose message's usage drifts, its
-  meta, and a new-form agent file with no meta; the derivation in the
-  test's header, since the harness's format has no page): `usage` by id
-  and by path against the sums computed by hand (the golden
-  `transcript-usage.json`), the ids and paths not found, a projects dir
-  not there, a line that does not decode and a partial last line, a
-  subagents dir absent, a subagent file that does not decode, a meta
-  unreadable or undecodable; `turns` against the seven turns listed by
-  hand (`transcript-turns.json`), `--since` at its boundary, `--last`,
-  both; the exit lists tied both ways, the request counts pinned at 0,
-  the text forms with the fold over a turn's tab, control and `\r\n`.
-  `AgentSessionTools.Transcript.WireTest` and
+  sorted before it holding another session, and the subagents dir beside
+  the jsonl with an old-form agent file whose message's usage drifts, its
+  meta, and a new-form agent file with no meta; the main file's second
+  message carries 300 one-hour cache tokens, and its queued message's
+  user record follows its enqueue by 31.2 s, past the attachment
+  window, where its attachment pair lies 1.4 s apart; the derivation in
+  the test's header, since no page documents the record shapes). Its
+  cases:
+  - `usage` by id and by path against the sums computed by hand (the
+    golden `transcript-usage.json`);
+  - the ids and paths not found; a projects dir that cannot be listed
+    (`ProjectsDirUnlistable`); a line that does not decode and a partial
+    last line; a subagents dir absent; a subagents dir that cannot be
+    listed, a subagent jsonl that cannot be read, a file under the dir
+    that is not a jsonl, a subagent file that does not decode; a meta
+    unreadable or undecodable; a session with no assistant record;
+  - `turns` against the turns listed by hand (`transcript-turns.json`),
+    `--since` at its boundary, `--last`, both;
+  - the exit lists tied both ways, every error constructor's exit by
+    enumeration, the request counts pinned at 0, the text forms (the
+    one-hour WARN line, the verdict's cost summed in microdollars, the
+    fold over a turn's tab, control and `\r\n` and over a model's name
+    and a subagent's description).
+- `AgentSessionTools.Transcript.WireTest` and
   `AgentSessionTools.Transcript.DecisionsTest`, named under the tree for
-  the fence, cover the decoders (the fixture files whole, and
-  hand-written lines for the edges) and the pure decisions (each
-  channel's rule one case per clause and per clause order, the dedupe at
-  its window's boundary and never within one channel, the sort, the
-  bounds, the usage dedupe keeping the last record, the tally, the price
-  by kind with its half-even rounding, the cents).
+  the fence, cover:
+  - the decoders: the fixture files whole, and hand-written lines for the
+    edges (a line that does not decode, a partial last line, an empty
+    line, an empty file (no record), a line that is not UTF-8 with the
+    byte offset where its valid UTF-8 ends);
+  - each channel's rule, one case per clause and, where a swap changes
+    the answer, per clause order; a record's turn with how it delivers
+    the message; the channel's words and JSON form by enumeration;
+  - one turn per message: the attachment pair within the window in
+    either order and at its boundary, the queued user record with no
+    window, never within one channel, every kept turn searched; the
+    sort; the flags' cut;
+  - each message counted once with the last record kept even when its
+    output is the smaller; the records left out; the one-hour tier; the
+    price by kind, its half-even rounding once over the sum, the rows
+    priced; the cents.
 - The wiring (`Console.*`) is outside the suite's reach: `test/Main.hs`
   imports no wiring module (`ModuleRulesTest` checks it, since the hlint
   fence admits any module named `Main`), so a line the wiring alone holds
@@ -306,7 +334,17 @@
   nothing; `pr open --dry-run --json` with no `--base` under a profile
   with `default-base` carries that base in the request's body, and with
   neither the usage error names `--base`; and a body refused on two
-  pre-checks prints both stops, then one next line.
+  pre-checks prints both stops, then one next line. Two more feed the
+  transcript commands, the same way: the `[transcript]` table's
+  requirement (`transcriptTableRequired` in
+  `Console.AgentSessionTools.Setup`, `tableRequired` over
+  `transcriptKeys`, the key list `ProfileTest` reads) in
+  `Console.AgentSessionTools.Command.Transcript`'s `runUsage` and
+  `runTurns`; and the transcript stops' printing (`transcriptStop`
+  through `orStop`, as the pr stops above). Their live runs at the close:
+  under a profile with no `[transcript]` table, each command stops naming
+  `projects-dir, prices`; and an id no project dir holds stops naming the
+  dir searched.
 - `ModuleRulesTest`: the module rules over the real tree, and over decoys
   that break each one (a Main too long or importing a command; a suite Main
   importing a wiring module; an Internal module with no fence; a module
@@ -318,6 +356,6 @@
 - `AgentSessionTools.ExitTest`: the seven exits through `exitCode`, by
   enumeration. Each command's exit list (`doctorExitHelp`, `scanExitHelp`,
   the six gate lists, `psExitHelp`, `threadsExitHelp`, the three checks
-  lists, `watchExitHelp` and the four pr lists, in the command's spec
-  module) is tied by tests to the help it prints and to the exits the
-  command's reports produce.
+  lists, `watchExitHelp`, the four pr lists, `usageExitHelp` and
+  `turnsExitHelp`, in the command's spec module) is tied by tests to the
+  help it prints and to the exits the command's reports produce.

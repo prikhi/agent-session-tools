@@ -312,7 +312,8 @@ nonEmpty raw
     | otherwise = Right raw
 
 
--- | A path as written; expansion of @~@ is its reader's.
+-- | A path as written, checked non-empty; @~@ is not expanded, since
+-- the tool expands it nowhere.
 path :: Text -> Either Text FilePath
 path = fmap T.unpack . nonEmpty
 

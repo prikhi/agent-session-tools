@@ -150,11 +150,11 @@ tests =
             assertContains "absolute" =<< assertLeft (parseLogDir "logs")
             assertContains "absolute" =<< assertLeft (parseLogDir "~/logs")
             assertContains "empty" =<< assertLeft (parseLogDir "")
-        , testCase "projects-dir is an absolute path, ~ not expanded: ~/.claude/projects and projects are refused by key" $ do
-            refusedWith "projects-dir" $ withTable "[transcript]\nprojects-dir = \"~/.claude/projects\"\n[transcript.prices]\n"
-            refusedWith "projects-dir" $ withTable "[transcript]\nprojects-dir = \"projects\"\n[transcript.prices]\n"
-            refusedWith "projects-dir" $ withTable "[transcript]\nprojects-dir = \"\"\n[transcript.prices]\n"
-        , testCase "a [transcript] table without its prices table is refused by key; an empty prices table is no row" $ do
+        , testCase "projects-dir is an absolute path, ~ not expanded: ~/.claude/projects and projects are refused" $ do
+            refusedWith "projects-dir" $ withTable $ transcriptAt "~/.claude/projects"
+            refusedWith "projects-dir" $ withTable $ transcriptAt "projects"
+            refusedWith "projects-dir" $ withTable $ transcriptAt ""
+        , testCase "a [transcript] table without its prices table is refused by key; an empty prices table: no row" $ do
             refusedWith "prices" $ withTable "[transcript]\nprojects-dir = \"/p\"\n"
             empty <- assertRight $ parseProfile $ withTable "[transcript]\nprojects-dir = \"/p\"\n[transcript.prices]\n"
             fmap (Map.toList . (.prices)) empty.transcript @?= Just []
@@ -258,6 +258,7 @@ tests =
     zero = either (error . T.unpack) id $ parsePrice 0
     prices row = (row.input.unPrice, row.cacheWrite.unPrice, row.cacheRead.unPrice, row.output.unPrice)
     transcriptWith row = "[transcript]\nprojects-dir = \"/p\"\n[transcript.prices]\n" <> row
+    transcriptAt dir = "[transcript]\nprojects-dir = \"" <> dir <> "\"\n[transcript.prices]\n"
     runProfiles world = let (got, _, _) = runPureEff $ runFake world $ runFilesFake $ readProfiles directory in got
 
 

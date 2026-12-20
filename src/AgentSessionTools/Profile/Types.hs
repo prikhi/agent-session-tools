@@ -1,10 +1,9 @@
 {- | The profile's typed values: one record per table of the file, each
 key read once into its type. A value with a rule (a price, a pattern,
-the gate's log dir and the transcript's projects dir, which must be
-absolute paths under the one rule 'parseAbsoluteDir') has its parser
-beside it. The census's notes root and the eval's marker and first path
-are stored as the text the file gives, checked non-empty, until their
-commands land.
+and the two dirs, the gate's log dir and the transcript's projects dir,
+under the one absolute-path rule) has its parser beside it. The
+census's notes root and the eval's marker and first path are stored as
+the text the file gives, checked non-empty.
 -}
 module AgentSessionTools.Profile.Types
     ( Profile (..)
@@ -16,7 +15,6 @@ module AgentSessionTools.Profile.Types
     , GateProfile (..)
     , LogDir (..)
     , parseLogDir
-    , parseAbsoluteDir
     , TranscriptProfile (..)
     , ProjectsDir (..)
     , parseProjectsDir
@@ -179,10 +177,12 @@ data TranscriptProfile = TranscriptProfile
     deriving stock (Eq, Show)
 
 
--- | The directory the harness keeps transcripts under, one project dir
--- per session cwd beneath it: an absolute path, built by its parser
--- (@~@ is not expanded), so a session id resolves to the same file
--- whatever directory the command runs in.
+-- | The directory the harness keeps transcripts under: one directory per
+-- session start directory beneath it, named by that directory's path
+-- with every @/@ and every @.@ as @-@, holding its sessions as
+-- @\<id\>.jsonl@; an absolute path, built by its parser (@~@ is not
+-- expanded), so a session id resolves to the same file whatever
+-- directory the command runs in.
 newtype ProjectsDir = ProjectsDir {unProjectsDir :: FilePath}
     deriving stock (Eq, Show)
 
@@ -194,7 +194,8 @@ parseProjectsDir :: Text -> Either Text ProjectsDir
 parseProjectsDir = fmap ProjectsDir . parseAbsoluteDir
 
 
--- | A model's name as the transcript spells it.
+-- | A model's name as the transcript spells it; the usage report
+-- carries it, so it has a JSON form.
 newtype ModelName = ModelName {unModelName :: Text}
     deriving stock (Eq, Ord, Show)
     deriving newtype (ToJSON)

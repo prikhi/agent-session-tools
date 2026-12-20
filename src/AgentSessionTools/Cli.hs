@@ -32,6 +32,9 @@ program :: Node
 program =
     group
         "agent-session-tools"
-        "One command per question a coding agent keeps asking of a GitHub repository, its checkout and its session."
+        ( "One command per question a coding agent keeps asking of a GitHub repository, its checkout and its "
+            <> "session. Every command can exit 2 (the call or the profile is what to fix) or 6 (a file or GitHub "
+            <> "the tool could not reach); a command's own list shows its other exits."
+        )
         "give a command (doctor, scan, gate, ps, threads, checks, watch, pr, transcript)"
         [doctor, scan, gate, ps, threads, checks, watch, pr, transcript]

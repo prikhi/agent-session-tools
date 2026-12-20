@@ -38,10 +38,16 @@ The same three layers at every level:
    the private terms, the body's size, the wrapped paragraphs
    (`Pull.Internal.Wrap`), the branch's standing and the open listing
    folded into every refusal at once), what a read-back compares
-   (`Pull.Internal.ReadBack`), which transcript records are the owner's
-   turns and how two channels' records of one message fold into one
-   (`Transcript.Internal.Turns`), a file's tokens per model deduped by
-   message id and their price (`Transcript.Internal.Usage`), the
+   (`Pull.Internal.ReadBack`), which records are the user's turns and
+   how the records of a queued message join into one turn (its enqueue
+   and its delivery as an attachment within 2 s in either order, or as
+   the next user turn, a user record whose `promptSource` is `queued`,
+   however long after), their sort by time and the turns `--since` and
+   `--last` keep (`Transcript.Internal.Turns`), a file's tokens per
+   model with each message counted once by its id (the last record's
+   usage), the records left out and the one-hour cache tier summed, the
+   sum of the session's files into one count per model and their price
+   (`Transcript.Internal.Usage`), the
    transcript's record decoders (`Transcript.Internal.Wire`), the exit
    code and the rendering. No IO of its own; the properties and most unit
    tests live here.

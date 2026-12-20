@@ -12,8 +12,8 @@ asked); @pr open@, @ready@, @body@ and @files@ each with an options
 record (the title, the body file, the base if given, the readiness and
 whether to post; the number and whether to post; the number and where
 the body comes from; the number); @transcript usage@ and @turns@ each
-with an options record (the session; the session, the window's start if
-given and the newest count if given). 'Parsed' is the outcome of a
+with an options record (the session; the session, the time floor if
+given and how many newest turns if given). 'Parsed' is the outcome of a
 parse: run the 'Invocation', or print a text (help or the version) and
 stop. The command line error and its exit function are here too.
 "AgentSessionTools.Cli" parses into them; the wiring modules read them.
@@ -128,10 +128,11 @@ data Command
     | -- | @pr files N@: every file a pull request changes.
       PullFiles FilesOptions
     | -- | @transcript usage SESSION@: a session's tokens and cost per
-      -- model, its subagents' beneath.
+      -- model, and each subagent's tokens and cost beneath it.
       TranscriptUsage UsageOptions
     | -- | @transcript turns SESSION [--since TIME] [--last N]@: the
-      -- owner's turns from the three channels, bounded.
+      -- user's turns from the three channels (user, queued_command,
+      -- enqueue), narrowed by @--since@ and @--last@.
       TranscriptTurns TurnsOptions
     deriving stock (Eq, Show)
 

@@ -33,15 +33,17 @@ recent-runs = 5
 # setup-steps = ["^Checkout", "^Fetch "]
 
 [gate]
-# Logs live under `log-dir`/agent-session-tools/<profile>/<checkout-key>/.
+# Logs live under `log-dir`/agent-session-tools/<profile>/<checkout-key>/;
+# an absolute path (`~` is not expanded).
 log-dir = "/tmp"
 poll-seconds = 15
 bound-seconds = 540
 
 [transcript]
-# Where the harness keeps transcripts, an absolute path (`~` is not expanded);
-# a session id resolves to <id>.jsonl under any project dir beneath it, and its
-# subagents to <id>/subagents/ beside the jsonl.
+# Where the harness keeps transcripts (its .claude/projects), an absolute path
+# (`~` is not expanded): the tool looks in each directory beneath it, in name
+# order, for <id>.jsonl, and reads the session's subagents from <id>/subagents/
+# beside the jsonl.
 projects-dir = "/srv/example/.claude/projects"
 [transcript.prices]
 # USD per million tokens: input, cache write, cache read, output; the values
@@ -50,6 +52,7 @@ projects-dir = "/srv/example/.claude/projects"
 "claude-fable-5-1" = { input = 0, cache-write = 0, cache-read = 0, output = 0 }
 
 [census]
+# As written, `~` and all; its command has not landed.
 notes-root = "~/notes"
 # Project-specific procedure rows, added to the generic table in code; the
 # regex is regex-tdfa syntax.

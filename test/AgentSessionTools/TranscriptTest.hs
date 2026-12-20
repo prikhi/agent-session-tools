@@ -2,53 +2,86 @@
 alone (the pure decisions are "AgentSessionTools.Transcript.DecisionsTest"
 and the decoders "AgentSessionTools.Transcript.WireTest", both inside
 the fence). The world's disk holds the fixtures under
-@test/fixtures/transcript/@ as the harness lays a session out: the
-session's jsonl in a project dir under the fake projects dir, a second
-project dir sorted before it holding another session (so the search by
-id passes a dir without the session), and the subagents dir beside the
-jsonl with an old-form agent file (one message whose usage drifts from
-a stream-start record, output 4, to its final one, output 348) with its
-meta file, and a new-form agent file with no meta.
+@test/fixtures/transcript/@ as the harness lays a session out:
 
-The fixtures' derivation: no page documents the harness's format and a
-real transcript holds private text, so they were written, never
-captured, from a census of real transcripts: the record kinds, each
-kind's keys and shapes, and the three channels' field combinations are
-kept, and every value is neutral (@example-session@, @example-branch@,
-@/srv/example/...@, small counts). The main file holds one record of
-every user kind the census names (the typed turn, the queued delivery,
-a skill slash command with its origin, one without under harness
-version 2.1.220, a builtin @/clear@, the local command's stdout and
-caveat, a system reminder, a task notification, a peer's hand-back, the
-compact summary, a tool result, the interruption marker), the
-attachment kinds (a human queued command, a task notification's, a
-peer's, a total-tokens reminder), the queue operations (the owner's
-enqueues, a task notification's, a dequeue, a removal with its reason,
-a popAll), assistant records (three of one message with identical
-usage, a second message, a synthetic model with zero usage, a null
-model with null usage) and other kinds (last-prompt, mode, api-request,
-file-history-snapshot, system), with the owner's records out of time
-order so the sort is exercised.
+- the session's jsonl in a directory beneath the fake projects dir;
+- a second directory beneath it, sorted before that one, holding
+  another session (so the search by id passes a directory without the
+  session);
+- the subagents dir beside the jsonl with an old-form agent file (as
+  harness 2.1.220 wrote them: one message whose usage drifts from a
+  stream-start record, output 4, to its final one, output 348) with its
+  meta file, and a new-form agent file (as 2.1.337 writes them: its
+  brief's @origin.kind@ is @coordinator@, a key no decoder reads yet)
+  with no meta.
 
-Cases: @usage@ by id and by path (the report against the sums computed
-by hand, its golden, the subagent's last-record usage counted, the
-synthetic model's zero row, the null-model record counted, the
-description on one agent and none on the other, the costs at the
-builders' prices), an id under no dir, a path that is not there, a
-projects dir that is not there, a line that does not decode (naming
-the line) and a partial last line, a subagents dir absent, a subagent
-file that does not decode (naming it), a meta that cannot be read
-(naming it) and one that does not decode (no description); @turns@
-(the seven turns listed by hand, its golden, the sort, the queued
-message once with both channels), @--since@ at the boundary, @--last@,
-both; the exit lists tied both ways, the request counts pinned at 0,
-and the text forms (the verdict words, the aligned columns, the WARN
-row, the fold over a turn holding a tab, a control and a @\\r\\n@).
+The fixtures' derivation: the harness's hooks page documents a
+transcript's location (@transcript_path@, a jsonl under the projects
+dir, "written asynchronously and may lag": <https://code.claude.com/docs/en/hooks>,
+Common input fields) and no page documents the record shapes, and a
+real transcript holds private text, so the fixtures were written, never
+captured, from reading real transcripts: the record kinds, each kind's
+keys and shapes, and the three channels' field combinations are kept,
+and every value is neutral (@example-session@, @example-branch@,
+@/srv/example/...@, small counts). The user's records are out of time
+order (line 3, an enqueue at 09:05, before line 4, the typed turn at
+09:00; line 13, a user record at 09:07:01, before line 14, its enqueue
+at 09:06:30; line 19, a turn at 09:20, before lines 20 and 21, at 09:12
+and 09:15), so the sort is exercised. The main file holds:
 
-Coverage gaps: none here; the wiring's lines
-("Console.AgentSessionTools.Command.Transcript") are outside the
-suite's reach, as every wiring module is, and the close's live run is
-their receipt.
+- one record of every user kind read: the typed turn; the queued
+  message's delivery as the next user turn (@promptSource@ @queued@,
+  31.2 s after its enqueue, past the attachment window); a skill slash
+  command with its origin and one with none, as harness 2.1.220 wrote
+  them (the version decides whether an origin is written); a builtin
+  @/clear@; the local command's stdout and caveat; a system reminder; a
+  task notification; a subagent's report; the compact summary; a tool
+  result; the interruption marker;
+- the attachment kinds: a human queued command (1.4 s after its
+  enqueue), a task notification's, a subagent's, a total-tokens
+  reminder;
+- the queue operations: the user's enqueues, a task notification's, a
+  dequeue, a removal with its reason, a popAll;
+- assistant records: three of one message with identical usage, a
+  second message whose one-hour cache tier holds 300 tokens, a
+  synthetic model with zero usage, a null model with null usage;
+- other kinds: last-prompt, mode, api-request, file-history-snapshot,
+  system.
+
+Cases:
+
+- @usage@ by id and by path: the report against the sums computed by
+  hand and its golden (the JSON cost is USD to six places, as 'Cost'
+  says; the tests spell it in microdollars, the text in cents), the
+  subagent's last-record usage counted, the synthetic model's zero row
+  at cost 0, the null-model record counted as left out, the one-hour
+  tier summed, the description on one agent and none on the other, the
+  costs at the Build module's @transcriptPrices@; an id under no dir, a
+  path that is not there, a projects dir that cannot be listed, a line
+  that does not decode (naming the line) and a partial last line, a
+  session with no assistant record, a subagents dir absent, one that
+  cannot be listed, a file under it that is not a jsonl, a subagent
+  jsonl that cannot be read or does not decode (naming it), a meta that
+  cannot be read (naming it) and one that does not decode (no
+  description);
+- @turns@: the seven turns listed by hand and their golden, the sort,
+  each queued message once with both channels; @--since@ at the
+  boundary, @--last@, both;
+- the exit lists tied both ways, the exits of every error constructor,
+  the request counts pinned at 0;
+- the text forms: the verdict words, the one-hour WARN line, the
+  aligned columns, the WARN row, the cost summed in microdollars, the
+  fold over a model's name and a description, the fold over a turn
+  holding a tab, a control and a @\\r\\n@ (the channels print through
+  'channelWord').
+
+Coverage gaps: the wiring's lines
+("Console.AgentSessionTools.Command.Transcript": the table required,
+the stop builder called with the profile's projects dir, the report
+printed) are outside the suite's reach, as every wiring module is; the
+close's live run is their receipt (a profile without @[transcript]@
+stops naming @projects-dir, prices@; an id not found stops naming the
+projects dir; a projects dir that is not there stops with exit 6).
 -}
 module AgentSessionTools.TranscriptTest
     ( tests
@@ -59,7 +92,7 @@ import Data.Time (UTCTime, addUTCTime)
 import Data.Word (Word8)
 import Effectful (runPureEff)
 import Test.Tasty (TestTree, testGroup)
-import Test.Tasty.HUnit (testCase, (@?=))
+import Test.Tasty.HUnit (assertEqual, testCase, (@?=))
 
 import Data.ByteString qualified as BS
 import Data.ByteString.Lazy qualified as LBS
@@ -89,20 +122,24 @@ import AgentSessionTools.Profile (ProjectsDir (..))
 import AgentSessionTools.Render (renderTurns, renderUsage)
 import AgentSessionTools.Transcript (TurnsInput (..), UsageInput (..), turns, usage)
 import AgentSessionTools.Transcript.Failure
-    ( LineUndecodableData (..)
+    ( LineNotUtf8Data (..)
+    , LineUndecodableData (..)
+    , ProjectsDirUnlistableData (..)
     , TranscriptError (..)
+    , TranscriptFileKind (..)
     , TranscriptProblem (..)
     , TranscriptUnreadableData (..)
     , transcriptErrorExit
     )
 import AgentSessionTools.Transcript.Types
-    ( AgentName (..)
-    , AgentUsage (..)
-    , Channel (..)
+    ( Channel (..)
     , ModelUsage (..)
     , SessionId (..)
     , SessionRef (..)
+    , SubagentName (..)
+    , SubagentUsage (..)
     , Turn (..)
+    , TurnCount (..)
     , TurnsReport (..)
     , UsageReport (..)
     , turnsExit
@@ -124,27 +161,27 @@ tests =
 -- | @transcript usage@.
 usageTests :: [TestTree]
 usageTests =
-    [ testCase "by id: the sums by hand over the main file and both agents, the costs at the prices; its golden" $ do
+    [ testCase "by id: the sums by hand over the main file and both subagents, the costs at the prices; its golden" $ do
         report <- assertRight . runUsage (ById exampleSession) =<< fixtureWorld
         report.session @?= exampleSession
         report.file @?= sessionFile
         report.byModel @?= sessionRows
-        report.agents @?= agentRows
-        report.withoutUsage @?= 1
+        report.subagents @?= subagentRows
+        report.leftOut @?= 1
+        report.cacheWriteOneHour @?= 300
         exitCode (usageExit report) @?= exitCode Done
         assertGolden "transcript-usage.json" report
     , testCase "by path: the same report, the session named by the jsonl's base name" $ do
         report <- assertRight . runUsage (ByPath sessionFile) =<< fixtureWorld
         (report.session, report.file, report.byModel) @?= (exampleSession, sessionFile, sessionRows)
-    , testCase "an id under no project dir is not found, the call's error (exit 2); a path with nothing at it too" $ do
+    , testCase "an id under no directory is not found, a usage error (exit 2); a path with nothing at it too" $ do
         world <- fixtureWorld
-        let missingId = ById $ SessionId "no-such-session"
-            missingPath = ByPath "/srv/example/not-there.jsonl"
         runUsage missingId world @?= Left (TranscriptNotFound missingId)
         runUsage missingPath world @?= Left (TranscriptNotFound missingPath)
         exitCode (transcriptErrorExit $ TranscriptNotFound missingId) @?= exitCode UsageError
-    , testCase "a projects dir that is not there cannot be listed: unreadable, naming the dir (exit 6)" $ do
-        let failure = TranscriptUnreadable $ unreadable projectsDir.unProjectsDir Missing
+        exitCode (transcriptErrorExit $ TranscriptNotFound missingPath) @?= exitCode UsageError
+    , testCase "a projects dir that is not there cannot be listed: its own error, naming the dir (exit 6)" $ do
+        let failure = ProjectsDirUnlistable ProjectsDirUnlistableData {dir = projectsDir, problem = Missing}
         runUsage (ById exampleSession) emptyWorld @?= Left failure
         exitCode (transcriptErrorExit failure) @?= exitCode Unreachable
     , testCase "a line that is not JSON stops the read naming its number; a partial last line names the last" $ do
@@ -153,51 +190,92 @@ usageTests =
             broken = BS.intercalate "\n" $ take 2 lines' <> ["not json"] <> drop 3 lines'
             partial = BS.intercalate "\n" $ take 4 lines' <> [BS.take 20 $ lines' !! 4]
         third <- assertLeft $ runUsage (ById exampleSession) world {disk = Map.insert sessionFile broken world.disk}
-        lineOf third @?= Just (sessionFile, 3)
+        lineOf third @?= Just (sessionFile, SessionJsonl, 3)
         fifth <- assertLeft $ runUsage (ById exampleSession) world {disk = Map.insert sessionFile partial world.disk}
-        lineOf fifth @?= Just (sessionFile, 5)
-    , testCase "a session with no subagents dir has no agents and the main file's sums alone" $ do
+        lineOf fifth @?= Just (sessionFile, SessionJsonl, 5)
+    , testCase "a session with no subagents dir has no subagents and the main file's sums alone" $ do
         world <- fixtureWorld
         report <- assertRight $ runUsage (ById exampleSession) $ mainFileAlone world
-        report.agents @?= []
+        report.subagents @?= []
+        -- In model-name order: < sorts before c.
         map (.model) report.byModel @?= [modelName "<synthetic>", modelName "claude-example-5"]
         map (.tokens) report.byModel @?= [tokens 0 0 0 0, tokens 150 3000 50000 600]
-    , testCase "a subagent file that does not decode stops the read naming that file and its line" $ do
+    , testCase "a session with no assistant record has no model row and costs nothing; the report is done (exit 0)" $ do
+        world <- fixtureWorld
+        let noAssistant = world {disk = Map.singleton sessionFile "{\"type\":\"mode\"}\n"}
+        report <- assertRight $ runUsage (ById exampleSession) noAssistant
+        (report.byModel, report.subagents, report.leftOut) @?= ([], [], 0)
+        exitCode (usageExit report) @?= exitCode Done
+        T.lines (renderUsage report)
+            @?= [ "OK: example-session 0.00 USD, 0 models, 0 subagents"
+                , "model  input  cache write  cache read  output  cost"
+                , "subagents:"
+                ]
+    , testCase "a subagent jsonl that does not decode stops the read naming that file and its line" $ do
         world <- fixtureWorld
         let broken = world {disk = Map.insert oldAgentFile "{\"type\":\"user\"}\nnope\n" world.disk}
         failure <- assertLeft $ runUsage (ById exampleSession) broken
-        lineOf failure @?= Just (oldAgentFile, 2)
-    , testCase "a jsonl that is there and cannot be read stops the read naming it (exit 6)" $ do
+        lineOf failure @?= Just (oldAgentFile, SubagentJsonl, 2)
+    , testCase "a jsonl that is there and cannot be read stops the read naming it, the session's (exit 6)" $ do
         world <- fixtureWorld
-        let failure = TranscriptUnreadable $ unreadable sessionFile NoPermission
+        let failure = TranscriptUnreadable $ unreadable SessionJsonl sessionFile NoPermission
         runUsage (ById exampleSession) world {readRefused = refuse sessionFile} @?= Left failure
         exitCode (transcriptErrorExit failure) @?= exitCode Unreachable
-    , testCase "a subagent's record without a usage counts in the tally with the main file's" $ do
+    , testCase "a subagents dir that cannot be listed, and a subagent jsonl that cannot be read, name themselves" $ do
         world <- fixtureWorld
-        let withoutUsage =
+        runUsage (ById exampleSession) world {readRefused = refuse subagentsDir}
+            @?= Left (TranscriptUnreadable $ unreadable SubagentsDir subagentsDir NoPermission)
+        runUsage (ById exampleSession) world {readRefused = refuse oldAgentFile}
+            @?= Left (TranscriptUnreadable $ unreadable SubagentJsonl oldAgentFile NoPermission)
+    , testCase "a file under the subagents dir that is not a jsonl is not a subagent: the report is unchanged" $ do
+        world <- fixtureWorld
+        plain <- assertRight $ runUsage (ById exampleSession) world
+        withNotes <- assertRight $ runUsage (ById exampleSession) world {disk = Map.insert notesFile "notes" world.disk}
+        withNotes @?= plain
+    , testCase "a subagent's record without a usage counts as left out with the main file's" $ do
+        world <- fixtureWorld
+        let nullUsage =
                 "{\"type\":\"assistant\",\"message\":{\"id\":\"msg_agent_0003\",\"model\":null,\"usage\":null}}\n"
-            appended = world {disk = Map.adjust (<> withoutUsage) newAgentFile world.disk}
+            appended = world {disk = Map.adjust (<> nullUsage) newAgentFile world.disk}
         report <- assertRight $ runUsage (ById exampleSession) appended
-        report.withoutUsage @?= 2
-    , testCase "a meta that is there and cannot be read stops the read naming it; one that does not decode is none" $ do
+        report.leftOut @?= 2
+    , testCase "an unreadable meta stops the read naming it; one that does not decode yields no description" $ do
         world <- fixtureWorld
         runUsage (ById exampleSession) world {readRefused = refuse oldAgentMeta}
-            @?= Left (TranscriptUnreadable $ unreadable oldAgentMeta NoPermission)
+            @?= Left (TranscriptUnreadable $ unreadable SubagentMeta oldAgentMeta NoPermission)
         report <- assertRight $ runUsage (ById exampleSession) world {disk = Map.insert oldAgentMeta "nope" world.disk}
-        map (.description) report.agents @?= [Nothing, Nothing]
+        map (.description) report.subagents @?= [Nothing, Nothing]
     , testCase "the exits the usage reports produce are exactly its help's list; no GitHub call, as its count says" $ do
         world <- fixtureWorld
         report <- assertRight $ runUsage (ById exampleSession) world
-        nub [usageExit report, usageExit report {agents = []}] @?= map fst usageExitHelp
+        -- The report as read and one emptied: the exit is one constant, whatever the report holds.
+        nub [usageExit report, usageExit report {subagents = []}] @?= map fst usageExitHelp
         let (_, _, calls) = runPureEff $ runFake world $ runFilesFake $ usage $ usageInput $ ById exampleSession
         length (filter isGitHubCall calls) @?= usageRequests
+    , testCase "every error's exit, by enumeration: not found is 2; the dir and every unreadable file are 6" $
+        mapM_
+            (\(failure, expected) -> assertEqual (show failure) (exitCode expected) $ exitOf failure)
+            [ (TranscriptNotFound missingId, UsageError)
+            , (TranscriptNotFound missingPath, UsageError)
+            , (ProjectsDirUnlistable ProjectsDirUnlistableData {dir = projectsDir, problem = NoPermission}, Unreachable)
+            , (TranscriptUnreadable $ unreadable SessionJsonl sessionFile NoPermission, Unreachable)
+            , (TranscriptUnreadable $ undecodable SubagentJsonl oldAgentFile NoRecord, Unreachable)
+            , (TranscriptUnreadable $ undecodable SessionJsonl sessionFile notUtf8, Unreachable)
+            , (TranscriptUnreadable $ undecodable SessionJsonl sessionFile undecodableLine, Unreachable)
+            ]
     ]
+  where
+    missingId = ById $ SessionId "no-such-session"
+    missingPath = ByPath "/srv/example/not-there.jsonl"
+    notUtf8 = LineNotUtf8 LineNotUtf8Data {line = 1, byte = 2}
+    undecodableLine = LineUndecodable LineUndecodableData {line = 1, why = "why"}
+    exitOf = exitCode . transcriptErrorExit
 
 
 -- | @transcript turns@.
 turnsTests :: [TestTree]
 turnsTests =
-    [ testCase "the owner's seven turns by hand, in time order, the queued ones once with both channels; golden" $ do
+    [ testCase "the user's seven turns by hand, in time order, each queued message once with both channels; golden" $ do
         report <- assertRight . runTurns Nothing Nothing =<< fixtureWorld
         (report.session, report.file, report.found) @?= (exampleSession, sessionFile, 7)
         report.turns @?= everyTurn
@@ -208,23 +286,24 @@ turnsTests =
         (map (.at) report.turns, report.found) @?= (map (.at) $ drop 3 everyTurn, 7)
     , testCase "--last keeps the newest so many in time order; more than there are keeps every one" $ do
         world <- fixtureWorld
-        newest <- assertRight $ runTurns Nothing (Just 2) world
-        map (.at) newest.turns @?= map (.at) (drop 5 everyTurn)
-        every <- assertRight $ runTurns Nothing (Just 99) world
+        twoNewest <- assertRight $ runTurns Nothing (Just $ TurnCount 2) world
+        map (.at) twoNewest.turns @?= map (.at) (drop 5 everyTurn)
+        every <- assertRight $ runTurns Nothing (Just $ TurnCount 99) world
         length every.turns @?= 7
     , testCase "--since and --last together keep the newest so many of those at or after the time" $ do
-        report <- assertRight . runTurns (Just $ clock 9 10 0) (Just 1) =<< fixtureWorld
+        report <- assertRight . runTurns (Just $ clock 9 10 0) (Just $ TurnCount 1) =<< fixtureWorld
         map (.at) report.turns @?= [clock 9 20 0]
-    , testCase "an id under no project dir, and a jsonl that does not decode, fail as usage's do" $ do
+    , testCase "an id under no directory, and a jsonl that does not decode, fail as usage's do" $ do
         world <- fixtureWorld
         let missing = ById $ SessionId "no-such-session"
         runTurnsOf missing world @?= Left (TranscriptNotFound missing)
         let nonsense = world {disk = Map.insert sessionFile "nope\n" world.disk}
         failure <- assertLeft $ runTurnsOf (ById exampleSession) nonsense
-        lineOf failure @?= Just (sessionFile, 1)
+        lineOf failure @?= Just (sessionFile, SessionJsonl, 1)
     , testCase "the exits the turns reports produce are exactly its help's list; no GitHub call, as its count says" $ do
         world <- fixtureWorld
         report <- assertRight $ runTurns Nothing Nothing world
+        -- The report as read and one emptied: the exit is one constant, whatever the report holds.
         nub [turnsExit report, turnsExit report {turns = []}] @?= map fst turnsExitHelp
         let (_, _, calls) = runPureEff $ runFake world $ runFilesFake $ turns $ turnsInput Nothing Nothing
         length (filter isGitHubCall calls) @?= turnsRequests
@@ -234,113 +313,139 @@ turnsTests =
 -- | The text forms.
 textTests :: [TestTree]
 textTests =
-    [ testCase "usage: WARN with the cost, the model and subagent counts, the unpriced and the unused counted" $ do
+    [ testCase "usage: WARN with the cost, the model and subagent counts, the unpriced and the left out counted" $ do
         report <- assertRight . runUsage (ById exampleSession) =<< fixtureWorld
         let text = renderUsage report
         assertVerdictAscii text
         T.lines text
             @?= [ "WARN: example-session 0.05 USD, 3 models (1 without a price row), 2 subagents,"
-                    <> " 1 record without usage"
+                    <> " 1 record left out"
+                , "WARN: 300 one-hour cache tokens priced at the five-minute rate"
                 , "model                  input  cache write  cache read  output  cost"
-                , "<synthetic>                0            0           0       0  WARN no price row"
+                , "<synthetic>                0            0           0       0  0.00"
                 , "claude-example-5         160         3500       58000     948  0.05"
-                , "claude-example-mini       20          100        1000      50  0.00"
+                , "claude-example-mini       20          100        1000      50  WARN no price row"
                 , "subagents:"
                 , "agent-0123456789abcdef0 \"example lane\""
                 , "  claude-example-5        10          500        8000     348  0.01"
                 , "agent-0123456789abcdef1"
-                , "  claude-example-mini     20          100        1000      50  0.00"
+                , "  claude-example-mini     20          100        1000      50  WARN no price row"
                 ]
-    , testCase "usage: OK when every model has a price row, the costs summed; no subagent and nothing left out" $ do
+    , testCase "usage: OK when every model with tokens has a row; the zero-token model at 0.00; left out counted" $ do
         world <- fixtureWorld
         report <- assertRight $ runUsage (ById exampleSession) $ mainFileAlone world
-        let priced =
-                report
-                    { byModel = filter ((/= modelName "<synthetic>") . (.model)) report.byModel
-                    , withoutUsage = 0
+        take 2 (T.lines $ renderUsage report)
+            @?= [ "OK: example-session 0.04 USD, 2 models, 0 subagents, 1 record left out"
+                , "WARN: 300 one-hour cache tokens priced at the five-minute rate"
+                ]
+    , testCase "usage: the verdict's cost sums the microdollars, rounded once: two costs of 0.004 USD print 0.01" $
+        take 1 (T.lines $ renderUsage $ handMade [priced "x" 4000, priced "y" 4000] [])
+            @?= ["OK: example-session 0.01 USD, 2 models, 0 subagents"]
+    , testCase "usage: a control in a model's name or a subagent's description is shown as ?, since each is echoed" $ do
+        let subagent =
+                SubagentUsage
+                    { name = SubagentName "agent-0123456789abcdef0"
+                    , description = Just "c\ad"
+                    , byModel = [priced "x" 0]
                     }
-        take 1 (T.lines $ renderUsage priced) @?= ["OK: example-session 0.04 USD, 1 model, 0 subagents"]
+        drop 1 (T.lines $ renderUsage $ handMade [priced "a\rb" 0] [subagent])
+            @?= [ "model  input  cache write  cache read  output  cost"
+                , "a?b        1            0           0       0  0.00"
+                , "subagents:"
+                , "agent-0123456789abcdef0 \"c?d\""
+                , "  x        1            0           0       0  0.00"
+                ]
     , testCase "turns: the verdict with the counts, then per turn its time and channels and its text indented" $ do
         report <- assertRight . runTurns (Just $ clock 9 5 0) Nothing =<< fixtureWorld
         let text = renderTurns report
         assertVerdictAscii text
         take 5 (T.lines text)
             @?= [ "OK: 7 turns of example-session, 6 shown"
-                , "2026-12-08T09:05:00.1Z enqueue, queued_command"
+                , "2026-12-08T09:05:00.100Z enqueue, queued_command"
                 , "    Also check the example log."
-                , "2026-12-08T09:07:00Z enqueue, user"
+                , "2026-12-08T09:06:30.000Z enqueue, user"
                 , "    Then stop."
                 ]
     , testCase "turns: a turn's text folds as a body does: the tab kept, a control ?, a CRLF two lines, no ?" $ do
-        report <- assertRight . runTurns Nothing (Just 1) =<< fixtureWorld
+        report <- assertRight . runTurns Nothing (Just $ TurnCount 1) =<< fixtureWorld
         T.lines (renderTurns report)
             @?= [ "OK: 7 turns of example-session, 1 shown"
-                , "2026-12-08T09:20:00Z user"
+                , "2026-12-08T09:20:00.000Z user"
                 , "    Line one"
                 , "    Line\ttwo?bell"
                 ]
         assertContains "Line one\r\nLine\ttwo\a" $ T.concat $ map (.text) report.turns
     ]
+  where
+    -- A usage report built by hand, for the session with no file read.
+    handMade byModel subagents =
+        UsageReport
+            { session = exampleSession
+            , file = sessionFile
+            , byModel
+            , subagents
+            , leftOut = 0
+            , cacheWriteOneHour = 0
+            }
+    -- A model row of 1 input token at the cost in microdollars.
+    priced name cost = ModelUsage {model = modelName name, tokens = tokens 1 0 0 0, cost = Just $ microdollars cost}
 
 
--- | The session's rows by hand: the synthetic model's zeros with no row;
--- the main file's @claude-example-5@ messages (100, 2000, 30000, 400
--- once over three records, then 50, 1000, 20000, 200) with the
--- old-form agent's (10, 500, 8000, 348: the last record's output), at
--- 3, 3.75, 0.3 and 15 USD per million; the new-form agent's
--- @claude-example-mini@ at 1, 1.25, 0.1 and 5.
+-- | The session's rows by hand: the synthetic model's zeros, which cost
+-- 0 with no row; the main file's @claude-example-5@ messages (100,
+-- 2000, 30000, 400 once over three records, then 50, 1000, 20000, 200)
+-- with the old-form agent's (10, 500, 8000, 348: the last record's
+-- output), at 3, 3.75, 0.3 and 15 USD per million; the new-form
+-- agent's @claude-example-mini@, with tokens and no row, so no cost.
 sessionRows :: [ModelUsage]
 sessionRows =
-    [ ModelUsage {model = modelName "<synthetic>", tokens = tokens 0 0 0 0, cost = Nothing}
+    [ ModelUsage {model = modelName "<synthetic>", tokens = tokens 0 0 0 0, cost = Just $ microdollars 0}
     , ModelUsage
         { model = modelName "claude-example-5"
         , tokens = tokens 160 3500 58000 948
         , cost = Just $ microdollars 45225
         }
-    , ModelUsage
-        { model = modelName "claude-example-mini"
-        , tokens = tokens 20 100 1000 50
-        , cost = Just $ microdollars 495
-        }
+    , ModelUsage {model = modelName "claude-example-mini", tokens = tokens 20 100 1000 50, cost = Nothing}
     ]
 
 
--- | The agents' rows by hand: the old-form agent with its meta's
+-- | The subagents' rows by hand: the old-form agent with its meta's
 -- description, the new-form one with none.
-agentRows :: [AgentUsage]
-agentRows =
-    [ AgentUsage
-        { agent = AgentName "agent-0123456789abcdef0"
+subagentRows :: [SubagentUsage]
+subagentRows =
+    [ SubagentUsage
+        { name = SubagentName "agent-0123456789abcdef0"
         , description = Just "example lane"
         , byModel = [ModelUsage {model = modelName "claude-example-5", tokens = tokens 10 500 8000 348, cost = oldCost}]
         }
-    , AgentUsage
-        { agent = AgentName "agent-0123456789abcdef1"
+    , SubagentUsage
+        { name = SubagentName "agent-0123456789abcdef1"
         , description = Nothing
-        , byModel =
-            [ModelUsage {model = modelName "claude-example-mini", tokens = tokens 20 100 1000 50, cost = newCost}]
+        , byModel = [ModelUsage {model = modelName "claude-example-mini", tokens = tokens 20 100 1000 50, cost = noRow}]
         }
     ]
   where
     -- 10 at 3, 500 at 3.75, 8000 at 0.3 and 348 at 15 USD per million: 9525 microdollars.
     oldCost = Just $ microdollars 9525
-    -- 20 at 1, 100 at 1.25, 1000 at 0.1 and 50 at 5: 495 microdollars.
-    newCost = Just $ microdollars 495
+    -- A model with tokens and no price row.
+    noRow = Nothing
 
 
--- | The owner's turns by hand, in time order: the typed one; the
--- queued message as its enqueue and its attachment 1.4 s apart; the
--- second as its enqueue and its delivered user record 1.2 s apart; the
--- skill slash command with its origin; the one without, under 2.1.220;
--- the builtin @/clear@; the typed one holding a CRLF, a tab and a bell.
+-- | The user's turns by hand, in time order: the typed one; the queued
+-- message as its enqueue and its attachment, 1.4 s apart (within the
+-- attachment's window); the second as its enqueue and its user record,
+-- written as the queue delivered it (@promptSource@ @queued@), 31.2 s
+-- apart (a user record joins its enqueue with no window); the skill
+-- slash command with its origin; the one without, under 2.1.220; the
+-- builtin @/clear@; the typed one holding a CRLF, a tab and a bell.
 -- Nothing else: the tool result, the stdout, the caveat, the reminder,
--- the task notification, the peer's hand-back, the compact summary and
--- the interruption marker are not the owner's.
+-- the task notification, the subagent's report, the compact summary and
+-- the interruption marker are not the user's.
 everyTurn :: [Turn]
 everyTurn =
     [ turnAt (clock 9 0 0) [Typed] "Start the example run."
     , turnAt (addUTCTime 0.1 $ clock 9 5 0) [QueueOperation, QueuedCommand] "Also check the example log."
-    , turnAt (clock 9 7 0) [QueueOperation, Typed] "Then stop."
+    , turnAt (clock 9 6 30) [QueueOperation, Typed] "Then stop."
     , turnAt (clock 9 10 0) [Typed] $
         "<command-message>example-skill is running</command-message>\n<command-name>/example-skill</command-name>\n"
             <> "<command-args>run it</command-args>"
@@ -354,10 +459,11 @@ everyTurn =
     ]
 
 
--- | The fake disk: the fixture session in its project dir, a project dir
--- sorted before it holding another session (so the search by id passes
--- a dir that lists but lacks the session), and the subagents dir with
--- the two agent files and the one meta.
+-- | The fake disk: the fixture session in its directory beneath the
+-- projects dir, a directory sorted before it holding another session
+-- (so the search by id passes a directory that lists but lacks the
+-- session), and the subagents dir with the two agent files and the one
+-- meta.
 fixtureWorld :: IO World
 fixtureWorld = do
     session <- fixture "example-session.jsonl"
@@ -385,7 +491,8 @@ mainFileAlone :: World -> World
 mainFileAlone world = world {disk = Map.filterWithKey (\path _ -> path == sessionFile) world.disk}
 
 
--- | A project dir sorted before the session's, holding another session.
+-- | A directory beneath the projects dir sorted before the session's,
+-- holding another session.
 otherProjectDir :: FilePath
 otherProjectDir = projectsDir.unProjectsDir <> "/-srv-another-repo"
 
@@ -405,21 +512,26 @@ newAgentFile :: FilePath
 newAgentFile = subagentsDir <> "/agent-0123456789abcdef1.jsonl"
 
 
+-- | A file under the subagents dir that is not a jsonl.
+notesFile :: FilePath
+notesFile = subagentsDir <> "/notes.txt"
+
+
 -- | The newline byte, which the line cases split the fixture on.
 newline :: Word8
 newline = 10
 
 
 -- | @usage@'s input for the session as named, under the fake projects
--- dir at the builders' prices.
+-- dir at the Build module's prices.
 usageInput :: SessionRef -> UsageInput
 usageInput reference = UsageInput {projectsDir, prices = transcriptPrices, session = reference}
 
 
 -- | @turns@'s input for the session by id, under the fake projects dir,
--- with the bounds.
-turnsInput :: Maybe UTCTime -> Maybe Int -> TurnsInput
-turnsInput since newest = TurnsInput {projectsDir, session = ById exampleSession, since, last = newest}
+-- with the flags' values.
+turnsInput :: Maybe UTCTime -> Maybe TurnCount -> TurnsInput
+turnsInput since limit = TurnsInput {projectsDir, session = ById exampleSession, since, last = limit}
 
 
 -- | @usage@ on the world.
@@ -428,13 +540,13 @@ runUsage reference world =
     let (got, _, _) = runPureEff $ runFake world $ runFilesFake $ usage $ usageInput reference in got
 
 
--- | @turns@ on the world, by id, with the bounds.
-runTurns :: Maybe UTCTime -> Maybe Int -> World -> Either TranscriptError TurnsReport
-runTurns since newest world =
-    let (got, _, _) = runPureEff $ runFake world $ runFilesFake $ turns $ turnsInput since newest in got
+-- | @turns@ on the world, by id, with the flags' values.
+runTurns :: Maybe UTCTime -> Maybe TurnCount -> World -> Either TranscriptError TurnsReport
+runTurns since limit world =
+    let (got, _, _) = runPureEff $ runFake world $ runFilesFake $ turns $ turnsInput since limit in got
 
 
--- | @turns@ on the world for the session as named, with no bound.
+-- | @turns@ on the world for the session as named, with no flag.
 runTurnsOf :: SessionRef -> World -> Either TranscriptError TurnsReport
 runTurnsOf reference world =
     let input = TurnsInput {projectsDir, session = reference, since = Nothing, last = Nothing}
@@ -442,18 +554,25 @@ runTurnsOf reference world =
      in got
 
 
--- | The file and line an unreadable error names, when it names a line.
-lineOf :: TranscriptError -> Maybe (FilePath, Int)
+-- | The path, which of the session's files it is, and the line an
+-- unreadable error names, when it names a line.
+lineOf :: TranscriptError -> Maybe (FilePath, TranscriptFileKind, Int)
 lineOf = \case
-    TranscriptUnreadable held | LineUndecodable undecodable <- held.problem -> Just (held.file, undecodable.line)
+    TranscriptUnreadable failure
+        | LineUndecodable undecodableLine <- failure.problem -> Just (failure.path, failure.kind, undecodableLine.line)
     _ -> Nothing
 
 
--- | The unreadable error for a path the disk refused.
-unreadable :: FilePath -> FileProblem -> TranscriptUnreadableData
-unreadable file problem = TranscriptUnreadableData {file, problem = FileUnreadable problem}
+-- | The unreadable data for a path of the kind the disk refused.
+unreadable :: TranscriptFileKind -> FilePath -> FileProblem -> TranscriptUnreadableData
+unreadable kind path problem = TranscriptUnreadableData {path, kind, problem = FileUnreadable problem}
 
 
--- | A disk that refuses to read the one path.
+-- | The unreadable data for a path of the kind that does not decode.
+undecodable :: TranscriptFileKind -> FilePath -> TranscriptProblem -> TranscriptUnreadableData
+undecodable kind path problem = TranscriptUnreadableData {path, kind, problem}
+
+
+-- | A disk that refuses to read or list the one path.
 refuse :: FilePath -> FilePath -> Maybe FileProblem
 refuse refused candidate = if candidate == refused then Just NoPermission else Nothing
