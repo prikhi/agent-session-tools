@@ -144,7 +144,13 @@ import AgentSessionTools.GitHub.Fake
     , runRunsFake
     )
 import AgentSessionTools.GitHub.Internal.Http.Paging (Connection (..))
-import AgentSessionTools.GitHub.Internal.Wire (SearchPage (..), decodePull, decodePullSummary, decodeSearchPage)
+import AgentSessionTools.GitHub.Internal.Wire
+    ( SearchPage (..)
+    , decodePull
+    , decodePullSummary
+    , decodeSearchPage
+    , readyMutation
+    )
 import AgentSessionTools.GitHub.Internal.Wire.Activity (ActivityReply (..), activityOf, decodeActivityReply)
 import AgentSessionTools.GitHub.Internal.Wire.Checks (ChecksReply (..), decodeChecksReply)
 import AgentSessionTools.GitHub.Internal.Wire.Conversation (ConversationReply (..), decodeConversationReply)
@@ -355,6 +361,9 @@ tests =
                 let mutationSent = T.pack $ BC.unpack $ LBS.toStrict $ LBS.concat $ drop 1 $ map (.body) seenOpening
                 assertContains "markPullRequestReadyForReview(input: {pullRequestId: $id})" mutationSent
                 assertContains "\"id\":\"NODE_5821\"" mutationSent
+                -- The document whole, its selection set included: the reply is decoded from what it selects
+                -- (the constant holds no quote, backslash or line end, so it is sent as written).
+                assertContains ("\"query\":\"" <> readyMutation <> "\"") mutationSent
                 (realReplaced, seenReplacing) <- viaServer handler $ \client -> runPullWritesGitHub client replace
                 realReplaced @?= fst (fake replacing $ runPullWritesFake replace)
                 realReplaced @?= Right (Posted held)

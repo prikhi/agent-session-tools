@@ -462,6 +462,15 @@ bodyTests =
             readied = pullFrom 7 topic headA Ready "Add the thing" "New body."
             (readinessDiffers, _, _) = bodyOn (replaced [draftCurrent7, readied]) aBody
         readinessDiffers @?= Left (ReadBackDiffered $ ReadBackReadiness :| [])
+    , testCase "a draft's body replaced and read back a draft is as planned: the readiness read before is the plan" $ do
+        -- The write's own reply is not compared (a REST write answers no readiness of its own): a draft stays one.
+        let draftCurrent7 = pullFrom 7 topic headA Draft "Add the thing" "Old body.\n"
+            draftReplaced = pullFrom 7 topic headA Draft "Add the thing" "New body."
+            (result, after, _) = bodyOn (replaced [draftCurrent7, draftReplaced]) aBody
+        report <- assertRight result >>= assertRight
+        report @?= BodyReplaced (written7 Draft)
+        updated <- savedOn after 7
+        updated.body @?= "New body."
     , testCase "--current: the body as GitHub holds it, exact, and saved verbatim; goldens; one read" $ do
         let held = bodyWorld {pulls = Map.fromList [(repository, [twoLinesWithReturns7])]}
             (result, after, calls) = currentOn held aCurrent
@@ -563,6 +572,16 @@ textTests =
                 currentOf $
                     T.intercalate "\n" $
                         replicate 201 line
+    , testCase "--current: one character over the limit cuts the line carrying it: 199 lines of 95, then one of 96" $ do
+        -- The 199 print at 100 each, 19,900; the last, at 101 (four spaces, 96 and the newline), would make 20,001.
+        let line = T.replicate 95 "x"
+            text = renderPullBodyCurrent $ currentOf $ T.intercalate "\n" $ replicate 199 line <> [T.replicate 96 "x"]
+            printed = T.lines text
+        199 * 100 + 101 @?= currentBodyShown + 1
+        take 1 printed @?= ["OK: the body of #7 read, 200 lines, saved"]
+        length printed @?= 201
+        drop 199 printed
+            @?= ["    " <> line, "the 1 line left out is in pulls/7.json under the state dir, and under --json"]
     , testCase "files: the verdict sums the lines; one aligned line per file; a path with a control folded" $ do
         let text = renderPullFiles PullFilesReport {number = PullNumber 7, files = heldFiles}
         assertVerdictAscii text

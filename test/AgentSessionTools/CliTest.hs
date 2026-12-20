@@ -52,13 +52,17 @@ import AgentSessionTools.Cli.Gate
     , waitExitHelp
     )
 import AgentSessionTools.Cli.Pull
-    ( bodyCurrentRequests
+    ( bodyCommand
+    , bodyCurrentRequests
     , bodyExitHelp
     , bodyRequests
+    , filesCommand
     , filesExitHelp
     , filesRequests
+    , openCommand
     , openExitHelp
     , openRequests
+    , readyCommand
     , readyExitHelp
     , readyRequests
     )
@@ -203,6 +207,8 @@ lawTests =
         requestsIn <$> helpOf ["pr", "body"] @?= Just bodyRequests
         requestsIn <$> helpOf ["pr", "files"] @?= Just filesRequests
         (openRequests, readyRequests, bodyRequests, bodyCurrentRequests) @?= (3, 3, 3, 1)
+    , testCase "the stop lines' command texts are pr then the leaf's word: pr open, pr ready, pr body, pr files" $
+        [openCommand, readyCommand, bodyCommand, filesCommand] @?= ["pr open", "pr ready", "pr body", "pr files"]
     , testCase "the exits each help lists are the one list in the command's spec module, in order" $ do
         (helpOf ["doctor"] >>= codesIn) @?= Just (map (codeOf . fst) doctorExitHelp)
         (helpOf ["scan"] >>= codesIn) @?= Just (map (codeOf . fst) scanExitHelp)
@@ -226,6 +232,8 @@ lawTests =
     , testCase "each pr help opens with when to run it, names its flags and its cost, and its state file" $ do
         prHelp <- flatHelp ["pr"]
         assertContains "pr open --title T --body FILE after the push; pr ready N when a draft is ready" prHelp
+        assertContains "no private term of any profile and no attribution trailer in the text" prHelp
+        assertContains "the body's size, its paragraphs one line each, the branch pushed" prHelp
         openHelp <- flatHelp ["pr", "open"]
         assertContains "Run it after the push, with the body in a file" openHelp
         assertContains "--title and --body are required" openHelp
@@ -250,6 +258,9 @@ lawTests =
         assertContains "FILE is read at the path given (relative to the current directory)" bodyHelp
         assertContains "a file empty once normalized is refused (an empty body is allowed at pr open alone)" bodyHelp
         assertContains "reported unchanged and nothing is sent" bodyHelp
+        assertContains "compared with what the write planned" bodyHelp
+        assertContains "(the state, head, base, title, body and readiness it expects to read back)" bodyHelp
+        assertContains "is the read, the replace and the read-back" bodyHelp
         assertContains "cut at 20000 characters on a line boundary, then one line naming the lines left out" bodyHelp
         assertContains "the whole body is in pulls/<pr>.json and under --json" bodyHelp
         assertContains "1 when the body is unchanged, and 1 under --current" bodyHelp

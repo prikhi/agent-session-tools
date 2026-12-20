@@ -130,7 +130,8 @@ pullStop command profile = \case
 -- --current@, under the profile; none without that refusal. The text
 -- refusals as 'textStop' names them; a detached @HEAD@ names its commit
 -- and asks for a branch; a branch not pushed names it and, when origin
--- has the branch at another commit, both commits.
+-- has the branch at another commit, both commits, else that origin has
+-- no such branch here (never pushed, or not fetched since).
 pullOpenRefusalStop :: Text -> Maybe ProfileName -> FilePath -> NonEmpty OpenRefusal -> NonEmpty Stop
 pullOpenRefusalStop command profile file refusals = withNext next $ fmap stopOf refusals
   where
@@ -172,7 +173,10 @@ pullOpenRefusalStop command profile file refusals = withNext next $ fmap stopOf 
         BodySaved -> "its body was read here, so replace it instead of opening another"
         NoBodySaved -> "read its body, then replace it instead of opening another"
     pushedWords notPushed = case notPushed.remoteHead of
-        Nothing -> "origin has no " <> notPushed.branch.unBranch <> "; push it first, then open"
+        Nothing ->
+            "origin has no "
+                <> notPushed.branch.unBranch
+                <> " here (never pushed, or not fetched since); push it first, then open"
         Just remoteSha ->
             "origin/"
                 <> notPushed.branch.unBranch

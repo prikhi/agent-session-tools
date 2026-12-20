@@ -31,6 +31,7 @@ import AgentSessionTools.GitHub.Failure
     , describePagingProblem
     , parseRejectedCode
     , rejectedCodeName
+    , rejectedWords
     , writeFailureClass
     )
 import AgentSessionTools.GitHub.Types (Seconds (..), apiPath)
@@ -63,6 +64,9 @@ tests =
                 , -- The status is the rejection's own: a 409 says so.
                   (Rejected conflict, "GitHub refused the write (409): Conflict")
                 ]
+        , testCase "a rejection's why for a stop line is its own status, a 409 as 409, then what GitHub said" $ do
+            rejectedWords conflict @?= "a 409: Conflict"
+            rejectedWords rejected @?= "a 422: Validation Failed; m1; missing_field on head of PullRequest"
         , testCase "every paging problem's line is ASCII and names its cause" $
             mapM_
                 (\(problem, fragment) -> describes fragment $ describePagingProblem problem)

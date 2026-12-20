@@ -188,6 +188,25 @@ wrapTests =
         -- renders as an indented code block, the arrows its tabs).
         continuationLines "Text:\n \tcode\n" @?= []
         continuationLines "Text:\n   \tcode\n" @?= []
+    , -- A marker then a tab is a list item (the Tabs section's example 7: "-" then two tabs then
+      -- "foo" renders as a list item holding code), and a marker alone is an empty item (List
+      -- items, examples 259 and 261, each inside a list; an empty item cannot interrupt a
+      -- paragraph, example 263, so none follows a prose line here).
+      testCase "a - item: the marker then a tab, and - alone, an empty item" $ do
+        continuationLines "Intro.\n-\tfoo\n" @?= []
+        continuationLines "- one\n-\n- three\n" @?= []
+    , testCase "a * item: the marker then a tab, and * alone, an empty item" $ do
+        continuationLines "Intro.\n*\tfoo\n" @?= []
+        continuationLines "* one\n*\n* three\n" @?= []
+    , testCase "a + item: the marker then a tab, and + alone, an empty item" $ do
+        continuationLines "Intro.\n+\tfoo\n" @?= []
+        continuationLines "+ one\n+\n+ three\n" @?= []
+    , testCase "a 1. item: the marker then a tab, and 2. alone, an empty item" $ do
+        continuationLines "Intro.\n1.\tfoo\n" @?= []
+        continuationLines "1. one\n2.\n3. three\n" @?= []
+    , testCase "a 1) item: the marker then a tab, and 2) alone, an empty item" $ do
+        continuationLines "Intro.\n1)\tfoo\n" @?= []
+        continuationLines "1) one\n2)\n3) three\n" @?= []
     , testCase "carriage returns do not hide a wrap: CRLF line ends, and a lone CR, which is a line end as sent" $ do
         continuationLines "one\r\ntwo\r\n" @?= [2]
         -- A lone CR is a line end to normalizeBody, so the body posts as two lines: the wrap is refused here too.

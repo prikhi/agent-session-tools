@@ -966,7 +966,9 @@ stopTests =
         , openCase (textRefused InBody $ WrappedParagraph $ 2 :| []) "a paragraph of the body is wrapped (/b.md)"
         , openCase (textRefused InBody $ NotUtf8 9) "the body is not UTF-8 (/b.md); the bytes stop being UTF-8 at"
         , openCase (HeadDetached aSha) ("HEAD is detached (the checkout); HEAD is at " <> aSha.unSha)
-        , openCase (BranchNotPushed notPushed) "topic is not pushed at HEAD (the checkout); origin has no topic"
+        , openCase (BranchNotPushed notPushed) $
+            "topic is not pushed at HEAD (the checkout); origin has no topic here"
+                <> " (never pushed, or not fetched since); push it first, then open"
         , openCase (BranchNotPushed notPushed {remoteHead = Just aSha}) ("origin/topic is at " <> aSha.unSha)
         , openCase
             (PullAlreadyOpen $ alreadyOpen6 BodySaved)

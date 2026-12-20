@@ -70,9 +70,12 @@ continuationLines body = go False Blank $ zip [1 ..] $ T.lines lineEndsAsSent
 -- code blocks); a heading, a table row or HTML by its first character
 -- (ATX headings, Tables, HTML blocks); a rule (Thematic breaks: three
 -- or more of one of @-@, @*@, @_@, spaces between allowed); a list item
--- (List items: @-@, @*@, @+@, a number with @.@ or @)@) or a quote
--- (Block quotes); else prose. From @" \\tcode"@ it is 'Standalone';
--- from @"   code"@, 'Prose'.
+-- (List items: @-@, @*@, @+@, a number with @.@ or @)@, the marker
+-- followed by a space, by a tab (Tabs: a tab after the marker behaves
+-- as spaces to the next tab stop) or by nothing, an empty item) or a
+-- quote (Block quotes); else prose. From @" \\tcode"@ it is
+-- 'Standalone'; from @"   code"@, 'Prose'; from @"-\\tfoo"@ and from
+-- @"-"@, 'Opener'.
 kind :: Text -> LineKind
 kind line
     | T.all isSpace line = Blank
@@ -80,7 +83,7 @@ kind line
     | any (`T.isPrefixOf` stripped) ["```", "~~~"] = Fence
     | any (`T.isPrefixOf` stripped) ["#", "|", "<"] = Standalone
     | isRule = Standalone
-    | any (`T.isPrefixOf` stripped) ["- ", "* ", "+ ", ">"] || numbered = Opener
+    | T.isPrefixOf ">" stripped || listItem = Opener
     | otherwise = Prose
   where
     -- The leading spaces and tabs as columns: a space is one, a tab
@@ -91,9 +94,15 @@ kind line
     stripped = T.stripStart line
     isRule = T.length compact >= 3 && any (\mark -> T.all (== mark) compact) ['-', '*', '_']
     compact = T.filter (not . isSpace) stripped
+    -- A list item: a bullet, or a number with its delimiter, then the
+    -- marker's spacing.
+    listItem = any bulleted ["-", "*", "+"] || numbered
+    bulleted mark = maybe False spaced $ T.stripPrefix mark stripped
     numbered =
         let (digits, after) = T.span isDigit stripped
-         in not (T.null digits) && any (`T.isPrefixOf` after) [". ", ") "]
+         in not (T.null digits) && any (\mark -> maybe False spaced $ T.stripPrefix mark after) [".", ")"]
+    -- What follows a marker: a space, a tab, or nothing (an empty item).
+    spaced after = maybe True ((`elem` [' ', '\t']) . fst) $ T.uncons after
 
 
 -- | The indent at which a line is code: four columns (the GFM spec, 4.4
