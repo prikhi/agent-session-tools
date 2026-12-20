@@ -41,6 +41,8 @@ import AgentSessionTools.ProcessTest qualified
 import AgentSessionTools.ProfileTest qualified
 import AgentSessionTools.Ps.DecisionsTest qualified
 import AgentSessionTools.PsTest qualified
+import AgentSessionTools.Pull.DecisionsTest qualified
+import AgentSessionTools.PullTest qualified
 import AgentSessionTools.RenderTest qualified
 import AgentSessionTools.ScanTest qualified
 import AgentSessionTools.StateTest qualified
@@ -81,6 +83,8 @@ main = withSystemTempDirectory "fake-gh" $ \scripts -> do
                 , AgentSessionTools.ChecksTest.tests
                 , AgentSessionTools.Watch.DecisionsTest.tests
                 , AgentSessionTools.WatchTest.tests
+                , AgentSessionTools.Pull.DecisionsTest.tests
+                , AgentSessionTools.PullTest.tests
                 , AgentSessionTools.RenderTest.tests
                 , AgentSessionTools.CliTest.tests
                 , AgentSessionTools.GitHub.FailureTest.tests

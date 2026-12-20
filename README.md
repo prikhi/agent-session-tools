@@ -2,7 +2,7 @@
 
 A Haskell command-line tool: one command for each question a coding agent
 keeps asking about a GitHub repository, its git checkout or its own session.
-Seven commands exist today:
+Eight commands exist today:
 
 - `doctor`: can this machine run the tool here (a profile for the checkout,
   gh's login, the token, the state dir, git and gh). The files it names:
@@ -60,6 +60,20 @@ Seven commands exist today:
   Call a wait as the gate's wait is called, one foreground command with the
   tool timeout at its ceiling:
   [docs/use/gate-and-ps.md](docs/use/gate-and-ps.md#the-three-rules-under-a-tool-timeout).
+- `pr`: the pull request writes, each after its pre-checks and read back
+  after. `pr open --title T --body FILE [--base B] [--draft] [--dry-run]`
+  opens a pull request from the current branch once the title and the
+  body hold no private term or attribution line, the body is under the
+  size limit with one line per paragraph, the branch is pushed at `HEAD`
+  and nothing is open from it; it answers the number, draft or ready, the
+  head's commit, the base and the url. `pr ready N [--dry-run]` marks a
+  draft of yours ready for review. `pr body N --current` prints the body
+  GitHub holds and saves it; `pr body N FILE [--dry-run]` then replaces
+  it from the file, refusing when the body moved under another writer
+  since, and reporting an unchanged body without sending it. `pr files N`
+  lists every file the pull request changes with its status and its lines
+  added and deleted, past the 100-file cut of `gh pr view --json files`.
+  Every refusal prints at once; `--dry-run` reports the exact request.
 
 The commands to come will answer what a session cost and what sessions
 typed by hand. Every command prints a typed report, gives each exit code

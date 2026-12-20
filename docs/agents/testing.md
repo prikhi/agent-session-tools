@@ -204,6 +204,25 @@
   covers every clause of the news functions, one case per clause and per
   clause order, the wake rule by enumeration of `NewsEvent` under both
   rules, and the wait's step.
+- The pr group: `AgentSessionTools.PullTest` runs the four commands on the
+  fakes through their public surface over one checkout on a pushed branch,
+  a body file on the fake disk and the held pull requests: `open` opened
+  and read back (the goldens `pr-open.json`, `pr-open-dry-run.json`; the
+  state file holding the read-back's body), as a draft and as a dry run,
+  each refusal beside its positive twin and several at once, GitHub
+  refusing or failing the post, a read-back that differs; `ready`
+  (`pr-ready.json`, `pr-ready-dry-run.json`) with its refusals and a
+  read-back still a draft; `body` never read, moved, unchanged with
+  nothing sent, edited (`pr-body.json`, `pr-body-dry-run.json`) and
+  `--current` (`pr-body-current.json`, the state file's
+  `pulls-state.json` with a `\r\n` body, pinning the verbatim save);
+  `files` (`pr-files.json`); the request counts, the exit lists tied both
+  ways, the text forms. `AgentSessionTools.Pull.DecisionsTest`, named
+  under the tree for the fence, covers the pure decisions: the UTF-8
+  decode and the normalisation (with its idempotence property), every
+  clause of the text checks, the wrap rule's nine cases, the read-back
+  comparison by enumeration of `ReadBackField`, and the open, ready and
+  body plans clause by clause and in order.
 - `ModuleRulesTest`: the module rules over the real tree, and over decoys
   that break each one (a Main too long or importing a command; a suite Main
   importing a wiring module; an Internal module with no fence; a module
@@ -215,5 +234,6 @@
 - `AgentSessionTools.ExitTest`: the seven exits through `exitCode`, by
   enumeration. Each command's exit list (`doctorExitHelp`, `scanExitHelp`,
   the six gate lists, `psExitHelp`, `threadsExitHelp`, the three checks
-  lists and `watchExitHelp`, in the command's spec module) is tied by tests
-  to the help it prints and to the exits the command's reports produce.
+  lists, `watchExitHelp` and the four pr lists, in the command's spec
+  module) is tied by tests to the help it prints and to the exits the
+  command's reports produce.

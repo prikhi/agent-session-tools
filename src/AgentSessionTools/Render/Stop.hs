@@ -6,8 +6,9 @@ and of @threads@ and @watch@, which read GitHub; and the two builders
 the GitHub commands share, a read or write of GitHub that failed
 ('gitHubStop') and a state file that could not be used ('stateStop').
 The @checks@ commands' builders are
-"AgentSessionTools.Render.Stop.Checks"; "AgentSessionTools.Render"
-re-exports both.
+"AgentSessionTools.Render.Stop.Checks" and the @pr@ commands'
+"AgentSessionTools.Render.Stop.Pull"; "AgentSessionTools.Render"
+re-exports all three.
 -}
 module AgentSessionTools.Render.Stop
     ( Stop (..)

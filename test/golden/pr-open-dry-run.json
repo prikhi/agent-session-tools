@@ -1,0 +1,14 @@
+{
+  "tag": "WouldOpen",
+  "contents": {
+    "method": {"tag": "RestPost"},
+    "path": "/repos/example-org/example-repo/pulls",
+    "body": {
+      "head": "topic",
+      "base": "main",
+      "title": "Add the thing",
+      "body": "A description.\n\nWith two paragraphs.",
+      "draft": false
+    }
+  }
+}

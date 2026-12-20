@@ -1,0 +1,8 @@
+{
+  "tag": "WouldEdit",
+  "contents": {
+    "method": {"tag": "RestPatch"},
+    "path": "/repos/example-org/example-repo/pulls/7",
+    "body": {"body": "New body."}
+  }
+}

@@ -27,6 +27,7 @@ module Console.AgentSessionTools.Setup
     , gitHubSetting
     , checksTableRequired
     , watchTableRequired
+    , baseRequired
     ) where
 
 import Data.Text (Text)
@@ -36,13 +37,13 @@ import System.FilePath ((</>))
 
 import Data.Text qualified as T
 
-import AgentSessionTools.Cli.Types (Shared (..))
+import AgentSessionTools.Cli.Types (CommandLineError (..), Shared (..))
 import AgentSessionTools.Clock (Clock)
 import AgentSessionTools.Doctor (Timed (..), timed)
 import AgentSessionTools.Files (Files)
 import AgentSessionTools.Git (Git, GitFailure, checkoutRoot, gitFailureExit, originUrl)
 import AgentSessionTools.GitHub.Client (Client, ClientSettings (..), githubApi, newClient, toolUserAgent)
-import AgentSessionTools.GitHub.Types (Repository)
+import AgentSessionTools.GitHub.Types (Branch, Repository)
 import AgentSessionTools.Process (Process)
 import AgentSessionTools.Profile
     ( ChecksProfile
@@ -68,7 +69,7 @@ import AgentSessionTools.Profile
 import AgentSessionTools.Render (checkoutStop, profileStop, tokenStop)
 import AgentSessionTools.State (StateDir, stateDirectory)
 import AgentSessionTools.Token (ghProgram, readGhToken, tokenErrorExit)
-import Console.AgentSessionTools.Finish (orStop, stop)
+import Console.AgentSessionTools.Finish (orStop, stop, stopUsage)
 
 
 -- | What was read: the checkout, timed, every profile, and the one
@@ -147,6 +148,9 @@ data Located = Located
     , profilesDir :: FilePath
     -- ^ Where the profiles were read from, which a missing table's error
     -- names.
+    , profiles :: [ProfileEntry]
+    -- ^ Every profile on the machine, whose private terms a posting
+    -- command's pre-checks run with, whichever profile is in use.
     }
 
 
@@ -161,7 +165,24 @@ located command shared = do
     checkout <- orStop (checkoutStop command cwd) gitFailureExit setting.checkout.value
     entry <- orStop (profileStop command) profileErrorExit $ profileRequired setting checkout
     stateDir <- liftIO $ stateDirectory entry.name checkout.root
-    pure Located {entry, root = checkout.root, stateDir, profilesDir}
+    pure Located {entry, root = checkout.root, stateDir, profilesDir, profiles = setting.profiles}
+
+
+-- | The base branch @pr open@ merges into: @--base B@ when given, else
+-- the profile's @[repository] default-base@; with neither, the usage
+-- stop naming both, exit 2.
+baseRequired :: (IOE :> es) => Maybe Branch -> Located -> Eff es Branch
+baseRequired given here = case given of
+    Just base -> pure base
+    Nothing -> case here.entry.profile.repository.defaultBase of
+        Just base -> pure base
+        Nothing ->
+            liftIO $
+                stopUsage
+                    CommandLineError
+                        { commandWords = ["pr", "open"]
+                        , problem = "give --base B, or set default-base under [repository] in the profile"
+                        }
 
 
 -- | The repository the profile in use names: its @[repository] origin@,

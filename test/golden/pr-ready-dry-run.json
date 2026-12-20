@@ -1,0 +1,8 @@
+{
+  "tag": "WouldReady",
+  "contents": {
+    "method": {"tag": "GraphQLMutation", "contents": "markPullRequestReadyForReview"},
+    "path": "/graphql",
+    "body": {"id": "NODE_7"}
+  }
+}

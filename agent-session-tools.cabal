@@ -71,6 +71,7 @@ library
       AgentSessionTools.Cli.Gate
       AgentSessionTools.Cli.Internal.PullNumber
       AgentSessionTools.Cli.Internal.Spec
+      AgentSessionTools.Cli.Pull
       AgentSessionTools.Cli.Threads
       AgentSessionTools.Cli.Types
       AgentSessionTools.Cli.Watch
@@ -129,10 +130,23 @@ library
       AgentSessionTools.Ps
       AgentSessionTools.Ps.Internal.Proc
       AgentSessionTools.Ps.Render
+      AgentSessionTools.Pull.Body
+      AgentSessionTools.Pull.Failure
+      AgentSessionTools.Pull.Files
+      AgentSessionTools.Pull.Internal.Prechecks
+      AgentSessionTools.Pull.Internal.Read
+      AgentSessionTools.Pull.Internal.ReadBack
+      AgentSessionTools.Pull.Internal.Wrap
+      AgentSessionTools.Pull.Open
+      AgentSessionTools.Pull.Ready
+      AgentSessionTools.Pull.Render
+      AgentSessionTools.Pull.State
+      AgentSessionTools.Pull.Types
       AgentSessionTools.Render
       AgentSessionTools.Render.Conversation
       AgentSessionTools.Render.Stop
       AgentSessionTools.Render.Stop.Checks
+      AgentSessionTools.Render.Stop.Pull
       AgentSessionTools.Scan
       AgentSessionTools.Scan.Render
       AgentSessionTools.State
@@ -152,6 +166,7 @@ library
       Console.AgentSessionTools.Command.Doctor
       Console.AgentSessionTools.Command.Gate
       Console.AgentSessionTools.Command.Ps
+      Console.AgentSessionTools.Command.Pull
       Console.AgentSessionTools.Command.Threads
       Console.AgentSessionTools.Command.Watch
       Console.AgentSessionTools.Finish
@@ -250,6 +265,8 @@ test-suite agent-session-tools-test
       AgentSessionTools.ProfileTest
       AgentSessionTools.Ps.DecisionsTest
       AgentSessionTools.PsTest
+      AgentSessionTools.Pull.DecisionsTest
+      AgentSessionTools.PullTest
       AgentSessionTools.RenderTest
       AgentSessionTools.ScanTest
       AgentSessionTools.Scratch

@@ -8,14 +8,15 @@ The same three layers at every level:
    them): call the parser, load the profile and the token, wire the
    interpreters once, print, exit. No decisions.
 2. Commands over effects (`AgentSessionTools.<Command>`: `Doctor`, `Scan`,
-   `Gate`, `Ps`, `Threads`, `Checks` and `Watch` today; the design's
-   remaining groups when their tickets land): gather facts through the effects,
-   decide with a pure function over the typed facts (a plan or a verdict),
-   carry the plan out through effects, return a typed report. A command's
-   reads that its commands share, made through the effects and deciding
-   nothing (`Gate.Internal.Read`, `Checks.Internal.Read`), sit in this
-   layer under the command's Internal tree, imported by the command's
-   modules only.
+   `Gate`, `Ps`, `Threads`, `Checks`, `Watch` and the `Pull` group
+   (`Pull.Open`, `Pull.Ready`, `Pull.Body`, `Pull.Files`) today; the
+   design's remaining groups when their tickets land): gather facts
+   through the effects, decide with a pure function over the typed facts
+   (a plan or a verdict), carry the plan out through effects, return a
+   typed report. A command's reads that its commands share, made through
+   the effects and deciding nothing (`Gate.Internal.Read`,
+   `Checks.Internal.Read`, `Pull.Internal.Read`), sit in this layer under
+   the command's Internal tree, imported by the command's modules only.
 3. Pure decisions, in modules named for what they decide
    (`<Command>.Internal.*`: the command's own decisions, imported by the
    command's modules only; the pure `GitHub.Internal.Http.*` submodules,
@@ -31,9 +32,13 @@ The same three layers at every level:
    request and the state a poll leaves (`Watch.Internal.News`), whether an
    item ends a wait and the wait's next step (`Watch.Internal.Wake`), each
    pull request's window start, the start the verdict names and the start
-   a poll leaves (`Watch.Internal.Window`), the exit code and the
-   rendering. No IO of its own; the properties and most unit tests live
-   here.
+   a poll leaves (`Watch.Internal.Window`), what a pull request write
+   refuses before it posts and what it plans (`Pull.Internal.Prechecks`:
+   the private terms, the body's size, the wrapped paragraphs
+   (`Pull.Internal.Wrap`), the branch's standing and the open listing
+   folded into every refusal at once), what a read-back compares
+   (`Pull.Internal.ReadBack`), the exit code and the rendering. No IO of
+   its own; the properties and most unit tests live here.
 
 Why these layers and not a flat script: a decision inside IO cannot be tested
 without GitHub; the layers are what let the GitHub fake and the fixed clock

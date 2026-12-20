@@ -14,6 +14,7 @@ import Console.AgentSessionTools.Command.Checks qualified as Checks
 import Console.AgentSessionTools.Command.Doctor qualified as Doctor
 import Console.AgentSessionTools.Command.Gate qualified as Gate
 import Console.AgentSessionTools.Command.Ps qualified as Ps
+import Console.AgentSessionTools.Command.Pull qualified as Pull
 import Console.AgentSessionTools.Command.Threads qualified as Threads
 import Console.AgentSessionTools.Command.Watch qualified as Watch
 import Console.AgentSessionTools.Finish (stopUsage)
@@ -45,3 +46,7 @@ dispatch Invocation {shared, command} = case command of
     ChecksClassify options -> Checks.runClassify shared options
     ChecksRerun options -> Checks.runRerun shared options
     Watch options -> Watch.runWatch shared options
+    PullOpen options -> Pull.runOpen shared options
+    PullReady options -> Pull.runReady shared options
+    PullBody options -> Pull.runBody shared options
+    PullFiles options -> Pull.runFiles shared options

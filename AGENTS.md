@@ -216,8 +216,8 @@ Checked by: the types themselves; review.
   function's haddock names the sum it returns.
 - No library exception, and none of its wording, crosses the boundary where
   it was caught.
-- A write that changes nothing is not a write: PROPOSED, it is skipped and
-  reported as unchanged, not posted, not read back.
+- A write that changes nothing is not a write: it is skipped and reported as
+  unchanged, not posted, not read back.
 - A state file's version bumps on a change of meaning.
 - Every typed failure reaches stderr once: through `Log`, or as the stop
   line.

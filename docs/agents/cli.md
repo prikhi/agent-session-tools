@@ -173,7 +173,28 @@ What a poll of `gate wait` sees, the first row that fits winning:
   text of ours runs no such pre-check: `checks rerun` posts an empty
   object to a path built from the profile's repository and a job id, so
   there is no text to scan. Checked by the scan tests over the held terms,
-  and by the pre-check tests of each writer that posts text when it lands.
+  and by the pre-check tests of `pr open` and `pr body`, the writers that
+  post text.
+- The `pr` writes (`pr open`, `pr ready`, `pr body N FILE`) run every
+  pre-check first and print every refusal at once, then one next line:
+  for a text, the private terms, the body's size (65,536 characters, the
+  API's own refusal; counted as characters until a live refusal says
+  bytes) and its wrapped paragraphs (GitHub renders a newline in a pull
+  request body as a line break, so a paragraph wrapped at a width shows
+  as ragged lines: one line per paragraph); for `open`, `HEAD` on a
+  branch that `origin` has at `HEAD`'s commit (read from git, no
+  network) and no pull request open from it into the base (one listing);
+  for `ready`, the number among the signed-in user's open pull requests
+  and a draft (one search); for `body`, a body read before (`pr body N
+  --current`) and GitHub's body still the one read. A body is sent
+  normalised (line ends to `\n`, trailing spaces and tabs and the blank
+  lines at both ends dropped) and the read-back compares it normalised
+  on both sides; a `body` whose file is GitHub's body once normalised is
+  reported unchanged and nothing is sent. `--dry-run` answers the request
+  the write would have sent in the report (`request: POST ...` on the
+  line after the verdict; the JSON form's `request` field), through the
+  write effect's interpreter that sends nothing. Checked by
+  `AgentSessionTools.PullTest` and `AgentSessionTools.Pull.DecisionsTest`.
 
 ## State
 
@@ -182,7 +203,7 @@ What a poll of `gate wait` sees, the first row that fits winning:
   (`~/.local/state` when the variable is unset; the checkout key is the
   checkout root's path with every `/` as `-`). Each state file is named in
   its command's `--help`. An agent may read them; nothing edits them by
-  hand. Checked by the goldens that pin each state file's shape. The three
+  hand. Checked by the goldens that pin each state file's shape. The four
   so far:
   - `watch/<pr>.json`: two kinds of thing beside the next window's start
     (the whole second before the last poll's start: GitHub dates an item
@@ -203,6 +224,13 @@ What a poll of `gate wait` sees, the first row that fits winning:
     run id and job name, replaced on a new classify) and the reruns
     recorded, which `checks classify` writes and `checks rerun` reads and
     appends to.
+  - `pulls/<pr>.json`: the body as GitHub last returned it, verbatim (its
+    line ends and trailing spaces kept), which `pr open`, `pr body N FILE`
+    and `pr body N --current` write after their read-back and `pr body N
+    FILE` reads to refuse a body that moved under another writer: GitHub's
+    current body is compared with the saved one by equality, so no hash is
+    kept and the thing compared is the thing saved. Written after the
+    read-back, so a read-back that differs leaves the file as it was.
 - A gate's log is not state: it lives under the profile's `log-dir` as
   `agent-session-tools/<profile>/<checkout-key>/<name>.log`, and holds the
   supervisor's header line (the gate's name, when it started, the
