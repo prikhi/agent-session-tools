@@ -4144,7 +4144,15 @@ indent counted in columns with a tab reaching the next tab stop of 4
 section: "tabs behave as if they were replaced by spaces with a tab
 stop of 4 characters", its second example two spaces then a tab before
 `foo`, an indented code block), so one to three spaces then a tab is
-code too. The lines are
+code too. A list marker followed by a tab, or by nothing (an empty
+item), is a list item too (the Tabs section's example 7, `-` then two
+tabs then `foo`, a list item holding code; List items, examples 259
+and 261, an empty item inside a list), so `-\tfoo` after a prose line
+is not flagged and an empty item inside a list is not read as
+continuing the item before; an empty item right after a paragraph
+passes unflagged, though the spec reads it as the paragraph's text
+(example 263: an empty list item cannot interrupt a paragraph), a
+false pass of the conservative kind. The lines are
 split as `normalizeBody` splits them (`\r\n` and a lone `\r` are line
 ends), so the numbers count the lines the body posts with: the entry
 "A body's lines are split on the newline, a carriage return before it

@@ -239,8 +239,10 @@ What a poll of `gate wait` sees, the first row that fits winning:
     formatting syntax", Line breaks, so a paragraph wrapped at a width
     shows as ragged lines: one line per paragraph).
   - `pr open`: `HEAD` on a branch that `origin` has at `HEAD`'s commit
-    (read from git, no network), and no pull request open from it into
-    the base (one listing).
+    (read from git, no network; when the remote-tracking ref is missing
+    the refusal says `origin has no <branch> here (never pushed, or not
+    fetched since)`), and no pull request open from it into the base
+    (one listing).
   - `pr ready N`: the number among the logged-in user's open pull
     requests, and a draft (one search).
   - `pr body N FILE`: a body read before (`pr body N --current`),

@@ -108,7 +108,7 @@
   the pr writes by mode (under `DryRun` the server sees nothing and each
   answer is the request not sent; under `Post` the server sees each
   request's verb and path, and the mutation's body carries its document
-  and the node id, so the request shown is the one sent) and a 422 on
+  whole and the node id, so the request shown is the one sent) and a 422 on
   the open, `Rejected` with GitHub's typed facts through both
   interpreters and nothing held. The job
   log's redirect is served by the same server: its API path answers a 302
@@ -239,7 +239,8 @@
   read-back still a draft; `body` never read, moved, unchanged with
   nothing sent (`pr-body-unchanged.json`), replaced (`pr-body.json`,
   `pr-body-dry-run.json`), a read-back into another base or of another
-  readiness after the replace, and `--current` (`pr-body-current.json`,
+  readiness after the replace, a draft's body replaced and read back a
+  draft, and `--current` (`pr-body-current.json`,
   the state file's `pulls-state.json` with a `\r\n` body, pinning the
   verbatim save; the text form's cut: a long body cut on a line
   boundary with the lines left out counted, the first line counted too,
@@ -252,7 +253,7 @@
   `AgentSessionTools.RenderTest`'s. `AgentSessionTools.Pull.DecisionsTest`,
   named under the tree for the fence, covers the pure decisions: the
   UTF-8 decode and the normalization (with its idempotence property),
-  every clause of the text checks, the wrap rule's nine cases, the
+  every clause of the text checks, the wrap rule's thirteen cases, the
   read-back comparison by enumeration of `ReadBackField`, and the open,
   ready and body plans clause by clause and in order.
 - The wiring (`Console.*`) is outside the suite's reach: `test/Main.hs`
