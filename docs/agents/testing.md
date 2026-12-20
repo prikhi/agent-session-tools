@@ -247,15 +247,24 @@
 - The wiring (`Console.*`) is outside the suite's reach: `test/Main.hs`
   imports no wiring module (`ModuleRulesTest` checks it, since the hlint
   fence admits any module named `Main`), so a line the wiring alone holds
-  is a coverage gap no test closes. Two such lines feed the pr writes:
-  the terms the pre-checks scan with (`terms = scanTerms
+  is a coverage gap no test closes. Four such lines feed the pr writes,
+  each the wiring's call of a library function the suite does test: the
+  terms the pre-checks scan with (`terms = scanTerms
   setting.here.profiles` in `Console.AgentSessionTools.Command.Pull`;
-  `scanTerms` itself is tested in `ScanTest`) and the write mode's choice
-  of interpreter (a library function per write effect, each with a parity
-  case; the wiring's call of it is the gap). The receipt is the live run
-  the close takes each time: under a sandbox profile whose `[private]
-  terms` holds a term, a body carrying it is refused, and a `--dry-run`
-  posts nothing.
+  `scanTerms` itself is tested in `ScanTest`); the write mode's choice
+  of interpreter (`pullWritesFor mode client` in
+  `Console.AgentSessionTools.Stack`, a library function per write
+  effect, each with a parity case); `pr open`'s base default
+  (`baseRequired` in `Console.AgentSessionTools.Setup` calling
+  `openBase`, whose three-row case is in `PullTest`); and the stops'
+  printing (`orStops` in `Console.AgentSessionTools.Finish` calling
+  `renderStops`). The receipt is the live run the close takes each time,
+  one run per link: under a sandbox profile whose `[private] terms`
+  holds a term, a body carrying it is refused; a `--dry-run` posts
+  nothing; `pr open --dry-run --json` with no `--base` under a profile
+  with `default-base` carries that base in the request's body, and with
+  neither the usage error names `--base`; and a body refused on two
+  pre-checks prints both stops, then one next line.
 - `ModuleRulesTest`: the module rules over the real tree, and over decoys
   that break each one (a Main too long or importing a command; a suite Main
   importing a wiring module; an Internal module with no fence; a module

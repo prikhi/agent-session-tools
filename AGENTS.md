@@ -72,11 +72,14 @@ Words these docs use, each defined once:
   the miss's class (every miss of the same kind, not this one alone).
 - A golden: a stored expected value a test compares a fresh value against.
 - A refusal: a command declining before any write, returned, exit 3, the
-  caller's to fix. A failure: a read or a write the tool could not make,
+  caller's to fix. A rejection: GitHub's own refusal of a write it was
+  sent (`Rejected`, a 409 or a 422), exit 3 as a refusal is, since nothing
+  was written. A failure: a read or a write the tool could not make,
   returned in `Either` and rendered once by the wiring. The stop line: the
-  one stderr line a command prints when it refuses or errors, in the one
-  form every command uses, with the next command on its own line when there
-  is one.
+  stderr line a command prints when it refuses or errors, in the one form
+  every command uses, one line per refusal when a command refuses on
+  several pre-checks, with the next command on its own line after the last
+  when there is one.
 - A state file: a versioned JSON file under the state dir
   (`$XDG_STATE_HOME/agent-session-tools/<profile>/<checkout-key>/`, the
   path in `docs/agents/cli.md`), one per command subject.
@@ -346,6 +349,9 @@ Checked by: the pre-push hook; `nix flake check`; review.
 - A ruling lands in a durable home (the Words list) in the turn (one
   message to the session and its reply) it is ruled.
 - A proposal is marked PROPOSED until the question it answers is closed.
+- A vendor fact no page or live run shows is marked UNCHECKED, with the
+  first observation that will record it; one resting on a community
+  capture alone, UNCERTAIN.
 - An instruction of the form "if nothing needs attention, do X" is a
   decision point: the non-empty result is presented and the owner decides.
 - Nothing is retired silently: a dropped, parked or retired item is
@@ -562,7 +568,8 @@ src/AgentSessionTools/      the library's AgentSessionTools.* modules; each modu
 src/Console/                the library's wiring modules: Main's dispatch table, one module per command group
 test/                       one tasty suite; test/Main.hs lists the groups
 test/ModuleRulesTest.hs     the module rules: the headers, the fences, the limits
-test/fixtures/github/       captured or derived GitHub replies with neutral values, one or more per decoder; the fixture server serves them
+test/fixtures/github/       GitHub replies with neutral values, captured, derived or written in a documented shape
+                            (docs/agents/testing.md), one or more per decoder; the fixture server serves them
 test/golden/                the stored JSON form of each report and each state file, which the suite compares and never writes
 ```
 
