@@ -1,9 +1,10 @@
 {- | The profile's typed values: one record per table of the file, each
 key read once into its type. A value with a rule (a price, a pattern,
-the gate's log dir, which must be an absolute path) has its parser
-beside it. The transcript's projects dir, the census's notes root and
-the eval's marker and first path are stored as the text the file gives,
-checked non-empty.
+the gate's log dir and the transcript's projects dir, which must be
+absolute paths under the one rule 'parseAbsoluteDir') has its parser
+beside it. The census's notes root and the eval's marker and first path
+are stored as the text the file gives, checked non-empty, until their
+commands land.
 -}
 module AgentSessionTools.Profile.Types
     ( Profile (..)
@@ -15,7 +16,10 @@ module AgentSessionTools.Profile.Types
     , GateProfile (..)
     , LogDir (..)
     , parseLogDir
+    , parseAbsoluteDir
     , TranscriptProfile (..)
+    , ProjectsDir (..)
+    , parseProjectsDir
     , ModelName (..)
     , ModelPrices (..)
     , Price (unPrice)
@@ -146,23 +150,47 @@ newtype LogDir = LogDir {unLogDir :: FilePath}
     deriving stock (Eq, Show)
 
 
--- | A log dir from its text: not empty, and absolute (@~@ is not
--- expanded). From @/tmp@ the dir is @/tmp@; @logs@ is refused.
+-- | A log dir from its text, through 'parseAbsoluteDir'. From @/tmp@
+-- the dir is @/tmp@; @logs@ is refused.
 parseLogDir :: Text -> Either Text LogDir
-parseLogDir raw
+parseLogDir = fmap LogDir . parseAbsoluteDir
+
+
+-- | A directory from its text: not empty, and absolute (@~@ is not
+-- expanded, since the tool expands it nowhere and a reader would guess
+-- whose home); the one rule the log dir and the projects dir share.
+-- From @/tmp@ it is @/tmp@; @logs@, @~/logs@ and the empty text are
+-- refused.
+parseAbsoluteDir :: Text -> Either Text FilePath
+parseAbsoluteDir raw
     | T.null raw = Left "give a path, not an empty one"
     | not ("/" `T.isPrefixOf` raw) = Left $ "give an absolute path, not " <> raw
-    | otherwise = Right $ LogDir $ T.unpack raw
+    | otherwise = Right $ T.unpack raw
 
 
 -- | @[transcript]@.
 data TranscriptProfile = TranscriptProfile
-    { projectsDir :: FilePath
-    -- ^ Where the harness keeps transcripts (@projects-dir@), as written.
+    { projectsDir :: ProjectsDir
+    -- ^ Where the harness keeps transcripts (@projects-dir@).
     , prices :: Map ModelName ModelPrices
     -- ^ USD per million tokens, per model (@[transcript.prices]@).
     }
     deriving stock (Eq, Show)
+
+
+-- | The directory the harness keeps transcripts under, one project dir
+-- per session cwd beneath it: an absolute path, built by its parser
+-- (@~@ is not expanded), so a session id resolves to the same file
+-- whatever directory the command runs in.
+newtype ProjectsDir = ProjectsDir {unProjectsDir :: FilePath}
+    deriving stock (Eq, Show)
+
+
+-- | A projects dir from its text, through 'parseAbsoluteDir'. From
+-- @/srv/example/.claude/projects@ the dir is that path;
+-- @~/.claude/projects@ is refused.
+parseProjectsDir :: Text -> Either Text ProjectsDir
+parseProjectsDir = fmap ProjectsDir . parseAbsoluteDir
 
 
 -- | A model's name as the transcript spells it.

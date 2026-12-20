@@ -4613,3 +4613,56 @@ repository's own, and neutralized they are the derived item).
 
 Doubts: the 36-key set was read from one listing; a key GitHub adds is
 unread until a decoder reads it, and the decoder reads what it reads.
+
+## 2026-12-20: The command-word counter counts each command path once
+
+`ModuleRulesTest`'s counter counts the distinct non-empty prefixes of
+the leaf paths the program's help lists (`commandPaths`): each group's
+word once, each leaf's word once, as the budget's reason text counts
+them (the design's map, 24 commands under 7 groups, 31 words). It read
+35 of 31 with the transcript group under the old counter, which counted
+a group's word once per leaf; it reads 24 of 31 now (4 groups and 20
+leaves; 21 before the transcript group). The constant stays 31 and its
+haddock keeps its sentence, gaining the re-measurement. Reason: the
+counter and its reason must count the same thing (the ticket's law),
+and the reason's count re-derives as 24 leaves and 7 groups at the
+design's full map, so route 1 keeps the constant true where route 2
+would move it to a leaf-path count (41 or 45 at the map) and rewrite the
+reason around the counter, a number read as a target. The report's
+parenthesis lists each path's words joined by a space, the paths joined
+by a comma.
+
+Refused: moving the constant to the leaf-path count (the reason would
+follow the counter instead of the counter the reason); raising the
+constant to pass (the same).
+
+Doubts: `gate run`, the supervisor's internal command, counts as a leaf
+until the ticket that hides it from the help lands; the count is 23 of
+31 then.
+
+## 2026-12-20: `projects-dir` is absolute, and `[transcript]` is required by both transcript commands
+
+The profile's `[transcript] projects-dir` is an absolute path, `~` not
+expanded, through the one rule the gate's `log-dir` already had, lifted
+into `parseAbsoluteDir` beside both parsers (its second instance), with
+`ProjectsDir` the parsed type beside `LogDir`; `profiles/example.toml`
+writes an absolute example path. Both `transcript` commands require the
+`[transcript]` table through `tableRequired "transcript" transcriptKeys`,
+beside the checks and watch requirements: a missing table is the profile
+error naming the file, the table and its keys (`projects-dir`, `prices`),
+exit 2. Reason: the tree expands `~` nowhere and the path parser's own
+haddock left expansion to its reader, so a `~` path would reach `listEntries`
+as written and fail there, naming a path no shell wrote; one rule for every
+directory key; the entry "No profile for the origin, and no `[gate]` table,
+are profile errors naming what to add" refused a default dir, and a
+`ByPath` run without the table would price nothing, a report with every
+cost WARN that says nothing a reader wants. `ModelName` gains `ToJSON`,
+since the report carries it.
+
+Refused: a `~` expansion by the reader (whose home is a guess, and the
+tool expands none elsewhere); a default projects dir (a hidden knob);
+`ByPath` without the table.
+
+Doubts: every machine writes its own absolute path into its profile,
+where `~` would have been one text for every machine; the example
+profile's comment says so.

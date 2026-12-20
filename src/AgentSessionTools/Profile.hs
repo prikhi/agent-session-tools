@@ -25,12 +25,16 @@ module AgentSessionTools.Profile
     , GateProfile (..)
     , LogDir (..)
     , parseLogDir
+    , parseAbsoluteDir
     , watchKeys
     , gateKeys
     , checksKeys
+    , transcriptKeys
     , harnessCeiling
     , parseBound
     , TranscriptProfile (..)
+    , ProjectsDir (..)
+    , parseProjectsDir
     , ModelName (..)
     , ModelPrices (..)
     , Price (unPrice)
@@ -90,6 +94,7 @@ import AgentSessionTools.Profile.Internal.Toml
     , harnessCeiling
     , parseBound
     , parseProfile
+    , transcriptKeys
     , watchKeys
     )
 import AgentSessionTools.Profile.Types
@@ -107,14 +112,17 @@ import AgentSessionTools.Profile.Types
     , Procedure (..)
     , ProcedureName (..)
     , Profile (..)
+    , ProjectsDir (..)
     , Puppeteer (..)
     , RecentRuns (..)
     , RepositoryProfile (..)
     , TranscriptProfile (..)
     , WatchProfile (..)
+    , parseAbsoluteDir
     , parseLogDir
     , parsePattern
     , parsePrice
+    , parseProjectsDir
     , parseRecentRuns
     , patternMatches
     , patternSource

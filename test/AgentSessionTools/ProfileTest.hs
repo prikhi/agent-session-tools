@@ -49,6 +49,7 @@ import AgentSessionTools.Profile
     , ProfileTableAbsentData (..)
     , ProfileUnreadableData (..)
     , ProfilesUnlistedData (..)
+    , ProjectsDir (..)
     , Puppeteer (..)
     , RecentRuns (..)
     , RepositoryProfile (..)
@@ -88,7 +89,7 @@ tests =
             fmap (.setupSteps) profile.checks @?= Just []
             profile.gate
                 @?= Just GateProfile {logDir = LogDir "/tmp", pollSeconds = Seconds 15, boundSeconds = Seconds 540}
-            fmap (.projectsDir) profile.transcript @?= Just "~/.claude/projects"
+            fmap (.projectsDir) profile.transcript @?= Just (ProjectsDir "/srv/example/.claude/projects")
             fmap (Map.toList . (.prices)) profile.transcript
                 @?= Just [(ModelName "claude-fable-5-1", ModelPrices zero zero zero zero)]
             fmap (.notesRoot) profile.census @?= Just "~/notes"
@@ -149,6 +150,14 @@ tests =
             assertContains "absolute" =<< assertLeft (parseLogDir "logs")
             assertContains "absolute" =<< assertLeft (parseLogDir "~/logs")
             assertContains "empty" =<< assertLeft (parseLogDir "")
+        , testCase "projects-dir is an absolute path, ~ not expanded: ~/.claude/projects and projects are refused by key" $ do
+            refusedWith "projects-dir" $ withTable "[transcript]\nprojects-dir = \"~/.claude/projects\"\n[transcript.prices]\n"
+            refusedWith "projects-dir" $ withTable "[transcript]\nprojects-dir = \"projects\"\n[transcript.prices]\n"
+            refusedWith "projects-dir" $ withTable "[transcript]\nprojects-dir = \"\"\n[transcript.prices]\n"
+        , testCase "a [transcript] table without its prices table is refused by key; an empty prices table is no row" $ do
+            refusedWith "prices" $ withTable "[transcript]\nprojects-dir = \"/p\"\n"
+            empty <- assertRight $ parseProfile $ withTable "[transcript]\nprojects-dir = \"/p\"\n[transcript.prices]\n"
+            fmap (Map.toList . (.prices)) empty.transcript @?= Just []
         , testCase "a price may be whole or decimal; a pattern compiles once and matches; a term keeps its text" $ do
             profile <-
                 assertRight $
@@ -248,7 +257,7 @@ tests =
     absent = ProfileTableAbsentData {file, table = "gate", keys = ["log-dir"]}
     zero = either (error . T.unpack) id $ parsePrice 0
     prices row = (row.input.unPrice, row.cacheWrite.unPrice, row.cacheRead.unPrice, row.output.unPrice)
-    transcriptWith row = "[transcript]\nprojects-dir = \"p\"\n[transcript.prices]\n" <> row
+    transcriptWith row = "[transcript]\nprojects-dir = \"/p\"\n[transcript.prices]\n" <> row
     runProfiles world = let (got, _, _) = runPureEff $ runFake world $ runFilesFake $ readProfiles directory in got
 
 
