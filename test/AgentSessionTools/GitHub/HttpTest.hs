@@ -40,12 +40,14 @@ import Data.Aeson qualified as Aeson
 import Data.Aeson.KeyMap qualified as KeyMap
 import Data.ByteString.Char8 qualified as BC
 import Data.ByteString.Lazy qualified as LBS
+import Data.ByteString.Lazy.Char8 qualified as LBC
 import Data.Text qualified as T
 import Data.Text.Encoding qualified as TE
 import Hedgehog.Gen qualified as Gen
 import Hedgehog.Range qualified as Range
 
 import AgentSessionTools.Assert (assertLeft, assertNotContains, assertRight)
+import AgentSessionTools.Build (codedError, rejectedWrite)
 import AgentSessionTools.Clock (Clock)
 import AgentSessionTools.Fake (runClockFake, runLogCollect)
 import AgentSessionTools.Fixture
@@ -66,6 +68,8 @@ import AgentSessionTools.GitHub.Failure
     , EntryCounts (..)
     , PageCounts (..)
     , PagingProblem (..)
+    , RejectedError (..)
+    , RejectedReason (..)
     , RejectedWrite (..)
     , TransportProblem (..)
     , describeApiFailure
@@ -286,39 +290,56 @@ statuses =
                 assertLeft result >>= \case
                     Undecodable why | "version" `T.isInfixOf` why -> pure ()
                     other -> assertFailure $ "expected Undecodable naming version, got " <> show other
-        , testCase "a 422 on a POST is Rejected with GitHub's message and errors; the same body on a GET is unexpected" $ do
-            rejectedBody <- fixtureFile "github/rejected-write.json"
-            withFixture (\_ -> pure $ jsonReply status422 [] rejectedBody) $ \port seen -> do
-                client <- testClient port
-                (posted, _, _) <- run $ postOne client version (object []) anyValue
-                assertLeft posted
-                    >>= ( @?=
-                            Rejected
-                                RejectedWrite
-                                    { path = version
-                                    , status = 422
-                                    , message = "Validation Failed"
-                                    , errors =
-                                        [ "A pull request already exists for example-org:feature-2."
-                                        , "missing_field on head of PullRequest"
+        , testCase
+            "a 422 on a POST is Rejected with GitHub's message and errors; the same body on a GET is unexpected"
+            $ do
+                rejectedBody <- fixtureFile "github/rejected-write.json"
+                withFixture (\_ -> pure $ jsonReply status422 [] rejectedBody) $ \port seen -> do
+                    client <- testClient port
+                    (posted, _, _) <- run $ postOne client version (object []) anyValue
+                    assertLeft posted
+                        >>= ( @?=
+                                Rejected
+                                    ( rejectedWrite
+                                        version
+                                        422
+                                        "Validation Failed"
+                                        [ (codedError "custom")
+                                            { message = Just "A pull request already exists for example-org:feature-2."
+                                            , resource = Just "PullRequest"
+                                            }
+                                        , (codedError "missing_field")
+                                            { field = Just "head"
+                                            , resource = Just "PullRequest"
+                                            }
                                         ]
-                                    }
-                        )
-                (got, _, _) <- run $ getOne client version [] anyValue
-                assertLeft got >>= (@?= UnexpectedStatus 422)
-                seen >>= (@?= 2) . length
-        , testCase "a 409 on a PATCH is Rejected; a 422 whose body is not GitHub's shape carries its first characters" $ do
-            withFixture (\_ -> pure $ jsonReply status409 [] "{\"message\":\"Conflict\",\"errors\":[]}") $ \port seen -> do
-                client <- testClient port
-                (result, _, _) <- run $ patchOne client version (object []) anyValue
-                assertLeft result >>= (@?= Rejected RejectedWrite {path = version, status = 409, message = "Conflict", errors = []})
-                seen >>= (@?= 1) . length
-            withFixture (\_ -> pure $ responseLBS status422 [] "<html>\nnot json") $ \port _ -> do
-                client <- testClient port
-                (result, _, _) <- run $ postOne client version (object []) anyValue
-                assertLeft result
-                    >>= (@?= Rejected RejectedWrite {path = version, status = 422, message = "<html>?not json", errors = []})
+                                    )
+                            )
+                    (got, _, _) <- run $ getOne client version [] anyValue
+                    assertLeft got >>= (@?= UnexpectedStatus 422)
+                    seen >>= (@?= 2) . length
+        , testCase
+            "a 409 on a PATCH is Rejected; a 422 whose body is not GitHub's shape carries its first 200 characters"
+            $ do
+                let conflict = "{\"message\":\"Conflict\",\"errors\":[]}"
+                withFixture (\_ -> pure $ jsonReply status409 [] conflict) $ \port seen -> do
+                    client <- testClient port
+                    (result, _, _) <- run $ patchOne client version (object []) anyValue
+                    assertLeft result >>= (@?= Rejected (rejectedWrite version 409 "Conflict" []))
+                    seen >>= (@?= 1) . length
+                withFixture (\_ -> pure $ responseLBS status422 [] "<html>\nnot json") $ \port _ -> do
+                    client <- testClient port
+                    (result, _, _) <- run $ postOne client version (object []) anyValue
+                    assertLeft result >>= (@?= Rejected (unshaped "<html>?not json"))
+                -- A body past the cut keeps its first 200 characters, the cut's own value.
+                let long = LBC.pack $ replicate 300 'x'
+                withFixture (\_ -> pure $ responseLBS status422 [] long) $ \port _ -> do
+                    client <- testClient port
+                    (result, _, _) <- run $ postOne client version (object []) anyValue
+                    assertLeft result >>= (@?= Rejected (unshaped $ T.replicate 200 "x"))
         ]
+  where
+    unshaped body = RejectedWrite {path = version, status = 422, reason = UnshapedBody body}
 
 
 userAgent :: TestTree

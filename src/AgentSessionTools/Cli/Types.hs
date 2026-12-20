@@ -116,8 +116,8 @@ data Command
       -- a pull request opened from the current branch after the
       -- pre-checks, and read back.
       PullOpen OpenOptions
-    | -- | @pr ready N [--dry-run]@: a draft of ours marked ready for
-      -- review, and read back.
+    | -- | @pr ready N [--dry-run]@: a draft of the logged-in user's
+      -- marked ready for review, and read back.
       PullReady ReadyOptions
     | -- | @pr body N (FILE | --current) [--dry-run]@: a pull request's
       -- body replaced from a file after the pre-checks, or read and
@@ -240,11 +240,8 @@ data BodyOptions = BodyOptions
     deriving stock (Eq, Show)
 
 
--- | What @pr files@ takes.
-newtype FilesOptions = FilesOptions
-    { number :: PullNumber
-    -- ^ @N@, the pull request's number.
-    }
+-- | What @pr files@ takes: @N@, the pull request's number.
+newtype FilesOptions = FilesOptions {number :: PullNumber}
     deriving stock (Eq, Show)
 
 

@@ -1,12 +1,14 @@
-{- | The text of the @pr@ reports: one verdict line per write with the
-number, the readiness, the head's commit, the base and the url (two
-lines under @--dry-run@, the request second); the body read by
-@--current@ as an indented block after its verdict; the files as
-aligned columns after their count. The tool's own words are ASCII; a
-body's line and a path, which it echoes, are folded by 'plainText' (a
-control that would break a line shown as @?@, a line end's carriage
-return dropped), while the JSON form keeps them exact. No report here
-names a next command.
+{- | The text of the @pr@ reports: one verdict line per write carrying
+the same five facts (the number, the readiness, the head's commit, the
+base and the url, through 'writtenWords'; two lines under @--dry-run@,
+the request second); the body read by @--current@ as an indented block
+after its verdict, cut at 'currentBodyShown' with the state file named
+for the rest; the files as aligned columns after their count. The
+tool's own words are ASCII; what it echoes (a body's line, a path, the
+base branch, the url) goes through 'plainText' (a control that would
+break a line shown as @?@), and a body's lines through 'bodyLines',
+which drops a line end's carriage return; the JSON form keeps them
+exact. No report here names a next command.
 -}
 module AgentSessionTools.Pull.Render
     ( renderPullOpen
@@ -24,10 +26,10 @@ import AgentSessionTools.GitHub.Pull (PullFile (..), fileStatusName)
 import AgentSessionTools.GitHub.Types
     ( Branch (unBranch)
     , Path (..)
-    , PullNumber (..)
-    , Readiness (..)
     , Sha (unSha)
     , Url (..)
+    , numberText
+    , readinessName
     )
 import AgentSessionTools.GitHub.Write (WriteRequest, writeRequestLine)
 import AgentSessionTools.Pull.Types
@@ -36,7 +38,8 @@ import AgentSessionTools.Pull.Types
     , PullFilesReport (..)
     , PullOpenReport (..)
     , PullReadyReport (..)
-    , Written (..)
+    , WrittenPull (..)
+    , currentBodyShown
     )
 import AgentSessionTools.Render.Conversation (bodyLines)
 import AgentSessionTools.Text (count, plainText, showText)
@@ -45,43 +48,63 @@ import AgentSessionTools.Text (count, plainText, showText)
 -- | The open report as text: @OK: opened #N ready \<sha\> into \<base\>
 -- \<url\>@ (@draft@ for a draft); under @--dry-run@, @OK: dry run,
 -- nothing sent@ then the request line. From pull request 7 opened ready
--- at commit @a@ into @main@ the first line is @OK: opened #7 ready
--- a... into main https://...@.
+-- at commit @a000000000000000000000000000000000000001@ into @main@ at
+-- @https://github.test/o/r/pull/7@ the line is
+-- @OK: opened #7 ready a000000000000000000000000000000000000001 into main https://github.test/o/r/pull/7@.
 renderPullOpen :: PullOpenReport -> Text
 renderPullOpen = \case
-    Opened held -> T.unlines ["OK: opened " <> writtenWords held]
-    WouldOpen request -> dryRunLines request
+    Opened written -> T.unlines ["OK: opened " <> writtenWords written]
+    OpenNotSent {request} -> dryRunLines request
 
 
--- | The ready report as text: @OK: #N is ready for review \<sha\> into
+-- | The ready report as text: @OK: marked ready: #N ready \<sha\> into
 -- \<base\> \<url\>@; under @--dry-run@, the dry-run verdict then the
--- request line naming the mutation.
+-- request line, which names the mutation (ready's one request is a
+-- GraphQL mutation, where open's and body's are REST). From pull
+-- request 7 at commit @a000000000000000000000000000000000000001@ into
+-- @main@ at @https://github.test/o/r/pull/7@ the line is
+-- @OK: marked ready: #7 ready a000000000000000000000000000000000000001 into main https://github.test/o/r/pull/7@.
 renderPullReady :: PullReadyReport -> Text
 renderPullReady = \case
-    Readied held -> T.unlines ["OK: #" <> numberText held.number <> " is ready for review " <> placeWords held]
-    WouldReady request -> dryRunLines request
+    MarkedReady written -> T.unlines ["OK: marked ready: " <> writtenWords written]
+    ReadyNotSent {request} -> dryRunLines request
 
 
--- | The body report as text: @OK: the body of #N replaced \<sha\> into
+-- | The body report as text: @OK: body replaced: #N ready \<sha\> into
 -- \<base\> \<url\>@; @OK: the body of #N is unchanged; nothing sent@;
--- under @--dry-run@, the dry-run verdict then the request line.
+-- under @--dry-run@, the dry-run verdict then the request line. From
+-- pull request 7 at commit @a000000000000000000000000000000000000001@
+-- into @main@ at @https://github.test/o/r/pull/7@ the line is
+-- @OK: body replaced: #7 ready a000000000000000000000000000000000000001 into main https://github.test/o/r/pull/7@.
 renderPullBody :: PullBodyReport -> Text
 renderPullBody = \case
-    BodyEdited held -> T.unlines ["OK: the body of #" <> numberText held.number <> " replaced " <> placeWords held]
+    BodyReplaced written -> T.unlines ["OK: body replaced: " <> writtenWords written]
     BodyUnchanged number -> T.unlines ["OK: the body of #" <> numberText number <> " is unchanged; nothing sent"]
-    WouldEdit request -> dryRunLines request
+    ReplaceNotSent {request} -> dryRunLines request
 
 
 -- | The current body as text: @OK: the body of #N read, \<n\> lines,
--- saved@, then the body as an indented block, each line through the
--- echoed-text fold with the line end's carriage return dropped
--- ('bodyLines'). From a body @"a\\r\\nb"@ of pull request 7 the text is
--- @OK: the body of #7 read, 2 lines, saved@, @    a@, @    b@.
+-- saved@ (n the body's lines; saved in the state file
+-- @pulls/\<pr\>.json@), then the body as an indented block through
+-- 'bodyLines', cut once the block printed reaches 'currentBodyShown'
+-- characters, on a line boundary, and then one line naming the lines
+-- left out and where the whole body is. From a body @"a\\r\\nb"@ of pull
+-- request 7 the text is @OK: the body of #7 read, 2 lines, saved@,
+-- @    a@, @    b@.
 renderPullBodyCurrent :: PullBodyCurrentReport -> Text
-renderPullBodyCurrent report = T.unlines $ verdict : lines'
+renderPullBodyCurrent report = T.unlines $ verdict : shown <> leftOut
   where
-    lines' = bodyLines report.body
-    verdict = "OK: the body of #" <> numberText report.number <> " read, " <> count (length lines') "line" <> ", saved"
+    block = bodyLines report.body
+    verdict = "OK: the body of #" <> numberText report.number <> " read, " <> count (length block) "line" <> ", saved"
+    (shown, rest) = takeWithin currentBodyShown block
+    leftOut =
+        [ "the "
+            <> count (length rest) "line"
+            <> " left out are in pulls/"
+            <> numberText report.number
+            <> ".json under the state dir, and under --json"
+        | not $ null rest
+        ]
 
 
 -- | The files report as text: @OK: \<n\> files on #N, +\<a\> -\<d\>@ (the
@@ -115,7 +138,8 @@ renderPullFiles report = T.unlines $ verdict : map fileLine report.files
     statusWidth = widest $ fileStatusName . (.status)
     addedWidth = widest added
     deletedWidth = widest deleted
-    widest column = maximum $ 1 : map (T.length . column) report.files
+    -- The widest value of the column, 0 over no files.
+    widest column = foldl' max 0 $ map (T.length . column) report.files
 
 
 -- | The two lines of a dry run: the verdict, then the request.
@@ -123,24 +147,35 @@ dryRunLines :: WriteRequest -> Text
 dryRunLines request = T.unlines ["OK: dry run, nothing sent", "request: " <> writeRequestLine request]
 
 
--- | The number, the readiness, the commit, the base and the url, as the
--- open verdict prints them: @#7 ready \<sha\> into main \<url\>@.
-writtenWords :: Written -> Text
-writtenWords held = "#" <> numberText held.number <> " " <> readinessWord held.readiness <> " " <> placeWords held
+-- | The five facts of a write, as every write's verdict prints them:
+-- the number, the readiness, the commit, the base and the url. From
+-- pull request 7 ready at commit @a000000000000000000000000000000000000001@
+-- into @main@ at @https://github.test/o/r/pull/7@ it is
+-- @#7 ready a000000000000000000000000000000000000001 into main https://github.test/o/r/pull/7@.
+writtenWords :: WrittenPull -> Text
+writtenWords written =
+    "#"
+        <> numberText written.number
+        <> " "
+        <> readinessName written.readiness
+        <> " "
+        <> written.headSha.unSha
+        <> " into "
+        <> plainText written.base.unBranch
+        <> " "
+        <> plainText written.url.unUrl
 
 
--- | The commit, the base and the url: @\<sha\> into main \<url\>@.
-placeWords :: Written -> Text
-placeWords held = held.headSha.unSha <> " into " <> plainText held.base.unBranch <> " " <> plainText held.url.unUrl
-
-
--- | @draft@ or @ready@.
-readinessWord :: Readiness -> Text
-readinessWord = \case
-    Draft -> "draft"
-    Ready -> "ready"
-
-
--- | A number as the verdicts print it.
-numberText :: PullNumber -> Text
-numberText number = showText number.unPullNumber
+-- | The lines that fit within the limit, counted with their newlines,
+-- and the rest: the first line is always shown. From a limit of 3 and
+-- the lines @a@, @b@, @c@ the shown are @a@, @b@ (two characters and a
+-- newline each; @c@ would make seven) and the rest is @c@.
+takeWithin :: Int -> [Text] -> ([Text], [Text])
+takeWithin limit = go 0
+  where
+    go _ [] = ([], [])
+    go used (line : rest)
+        | used == 0 || used' <= limit = let (shown, left) = go used' rest in (line : shown, left)
+        | otherwise = ([], line : rest)
+      where
+        used' = used + T.length line + 1

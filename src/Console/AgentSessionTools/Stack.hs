@@ -25,9 +25,9 @@ import AgentSessionTools.Files (Files, runFilesIO)
 import AgentSessionTools.Git (Git, runGitProcess)
 import AgentSessionTools.GitHub.Client (Client)
 import AgentSessionTools.GitHub.Effect.Activity (Activity, runActivityGitHub)
-import AgentSessionTools.GitHub.Effect.PullWrites (PullWrites, runPullWritesDryRun, runPullWritesGitHub)
+import AgentSessionTools.GitHub.Effect.PullWrites (PullWrites, pullWritesFor)
 import AgentSessionTools.GitHub.Effect.Pulls (Pulls, runPullsGitHub)
-import AgentSessionTools.GitHub.Effect.RunWrites (RunWrites, runRunWritesDryRun, runRunWritesGitHub)
+import AgentSessionTools.GitHub.Effect.RunWrites (RunWrites, runWritesFor)
 import AgentSessionTools.GitHub.Effect.Runs (Runs, runRunsGitHub)
 import AgentSessionTools.GitHub.Write (WriteMode (..))
 import AgentSessionTools.Log (Log, runLogNowhere, runLogStderr)
@@ -56,31 +56,24 @@ type GitHubStack = PullWrites : RunWrites : Runs : Activity : Pulls : LocalStack
 -- | Run a GitHub command's effects on the real machine, the reads and
 -- the writes through the client.
 runGitHub :: Client -> Eff GitHubStack a -> IO a
-runGitHub client =
-    runLocal
-        . runPullsGitHub client
-        . runActivityGitHub client
-        . runRunsGitHub client
-        . runRunWritesGitHub client
-        . runPullWritesGitHub client
+runGitHub = runGitHubFor Post
 
 
 -- | 'runGitHub' with the writes posting nothing: for @--dry-run@, where
--- every read is real, the run write answers as landed without being
--- sent, and a pull write answers the request it would have sent.
+-- every read is real, the run write answers as if it had landed without
+-- being sent, and a pull write answers the request it would have sent.
 runGitHubDryRun :: Client -> Eff GitHubStack a -> IO a
-runGitHubDryRun client =
+runGitHubDryRun = runGitHubFor DryRun
+
+
+-- | The stack under the mode: every read real, each write effect's
+-- interpreter picked by the effect's own function ('runWritesFor',
+-- 'pullWritesFor'), so the wiring decides nothing.
+runGitHubFor :: WriteMode -> Client -> Eff GitHubStack a -> IO a
+runGitHubFor mode client =
     runLocal
         . runPullsGitHub client
         . runActivityGitHub client
         . runRunsGitHub client
-        . runRunWritesDryRun
-        . runPullWritesDryRun
-
-
--- | The stack a posting command's mode picks: 'runGitHub' under 'Post',
--- 'runGitHubDryRun' under 'DryRun'.
-runGitHubFor :: WriteMode -> Client -> Eff GitHubStack a -> IO a
-runGitHubFor = \case
-    Post -> runGitHub
-    DryRun -> runGitHubDryRun
+        . runWritesFor mode client
+        . pullWritesFor mode client

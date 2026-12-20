@@ -1,38 +1,41 @@
-{- | A write to GitHub, as every posting command shares it: the mode the
-command runs in ('WriteMode': post, or post nothing under @--dry-run@),
-the request a write sends ('WriteRequest', with its verb 'WriteMethod',
-built once by the write effect's pure builder and sent by its real
+{- | A write to GitHub, as the pull writes make it: the mode a posting
+command runs in ('WriteMode': post, or post nothing under @--dry-run@,
+which the run writes share), the request a pull write sends
+('WriteRequest', with its verb 'WriteMethod', built once by the builder
+of "AgentSessionTools.GitHub.Effect.PullWrites" and sent by its real
 interpreter) and the answer an interpreter gives ('WriteAnswer': the
-reply when it posted, the request when it did not). The effects that
-post are "AgentSessionTools.GitHub.Effect.RunWrites" and
-"AgentSessionTools.GitHub.Effect.PullWrites"; the commands that post
-carry the request in their reports, and the text form prints it on the
-line after the verdict ('writeRequestLine').
+reply when it posted, the request when it did not). The @pr@ reports
+carry a 'WriteRequest', and their text form prints it on the line
+after the verdict ('writeRequestLine'); the rerun's report carries a
+path alone.
 -}
 module AgentSessionTools.GitHub.Write
     ( WriteMode (..)
     , WriteRequest (..)
     , WriteMethod (..)
+    , MutationCall (..)
     , writeRequestLine
     , WriteAnswer (..)
     ) where
 
-import Data.Aeson (ToJSON, Value)
+import Data.Aeson (ToJSON (..), Value, object, (.=))
 import Data.Text (Text)
 import GHC.Generics (Generic)
 
+import AgentSessionTools.GitHub.Internal.Http.Types (GraphQLDocument)
 import AgentSessionTools.GitHub.Types (ApiPath, renderApiPath)
 
 
--- | Whether a posting command posts, records and reads back, or does
--- none of it. The post itself goes through the write effect's
--- interpreter either way; under @--dry-run@ the wiring installs the
--- interpreter that sends nothing, so the dry run's guarantee is the
--- interpreter's, never a branch in the command.
+-- | Whether a posting command records its write and reads it back, or
+-- does neither: the command's own branch. The post itself is the write
+-- effect's interpreter's, which the wiring installs by the mode; under
+-- @--dry-run@ it installs the one that sends nothing, so the dry run's
+-- guarantee is the interpreter's, never a branch in the command.
 data WriteMode
     = -- | Record nothing and read nothing back; the interpreter installed
-      -- with it posts nothing and answers the request it would have
-      -- sent, which the report carries: @--dry-run@.
+      -- with it posts nothing: a pull write answers the request it would
+      -- have sent, which the report carries, and the run write answers as
+      -- if it had landed: @--dry-run@.
       DryRun
     | -- | Post the request, record it and read it back.
       Post
@@ -42,8 +45,8 @@ data WriteMode
 instance ToJSON WriteMode
 
 
--- | One request a write sends: the verb, the path and the body, built by
--- the write effect's pure builder, so the real interpreter and the
+-- | One request a pull write sends: the verb, the path and the body,
+-- built by the write effect's builder, so the real interpreter and the
 -- dry-run one hold the one request.
 data WriteRequest = WriteRequest
     { method :: WriteMethod
@@ -54,10 +57,23 @@ data WriteRequest = WriteRequest
     -- ^ The JSON body: a REST request's own, or a GraphQL mutation's
     -- variables.
     }
-    deriving stock (Eq, Show, Generic)
+    deriving stock (Eq, Show)
 
 
-instance ToJSON WriteRequest
+-- | The request as the text form prints it: @method@ is the verb sent
+-- (@POST@, @PATCH@), @path@ the rendered path, @body@ the body, and for a
+-- mutation @mutation@ its name. From the mutation
+-- @markPullRequestReadyForReview@ on @/graphql@ with the variables
+-- @{"id": "N"}@ it is @{"method": "POST", "path": "/graphql", "body":
+-- {"id": "N"}, "mutation": "markPullRequestReadyForReview"}@.
+instance ToJSON WriteRequest where
+    toJSON request =
+        object $
+            ["method" .= verbWord request.method, "path" .= request.path, "body" .= request.body]
+                <> case request.method of
+                    GraphQLMutation call -> ["mutation" .= call.name]
+                    RestPost -> []
+                    RestPatch -> []
 
 
 -- | The verbs the tool sends a write with.
@@ -66,13 +82,31 @@ data WriteMethod
       RestPost
     | -- | A REST @PATCH@.
       RestPatch
-    | -- | A GraphQL mutation, posted to the GraphQL endpoint: the
-      -- mutation's name.
-      GraphQLMutation Text
-    deriving stock (Eq, Show, Generic)
+    | -- | A GraphQL mutation, posted to the GraphQL endpoint: its name
+      -- and its document.
+      GraphQLMutation MutationCall
+    deriving stock (Eq, Show)
 
 
-instance ToJSON WriteMethod
+-- | A GraphQL mutation as the tool calls it: the name the request line
+-- prints and the document the real interpreter posts, held together so
+-- the one shown is the one sent.
+data MutationCall = MutationCall
+    { name :: Text
+    -- ^ The mutation's name, as the GraphQL reference lists it.
+    , document :: GraphQLDocument
+    -- ^ The document posted, with its variables as the request's body.
+    }
+    deriving stock (Eq, Show)
+
+
+-- | The verb as the wire spells it: @POST@ for a REST post and for a
+-- mutation, @PATCH@ for a REST patch.
+verbWord :: WriteMethod -> Text
+verbWord = \case
+    RestPost -> "POST"
+    RestPatch -> "PATCH"
+    GraphQLMutation _ -> "POST"
 
 
 -- | The request as one line: the verb and the path, a mutation's name
@@ -81,10 +115,11 @@ instance ToJSON WriteMethod
 -- @markPullRequestReadyForReview@ it is
 -- @POST /graphql markPullRequestReadyForReview@.
 writeRequestLine :: WriteRequest -> Text
-writeRequestLine request = case request.method of
-    RestPost -> "POST " <> renderApiPath request.path
-    RestPatch -> "PATCH " <> renderApiPath request.path
-    GraphQLMutation name -> "POST " <> renderApiPath request.path <> " " <> name
+writeRequestLine request =
+    verbWord request.method <> " " <> renderApiPath request.path <> case request.method of
+        GraphQLMutation call -> " " <> call.name
+        RestPost -> ""
+        RestPatch -> ""
 
 
 -- | What a write's interpreter answers: the reply it decoded, or the
@@ -95,4 +130,4 @@ data WriteAnswer a
     | -- | Nothing was sent: the request as it would have gone, the
       -- answer of the interpreter @--dry-run@ installs.
       NotSent WriteRequest
-    deriving stock (Eq, Show, Functor)
+    deriving stock (Eq, Show)

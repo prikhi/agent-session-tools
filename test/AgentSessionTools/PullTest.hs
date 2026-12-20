@@ -6,12 +6,13 @@ the one opened is numbered after it), and for @ready@ and @body@ pull
 request 7 as a draft or with a body. Cases: @open@ opened and read back
 (its golden; the state file holding the read-back's body), as a draft,
 as a dry run (its golden with the request, nothing posted, no state);
-each refusal with its positive twin and several at once; GitHub
-refusing the post and failing it; a read-back that differs; @ready@
-readied (its golden), not ours or not open, not a draft, as a dry run,
-the mutation still answering a draft and a read-back still a draft;
-@body@ never read, moved, unchanged with nothing sent, edited and read
-back (its golden, the state updated), as a dry run, and @--current@
+each refusal beside the case that passes, and several at once; GitHub
+rejecting the post and failing it; a read-back that differs in each
+field; @ready@ marked ready (its golden), not ours or not open, not a
+draft, as a dry run, the mutation still answering a draft and a
+read-back still a draft; @body@ never read, moved, empty, unchanged
+with nothing sent (its golden), replaced and read back (its golden, the
+state updated), on a closed pull request, as a dry run, and @--current@
 (its golden and the state file's); @files@ (its golden); the request
 counts against the fakes' calls, the exit lists tied both ways, the
 help's state file tied to the path rule, and the text forms.
@@ -33,9 +34,10 @@ import Effectful (Eff, runPureEff)
 import Effectful.State.Static.Local (State)
 import System.FilePath ((</>))
 import Test.Tasty (TestTree, testGroup)
-import Test.Tasty.HUnit (assertEqual, assertFailure, testCase, (@?=))
+import Test.Tasty.HUnit (assertEqual, assertFailure, testCase, (@?), (@?=))
 
 import Data.Aeson qualified as Aeson
+import Data.Aeson.KeyMap qualified as KeyMap
 import Data.ByteString (ByteString)
 import Data.ByteString qualified as BS
 import Data.ByteString.Lazy qualified as LBS
@@ -43,10 +45,18 @@ import Data.List.NonEmpty qualified as NE
 import Data.Map.Strict qualified as Map
 import Data.Text qualified as T
 
-import AgentSessionTools.Assert (assertContains, assertLeft, assertNotContains, assertRight, assertVerdictAscii)
+import AgentSessionTools.Assert
+    ( assertContains
+    , assertLastLine
+    , assertLeft
+    , assertNotContains
+    , assertRight
+    , assertVerdictAscii
+    )
 import AgentSessionTools.Build
     ( bodyOnDisk
     , branch
+    , codedError
     , fullSha
     , login
     , longBody
@@ -55,6 +65,7 @@ import AgentSessionTools.Build
     , pull
     , pullFile
     , pullFrom
+    , rejectedWrite
     , repository
     , root
     , summaryWith
@@ -90,10 +101,10 @@ import AgentSessionTools.Fake
 import AgentSessionTools.Files (FileFailure (..), FileProblem (..), Files)
 import AgentSessionTools.Git (Git, GitFailure (..))
 import AgentSessionTools.GitHub.Effect.PullWrites (runPullWritesDryRun)
-import AgentSessionTools.GitHub.Effect.Pulls (Pulls, getFilesRequests, pullsPath)
-import AgentSessionTools.GitHub.Failure (ApiFailure (..), RejectedWrite (..))
+import AgentSessionTools.GitHub.Effect.Pulls (Pulls, getFilesRequests, pullFilesPath, pullsPath)
+import AgentSessionTools.GitHub.Failure (ApiFailure (..), RejectedError (..), RejectedWrite)
 import AgentSessionTools.GitHub.Fake (runPullWritesFake, runPullsFake)
-import AgentSessionTools.GitHub.Pull (FileStatus (..), PullFile, PullRequest (..), PullState (..), Title)
+import AgentSessionTools.GitHub.Pull (FileStatus (..), PullFile, PullHead (..), PullRequest (..), PullState (..), Title)
 import AgentSessionTools.GitHub.Types
     ( Branch
     , MergeableState (..)
@@ -103,27 +114,22 @@ import AgentSessionTools.GitHub.Types
     , Url (..)
     , graphqlPath
     )
-import AgentSessionTools.GitHub.Write (WriteMethod (..), WriteRequest (..))
+import AgentSessionTools.GitHub.Write (WriteMethod (..), WriteRequest (..), writeRequestLine)
 import AgentSessionTools.Golden (assertGolden)
 import AgentSessionTools.Log (Log)
 import AgentSessionTools.Private (Hit (..), attributionTrailer, everyTerm)
 import AgentSessionTools.Process (ProcessFailure (..))
-import AgentSessionTools.Pull.Body (BodyInput (..), CurrentInput (..), currentBody, replaceBody)
-import AgentSessionTools.Pull.Failure
-    ( PullError (..)
-    , pullBodyRefusalExit
-    , pullErrorExit
-    , pullOpenRefusalExit
-    , pullReadyRefusalExit
-    )
+import AgentSessionTools.Pull.Body (BodyInput (..), CurrentInput (..), currentBody, replacePullBody)
+import AgentSessionTools.Pull.Failure (PullError (..), pullErrorExit)
 import AgentSessionTools.Pull.Files (FilesInput (..), listFiles)
-import AgentSessionTools.Pull.Open (OpenInput (..), openPull)
+import AgentSessionTools.Pull.Open (OpenInput (..), openBase, openPull)
 import AgentSessionTools.Pull.Ready (ReadyInput (..), readyPull)
 import AgentSessionTools.Pull.State (SavedBody (..), pullStateCodec, pullStateFile)
 import AgentSessionTools.Pull.Types
     ( BodyRefusal (..)
     , BranchNotPushedData (..)
     , OpenRefusal (..)
+    , PullAlreadyOpenData (..)
     , PullBodyCurrentReport (..)
     , PullBodyReport (..)
     , PullFilesReport (..)
@@ -131,16 +137,21 @@ import AgentSessionTools.Pull.Types
     , PullReadyReport (..)
     , ReadBackField (..)
     , ReadyRefusal (..)
+    , SavedBodyStanding (..)
     , TextLocation (..)
     , TextRefusal (..)
     , TextRefusedData (..)
-    , Written (..)
+    , WrittenPull (..)
     , bodyLimit
+    , currentBodyShown
     , pullBodyCurrentExit
     , pullBodyExit
+    , pullBodyRefusalExit
     , pullFilesExit
     , pullOpenExit
+    , pullOpenRefusalExit
     , pullReadyExit
+    , pullReadyRefusalExit
     )
 import AgentSessionTools.Render
     ( renderPullBody
@@ -187,38 +198,48 @@ openTests =
     , testCase "--dry-run: every pre-check runs, nothing is posted, no state written; golden carries the request" $ do
         let (result, after, calls) = dryOpenOn world anOpen
         report <- assertRight result >>= assertRight
-        report @?= WouldOpen WriteRequest {method = RestPost, path = pullsPath repository, body = openBody}
+        report @?= OpenNotSent {request = postRequest openBody}
         exitCode (pullOpenExit report) @?= exitCode Done
         assertGolden "pr-open-dry-run.json" report
+        -- The JSON form carries the request under the key the help names, the verb as sent.
+        requestPath report @?= Just "/repos/example-org/example-repo/pulls"
+        requestVerb report @?= Just "POST"
         calls @?= [listedFromTopic]
         Map.lookup (stateFileOf 7) after.disk @?= Nothing
         let (refused, _, _) = dryOpenOn (worldWith $ bodyOnDisk "see secret-host\n") anOpen
         refusals <- assertRight refused >>= assertLeft
         length refusals @?= 1
-    , testCase "GitHub refusing the post (a 422) is PullWrite Rejected, exit 3: sent once, nothing read back" $ do
+    , testCase "GitHub rejecting the post (a 422) is a rejected write, exit 3: sent once, nothing read back" $ do
         let rejected = Rejected rejectedOpen
             refusing = world {failOn = \call -> if call == PostedPull topic then Just rejected else Nothing}
             (result, after, calls) = openOn refusing anOpen
-        result @?= Left (PullWrite rejected)
-        exitCode (pullErrorExit $ PullWrite rejected) @?= exitCode Refused
+        result @?= Left (PullWriteFailed rejected)
+        exitCode (pullErrorExit $ PullWriteFailed rejected) @?= exitCode Refused
         calls @?= [listedFromTopic, PostedPull topic]
         Map.lookup (stateFileOf 7) after.disk @?= Nothing
     , testCase "a 503 on the post is not sent again and exits 6: the write may have landed" $ do
         let failing = world {failOn = \call -> if call == PostedPull topic then Just (ServerError 503) else Nothing}
             (result, _, calls) = openOn failing anOpen
-        result @?= Left (PullWrite $ ServerError 503)
-        exitCode (pullErrorExit $ PullWrite $ ServerError 503) @?= exitCode Unreachable
+        result @?= Left (PullWriteFailed $ ServerError 503)
+        exitCode (pullErrorExit $ PullWriteFailed $ ServerError 503) @?= exitCode Unreachable
         filter (== PostedPull topic) calls @?= [PostedPull topic]
     , testCase "a read-back with another title names the title; one closed with another title and body names three" $ do
         let decoy = pullFrom 7 topic headA Ready "Another title" "A description.\n\nWith two paragraphs."
             (result, after, _) = openOn (reading 7 [decoy]) anOpen
-        result @?= Left (ReadBackMismatch $ ReadBackTitle :| [])
-        exitCode (pullErrorExit $ ReadBackMismatch $ ReadBackTitle :| []) @?= exitCode ReadBackDiffers
+        result @?= Left (ReadBackDiffered $ ReadBackTitle :| [])
+        exitCode (pullErrorExit $ ReadBackDiffered $ ReadBackTitle :| []) @?= exitCode ReadBackDiffers
         -- Nothing is saved when the read-back differs.
         Map.lookup (stateFileOf 7) after.disk @?= Nothing
         let closed = pull 7 "example-user" Closed headA MergeableUnknown
             (three, _, _) = openOn (reading 7 [closed]) anOpen
-        three @?= Left (ReadBackMismatch $ ReadBackState :| [ReadBackTitle, ReadBackBody])
+        three @?= Left (ReadBackDiffered $ ReadBackState :| [ReadBackTitle, ReadBackBody])
+    , testCase "a read-back with another head commit names the head alone; one into another base, the base alone" $ do
+        let movedHead = pullFrom 7 topic headB Ready "Add the thing" "A description.\n\nWith two paragraphs."
+            (moved, _, _) = openOn (reading 7 [movedHead]) anOpen
+        moved @?= Left (ReadBackDiffered $ ReadBackHead :| [])
+        let rebased = pullAt Open (branch "release") headA "A description.\n\nWith two paragraphs."
+            (elsewhere, _, _) = openOn (reading 7 [rebased]) anOpen
+        elsewhere @?= Left (ReadBackDiffered $ ReadBackBase :| [])
     , testCase "the state file the disk refuses after the post is PullStateUnusable, exit 6" $ do
         let refused = world {writeRefused = \path -> if path == stateFileOf 7 then Just NoPermission else Nothing}
             (result, _, calls) = openOn refused anOpen
@@ -227,7 +248,8 @@ openTests =
     ]
 
 
--- | @pr open@ refusing, each refusal beside its positive twin.
+-- | @pr open@ refusing, each refusal beside the case that passes (the
+-- control: the case that passes, so the rule fires on the fault alone).
 refusalTests :: [TestTree]
 refusalTests =
     [ testCase "a private term in the title: the hit's line, text and term; the plain title passes (control)" $ do
@@ -257,18 +279,21 @@ refusalTests =
     , testCase "a detached HEAD: refused with the commit; nothing is listed, nothing posted" $ do
         let (result, _, calls) = openOn (checkoutWith $ \held -> held {currentBranch = Nothing}) anOpen
         refusals <- assertRight result >>= assertLeft
-        NE.toList refusals @?= [NoCurrentBranch headA]
+        NE.toList refusals @?= [HeadDetached headA]
         calls @?= []
     , testCase "a branch never pushed, and one pushed at another commit: refused with both sides' commits" $ do
         never <- refusalsOf (checkoutWith $ \held -> held {remoteBranches = Map.empty}) anOpen
         never @?= [BranchNotPushed BranchNotPushedData {branch = topic, localHead = headA, remoteHead = Nothing}]
         elsewhere <- refusalsOf (checkoutWith $ \held -> held {remoteBranches = Map.fromList [(topic, headB)]}) anOpen
         elsewhere @?= [BranchNotPushed BranchNotPushedData {branch = topic, localHead = headA, remoteHead = Just headB}]
-    , testCase "a pull request open from the branch into the base already: refused with its number, nothing posted" $ do
+    , testCase "a pull request open from the branch already: refused with its number and whether its body is saved" $ do
         let (result, _, calls) = openOn alreadyOpen anOpen
         refusals <- assertRight result >>= assertLeft
-        NE.toList refusals @?= [PullAlreadyOpen $ PullNumber 6]
+        NE.toList refusals @?= [PullAlreadyOpen PullAlreadyOpenData {number = PullNumber 6, savedBody = NoBodySaved}]
         calls @?= [listedFromTopic]
+        -- With #6's body saved here, the refusal says so, and the next command replaces it from the file.
+        saved6 <- refusalsOf (alreadyOpen `savedFor` 6) anOpen
+        saved6 @?= [PullAlreadyOpen PullAlreadyOpenData {number = PullNumber 6, savedBody = BodySaved}]
     , testCase "several refusals at once: the title's, the body's, the branch's and the open one's, all, in order" $ do
         let held =
                 (checkoutWith $ \checkout -> checkout {remoteBranches = Map.empty})
@@ -280,7 +305,7 @@ refusalTests =
             @?= [ inTitle $ PrivateTermFound Hit {line = 1, text = "Add secret-host", term = term "secret-host"}
                 , inBody $ WrappedParagraph $ 2 :| []
                 , BranchNotPushed BranchNotPushedData {branch = topic, localHead = headA, remoteHead = Nothing}
-                , PullAlreadyOpen $ PullNumber 6
+                , PullAlreadyOpen PullAlreadyOpenData {number = PullNumber 6, savedBody = NoBodySaved}
                 ]
         exitCode (pullOpenRefusalExit $ NE.fromList refusals) @?= exitCode Refused
     , testCase "a body file that is not there is the call's error, exit 2; one the disk refuses, 6" $ do
@@ -290,8 +315,8 @@ refusalTests =
         exitCode (pullErrorExit $ PullFileUnread $ FileFailure "/work/none.md" NoPermission) @?= exitCode Unreachable
     ]
   where
-    inTitle refusal = TextRefused TextRefusedData {location = InTitle, refusal}
-    inBody refusal = TextRefused TextRefusedData {location = InBody, refusal}
+    inTitle refusal = OpenTextRefused TextRefusedData {location = InTitle, refusal}
+    inBody refusal = OpenTextRefused TextRefusedData {location = InBody, refusal}
     passes held input = do
         let (result, _, _) = openOn held input
         _ <- assertRight result >>= assertRight
@@ -301,16 +326,16 @@ refusalTests =
 -- | @pr ready@.
 readyTests :: [TestTree]
 readyTests =
-    [ testCase "a draft of ours: readied, read back as ready; golden; the search, the mutation and the read-back" $ do
+    [ testCase "a draft of ours: marked ready, read back as ready; golden; the search, the mutation, the read-back" $ do
         let (result, after, calls) = readyOn draftWorld aReady
         report <- assertRight result >>= assertRight
-        report @?= Readied (written7 Ready)
+        report @?= MarkedReady (written7 Ready)
         exitCode (pullReadyExit report) @?= exitCode Done
         assertGolden "pr-ready.json" report
         calls @?= [ListedMyOpenPulls, PostedReady $ nodeId "NODE_7", GotPull $ PullNumber 7]
         length (filter isGitHubCall calls) @?= readyRequests
         fmap (map (.readiness)) (Map.lookup repository after.pulls) @?= Just [Ready]
-    , testCase "not among the signed-in user's open pull requests (not ours, or merged): NotOurs, nothing posted" $ do
+    , testCase "not among the logged-in user's open pull requests (not ours, or merged): NotOurs, nothing posted" $ do
         let (notOurs, _, calls) = readyOn draftWorld {mine = Map.empty} aReady
         notOurs @?= Right (Left NotOurs)
         calls @?= [ListedMyOpenPulls]
@@ -327,20 +352,24 @@ readyTests =
     , testCase "--dry-run: the pre-check runs, nothing is posted or read back; golden carries the mutation" $ do
         let (result, _, calls) = dryReadyOn draftWorld aReady
         report <- assertRight result >>= assertRight
-        report
-            @?= WouldReady
-                WriteRequest
-                    { method = GraphQLMutation "markPullRequestReadyForReview"
-                    , path = graphqlPath
-                    , body = Aeson.object ["id" .= ("NODE_7" :: Text)]
-                    }
+        request <- case report of
+            ReadyNotSent {request} -> pure request
+            other -> assertFailure $ "expected the request, got " <> show other
+        request.path @?= graphqlPath
+        request.body @?= Aeson.object ["id" .= ("NODE_7" :: Text)]
+        writeRequestLine request @?= "POST /graphql markPullRequestReadyForReview"
         assertGolden "pr-ready-dry-run.json" report
+        requestPath report @?= Just "/graphql"
+        requestVerb report @?= Just "POST"
         calls @?= [ListedMyOpenPulls]
     , testCase "the mutation still answering a draft, and a read-back still a draft, are the readiness differing" $ do
         let (answered, _, _) = readyOn draftWorld {readyAnswer = Draft} aReady
-        answered @?= Left (ReadBackMismatch $ ReadBackReadiness :| [])
+        answered @?= Left (ReadBackDiffered $ ReadBackReadiness :| [])
         let (readBack, _, _) = readyOn (reading 7 [draft7]) {mine = draftWorld.mine} aReady
-        readBack @?= Left (ReadBackMismatch $ ReadBackReadiness :| [])
+        readBack @?= Left (ReadBackDiffered $ ReadBackReadiness :| [])
+        -- Both at once name the readiness once.
+        let (both, _, _) = readyOn (reading 7 [draft7]) {mine = draftWorld.mine, readyAnswer = Draft} aReady
+        both @?= Left (ReadBackDiffered $ ReadBackReadiness :| [])
     ]
 
 
@@ -356,28 +385,47 @@ bodyTests =
         let (result, _, calls) = bodyOn (bodyWorld `saved` "Older.\n") aBody
         result @?= Right (Left $ BodyMovedSinceRead :| [])
         calls @?= [GotPull $ PullNumber 7]
-    , testCase "unchanged: the file's body is GitHub's once normalised; nothing posted or read back, state kept" $ do
+    , testCase "unchanged: the file's body is GitHub's once normalized; nothing posted or read back; the golden" $ do
         let held = (bodyWorld `saved` "Old body.\n") `withFile` bodyOnDisk "Old body.  \n\n"
             (result, after, calls) = bodyOn held aBody
         report <- assertRight result >>= assertRight
         report @?= BodyUnchanged (PullNumber 7)
         exitCode (pullBodyExit report) @?= exitCode Done
+        assertGolden "pr-body-unchanged.json" report
         calls @?= [GotPull $ PullNumber 7]
         kept <- savedOn after 7
         kept.body @?= "Old body.\n"
-    , testCase "edited and read back as planned; golden; the state holds the new body; read, edit, read-back" $ do
+    , testCase "empty once normalized: refused beside the state's refusal, nothing posted; blank lines are empty" $ do
+        let (result, _, calls) = bodyOn (bodyWorld `withFile` bodyOnDisk "\n\n  \n") aBody
+        result @?= Right (Left $ BodyEmpty :| [BodyNeverRead])
+        calls @?= [GotPull $ PullNumber 7]
+        let (alone, _, _) = bodyOn ((bodyWorld `saved` "Old body.\n") `withFile` bodyOnDisk "") aBody
+        alone @?= Right (Left $ BodyEmpty :| [])
+        exitCode (pullBodyRefusalExit $ BodyEmpty :| []) @?= exitCode Refused
+    , testCase "replaced and read back as planned; golden; the state holds the new body; read, replace, read-back" $ do
         let (result, after, calls) = bodyOn (bodyWorld `saved` "Old body.\n") aBody
         report <- assertRight result >>= assertRight
-        report @?= BodyEdited (written7 Ready)
+        report @?= BodyReplaced (written7 Ready)
         assertGolden "pr-body.json" report
-        calls @?= [GotPull $ PullNumber 7, PatchedBody $ PullNumber 7, GotPull $ PullNumber 7]
+        calls @?= [GotPull $ PullNumber 7, ReplacedBody $ PullNumber 7, GotPull $ PullNumber 7]
         length (filter isGitHubCall calls) @?= bodyRequests
+        updated <- savedOn after 7
+        updated.body @?= "New body."
+    , testCase "a closed pull request's body is replaced and read back as closed: the state read before is planned" $ do
+        let closed7 = pullAt Closed (branch "main") headA "Old body.\n"
+            held = (bodyWorld {pulls = Map.fromList [(repository, [closed7])]}) `saved` "Old body.\n"
+            (result, after, calls) = bodyOn held aBody
+        report <- assertRight result >>= assertRight
+        report @?= BodyReplaced (written7 Ready)
+        calls @?= [GotPull $ PullNumber 7, ReplacedBody $ PullNumber 7, GotPull $ PullNumber 7]
         updated <- savedOn after 7
         updated.body @?= "New body."
     , testCase "--dry-run: the pre-checks run, nothing is posted; golden carries the request" $ do
         let (result, after, calls) = dryBodyOn (bodyWorld `saved` "Old body.\n") aBody
         report <- assertRight result >>= assertRight
         assertGolden "pr-body-dry-run.json" report
+        requestPath report @?= Just "/repos/example-org/example-repo/pulls/7"
+        requestVerb report @?= Just "PATCH"
         calls @?= [GotPull $ PullNumber 7]
         kept <- savedOn after 7
         kept.body @?= "Old body.\n"
@@ -386,17 +434,25 @@ bodyTests =
         result
             @?= Right
                 ( Left $
-                    BodyTextRefused (PrivateTermFound hitInFile) :| [BodyNeverRead]
+                    BodyTextRefused TextRefusedData {location = InBody, refusal = PrivateTermFound hitInFile}
+                        :| [BodyNeverRead]
                 )
     , testCase "a read-back with another body after the edit is the body differing; the state keeps the old body" $ do
         let decoy = pullFrom 7 topic headA Ready "Add the thing" "Something else."
             held = reading 7 [current7, decoy] `saved` "Old body.\n"
             (result, after, _) = bodyOn held {pulls = bodyWorld.pulls, disk = held.disk} aBody
-        result @?= Left (ReadBackMismatch $ ReadBackBody :| [])
+        result @?= Left (ReadBackDiffered $ ReadBackBody :| [])
         kept <- savedOn after 7
         kept.body @?= "Old body.\n"
+    , testCase "a read-back with another title after the edit names the title; another head commit, the head" $ do
+        let retitled = pullFrom 7 topic headA Ready "Another title" "New body."
+            (title', _, _) = bodyOn (replaced [current7, retitled]) aBody
+        title' @?= Left (ReadBackDiffered $ ReadBackTitle :| [])
+        let pushed = pullFrom 7 topic headB Ready "Add the thing" "New body."
+            (head', _, _) = bodyOn (replaced [current7, pushed]) aBody
+        head' @?= Left (ReadBackDiffered $ ReadBackHead :| [])
     , testCase "--current: the body as GitHub holds it, exact, and saved verbatim; goldens; one read" $ do
-        let held = bodyWorld {pulls = Map.fromList [(repository, [crlf7])]}
+        let held = bodyWorld {pulls = Map.fromList [(repository, [twoLinesWithReturns7])]}
             (result, after, calls) = currentOn held aCurrent
         report <- assertRight result
         report @?= PullBodyCurrentReport {number = PullNumber 7, body = "Line one.\r\nLine two.\r\n"}
@@ -427,8 +483,9 @@ filesTests =
         calls @?= [GotFiles $ PullNumber 7]
         length (filter isGitHubCall calls) @?= filesRequests
         getFilesRequests 250 @?= 3
-    , testCase "a number GitHub does not have is NotFound at the files path, the caller's usage error" $ do
+    , testCase "a number GitHub does not have is NotFound at the files path, a read's failure, a usage error" $ do
         let (result, _, _) = filesOn filesWorld FilesInput {repository, number = PullNumber 8}
+        result @?= Left (PullReadFailed $ NotFound $ pullFilesPath repository $ PullNumber 8)
         failure <- assertLeft result
         exitCode (pullErrorExit failure) @?= exitCode UsageError
     ]
@@ -441,20 +498,22 @@ textTests =
         let text = renderPullOpen $ Opened $ written7 Ready
         assertVerdictAscii text
         text @?= "OK: opened #7 ready " <> headA.unSha <> " into main " <> url7 <> "\n"
-        renderPullOpen (Opened $ written7 Draft) @?= "OK: opened #7 draft " <> placeWords <> "\n"
-        T.lines (renderPullOpen $ WouldOpen $ postRequest openBody)
+        renderPullOpen (Opened $ written7 Draft) @?= "OK: opened #7 draft " <> commitBaseUrl <> "\n"
+        T.lines (renderPullOpen OpenNotSent {request = postRequest openBody})
             @?= ["OK: dry run, nothing sent", "request: POST /repos/example-org/example-repo/pulls"]
-    , testCase "ready and body: their verdicts; the mutation's request line names it; unchanged says nothing sent" $ do
-        renderPullReady (Readied $ written7 Ready)
-            @?= "OK: #7 is ready for review " <> headA.unSha <> " into main " <> url7 <> "\n"
-        let mutation = GraphQLMutation "markPullRequestReadyForReview"
-        T.lines (renderPullReady $ WouldReady (postRequest $ Aeson.object []) {method = mutation, path = graphqlPath})
+    , testCase "ready and body: the same five facts after their verb; the mutation's request line names it" $ do
+        renderPullReady (MarkedReady $ written7 Ready)
+            @?= "OK: marked ready: #7 ready " <> headA.unSha <> " into main " <> url7 <> "\n"
+        -- The mutation's request, as the dry run answers it.
+        let (dry, _, _) = dryReadyOn draftWorld aReady
+        notSent <- assertRight dry >>= assertRight
+        T.lines (renderPullReady notSent)
             @?= ["OK: dry run, nothing sent", "request: POST /graphql markPullRequestReadyForReview"]
-        renderPullBody (BodyEdited $ written7 Ready)
-            @?= "OK: the body of #7 replaced " <> headA.unSha <> " into main " <> url7 <> "\n"
+        renderPullBody (BodyReplaced $ written7 Draft)
+            @?= "OK: body replaced: #7 draft " <> headA.unSha <> " into main " <> url7 <> "\n"
         renderPullBody (BodyUnchanged $ PullNumber 7) @?= "OK: the body of #7 is unchanged; nothing sent\n"
         T.lines
-            (renderPullBody $ WouldEdit (postRequest $ Aeson.object []) {method = RestPatch})
+            (renderPullBody ReplaceNotSent {request = (postRequest $ Aeson.object []) {method = RestPatch}})
             @?= ["OK: dry run, nothing sent", "request: PATCH /repos/example-org/example-repo/pulls"]
     , testCase "--current: the verdict counts the lines; the body indented, a line end's return dropped, a control" $ do
         let text = renderPullBodyCurrent $ currentOf "Line one.\r\nLi\rne two.\r\n"
@@ -463,6 +522,20 @@ textTests =
         assertNotContains "\r" text
         renderPullBodyCurrent PullBodyCurrentReport {number = PullNumber 7, body = ""}
             @?= "OK: the body of #7 read, 0 lines, saved\n"
+    , testCase "--current: a long body is cut on a line boundary; the lines left out counted, the state file named" $ do
+        -- Each line prints as four spaces, 96 characters and a newline: 101; the cut lands on a line boundary.
+        let line = T.replicate 96 "x"
+            body = T.intercalate "\n" $ replicate 300 line
+            text = renderPullBodyCurrent $ currentOf body
+            printed = T.lines text
+            shown = length printed - 2
+        take 1 printed @?= ["OK: the body of #7 read, 300 lines, saved"]
+        assertLastLine "the 102 lines left out are in pulls/7.json under the state dir, and under --json" text
+        shown @?= 198
+        shown * 101 <= currentBodyShown @? "the block printed stays within the limit"
+        (shown + 1) * 101 > currentBodyShown @? "one more line would pass it"
+        -- A body within the limit prints whole, with no closing line.
+        assertLastLine ("    " <> line) $ renderPullBodyCurrent $ currentOf $ T.intercalate "\n" $ replicate 100 line
     , testCase "files: the verdict sums the lines; one aligned line per file; a path with a control folded" $ do
         let text = renderPullFiles PullFilesReport {number = PullNumber 7, files = heldFiles}
         assertVerdictAscii text
@@ -484,19 +557,17 @@ textTests =
 lawTests :: [TestTree]
 lawTests =
     [ testCase "the exits open, ready and body produce are exactly their help's lists; files' is done alone" $ do
-        let writes =
-                [ pullErrorExit $ PullWrite $ Rejected rejectedOpen
-                , pullErrorExit $ ReadBackMismatch $ ReadBackTitle :| []
-                ]
+        -- The error exits are every PullError's through the enumeration below, less the universal 2 and 6.
+        let errorExits = filter (`notElem` [UsageError, Unreachable]) $ map (pullErrorExit . fst) everyPullError
             openExits =
-                [pullOpenExit $ Opened $ written7 Ready, pullOpenRefusalExit $ NoCurrentBranch headA :| []] <> writes
-            readyExits = [pullReadyExit $ Readied $ written7 Ready, pullReadyRefusalExit NotOurs] <> writes
+                [pullOpenExit $ Opened $ written7 Ready, pullOpenRefusalExit $ HeadDetached headA :| []] <> errorExits
+            readyExits = [pullReadyExit $ MarkedReady $ written7 Ready, pullReadyRefusalExit NotOurs] <> errorExits
             bodyExits =
                 [ pullBodyExit $ BodyUnchanged $ PullNumber 7
                 , pullBodyCurrentExit PullBodyCurrentReport {number = PullNumber 7, body = ""}
                 , pullBodyRefusalExit $ BodyNeverRead :| []
                 ]
-                    <> writes
+                    <> errorExits
         sort (nub $ map exitCode openExits) @?= sort (map (exitCode . fst) openExitHelp)
         sort (nub $ map exitCode readyExits) @?= sort (map (exitCode . fst) readyExitHelp)
         sort (nub $ map exitCode bodyExits) @?= sort (map (exitCode . fst) bodyExitHelp)
@@ -505,24 +576,35 @@ lawTests =
     , testCase "every PullError through pullErrorExit: a refused write 3, a failed write by its failure, the rest" $
         mapM_
             (\(failure, expected) -> assertEqual (show failure) (exitCode expected) $ exitCode $ pullErrorExit failure)
-            [ (PullRead Challenged, Unreachable)
-            , (PullRead $ NotFound $ pullsPath repository, UsageError)
-            , (PullWrite Challenged, Refused)
-            , (PullWrite $ Rejected rejectedOpen, Refused)
-            , (PullWrite $ ServerError 502, Unreachable)
-            , (ReadBackMismatch $ ReadBackState :| [], ReadBackDiffers)
-            , (PullGitFailed $ GitUnavailable $ ProgramNotFound "git", Unreachable)
-            , (PullFileUnread $ FileFailure "/f" Missing, UsageError)
-            , (PullFileUnread $ FileFailure "/f" NoPermission, Unreachable)
-            , (PullStateUnusable $ StateFailure "/s" $ StateUnwritable NoPermission, Unreachable)
-            ]
+            everyPullError
     , testCase "the help's state file is the path rule's: pulls/<pr>.json under the state dir" $ do
         pullStateFile (StateDir "/s") (PullNumber 7) @?= "/s/pulls/7.json"
         let relative = T.unpack $ T.replace "<pr>" "7" $ T.pack pullStateFileHelp
         "/s" </> relative @?= pullStateFile (StateDir "/s") (PullNumber 7)
     , testCase "the request constants: open 3, ready 3, body 3 and 1 under --current, files 1" $
         (openRequests, readyRequests, bodyRequests, bodyCurrentRequests, filesRequests) @?= (3, 3, 3, 1, 1)
+    , testCase "the body limit is 65536, as community captures of the API's refusal spell it" $
+        bodyLimit @?= 65536
+    , testCase "the base: --base when given, else the profile's default-base, else nothing" $ do
+        openBase (Just $ branch "given") (Just $ branch "main") @?= Just (branch "given")
+        openBase Nothing (Just $ branch "main") @?= Just (branch "main")
+        openBase Nothing Nothing @?= Nothing
     ]
+  where
+    -- Every PullError constructor with the exit it stands for.
+    everyPullError =
+        [ (PullReadFailed Challenged, Unreachable)
+        , (PullReadFailed $ NotFound $ pullsPath repository, UsageError)
+        , (PullWriteFailed Challenged, Refused)
+        , (PullWriteFailed $ Rejected rejectedOpen, Refused)
+        , (PullWriteFailed $ GraphQLErrors ["Pull request is not a draft."], Refused)
+        , (PullWriteFailed $ ServerError 502, Unreachable)
+        , (ReadBackDiffered $ ReadBackState :| [], ReadBackDiffers)
+        , (PullGitFailed $ GitUnavailable $ ProgramNotFound "git", Unreachable)
+        , (PullFileUnread $ FileFailure "/f" Missing, UsageError)
+        , (PullFileUnread $ FileFailure "/f" NoPermission, Unreachable)
+        , (PullStateUnusable $ StateFailure "/s" $ StateUnwritable NoPermission, Unreachable)
+        ]
 
 
 -- | What a run on the fakes yields: the result, the world after and the
@@ -560,12 +642,35 @@ dryReadyOn held input = onFakes held $ runPullWritesDryRun $ readyPull input
 
 -- | Replace a body on a world through the fake pull writes.
 bodyOn :: World -> BodyInput -> Ran (Either PullError (Either (NonEmpty BodyRefusal) PullBodyReport))
-bodyOn held input = onFakes held $ runPullWritesFake $ replaceBody input
+bodyOn held input = onFakes held $ runPullWritesFake $ replacePullBody input
 
 
 -- | Replace a body on a world through the pull writes that send nothing.
 dryBodyOn :: World -> BodyInput -> Ran (Either PullError (Either (NonEmpty BodyRefusal) PullBodyReport))
-dryBodyOn held input = onFakes held $ runPullWritesDryRun $ replaceBody input
+dryBodyOn held input = onFakes held $ runPullWritesDryRun $ replacePullBody input
+
+
+-- | The request a dry-run report carries, read from its JSON form by
+-- the key the help names: its path.
+requestPath :: (Aeson.ToJSON report) => report -> Maybe Text
+requestPath = requestField "path"
+
+
+-- | The verb of the request a dry-run report carries, as its JSON form
+-- spells it.
+requestVerb :: (Aeson.ToJSON report) => report -> Maybe Text
+requestVerb = requestField "method"
+
+
+-- | A text field of the @request@ object in a report's JSON form.
+requestField :: (Aeson.ToJSON report) => Aeson.Key -> report -> Maybe Text
+requestField key report = case Aeson.toJSON report of
+    Aeson.Object fields -> case KeyMap.lookup "request" fields of
+        Just (Aeson.Object request) -> case KeyMap.lookup key request of
+            Just (Aeson.String text) -> Just text
+            _ -> Nothing
+        _ -> Nothing
+    _ -> Nothing
 
 
 -- | Read the current body on a world.
@@ -634,8 +739,9 @@ url7 = "https://github.test/example-org/example-repo/pull/7"
 
 -- | What a write of pull request 7 prints at the readiness: commit @a@
 -- into main.
-written7 :: Readiness -> Written
-written7 readiness = Written {number = PullNumber 7, readiness, headSha = headA, base = branch "main", url = Url url7}
+written7 :: Readiness -> WrittenPull
+written7 readiness =
+    WrittenPull {number = PullNumber 7, readiness, headSha = headA, base = branch "main", url = Url url7}
 
 
 -- | The request the open sends for the main world's title and body.
@@ -650,9 +756,11 @@ openBody =
         ]
 
 
--- | A 422 on the open, as GitHub refuses a write.
+-- | A 422 on the open, as GitHub rejects a write: one error with its
+-- own message.
 rejectedOpen :: RejectedWrite
-rejectedOpen = RejectedWrite {path = pullsPath repository, status = 422, message = "Validation Failed", errors = ["m"]}
+rejectedOpen =
+    rejectedWrite (pullsPath repository) 422 "Validation Failed" [(codedError "custom") {message = Just "m"}]
 
 
 -- | The main world: the checkout on @topic@ at commit @a@, pushed; one
@@ -692,11 +800,11 @@ reading number scripted = world {pullReads = Map.fromList [((repository, PullNum
 -- | An open of the title and the body file at the readiness, into main,
 -- with one private term beside the held ones.
 openWith :: Title -> FilePath -> Readiness -> OpenInput
-openWith heading bodyFile readiness =
+openWith titleText bodyFile readiness =
     OpenInput
         { repository
         , root
-        , title = heading
+        , title = titleText
         , bodyFile
         , base = branch "main"
         , readiness
@@ -712,7 +820,20 @@ anOpen = openWith (title "Add the thing") bodyPath Ready
 
 -- | The listing the open makes: from @topic@ into main.
 listedFromTopic :: FakeCall
-listedFromTopic = ListedOpenPullsFrom OpenPullsFromData {headBranch = topic, base = branch "main"}
+listedFromTopic = ListedOpenPullsFromHead OpenPullsFromData {headBranch = topic, base = branch "main"}
+
+
+-- | A world with the body of the pull request saved as read, under the
+-- number.
+savedFor :: World -> Int -> World
+savedFor held number =
+    held
+        { disk =
+            Map.insert
+                (stateFileOf number)
+                (LBS.toStrict $ encodeStateFile pullStateCodec $ SavedBody "Other body.")
+                held.disk
+        }
 
 
 -- | Pull request 7 as a draft from @topic@ at commit @a@.
@@ -740,8 +861,33 @@ current7 = pullFrom 7 topic headA Ready "Add the thing" "Old body.\n"
 
 
 -- | Pull request 7 open with a body of two lines ending in @\\r\\n@.
-crlf7 :: PullRequest
-crlf7 = pullFrom 7 topic headA Ready "Add the thing" "Line one.\r\nLine two.\r\n"
+twoLinesWithReturns7 :: PullRequest
+twoLinesWithReturns7 = pullFrom 7 topic headA Ready "Add the thing" "Line one.\r\nLine two.\r\n"
+
+
+-- | The body world with pull request 7's successive reads scripted, the
+-- body saved as the first read's.
+replaced :: [PullRequest] -> World
+replaced scripted = (reading 7 scripted) {pulls = bodyWorld.pulls, disk = (bodyWorld `saved` "Old body.\n").disk}
+
+
+-- | Pull request 7 titled @Add the thing@, at the state, into the base,
+-- at the commit, with the body; built whole, since the fields are
+-- shared across records.
+pullAt :: PullState -> Branch -> Sha -> Text -> PullRequest
+pullAt state base sha body =
+    PullRequest
+        { number = PullNumber 7
+        , state
+        , head = PullHead {branch = topic, sha}
+        , base
+        , title = "Add the thing"
+        , body
+        , readiness = Ready
+        , mergeable = MergeableUnknown
+        , author = login "example-user"
+        , url = Url url7
+        }
 
 
 -- | The main world holding pull request 7 with its old body, the body
@@ -807,8 +953,8 @@ currentOf body = PullBodyCurrentReport {number = PullNumber 7, body}
 
 
 -- | The commit, the base and the url as the verdicts print them.
-placeWords :: Text
-placeWords = headA.unSha <> " into main " <> url7
+commitBaseUrl :: Text
+commitBaseUrl = headA.unSha <> " into main " <> url7
 
 
 -- | A world holding pull request 7's files and nothing else.

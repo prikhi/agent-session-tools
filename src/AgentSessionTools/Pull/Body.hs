@@ -1,20 +1,16 @@
 {- | @agent-session-tools pr body@: a pull request's body replaced from
-a file only after the pre-checks and read back after ('replaceBody'),
-or read from GitHub and saved ('currentBody'). The facts are read in
-order (the file; the saved body; the pull request as GitHub holds it),
-the edit decided by 'AgentSessionTools.Pull.Internal.Prechecks.bodyPlan'
-with every refusal at once, a body GitHub holds already reported
-unchanged with nothing sent, else the edit posted through 'PullWrites'
-(which sends nothing under @--dry-run@ and answers the request), then
-the pull request read back, compared with the plan and its body saved.
-The state is written after the read-back: a read-back that differs
-leaves the file as it was, holding the body read before the write,
-which the next edit then refuses as moved. The types are
-"AgentSessionTools.Pull.Types", the errors "AgentSessionTools.Pull.Failure".
+a file only after the pre-checks and read back after
+('replacePullBody'), or read from GitHub and saved ('currentBody').
+The facts are read in order (the file; the body saved in the state
+file; the pull request as GitHub holds it) and the edit decided by
+'AgentSessionTools.Pull.Internal.Prechecks.bodyPlan'. The state file
+is written after the read-back: a read-back that differs leaves it as
+it was (the body an earlier run saved), so the next edit refuses the
+pull request's body as moved. The types are "AgentSessionTools.Pull.Types".
 -}
 module AgentSessionTools.Pull.Body
     ( BodyInput (..)
-    , replaceBody
+    , replacePullBody
     , CurrentInput (..)
     , currentBody
     ) where
@@ -24,7 +20,7 @@ import Data.List.NonEmpty (NonEmpty)
 import Effectful (Eff, (:>))
 
 import AgentSessionTools.Files (Files)
-import AgentSessionTools.GitHub.Effect.PullWrites (PullWrites, editBody)
+import AgentSessionTools.GitHub.Effect.PullWrites (PullWrites, replaceBody)
 import AgentSessionTools.GitHub.Effect.Pulls (Pulls)
 import AgentSessionTools.GitHub.Pull (PullRequest (..))
 import AgentSessionTools.GitHub.Types (PullNumber, Repository)
@@ -40,7 +36,7 @@ import AgentSessionTools.Pull.Internal.Read
     , readPull
     , readSavedBody
     , saveBody
-    , written
+    , writtenPull
     )
 import AgentSessionTools.Pull.Internal.ReadBack (Expected (..))
 import AgentSessionTools.Pull.Types (BodyRefusal, PullBodyCurrentReport (..), PullBodyReport (..))
@@ -55,7 +51,8 @@ data BodyInput = BodyInput
     , bodyFile :: FilePath
     -- ^ The file holding the new body.
     , terms :: [Term]
-    -- ^ Every private term, the profiles' and the held ones.
+    -- ^ Every private term: every profile's, and the ones held in code
+    -- ('AgentSessionTools.Private.heldTerms').
     , stateFile :: FilePath
     -- ^ The state file @pulls/\<pr\>.json@: the body last read, and
     -- where the read-back's body is saved.
@@ -63,41 +60,45 @@ data BodyInput = BodyInput
     deriving stock (Eq, Show)
 
 
--- | Replace the body: the file read, the saved body and the pull request
--- read; every refusal at once ('BodyRefusal'), nothing written; the
--- file's body already GitHub's, 'BodyUnchanged' with nothing sent; else
--- the edit posted, the read-back (compared on the state, the head, the
--- base, the title and the readiness read before the write, and the body
--- planned), the body saved verbatim and 'BodyEdited'; under @--dry-run@,
--- 'WouldEdit' with the request. A 'PullError' when a read, the write,
--- the read-back or the state file failed.
-replaceBody
+-- | Replace the body. The outcomes: every 'BodyRefusal' at once,
+-- nothing written (the inner @Left@); 'BodyUnchanged' with nothing sent
+-- when the file's body is already GitHub's; 'BodyReplaced' after the
+-- post, the read-back (its open state, head, base, title and readiness
+-- read before the write, and the body planned) and the save (the inner
+-- @Right@); 'ReplaceNotSent' with the request under @--dry-run@; a
+-- 'PullError' when a read, the write, the read-back or the state file
+-- failed (the outer @Left@).
+replacePullBody
     :: (Pulls :> es, PullWrites :> es, Files :> es, Log :> es)
     => BodyInput -> Eff es (Either PullError (Either (NonEmpty BodyRefusal) PullBodyReport))
-replaceBody input = runExceptT $ do
-    file <- readBodyFile input.bodyFile
+replacePullBody input = runExceptT $ do
+    decoded <- readBodyFile input.bodyFile
     saved <- readSavedBody input.stateFile
     current <- readPull input.repository input.number
-    case bodyPlan input.terms BodyFacts {file, saved, current} of
+    case bodyPlan input.terms BodyFacts {decoded, saved, current} of
         Left refusals -> pure $ Left refusals
         Right KeepBody -> pure $ Right $ BodyUnchanged input.number
         Right (PostBody body) ->
-            orFail PullWrite (editBody input.repository input.number body) >>= \case
-                NotSent request -> pure $ Right $ WouldEdit request
+            orFail PullWriteFailed (replaceBody input.repository input.number body) >>= \case
+                NotSent request -> pure $ Right ReplaceNotSent {request}
+                -- The reply's pull request is not used: the read-back is read instead.
                 Posted _ -> do
-                    pull <- readBackAgainst input.repository input.number [] $ expected current body
+                    pull <- readBackAgainst input.repository input.number $ expected current body
                     saveBody input.stateFile pull
-                    pure $ Right $ BodyEdited $ written pull
+                    pure $ Right $ BodyReplaced $ writtenPull pull
   where
-    -- The plan: the pull request as read before the write, with the
-    -- body replaced.
+    -- What the read-back must show: the pull request as read before
+    -- the write (its open state among the fields), with the body
+    -- replaced; the write's own reply is not compared.
     expected current body =
         Expected
-            { head = Just current.head
+            { state = current.state
+            , head = Just current.head
             , base = Just current.base
             , title = Just current.title
             , body = Just body
             , readiness = current.readiness
+            , answered = Nothing
             }
 
 
@@ -114,9 +115,12 @@ data CurrentInput = CurrentInput
 
 
 -- | Read the body GitHub holds and save it verbatim, so the next
--- @body N FILE@ can tell a body that moved; the report carries it
--- exact. A 'PullError' when the read or the state file failed.
-currentBody :: (Pulls :> es, Files :> es, Log :> es) => CurrentInput -> Eff es (Either PullError PullBodyCurrentReport)
+-- @body N FILE@ can detect a body another writer changed since; the
+-- report carries it exact. A 'PullError' when the read or the state
+-- file failed.
+currentBody
+    :: (Pulls :> es, Files :> es, Log :> es)
+    => CurrentInput -> Eff es (Either PullError PullBodyCurrentReport)
 currentBody input = runExceptT $ do
     pull <- readPull input.repository input.number
     saveBody input.stateFile pull

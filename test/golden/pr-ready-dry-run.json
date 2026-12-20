@@ -1,8 +1,9 @@
 {
-  "tag": "WouldReady",
-  "contents": {
-    "method": {"tag": "GraphQLMutation", "contents": "markPullRequestReadyForReview"},
+  "tag": "ReadyNotSent",
+  "request": {
+    "method": "POST",
     "path": "/graphql",
+    "mutation": "markPullRequestReadyForReview",
     "body": {"id": "NODE_7"}
   }
 }

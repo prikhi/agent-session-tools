@@ -18,7 +18,8 @@ import Data.ByteString.Char8 qualified as BC
 import Hedgehog.Gen qualified as Gen
 import Hedgehog.Range qualified as Range
 
-import AgentSessionTools.GitHub.Failure (ApiFailure (..), RejectedWrite (..))
+import AgentSessionTools.Build (codedError, rejectedWrite)
+import AgentSessionTools.GitHub.Failure (ApiFailure (..), RejectedError (..), RejectedReason (..), RejectedWrite (..))
 import AgentSessionTools.GitHub.Internal.Http.RateLimit
     ( fallbackWait
     , maxRateLimitRetries
@@ -50,16 +51,20 @@ tests =
                 judge (Reply 302 [("location", "https://elsewhere.test/")] "") @?= Just (UnexpectedStatus 302)
                 judge (Reply 422 json "{}") @?= Just (UnexpectedStatus 422)
         , testCase
-            "a write's 409 or 422 is Rejected with the body's message; a read's stays unexpected; a write's 403 and 404 as a read's"
+            ( "a write's 409 or 422 is Rejected with the body's message; a read's stays unexpected;"
+                <> " a write's 403 and 404 as a read's"
+            )
             $ do
                 let refused = "{\"message\":\"Validation Failed\",\"errors\":[{\"code\":\"custom\",\"message\":\"m\"}]}"
+                    custom = (codedError "custom") {message = Just "m"}
                 classify Write clockNow path (Reply 422 json refused)
-                    @?= Just (Rejected RejectedWrite {path, status = 422, message = "Validation Failed", errors = ["m"]})
+                    @?= Just (Rejected $ rejectedWrite path 422 "Validation Failed" [custom])
                 classify Write clockNow path (Reply 409 json "{\"message\":\"Conflict\"}")
-                    @?= Just (Rejected RejectedWrite {path, status = 409, message = "Conflict", errors = []})
-                classify Read clockNow path (Reply 409 json "{\"message\":\"Conflict\"}") @?= Just (UnexpectedStatus 409)
+                    @?= Just (Rejected $ rejectedWrite path 409 "Conflict" [])
+                classify Read clockNow path (Reply 409 json "{\"message\":\"Conflict\"}")
+                    @?= Just (UnexpectedStatus 409)
                 classify Write clockNow path (Reply 422 json "not json")
-                    @?= Just (Rejected RejectedWrite {path, status = 422, message = "not json", errors = []})
+                    @?= Just (Rejected RejectedWrite {path, status = 422, reason = UnshapedBody "not json"})
                 classify Write clockNow path (Reply 403 json "{}") @?= Just Challenged
                 classify Write clockNow path (Reply 404 json "{}") @?= Just (NotFound path)
                 classify Write clockNow path (Reply 201 json "{}") @?= Nothing

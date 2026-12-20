@@ -1,12 +1,13 @@
-{- | The reads the @pr@ commands share, each lifted into the command's
-error ('orFail') and deciding nothing: the body file as text
-('readBodyFile'), the saved body ('readSavedBody'), one pull request
-('readPull'), the read-back after a write ('readBackAgainst': the pull
-request read again and compared with the plan through
-"AgentSessionTools.Pull.Internal.ReadBack", every differing field an
-error), the body saved verbatim ('saveBody') and the facts a write
-prints ('written'). In the commands' layer under the command's Internal
-tree, as the checks' shared reads are.
+{- | The reads, and the one write, the @pr@ commands share, deciding
+nothing: each lifted into the command's error ('orFail'); the body
+file as text ('readBodyFile'), the saved body ('readSavedBody'), one
+pull request ('readPull'), the read-back after a write
+('readBackAgainst': the pull request read again and compared with what
+the write expected through "AgentSessionTools.Pull.Internal.ReadBack",
+every differing field an error), the body saved verbatim ('saveBody',
+the one write) and the facts a write prints ('writtenPull'). In the
+commands' layer under the command's Internal tree, as
+"AgentSessionTools.Checks.Internal.Read" is for the @checks@ group.
 -}
 module AgentSessionTools.Pull.Internal.Read
     ( orFail
@@ -15,14 +16,12 @@ module AgentSessionTools.Pull.Internal.Read
     , readPull
     , readBackAgainst
     , saveBody
-    , written
+    , writtenPull
     ) where
 
 import Control.Monad.Trans.Except (ExceptT (..), throwE)
 import Data.Bifunctor (first)
-import Data.List (nub)
 import Data.List.NonEmpty (nonEmpty)
-import Data.Text (Text)
 import Effectful (Eff, (:>))
 
 import AgentSessionTools.Files (Files, readBytes)
@@ -31,10 +30,10 @@ import AgentSessionTools.GitHub.Pull (PullHead (..), PullRequest (..))
 import AgentSessionTools.GitHub.Types (PullNumber, Repository)
 import AgentSessionTools.Log (Log)
 import AgentSessionTools.Pull.Failure (PullError (..))
-import AgentSessionTools.Pull.Internal.Prechecks (decodeBody)
+import AgentSessionTools.Pull.Internal.Prechecks (DecodedBody, decodeBody)
 import AgentSessionTools.Pull.Internal.ReadBack (Expected, differingFields)
 import AgentSessionTools.Pull.State (SavedBody (..), pullStateCodec)
-import AgentSessionTools.Pull.Types (ReadBackField, Written (..))
+import AgentSessionTools.Pull.Types (WrittenPull (..))
 import AgentSessionTools.State (readState, writeState)
 
 
@@ -44,9 +43,10 @@ orFail :: (Monad m) => (failure -> PullError) -> m (Either failure a) -> ExceptT
 orFail wrap reading = ExceptT $ first wrap <$> reading
 
 
--- | The body file as text, or the offset where it stops being UTF-8; a
+-- | The body file decoded ('DecodedBody': the text, or where it stops
+-- being UTF-8, a fact the plan refuses on, so it rides in the value); a
 -- file that could not be read is 'PullFileUnread'.
-readBodyFile :: (Files :> es) => FilePath -> ExceptT PullError (Eff es) (Either Int Text)
+readBodyFile :: (Files :> es) => FilePath -> ExceptT PullError (Eff es) DecodedBody
 readBodyFile path = decodeBody <$> orFail PullFileUnread (readBytes path)
 
 
@@ -57,35 +57,36 @@ readSavedBody path = orFail PullStateUnusable $ readState path pullStateCodec
 
 
 -- | One pull request, as GitHub holds it; a read that fails is
--- 'PullRead'.
+-- 'PullReadFailed'.
 readPull :: (Pulls :> es) => Repository -> PullNumber -> ExceptT PullError (Eff es) PullRequest
-readPull repository number = orFail PullRead $ getPull repository number
+readPull repository number = orFail PullReadFailed $ getPull repository number
 
 
--- | The pull request read again after a write and compared with the
--- plan: the fields that differ, after any the caller knew to differ
--- before the read (the mutation's own answer, say), each once, are
--- 'ReadBackMismatch'; else the pull request as read.
+-- | The pull request read again after a write and compared with what
+-- the write expected: the fields that differ ('differingFields') are
+-- 'ReadBackDiffered'; else the pull request as read.
 readBackAgainst
-    :: (Pulls :> es)
-    => Repository -> PullNumber -> [ReadBackField] -> Expected -> ExceptT PullError (Eff es) PullRequest
-readBackAgainst repository number known expected = do
+    :: (Pulls :> es) => Repository -> PullNumber -> Expected -> ExceptT PullError (Eff es) PullRequest
+readBackAgainst repository number expected = do
     pull <- readPull repository number
-    case nonEmpty $ nub $ differingFields expected pull <> known of
-        Just fields -> throwE $ ReadBackMismatch fields
+    case nonEmpty $ differingFields expected pull of
+        Just fields -> throwE $ ReadBackDiffered fields
         Nothing -> pure pull
 
 
--- | Save the pull request's body, verbatim, as the state file; a file
--- the disk refuses is 'PullStateUnusable'.
+-- | Save the pull request's body, verbatim, as the state file
+-- ('writeState' logs the path, hence 'Log'); a file the disk refuses
+-- is 'PullStateUnusable'.
 saveBody :: (Files :> es, Log :> es) => FilePath -> PullRequest -> ExceptT PullError (Eff es) ()
 saveBody path pull = orFail PullStateUnusable $ writeState path pullStateCodec SavedBody {body = pull.body}
 
 
--- | What a write prints, from the pull request as read back.
-written :: PullRequest -> Written
-written pull =
-    Written
+-- | The facts a write prints, from the pull request as read back: its
+-- number, readiness, head commit, base and url. From pull request 7
+-- read back ready at commit @a@ into @main@ the value holds those five.
+writtenPull :: PullRequest -> WrittenPull
+writtenPull pull =
+    WrittenPull
         { number = pull.number
         , readiness = pull.readiness
         , headSha = pull.head.sha

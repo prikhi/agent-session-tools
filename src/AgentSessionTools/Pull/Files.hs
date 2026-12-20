@@ -1,7 +1,7 @@
 {- | @agent-session-tools pr files@: every file a pull request changes,
-past the page cut, in one typed report. The one read is 'getFiles' of
-the 'Pulls' effect, paged by the request layer. The types are
-"AgentSessionTools.Pull.Types", the errors
+past GitHub's per-page cut (every page fetched by the request layer),
+in one typed report. The one read is 'getFiles' of the 'Pulls' effect.
+The types are "AgentSessionTools.Pull.Types", the errors
 "AgentSessionTools.Pull.Failure".
 -}
 module AgentSessionTools.Pull.Files
@@ -34,4 +34,4 @@ data FilesInput = FilesInput
 listFiles :: (Pulls :> es) => FilesInput -> Eff es (Either PullError PullFilesReport)
 listFiles input =
     getFiles input.repository input.number
-        <&> bimap PullRead (\files -> PullFilesReport {number = input.number, files})
+        <&> bimap PullReadFailed (\files -> PullFilesReport {number = input.number, files})

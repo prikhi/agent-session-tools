@@ -1,10 +1,10 @@
 {- | The @pr@ state file @pulls/\<pr\>.json@: where it lies
 ('pullStateFile'), its shape ('SavedBody': the body as GitHub last
-returned it, verbatim) and its codec. @pr open@, @pr body N FILE@ and
-@pr body N --current@ write it after their read-back; @pr body N FILE@
-reads it to refuse a body that moved under another writer, comparing
-GitHub's current body with the saved one by equality, so no hash is
-kept: the thing compared is the thing saved.
+returned it, verbatim) and its codec. @pr open@ and @pr body N FILE@
+write it after their read-back, and @pr body N --current@ after its
+read; @pr body N FILE@ reads it to refuse a body that moved under
+another writer, comparing GitHub's current body with the saved one by
+equality, so no hash is kept: the thing compared is the thing saved.
 -}
 module AgentSessionTools.Pull.State
     ( SavedBody (..)
@@ -24,10 +24,7 @@ import AgentSessionTools.State (StateCodec, StateDir, recordCodec, stateFilePath
 -- | The state file @pulls/\<pr\>.json@: the body as GitHub last returned
 -- it, exact (its line ends and trailing spaces kept), since the next
 -- edit compares GitHub's body with it by equality.
-newtype SavedBody = SavedBody
-    { body :: Text
-    -- ^ The body, verbatim.
-    }
+newtype SavedBody = SavedBody {body :: Text}
     deriving stock (Eq, Show, Generic)
 
 
@@ -38,8 +35,8 @@ instance FromJSON SavedBody
 
 
 -- | Where a pull request's saved body lies: @pulls/\<pr\>.json@ under
--- the state dir, the one spelling of the path. From the state dir @/s@
--- and pull request 7 it is @/s/pulls/7.json@.
+-- the state dir; this is the only place the path is spelled. From the
+-- state dir @/s@ and pull request 7 it is @/s/pulls/7.json@.
 pullStateFile :: StateDir -> PullNumber -> FilePath
 pullStateFile stateDir number = stateFilePath stateDir $ "pulls" </> (show number.unPullNumber <> ".json")
 

@@ -1,13 +1,14 @@
 {- | The pr commands' pure decisions, under the pr tree's name so the
 suite may import the Internal modules (the fence admits a test named
 under @AgentSessionTools.Pull@): the body decoded as UTF-8 and its
-normalisation (the examples, and the property that normalising twice
-changes nothing); every clause of the text checks; the wrap rule's nine
-cases (the control among them); the read-back comparison by enumeration
-of 'ReadBackField' (each field made to differ) and its order; the open
-plan's clauses, one case each and one per clause order (the facts
-satisfy a clause and the one after it, so a swap changes the answer);
-the ready and body plans' clauses the same way.
+normalization (the examples, and the property that normalizing twice
+changes nothing); every clause of the text checks; the wrap rule's
+cases, the control among them (the control: the case that passes, so
+the rule fires on the fault alone); the read-back comparison by
+enumeration of 'ReadBackField' (each field made to differ) and its
+order; the open plan's clauses, one case each and one per clause order
+(the facts satisfy a clause and the one after it, so a swap changes the
+answer); the ready and body plans' clauses the same way.
 -}
 module AgentSessionTools.Pull.DecisionsTest
     ( tests
@@ -43,7 +44,9 @@ import AgentSessionTools.Pull.Internal.Prechecks
     ( BodyFacts (..)
     , BodyPlan (..)
     , BranchFacts (..)
+    , DecodedBody (..)
     , OpenFacts (..)
+    , OpenFromHead (..)
     , bodyPlan
     , checkText
     , decodeBody
@@ -52,14 +55,16 @@ import AgentSessionTools.Pull.Internal.Prechecks
     , readyPlan
     )
 import AgentSessionTools.Pull.Internal.ReadBack (Expected (..), differingFields)
-import AgentSessionTools.Pull.Internal.Wrap (wrappedLines)
+import AgentSessionTools.Pull.Internal.Wrap (continuationLines)
 import AgentSessionTools.Pull.State (SavedBody (..))
 import AgentSessionTools.Pull.Types
     ( BodyRefusal (..)
     , BranchNotPushedData (..)
     , OpenRefusal (..)
+    , PullAlreadyOpenData (..)
     , ReadBackField (..)
     , ReadyRefusal (..)
+    , SavedBodyStanding (..)
     , TextLocation (..)
     , TextRefusal (..)
     , TextRefusedData (..)
@@ -86,16 +91,16 @@ tests =
 bodyTextTests :: [TestTree]
 bodyTextTests =
     [ testCase "UTF-8 decodes; an invalid byte and a sequence cut short at the end name the valid prefix's length" $ do
-        decodeBody (BS.pack [0x63, 0x61, 0x66, 0xc3, 0xa9]) @?= Right "caf\x00e9"
-        decodeBody (BS.pack [0x61, 0xff, 0x62]) @?= Left 1
-        decodeBody (BS.pack [0x61, 0x62, 0xc3]) @?= Left 2
-        decodeBody "" @?= Right ""
+        decodeBody (BS.pack [0x63, 0x61, 0x66, 0xc3, 0xa9]) @?= Decoded "caf\x00e9"
+        decodeBody (BS.pack [0x61, 0xff, 0x62]) @?= NotUtf8At 1
+        decodeBody (BS.pack [0x61, 0x62, 0xc3]) @?= NotUtf8At 2
+        decodeBody "" @?= Decoded ""
     , testCase "CRLF and a lone CR become LF, trailing spaces and tabs go, blank lines at both ends go" $ do
         normalizeBody "\r\nA line. \r\n\nB\t\n\n" @?= "A line.\n\nB"
         normalizeBody "one\rtwo" @?= "one\ntwo"
         normalizeBody "  kept\n" @?= "  kept"
         normalizeBody "\n\n" @?= ""
-    , testProperty "normalising twice changes nothing" $ property $ do
+    , testProperty "normalizing twice changes nothing" $ property $ do
         body <- forAll bodies
         normalizeBody (normalizeBody body) === normalizeBody body
     ]
@@ -125,6 +130,11 @@ checkTextTests =
                 , inBody $ BodyTooLong $ bodyLimit + 16
                 , inBody $ WrappedParagraph $ 2 :| []
                 ]
+    , testCase "the hits and the wrap are found on the file's lines: leading blank lines count, though not sent" $ do
+        checkText terms InBody "\n\nsecret-host\n" @?= [inBody $ PrivateTermFound $ hitOn 3 "secret-host" "secret-host"]
+        checkText terms InBody "\n\none\ntwo" @?= [inBody $ WrappedParagraph $ 4 :| []]
+    , testCase "the limit is 65536 characters" $
+        bodyLimit @?= 65536
     ]
   where
     inTitle refusal = TextRefusedData {location = InTitle, refusal}
@@ -133,22 +143,24 @@ checkTextTests =
     twoTerms = "secret-host and private-host"
 
 
--- | 'wrappedLines': the nine cases, the control among them.
+-- | 'continuationLines': the cases, the control among them.
 wrapTests :: [TestTree]
 wrapTests =
     [ testCase "a paragraph wrapped at a width: every line after the first" $
-        wrappedLines "This change makes the loader\nread the file once and\nkeep it.\n" @?= [2, 3]
+        continuationLines "This change makes the loader\nread the file once and\nkeep it.\n" @?= [2, 3]
     , testCase "one line per paragraph, blank lines between (control)" $
-        wrappedLines "This change makes the loader read the file once.\n\nIt keeps it.\n" @?= []
+        continuationLines "This change makes the loader read the file once.\n\nIt keeps it.\n" @?= []
     , testCase "lists, quotes, headings, tables, rules and HTML start their own lines" $
-        wrappedLines
+        continuationLines
             ( T.unlines
                 [ "Changes:"
                 , "- one"
                 , "- two"
                 , "* three"
-                , "1. four"
-                , "2) five"
+                , "+ four"
+                , "+ five"
+                , "1. six"
+                , "2) seven"
                 , "> quoted"
                 , "> more quoted"
                 , "## Heading"
@@ -162,23 +174,29 @@ wrapTests =
             )
             @?= []
     , testCase "a list item or a quote continued on a plain line is wrapped" $ do
-        wrappedLines "- an item that goes\n  on to a second line\n" @?= [2]
-        wrappedLines "> a quote that goes\non lazily\n" @?= [2]
+        continuationLines "- an item that goes\n  on to a second line\n" @?= [2]
+        continuationLines "> a quote that goes\non lazily\n" @?= [2]
     , testCase "fenced code is never checked, and the fence closes" $ do
-        wrappedLines "Run:\n\n```sh\nmake\nmake test\n```\n\nThen it\nwraps.\n" @?= [9]
-        wrappedLines "~~~\na\nb\n~~~\n" @?= []
-    , testCase "lines indented four spaces or a tab are code" $
-        wrappedLines "Code:\n\n    a\n    b\n\tc\n" @?= []
-    , testCase "carriage returns do not hide a wrap" $
-        wrappedLines "one\r\ntwo\r\n" @?= [2]
+        continuationLines "Run:\n\n```sh\nmake\nmake test\n```\n\nThen it\nwraps.\n" @?= [9]
+        continuationLines "~~~\na\nb\n~~~\n" @?= []
+    , testCase "lines indented four spaces or a tab are code; three spaces are not" $ do
+        continuationLines "Code:\n\n    a\n    b\n\tc\n" @?= []
+        -- A tab right after a prose line is code too (a tab stop of four, the GFM spec's Tabs section).
+        continuationLines "Text:\n\tcode\n" @?= []
+        continuationLines "Text:\n   not code\n" @?= [2]
+    , testCase "carriage returns do not hide a wrap: CRLF line ends, and a lone CR, which is a line end as sent" $ do
+        continuationLines "one\r\ntwo\r\n" @?= [2]
+        -- A lone CR is a line end to normalizeBody, so the body posts as two lines: the wrap is refused here too.
+        continuationLines "one\rtwo" @?= [2]
+        continuationLines "one\r\rtwo" @?= []
     , testCase "the numbers count from 1; a rule of stars or underscores, spaced, is a rule" $ do
-        wrappedLines "a\nb" @?= [2]
-        wrappedLines "* * *\nafter\n" @?= []
-        wrappedLines "___\nafter\n" @?= []
+        continuationLines "a\nb" @?= [2]
+        continuationLines "* * *\nafter\n" @?= []
+        continuationLines "___\nafter\n" @?= []
     , testProperty "paragraphs of one line each pass; joining two lines of one flags exactly that line" $ property $ do
         paragraphs <- forAll $ Gen.list (Range.linear 1 6) sentence
         let body = T.intercalate "\n\n" paragraphs
-        wrappedLines body === []
+        continuationLines body === []
         index <- forAll $ Gen.int (Range.linear 0 (length paragraphs - 1))
         extra <- forAll sentence
         let broken =
@@ -187,7 +205,7 @@ wrapTests =
                     [ if at == index then paragraph <> "\n" <> extra else paragraph
                     | (at, paragraph) <- zip [0 ..] paragraphs
                     ]
-        wrappedLines broken === [2 * index + 2]
+        continuationLines broken === [2 * index + 2]
     ]
 
 
@@ -199,7 +217,7 @@ readBackTests =
         differingFields planned readBack @?= []
         differingFields unplanned readBack @?= []
         differingFields unplanned (pullFrom 7 (branch "x") (fullSha "z") Draft "y" "w") @?= [ReadBackReadiness]
-    , testCase "each field made to differ names that field alone, by enumeration" $ do
+    , testCase "each field made to differ names that field alone, by enumeration; a merged read-back is the state" $ do
         let cases =
                 [ (ReadBackState, closed)
                 , (ReadBackHead, pullFrom 7 topic (fullSha "b") Ready "Add" "Body.")
@@ -210,27 +228,72 @@ readBackTests =
                 ]
         map fst cases @?= [minBound .. maxBound]
         mapM_ (\(field, pull) -> assertEqual (show field) [field] $ differingFields planned pull) cases
-    , testCase "the body is compared normalised on both sides; the title exactly" $ do
+        -- Every state but the planned one differs: one row per PullState constructor.
+        mapM_
+            ( \state ->
+                assertEqual (show state) [ReadBackState | state /= Open] $
+                    differingFields planned $
+                        pullAs state $
+                            branch "main"
+            )
+            [minBound .. maxBound]
+        -- A body planned closed reads back closed as planned.
+        differingFields (plannedAs Closed (Just "Body.") Nothing) closed @?= []
+    , testCase "the body is compared normalized on both sides; the title exactly" $ do
         differingFields planned (pullFrom 7 topic headA Ready "Add" "Body. \r\n\n") @?= []
         differingFields (plannedWith $ Just "Body.\r\n") readBack @?= []
         differingFields planned (pullFrom 7 topic headA Ready "Add " "Body.") @?= [ReadBackTitle]
+    , testCase "the write's own reply still a draft is the readiness differing, once, whatever was read back" $ do
+        let answeredDraft = plannedAs Open (Just "Body.") (Just Draft)
+        differingFields answeredDraft readBack @?= [ReadBackReadiness]
+        differingFields answeredDraft (pullFrom 7 topic headA Draft "Add" "Body.") @?= [ReadBackReadiness]
+        differingFields (plannedAs Open (Just "Body.") (Just Ready)) readBack @?= []
     , testCase "several differing fields are listed in the sum's order: the state first, the readiness last" $ do
         differingFields planned (pullFrom 7 topic (fullSha "b") Draft "Other" "Body.")
             @?= [ReadBackHead, ReadBackTitle, ReadBackReadiness]
         differingFields planned (pullAs Closed $ branch "release") @?= [ReadBackState, ReadBackBase]
+        -- Every field at once lists the sum whole, in its order.
+        let everything =
+                PullRequest
+                    { number = PullNumber 7
+                    , state = Merged
+                    , head = PullHead {branch = branch "other", sha = fullSha "b"}
+                    , base = branch "release"
+                    , title = "Other"
+                    , body = "Other."
+                    , readiness = Draft
+                    , mergeable = MergeableUnknown
+                    , author = login "example-user"
+                    , url = Url "https://github.test/example-org/example-repo/pull/7"
+                    }
+        differingFields planned everything @?= [minBound .. maxBound]
     ]
   where
     readBack = pullFrom 7 topic headA Ready "Add" "Body."
     planned = plannedWith $ Just "Body."
-    plannedWith body =
+    plannedWith body = plannedAs Open body Nothing
+    -- The plan at the state, with the body and the reply's readiness
+    -- given, the rest as the read-back holds them.
+    plannedAs state body answered =
         Expected
-            { head = Just PullHead {branch = topic, sha = headA}
+            { state
+            , head = Just PullHead {branch = topic, sha = headA}
             , base = Just $ branch "main"
             , title = Just "Add"
             , body
             , readiness = Ready
+            , answered
             }
-    unplanned = Expected {head = Nothing, base = Nothing, title = Nothing, body = Nothing, readiness = Ready}
+    unplanned =
+        Expected
+            { state = Open
+            , head = Nothing
+            , base = Nothing
+            , title = Nothing
+            , body = Nothing
+            , readiness = Ready
+            , answered = Nothing
+            }
     closed = pullAs Closed $ branch "main"
     baseElsewhere = pullAs Open $ branch "release"
     -- The read-back as planned but for its state and base, built whole.
@@ -253,37 +316,40 @@ readBackTests =
 -- one case per clause order.
 openPlanTests :: [TestTree]
 openPlanTests =
-    [ testCase "nothing refused: the pull request from the branch into the base, the body normalised, as asked" $
-        openPlan terms (facts "Add" (Right "Body. \n") (Just pushed))
+    [ testCase "nothing refused: the pull request from the branch into the base, the body normalized, as asked" $
+        openPlan terms (facts "Add" (Decoded "Body. \n") (Just pushed))
             @?= Right
                 NewPull {head = topic, base = branch "main", title = title "Add", body = "Body.", readiness = Draft}
     , testCase "each refusal alone, by constructor: the title's text, the body's, no branch, not pushed, open" $ do
-        openPlan terms (facts "secret-host" (Right "Body.") (Just pushed))
+        openPlan terms (facts "secret-host" (Decoded "Body.") (Just pushed))
             @?= Left (inTitle (PrivateTermFound Hit {line = 1, text = "secret-host", term = term "secret-host"}) :| [])
-        openPlan terms (facts "Add" (Left 3) (Just pushed)) @?= Left (inBody (NotUtf8 3) :| [])
-        openPlan terms (facts "Add" (Right "Body.") Nothing) @?= Left (NoCurrentBranch headA :| [])
-        openPlan terms (facts "Add" (Right "Body.") (Just pushed {standing = NotPushed}))
+        openPlan terms (facts "Add" (NotUtf8At 3) (Just pushed)) @?= Left (inBody (NotUtf8 3) :| [])
+        openPlan terms (facts "Add" (Decoded "Body.") Nothing) @?= Left (HeadDetached headA :| [])
+        openPlan terms (facts "Add" (Decoded "Body.") (Just pushed {standing = NotPushed}))
             @?= Left (notPushed Nothing :| [])
-        openPlan terms (facts "Add" (Right "Body.") (Just pushed {standing = PushedElsewhere headB}))
+        openPlan terms (facts "Add" (Decoded "Body.") (Just pushed {standing = PushedElsewhere headB}))
             @?= Left (notPushed (Just headB) :| [])
-        openPlan terms (facts "Add" (Right "Body.") (Just pushed {openFrom = [open6]}))
-            @?= Left (PullAlreadyOpen (PullNumber 6) :| [])
+        openPlan terms (facts "Add" (Decoded "Body.") (Just pushed {openFrom = [open6 Nothing]}))
+            @?= Left (alreadyOpen6 NoBodySaved :| [])
+        -- A body of the open one saved here: the refusal says so.
+        openPlan terms (facts "Add" (Decoded "Body.") (Just pushed {openFrom = [open6 $ Just $ SavedBody "Other."]}))
+            @?= Left (alreadyOpen6 BodySaved :| [])
     , testCase "the order: the title's refusals, then the body's, then the branch's, not pushed before open" $ do
-        let unpushedOpen = pushed {standing = NotPushed, openFrom = [open6]}
-            every = openPlan terms (facts "secret-host" (Right "a\nb") (Just unpushedOpen))
+        let unpushedOpen = pushed {standing = NotPushed, openFrom = [open6 Nothing]}
+            every = openPlan terms (facts "secret-host" (Decoded "a\nb") (Just unpushedOpen))
         fmap (map constructorWord . toList') (either Right Left every)
-            @?= Right ["TextRefused InTitle", "TextRefused InBody", "BranchNotPushed", "PullAlreadyOpen"]
+            @?= Right ["OpenTextRefused InTitle", "OpenTextRefused InBody", "BranchNotPushed", "PullAlreadyOpen"]
     , testCase "a detached HEAD lists nothing else of the branch: its one refusal beside the text's" $
-        openPlan terms (facts "Add" (Left 0) Nothing) @?= Left (inBody (NotUtf8 0) :| [NoCurrentBranch headA])
+        openPlan terms (facts "Add" (NotUtf8At 0) Nothing) @?= Left (inBody (NotUtf8 0) :| [HeadDetached headA])
     , testCase "an open pull request from the branch names the first alone, with the branch pushed at HEAD" $
-        openPlan terms (facts "Add" (Right "Body.") (Just pushed {openFrom = [open6, open7]}))
-            @?= Left (PullAlreadyOpen (PullNumber 6) :| [])
+        openPlan terms (facts "Add" (Decoded "Body.") (Just pushed {openFrom = [open6 Nothing, open7]}))
+            @?= Left (alreadyOpen6 NoBodySaved :| [])
     ]
   where
-    facts heading file branchFacts =
+    facts titleText decoded branchFacts =
         OpenFacts
-            { title = title heading
-            , file
+            { title = title titleText
+            , decoded
             , base = branch "main"
             , readiness = Draft
             , headSha = headA
@@ -291,14 +357,15 @@ openPlanTests =
             }
     pushed = BranchFacts {name = topic, standing = PushedAtCommit, openFrom = []}
     notPushed remoteHead = BranchNotPushed BranchNotPushedData {branch = topic, localHead = headA, remoteHead}
-    inTitle refusal = TextRefused TextRefusedData {location = InTitle, refusal}
-    inBody refusal = TextRefused TextRefusedData {location = InBody, refusal}
-    open6 = pullFrom 6 topic headA Ready "Other" "Other."
-    open7 = pullFrom 7 topic headA Ready "Third" "Third."
-    toList' (first' :| rest) = first' : rest
+    inTitle refusal = OpenTextRefused TextRefusedData {location = InTitle, refusal}
+    inBody refusal = OpenTextRefused TextRefusedData {location = InBody, refusal}
+    open6 savedBody = OpenFromHead {pull = pullFrom 6 topic headA Ready "Other" "Other.", savedBody}
+    open7 = OpenFromHead {pull = pullFrom 7 topic headA Ready "Third" "Third.", savedBody = Nothing}
+    alreadyOpen6 savedBody = PullAlreadyOpen PullAlreadyOpenData {number = PullNumber 6, savedBody}
+    toList' (leading :| rest) = leading : rest
     constructorWord = \case
-        TextRefused refused -> "TextRefused " <> show refused.location
-        NoCurrentBranch _ -> "NoCurrentBranch"
+        OpenTextRefused refused -> "OpenTextRefused " <> show refused.location
+        HeadDetached _ -> "HeadDetached"
         BranchNotPushed _ -> "BranchNotPushed"
         PullAlreadyOpen _ -> "PullAlreadyOpen"
 
@@ -324,22 +391,25 @@ readyPlanTests =
 -- | 'bodyPlan': keep or post, and each refusal in order.
 bodyPlanTests :: [TestTree]
 bodyPlanTests =
-    [ testCase "the file's body is GitHub's once both are normalised: keep; else post the normalised text" $ do
-        bodyPlan terms (facts (Right "Old. \r\n") (Just $ SavedBody "Old.\n")) @?= Right KeepBody
-        bodyPlan terms (facts (Right "New.\n") (Just $ SavedBody "Old.\n")) @?= Right (PostBody "New.")
-    , testCase "each refusal alone: the file's text, never read, moved; the order: the text's before the state's" $ do
-        bodyPlan terms (facts (Right "secret-host") (Just $ SavedBody "Old.\n"))
-            @?= Left (BodyTextRefused (PrivateTermFound hitAlone) :| [])
-        bodyPlan terms (facts (Left 1) (Just $ SavedBody "Old.\n")) @?= Left (BodyTextRefused (NotUtf8 1) :| [])
-        bodyPlan terms (facts (Right "New.") Nothing) @?= Left (BodyNeverRead :| [])
-        bodyPlan terms (facts (Right "New.") (Just $ SavedBody "Older.")) @?= Left (BodyMovedSinceRead :| [])
-        bodyPlan terms (facts (Right "secret-host") Nothing)
-            @?= Left (BodyTextRefused (PrivateTermFound hitAlone) :| [BodyNeverRead])
+    [ testCase "the file's body is GitHub's once both are normalized: keep; else post the normalized text" $ do
+        bodyPlan terms (facts (Decoded "Old. \r\n") (Just $ SavedBody "Old.\n")) @?= Right KeepBody
+        bodyPlan terms (facts (Decoded "New.\n") (Just $ SavedBody "Old.\n")) @?= Right (PostBody "New.")
+    , testCase "each refusal alone: the file's text, empty, never read, moved; the text's before the state's" $ do
+        bodyPlan terms (facts (Decoded "secret-host") (Just $ SavedBody "Old.\n"))
+            @?= Left (inBody (PrivateTermFound hitAlone) :| [])
+        bodyPlan terms (facts (NotUtf8At 1) (Just $ SavedBody "Old.\n")) @?= Left (inBody (NotUtf8 1) :| [])
+        bodyPlan terms (facts (Decoded " \n\n") (Just $ SavedBody "Old.\n")) @?= Left (BodyEmpty :| [])
+        bodyPlan terms (facts (Decoded "New.") Nothing) @?= Left (BodyNeverRead :| [])
+        bodyPlan terms (facts (Decoded "New.") (Just $ SavedBody "Older.")) @?= Left (BodyMovedSinceRead :| [])
+        bodyPlan terms (facts (Decoded "secret-host") Nothing)
+            @?= Left (inBody (PrivateTermFound hitAlone) :| [BodyNeverRead])
+        bodyPlan terms (facts (Decoded "") Nothing) @?= Left (BodyEmpty :| [BodyNeverRead])
     , testCase "the saved body is compared with GitHub's verbatim: a line end's difference is a move" $
-        bodyPlan terms (facts (Right "New.") (Just $ SavedBody "Old.\r\n")) @?= Left (BodyMovedSinceRead :| [])
+        bodyPlan terms (facts (Decoded "New.") (Just $ SavedBody "Old.\r\n")) @?= Left (BodyMovedSinceRead :| [])
     ]
   where
-    facts file saved = BodyFacts {file, saved, current = pullFrom 7 topic headA Ready "Add" "Old.\n"}
+    facts decoded saved = BodyFacts {decoded, saved, current = pullFrom 7 topic headA Ready "Add" "Old.\n"}
+    inBody refusal = BodyTextRefused TextRefusedData {location = InBody, refusal}
     hitAlone = Hit {line = 1, text = "secret-host", term = term "secret-host"}
 
 

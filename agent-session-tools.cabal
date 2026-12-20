@@ -38,6 +38,7 @@ extra-source-files:
     test/fixtures/github/job-skipped.json
     test/fixtures/github/pull-draft.json
     test/fixtures/github/pull-files.json
+    test/fixtures/github/pull-listed.json
     test/fixtures/github/pull-open.json
     test/fixtures/github/pull.json
     test/fixtures/github/ready-answer.json
@@ -69,6 +70,7 @@ library
       AgentSessionTools.Cli.Checks
       AgentSessionTools.Cli.Doctor
       AgentSessionTools.Cli.Gate
+      AgentSessionTools.Cli.Internal.PullLine
       AgentSessionTools.Cli.Internal.PullNumber
       AgentSessionTools.Cli.Internal.Spec
       AgentSessionTools.Cli.Pull

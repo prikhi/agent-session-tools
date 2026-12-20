@@ -1,6 +1,6 @@
 {- | Decoders from GitHub's JSON, and the encoders of what the tool sends:
 the decoders read into "AgentSessionTools.GitHub.Pull",
-"AgentSessionTools.GitHub.Types" and, for a write GitHub refused,
+"AgentSessionTools.GitHub.Types" and, for a write GitHub rejected,
 "AgentSessionTools.GitHub.Failure", one fixture per decoder under
 @test/fixtures/github/@. Fields the tool does not use are ignored; an
 enum value the tool does not know fails by name; impossible combinations
@@ -17,7 +17,7 @@ module AgentSessionTools.GitHub.Internal.Wire
 
       -- * Writes
     , encodeNewPull
-    , encodeBodyEdit
+    , encodeReplacedBody
     , readyMutation
     , decodeReadyAnswer
     , decodeRejectedWrite
@@ -42,7 +42,12 @@ import Data.Time (UTCTime)
 import Data.Aeson qualified as Aeson
 import Data.Text qualified as T
 
-import AgentSessionTools.GitHub.Failure (RejectedWrite (..))
+import AgentSessionTools.GitHub.Failure
+    ( GitHubSaidData (..)
+    , RejectedError (..)
+    , RejectedReason (..)
+    , RejectedWrite (..)
+    )
 import AgentSessionTools.GitHub.Pull
     ( NewPull (..)
     , PullFile (..)
@@ -102,7 +107,9 @@ decodeNodeId = withObject "node" $ \node -> node .: "node_id" >>= ruled "node_id
 
 -- | A pull request as an item of @GET /search/issues@ shows it: an issue
 -- with a @pull_request@ object, whose @merged_at@ says whether it was
--- merged; its @node_id@ is the pull request's own.
+-- merged; its @node_id@ is the pull request's own (the receipt: a search
+-- item of this project's own repository read live beside its REST
+-- object, the two @node_id@s equal; no page states it).
 decodePullSummary :: Value -> Parser PullSummary
 decodePullSummary = withObject "Issue" $ \item -> do
     number <- PullNumber <$> item .: "number"
@@ -166,8 +173,8 @@ encodeNewPull new =
 -- | @PATCH /repos/{owner}/{repo}/pulls/{number}@ with the body alone,
 -- so nothing else of the pull request changes. From @"A body."@ it is
 -- @{"body": "A body."}@.
-encodeBodyEdit :: Text -> Value
-encodeBodyEdit body = object ["body" .= body]
+encodeReplacedBody :: Text -> Value
+encodeReplacedBody body = object ["body" .= body]
 
 
 -- | GraphQL's @markPullRequestReadyForReview@ for the pull request whose
@@ -186,32 +193,29 @@ decodeReadyAnswer =
             >>= withObject "PullRequest" (fmap readinessOf . (.: "isDraft"))
 
 
--- | What GitHub said of a write it refused with a 409 or a 422, at the
--- path and the status: the REST troubleshooting page's shape, a
--- @message@ and an @errors@ array (absent: no errors), each error read
--- as its own @message@ where it has one, else its @code@ with its
--- @field@ and @resource@ in words. From
--- @{"message": "Validation Failed", "errors": [{"resource": "PullRequest",
--- "field": "head", "code": "missing_field"}]}@ the errors are
--- @["missing_field on head of PullRequest"]@.
+-- | What GitHub said of a write it rejected with a 409 or a 422, at the
+-- path and the status: the shape of the page "Troubleshooting the REST
+-- API" (its heading "Validation failed"), a @message@ and an @errors@
+-- array (absent: no errors), each error's @code@ required and its own
+-- @message@, @field@ and @resource@ kept where present, nothing
+-- composed. From @{"message": "Validation Failed", "errors":
+-- [{"resource": "PullRequest", "field": "head", "code": "missing_field"}]}@
+-- the reason is @GitHubSaid@ with the message and the one error
+-- @RejectedError {code = "missing_field", message = Nothing, field = Just
+-- "head", resource = Just "PullRequest"}@.
 decodeRejectedWrite :: ApiPath -> Int -> Value -> Parser RejectedWrite
 decodeRejectedWrite path status = withObject "rejection" $ \rejection -> do
     message <- rejection .: "message"
     entries <- fromMaybe [] <$> rejection .:? "errors"
-    errors <- traverse (withObject "error" errorWords) entries
-    pure RejectedWrite {path, status, message, errors}
+    errors <- traverse (withObject "error" rejectedError) entries
+    pure RejectedWrite {path, status, reason = GitHubSaid GitHubSaidData {message, errors}}
   where
-    errorWords :: Object -> Parser Text
-    errorWords entry =
-        entry .:? "message" >>= \case
-            Just own -> pure own
-            Nothing -> do
-                code <- entry .: "code"
-                field <- entry .:? "field"
-                resource <- entry .:? "resource"
-                pure $
-                    T.unwords $
-                        [code] <> maybe [] (\name -> ["on", name]) field <> maybe [] (\kind -> ["of", kind]) resource
+    rejectedError entry = do
+        code <- entry .: "code"
+        message <- entry .:? "message"
+        field <- entry .:? "field"
+        resource <- entry .:? "resource"
+        pure RejectedError {code, message, field, resource}
 
 
 -- | Open, closed or merged, from the object's @state@ and whether it was

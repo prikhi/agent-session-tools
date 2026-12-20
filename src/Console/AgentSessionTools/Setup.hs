@@ -1,10 +1,13 @@
 {- | What one invocation reads before its command: the checkout root and
 origin of the current directory, every profile on the machine, and the
 one in use (@--profile NAME@, else the one the origin picks); for a
-command with state, that profile as a requirement with the state dir
-('located', the one sequence every such command runs), for a gate
-command its @[gate]@ table, for @checks classify@ its @[checks]@ table
-and for @watch@ its @[watch]@ table ('tableRequired'); the repository
+command with state, that profile as a requirement with the state dir and
+every profile ('located', the one sequence every such command runs:
+'Located' carries the profiles, whose private terms a posting command
+scans with), for a gate command its @[gate]@ table, for @checks
+classify@ its @[checks]@ table and for @watch@ its @[watch]@ table
+('tableRequired'), for @pr open@ its base ('baseRequired': @--base@,
+else the profile's @default-base@, else a usage stop); the repository
 the profile in use names ('repositoryInUse'); for a GitHub command, the
 token and the client built with it, and for one with state, the client
 and the state dir together ('GitHubSetting'). A local command never
@@ -37,6 +40,7 @@ import System.FilePath ((</>))
 
 import Data.Text qualified as T
 
+import AgentSessionTools.Cli.Pull (openCommandWords)
 import AgentSessionTools.Cli.Types (CommandLineError (..), Shared (..))
 import AgentSessionTools.Clock (Clock)
 import AgentSessionTools.Doctor (Timed (..), timed)
@@ -66,6 +70,7 @@ import AgentSessionTools.Profile
     , readProfiles
     , watchKeys
     )
+import AgentSessionTools.Pull.Open (openBase)
 import AgentSessionTools.Render (checkoutStop, profileStop, tokenStop)
 import AgentSessionTools.State (StateDir, stateDirectory)
 import AgentSessionTools.Token (ghProgram, readGhToken, tokenErrorExit)
@@ -137,7 +142,8 @@ profileRequired setting checkout =
 
 
 -- | What every command with state reads first: the checkout, the profile
--- in use and the state dir under it.
+-- in use, the state dir under it, the profiles directory and every
+-- profile on the machine.
 data Located = Located
     { entry :: ProfileEntry
     -- ^ The profile in use.
@@ -168,21 +174,19 @@ located command shared = do
     pure Located {entry, root = checkout.root, stateDir, profilesDir, profiles = setting.profiles}
 
 
--- | The base branch @pr open@ merges into: @--base B@ when given, else
--- the profile's @[repository] default-base@; with neither, the usage
+-- | The base branch @pr open@ merges into, decided by
+-- 'AgentSessionTools.Pull.Open.openBase' (@--base B@ when given, else
+-- the profile's @[repository] default-base@); with neither, the usage
 -- stop naming both, exit 2.
 baseRequired :: (IOE :> es) => Maybe Branch -> Located -> Eff es Branch
-baseRequired given here = case given of
-    Just base -> pure base
-    Nothing -> case here.entry.profile.repository.defaultBase of
-        Just base -> pure base
-        Nothing ->
-            liftIO $
-                stopUsage
-                    CommandLineError
-                        { commandWords = ["pr", "open"]
-                        , problem = "give --base B, or set default-base under [repository] in the profile"
-                        }
+baseRequired given here =
+    maybe (liftIO $ stopUsage noBase) pure $ openBase given here.entry.profile.repository.defaultBase
+  where
+    noBase =
+        CommandLineError
+            { commandWords = openCommandWords
+            , problem = "give --base B, or set default-base under [repository] in the profile"
+            }
 
 
 -- | The repository the profile in use names: its @[repository] origin@,

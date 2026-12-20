@@ -36,6 +36,7 @@ module AgentSessionTools.Render
       -- * Stop lines
     , Stop (..)
     , renderStop
+    , renderStops
     , usageStop
     , profileStop
     , checkoutStop
@@ -84,6 +85,7 @@ import AgentSessionTools.Render.Stop
     , profileStop
     , psStop
     , renderStop
+    , renderStops
     , scanStop
     , supervisorErrorStop
     , threadsStop

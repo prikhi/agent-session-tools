@@ -327,8 +327,10 @@ runGitProcess = interpret_ $ \case
     CheckoutRoot cwd -> fmap (T.unpack . firstLine) <$> git ReadRoot cwd ["rev-parse", "--show-toplevel"]
     OriginUrl root -> fmap (withoutUserInfo . firstLine) <$> git ReadOrigin root ["remote", "get-url", "origin"]
     HeadSha root -> (>>= parsed ReadHead parseSha . firstLine) <$> git ReadHead root ["rev-parse", "HEAD"]
-    -- symbolic-ref --quiet: exit 1 when HEAD is not a symbolic ref, a
-    -- detached HEAD (git-symbolic-ref(1), EXIT STATUS).
+    -- git-symbolic-ref's OPTIONS, --quiet: "exit with non-zero status
+    -- silently"; the 1 is a probe's (a detached HEAD exits 1 with
+    -- --quiet, 128 without; git 2.49.0), re-run by GitTest's detached
+    -- case.
     CurrentBranch root ->
         (>>= zeroOrOne ReadBranch parseBranch) <$> run root ["symbolic-ref", "--short", "--quiet", "HEAD"]
     BranchStanding root branch sha ->

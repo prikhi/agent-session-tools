@@ -228,25 +228,40 @@ lawTests =
         assertContains "pr open --title T --body FILE after the push; pr ready N when a draft is ready" prHelp
         openHelp <- flatHelp ["pr", "open"]
         assertContains "Run it after the push, with the body in a file" openHelp
+        assertContains "--title and --body are required" openHelp
+        assertContains "limit of 65536 characters (as community captures of GitHub's refusal spell it" openHelp
+        assertContains "GitHub keeps line breaks: its page Basic writing and formatting syntax, Line breaks" openHelp
+        assertContains "lines in fenced code, lists, tables, headings, quotes, HTML, rules and indented code" openHelp
         assertContains "Every refusal prints at once, then the next command when one exists" openHelp
+        assertContains "The base is GitHub's to refuse (a 422 at the post, which the dry run cannot see)" openHelp
+        assertContains "The body is normalized before it is sent: CR and CRLF line ends become LF" openHelp
         assertContains "an empty body is allowed" openHelp
+        assertContains "at the path given (relative to the current directory)" openHelp
         assertContains "--dry-run runs every pre-check, sends nothing and reports the request" openHelp
         assertContains "State files: pulls/<pr>.json" openHelp
         readyHelp <- flatHelp ["pr", "ready"]
         assertContains "Run it when a draft of yours is ready for review" readyHelp
         assertContains "one page of 100 open pull requests of yours; each further 100 adds one" readyHelp
+        assertContains "or no such pull request" readyHelp
         assertContains "State files: none" readyHelp
         bodyHelp <- flatHelp ["pr", "body"]
         assertContains "after pr body N --current has read the body GitHub holds" bodyHelp
+        assertContains "FILE or --current, one of them" bodyHelp
+        assertContains "FILE is read at the path given (relative to the current directory)" bodyHelp
+        assertContains "a file empty once normalized is refused (an empty body is allowed at pr open alone)" bodyHelp
         assertContains "reported unchanged and nothing is sent" bodyHelp
-        assertContains "--current reads GitHub's body, prints it as an indented block" bodyHelp
-        assertContains "1 when the body is unchanged, and under --current" bodyHelp
+        assertContains "cut at 20000 characters on a line boundary, then one line naming the lines left out" bodyHelp
+        assertContains "the whole body is in pulls/<pr>.json and under --json" bodyHelp
+        assertContains "1 when the body is unchanged, and 1 under --current" bodyHelp
         assertContains "State files: pulls/<pr>.json" bodyHelp
         filesHelp <- flatHelp ["pr", "files"]
         assertContains "Run it before writing a body that lists the files of pull request N" filesHelp
         assertContains "past the 100-file cut of gh pr view --json files" filesHelp
+        assertContains "under --json the status is spelled FileAdded, FileRemoved and so on" filesHelp
         assertContains "One request per 100 files" filesHelp
         assertContains "State files: none" filesHelp
+        prHelp' <- flatHelp ["pr"]
+        assertContains "the file list past gh pr view's 100-file cut" prHelp'
     , testCase "every gate command's state file is named in its help, and gate run says it is internal" $ do
         forM_ gateWords $ \commandWord -> do
             help <- maybe (assertFailure "no help") pure $ helpOf ["gate", commandWord]
@@ -561,8 +576,8 @@ table =
     ]
   where
     plain = Invocation (Shared Nothing False)
-    openOf heading bodyFile base readiness mode =
-        OpenOptions {title = title heading, bodyFile, base = branch <$> base, readiness, mode}
+    openOf titleText bodyFile base readiness mode =
+        OpenOptions {title = title titleText, bodyFile, base = branch <$> base, readiness, mode}
     bodyOf number source = BodyOptions {number = PullNumber number, source}
     watchOf numbers since mode = WatchOptions {numbers = map PullNumber numbers, since, mode}
     waitWith bound wake = WaitFor WaitSettings {bound, wake}
@@ -722,14 +737,15 @@ refusals =
     , refused "pr open needs --body" "give --body FILE" ["pr", "open", "--title", "T"] open'
     , refused
         "a two-line title names --title"
-        "--title: a title is one line"
+        "--title: not a title (one line)"
         ["pr", "open", "--title", "a\nb", "--body", "b"]
         open'
     , refused
         "an empty title names --title"
-        "--title: a title is not empty"
+        "--title: not a title: it is empty"
         ["pr", "open", "--title", " ", "--body", "b"]
         open'
+    , refused "p is ambiguous between ps and pr, in the help's order" "ambiguous command p; it begins ps, pr" ["p"] []
     , refused "an empty --body names it" "--body: give a value" ["pr", "open", "--title", "T", "--body", ""] open'
     , refused
         "--base with a space names it"
@@ -829,12 +845,12 @@ invocations = do
     -- A title of one or two words, which parses back to itself; a body
     -- file and a base as words.
     openOptions = do
-        heading <- title . T.pack <$> Gen.choice [word, (\first' second -> first' <> " " <> second) <$> word <*> word]
+        titleText <- title . T.pack <$> Gen.choice [word, (\first' second -> first' <> " " <> second) <$> word <*> word]
         bodyFile <- word
         base <- Gen.maybe $ branch . T.pack <$> word
         readiness <- Gen.element [minBound .. maxBound]
         mode <- Gen.element [minBound .. maxBound]
-        pure OpenOptions {title = heading, bodyFile, base, readiness, mode}
+        pure OpenOptions {title = titleText, bodyFile, base, readiness, mode}
     bodySources =
         Gen.choice
             [ (\path mode -> FromFile BodyFile {path, mode}) <$> word <*> Gen.element [minBound .. maxBound]

@@ -1,9 +1,10 @@
-{- | A reply's status and headers sorted, before anything decodes the body:
+{- | A reply's status and headers sorted, and a rejected write's body read:
 ok ('Nothing'), else the 'ApiFailure' it is (not found, rate limited,
-challenged, a write refused, a server error, an unexpected status). A
+challenged, a write rejected, a server error, an unexpected status). A
 rate limit is read first, since GitHub answers it with a 403 that would
 otherwise read as a refusal of the token; a write's 409 or 422 is the
-one sort that reads the body, for what GitHub said ('rejectedWrite').
+one sort that reads the body, for what GitHub said ('rejectedWrite'),
+every other sort reading the status and the headers alone.
 'classifyRedirect' is the same sort for the one read that expects a 302
 with a @Location@; 'classifyStorage' sorts the storage host's reply to
 the download that redirect names.
@@ -11,7 +12,6 @@ the download that redirect names.
 module AgentSessionTools.GitHub.Internal.Http.Status
     ( Reply (..)
     , classify
-    , rejectedWrite
     , classifyRedirect
     , classifyStorage
     ) where
@@ -26,7 +26,7 @@ import Data.Aeson qualified as Aeson
 import Data.ByteString.Lazy qualified as LBS
 import Data.Text qualified as T
 
-import AgentSessionTools.GitHub.Failure (ApiFailure (..), RejectedWrite (..))
+import AgentSessionTools.GitHub.Failure (ApiFailure (..), RejectedReason (..), RejectedWrite (..))
 import AgentSessionTools.GitHub.Internal.Http.RateLimit (rateLimitOf)
 import AgentSessionTools.GitHub.Internal.Http.Types (RequestKind (..))
 import AgentSessionTools.GitHub.Internal.Wire (decodeRejectedWrite)
@@ -49,11 +49,14 @@ data Reply = Reply
 -- | The failure a reply to a request of the kind, received at the time,
 -- stands for, if any, in this order: rate limited (a 403 or 429 carrying
 -- @retry-after@ or a zero remaining budget), ok (2xx), challenged (a
--- 401, or a 403 with neither header), not found, a write refused (a 409
+-- 401, or a 403 with neither header), not found, a write rejected (a 409
 -- or 422 on a request that writes, with what GitHub said; a read's is
--- unexpected, since a read has nothing to refuse), server error (5xx),
+-- unexpected, since a read has nothing to reject), server error (5xx),
 -- and anything else is a status the tool does not handle (a redirect,
--- say: none is followed).
+-- say: none is followed). The 422 is the page "Troubleshooting the REST
+-- API"'s; the 409 is UNCHECKED: no page lists one on the three pull
+-- writes, and the one instance is a client's classifier, kept so a
+-- conflict answers with GitHub's message rather than a bare status.
 classify :: RequestKind -> UTCTime -> ApiPath -> Reply -> Maybe ApiFailure
 classify kind now path reply
     | Just wait <- rateLimitOf now code reply.headers = Just $ RateLimited wait
@@ -67,12 +70,12 @@ classify kind now path reply
     code = reply.status
 
 
--- | What GitHub said of the write it refused, from the reply's body:
--- the shape 'decodeRejectedWrite' reads; a body not of that shape
--- (not JSON, or JSON without a @message@) gives its first
--- 'rejectedBodyLength' characters as the message, folded as an echoed
--- line is, and no errors. From a 422 whose body is @<html>@ the message
--- is @<html>@.
+-- | What GitHub said of the write it rejected, from the reply's body:
+-- the shape 'decodeRejectedWrite' reads ('GitHubSaid'); a body not of
+-- that shape (not JSON, or JSON without a @message@) is 'UnshapedBody'
+-- with its first 'rejectedBodyLength' characters, folded through
+-- 'plainText' (every control but the tab shown as @?@). From a 422
+-- whose body is @<html>@ the reason is @UnshapedBody "<html>"@.
 rejectedWrite :: ApiPath -> Int -> LBS.ByteString -> RejectedWrite
 rejectedWrite path status body =
     fromRight fallback $ Aeson.eitherDecode body >>= parseEither (decodeRejectedWrite path status)
@@ -81,13 +84,14 @@ rejectedWrite path status body =
         RejectedWrite
             { path
             , status
-            , message = plainText $ T.take rejectedBodyLength $ decodeLenient $ LBS.toStrict body
-            , errors = []
+            , reason = UnshapedBody $ plainText $ T.take rejectedBodyLength $ decodeLenient $ LBS.toStrict body
             }
 
 
--- | How much of a refused write's body of another shape the message
--- keeps: 200 characters, enough to show what answered and not a page.
+-- | How much of a rejected write's body that is not of GitHub's shape
+-- the reason keeps: 200 characters, a judgment (enough to show what
+-- answered, not a whole page), as 'AgentSessionTools.Checks.Types.logTailLength'
+-- is one.
 rejectedBodyLength :: Int
 rejectedBodyLength = 200
 

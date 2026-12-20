@@ -333,13 +333,13 @@ data FakeCall
     | -- | A pull request's files read.
       GotFiles PullNumber
     | -- | The open pull requests from a head into a base listed.
-      ListedOpenPullsFrom OpenPullsFromData
+      ListedOpenPullsFromHead OpenPullsFromData
     | -- | A pull request opened from the head branch.
       PostedPull Branch
     | -- | A draft marked ready, by its node id.
       PostedReady NodeId
     | -- | A pull request's body replaced.
-      PatchedBody PullNumber
+      ReplacedBody PullNumber
     | -- | The activity read, with the window's start.
       GotActivity PullNumber UTCTime
     | -- | The conversation read.
@@ -395,10 +395,10 @@ isGitHubCall = \case
     GotPull _ -> True
     ListedMyOpenPulls -> True
     GotFiles _ -> True
-    ListedOpenPullsFrom _ -> True
+    ListedOpenPullsFromHead _ -> True
     PostedPull _ -> True
     PostedReady _ -> True
-    PatchedBody _ -> True
+    ReplacedBody _ -> True
     GotActivity _ _ -> True
     GotConversation _ -> True
     GotChecks _ -> True

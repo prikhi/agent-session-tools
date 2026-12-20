@@ -1,19 +1,15 @@
 {- | Why a @pr@ command stops: why @open@, @ready@, @body@ and @files@
 could not read, write or read back ('PullError'), with the exit
-function beside it; the exit function of each refusal sum; and the next
-commands a stop line names, whole (@pr body N FILE@ and @pr body N
---current@ under the profile the command named). The refusal sums are
+function beside it, and the next commands a stop line names, spelled
+in full with no placeholder (@pr body N FILE@ and @pr body N
+--current@ under the profile the command named). The refusal sums,
+each with its exit function beside it, are
 "AgentSessionTools.Pull.Types".
 -}
 module AgentSessionTools.Pull.Failure
     ( -- * Errors
       PullError (..)
     , pullErrorExit
-
-      -- * Refusal exits
-    , pullOpenRefusalExit
-    , pullReadyRefusalExit
-    , pullBodyRefusalExit
 
       -- * Next commands
     , pullBodyNext
@@ -29,11 +25,11 @@ import AgentSessionTools.Exit (Exit (..))
 import AgentSessionTools.Files (FileFailure (..), FileProblem (..))
 import AgentSessionTools.Git (GitFailure, gitFailureExit)
 import AgentSessionTools.GitHub.Failure (ApiFailure (..), apiFailureExit)
-import AgentSessionTools.GitHub.Types (NextCommand (..), PullNumber (..))
+import AgentSessionTools.GitHub.Types (NextCommand (..), PullNumber, numberText)
 import AgentSessionTools.Profile (ProfileName (..))
-import AgentSessionTools.Pull.Types (BodyRefusal, OpenRefusal, ReadBackField, ReadyRefusal)
+import AgentSessionTools.Pull.Types (ReadBackField)
 import AgentSessionTools.State (StateFailure)
-import AgentSessionTools.Text (quoted, showText)
+import AgentSessionTools.Text (quoted)
 
 
 -- | Why a @pr@ command failed; each constructor names the step that
@@ -41,13 +37,14 @@ import AgentSessionTools.Text (quoted, showText)
 data PullError
     = -- | A read of GitHub failed: the pull request, the listing, or the
       -- files.
-      PullRead ApiFailure
-    | -- | The write failed, or GitHub refused it; a refusal wrote
-      -- nothing, a failure may have.
-      PullWrite ApiFailure
+      PullReadFailed ApiFailure
+    | -- | The write failed, or GitHub refused it: when GitHub refused it
+      -- nothing was written; when the call failed, the write may still
+      -- have landed.
+      PullWriteFailed ApiFailure
     | -- | The write landed and the pull request read back differs from
       -- the plan: every field that differs, in the comparison's order.
-      ReadBackMismatch (NonEmpty ReadBackField)
+      ReadBackDiffered (NonEmpty ReadBackField)
     | -- | git gave no answer about the checkout.
       PullGitFailed GitFailure
     | -- | The body file could not be read.
@@ -58,21 +55,24 @@ data PullError
 
 
 -- | A GitHub read's failure through 'apiFailureExit'. A write GitHub
--- itself refused is 'Refused' (a 403, 'Challenged': the token's scope;
--- a 409 or 422, 'Rejected': the write as it stood), as a pre-check's
--- refusal is, since nothing was written; a write that could not be
--- made goes through 'apiFailureExit', since it may have landed. A
--- read-back that differs is 'ReadBackDiffers'. A git read the tool
--- could not make is unreachable; a body file that is not there is the
--- call's to fix, one the tool could not read unreachable; a state file
--- the tool could not use is unreachable.
+-- itself refused is 'Refused', as a pre-check's refusal is, since
+-- nothing was written: a 401 or 403 ('Challenged', the token's scope),
+-- a 409 or 422 ('Rejected', the write as it stood, through
+-- 'apiFailureExit'), or a mutation GitHub answered with errors
+-- ('GraphQLErrors': a draft that stopped being one between the search
+-- and the mutation, say). A write that could not be made goes through
+-- 'apiFailureExit', since it may have landed. A read-back that differs
+-- is 'ReadBackDiffers'. A git read the tool could not make is
+-- unreachable. A body file that is not there is the caller's to fix (a
+-- usage error); one the tool could not read is unreachable. A state
+-- file the tool could not use is unreachable.
 pullErrorExit :: PullError -> Exit
 pullErrorExit = \case
-    PullRead failure -> apiFailureExit failure
-    PullWrite Challenged -> Refused
-    PullWrite (Rejected _) -> Refused
-    PullWrite failure -> apiFailureExit failure
-    ReadBackMismatch _ -> ReadBackDiffers
+    PullReadFailed failure -> apiFailureExit failure
+    PullWriteFailed Challenged -> Refused
+    PullWriteFailed (GraphQLErrors _) -> Refused
+    PullWriteFailed failure -> apiFailureExit failure
+    ReadBackDiffered _ -> ReadBackDiffers
     PullGitFailed failure -> gitFailureExit failure
     PullFileUnread failure
         | failure.problem == Missing -> UsageError
@@ -80,34 +80,18 @@ pullErrorExit = \case
     PullStateUnusable _ -> Unreachable
 
 
--- | Every refusal exits 'Refused'.
-pullOpenRefusalExit :: NonEmpty OpenRefusal -> Exit
-pullOpenRefusalExit _ = Refused
-
-
--- | Every refusal exits 'Refused'.
-pullReadyRefusalExit :: ReadyRefusal -> Exit
-pullReadyRefusalExit _ = Refused
-
-
--- | Every refusal exits 'Refused'.
-pullBodyRefusalExit :: NonEmpty BodyRefusal -> Exit
-pullBodyRefusalExit _ = Refused
-
-
--- | Replace the pull request's body from the file:
+-- | The next command that replaces the body from the file:
 -- @agent-session-tools pr body N FILE@, under the profile when one was
 -- named, the file in single quotes so a space in it runs as is.
 pullBodyNext :: Maybe ProfileName -> PullNumber -> FilePath -> NextCommand
-pullBodyNext profile number file =
-    pullCommandNext profile ["body", showText number.unPullNumber, quoted $ T.pack file]
+pullBodyNext profile number file = pullCommandNext profile ["body", numberText number, quoted $ T.pack file]
 
 
--- | Read the pull request's body and save it:
+-- | The next command that reads the body and saves it:
 -- @agent-session-tools pr body N --current@, under the profile when
 -- one was named.
 pullBodyCurrentNext :: Maybe ProfileName -> PullNumber -> NextCommand
-pullBodyCurrentNext profile number = pullCommandNext profile ["body", showText number.unPullNumber, "--current"]
+pullBodyCurrentNext profile number = pullCommandNext profile ["body", numberText number, "--current"]
 
 
 -- | A pr command as the agent runs it: the tool, @--profile NAME@ when

@@ -1,6 +1,7 @@
 {- | The text of a conversation's pieces: a body's lines, a thread's site
 and a resolution as words, and a time at a fixed width. The @threads@
-and @watch@ renderers share them. The tool's own words are ASCII; a
+and @watch@ renderers share them, and the @pr@ renderer takes the
+body's lines. The tool's own words are ASCII; a
 login, a path and a body, which it echoes, keep their characters, folded
 by 'plainText' (a control that would break a line shown as @?@). A body
 is split on its newlines, a carriage return ending a line dropped (the

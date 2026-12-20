@@ -2,14 +2,18 @@
 with its help, its exit list and its request count. The suite ties each
 exit list to the report's exit function and to the exits the report
 produces, each request count to the fakes' call count, and the help's
-state file to the path rule. The choices here: @--title@ parses at the
-command line (one line, trimmed, not empty: the parser is the rule);
-@N@ goes through the shared pull number argument; @FILE@ is @body@'s
-second positional, and @--current@ its other form, which posts nothing,
-so with @--dry-run@ it is a usage error.
+state file to 'AgentSessionTools.Pull.State.pullStateFile'. The choices
+here: @--title@ parses at the command line (one line, trimmed, not
+empty: 'parseTitle' is the rule); @N@ goes through the shared pull
+number argument; @FILE@ is @body@'s second positional, and @--current@
+its other form, which posts nothing, so with @--dry-run@ it is a usage
+error. A name ending in @Requests@ is a request count, the effects'
+convention. The lines as they are read, and their setters, are
+"AgentSessionTools.Cli.Internal.PullLine".
 -}
 module AgentSessionTools.Cli.Pull
     ( pr
+    , openCommandWords
     , openRequests
     , readyRequests
     , bodyRequests
@@ -27,6 +31,24 @@ import System.Console.CmdArgs.Explicit (Arg (..))
 
 import Data.Text qualified as T
 
+import AgentSessionTools.Cli.Internal.PullLine
+    ( BodyLine (..)
+    , FilesLine (..)
+    , OpenLine (..)
+    , ReadyLine (..)
+    , bodySource
+    , readyNumbered
+    , withBase
+    , withBodyDryRun
+    , withBodyFile
+    , withBodyNumber
+    , withCurrent
+    , withDraft
+    , withFile
+    , withOpenDryRun
+    , withReadyDryRun
+    , withTitle
+    )
 import AgentSessionTools.Cli.Internal.PullNumber (numberArgument, numberOf)
 import AgentSessionTools.Cli.Internal.Spec (Node, Parse, Spec (..), group, leaf, nonEmptyText, switch, valued)
 import AgentSessionTools.Cli.Types
@@ -37,77 +59,44 @@ import AgentSessionTools.Cli.Types
     , ReadyOptions (..)
     )
 import AgentSessionTools.Exit (Exit (..))
-import AgentSessionTools.GitHub.Effect.PullWrites (createPullRequests, editBodyRequests, markReadyRequests)
+import AgentSessionTools.GitHub.Effect.PullWrites (createPullRequests, markReadyRequests, replaceBodyRequests)
 import AgentSessionTools.GitHub.Effect.Pulls
     ( getFilesRequests
     , getPullRequests
     , listMyOpenPullsRequests
-    , listOpenPullsFromRequests
+    , listOpenPullsFromHeadRequests
     )
 import AgentSessionTools.GitHub.Pull (Title, parseTitle)
-import AgentSessionTools.GitHub.Types (Branch, PullNumber, Readiness (..), parseBranch)
+import AgentSessionTools.GitHub.Types (Branch, Readiness (..), parseBranch)
 import AgentSessionTools.GitHub.Write (WriteMode (..))
-import AgentSessionTools.Pull.Types (BodyFile (..), BodySource (..), bodyLimit)
+import AgentSessionTools.Pull.Types (bodyLimit, currentBodyShown)
 
 
 -- | @pr@: the four commands.
 pr :: Node
 pr =
     group
-        "pr"
+        prWord
         ( "A pull request opened, marked ready or given a new body only after the pre-checks (the private "
             <> "terms, the attribution terms, the body's size and its wrapped paragraphs, the branch pushed) and "
-            <> "read back after the write; the file list without the 100-file cut. Typical use: pr open --title "
-            <> "T --body FILE after the push; pr ready N when a draft is ready for review; pr body N --current "
-            <> "then pr body N FILE to replace a body; pr files N before writing a body that lists the files. "
-            <> "One command's flags: pr COMMAND --help."
+            <> "read back after the write; the file list past gh pr view's 100-file cut. Typical use: pr open "
+            <> "--title T --body FILE after the push; pr ready N when a draft is ready for review; pr body N "
+            <> "--current then pr body N FILE to replace a body; pr files N before writing a body that lists the "
+            <> "files. One command's flags: pr COMMAND --help."
         )
         "give a command (open, ready, body, files)"
         [open, ready, body, files]
 
 
--- | An @open@ line so far.
-data OpenLine = OpenLine
-    { title :: Maybe Title
-    -- ^ @--title T@, once read.
-    , bodyFile :: Maybe FilePath
-    -- ^ @--body FILE@, once read.
-    , base :: Maybe Branch
-    -- ^ @--base B@, once read.
-    , readiness :: Readiness
-    -- ^ Ready, or a draft once @--draft@ is read.
-    , mode :: WriteMode
-    -- ^ Post, or post nothing once @--dry-run@ is read.
-    }
+-- | The group's word.
+prWord :: String
+prWord = "pr"
 
 
--- | A @ready@ line so far.
-data ReadyLine = ReadyLine
-    { number :: Maybe PullNumber
-    -- ^ @N@, once read.
-    , mode :: WriteMode
-    -- ^ Post, or post nothing once @--dry-run@ is read.
-    }
-
-
--- | A @body@ line so far.
-data BodyLine = BodyLine
-    { number :: Maybe PullNumber
-    -- ^ @N@, once read.
-    , file :: Maybe FilePath
-    -- ^ @FILE@, once read.
-    , current :: Bool
-    -- ^ Whether @--current@ was read.
-    , mode :: WriteMode
-    -- ^ Post, or post nothing once @--dry-run@ is read.
-    }
-
-
--- | A @files@ line so far.
-newtype FilesLine = FilesLine
-    { number :: Maybe PullNumber
-    -- ^ @N@, once read.
-    }
+-- | @open@'s words as the command line spells them, @pr open@, which a
+-- usage stop raised for it in the wiring names.
+openCommandWords :: [String]
+openCommandWords = [prWord, "open"]
 
 
 -- | @pr open --title T --body FILE [--base B] [--draft] [--dry-run]@.
@@ -115,24 +104,29 @@ open :: Node
 open =
     leaf
         Spec
-            { name = "open"
+            { name = last openCommandWords
             , help =
                 "Run it after the push, with the body in a file, to open a pull request from the current branch "
-                    <> "into B (the profile's [repository] default-base without --base). Before anything is sent: "
-                    <> "the title and the body are scanned for every profile's private terms and the attribution "
-                    <> "terms held in code, the body as sent is checked against the limit of "
+                    <> "into B (the profile's [repository] default-base without --base); --title and --body are "
+                    <> "required. Before anything is sent: the title and the body are scanned for every profile's "
+                    <> "private terms and the attribution terms held in code; the body as sent is checked against "
+                    <> "the limit of "
                     <> show bodyLimit
-                    <> " characters and its paragraphs must be one line each (GitHub keeps line breaks); HEAD must "
-                    <> "be on a branch that origin has at HEAD's commit; and no pull request may be open from that "
-                    <> "branch into B. Every refusal prints at once, then the next command when one exists. Then "
-                    <> "the pull request is opened, read back and compared with the plan (open; the head, the base, "
-                    <> "the title, the body, the readiness), and the body GitHub holds is saved in the state file "
-                    <> "for pr body. Prints OK with the number, draft or ready, the head's commit, the base and the "
-                    <> "url. The body's line ends become newlines, its trailing spaces and the blank lines at its "
-                    <> "ends go before it is sent; an empty body is allowed. --dry-run runs every pre-check, sends "
-                    <> "nothing and reports the request (the text form on the line after the verdict, the JSON "
-                    <> "form in its request field). The request count per run below is the listing of open pull "
-                    <> "requests from the branch, the post and the read-back."
+                    <> " characters (as community captures of GitHub's refusal spell it; no page states it) and "
+                    <> "its paragraphs must be one line each (GitHub keeps line breaks: its page Basic writing and "
+                    <> "formatting syntax, Line breaks), where a paragraph is a plain line after a plain line, a "
+                    <> "list item or a quote, and lines in fenced code, lists, tables, headings, quotes, HTML, "
+                    <> "rules and indented code are exempt; HEAD must be on a branch that origin has at HEAD's "
+                    <> "commit; and no pull request may be open from that branch into B. Every refusal prints at "
+                    <> "once, then the next command when one exists. The base is GitHub's to refuse (a 422 at the "
+                    <> "post, which the dry run cannot see). Prints OK with the number, draft or ready, the head's "
+                    <> "commit, the base and the url; the body GitHub holds is saved in the state file for pr "
+                    <> "body. The body is normalized before it is sent: CR and CRLF line ends become LF, the "
+                    <> "spaces and tabs ending each line and the blank lines at both ends are dropped; an empty "
+                    <> "body is allowed. --dry-run runs every pre-check, sends nothing and reports the request "
+                    <> "(the text form on the line after the verdict, the JSON form in its request field). The "
+                    <> "request count per run below is the listing of open pull requests from the branch, the "
+                    <> "post and the read-back."
             , exits = openExitHelp
             , requests = openRequests
             , stateFiles = pullStateFileHelp
@@ -147,7 +141,9 @@ open =
                 , valued
                     ["body"]
                     "FILE"
-                    "The file holding the body, as UTF-8; an empty body is allowed"
+                    ( "The file holding the body, as UTF-8, at the path given (relative to the current directory); "
+                        <> "an empty body is allowed"
+                    )
                     parseFileFlag
                     withBodyFile
                 , valued
@@ -169,66 +165,6 @@ open =
             }
 
 
--- | An open line with @--title@ read.
-withTitle :: Title -> OpenLine -> OpenLine
-withTitle title line =
-    OpenLine
-        { title = Just title
-        , bodyFile = line.bodyFile
-        , base = line.base
-        , readiness = line.readiness
-        , mode = line.mode
-        }
-
-
--- | An open line with @--body@ read.
-withBodyFile :: FilePath -> OpenLine -> OpenLine
-withBodyFile bodyFile line =
-    OpenLine
-        { title = line.title
-        , bodyFile = Just bodyFile
-        , base = line.base
-        , readiness = line.readiness
-        , mode = line.mode
-        }
-
-
--- | An open line with @--base@ read.
-withBase :: Branch -> OpenLine -> OpenLine
-withBase base line =
-    OpenLine
-        { title = line.title
-        , bodyFile = line.bodyFile
-        , base = Just base
-        , readiness = line.readiness
-        , mode = line.mode
-        }
-
-
--- | An open line with @--draft@ read.
-withDraft :: Bool -> OpenLine -> OpenLine
-withDraft on line =
-    OpenLine
-        { title = line.title
-        , bodyFile = line.bodyFile
-        , base = line.base
-        , readiness = if on then Draft else Ready
-        , mode = line.mode
-        }
-
-
--- | An open line with @--dry-run@ read.
-withOpenDryRun :: Bool -> OpenLine -> OpenLine
-withOpenDryRun on line =
-    OpenLine
-        { title = line.title
-        , bodyFile = line.bodyFile
-        , base = line.base
-        , readiness = line.readiness
-        , mode = if on then DryRun else Post
-        }
-
-
 -- | @pr ready N [--dry-run]@.
 ready :: Node
 ready =
@@ -237,9 +173,9 @@ ready =
             { name = "ready"
             , help =
                 "Run it when a draft of yours is ready for review, on pull request N. N must be among the "
-                    <> "signed-in user's open pull requests (one search) and a draft; then the draft flag is cleared "
+                    <> "logged-in user's open pull requests (one search) and a draft; then the draft flag is cleared "
                     <> "(GraphQL's markPullRequestReadyForReview) and the pull request is read back as open and ready. "
-                    <> "Prints OK with the number, the head's commit, the base and the url. --dry-run runs the "
+                    <> "Prints OK with the number, ready, the head's commit, the base and the url. --dry-run runs the "
                     <> "pre-checks, sends nothing and reports the mutation (the text form on the line after the "
                     <> "verdict, the JSON form in its request field). The request count per run below is the search "
                     <> "(one page of 100 open pull requests of yours; each further 100 adds one), the mutation and the "
@@ -249,18 +185,11 @@ ready =
             , stateFiles = "none"
             , start = ReadyLine {number = Nothing, mode = Post}
             , flags =
-                [ switch ["dry-run"] "Run the pre-checks and report the mutation instead of posting it" $ \on line ->
-                    ReadyLine {number = line.number, mode = if on then DryRun else Post}
-                ]
+                [switch ["dry-run"] "Run the pre-checks and report the mutation instead of posting it" withReadyDryRun]
             , arguments = ([numberArgument readyNumbered], Nothing)
             , finish = \_ line ->
                 (\number -> PullReady ReadyOptions {number, mode = line.mode}) <$> numberOf line.number
             }
-
-
--- | A ready line with @N@ read.
-readyNumbered :: PullNumber -> ReadyLine -> ReadyLine
-readyNumbered number line = ReadyLine {number = Just number, mode = line.mode}
 
 
 -- | @pr body N (FILE | --current) [--dry-run]@.
@@ -271,18 +200,25 @@ body =
             { name = "body"
             , help =
                 "Run it to replace the body of pull request N with FILE's, after pr body N --current has read the "
-                    <> "body GitHub holds: no body read yet, or GitHub's body not the one last read (another writer "
-                    <> "changed it), refuses with --current as the next command, so nothing is overwritten under "
-                    <> "another writer. FILE is scanned and checked as pr open's body is (the private terms, the "
-                    <> "attribution terms, the size, the wrapped paragraphs); its body is normalised as pr open's "
-                    <> "is; a body equal to GitHub's after that is reported unchanged and nothing is sent. Else the "
-                    <> "body is posted, read back and compared with the plan, and GitHub's body is saved. Prints OK "
-                    <> "with the number, the head's commit, the base and the url. --current reads GitHub's body, "
-                    <> "prints it as an indented block (exact under --json) and saves it, posting nothing. "
-                    <> "--dry-run runs every pre-check, sends nothing and reports the request (the text form on the "
-                    <> "line after the verdict, the JSON form in its request field). The request count per run "
-                    <> "below is the read, the edit and the read-back; 1 when the body is unchanged, and under "
-                    <> "--current."
+                    <> "body GitHub holds. With no body read yet, or GitHub's body not the one last read (another "
+                    <> "writer changed it), it refuses and names --current as the next command, so nothing is "
+                    <> "overwritten under another writer. FILE or --current, one of them. FILE is read at the path "
+                    <> "given (relative to the current directory), scanned and checked as pr open's body is (the "
+                    <> "private terms, the attribution terms, the size, the wrapped paragraphs) and normalized as "
+                    <> "pr open's is; a file empty once normalized is refused (an empty body is allowed at pr open "
+                    <> "alone); a body equal to GitHub's after that is reported unchanged and nothing is sent. Else "
+                    <> "the body is posted, read back and compared with the plan, and GitHub's body is saved. "
+                    <> "Prints OK with the number, draft or ready, the head's commit, the base and the url. "
+                    <> "--current reads GitHub's body, saves it and prints it as an indented block, cut at "
+                    <> show currentBodyShown
+                    <> " characters on a line boundary, then one line naming the lines left out; the whole body "
+                    <> "is in pulls/<pr>.json and under --json. --dry-run runs every pre-check, sends nothing and "
+                    <> "reports the request (the text form on the line after the verdict, the JSON form in its "
+                    <> "request field). The request count per run below is the read, the edit and the read-back; "
+                    <> show getPullRequests
+                    <> " when the body is unchanged, and "
+                    <> show bodyCurrentRequests
+                    <> " under --current."
             , exits = bodyExitHelp
             , requests = bodyRequests
             , stateFiles = pullStateFileHelp
@@ -294,15 +230,7 @@ body =
                     withCurrent
                 , switch ["dry-run"] "Run the pre-checks and report the request instead of posting it" withBodyDryRun
                 ]
-            , arguments =
-                (
-                    [ numberArgument $ \number line ->
-                        BodyLine {number = Just number, file = line.file, current = line.current, mode = line.mode}
-                    , fileArgument $ \file line ->
-                        BodyLine {number = line.number, file = Just file, current = line.current, mode = line.mode}
-                    ]
-                , Nothing
-                )
+            , arguments = ([numberArgument withBodyNumber, fileArgument withFile], Nothing)
             , finish = \_ line -> do
                 number <- numberOf line.number
                 source <- bodySource line
@@ -319,8 +247,9 @@ files =
             , help =
                 "Run it before writing a body that lists the files of pull request N: every file it changes, past "
                     <> "the 100-file cut of gh pr view --json files, one line each with its status (added, removed, "
-                    <> "modified, renamed, copied, changed, unchanged), the lines it added and deleted, and its "
-                    <> "path; the verdict counts the files and sums the lines. One request per 100 files."
+                    <> "modified, renamed, copied, changed, unchanged; under --json the status is spelled FileAdded, "
+                    <> "FileRemoved and so on), the lines it added and deleted, and its path; the verdict counts the "
+                    <> "files and sums the lines. One request per 100 files."
             , exits = filesExitHelp
             , requests = filesRequests
             , stateFiles = "none"
@@ -329,30 +258,6 @@ files =
             , arguments = ([numberArgument $ \number _ -> FilesLine {number = Just number}], Nothing)
             , finish = \_ line -> (\number -> PullFiles FilesOptions {number}) <$> numberOf line.number
             }
-
-
--- | A body line with @--current@ read.
-withCurrent :: Bool -> BodyLine -> BodyLine
-withCurrent on line = BodyLine {number = line.number, file = line.file, current = on, mode = line.mode}
-
-
--- | A body line with @--dry-run@ read.
-withBodyDryRun :: Bool -> BodyLine -> BodyLine
-withBodyDryRun on line =
-    BodyLine {number = line.number, file = line.file, current = line.current, mode = if on then DryRun else Post}
-
-
--- | Where @body@ takes the body from, by its line: @FILE@ alone replaces
--- from the file; @--current@ alone reads; both, neither, and @--current@
--- with @--dry-run@ (which posts nothing to run dry) are refused, naming
--- them.
-bodySource :: BodyLine -> Either String BodySource
-bodySource line = case (line.file, line.current, line.mode) of
-    (Just path, False, mode) -> Right $ FromFile BodyFile {path, mode}
-    (Nothing, True, Post) -> Right CurrentBody
-    (Nothing, True, DryRun) -> Left "--current posts nothing: drop --dry-run"
-    (Just _, True, _) -> Left "give FILE or --current, not both"
-    (Nothing, False, _) -> Left "give FILE, the file holding the new body, or --current"
 
 
 -- | The state file @open@ and @body@ keep, as the help names it; the
@@ -376,31 +281,32 @@ parseFileFlag :: Parse FilePath
 parseFileFlag = fmap T.unpack . nonEmptyText
 
 
--- | @FILE@: the file holding the new body, not empty, set into the
--- command's line by the function given; shown as @[FILE]@, since
--- @--current@ is the other form; refused in the parser's words, which
--- name @FILE@.
+-- | @FILE@: the file holding the new body, through 'parseFileFlag', set
+-- into the command's line by the function given; shown as @[FILE]@,
+-- since @--current@ is the other form; a refusal names @FILE@, the
+-- positional's own word, where the flag's refusal is prefixed with the
+-- flag's name by the spec.
 fileArgument :: (FilePath -> b -> b) -> Arg b
 fileArgument set =
     Arg
-        { argValue = \raw line -> (`set` line) <$> parseFileRaw raw
+        { argValue = \raw line -> (`set` line) <$> first (const noFile) (parseFileFlag raw)
         , argType = "[FILE]"
         , argRequire = False
         }
   where
-    parseFileRaw raw = case nonEmptyText raw of
-        Right file -> Right $ T.unpack file
-        Left _ -> Left "FILE is the file holding the new body, not an empty name"
+    noFile = "FILE is the file holding the new body, not an empty name"
 
 
 -- | The requests one @open@ run makes: the listing of open pull
--- requests from the branch, the post and the read-back.
+-- requests from the branch (one request, never paged: one at most is
+-- open from a head into a base), the post and the read-back.
 openRequests :: Int
-openRequests = listOpenPullsFromRequests + createPullRequests + getPullRequests
+openRequests = listOpenPullsFromHeadRequests + createPullRequests + getPullRequests
 
 
--- | The requests one @ready@ run makes: the search (one page of 100 open
--- pull requests of the user's), the mutation and the read-back.
+-- | The requests one @ready@ run makes: the search (one page, which
+-- holds up to 100 of the user's open pull requests: the argument is
+-- this many matches), the mutation and the read-back.
 readyRequests :: Int
 readyRequests = listMyOpenPullsRequests 1 + markReadyRequests + getPullRequests
 
@@ -409,7 +315,7 @@ readyRequests = listMyOpenPullsRequests 1 + markReadyRequests + getPullRequests
 -- the edit and the read-back; the read alone when the body is
 -- unchanged.
 bodyRequests :: Int
-bodyRequests = getPullRequests + editBodyRequests + getPullRequests
+bodyRequests = getPullRequests + replaceBodyRequests + getPullRequests
 
 
 -- | The requests one @body N --current@ run makes: the read.
@@ -418,54 +324,66 @@ bodyCurrentRequests = getPullRequests
 
 
 -- | The requests one @files@ run makes on a pull request of up to 100
--- files: one page; each further 100 adds one.
+-- files: one page (the argument is this many files); each further 100
+-- adds one.
 filesRequests :: Int
 filesRequests = getFilesRequests 1
 
 
--- | @open@'s exits with what each means here: the one list, which
+-- | @open@'s exits with what each means here: every exit
 -- 'AgentSessionTools.Pull.Types.pullOpenExit',
--- 'AgentSessionTools.Pull.Failure.pullOpenRefusalExit' and, for a write
+-- 'AgentSessionTools.Pull.Types.pullOpenRefusalExit' and, for a write
 -- GitHub refused or a read-back that differs,
--- 'AgentSessionTools.Pull.Failure.pullErrorExit' range over.
+-- 'AgentSessionTools.Pull.Failure.pullErrorExit' produce is in this
+-- list.
 openExitHelp :: [(Exit, String)]
-openExitHelp = writeExitHelp "the pull request opened and read back as planned, or a dry run reported the request"
+openExitHelp =
+    writeExitHelp "the pull request opened and read back as planned, or a dry run reported the request" ""
 
 
--- | @ready@'s exits with what each means here: the one list, which
+-- | @ready@'s exits with what each means here: every exit
 -- 'AgentSessionTools.Pull.Types.pullReadyExit',
--- 'AgentSessionTools.Pull.Failure.pullReadyRefusalExit' and
--- 'AgentSessionTools.Pull.Failure.pullErrorExit' range over.
+-- 'AgentSessionTools.Pull.Types.pullReadyRefusalExit' and
+-- 'AgentSessionTools.Pull.Failure.pullErrorExit' produce is in this
+-- list.
 readyExitHelp :: [(Exit, String)]
-readyExitHelp = writeExitHelp "the draft marked ready and read back as ready, or a dry run reported the mutation"
+readyExitHelp =
+    writeExitHelp "the draft marked ready and read back as ready, or a dry run reported the request" $
+        ": not ours, not open, or no such pull request (the one search cannot tell a missing number from "
+            <> "another's; no read of the number asks GitHub)"
 
 
--- | @body@'s exits with what each means here: the one list, which
+-- | @body@'s exits with what each means here: every exit
 -- 'AgentSessionTools.Pull.Types.pullBodyExit',
 -- 'AgentSessionTools.Pull.Types.pullBodyCurrentExit',
--- 'AgentSessionTools.Pull.Failure.pullBodyRefusalExit' and
--- 'AgentSessionTools.Pull.Failure.pullErrorExit' range over.
+-- 'AgentSessionTools.Pull.Types.pullBodyRefusalExit' and
+-- 'AgentSessionTools.Pull.Failure.pullErrorExit' produce is in this
+-- list.
 bodyExitHelp :: [(Exit, String)]
 bodyExitHelp =
-    writeExitHelp $
-        "the body replaced and read back as planned, unchanged with nothing sent, read under --current, or a dry "
+    writeExitHelp
+        ( "the body replaced and read back as planned, unchanged with nothing sent, read under --current, or a dry "
             <> "run reported the request"
+        )
+        ""
 
 
--- | @files@'s exits with what each means here: the one list, which
--- 'AgentSessionTools.Pull.Types.pullFilesExit' ranges over.
+-- | @files@'s exits with what each means here: the one exit
+-- 'AgentSessionTools.Pull.Types.pullFilesExit' produces is in this list.
 filesExitHelp :: [(Exit, String)]
 filesExitHelp = [(Done, "the files printed")]
 
 
--- | The exits a writing command shares, with what done means for it.
-writeExitHelp :: String -> [(Exit, String)]
-writeExitHelp done =
+-- | The exits a writing command shares, with what done means for it and
+-- the clause its refusal adds (empty for none).
+writeExitHelp :: String -> String -> [(Exit, String)]
+writeExitHelp done refused =
     [ (Done, done)
     ,
         ( Refused
-        , "a pre-check refused before any write (the stop line names each), or GitHub refused the write; the stop "
-            <> "line names the next command when one exists"
+        , "a pre-check refused before any write (the stop line names each"
+            <> refused
+            <> "), or GitHub refused the write; the stop line names the next command when one exists"
         )
     ,
         ( ReadBackDiffers

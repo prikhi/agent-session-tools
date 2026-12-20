@@ -95,11 +95,11 @@ tests =
             withoutUserInfo "ssh://git@github.com/o/r.git" @?= "ssh://git@github.com/o/r.git"
             withoutUserInfo "git@github.com:o/r.git" @?= "git@github.com:o/r.git"
         , testCase "the current branch: main on the checkout; nothing once HEAD is detached at its commit" $
-            withScratchRepo $ \repo -> do
-                run (currentBranch repo) >>= (@?= Right (Just $ branch "main"))
-                _ <- gitIn repo ["checkout", "-q", "--detach"]
-                run (currentBranch repo) >>= (@?= Right Nothing)
-                run (headSha repo) >>= either (assertFailure . show) (const $ pure ())
+            withScratchRepo $ \checkout -> do
+                run (currentBranch checkout) >>= (@?= Right (Just $ branch "main"))
+                _ <- gitIn checkout ["checkout", "-q", "--detach"]
+                run (currentBranch checkout) >>= (@?= Right Nothing)
+                run (headSha checkout) >>= either (assertFailure . show) (const $ pure ())
         , testCase "a branch's standing: pushed at the commit, pushed elsewhere after a commit, never pushed" $
             withScratchRepo $ \repo -> do
                 pushed <- assertRight =<< run (headSha repo)

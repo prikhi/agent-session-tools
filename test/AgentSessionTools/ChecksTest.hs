@@ -55,11 +55,13 @@ import AgentSessionTools.Assert (assertContains, assertNotContains, assertRight,
 import AgentSessionTools.Build
     ( branch
     , checkRun
+    , codedError
     , fullSha
     , job
     , jobInRun
     , jobRef
     , logLine
+    , rejectedWrite
     , repository
     , statusContext
     , step
@@ -158,7 +160,7 @@ import AgentSessionTools.GitHub.Effect.Runs
     , listRunJobsRequests
     , listWorkflowRunsRequests
     )
-import AgentSessionTools.GitHub.Failure (ApiFailure (..))
+import AgentSessionTools.GitHub.Failure (ApiFailure (..), RejectedError (..), RejectedWrite)
 import AgentSessionTools.GitHub.Fake (runActivityFake, runRunWritesFake, runRunsFake)
 import AgentSessionTools.GitHub.Pull (PullState (..))
 import AgentSessionTools.GitHub.Runs (Job (..), JobLog (..), Runner (..), WorkflowRun)
@@ -470,13 +472,20 @@ rerunTests =
         calls @?= [GotChecks $ PullNumber 7, GotRun $ RunId 10000000200, PostedRerun $ JobId 100000000201]
         state <- stateOn after'
         state.reruns @?= []
+        -- GitHub's 422 on the post, now typed as Rejected: the same path, exit 3, nothing recorded.
+        let rejecting = after {failOn = \call -> if call == posted then Just (Rejected rejectedRerun) else Nothing}
+            (rejected, after'', calls', _) = rerunOn rejecting $ rerunInput Post
+        rejected @?= Left (RerunPostFailed $ Rejected rejectedRerun)
+        exitCode (rerunErrorExit $ RerunPostFailed $ Rejected rejectedRerun) @?= exitCode Refused
+        calls' @?= calls
+        stateOn after'' >>= \kept -> kept.reruns @?= []
     , testCase "every RerunError through rerunErrorExit: a post GitHub refused is 3, a record unwritten after it 5" $
         mapM_
             (\(failure, expected) -> assertEqual (show failure) (exitCode expected) $ exitCode $ rerunErrorExit failure)
             [ (RerunReadFailed Challenged, Unreachable)
             , (RerunReadFailed $ NotFound $ pullPath repository $ PullNumber 8, UsageError)
             , (RerunPostFailed Challenged, Refused)
-            , (RerunPostFailed $ UnexpectedStatus 422, Refused)
+            , (RerunPostFailed $ Rejected rejectedRerun, Refused)
             , (RerunPostFailed $ ServerError 502, Unreachable)
             , (RerunStateUnusable unwritable, Unreachable)
             , (RerunRecordUnwritten unwritable, ReadBackDiffers)
@@ -755,6 +764,17 @@ classifyInput jobName startedAt =
 -- 7, in the mode, at 09:30.
 rerunInput :: WriteMode -> RerunInput
 rerunInput = rerunInputFor $ JobName "Build (fast, p0:2)"
+
+
+-- | GitHub's 422 on the rerun post, as the classifier types it: one
+-- error with its own message.
+rejectedRerun :: RejectedWrite
+rejectedRerun =
+    rejectedWrite
+        (jobRerunPath repository $ JobId 100000000201)
+        422
+        "Validation Failed"
+        [(codedError "custom") {message = Just "the run cannot be re-run"}]
 
 
 -- | What rerun reads and posts, for the job named.

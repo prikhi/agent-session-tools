@@ -29,7 +29,19 @@ import Data.List.NonEmpty qualified as NE
 import Data.Text qualified as T
 
 import AgentSessionTools.Assert (assertContains, assertLeft, assertRight)
-import AgentSessionTools.Build (branch, comment, fullSha, login, nodeId, review, thread, title, utc)
+import AgentSessionTools.Build
+    ( branch
+    , codedError
+    , comment
+    , fullSha
+    , login
+    , nodeId
+    , rejectedWrite
+    , review
+    , thread
+    , title
+    , utc
+    )
 import AgentSessionTools.Fixture (atData, fixtureFile)
 import AgentSessionTools.GitHub.Activity
     ( Check (..)
@@ -67,7 +79,7 @@ import AgentSessionTools.GitHub.Checks
     , parseCheckConclusionRest
     , parseCheckStatusRest
     )
-import AgentSessionTools.GitHub.Failure (RejectedWrite (..))
+import AgentSessionTools.GitHub.Failure (RejectedError (..))
 import AgentSessionTools.GitHub.Internal.Http.Paging (Connection (..))
 import AgentSessionTools.GitHub.Internal.Wire
     ( SearchPage (..)
@@ -78,8 +90,8 @@ import AgentSessionTools.GitHub.Internal.Wire
     , decodeReadyAnswer
     , decodeRejectedWrite
     , decodeSearchPage
-    , encodeBodyEdit
     , encodeNewPull
+    , encodeReplacedBody
     , readyMutation
     )
 import AgentSessionTools.GitHub.Internal.Wire.Activity (PullFacts (..), atPullRequest, decodeReviewThread)
@@ -179,7 +191,7 @@ pulls =
             failsNaming "sha: not a full commit id" decodePull short
             spaced <- editFile "pull-open.json" ["base"] $ KeyMap.insert "ref" "two words"
             failsNaming "ref: not a branch name" decodePull spaced
-        , testCase "the node id, which the ready mutation takes, through its parser; an empty one is refused by name" $ do
+        , testCase "the node id, which the ready mutation takes, through its parser; an empty one is refused" $ do
             decodeFile "pull-draft.json" decodeNodeId >>= (@?= nodeId "NODE_c172bd1550")
             parseNodeId "" @?= Left "not a node id: it is empty"
             blank <- editFile "pull-draft.json" [] $ KeyMap.insert "node_id" ""
@@ -232,8 +244,18 @@ files =
             got <- decodeFile "pull-files.json" $ arrayOf decodePullFile
             got
                 @?= [ PullFile {path = Path "src/Example/Added.hs", status = FileAdded, additions = 3, deletions = 0}
-                    , PullFile {path = Path "src/Example/Changed.hs", status = FileModified, additions = 1, deletions = 1}
-                    , PullFile {path = Path "src/Example/Moved.hs", status = FileRenamed, additions = 0, deletions = 0}
+                    , PullFile
+                        { path = Path "src/Example/Changed.hs"
+                        , status = FileModified
+                        , additions = 1
+                        , deletions = 1
+                        }
+                    , PullFile
+                        { path = Path "src/Example/Moved.hs"
+                        , status = FileRenamed
+                        , additions = 0
+                        , deletions = 0
+                        }
                     ]
         , testCase "every status round-trips through the vendor's spelling; an unknown one fails by name" $ do
             [status | status <- [minBound .. maxBound], parseFileStatus (fileStatusName status) /= Just status] @?= []
@@ -242,12 +264,19 @@ files =
         ]
 
 
+-- | The writes' encoders and decoders. The fixture @rejected-write.json@
+-- is derived from no capture: it is written in the shape the page
+-- "Troubleshooting the REST API" documents for a 422 (a @message@, an
+-- @errors@ array whose entries carry a @code@), with the per-entry
+-- @message@, @field@ and @resource@ as captures by the community show
+-- them, its values neutral.
 writes :: TestTree
 writes =
     testGroup
         "writes"
         [ testCase "a new pull request: the head branch of the same repository, the base, the title and body, the draft flag" $ do
-            let new readiness = NewPull {head = branch "topic", base = branch "main", title = title "T", body = "B", readiness}
+            let new readiness =
+                    NewPull {head = branch "topic", base = branch "main", title = title "T", body = "B", readiness}
                 expected draft =
                     object
                         [ "head" .= ("topic" :: Text)
@@ -270,30 +299,32 @@ writes =
                 parseEither decodeReadyAnswer stillDraft @?= Right Draft
         , testCase "a title: stripped of the space around it, one line, not empty; the parser is the rule" $ do
             fmap (.unTitle) (parseTitle "  A title. ") @?= Right "A title."
-            parseTitle "Two\nlines" @?= Left "a title is one line: Two\nlines"
-            parseTitle "A return\r" @?= Left "a title is one line: A return\r"
-            parseTitle "   " @?= Left "a title is not empty"
-        , testCase "a body edit: the body alone, so the PATCH changes nothing else" $
-            encodeBodyEdit "A new body." @?= object ["body" .= ("A new body." :: Text)]
+            parseTitle "Two\nlines" @?= Left "not a title (one line): Two\nlines"
+            parseTitle "A return\r" @?= Left "not a title (one line): A return\r"
+            parseTitle "   " @?= Left "not a title: it is empty"
+        , testCase "a replaced body: the body alone, so the PATCH changes nothing else" $
+            encodeReplacedBody "A new body." @?= object ["body" .= ("A new body." :: Text)]
         , testCase
-            ( "a rejected write (the REST troubleshooting page's 422 shape: the message, each error's code): an"
-                <> " error's own message when it has one, else its code with the field and the resource"
+            ( "a rejected write (the troubleshooting page's 422 shape: the message, each error's code): each"
+                <> " error's own message, field and resource kept where present, nothing composed"
             )
             $ do
                 let path = apiPath ["repos", "example-org", "example-repo", "pulls"]
                 got <- decodeFile "rejected-write.json" $ decodeRejectedWrite path 422
                 got
-                    @?= RejectedWrite
-                        { path
-                        , status = 422
-                        , message = "Validation Failed"
-                        , errors =
-                            [ "A pull request already exists for example-org:feature-2."
-                            , "missing_field on head of PullRequest"
-                            ]
-                        }
+                    @?= rejectedWrite
+                        path
+                        422
+                        "Validation Failed"
+                        [ (codedError "custom")
+                            { message = Just "A pull request already exists for example-org:feature-2."
+                            , resource = Just "PullRequest"
+                            }
+                        , (codedError "missing_field") {field = Just "head", resource = Just "PullRequest"}
+                        ]
                 bare <- editFile "rejected-write.json" [] $ KeyMap.delete "errors"
-                fmap (.errors) (parseEither (decodeRejectedWrite path 422) bare) @?= Right []
+                parseEither (decodeRejectedWrite path 422) bare
+                    @?= Right (rejectedWrite path 422 "Validation Failed" [])
                 silent <- editFile "rejected-write.json" [] $ KeyMap.delete "message"
                 failsNaming "message" (decodeRejectedWrite path 422) silent
         ]

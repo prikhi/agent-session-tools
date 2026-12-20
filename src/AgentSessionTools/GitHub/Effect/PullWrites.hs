@@ -2,38 +2,34 @@
 
 {- | Writing pull requests: open one, mark a draft ready, replace a body;
 kept apart from the reads, so a command that only reads cannot post.
-Two interpreters: GitHub's, which sends the request the pure builder
-makes ('openRequest', 'readyRequest', 'bodyRequest') and answers
-'Posted' with the decoded reply; and the one @--dry-run@ installs,
-which sends nothing and answers 'NotSent' with that same request. The
-dry run shows in the answer, not as a landed reply, because a pull
-write's reply (the number, the record the read-back compares) is
-nothing an interpreter can invent; the one builder keeps the request
-the report shows the request the real interpreter sends. The requests
-each operation makes are a constant beside it.
+One builder per operation makes its 'WriteRequest'; the real
+interpreter sends that request by its verb and answers 'Posted' with
+the decoded reply, and the dry-run interpreter sends nothing and
+answers 'NotSent' with the same request, so the request the report
+shows is the one sent. The request counts are at the module's foot.
 -}
 module AgentSessionTools.GitHub.Effect.PullWrites
     ( PullWrites (..)
     , createPull
     , markReady
-    , editBody
+    , replaceBody
+    , pullWritesFor
     , runPullWritesGitHub
     , runPullWritesDryRun
 
       -- * The requests
-    , openRequest
-    , readyRequest
-    , bodyRequest
-    , readyMutationName
     , createPullRequests
     , markReadyRequests
-    , editBodyRequests
+    , replaceBodyRequests
     ) where
 
 import Data.Aeson (object, (.=))
+import Data.Aeson.Types (Parser)
 import Data.Text (Text)
 import Effectful (Dispatch (Dynamic), DispatchOf, Eff, Effect, IOE, (:>))
 import Effectful.Dispatch.Dynamic (interpret_, send)
+
+import Data.Aeson qualified as Aeson
 
 import AgentSessionTools.Clock (Clock)
 import AgentSessionTools.GitHub.Effect.Pulls (pullPath, pullsPath)
@@ -43,36 +39,44 @@ import AgentSessionTools.GitHub.Internal.Http.Types (GraphQLDocument (..))
 import AgentSessionTools.GitHub.Internal.Wire
     ( decodePull
     , decodeReadyAnswer
-    , encodeBodyEdit
     , encodeNewPull
+    , encodeReplacedBody
     , readyMutation
     )
 import AgentSessionTools.GitHub.Pull (NewPull, PullRequest)
 import AgentSessionTools.GitHub.Types (NodeId (..), PullNumber, Readiness, Repository, graphqlPath)
-import AgentSessionTools.GitHub.Write (WriteAnswer (..), WriteMethod (..), WriteRequest (..))
+import AgentSessionTools.GitHub.Write
+    ( MutationCall (..)
+    , WriteAnswer (..)
+    , WriteMethod (..)
+    , WriteMode (..)
+    , WriteRequest (..)
+    )
 import AgentSessionTools.Log (Log)
 
 
 -- | The pull request writes.
 data PullWrites :: Effect where
-    -- | Open a pull request; the 201's pull request.
+    -- | Open a pull request; the pull request the 201 reply carries.
     CreatePull :: Repository -> NewPull -> PullWrites m (Either ApiFailure (WriteAnswer PullRequest))
-    -- | Mark the draft with the node id ready for review; the readiness
-    -- the mutation reports after.
+    -- | Mark the draft ready for review, by its node id, since the
+    -- mutation takes no number; the readiness the mutation reports after.
     MarkReady :: NodeId -> PullWrites m (Either ApiFailure (WriteAnswer Readiness))
-    -- | Replace a pull request's body; the 200's pull request.
-    EditBody :: Repository -> PullNumber -> Text -> PullWrites m (Either ApiFailure (WriteAnswer PullRequest))
+    -- | Replace a pull request's body; the pull request the 200 reply
+    -- carries.
+    ReplaceBody :: Repository -> PullNumber -> Text -> PullWrites m (Either ApiFailure (WriteAnswer PullRequest))
 
 
 type instance DispatchOf PullWrites = Dynamic
 
 
--- | Open the pull request ("Create a pull request": the head branch of
--- the repository into the base, with the title, the body and the draft
--- flag); the pull request GitHub answers with, or the request under
--- @--dry-run@. An 'ApiFailure' when GitHub refused or could not take
--- the post.
-createPull :: (PullWrites :> es) => Repository -> NewPull -> Eff es (Either ApiFailure (WriteAnswer PullRequest))
+-- | Open the pull request (REST's "Create a pull request": the head
+-- branch of the repository into the base, with the title, the body and
+-- the draft flag); the pull request GitHub answers with, or the request
+-- under @--dry-run@. An 'ApiFailure' when GitHub rejected or could not
+-- take the post.
+createPull
+    :: (PullWrites :> es) => Repository -> NewPull -> Eff es (Either ApiFailure (WriteAnswer PullRequest))
 createPull repository new = send $ CreatePull repository new
 
 
@@ -83,30 +87,46 @@ markReady :: (PullWrites :> es) => NodeId -> Eff es (Either ApiFailure (WriteAns
 markReady = send . MarkReady
 
 
--- | Replace the pull request's body ("Update a pull request", the body
--- alone); the pull request GitHub answers with, or the request under
--- @--dry-run@.
-editBody
-    :: (PullWrites :> es) => Repository -> PullNumber -> Text -> Eff es (Either ApiFailure (WriteAnswer PullRequest))
-editBody repository number body = send $ EditBody repository number body
+-- | Replace the pull request's body (REST's "Update a pull request",
+-- the body alone); the pull request GitHub answers with, or the request
+-- under @--dry-run@.
+replaceBody
+    :: (PullWrites :> es)
+    => Repository -> PullNumber -> Text -> Eff es (Either ApiFailure (WriteAnswer PullRequest))
+replaceBody repository number body = send $ ReplaceBody repository number body
+
+
+-- | The interpreter the mode picks: GitHub's under 'Post', the one that
+-- sends nothing under 'DryRun'.
+pullWritesFor
+    :: (IOE :> es, Log :> es, Clock :> es) => WriteMode -> Client -> Eff (PullWrites : es) a -> Eff es a
+pullWritesFor = \case
+    Post -> runPullWritesGitHub
+    DryRun -> const runPullWritesDryRun
 
 
 -- | Send each request as its builder makes it, through the request
--- layer: the open by 'postOne' (the 201 decoded as the pull request),
--- the mutation by 'postGraphQL' with the request's body as its
--- variables (the payload's draft flag decoded as the readiness), the
--- body edit by 'patchOne' (the 200 decoded as the pull request).
-runPullWritesGitHub :: (IOE :> es, Log :> es, Clock :> es) => Client -> Eff (PullWrites : es) a -> Eff es a
+-- layer by the request's own verb: a REST post by 'postOne', a REST
+-- patch by 'patchOne', a mutation by 'postGraphQL' with the call's
+-- document and the request's body as the variables; the reply decoded
+-- as the operation says (the 201 and the 200 as the pull request, the
+-- mutation's payload's draft flag as the readiness). The request layer
+-- waits through the clock.
+runPullWritesGitHub
+    :: (IOE :> es, Log :> es, Clock :> es) => Client -> Eff (PullWrites : es) a -> Eff es a
 runPullWritesGitHub client = interpret_ $ \case
-    CreatePull repository new ->
-        let request = openRequest repository new
-         in fmap Posted <$> postOne client request.path request.body decodePull
-    MarkReady nodeId ->
-        let request = readyRequest nodeId
-         in fmap Posted <$> postGraphQL client (Mutation readyMutation) request.body decodeReadyAnswer
-    EditBody repository number body ->
-        let request = bodyRequest repository number body
-         in fmap Posted <$> patchOne client request.path request.body decodePull
+    CreatePull repository new -> sendRequest (openRequest repository new) decodePull
+    MarkReady nodeId -> sendRequest (readyRequest nodeId) decodeReadyAnswer
+    ReplaceBody repository number body -> sendRequest (bodyRequest repository number body) decodePull
+  where
+    sendRequest
+        :: (IOE :> es, Log :> es, Clock :> es)
+        => WriteRequest -> (Aeson.Value -> Parser a) -> Eff es (Either ApiFailure (WriteAnswer a))
+    sendRequest request decode =
+        fmap Posted <$> case request.method of
+            RestPost -> postOne client request.path request.body decode
+            RestPatch -> patchOne client request.path request.body decode
+            GraphQLMutation call -> postGraphQL client call.document request.body decode
 
 
 -- | Send nothing and answer each request as its builder makes it: the
@@ -116,7 +136,7 @@ runPullWritesDryRun :: Eff (PullWrites : es) a -> Eff es a
 runPullWritesDryRun = interpret_ $ \case
     CreatePull repository new -> pure $ Right $ NotSent $ openRequest repository new
     MarkReady nodeId -> pure $ Right $ NotSent $ readyRequest nodeId
-    EditBody repository number body -> pure $ Right $ NotSent $ bodyRequest repository number body
+    ReplaceBody repository number body -> pure $ Right $ NotSent $ bodyRequest repository number body
 
 
 -- | The open's request: @POST repos/{owner}/{repo}/pulls@ with the new
@@ -125,27 +145,25 @@ openRequest :: Repository -> NewPull -> WriteRequest
 openRequest repository new = WriteRequest {method = RestPost, path = pullsPath repository, body = encodeNewPull new}
 
 
--- | The mark-ready's request: the mutation 'readyMutationName' on the
--- GraphQL endpoint, its variables the node id as @id@.
+-- | The mark-ready's request: the mutation 'readyCall' on the GraphQL
+-- endpoint, its variables the node id as @id@.
 readyRequest :: NodeId -> WriteRequest
 readyRequest nodeId =
-    WriteRequest
-        { method = GraphQLMutation readyMutationName
-        , path = graphqlPath
-        , body = object ["id" .= nodeId.unNodeId]
-        }
+    WriteRequest {method = GraphQLMutation readyCall, path = graphqlPath, body = object ["id" .= nodeId.unNodeId]}
 
 
--- | The body edit's request: @PATCH repos/{owner}/{repo}/pulls/{number}@
+-- | The body's request: @PATCH repos/{owner}/{repo}/pulls/{number}@
 -- with the body alone.
 bodyRequest :: Repository -> PullNumber -> Text -> WriteRequest
 bodyRequest repository number body =
-    WriteRequest {method = RestPatch, path = pullPath repository number, body = encodeBodyEdit body}
+    WriteRequest {method = RestPatch, path = pullPath repository number, body = encodeReplacedBody body}
 
 
--- | The mutation 'readyMutation' calls, as the request line names it.
-readyMutationName :: Text
-readyMutationName = "markPullRequestReadyForReview"
+-- | The mutation @markPullRequestReadyForReview@: its name, which the
+-- request line prints, and its document 'readyMutation', which is
+-- posted; one value, so the one shown is the one sent.
+readyCall :: MutationCall
+readyCall = MutationCall {name = "markPullRequestReadyForReview", document = Mutation readyMutation}
 
 
 -- | The requests one 'createPull' makes.
@@ -158,6 +176,6 @@ markReadyRequests :: Int
 markReadyRequests = 1
 
 
--- | The requests one 'editBody' makes.
-editBodyRequests :: Int
-editBodyRequests = 1
+-- | The requests one 'replaceBody' makes.
+replaceBodyRequests :: Int
+replaceBodyRequests = 1

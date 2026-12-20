@@ -1,7 +1,7 @@
 {
-  "tag": "WouldEdit",
-  "contents": {
-    "method": {"tag": "RestPatch"},
+  "tag": "ReplaceNotSent",
+  "request": {
+    "method": "PATCH",
     "path": "/repos/example-org/example-repo/pulls/7",
     "body": {"body": "New body."}
   }

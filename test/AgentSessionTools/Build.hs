@@ -27,6 +27,8 @@ module AgentSessionTools.Build
     , bodyOnDisk
     , longBody
     , prCheckout
+    , rejectedWrite
+    , codedError
     , comment
     , review
     , thread
@@ -124,6 +126,12 @@ import AgentSessionTools.GitHub.Checks
     , StepName (..)
     , WorkflowId (..)
     )
+import AgentSessionTools.GitHub.Failure
+    ( GitHubSaidData (..)
+    , RejectedError (..)
+    , RejectedReason (..)
+    , RejectedWrite (..)
+    )
 import AgentSessionTools.GitHub.Pull
     ( FileStatus
     , PullFile (..)
@@ -136,7 +144,8 @@ import AgentSessionTools.GitHub.Pull
     )
 import AgentSessionTools.GitHub.Runs (Job (..), Runner (..), Step (..), WorkflowRun (..))
 import AgentSessionTools.GitHub.Types
-    ( Branch
+    ( ApiPath
+    , Branch
     , CommentSite (..)
     , LineRef
     , LineStanding
@@ -268,6 +277,19 @@ prCheckout current headSha =
         { currentBranch = Just current
         , remoteBranches = Map.fromList [(current, headSha)]
         }
+
+
+-- | A write GitHub rejected at the path with the status, in the shape
+-- the troubleshooting page documents: GitHub's message and its errors.
+rejectedWrite :: ApiPath -> Int -> Text -> [RejectedError] -> RejectedWrite
+rejectedWrite path status message errors =
+    RejectedWrite {path, status, reason = GitHubSaid GitHubSaidData {message, errors}}
+
+
+-- | An error entry of a rejection carrying its code alone: no message,
+-- field or resource.
+codedError :: Text -> RejectedError
+codedError code = RejectedError {code, message = Nothing, field = Nothing, resource = Nothing}
 
 
 -- | A ready pull request as a search lists it.

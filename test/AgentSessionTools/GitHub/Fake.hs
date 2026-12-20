@@ -32,10 +32,12 @@ import Data.Text (Text)
 import Effectful (Eff)
 import Effectful.Dispatch.Dynamic (interpret_)
 import Effectful.State.Static.Local (get, modify)
+import GHC.Records (HasField)
 
 import Data.Map.Strict qualified as Map
 import Data.Text qualified as T
 
+import AgentSessionTools.Build (codedError, rejectedWrite)
 import AgentSessionTools.Fake
     ( FakeCall (..)
     , FakeCheckout (..)
@@ -53,7 +55,7 @@ import AgentSessionTools.GitHub.Effect.PullWrites (PullWrites (..))
 import AgentSessionTools.GitHub.Effect.Pulls (Pulls (..), pullFilesPath, pullPath, pullsPath)
 import AgentSessionTools.GitHub.Effect.RunWrites (RunWrites (..), jobRerunPath)
 import AgentSessionTools.GitHub.Effect.Runs (Runs (..), jobLogsPath, jobPath, runJobsPath, runPath)
-import AgentSessionTools.GitHub.Failure (ApiFailure (..), RejectedWrite (..))
+import AgentSessionTools.GitHub.Failure (ApiFailure (..), RejectedError (..))
 import AgentSessionTools.GitHub.Internal.Http.Paging (WindowCut (..))
 import AgentSessionTools.GitHub.Internal.Wire.Activity (cutAtWindow)
 import AgentSessionTools.GitHub.Internal.Wire.Conversation (conversationOf)
@@ -96,8 +98,8 @@ runPullsFake = interpret_ $ \case
         Right $ Map.findWithDefault [] repository world.mine
     GetFiles repository number -> answer (GotFiles number) $ \world ->
         maybe (Left $ NotFound $ pullFilesPath repository number) Right $ Map.lookup (repository, number) world.pullFiles
-    ListOpenPullsFrom repository headBranch base ->
-        answer (ListedOpenPullsFrom OpenPullsFromData {headBranch, base}) $ \world ->
+    ListOpenPullsFromHead repository headBranch base ->
+        answer (ListedOpenPullsFromHead OpenPullsFromData {headBranch, base}) $ \world ->
             Right
                 [ held
                 | held <- Map.findWithDefault [] repository world.pulls
@@ -135,7 +137,11 @@ runPullWritesFake = interpret_ $ \case
                 pure $ Right $ Posted created
     MarkReady nodeId -> do
         found <- answer (PostedReady nodeId) $ \world ->
-            case [(repository, held.number) | (repository, listed) <- Map.toList world.mine, held <- listed, held.nodeId == nodeId] of
+            case [ (repository, held.number)
+                 | (repository, listed) <- Map.toList world.mine
+                 , held <- listed
+                 , held.nodeId == nodeId
+                 ] of
                 key : _ -> Right key
                 [] -> Left $ NotFound graphqlPath
         case found of
@@ -143,14 +149,13 @@ runPullWritesFake = interpret_ $ \case
             Right (repository, number) -> do
                 modify $ \world ->
                     world
-                        { pulls = Map.adjust (map $ \held -> if held.number == number then readied held else held) repository world.pulls
-                        , mine =
-                            Map.adjust (map $ \held -> if held.number == number then readiedSummary held else held) repository world.mine
+                        { pulls = Map.adjust (map $ onNumber number readied) repository world.pulls
+                        , mine = Map.adjust (map $ onNumber number readiedSummary) repository world.mine
                         }
                 world :: World <- get
                 pure $ Right $ Posted world.readyAnswer
-    EditBody repository number body -> do
-        edited <- answer (PatchedBody number) $ \world ->
+    ReplaceBody repository number body -> do
+        edited <- answer (ReplacedBody number) $ \world ->
             case filter ((== number) . (.number)) (Map.findWithDefault [] repository world.pulls) of
                 held : _ -> Right $ withBody body held
                 [] -> Left $ NotFound $ pullPath repository number
@@ -158,18 +163,20 @@ runPullWritesFake = interpret_ $ \case
             Left failure -> pure $ Left failure
             Right replaced -> do
                 modify $ \world ->
-                    world
-                        { pulls = Map.adjust (map $ \held -> if held.number == number then replaced else held) repository world.pulls
-                        }
+                    world {pulls = Map.adjust (map $ onNumber number $ const replaced) repository world.pulls}
                 pure $ Right $ Posted replaced
   where
+    -- The 422 GitHub answers for a head it does not have, in the
+    -- fake's own words: the page's shape, the error on the head field.
     noSuchHead repository =
-        RejectedWrite
-            { path = pullsPath repository
-            , status = 422
-            , message = "Validation Failed"
-            , errors = ["invalid on head of PullRequest"]
-            }
+        rejectedWrite
+            (pullsPath repository)
+            422
+            "Validation Failed"
+            [(codedError "invalid") {field = Just "head", resource = Just "PullRequest"}]
+    -- The change applied to the held record of the number, any other kept.
+    onNumber :: (HasField "number" a PullNumber) => PullNumber -> (a -> a) -> a -> a
+    onNumber number change held = if held.number == number then change held else held
     -- Numbered one past the highest held in the repository.
     opened repository new sha world =
         let next = 1 + maximum (0 : map (.number.unPullNumber) (Map.findWithDefault [] repository world.pulls))

@@ -112,8 +112,10 @@ data PullRequest = PullRequest
     deriving stock (Eq, Show)
 
 
--- | A pull request as a search lists it: what a listing shows; the whole
--- record is a t'PullRequest' read by number.
+-- | A pull request as a search lists it: what a listing shows, which
+-- the record read by number (t'PullRequest') carries too, but for the
+-- node id, which the summary alone carries: @pr ready@ finds its draft
+-- in the search, and nothing reads the record before that mutation.
 data PullSummary = PullSummary
     { number :: PullNumber
     -- ^ Its number.
@@ -136,21 +138,21 @@ data PullSummary = PullSummary
 
 
 -- | A pull request's title as the tool sends one: one line, no space at
--- either end, not empty; built by its parser, which is the rule. A title
--- GitHub shows ('PullRequest', 'PullSummary') stays text: it is
--- GitHub's value, read, not parsed.
+-- either end, not empty; built by its parser, whose checks are the whole
+-- rule. A title GitHub shows ('PullRequest', 'PullSummary') stays text:
+-- it is GitHub's value, read, not parsed.
 newtype Title = Title {unTitle :: Text}
     deriving stock (Eq, Show)
-    deriving newtype (ToJSON)
 
 
--- | A title from its text: one with a newline or a carriage return is
--- refused as it is; the space around it is stripped; an empty one is
--- refused. From @"  A title. "@ it is @A title.@.
+-- | A title from its text: the line check runs before the strip, so one
+-- with a newline or a carriage return anywhere, a trailing one included,
+-- is refused rather than stripped; then the space around it is stripped;
+-- an empty one is refused. From @"  A title. "@ it is @A title.@.
 parseTitle :: Text -> Either Text Title
 parseTitle raw
-    | T.any (`elem` ['\n', '\r']) raw = Left $ "a title is one line: " <> raw
-    | T.null stripped = Left "a title is not empty"
+    | T.any (`elem` ['\n', '\r']) raw = Left $ "not a title (one line): " <> raw
+    | T.null stripped = Left "not a title: it is empty"
     | otherwise = Right $ Title stripped
   where
     stripped = T.strip raw

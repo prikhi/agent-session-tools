@@ -1,18 +1,21 @@
 {- | The stop lines: the one stderr line a command prints when it
-refuses or errors ('Stop', rendered once by 'renderStop'); the stop
-builders of the wiring's reads, of the local commands (the command line,
-the profile, the checkout, the token, @scan@, @ps@, the @gate@ commands)
-and of @threads@ and @watch@, which read GitHub; and the two builders
-the GitHub commands share, a read or write of GitHub that failed
-('gitHubStop') and a state file that could not be used ('stateStop').
-The @checks@ commands' builders are
-"AgentSessionTools.Render.Stop.Checks" and the @pr@ commands'
-"AgentSessionTools.Render.Stop.Pull"; "AgentSessionTools.Render"
-re-exports all three.
+refuses or errors ('Stop', rendered once by 'renderStop'; several
+refusals at once by 'renderStops'); the stop builders of the wiring's
+reads, of the local commands (the command line, the profile, the
+checkout, the token, @scan@, @ps@, the @gate@ commands) and of
+@threads@ and @watch@, which read GitHub; the two builders the GitHub
+commands share, a read or write of GitHub that failed ('gitHubStop')
+and a state file that could not be used ('stateStop'); and the next
+command @doctor@ under the run's profile ('doctorNext'). The @checks@
+commands' builders are "AgentSessionTools.Render.Stop.Checks" and the
+@pr@ commands' "AgentSessionTools.Render.Stop.Pull";
+"AgentSessionTools.Render" re-exports all three.
 -}
 module AgentSessionTools.Render.Stop
     ( Stop (..)
     , renderStop
+    , renderStops
+    , doctorNext
     , usageStop
     , profileStop
     , checkoutStop
@@ -29,6 +32,7 @@ module AgentSessionTools.Render.Stop
     , stateStop
     ) where
 
+import Data.List.NonEmpty (NonEmpty)
 import Data.Text (Text)
 
 import Data.List.NonEmpty qualified as NE
@@ -117,6 +121,16 @@ renderStop stop =
             <> "."
         )
             : maybe [] (\next -> ["next: " <> next.unNextCommand]) stop.next
+
+
+-- | Several stop lines as one text, each rendered by 'renderStop' in
+-- order: a command that refuses on several pre-checks prints every
+-- refusal, and its builder puts the one next command on the last stop,
+-- so the next line comes last. From two stops, the second with a next
+-- command, the text is the first line, the second line, then @next:
+-- ...@.
+renderStops :: NonEmpty Stop -> Text
+renderStops = T.concat . map renderStop . NE.toList
 
 
 -- | A command line that does not parse: the parser's message, at the

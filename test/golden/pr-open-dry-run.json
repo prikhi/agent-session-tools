@@ -1,7 +1,7 @@
 {
-  "tag": "WouldOpen",
-  "contents": {
-    "method": {"tag": "RestPost"},
+  "tag": "OpenNotSent",
+  "request": {
+    "method": "POST",
     "path": "/repos/example-org/example-repo/pulls",
     "body": {
       "head": "topic",

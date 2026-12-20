@@ -13,12 +13,15 @@ import Test.Tasty (TestTree, testGroup)
 import Test.Tasty.HUnit (assertEqual, testCase)
 
 import AgentSessionTools.Assert (assertContains, assertPlainAscii)
+import AgentSessionTools.Build (codedError, rejectedWrite)
 import AgentSessionTools.Exit (Exit (..))
 import AgentSessionTools.GitHub.Failure
     ( ApiFailure (..)
     , EntryCounts (..)
     , PageCounts (..)
     , PagingProblem (..)
+    , RejectedError (..)
+    , RejectedReason (..)
     , RejectedWrite (..)
     , TransportProblem (..)
     , apiFailureExit
@@ -46,8 +49,12 @@ tests =
                 , (DownloadFailed 403, "download from GitHub's storage failed with status 403")
                 , (PagingBroken EmptyPageWithNext, "paging broken: an empty page")
                 , (GraphQLErrors ["m1", "m2"], "GraphQL errors: m1; m2")
-                , (Rejected rejected, "GitHub refused the write (422): Validation Failed; m1; m2")
-                , (Rejected rejected {errors = []}, "GitHub refused the write (422): Validation Failed")
+                ,
+                    ( Rejected rejected
+                    , "GitHub refused the write (422): Validation Failed; m1; missing_field on head of PullRequest"
+                    )
+                , (Rejected noErrors, "GitHub refused the write (422): Validation Failed")
+                , (Rejected rejected {reason = UnshapedBody "<html>"}, "GitHub refused the write (422): <html>")
                 ]
         , testCase "every paging problem's line is ASCII and names its cause" $
             mapM_
@@ -77,14 +84,19 @@ tests =
                 ]
         ]
   where
-    -- A write GitHub refused with two errors.
+    -- A write GitHub rejected with two errors: one with its own message,
+    -- one with a code, a field and a resource, composed into words by the
+    -- describer alone.
     rejected =
-        RejectedWrite
-            { path = apiPath ["repos", "x"]
-            , status = 422
-            , message = "Validation Failed"
-            , errors = ["m1", "m2"]
-            }
+        rejectedWrite
+            path
+            422
+            "Validation Failed"
+            [ (codedError "custom") {message = Just "m1"}
+            , (codedError "missing_field") {field = Just "head", resource = Just "PullRequest"}
+            ]
+    path = apiPath ["repos", "x"]
+    noErrors = rejectedWrite path 422 "Validation Failed" []
     describes :: Text -> Text -> IO ()
     describes fragment line = do
         assertPlainAscii line

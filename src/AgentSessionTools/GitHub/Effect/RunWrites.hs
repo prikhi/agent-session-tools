@@ -10,6 +10,7 @@ makes are a constant beside it.
 module AgentSessionTools.GitHub.Effect.RunWrites
     ( RunWrites (..)
     , rerunJob
+    , runWritesFor
     , runRunWritesGitHub
     , runRunWritesDryRun
     , rerunJobRequests
@@ -26,6 +27,7 @@ import AgentSessionTools.GitHub.Effect.Runs (jobSegments)
 import AgentSessionTools.GitHub.Failure (ApiFailure)
 import AgentSessionTools.GitHub.Internal.Http (Client, postEmpty)
 import AgentSessionTools.GitHub.Types (ApiPath, Repository, apiPath)
+import AgentSessionTools.GitHub.Write (WriteMode (..))
 import AgentSessionTools.Log (Log)
 
 
@@ -45,6 +47,14 @@ type instance DispatchOf RunWrites = Dynamic
 -- when GitHub refused or could not take the post.
 rerunJob :: (RunWrites :> es) => Repository -> JobId -> Eff es (Either ApiFailure ())
 rerunJob repository jobId = send $ RerunJob repository jobId
+
+
+-- | The interpreter the mode picks: GitHub's under 'Post', the one that
+-- posts nothing under 'DryRun'.
+runWritesFor :: (IOE :> es, Log :> es, Clock :> es) => WriteMode -> Client -> Eff (RunWrites : es) a -> Eff es a
+runWritesFor = \case
+    Post -> runRunWritesGitHub
+    DryRun -> const runRunWritesDryRun
 
 
 -- | Post to GitHub: @POST .../actions/jobs/{job_id}/rerun@ with an empty

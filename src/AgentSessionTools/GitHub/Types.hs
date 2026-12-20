@@ -29,6 +29,7 @@ module AgentSessionTools.GitHub.Types
     ( -- * Ids and names
       PullNumber (..)
     , parsePullNumber
+    , numberText
     , Sha (unSha)
     , parseSha
     , Login (unLogin)
@@ -49,6 +50,7 @@ module AgentSessionTools.GitHub.Types
 
       -- * The pull request
     , Readiness (..)
+    , readinessName
     , MergeableState (..)
     , mergeableStateName
     , parseMergeableState
@@ -106,6 +108,11 @@ parsePullNumber :: Int -> Maybe PullNumber
 parsePullNumber number
     | number >= 1 = Just $ PullNumber number
     | otherwise = Nothing
+
+
+-- | The number as text, without a sign: @7@ from pull request 7.
+numberText :: PullNumber -> Text
+numberText number = T.pack $ show number.unPullNumber
 
 
 -- | A full commit id: 40 lowercase hex digits, built by its parser.
@@ -180,7 +187,6 @@ parseBranch raw
 -- @node_id@, which a GraphQL mutation takes; built by its parser.
 newtype NodeId = NodeId {unNodeId :: Text}
     deriving stock (Eq, Ord, Show)
-    deriving newtype (ToJSON)
 
 
 -- | A node id from its text: not empty.
@@ -250,6 +256,13 @@ data Readiness
 
 
 instance ToJSON Readiness
+
+
+-- | A readiness as the verdict lines print it: @draft@ or @ready@.
+readinessName :: Readiness -> Text
+readinessName = \case
+    Draft -> "draft"
+    Ready -> "ready"
 
 
 -- | GitHub's mergeable state; the wire string is the vendor's value

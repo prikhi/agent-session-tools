@@ -7,7 +7,6 @@ refusals their lines, then the one next command, through 'orStops'.
 module Console.AgentSessionTools.Finish
     ( finish
     , stop
-    , stops
     , stopUsage
     , orStop
     , orStops
@@ -22,7 +21,7 @@ import Data.Text.IO qualified as T
 
 import AgentSessionTools.Cli.Types (CommandLineError, commandLineErrorExit)
 import AgentSessionTools.Exit (Exit, exitCode)
-import AgentSessionTools.Render (Stop, renderStop, usageStop)
+import AgentSessionTools.Render (Stop, renderStop, renderStops, usageStop)
 
 
 -- | Exit the process with the exit's code.
@@ -37,15 +36,6 @@ stop line exit = do
     finish exit
 
 
--- | Print every stop line to stderr in order (a command that refuses on
--- several pre-checks prints every refusal, then the one next command
--- the last line carries), then exit with the exit's code.
-stops :: NonEmpty Stop -> Exit -> IO a
-stops lines' exit = do
-    mapM_ (T.hPutStr stderr . renderStop) lines'
-    finish exit
-
-
 -- | A command line that does not parse: its stop line, exit 2.
 stopUsage :: CommandLineError -> IO a
 stopUsage usage = stop (usageStop usage) (commandLineErrorExit usage)
@@ -56,6 +46,12 @@ orStop :: (IOE :> es) => (e -> Stop) -> (e -> Exit) -> Either e a -> Eff es a
 orStop toStop toExit = either (\failure -> liftIO $ stop (toStop failure) (toExit failure)) pure
 
 
--- | The value, or the stop lines and the exit the refusals stand for.
+-- | The value, or the stop lines (every refusal, rendered in order by
+-- 'renderStops', the one next command on the last) and the exit the
+-- refusals stand for.
 orStops :: (IOE :> es) => (e -> NonEmpty Stop) -> (e -> Exit) -> Either e a -> Eff es a
 orStops toStops toExit = either (\refusals -> liftIO $ stops (toStops refusals) (toExit refusals)) pure
+  where
+    stops stopLines exit = do
+        T.hPutStr stderr $ renderStops stopLines
+        finish exit
