@@ -12,7 +12,8 @@ here, and each says where the repository checks it.
   `->`; a report whose items carry a body (a comment's text) prints one
   block per item, a heading line then the body's lines indented. A line the
   tool echoes but did not write (a log's tail, a dirty-tree row, a
-  process's argv, a body's line) keeps its characters in the text form,
+  process's argv, a body's line, a transcript turn's line, a model's
+  name) keeps its characters in the text form,
   ASCII or not, except the controls (every one but the tab) and the line
   and paragraph separators, each shown as `?` since it breaks or hides a
   line; a carriage return ending a line of an echoed multi-line body is the
@@ -26,6 +27,14 @@ here, and each says where the repository checks it.
   elsewhere, pass a tab, a bullet and an accented letter through an
   echoed line unchanged, and, in `AgentSessionTools.ThreadsTest`, print a
   body with `\r\n` line ends as two lines with no `?`.
+- A verdict says when its figure is a floor: `transcript usage` opens
+  with `WARN` in place of `OK` when a model of the session has no price
+  row in the profile's `[transcript.prices]`, its row reading `WARN no
+  price row`, so the cost on the verdict line is the priced models'
+  alone; the text form shows a cost to the cent, the `--json` form to the
+  microdollar. `transcript turns` prints each turn's text as an indented
+  block through the same fold as a body. Checked by the text cases of
+  `AgentSessionTools.TranscriptTest`.
 - `pr body N --current` prints the body GitHub holds as such a block,
   cut on a line boundary before the first line that would carry the
   block as printed past 20,000 characters (`currentBodyShown` in

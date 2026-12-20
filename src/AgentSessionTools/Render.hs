@@ -3,10 +3,11 @@ per-command renderers ("AgentSessionTools.Doctor.Render",
 "AgentSessionTools.Scan.Render", "AgentSessionTools.Gate.Render",
 "AgentSessionTools.Ps.Render", "AgentSessionTools.Threads.Render",
 "AgentSessionTools.Checks.Render", "AgentSessionTools.Watch.Render",
-"AgentSessionTools.Pull.Render"), the stop lines
-("AgentSessionTools.Render.Stop" and, for the @checks@ and @pr@
-commands, "AgentSessionTools.Render.Stop.Checks" and
-"AgentSessionTools.Render.Stop.Pull") and the JSON form of a report
+"AgentSessionTools.Pull.Render", "AgentSessionTools.Transcript.Render"),
+the stop lines ("AgentSessionTools.Render.Stop" and, for the @checks@,
+@pr@ and @transcript@ commands, "AgentSessionTools.Render.Stop.Checks",
+"AgentSessionTools.Render.Stop.Pull" and
+"AgentSessionTools.Render.Stop.Transcript") and the JSON form of a report
 ('encodeReport', the typed report through aeson's generic encoding, so
 every echoed text stays exact), all re-exported here, so the wiring
 imports one module.
@@ -31,6 +32,8 @@ module AgentSessionTools.Render
     , renderPullBody
     , renderPullBodyCurrent
     , renderPullFiles
+    , renderUsage
+    , renderTurns
     , encodeReport
 
       -- * Stop lines
@@ -57,6 +60,7 @@ module AgentSessionTools.Render
     , pullOpenRefusalStop
     , pullReadyRefusalStop
     , pullBodyRefusalStop
+    , transcriptStop
     ) where
 
 import Data.Aeson (ToJSON, encode)
@@ -105,8 +109,10 @@ import AgentSessionTools.Render.Stop.Pull
     , pullReadyRefusalStop
     , pullStop
     )
+import AgentSessionTools.Render.Stop.Transcript (transcriptStop)
 import AgentSessionTools.Scan.Render (renderScan)
 import AgentSessionTools.Threads.Render (renderThreads)
+import AgentSessionTools.Transcript.Render (renderTurns, renderUsage)
 import AgentSessionTools.Watch.Render (renderWatch)
 
 

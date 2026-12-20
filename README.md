@@ -2,7 +2,7 @@
 
 A Haskell command-line tool: one command for each question a coding agent
 keeps asking about a GitHub repository, its git checkout or its own session.
-Eight commands exist today:
+Nine commands exist today:
 
 - `doctor`: can this machine run the tool here (a profile for the checkout,
   gh's login, the token, the state dir, git and gh). The files it names:
@@ -76,9 +76,22 @@ Eight commands exist today:
   a pull request of more than 100 files, `gh pr view N --json files --jq
   '.files | length'` prints 100). Every refusal prints at once; `--dry-run`
   reports the exact request.
+- `transcript`: a session's own record, read from the jsonl the harness
+  keeps and its subagents dir. `transcript usage SESSION` answers what the
+  session cost: its tokens per model over its jsonl and every subagent
+  file, each message counted once, priced from the profile's
+  `[transcript.prices]` (a model without a row prints WARN), the
+  subagents' spend beneath. `transcript turns SESSION [--since TIME]
+  [--last N]` answers what you told the session: your turns from all three
+  places the harness writes them (the typed record, a message queued
+  while the agent worked, as delivered and as it entered the queue),
+  oldest first, each once with the channels it was seen in, so a session
+  resumed after a compaction reads your last instruction before trusting
+  any summary. `SESSION` is a session id, found under any project dir of
+  the profile's `projects-dir`, or a jsonl's path.
 
-The commands to come will answer what a session cost and what sessions
-typed by hand. Every command prints a typed report, gives each exit code
+The command to come will answer what sessions typed by hand. Every command
+prints a typed report, gives each exit code
 one meaning, and never prints the GitHub token. Agents are the readers:
 the rules for changing the tool, the layout and the checks are in
 [AGENTS.md](AGENTS.md); the rules for using gate and ps are in

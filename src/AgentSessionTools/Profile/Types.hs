@@ -37,6 +37,7 @@ module AgentSessionTools.Profile.Types
     , PrivateProfile (..)
     ) where
 
+import Data.Aeson (ToJSON)
 import Data.Bifunctor (first)
 import Data.Map.Strict (Map)
 import Data.Text (Text)
@@ -196,6 +197,7 @@ parseProjectsDir = fmap ProjectsDir . parseAbsoluteDir
 -- | A model's name as the transcript spells it.
 newtype ModelName = ModelName {unModelName :: Text}
     deriving stock (Eq, Ord, Show)
+    deriving newtype (ToJSON)
 
 
 -- | A model's prices in USD per million tokens.

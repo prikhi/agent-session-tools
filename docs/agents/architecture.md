@@ -8,8 +8,9 @@ The same three layers at every level:
    them): call the parser, load the profile and the token, wire the
    interpreters once, print, exit. No decisions.
 2. Commands over effects (`AgentSessionTools.<Command>`: `Doctor`, `Scan`,
-   `Gate`, `Ps`, `Threads`, `Checks`, `Watch` and the `Pull` group
-   (`Pull.Open`, `Pull.Ready`, `Pull.Body`, `Pull.Files`) today; the
+   `Gate`, `Ps`, `Threads`, `Checks`, `Watch`, the `Pull` group
+   (`Pull.Open`, `Pull.Ready`, `Pull.Body`, `Pull.Files`) and `Transcript`
+   (its two commands, `usage` and `turns`, over `Files` alone) today; the
    design's remaining groups when their tickets land): gather facts
    through the effects, decide with a pure function over the typed facts
    (a plan or a verdict), carry the plan out through effects, return a
@@ -37,8 +38,13 @@ The same three layers at every level:
    the private terms, the body's size, the wrapped paragraphs
    (`Pull.Internal.Wrap`), the branch's standing and the open listing
    folded into every refusal at once), what a read-back compares
-   (`Pull.Internal.ReadBack`), the exit code and the rendering. No IO of
-   its own; the properties and most unit tests live here.
+   (`Pull.Internal.ReadBack`), which transcript records are the owner's
+   turns and how two channels' records of one message fold into one
+   (`Transcript.Internal.Turns`), a file's tokens per model deduped by
+   message id and their price (`Transcript.Internal.Usage`), the
+   transcript's record decoders (`Transcript.Internal.Wire`), the exit
+   code and the rendering. No IO of its own; the properties and most unit
+   tests live here.
 
 Why these layers and not a flat script: a decision inside IO cannot be tested
 without GitHub; the layers are what let the GitHub fake and the fixed clock

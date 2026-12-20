@@ -37,6 +37,7 @@ import AgentSessionTools.Build
     , launched
     , modifiedRow
     , port
+    , projectsDir
     , rejectedWrite
     , renamedRow
     , repository
@@ -174,6 +175,7 @@ import AgentSessionTools.Render
     , supervisorErrorStop
     , threadsStop
     , tokenStop
+    , transcriptStop
     , usageStop
     , watchStop
     )
@@ -189,6 +191,13 @@ import AgentSessionTools.Scan
 import AgentSessionTools.State (StateFailure (..), StateProblem (..))
 import AgentSessionTools.Threads (ThreadsError (..))
 import AgentSessionTools.Token (TokenError (..))
+import AgentSessionTools.Transcript.Failure
+    ( LineUndecodableData (..)
+    , TranscriptError (..)
+    , TranscriptProblem (..)
+    , TranscriptUnreadableData (..)
+    )
+import AgentSessionTools.Transcript.Types (SessionId (..), SessionRef (..))
 import AgentSessionTools.Watch.Types (ActivityUnreadData (..), WatchError (..))
 
 
@@ -442,6 +451,24 @@ stopTests =
                 <> "next: agent-session-tools doctor\n"
         renderStop (Stop "doctor" "no profile named x" "/p" "name a file." Nothing)
             @?= "agent-session-tools: doctor: no profile named x (/p); name a file.\n"
+    , testCase "transcript: an id not found names the projects dir, a path its path, a file its line; no next line" $ do
+        T.lines (renderStop $ transcriptStop "transcript usage" projectsDir $ TranscriptNotFound $ ById $ SessionId "s")
+            @?= [ "agent-session-tools: transcript usage: no session s (/srv/example/.claude/projects); no s.jsonl"
+                    <> " under any project dir there; check the id, or give the jsonl's path."
+                ]
+        T.lines (renderStop $ transcriptStop "transcript turns" projectsDir $ TranscriptNotFound $ ByPath "/x/s.jsonl")
+            @?= [ "agent-session-tools: transcript turns: no transcript at the path (/x/s.jsonl); it does not exist;"
+                    <> " check the path."
+                ]
+        T.lines
+            (renderStop $ transcriptStop "transcript usage" projectsDir $ TranscriptUnreadable transcriptUndecodable)
+            @?= [ "agent-session-tools: transcript usage: a transcript file does not decode (/x/s.jsonl); line 3 does"
+                    <> " not decode: why."
+                ]
+        T.lines (renderStop $ transcriptStop "transcript usage" projectsDir $ TranscriptUnreadable transcriptUnread)
+            @?= [ "agent-session-tools: transcript usage: a transcript file could not be read (/x/s.jsonl);"
+                    <> " permission denied; check its permissions."
+                ]
     , testCase "a carriage return in a stop's what, path or why becomes ?; the next line is exact" $
         -- Echoed text reaches all three: a profile name as typed, a path, git's
         -- own line. The line stays one; the next command is not folded, since
@@ -931,6 +958,10 @@ stopTests =
         , StopCase (watchStop exampleProfile $ OpenPullsUnlisted Challenged) "watch" "could not be listed"
         , StopCase (watchStop Nothing $ ActivityUnread unread8) "watch" "/pulls/8: not found"
         , StopCase (watchStop Nothing $ WatchStateUnusable unwritable) "watch" "the state file could not be used"
+        , transcriptCase (TranscriptNotFound $ ById $ SessionId "s") "no session s"
+        , transcriptCase (TranscriptNotFound $ ByPath "/x/s.jsonl") "no transcript at the path"
+        , transcriptCase (TranscriptUnreadable transcriptUnread) "a transcript file could not be read"
+        , transcriptCase (TranscriptUnreadable transcriptUndecodable) "a transcript file does not decode"
         , pullCase (PullReadFailed Challenged) "GitHub could not be read"
         , -- The rejection's why is GitHub's status and words, the refusal said once.
           pullCase
@@ -988,6 +1019,13 @@ stopTests =
         , bodyCase BodyNeverRead "no body of #7 was read yet (the state file)"
         ]
     pullCase failure = StopCase (pullStop "pr open" Nothing failure) "pr open"
+    transcriptCase failure = StopCase (transcriptStop "transcript usage" projectsDir failure) "transcript usage"
+    transcriptUnread = TranscriptUnreadableData {file = "/x/s.jsonl", problem = FileUnreadable NoPermission}
+    transcriptUndecodable =
+        TranscriptUnreadableData
+            { file = "/x/s.jsonl"
+            , problem = LineUndecodable LineUndecodableData {line = 3, why = "why"}
+            }
     openCase refusal = StopCase (firstOpenStop refusal) "pr open"
     bodyCase refusal = StopCase (firstBodyStop refusal) "pr body"
     firstOpenStop refusal = NE.head $ pullOpenRefusalStop "pr open" Nothing "/b.md" $ refusal :| []

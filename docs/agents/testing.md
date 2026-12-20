@@ -39,7 +39,12 @@
   the note says so once it is read: the thread nodes of the activity and
   conversation captures carry `resolvedBy`, which `decodeReviewThread`
   reads into the thread's resolution. No actual login, title, body, host
-  or repository name, because the tree is public.
+  or repository name, because the tree is public. Or, where no page
+  documents the format and a capture would hold private text (the
+  harness's transcripts under `test/fixtures/transcript/`), it is written
+  from a census of real files, the record kinds, their keys and shapes
+  kept and every value neutral, the derivation named in the test home
+  that reads it (the header of `AgentSessionTools.TranscriptTest`).
 - A GitHub effect's fake and its real interpreter agree: a parity test runs
   the same program through both, the real one against a local fixture
   server, and demands the same result from each.
@@ -256,6 +261,31 @@
   every clause of the text checks, the wrap rule's thirteen cases, the
   read-back comparison by enumeration of `ReadBackField`, and the open,
   ready and body plans clause by clause and in order.
+- The transcript group: `AgentSessionTools.TranscriptTest` runs the two
+  commands on the fakes through their public surface over a disk seeded
+  from the files under `test/fixtures/transcript/` (a synthetic session
+  in the harness's shapes, laid out as the harness lays one out: the
+  jsonl in a project dir under the fake projects dir, a project dir
+  sorted before it holding another session, and the subagents dir beside the
+  jsonl with an old-form agent file whose message's usage drifts, its
+  meta, and a new-form agent file with no meta; the derivation in the
+  test's header, since the harness's format has no page): `usage` by id
+  and by path against the sums computed by hand (the golden
+  `transcript-usage.json`), the ids and paths not found, a projects dir
+  not there, a line that does not decode and a partial last line, a
+  subagents dir absent, a subagent file that does not decode, a meta
+  unreadable or undecodable; `turns` against the seven turns listed by
+  hand (`transcript-turns.json`), `--since` at its boundary, `--last`,
+  both; the exit lists tied both ways, the request counts pinned at 0,
+  the text forms with the fold over a turn's tab, control and `\r\n`.
+  `AgentSessionTools.Transcript.WireTest` and
+  `AgentSessionTools.Transcript.DecisionsTest`, named under the tree for
+  the fence, cover the decoders (the fixture files whole, and
+  hand-written lines for the edges) and the pure decisions (each
+  channel's rule one case per clause and per clause order, the dedupe at
+  its window's boundary and never within one channel, the sort, the
+  bounds, the usage dedupe keeping the last record, the tally, the price
+  by kind with its half-even rounding, the cents).
 - The wiring (`Console.*`) is outside the suite's reach: `test/Main.hs`
   imports no wiring module (`ModuleRulesTest` checks it, since the hlint
   fence admits any module named `Main`), so a line the wiring alone holds

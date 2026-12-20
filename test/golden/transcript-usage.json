@@ -1,0 +1,26 @@
+{
+  "session": "example-session",
+  "file": "/srv/example/.claude/projects/-srv-example-repo/example-session.jsonl",
+  "byModel": [
+    {"model": "<synthetic>", "tokens": {"input": 0, "cacheWrite": 0, "cacheRead": 0, "output": 0}, "cost": null},
+    {"model": "claude-example-5", "tokens": {"input": 160, "cacheWrite": 3500, "cacheRead": 58000, "output": 948}, "cost": 0.045225},
+    {"model": "claude-example-mini", "tokens": {"input": 20, "cacheWrite": 100, "cacheRead": 1000, "output": 50}, "cost": 0.000495}
+  ],
+  "agents": [
+    {
+      "agent": "agent-0123456789abcdef0",
+      "description": "example lane",
+      "byModel": [
+        {"model": "claude-example-5", "tokens": {"input": 10, "cacheWrite": 500, "cacheRead": 8000, "output": 348}, "cost": 0.009525}
+      ]
+    },
+    {
+      "agent": "agent-0123456789abcdef1",
+      "description": null,
+      "byModel": [
+        {"model": "claude-example-mini", "tokens": {"input": 20, "cacheWrite": 100, "cacheRead": 1000, "output": 50}, "cost": 0.000495}
+      ]
+    }
+  ],
+  "withoutUsage": 1
+}

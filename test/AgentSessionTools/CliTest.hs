@@ -14,6 +14,7 @@ module AgentSessionTools.CliTest
 
 import Control.Monad (forM_)
 import Data.Char (isDigit)
+import Data.List (isSuffixOf)
 import Data.Text (Text)
 import Data.Time.Format.ISO8601 (iso8601Show)
 import Hedgehog (Gen, forAll, property, (===))
@@ -67,6 +68,7 @@ import AgentSessionTools.Cli.Pull
     , readyRequests
     )
 import AgentSessionTools.Cli.Threads (threadsExitHelp, threadsRequests)
+import AgentSessionTools.Cli.Transcript (turnsExitHelp, turnsRequests, usageExitHelp, usageRequests)
 import AgentSessionTools.Cli.Types
     ( BodyOptions (..)
     , ChecksStatusOptions (..)
@@ -96,6 +98,7 @@ import AgentSessionTools.Process (Argv (..))
 import AgentSessionTools.Profile (ProfileName (..))
 import AgentSessionTools.Pull.Types (BodyFile (..), BodySource (..))
 import AgentSessionTools.Threads (ThreadSelection (..))
+import AgentSessionTools.Transcript.Types (SessionId (..), SessionRef (..), TurnsOptions (..), UsageOptions (..))
 import AgentSessionTools.Watch.Types (WaitMode (..), WaitSettings (..), WakeRule (..), wakeRuleName)
 
 
@@ -115,7 +118,8 @@ tests =
             none.commandWords @?= []
             assertContains "doctor" $ T.pack none.problem
             unknown <- assertLeft $ parseArgv ["bogus"]
-            unknown.problem @?= "unknown command bogus; give one of: doctor, scan, gate, ps, threads, checks, watch, pr"
+            unknown.problem
+                @?= "unknown command bogus; give one of: doctor, scan, gate, ps, threads, checks, watch, pr, transcript"
             lateUnknown <- assertLeft $ parseArgv ["--json", "bogus"]
             lateUnknown.problem @?= unknown.problem
             inGroup <- assertLeft $ parseArgv ["gate", "bogus"]
@@ -149,6 +153,7 @@ lawTests =
                 <> map (\commandWord -> ["checks", commandWord]) checksWords
                 <> [["watch"]]
                 <> map (\commandWord -> ["pr", commandWord]) prWords
+                <> map (\commandWord -> ["transcript", commandWord]) transcriptWords
     , testCase "the help's flags are read from its flag table alone: a flag spelled in the description is not one" $ do
         flagWords
             ( "t post [OPTIONS]\n  Post it; --profile and --json go before --; every word\n"
@@ -172,6 +177,7 @@ lawTests =
                 , "base"
                 , "draft"
                 , "current"
+                , "last"
                 ]
     , testGroup
         "a command's help is ASCII, says what its exit codes mean, and states its request count and state files"
@@ -207,6 +213,9 @@ lawTests =
         requestsIn <$> helpOf ["pr", "body"] @?= Just bodyRequests
         requestsIn <$> helpOf ["pr", "files"] @?= Just filesRequests
         (openRequests, readyRequests, bodyRequests, bodyCurrentRequests) @?= (3, 3, 3, 1)
+        requestsIn <$> helpOf ["transcript", "usage"] @?= Just usageRequests
+        requestsIn <$> helpOf ["transcript", "turns"] @?= Just turnsRequests
+        (usageRequests, turnsRequests) @?= (0, 0)
     , testCase "the stop lines' command texts are pr then the leaf's word: pr open, pr ready, pr body, pr files" $
         [openCommand, readyCommand, bodyCommand, filesCommand] @?= ["pr open", "pr ready", "pr body", "pr files"]
     , testCase "the exits each help lists are the one list in the command's spec module, in order" $ do
@@ -229,6 +238,9 @@ lawTests =
         forM_ prLists $ \(commandWord, list) ->
             assertEqual commandWord (Just $ map (codeOf . fst) list) $ helpOf ["pr", commandWord] >>= codesIn
         map (map (codeOf . fst) . snd) prLists @?= [[0, 3, 5], [0, 3, 5], [0, 3, 5], [0]]
+        forM_ transcriptLists $ \(commandWord, list) ->
+            assertEqual commandWord (Just $ map (codeOf . fst) list) $ helpOf ["transcript", commandWord] >>= codesIn
+        map (map (codeOf . fst) . snd) transcriptLists @?= [[0], [0]]
     , testCase "each pr help opens with when to run it, names its flags and its cost, and its state file" $ do
         prHelp <- flatHelp ["pr"]
         assertContains "pr open --title T --body FILE after the push; pr ready N when a draft is ready" prHelp
@@ -375,6 +387,35 @@ lawTests =
         assertContains "Without --wait it is refused as a usage error, exit 2" waitHelp
         gateWaitHelp <- T.unwords . T.words <$> shownHelp ["gate", "wait", "--help"]
         assertContains "instead of the profile's [gate] bound-seconds, exit 4. SECS is under 600 (600 s:" gateWaitHelp
+    , testCase "each transcript help opens with when to run it, names SESSION, its flags, its exits and its cost" $ do
+        groupHelp <- flatHelp ["transcript"]
+        assertContains "transcript usage SESSION at a run's close, for the time table's cost" groupHelp
+        assertContains "transcript turns SESSION --last 3 after a compaction or at a resume" groupHelp
+        usageHelp <- flatHelp ["transcript", "usage"]
+        assertContains "Run it at a run's close, for the time table's cost" usageHelp
+        assertContains
+            "deduped by message id (one message spans several records; the last carries its final usage)"
+            usageHelp
+        assertContains "WARN in its place when a model has no price row" usageHelp
+        assertContains "SESSION is a session id, found as <id>.jsonl under any project dir of projects-dir" usageHelp
+        assertContains "Under --json the cost is to the microdollar" usageHelp
+        assertContains
+            "A session not found exits 2; a file that could not be read, or a line that does not decode, 6"
+            usageHelp
+        assertContains "Requests per run: 0" usageHelp
+        assertContains "State files: none" usageHelp
+        turnsHelp <- flatHelp ["transcript", "turns"]
+        assertContains "Run it after a compaction or at a resume, before any summary is trusted" turnsHelp
+        assertContains
+            "a turn seen in two channels (an enqueue and its delivery within 2 s) prints once with both"
+            turnsHelp
+        assertContains "its channels (user, queued_command, enqueue)" turnsHelp
+        assertContains "State files: none" turnsHelp
+        turnsFlags <- T.unwords . T.words <$> shownHelp ["transcript", "turns", "--help"]
+        assertContains "--since=TIME" turnsFlags
+        assertContains "Keep the turns at or after TIME: RFC 3339 with a zone, 2026-12-19T03:00:00Z or" turnsFlags
+        assertContains "--last=N" turnsFlags
+        assertContains "Keep the newest N turns, printed in time order; N is 1 or more" turnsFlags
     ]
   where
     noCodes = ["its help gives no exit codes (\"Exits: N meaning, ...\")"]
@@ -394,11 +435,17 @@ lawTests =
         ]
     checksLists = [("status", checksStatusExitHelp), ("classify", classifyExitHelp), ("rerun", rerunExitHelp)]
     prLists = [("open", openExitHelp), ("ready", readyExitHelp), ("body", bodyExitHelp), ("files", filesExitHelp)]
+    transcriptLists = [("usage", usageExitHelp), ("turns", turnsExitHelp)]
 
 
 -- | The pr group's command words, in help order.
 prWords :: [String]
 prWords = ["open", "ready", "body", "files"]
+
+
+-- | The transcript group's command words, in help order.
+transcriptWords :: [String]
+transcriptWords = ["usage", "turns"]
 
 
 -- | The gate group's command words, in help order.
@@ -465,6 +512,7 @@ commandPath = \case
     "gate" : commandWord : _ -> ["gate", commandWord]
     "checks" : commandWord : _ -> ["checks", commandWord]
     "pr" : commandWord : _ -> ["pr", commandWord]
+    "transcript" : commandWord : _ -> ["transcript", commandWord]
     commandWord : _ -> [commandWord]
     [] -> []
 
@@ -583,9 +631,35 @@ table =
         ( ["--profile", "p", "--json", "pr", "files", "7"]
         , Invocation (Shared (Just $ ProfileName "p") True) $ PullFiles FilesOptions {number = PullNumber 7}
         )
+    , (["transcript", "usage", "example-session"], plain $ TranscriptUsage $ UsageOptions $ byId "example-session")
+    , (["transcript", "usage", "a/b.jsonl"], plain $ TranscriptUsage $ UsageOptions $ ByPath "a/b.jsonl")
+    ,
+        ( ["transcript", "usage", "b.jsonl", "--json"]
+        , Invocation (Shared Nothing True) $ TranscriptUsage $ UsageOptions $ ByPath "b.jsonl"
+        )
+    , (["transcript", "turns", "example-session"], plain $ TranscriptTurns $ turnsOf "example-session" Nothing Nothing)
+    ,
+        ( ["transcript", "turns", "example-session", "--since", "2026-12-08T03:00:00Z"]
+        , plain $ TranscriptTurns $ turnsOf "example-session" (Just $ utc 3 0) Nothing
+        )
+    ,
+        ( ["transcript", "turns", "--last", "3", "example-session"]
+        , plain $ TranscriptTurns $ turnsOf "example-session" Nothing (Just 3)
+        )
+    ,
+        ( ["transcript", "turns", "example-session", "--since=2026-12-08T08:00:00+05:00", "--last=1"]
+        , plain $ TranscriptTurns $ turnsOf "example-session" (Just $ utc 3 0) (Just 1)
+        )
+    ,
+        ( ["--profile", "p", "--json", "transcript", "usage", "example-session"]
+        , Invocation (Shared (Just $ ProfileName "p") True) $ TranscriptUsage $ UsageOptions $ byId "example-session"
+        )
+    , (["tr", "tu", "example-session"], plain $ TranscriptTurns $ turnsOf "example-session" Nothing Nothing)
     ]
   where
     plain = Invocation (Shared Nothing False)
+    byId = ById . SessionId
+    turnsOf session since newest = TurnsOptions {session = byId session, since, last = newest}
     openOf titleText bodyFile base readiness mode =
         OpenOptions {title = title titleText, bodyFile, base = branch <$> base, readiness, mode}
     bodyOf number source = BodyOptions {number = PullNumber number, source}
@@ -610,7 +684,13 @@ helpTests =
     ]
         <> [ testCase "the program's help lists its commands; a command's help its flags" $ do
                 text <- shown ["--help"]
-                mapM_ (`assertContains` text) ["doctor", "scan", "gate", "ps", "threads", "checks", "watch", "pr"]
+                mapM_
+                    (`assertContains` text)
+                    ["doctor", "scan", "gate", "ps", "threads", "checks", "watch", "pr", "transcript"]
+                turnsHelp <- shown ["transcript", "turns", "--help"]
+                mapM_ (`assertContains` turnsHelp) ["SESSION", "--since=TIME", "--last=N"]
+                usageHelp <- shown ["transcript", "usage", "--help"]
+                mapM_ (`assertContains` usageHelp) ["--profile=NAME", "--json", "SESSION"]
                 openHelp <- shown ["pr", "open", "--help"]
                 mapM_ (`assertContains` openHelp) ["--title=T", "--body=FILE", "--base=B", "--draft", "--dry-run"]
                 bodyHelp <- shown ["pr", "body", "--help"]
@@ -657,6 +737,8 @@ modePaths =
         <> map (\commandWord -> ["checks", commandWord]) checksWords
         <> [["watch"], ["pr"]]
         <> map (\commandWord -> ["pr", commandWord]) prWords
+        <> [["transcript"]]
+        <> map (\commandWord -> ["transcript", commandWord]) transcriptWords
 
 
 -- | Each validated flag and argument refuses a bad value, naming it;
@@ -782,8 +864,35 @@ refusals =
     , refused "pr body refuses an empty FILE" "FILE is the file holding the new body" ["pr", "body", "7", ""] body'
     , refused "pr files needs N" "give N, the pull request's number" ["pr", "files"] ["pr", "files"]
     , refused "pr files takes one N" "8" ["pr", "files", "7", "8"] ["pr", "files"]
+    , refused "transcript needs a command" "usage" ["transcript"] ["transcript"]
+    , refused
+        "transcript usage needs SESSION"
+        "give SESSION, a session id or a jsonl's path"
+        ["transcript", "usage"]
+        usage'
+    , refused "transcript usage refuses an empty SESSION" "SESSION is a session id" ["transcript", "usage", ""] usage'
+    , refused "transcript usage takes one SESSION" "other" ["transcript", "usage", "s", "other"] usage'
+    , refused "transcript turns needs SESSION" "give SESSION" ["transcript", "turns", "--last", "3"] turns'
+    , refused
+        "--last 0 names --last"
+        "--last: N is a whole number of 1 or more, not 0"
+        ["transcript", "turns", "s", "--last", "0"]
+        turns'
+    , refused
+        "--last x names --last"
+        "--last: N is a whole number of 1 or more, not x"
+        ["transcript", "turns", "s", "--last", "x"]
+        turns'
+    , refused "--last empty" "--last: N is a whole number" ["transcript", "turns", "s", "--last="] turns'
+    , refused
+        "--since without a zone names the forms"
+        "--since: TIME is RFC 3339 with a zone, 2026-12-19T03:00:00Z or 2026-12-19T03:00:00+05:00, not 2026-12-20"
+        ["transcript", "turns", "s", "--since", "2026-12-20"]
+        turns'
     ]
   where
+    usage' = ["transcript", "usage"]
+    turns' = ["transcript", "turns"]
     open' = ["pr", "open"]
     body' = ["pr", "body"]
     gateWait = ["gate", "wait"]
@@ -825,6 +934,8 @@ invocations = do
             , PullReady <$> (ReadyOptions <$> numbers <*> Gen.element [minBound .. maxBound])
             , PullBody <$> (BodyOptions <$> numbers <*> bodySources)
             , PullFiles . FilesOptions <$> numbers
+            , TranscriptUsage . UsageOptions <$> sessionRefs
+            , TranscriptTurns <$> (TurnsOptions <$> sessionRefs <*> Gen.maybe times <*> Gen.maybe newest)
             ]
     profile <- Gen.maybe $ ProfileName . T.pack <$> word
     json <- Gen.bool
@@ -866,6 +977,19 @@ invocations = do
             [ (\path mode -> FromFile BodyFile {path, mode}) <$> word <*> Gen.element [minBound .. maxBound]
             , pure CurrentBody
             ]
+    -- A session id is a word not ending in .jsonl (which would read as
+    -- a path); a path is a word under a word, or a word with the
+    -- extension.
+    sessionRefs =
+        Gen.choice
+            [ ById . SessionId . T.pack <$> Gen.filter (not . (".jsonl" `isSuffixOf`)) word
+            , ByPath
+                <$> Gen.choice
+                    [ (\above below -> above <> "/" <> below <> ".jsonl") <$> word <*> word
+                    , (<> ".jsonl") <$> word
+                    ]
+            ]
+    newest = Gen.int (Range.linear 1 999)
 
 
 -- | The arguments that say this invocation, flags in their long form,
@@ -920,5 +1044,13 @@ render invocation =
                 FromFile held -> [held.path] <> ["--dry-run" | held.mode == DryRun]
                 CurrentBody -> ["--current"]
         PullFiles options -> ["pr", "files", show options.number.unPullNumber]
+        TranscriptUsage options -> ["transcript", "usage", sessionWord options.session]
+        TranscriptTurns options ->
+            ["transcript", "turns", sessionWord options.session]
+                <> maybe [] (\since -> ["--since", iso8601Show since]) options.since
+                <> maybe [] (\newest -> ["--last", show newest]) options.last
     withCommand options =
         [T.unpack options.name.unGateName, "--", options.command.program] <> map T.unpack options.command.arguments
+    sessionWord = \case
+        ById session -> T.unpack session.unSessionId
+        ByPath path -> path

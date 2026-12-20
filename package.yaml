@@ -25,6 +25,8 @@ extra-doc-files:
 extra-source-files:
     - profiles/example.toml
     - test/fixtures/github/*
+    - test/fixtures/transcript/*
+    - test/fixtures/transcript/example-session/subagents/*
 
 
 language: GHC2024

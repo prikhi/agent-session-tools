@@ -4,10 +4,13 @@ a comment, a review and a review thread; a check run and a status
 context on a rollup, a workflow job with its steps, a workflow run, a
 log's line and a classification; the demo gate's name, identities,
 command, paths and records; a process-table line; a socket table's
-header and rows; and the generators the properties share. Each takes
-only what tests vary and fills the rest with plain defaults; a builder
-over a parsed type errors on a refusal, since its input is the test's
-own literal. A value spelled here is spelled nowhere else in the suite.
+header and rows; the transcript's values (a model's name and prices,
+tokens, a cost, the fake projects dir with the fixture session's paths,
+a turn, a time to the second); and the generators the properties share.
+Each takes only what tests vary and fills the rest with plain defaults;
+a builder over a parsed type errors on a refusal, since its input is
+the test's own literal. A value spelled here is spelled nowhere else in
+the suite.
 -}
 module AgentSessionTools.Build
     ( -- * GitHub's values
@@ -77,6 +80,20 @@ module AgentSessionTools.Build
     , row
     , anyAddress6
 
+      -- * The transcript's values
+    , modelName
+    , modelPrices
+    , transcriptPrices
+    , tokens
+    , microdollars
+    , projectsDir
+    , projectDir
+    , sessionFile
+    , subagentsDir
+    , exampleSession
+    , turnAt
+    , clock
+
       -- * Generators
     , gateNames
     , times
@@ -84,12 +101,16 @@ module AgentSessionTools.Build
     ) where
 
 import Data.ByteString (ByteString)
+import Data.Fixed (Fixed (..))
 import Data.List.NonEmpty (NonEmpty)
+import Data.Map.Strict (Map)
 import Data.Maybe (fromMaybe)
 import Data.Text (Text)
 import Data.Time (UTCTime (..), fromGregorian)
 import Hedgehog (Gen)
+import System.FilePath ((</>))
 
+import Data.List.NonEmpty qualified as NE
 import Data.Map.Strict qualified as Map
 import Data.Text qualified as T
 import Data.Text.Encoding qualified as TE
@@ -172,8 +193,16 @@ import AgentSessionTools.GitHub.Types
     )
 import AgentSessionTools.Private (Term, parseTerm)
 import AgentSessionTools.Process (Argv (..), Pid (..), ProcessIdentity (..), StartTicks (..))
-import AgentSessionTools.Profile (LogDir (..), ProfileName (..))
+import AgentSessionTools.Profile
+    ( LogDir (..)
+    , ModelName (..)
+    , ModelPrices (..)
+    , ProfileName (..)
+    , ProjectsDir (..)
+    , parsePrice
+    )
 import AgentSessionTools.Ps (Port, parsePort)
+import AgentSessionTools.Transcript.Types (Channel, Cost (..), SessionId (..), Tokens (..), Turn (..))
 
 
 -- | The repository tests use: @example-org/example-repo@.
@@ -654,6 +683,85 @@ row local remote state inode =
 -- | The unspecified IPv6 address as a socket table spells it: 32 zeros.
 anyAddress6 :: Text
 anyAddress6 = T.replicate 32 "0"
+
+
+-- | A model's name from a literal.
+modelName :: Text -> ModelName
+modelName = ModelName
+
+
+-- | A model's prices in USD per million tokens: input, cache write,
+-- cache read, output.
+modelPrices :: Double -> Double -> Double -> Double -> ModelPrices
+modelPrices input cacheWrite cacheRead output =
+    ModelPrices
+        { input = priced input
+        , cacheWrite = priced cacheWrite
+        , cacheRead = priced cacheRead
+        , output = priced output
+        }
+  where
+    priced = either (error . T.unpack) id . parsePrice
+
+
+-- | The prices the transcript tests run at: @claude-example-5@ at 3,
+-- 3.75, 0.3 and 15 USD per million tokens, @claude-example-mini@ at 1,
+-- 1.25, 0.1 and 5; no row for @\<synthetic\>@.
+transcriptPrices :: Map ModelName ModelPrices
+transcriptPrices =
+    Map.fromList
+        [ (modelName "claude-example-5", modelPrices 3 3.75 0.3 15)
+        , (modelName "claude-example-mini", modelPrices 1 1.25 0.1 5)
+        ]
+
+
+-- | Token counts: input, cache write, cache read, output.
+tokens :: Int -> Int -> Int -> Int -> Tokens
+tokens input cacheWrite cacheRead output = Tokens {input, cacheWrite, cacheRead, output}
+
+
+-- | A cost from a count of microdollars.
+microdollars :: Integer -> Cost
+microdollars = Cost . MkFixed
+
+
+-- | The fake projects dir: @/srv/example/.claude/projects@.
+projectsDir :: ProjectsDir
+projectsDir = ProjectsDir "/srv/example/.claude/projects"
+
+
+-- | The project dir the fixture session sits in: the fake checkout
+-- 'root' as the harness keys a session's start directory, every @/@
+-- as @-@.
+projectDir :: FilePath
+projectDir = projectsDir.unProjectsDir </> "-srv-example-repo"
+
+
+-- | The fixture session's jsonl.
+sessionFile :: FilePath
+sessionFile = projectDir </> "example-session.jsonl"
+
+
+-- | The fixture session's subagents dir, beside its jsonl under its
+-- base name.
+subagentsDir :: FilePath
+subagentsDir = projectDir </> "example-session" </> "subagents"
+
+
+-- | The fixture session's id.
+exampleSession :: SessionId
+exampleSession = SessionId "example-session"
+
+
+-- | A turn at the time in the channels, with the text; the channels are
+-- the test's own literal, never empty.
+turnAt :: UTCTime -> [Channel] -> Text -> Turn
+turnAt at channels text = Turn {at, channels = NE.fromList channels, text}
+
+
+-- | 2026-12-08, at hours:minutes:seconds UTC.
+clock :: Int -> Int -> Int -> UTCTime
+clock hours minutes seconds = UTCTime (fromGregorian 2026 12 8) (fromIntegral $ hours * 3600 + minutes * 60 + seconds)
 
 
 -- | Generated gate names: a 'word', which starts with a letter or digit.
