@@ -3818,7 +3818,7 @@ by that thing's name, keeps Refused lines in the names a grep finds.
 ## 2026-12-20: A pull write answers the request it did not send, built once for both interpreters
 
 `GitHub.Effect.PullWrites` holds `CreatePull`, `MarkReady` and
-`EditBody`, each answering `Either ApiFailure (WriteAnswer a)` where
+`ReplaceBody`, each answering `Either ApiFailure (WriteAnswer a)` where
 `WriteAnswer a = Posted a | NotSent WriteRequest`
 (`GitHub.Write`). The real interpreter sends the request one pure
 builder per operation makes (`openRequest`, `readyRequest`,
@@ -3828,15 +3828,18 @@ with the decoded reply; the interpreter `--dry-run` installs answers
 dry-run interpreter could answer as landed (`Right ()`) because nothing
 of a rerun is read back; a pull write's reply carries the number and the
 record the read-back compares, which no interpreter can invent, so the
-dry run must show in the answer type, and one builder keeps the request
-the report shows the request the real interpreter sends (one source).
-The entry "The dry-run request rides the report; the interpreter prints
-nothing" holds: the report carries the request (`WouldOpen`,
-`WouldReady`, `WouldEdit`), the text form prints `request: <verb>
-<path>` after the verdict, `--json` is one document. The mutation's
-request carries its variables as the body and the mutation's name in
-the verb (`GraphQLMutation`), the document text being the constant
-`readyMutation`.
+dry run must show in the answer type, and one builder makes the
+request, so the report shows the request the real interpreter sends
+(one source; the entry "The real interpreter sends the built request
+through one send" makes the send one source too). The entry "The
+dry-run request rides the report; the interpreter prints nothing"
+holds: the report carries the request (`OpenNotSent`, `ReadyNotSent`,
+`EditNotSent`, each a record constructor whose `request` field the JSON
+form carries beside its `tag`, as the helps say), the text form prints
+`request: <verb> <path>` after the verdict, `--json` is one document.
+The mutation's request carries its variables as the body and the
+mutation's name in the verb (`GraphQLMutation`), the document text
+being the constant `readyMutation`.
 
 Refused: a dry-run interpreter answering a made-up reply (the number
 would be a lie the read-back then compares against); the client's
@@ -3848,29 +3851,49 @@ the name in the verb and the constant beside it are the whole of it.
 
 ## 2026-12-20: A write's 409 or 422 is `Rejected`, typed, for writes alone; the already-open check is a listing
 
-`ApiFailure` gains `Rejected RejectedWrite` (`path`, `status`,
-`message`, `errors`), decoded by `classify` from the reply's body for a
-request that writes (`RequestKind` is now the classifier's first
-argument) and never for a read, whose 409 or 422 stays
-`UnexpectedStatus`: the entry "The errors law restated to the tree's
-taxonomy" refused the constructor until the pull-request writes
-arrived, which is now. The body's shape is the REST troubleshooting
-page's (a `message`, an `errors` array whose entries carry a `code`;
+`ApiFailure` gains `Rejected RejectedWrite` (`path`, `status` and a
+`reason` of typed facts: the entry "`RejectedWrite` carries typed
+facts, composed into words at the stop line alone"), decoded by
+`classify` from the reply's body for a request that writes
+(`RequestKind` is now the classifier's first argument) and never for a
+read, whose 409 or 422 stays `UnexpectedStatus`: the entry "The
+request-failure sum keeps the design's six constructors and adds
+three" refused the constructor in its Refused line until the
+pull-request writes arrived, which is now, and forecast this shape (a
+read that sees one is an unexpected status). The body's shape is the
+REST troubleshooting page's (a `message`, an `errors` array whose
+entries carry a `code`;
 docs.github.com/en/rest/using-the-rest-api/troubleshooting-the-rest-api,
-"Validation failed"); an entry's own `message` is kept where it has one,
-else its `code` with its `field` and `resource` in words; a body not of
-that shape keeps its first 200 characters as the message, folded. A
-rejected write exits 3 (`apiFailureExit`, and `pullErrorExit` for
-`PullWrite`), as a pre-check's refusal does, since nothing was written.
-The already-open check of `pr open` is a pre-check read, not GitHub's
-422: `Pulls` gains `ListOpenPullsFrom` (`GET
-/repos/{owner}/{repo}/pulls?head=OWNER:BRANCH&base=BASE&state=open`,
+"Validation failed"); an entry's `message`, `field` and `resource` are
+read where it has them; a body not of that shape keeps its first 200
+characters, folded. A rejected write exits 3 (`apiFailureExit`, and
+`pullErrorExit` for `PullWriteFailed`), as a pre-check's refusal does,
+since nothing was written. The 409 clause is UNCHECKED: no page lists a
+409 on the three writes (the REST pulls page's 409s sit in the
+merge-result schemas alone, and the create page lists 201, 403 and
+422), and the one instance is the client's classifier; the first 409
+seen on a write is recorded here. The checks rerun's post is a write
+too, so the 422 the amended entry "The rerun decision is pure, refuses
+an unclassified job, and records the post before the poll" decided for
+`(RerunPostFailed (UnexpectedStatus 422))` now arrives as
+`RerunPostFailed (Rejected _)`: that arm keeps exit 3 and the `checks
+status N` next line with GitHub's message (the first build left the
+old arm dead, and a refused rerun fell to the plain GitHub stop,
+losing its next line). The already-open check of `pr open` is a
+pre-check read, not GitHub's 422: `Pulls` gains `ListOpenPullsFrom`
+(`GET /repos/{owner}/{repo}/pulls?head=OWNER:BRANCH&base=BASE&state=open`,
 one request, one page: at most one open pull request comes from a head
-into a base). Reason: the 422 names `OWNER:BRANCH`, never the number,
-so the block's `PullAlreadyOpen PullNumber` and its next line `pr body
-N FILE` cannot come from it; the entry "The user's open pull requests
-come from one search" refused the unfiltered listing filtered here, and
-a listing GitHub filters by head and base is one request.
+into a base). Reason: the 422 for a duplicate names `OWNER:BRANCH`,
+never the number (UNCERTAIN: no documentation page states that 422;
+the receipts are the action `peter-evans/create-pull-request`'s match
+on the message text "A pull request already exists for" in its
+`src/github-helper.ts`, read 2026-12-20, and a 2014 write-up quoting
+the body's `errors[].message` as "A pull request already exists for
+USER:BRANCH."), so the block's `PullAlreadyOpen PullNumber` and its
+next line `pr body N FILE` cannot come from it; the entry "The user's
+open pull requests come from one search" refused the unfiltered
+listing filtered here, and a listing GitHub filters by head and base
+is one request.
 
 Refused: `PullAlreadyOpen` carrying the branch (the next command could
 not name N); the 422 parsed for the number (it holds none).
@@ -3881,20 +3904,30 @@ not provoked; it reaches the stop line as GitHub's message.
 ## 2026-12-20: The pushed-branch check reads git without the network
 
 `Git` gains `CurrentBranch` (`git symbolic-ref --short --quiet HEAD`;
-exit 1 is a detached `HEAD`, `Nothing`), and `pr open` reads it, then
-`branchStanding` against `HEAD`'s commit (the remote-tracking ref
-`origin/<branch>`, as the last push or fetch left it). A detached
-`HEAD` is its own refusal, `NoCurrentBranch`, with the commit;
-`BranchNotPushedData` carries `remoteHead :: Maybe Sha`, so the stop
-line says where each side stands. Reason: the tree's form of the check
-is the no-network one; a stale remote-tracking ref yields a safe false
-refusal (nothing written), GitHub's own 422 on a missing head is the
-backstop, and the read-back's head compare catches a head the remote
-moved.
+a detached `HEAD` is `Nothing`: git-symbolic-ref's OPTIONS line for
+`--quiet` promises a "non-zero status silently", and the 1 the tool
+reads is a probe's, a detached `HEAD` exiting 1 with the flag and 128
+without on git 2.49.0, re-run by `GitTest`'s detached case on a real
+checkout), and `pr open` reads it, then `branchStanding` against
+`HEAD`'s commit (the remote-tracking ref `origin/<branch>`, as the last
+push or fetch left it). A detached `HEAD` is its own refusal,
+`HeadDetached`, with the commit; `BranchNotPushedData` carries
+`remoteHead :: Maybe Sha`, so the stop line says where each side
+stands. Reason: the tree's form of the check is the no-network one; a
+stale remote-tracking ref yields a safe false refusal (nothing
+written), and the read-back's head compare, which is checked, catches a
+head the remote moved. GitHub's own 422 on a head the remote lacks is
+a backstop UNCHECKED: no page states it and no live run provoked it (a
+write), the fake answers one by construction; the tripwire is the
+first live 422 on an unpushed head, recorded in this entry when it
+comes.
 
 Refused: `ls-remote` (a network round trip outside the API, possibly a
 credential prompt); `@{push}` or `@{u}` (a branch with no upstream
-errors rather than answering "not pushed").
+errors rather than answering "not pushed": the same probe's `git
+rev-parse --abbrev-ref '@{u}'` on a branch with no upstream printed
+"fatal: no upstream configured for branch 'main'" and exited 128, and
+`'@{push}'` exited 128 too).
 
 Doubts: a branch pushed from another machine and never fetched here
 reads as not pushed; the stop line says to push, and a fetch mends it.
@@ -3913,24 +3946,37 @@ readable JSON at 65,536 characters at most, and `Sha` means a commit
 id, which a body hash is not.
 
 Refused: `BodyMovedData` with two `Sha`s (the type's meaning); a hash
-through `hashable` (not a stable digest across versions).
+through `hashable` (its documentation, `Data.Hashable` in hashable
+1.5.1.0, the pin's version: "Hashable is not intended for network use
+or in applications which persist hashed values. For stable hashing use
+named hashes: sha256, crc32, xxhash etc.").
 
 Doubts: a 60 KB JSON string is readable but long; the agent reads it
-with `jq`, as the other state files.
+with `jq -r .body | head -c N`, or in pieces, since the file can hold
+65,536 characters and the harness keeps an output past about 30 KB in
+a file, handing back a short preview in its place.
 
 ## 2026-12-20: `pr ready` decides ours-and-draft from the search, and the node id rides the summary
 
 The number must be among `listMyOpenPulls`'s items (`author:@me
 is:open`: not among them is `NotOurs`, whose stop line says "not ours,
-or not open"), the item's readiness must be `Draft` (else `NotADraft`),
-and the item's `node_id` feeds the mutation: `PullSummary` gains
-`nodeId :: NodeId` (a newtype in `GitHub.Types` with its parser; a
-search item's `node_id` is the pull request's own). The read-back is
-the `GET`, compared on the state and the readiness alone, since `ready`
-reads nothing else of the pull request before the write; the mutation's
-own payload still showing a draft counts as the readiness differing.
-Reason: the entry "The core reads nothing about the logged-in user"
-anticipated this in its Doubts line; no new read, one request.
+not open, or no such pull request"), the item's readiness must be
+`Draft` (else `NotADraft`), and the item's `node_id` feeds the
+mutation: `PullSummary` gains `nodeId :: NodeId` (a newtype in
+`GitHub.Types` with its parser; a search item's `node_id` is the pull
+request's own: the recon's receipt of 2026-12-20, this repository's
+pull request 6 read as a search item and as a REST object, the two
+`node_id`s the same). The read-back is the `GET`, compared on the
+state and the readiness alone, since `ready` reads nothing else of the
+pull request before the write; the mutation's own payload still
+showing a draft counts as the readiness differing. Reason: the entry
+"The core reads nothing about the logged-in user" anticipated this in
+its Doubts line; no new read, one request. A number GitHub lacks exits
+3 here, not the 2 of the exit table's row 2 in `docs/agents/cli.md` (a
+call naming a pull request GitHub does not have): the search alone
+decides, no read of the number asks GitHub, so no 404 arises, and an
+existence read would add a request to learn only the exit; the stop
+line's third clause and the help's exit line say so.
 
 Refused: `GET /user` and a login compare (a new read for what the
 search answers); the mutation's three-request form of the client (the
@@ -3941,34 +3987,38 @@ Doubts: a pull request of ours opened a moment ago may not be in the
 search yet; the stop line says not ours or not open, and a second call
 finds it.
 
-## 2026-12-20: The unchanged body is no write; the body is normalised before the post; the state is saved after the read-back
+## 2026-12-20: The unchanged body is no write; the body posts normalized; the state is saved after the read-back
 
 `pr body N FILE` reads the file as UTF-8 (strict, `decodeUtf8'`; an
 invalid sequence or one cut short at the end is `NotUtf8` with the
-offset where the valid prefix ends, `validateUtf8Chunk`'s), normalises
+offset where the valid prefix ends, `validateUtf8Chunk`'s), normalizes
 it (`\r\n` and a lone `\r` to `\n`, trailing spaces and tabs dropped
 per line, the blank lines at both ends dropped; idempotent), runs the
 text checks, reads the saved body and GitHub's (`BodyNeverRead`,
-`BodyMovedSinceRead`), and when the normalised file equals GitHub's
-body normalised reports `BodyUnchanged` with nothing sent and nothing
+`BodyMovedSinceRead`), and when the normalized file equals GitHub's
+body normalized reports `BodyUnchanged` with nothing sent and nothing
 read back: the Errors law's clause "A write that changes nothing is not
-a write" loses its PROPOSED mark here, its first instance. Else the
-`PATCH`, the read-back compared with the pre-write pull request with
-the body replaced, and the body saved verbatim. The save comes after
-the read-back (the entry "`checks status` writes no state"'s Refused
-line kept the rerun's record before the poll for a landed write; here
-the read-back's body is what the next edit compares, so a read-back that
-differs leaves the previous content, which the next edit refuses as
-moved). `pr open` normalises the same way before the post, since GitHub
-stores what is sent (the entry "A body's lines are split on the
-newline": the `\r` is the writing client's).
+a write" loses its PROPOSED mark here, its first instance, bounded to a
+write whose content equals what is there already; a write the subject's
+state forbids (`pr ready` on a pull request that is ready already,
+`NotADraft`) is a pre-check refusal, exit 3, not an unchanged write.
+Else the `PATCH`, the read-back compared with the pre-write pull
+request with the body replaced, and the body saved verbatim. The save
+comes after the read-back (the entry "The rerun decision is pure,
+refuses an unclassified job, and records the post before the poll"
+refused the record written after the poll, keeping a landed write's
+record; here the read-back's body is what the next edit compares, so a
+read-back that differs leaves the previous content, which the next
+edit refuses as moved). `pr open` normalizes the same way before the
+post, since GitHub stores what is sent (the entry "A body's lines are
+split on the newline": the `\r` is the writing client's).
 
-Refused: normalising both sides after the post alone (the body sent
+Refused: normalizing both sides after the post alone (the body sent
 would carry the file's `\r`s); a `PATCH` sent for an equal body (a
 write with no change, which the law excludes).
 
 Doubts: whether GitHub itself alters a stored body's trailing spaces is
-unverified; the read-back compares normalised, so a vendor fold would
+unverified; the read-back compares normalized, so a vendor fold would
 pass unseen.
 
 ## 2026-12-20: `PullFile` keeps its name and gains its counts; the file statuses keep their prefix
@@ -3995,13 +4045,28 @@ The modules: `Pull.Types`, `Pull.Failure`, `Pull.State`, `Pull.Open`,
 checks' precedent), `Pull.Render`, `Render.Stop.Pull`,
 `GitHub.Effect.PullWrites`, `Cli.Pull`,
 `Console.AgentSessionTools.Command.Pull`; no bare
-`AgentSessionTools.Pull` (the block spelled its types module so; the
-tree spells it `<Command>.Types`, and `Checks` beside `GitHub.Checks`
-is the precedent for `Pull` beside `GitHub.Pull`). `WriteMode` moves
-from `Checks.Types` to `GitHub.Write`, beside `WriteRequest`,
-`WriteMethod` and `WriteAnswer`, at its second instance (the
-abstraction rule); `Checks.Types` re-exports it so the checks' readers
-are untouched. `Title` with `parseTitle` (one line, trimmed, not empty)
+`AgentSessionTools.Pull`: the block spelled its types module so, and
+the tree spells a command's types module `<Command>.Types`; the four
+leaves are each a command over effects, each its own module, with no
+function shared among them for a bare module to hold (the checks
+group's three leaves share the one module `Checks`, the precedent for
+the `.Types` form, not a rule that a group has a bare module). This
+widens the line of `AGENTS.md` (What a change adds) that a command's
+module is `AgentSessionTools.<Command>`: a group whose leaves are each
+a command over effects has one module per leaf under
+`AgentSessionTools.<Group>.`, the group's module word spelled out where
+its command word is a short name (`pr`, `Pull`). `WriteMode` moves
+from `Checks.Types`, where the entry "The `checks` group: three leaves,
+`--all` the one new flag, `--dry-run` the law's own" placed the checks'
+option types, to `GitHub.Write`, beside `WriteRequest`, `WriteMethod`
+and `WriteAnswer`, at its second instance (the abstraction rule);
+`Checks.Types` re-exports it so the checks' readers are untouched.
+`GitHub.Write` is a fifth shared-types module beside the four of the
+entry "The shared types are four modules, and `NotFound` carries the
+request's path", whose Doubts asked each sibling's header to name the
+others: `GitHub.Types`'s header is the one index and lists `Write` as
+the fifth; the other headers name none. `Title` with `parseTitle` (one
+line, trimmed, not empty)
 lives in `GitHub.Pull` beside `NewPull`, whose `title` is a `Title`: a
 value with rules is parsed once into its own type, and the dependency
 direction forbids `GitHub.Pull` importing a command's types;
@@ -4025,34 +4090,67 @@ counts it once per group) and the flags 14 of 16 (`--title`, `--body`,
 `--base`, `--draft`, `--current`; `--dry-run` shared and counted once).
 This change lands at the budget and does not touch the constant; the
 disagreement between the counter and its reason is the next command's
-to settle, filed as a ticket at the close.
+to settle, filed as a ticket at the close. The four topic files of
+`docs/agents/` stand at 786 lines against the 650 the entry "The first
+milestone audit, one ticket late" set for the four together
+(architecture 125, cli 240, testing 239, writing 182 at review round
+1; 723 before this change; 822 after the round's docs fixes, cli 250
+and testing 265): the crossing asks the audit's question, which lives
+in a ticket of the tracker (the tree names no ticket id: the Output
+law).
 
 Refused: raising the constant here (a number read as a target).
 
 Doubts: the next command of any kind crosses the word budget by its
 leaf count.
 
-## 2026-12-20: The wrapped-paragraph refusal lifts
+## 2026-12-20: The wrapped-paragraph refusal is added, lifted from the client's rule
 
 `TextRefusal` gains `WrappedParagraph (NonEmpty Int)`, the numbers of
 the lines that continue the line before them, found by
 `Pull.Internal.Wrap.wrappedLines`: a prose line after a prose line, or
 after a list item or a quote; never a line in fenced code, a heading, a
-table row, HTML, a rule, or a line indented four spaces or more; a
-carriage return dropped first. Reason: GitHub renders a newline in a
-pull request body as a line break ("Basic writing and formatting
-syntax", Line breaks: "If you're writing in issues, pull requests, or
+table row, HTML, a rule, or a line indented four spaces or more (a tab
+counting as the spec's Tabs section says: in block structure a tab
+behaves as if replaced by spaces to a tab stop of 4). The lines are
+split as `normalizeBody` splits them (`\r\n` and a lone `\r` are line
+ends), so the numbers count the lines the body posts with: the entry
+"A body's lines are split on the newline, a carriage return before it
+dropped" refused dropping every `\r` (one inside a line hides text),
+and the first build's wrap did drop every `\r` before its split, so a
+body wrapped with lone carriage returns, which `normalizeBody` sends
+as line ends, posted ragged; the wrap now reads the line ends the post
+reads. The block rules copy the GitHub Flavored Markdown Spec
+(github.github.com/gfm/, version 0.29-gfm, 2019-04-06), its sections
+Indented code blocks (`codeIndent = 4`, "four or more spaces"), Fenced
+code blocks, ATX headings, Thematic breaks, HTML blocks, Tables, Block
+quotes and List items. Reason: GitHub renders a newline in a pull
+request body as a line break ("Basic writing and formatting syntax",
+Line breaks: "If you're writing in issues, pull requests, or
 discussions in a repository, GitHub will render a line break
 automatically"), so a wrapped paragraph shows as ragged lines; the
 receipt of the miss class is this project's own pull request 6, whose
 body is hard-wrapped at about 73 columns. The ticket's comment 1 made
 the lift this ticket's call once the premise was verified. The
 client's rule is compared item by item and lifted with its nine test
-cases, the control among them; its flagged line's text is not carried
-(the agent has the file).
+cases, the case that passes among them; its flagged line's text is not
+carried (the agent has the file). The Markdown parsers on Hackage were
+read and refused: `commonmark` (0.4; `Commonmark.Blocks` holds a
+`BlockSpec` per block kind, each with its `blockStart` parser, and
+`defaultBlockSpecs` lists the indented code, fenced code, block quote,
+ATX heading, setext heading, thematic break, list item, raw HTML,
+attribute, paragraph and plain specs) parses a whole document into
+blocks over its own tokens and brings `parsec`, `unicode-data` and
+`unicode-transforms` with it; `cmark` binds the C library. A block
+parser is a dependency of its own for a classifier of six line kinds
+that is conservative by design (a line it misreads as prose refuses a
+correct body, so it flags less, never more, and a wrapped line it
+misses posts a ragged paragraph the agent can still mend), and the
+client's rule is the exemplar.
 
 Refused: the check left to the agent (nine sessions typed `wc -c` over
-a body; the wrap is the same class of hand check).
+a body; the wrap is the same class of hand check); a Markdown parser
+as a dependency (above).
 
 Doubts: a prose line after a list item is read as continuing it, so a
 paragraph right after a list with no blank line between is flagged; a
@@ -4069,7 +4167,12 @@ Int` carries the count against `bodyLimit = 65536` (no documentation
 page states it; the project's receipt is a body of 89,880 bytes refused;
 whether GitHub counts characters or bytes is unsettled, so the pre-check
 counts characters until a live refusal says bytes); `WrappedParagraph`;
-`NotUtf8 Int`. The terms are every profile's plus the held ones
+`NotUtf8 Int`. `checkText` runs them in order, the hits (every line, in
+line then term order), then the size, then the wrap, the order the stop
+prints and the agent fixes in: a private term must not leave the
+machine, the count is one number, the wrapped lines are joined last; a
+title gets the hits alone, one parsed line having no size or wrap to
+check. The terms are every profile's plus the held ones
 (`Scan.scanTerms` over the profiles `located` reads, which now carries
 them), the entry "`scan` runs with every profile's terms".
 
@@ -4100,31 +4203,53 @@ refusal at once); the already-open listing skipped when a text refuses
 Doubts: the listing costs a request on a run that refuses on its text;
 one request, and the agent sees the whole picture.
 
-## 2026-12-20: `--base` defaults to the profile's `default-base`; an empty body is allowed
+## 2026-12-20: `--base` defaults to the profile's `default-base`; an empty body opens and never replaces
 
 With no `--base`, the base is the profile's `[repository]
 default-base`; with neither, a usage stop names `--base` and the key.
-No git read of `origin/HEAD` for the API's branch name. An empty body
-after normalisation is allowed (GitHub allows it; the block lists no
-such refusal); the flag's help says so.
+No git read of `origin/HEAD` for the API's branch name. The entry
+"`[repository]` is the only required table, and the default base falls
+back to `origin/HEAD`" refused a required `default-base` for the tool's
+own checkout's sake; `pr open` now needs the key or the flag, the cost
+that entry named, carried below, and the merge base alone keeps the
+`origin/HEAD` fallback. An empty body after normalization is allowed
+at `pr open` (the create page's parameter table lists `body` as "The
+contents of the pull request." with no "Required"; the block lists no
+such refusal); the flag's help says so. `pr body N FILE` with a file
+empty after normalization is refused (`BodyEmpty`, next: none; the
+help's FILE line says so), since a replace that empties a body is a
+truncated or mis-redirected file far more often than a wish, and the
+state file keeps what was there; `pr open`'s empty body is a flag the
+agent typed.
 
 Refused: `origin/HEAD` resolved to a name (a symbolic ref the API does
-not take); an empty-body refusal, the client's `usableBody`.
+not take); an empty-body refusal at the open, the client's
+`usableBody`.
 
-Doubts: none.
+Doubts: the tool's own checkout opens a pull request only with the key
+in its profile or `--base` on the call. An empty string posted as a
+body is UNCHECKED (the recon's receipt is that a null body decodes);
+the first live open with an empty body is recorded here.
 
 ## 2026-12-20: A write's failure exits by its failure; every differing field is named
 
-`pullErrorExit`: `PullWrite` of a `Rejected` or `Challenged` failure is
-3 (nothing written); a write's transport or 5xx failure goes through
-`apiFailureExit`, 6, since the write may have landed and a retry is safe
-(`open` meets its own already-open pre-check, `ready` and `body` are
-idempotent); `ReadBackMismatch (NonEmpty ReadBackField)` is 5 with
-every differing field named, the client's list reshaped (the block's
-single field would hide a second); `PullGitFailed` 6, `PullFileUnread`
-2 for a missing file and 6 otherwise, `PullStateUnusable` 6. The
-constructor is not spelled `ReadBackDiffers`, the `Exit` constructor
-imported `(..)` across the tree.
+`pullErrorExit`: `PullWriteFailed` of a `Rejected`, `Challenged` or
+`GraphQLErrors` failure is 3 (nothing written; the entry "A mutation
+GitHub refuses exits 3" for the third); a write's transport or 5xx
+failure goes through `apiFailureExit`, 6, since the write may have
+landed and a retry is safe (`open` meets its own already-open
+pre-check, `ready` and `body` are idempotent); `ReadBackMismatch
+(NonEmpty ReadBackField)` is 5 with every differing field named, the
+client's list reshaped (the block's single field would hide a second);
+`PullGitFailed` 6, `PullFileUnread` 2 for a missing file and 6
+otherwise, `PullStateUnusable` 6. `apiFailureExit` itself gains a
+third arm, `Rejected` to 3, past the two the title of the entry
+"`apiFailureExit` maps `NotFound` to a usage error and every other
+failure to unreachable" states: that entry's two reasons (a call the
+agent changes; a call the tool could not make) cover no refusal of a
+write, which is the exit table's 3. The constructor is not spelled
+`ReadBackDiffers`, the `Exit` constructor imported `(..)` across the
+tree.
 
 Refused: the client's exit 5 for a write with no clear answer (the exit
 table's 6 says retry, which is safe here).
@@ -4134,22 +4259,41 @@ the retry's listing finds it; `body`'s retry re-reads and compares.
 
 ## 2026-12-20: The pr text forms and their words
 
-The verdict line first: `OK: opened #N ready <sha> into <base> <url>`
-(`draft` for a draft), `OK: #N is ready for review <sha> into <base>
-<url>`, `OK: the body of #N replaced <sha> into <base> <url>`, `OK: the
-body of #N is unchanged; nothing sent`, `OK: dry run, nothing sent` then
-`request: <verb> <path>` (the checks' comma, with `sent` for a pull
-write), `OK: the body of #N read, <n> lines, saved` then the body as an
-indented block through the conversation renderer's `bodyLines` (the
-line end's `\r` dropped, a control folded), `OK: <n> files on #N, +<a>
--<d>` then one aligned line per file. No next line in a report; the
-stop lines carry them. The request line's path is `renderApiPath`'s,
-with its leading slash, as the checks' is.
+The verdict line first, `OK:` then what the write did, every write
+carrying the same five facts in the block's order through one function
+(`#N`, `draft` or `ready`, the head's commit, the base, the url):
+`OK: opened #N ready <sha> into <base> <url>` and its `draft` twin,
+the marked-ready and the replaced-body verdicts in the same shape with
+their own words (the words are `Pull.Render`'s), `OK: the body of #N
+is unchanged; nothing sent`, `OK: dry run, nothing sent` then
+`request: <verb> <path>` (the checks' verdict is `OK: dry run, nothing
+posted`: the comma joins the verdict's two clauses, the dry run and
+what it did not do; `sent`, since a mutation is not a post), `OK: the
+body of #N read, <n> lines, saved` then the body as an indented block
+through the conversation renderer's `bodyLines` (the line end's `\r`
+dropped, a control folded), `OK: <n> files on #N, +<a> -<d>` then one
+aligned line per file. No next line in a report; the stop lines carry
+them. The request line's path is `renderApiPath`'s, with its leading
+slash, since `renderApiPath` is the one source of a path's text (the
+checks' request line reads it too).
+
+The `--current` text form cuts the body at a named constant in
+`Pull.Types` (characters, on a line boundary) and ends with one line
+naming the lines left out and where the whole body is (the state
+file's path, and `--json`, which keeps the body exact). Reason: the
+harness keeps an output past about 30 KB in a file and hands the agent
+a short preview in its place, so a real body (42,638 bytes on this
+repository's pull request 5 in the lane's live run) would never reach
+the agent inline; the watch's cut of a body is the precedent
+(`bodyCutLength`, the amendment of the entry "A body's lines are split
+on the newline, a carriage return before it dropped").
 
 Refused: the block's `PR #N draft|ready SHA BASE URL` as the first
-line (the tree's verdict lines open with the marker word).
+line (the tree's verdict lines open with the marker word); the whole
+body in the `--current` text form (above).
 
-Doubts: none.
+Doubts: the cut's length is a judgment under the harness's bound,
+named in the constant's reason; a body under it prints whole.
 
 ## 2026-12-20: No usage page in this change; the pr helps are written to the contract
 
@@ -4158,10 +4302,157 @@ per flag, the exits, the cost and the state file; the workflow
 narrative (the push, the skill's stop, the order of the four) is the
 usage page's, a ticket at the close, since the page for the writing
 commands does not exist yet (the entry "The review reads the decisions
-log by heading, and a help's reader reads its usage page with it").
+log by heading, and a help's reader reads its usage page with it"). The
+entry "A usage page for gate and ps shows one real session beside the
+help" refused more help text (the help is the contract, read whole on
+every call; a run belongs beside it, not in it), so the `pr open`
+help's step narrative is cut to the contract; the group's one-line
+typical use stays, as `gate`'s does. One leaf, one exit list: `pr
+body` lists its leaf's exits (0, 3, 5) for both forms, though
+`--current` can only exit 0, 2 or 6 (one read, no pre-check, no
+read-back); the block's own list `(0)` for `--current` merges into the
+leaf's under the Modules law (one exit list per command in the spec
+module), and the design document's section takes it at the close.
 
 Refused: a `docs/use/` page in this change (the reading commands' page
 is another ticket's, and one page may serve several commands).
 
 Doubts: `pr open`'s help is the longest of the four; its lines each name
 a refusal the agent must know before the call.
+
+## 2026-12-20: `RejectedWrite` carries typed facts, composed into words at the stop line alone
+
+`RejectedWrite` is `path`, `status` and `reason :: RejectedReason`,
+where `RejectedReason` is `GitHubSaid {message :: Text, errors ::
+[RejectedError]}` for a body of the troubleshooting page's shape and
+`UnshapedBody Text` for any other, the text its first 200 characters
+(echoed input); `RejectedError` carries the entry's `code` and, where
+present, its `message`, `field` and `resource` (the names are the
+builder's, under the Types law). Nothing composes these into words but
+`describeApiFailure`, for the stop line; the fixture
+`rejected-write.json` and its decoder test follow the shape. Reason:
+the Types law (a refusal's payload is typed facts; `Text` appears only
+as echoed input) and the one rendering at the boundary; the first
+build's `message :: Text` with `errors :: [Text]` held lines the
+decoder composed (`<code> on <field> of <resource>`) and gave
+`message` two meanings (GitHub's own, or a body cut to 200
+characters). This entry reshapes the fields the entry "A write's 409
+or 422 is `Rejected`, typed, for writes alone; the already-open check
+is a listing" first gave the constructor.
+
+Refused: the `[Text]` lines kept with the composing moved to the
+renderer (a payload of prose is still prose); a `message` that is
+GitHub's or the body's by context (one field, two meanings).
+
+Doubts: the entry's fields (`code`, `message`, `field`, `resource`) are
+the troubleshooting page's and the community captures' (the recon's
+receipts); a field GitHub adds goes unread until a decoder reads it,
+and the `--json` form shows what was decoded, not the body.
+
+## 2026-12-20: The dry-run constructors and the write's words are renamed
+
+`WouldOpen`, `WouldReady` and `WouldEdit` become `OpenNotSent`,
+`ReadyNotSent` and `EditNotSent` (the answer sum's own word, `NotSent`;
+the goldens' tags follow, the branch being unpushed); the body write
+carries one word, "replace" (`ReplaceBody` the operation, `BodyReplaced`
+the report's constructor, `ReplacedBody` the fake's call), where the
+first build had "edit" in the effect and the report and "patch" in the
+fake beside the help's "replace"; `Readied` becomes `MarkedReady`, the
+help's and the fake's words. Reason: the review table's coinage row (a
+taught word that names one concrete thing is replaced by that thing's
+name) and the plain-words law; one write with three words is three
+greps for one event.
+
+Refused: the help's "replace" changed to GitHub's own verb ("update",
+the PATCH page's word: a fourth word, and the agent reads the help);
+`WouldEdit` kept as the report's name beside `NotSent` (two names for
+one answer).
+
+Doubts: `EditNotSent` keeps "edit" beside the body write's "replace",
+the one place the three words did not become one.
+
+## 2026-12-20: A mutation GitHub refuses exits 3
+
+`PullWriteFailed (GraphQLErrors _)` is `Refused`, exit 3, and its stop
+line carries the messages: an HTTP 200 whose body holds `errors` of no
+classified type is how GraphQL refuses a write, the reply
+`markPullRequestReadyForReview` gives for a pull request that stopped
+being a draft between the search and the mutation. Reason: the exit
+table's row 3 is GitHub's own refusal of the write; the first build
+sent this failure through `apiFailureExit` to 6, "doctor, then retry",
+the wrong move for a refusal nothing of the tool's caused. The entry
+"`apiFailureExit` maps `NotFound` to a usage error and every other
+failure to unreachable" holds for a read: a read's `GraphQLErrors`
+stays 6, since a read has nothing to refuse.
+
+Refused: `GraphQLErrors` as 3 in `apiFailureExit` itself (a read's
+unclassified error is not a refusal); a read of the pull request after
+the mutation to tell the two apart (a request to learn an exit).
+
+Doubts: an unclassified GraphQL error on a write can also be a fault
+of GitHub's worded as an error; the messages print, and the agent
+reads them before the retry the exit does not suggest.
+
+## 2026-12-20: The already-open refusal's next command follows the saved body
+
+`PullAlreadyOpen` carries, beside the number, whether a body of that
+pull request is saved in `pulls/<pr>.json` (a two-constructor sum, the
+builder's names): the next line is `pr body N FILE` when one is saved
+and `pr body N --current` when none is, the stop's why saying which.
+`pr open` reads the state file for N on this refusal alone, a local
+read with no request. Reason: the theorem's "a result the agent can act
+on in one step": `pr body N FILE` on its first run is refused by
+`BodyNeverRead` whenever no body of N was read, so the first build's
+next line promised one step and cost three.
+
+Refused: `--current` as the next line always (one step too many when
+a body is saved); both commands in the why with no next line (the next
+line is one runnable command).
+
+Doubts: a saved body that moved since its read counts as saved here,
+so that path still takes two steps (`pr body N FILE` refuses as moved
+and names `--current`); the refusal reads nothing from GitHub to tell.
+
+## 2026-12-20: The real interpreter sends the built request through one send
+
+`runPullWritesGitHub` sends the request the builder made through one
+function dispatching on `request.method`: `RestPost` to `postOne
+request.path request.body`, `RestPatch` to `patchOne`, `GraphQLMutation`
+to `postGraphQL` with the request's body as the variables, so the
+request the report shows and the request sent are one value; a parity
+case asserts the fixture server saw the request's method and path for
+all three writes. Reason: the entry "A pull write answers the request
+it did not send, built once for both interpreters" made the request
+one source in the builder but not in the send: each interpreter arm
+chose its helper by hand, the verb tied to the record by the helper
+chosen and `request.method` read by no arm, so the shown request and
+the sent one could drift with no test to see it.
+
+Refused: three sends with a test each (the tie would be by test, not
+by construction).
+
+Doubts: the GraphQL arm's path is `postGraphQL`'s own (`graphqlPath`),
+so the request's `path` for a mutation is the one the helper would use
+and the parity case pins it; a second GraphQL write would share the
+path and differ in the document alone.
+
+## 2026-12-20: The by-head listing's fixture is a list item
+
+The parity fixture for `ListOpenPullsFrom` is a pull request as the
+listing lists it, in place of `pull-open.json` wrapped in a list: a
+LIST item of `GET /pulls` carries no `mergeable` key (live,
+2026-12-20, on this repository: `gh api
+'repos/<owner>/<name>/pulls?state=closed&per_page=1' --jq '.[0] |
+has("mergeable")'` printed `false`; 36 keys against the single
+object's 48), and `decodePull` reads `mergeable` with `.:?`, so the
+listing decodes; the fixture has the 36 keys with neutral values, and
+the by-head listing's haddock in `GitHub.Effect.Pulls` carries the
+receipt. Reason: a fixture has the real reply's shape (the Tests law),
+and the wrapped single object had the keys a list item lacks, so the
+parity case proved nothing about the listing's shape.
+
+Refused: the listing's reply captured whole (the values are this
+repository's own, and neutralized they are the derived item).
+
+Doubts: the 36-key set was read from one listing; a key GitHub adds is
+unread until a decoder reads it, and the decoder reads what it reads.

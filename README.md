@@ -63,7 +63,7 @@ Eight commands exist today:
 - `pr`: the pull request writes, each after its pre-checks and read back
   after. `pr open --title T --body FILE [--base B] [--draft] [--dry-run]`
   opens a pull request from the current branch once the title and the
-  body hold no private term or attribution line, the body is under the
+  body hold no private term or attribution line, the body is within the
   size limit with one line per paragraph, the branch is pushed at `HEAD`
   and nothing is open from it; it answers the number, draft or ready, the
   head's commit, the base and the url. `pr ready N [--dry-run]` marks a
@@ -72,8 +72,10 @@ Eight commands exist today:
   it from the file, refusing when the body moved under another writer
   since, and reporting an unchanged body without sending it. `pr files N`
   lists every file the pull request changes with its status and its lines
-  added and deleted, past the 100-file cut of `gh pr view --json files`.
-  Every refusal prints at once; `--dry-run` reports the exact request.
+  added and deleted, past the 100-file cut of `gh pr view --json files` (on
+  a pull request of more than 100 files, `gh pr view N --json files --jq
+  '.files | length'` prints 100). Every refusal prints at once; `--dry-run`
+  reports the exact request.
 
 The commands to come will answer what a session cost and what sessions
 typed by hand. Every command prints a typed report, gives each exit code
