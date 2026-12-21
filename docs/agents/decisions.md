@@ -5514,3 +5514,58 @@ sweep run has one reader over the fixes where a ticket run's new text
 has two, and here the round's readers found fifty-four of sixty headers
 wanting a second pass, which the next milestone audit weighs against the
 tier's saving.
+
+## 2026-12-21: A profile's allow entries scope one of its terms to named paths of its own checkout
+
+A `[[private.allow]]` table under `[private]` names a term of the same
+table's `terms`, spelled as listed there, and one tracked path or more.
+`scan` lets a hit of that term stand when it sits in one of those files,
+in the tree or in a line a commit added there, and counts the hits each
+entry let stand in its report (an `allowed` line per entry, and the
+`allowed` list of the JSON form); everywhere else, in every commit message
+and in lines added to other files, the term is a hit as before. Only the
+profile in use (picked by origin or `--profile`) contributes entries, so
+the entry "`scan` runs with every profile's terms; `--profile` picks the
+base only" now reads "the base and the allow entries"; the terms stay the
+union. A hit is allowed when its term matches the entry's alike (the same
+case-folded text and word end), since another profile may list the term
+in another case. A term not in the list, or one that matches a term held
+in code alike, is refused when the profile is parsed (the attribution
+terms stay refused everywhere). A path git does not track stops the scan
+before any file is read, one stop line per path, exit 2, since the
+profile is the user's to fix and a stale entry would hide nothing today
+and a hit tomorrow. The posting pre-checks are unchanged: a posted text
+has no path. The added-lines read now runs with `core.quotePath=false`
+and drops the tab git ends a spaced path with in its `+++` header, so an
+allowed path with a space or a non-ASCII letter matches its own added
+lines; a path git still quotes matches nothing and fails closed. Reason:
+a project whose own package file must carry a maintainer address (the
+first user, a cabal file) could not push without dropping the term from
+every profile. The example profile keeps `terms = []` and shows the table
+commented, as it shows `setup-steps`.
+
+Supersedes: in part, the entry "`scan` runs with every profile's terms;
+`--profile` picks the base only": `--profile` now picks the base and the
+allow entries; the terms stay the union.
+
+Refused: entries from every profile (another checkout's paths would be
+untracked here, an error on every scan); entries only when the profile's
+origin matches the checkout (CI's `scan --profile example` runs in a
+checkout whose origin is not the example's, and the flag exists to name
+the profile when the origin cannot); a missing path as a warning (a
+renamed file would leave the term free at a path nobody checks); a glob or
+a directory in `paths` (one file per path is what was asked, and a pattern
+widens on its own as files are added); allowing commit messages (a message
+is not a file the project chose to carry the term in); a term in the
+example profile allowed in the example file (a plain scan of this tree
+on a machine with the example installed would refuse it, since only the
+profile in use contributes entries).
+
+Doubts: `--profile` can narrow the scan again, in one way: a profile that
+lists a term and allows it at a path this checkout tracks lets that term
+stand there when named; the entry refused narrowing by accident, and this
+needs a profile written to allow that very path. A term listed by another
+profile with a different word end, or a broader term that also matches
+the line, is a different term and stays a hit. A path is matched as git
+spells it, so `./a.cabal` is refused as untracked rather than normalized.
+The allow path has no run over the tool's own tree in CI, only the suite.

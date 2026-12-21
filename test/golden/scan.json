@@ -4,6 +4,7 @@
   "filesScanned": 1,
   "submodulesSkipped": 0,
   "symlinksSkipped": 0,
+  "allowed": [],
   "hits": [
     {
       "site": {"contents": {"file": "a.txt", "lineNumber": 2}, "tag": "InFile"},

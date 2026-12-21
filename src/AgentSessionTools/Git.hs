@@ -355,7 +355,17 @@ runGitProcess = interpret_ $ \case
             <$> git
                 ReadAddedLines
                 root
-                ["log", "-p", "--no-prefix", "--no-color", "--no-ext-diff", "--format=%x00%H", range base]
+                -- core.quotePath=false: a non-ASCII path in a +++ header as git lists it.
+                [ "-c"
+                , "core.quotePath=false"
+                , "log"
+                , "-p"
+                , "--no-prefix"
+                , "--no-color"
+                , "--no-ext-diff"
+                , "--format=%x00%H"
+                , range base
+                ]
   where
     -- The commits after the base, or every commit HEAD reaches.
     range = maybe "HEAD" (\sha -> sha.unSha <> "..HEAD")

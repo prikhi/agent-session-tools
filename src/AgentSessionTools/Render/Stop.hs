@@ -19,7 +19,7 @@ module AgentSessionTools.Render.Stop
     , usageStop
     , profileStop
     , checkoutStop
-    , scanStop
+    , scanStops
     , psStop
     , threadsStop
     , watchStop
@@ -59,6 +59,7 @@ import AgentSessionTools.Gate.Types (GateName (unGateName), NamedGate (..), Proc
 import AgentSessionTools.Git (GitFailure, describeGitFailure)
 import AgentSessionTools.GitHub.Failure (ApiFailure (..), describeApiFailure)
 import AgentSessionTools.GitHub.Types (NextCommand (..), PullNumber (..), Seconds (..))
+import AgentSessionTools.Private (renderTerm)
 import AgentSessionTools.Process (Pid (..), ProcessIdentity (..), describeProcessFailure, ownProcStatPath)
 import AgentSessionTools.Profile
     ( OriginHasNoProfileData (..)
@@ -72,7 +73,7 @@ import AgentSessionTools.Profile
     , describeProfileError
     )
 import AgentSessionTools.Ps (PsError (..))
-import AgentSessionTools.Scan (ScanError (..))
+import AgentSessionTools.Scan (ScanError (..), UntrackedAllowPath (..))
 import AgentSessionTools.State (StateFailure (..), StateProblem (..), describeStateProblem)
 import AgentSessionTools.Text (plainText, quoted, showText)
 import AgentSessionTools.Threads (ThreadsError (..))
@@ -190,23 +191,38 @@ checkoutStop command cwd failure =
         }
 
 
--- | The scan could not read.
-scanStop :: ScanError -> Stop
-scanStop = \case
+-- | The scan could not run: one line for a read it could not make, one
+-- line per untracked path an allow entry names.
+scanStops :: ScanError -> NonEmpty Stop
+scanStops = \case
     ScanGitFailed failure ->
-        Stop
-            { command = "scan"
-            , what = "git could not answer"
-            , site = "the checkout"
-            , why = describeGitFailure failure
-            , next = Just $ NextCommand "agent-session-tools doctor"
-            }
+        pure
+            Stop
+                { command = "scan"
+                , what = "git could not answer"
+                , site = "the checkout"
+                , why = describeGitFailure failure
+                , next = Just $ NextCommand "agent-session-tools doctor"
+                }
     ScanFileUnreadable failure ->
+        pure
+            Stop
+                { command = "scan"
+                , what = "a tracked file could not be read"
+                , site = T.pack failure.path
+                , why = describeFileProblem failure.problem
+                , next = Nothing
+                }
+    AllowPathsUntracked untracked -> fmap untrackedStop untracked
+  where
+    untrackedStop each =
         Stop
             { command = "scan"
-            , what = "a tracked file could not be read"
-            , site = T.pack failure.path
-            , why = describeFileProblem failure.problem
+            , what = "the allow entry for " <> renderTerm each.term <> " names a path git does not track"
+            , site = T.pack each.path
+            , why =
+                "the entry is stale and nothing was scanned; fix the path or drop it from the profile's"
+                    <> " [[private.allow]]"
             , next = Nothing
             }
 

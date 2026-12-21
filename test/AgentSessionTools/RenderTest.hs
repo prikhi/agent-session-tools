@@ -171,7 +171,7 @@ import AgentSessionTools.Render
     , renderStop
     , renderStops
     , renderWaited
-    , scanStop
+    , scanStops
     , supervisorErrorStop
     , threadsStop
     , tokenStop
@@ -180,13 +180,15 @@ import AgentSessionTools.Render
     , watchStop
     )
 import AgentSessionTools.Scan
-    ( HitSite (..)
+    ( AllowedHits (..)
+    , HitSite (..)
     , InAddedLineData (..)
     , InCommitData (..)
     , InFileData (..)
     , PrivateTermHit (..)
     , ScanError (..)
     , ScanReport (..)
+    , UntrackedAllowPath (..)
     )
 import AgentSessionTools.State (StateFailure (..), StateProblem (..))
 import AgentSessionTools.Threads (ThreadsError (..))
@@ -269,6 +271,25 @@ reportTests =
                 ]
         T.takeWhile (/= '\n') (renderScan hits {hits = [], binariesSkipped = 0})
             @?= "OK: no private term in 3 files and 2 commits"
+    , testCase "scan: after the hits, one line per allow entry: its files, its term and the hits it let stand" $ do
+        let allowing =
+                hits
+                    { hits = take 1 hits.hits
+                    , allowed =
+                        [ AllowedHits {term = term "me@example.org", paths = "pkg/a.cabal" :| [], hitsAllowed = 1}
+                        , AllowedHits {term = term "Private/", paths = "a.txt" :| ["docs/long.md"], hitsAllowed = 0}
+                        ]
+                    }
+            text = renderScan allowing
+        assertPlainAscii text
+        -- The site column is shared: the widest is the second entry's two files.
+        let column site = T.justifyLeft (T.length "a.txt, docs/long.md") ' ' site <> "  "
+        T.lines text
+            @?= [ "FAIL: 1 private term hit in 3 files and 2 commits (1 binary file skipped)"
+                , "file    " <> column "src/a.hs:12" <> "secret-host"
+                , "allowed " <> column "pkg/a.cabal" <> "me@example.org  1 hit"
+                , "allowed " <> column "a.txt, docs/long.md" <> "Private/  0 hits"
+                ]
     , testCase "ps: the verdict with the counts, then one aligned line per process: pid, the ports or -, the argv" $ do
         let text = renderPs listing
         assertVerdictAscii text
@@ -504,7 +525,7 @@ stopTests =
             (T.lines . renderStop)
             [ profileStop "doctor" $ ProfileNotFound brokenName
             , checkoutStop "ps" "/tmp/a\rb" notARepository
-            , scanStop $ ScanGitFailed $ gitPrinted "fatal: not a\rrepository"
+            , NE.head $ scanStops $ ScanGitFailed $ gitPrinted "fatal: not a\rrepository"
             , gateErrorStop "gate launch" Nothing $ GateError "/a\rb" NotRemoved
             ]
             @?= [
@@ -847,6 +868,21 @@ stopTests =
         assertLastLine "next: agent-session-tools --profile 'example' pr body 6 '/b.md'" text
         -- The private-term stop never echoes the line's text, which may hold more than the term.
         assertNotContains hit7.text $ renderStop $ firstOpenStop $ textRefused InBody $ PrivateTermFound hit7
+    , testCase "scan: an untracked path in each of two allow entries is two stop lines, in the entries' order" $
+        T.lines
+            ( renderStops $
+                scanStops $
+                    AllowPathsUntracked $
+                        UntrackedAllowPath {term = term "me@example.org", path = "pkg/gone.cabal"}
+                            :| [UntrackedAllowPath {term = term "Private/", path = "docs/old.md"}]
+            )
+            @?= [ "agent-session-tools: scan: the allow entry for me@example.org names a path git does not track"
+                    <> " (pkg/gone.cabal); the entry is stale and nothing was scanned; fix the path or drop it from"
+                    <> " the profile's [[private.allow]]."
+                , "agent-session-tools: scan: the allow entry for Private/ names a path git does not track"
+                    <> " (docs/old.md); the entry is stale and nothing was scanned; fix the path or drop it from"
+                    <> " the profile's [[private.allow]]."
+                ]
     , testCase "pr: every read-back field's name through the stop line, by enumeration" $ do
         let fields = [minBound .. maxBound] :: [ReadBackField]
             line = renderStop $ pullStop "pr body" Nothing $ ReadBackDiffered $ NE.fromList fields
@@ -923,8 +959,9 @@ stopTests =
         , StopCase (profileStop "gate wait" $ OriginHasNoProfile noProfile) "gate wait" "no profile names the origin"
         , StopCase (profileStop "gate wait" $ ProfileTableAbsent absent) "gate wait" "no [gate] table"
         , StopCase (checkoutStop "scan" "/cwd" notARepository) "scan" "the checkout could not be read"
-        , StopCase (scanStop $ ScanGitFailed unexpected) "scan" "git could not answer"
-        , StopCase (scanStop $ ScanFileUnreadable $ FileFailure "/r/a" NoPermission) "scan" "a tracked file could not"
+        , StopCase (NE.head $ scanStops $ ScanGitFailed unexpected) "scan" "git could not answer"
+        , StopCase (NE.head $ scanStops $ ScanFileUnreadable $ FileFailure "/r/a" NoPermission) "scan" "a tracked file"
+        , StopCase (NE.head $ scanStops $ AllowPathsUntracked $ untracked :| []) "scan" "the allow entry for me@"
         , StopCase (psStop $ ProcessTableUnlisted $ FileFailure "/proc" NoPermission) "ps" "the process table could not"
         , StopCase (psStop $ SocketTableUnread $ FileFailure "/proc/net/tcp" WrongKind) "ps" "a socket table could not"
         , StopCase (psStop $ OwnPidUnread $ FileFailure "/proc/self/stat" NoPermission) "ps" "own process-table line"
@@ -1100,6 +1137,7 @@ stopTests =
     noProfile = OriginHasNoProfileData {origin = "git@x:o/r", directory = "/p"}
     absent = ProfileTableAbsentData {file = "/p/x.toml", table = "gate", keys = ["log-dir"]}
     unexpected = GitOutputUnexpected GitOutputUnexpectedData {read = ReadCommits, why = "nope"}
+    untracked = UntrackedAllowPath {term = term "me@example.org", path = "pkg/gone.cabal"}
     gitPrinted line = GitOutputUnexpected GitOutputUnexpectedData {read = ReadRoot, why = line}
     unopened = LogFileUnopenedData {path = "/l", problem = NoPermission}
     notWritten = notWrittenWith ["# header", "sh:\tx: not found\r"]
@@ -1161,6 +1199,7 @@ hits =
             , PrivateTermHit (InCommit $ InCommitData aSha 3) (term "Private/")
             , PrivateTermHit (InAddedLine $ InAddedLineData aSha "src/b.hs" 7) (term "secret-host")
             ]
+        , allowed = []
         }
 
 

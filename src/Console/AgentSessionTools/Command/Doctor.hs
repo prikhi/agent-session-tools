@@ -1,6 +1,7 @@
 {- | The wiring for @doctor@ and @scan@: read what each needs, run it
 under the local stack, print, exit. A read that fails stops the run with
-its stop line and exit, through 'orStop'.
+its stop line and exit, through 'orStop'; a scan that cannot run prints a
+line for each reason, through 'orStops'.
 -}
 module Console.AgentSessionTools.Command.Doctor
     ( runDoctor
@@ -14,16 +15,17 @@ import AgentSessionTools.Cli.Types (Shared (..))
 import AgentSessionTools.Doctor (DoctorInput (..), ProfileFound (..), Timed (..), doctor, doctorExit)
 import AgentSessionTools.Git (defaultBaseRef, gitFailureExit)
 import AgentSessionTools.Profile
-    ( Profile (..)
+    ( PrivateProfile (..)
+    , Profile (..)
     , ProfileEntry (..)
     , RepositoryProfile (..)
     , profileErrorExit
     , profilesDirectory
     )
-import AgentSessionTools.Render (checkoutStop, profileStop, renderDoctor, renderScan, scanStop)
+import AgentSessionTools.Render (checkoutStop, profileStop, renderDoctor, renderScan, scanStops)
 import AgentSessionTools.Scan (ScanInput (..), scan, scanErrorExit, scanExit, scanTerms)
 import AgentSessionTools.State (stateDirectory)
-import Console.AgentSessionTools.Finish (finish, orStop)
+import Console.AgentSessionTools.Finish (finish, orStop, orStops)
 import Console.AgentSessionTools.Print (printReport)
 import Console.AgentSessionTools.Setup (Checkout (..), Setting (..), locate, profileInUse)
 import Console.AgentSessionTools.Stack (runLocal)
@@ -54,8 +56,9 @@ runDoctor shared = do
 
 
 -- | Run @scan@: the checkout, the terms of every profile on the machine
--- (@--profile@ picks the base only), the base from the profile in use;
--- exit 1 when a term is found.
+-- (@--profile@ picks the base and the allow entries only), the base and the
+-- @[[private.allow]]@ entries from the profile in use; exit 1 when a term is
+-- found outside what an entry allows.
 runScan :: Shared -> IO ()
 runScan shared = do
     cwd <- getCurrentDirectory
@@ -69,7 +72,8 @@ runScan shared = do
                     { root = checkout.root
                     , base = defaultBaseRef $ (.profile.repository.defaultBase) =<< profileInUse setting
                     , terms = scanTerms setting.profiles
+                    , allow = maybe [] (.allow) $ (.profile.private) =<< profileInUse setting
                     }
-                >>= orStop scanStop scanErrorExit
+                >>= orStops scanStops scanErrorExit
         liftIO $ printReport shared renderScan report
         liftIO $ finish $ scanExit report
