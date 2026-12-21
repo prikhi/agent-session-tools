@@ -234,19 +234,22 @@ data AddedLine = AddedLine
     deriving stock (Eq, Show)
 
 
--- | The added lines of @git -c core.quotePath=false log -p --no-prefix
--- --no-color --no-ext-diff --format=%x00%H@: each commit's record starts
+-- | The added lines of @git -c core.quotePath=false -c
+-- diff.suppressBlankEmpty=false log -p --no-prefix --no-color
+-- --no-ext-diff --format=%x00%H@: each commit's record starts
 -- with NUL, its id and a
 -- newline, then its patch (@git-diff(1)@, "Generating patch text with
 -- -p"): a @diff --git@ line per file, its header lines, then hunks. A
--- hunk's @\@\@ -<start>[,<count>] +<start>[,<count>] \@\@@ line says where
--- its lines start on each side and how many there are; each line after
--- it is context (a space), added (@+@) or removed (@-@), counted against
--- the two counts, and a @\\ No newline at end of file@ line counts for
--- neither. The file is the @+++@ header's path, without the tab git ends
--- it with when the path holds a space; @+++ /dev/null@ (a deletion) adds
--- nothing. A path git still quotes (one holding a quote, a backslash or a
--- control character) is kept as printed, so it matches no tracked path.
+-- hunk's @\@\@ -<start>[,<count>] +<start>[,<count>] \@\@@ line says
+-- where its lines start on each side and how many there are; each line
+-- after it is context (a space, which an empty context line keeps under
+-- @diff.suppressBlankEmpty=false@; @git-config(1)@), added (@+@) or
+-- removed (@-@), counted against the two counts, and a @\\ No newline at
+-- end of file@ line counts for neither. The file is the @+++@ header's
+-- path, without the tab git ends it with when the path holds a space;
+-- @+++ /dev/null@ (a deletion) adds nothing. A path git still quotes (one
+-- holding a quote, a backslash or a control character; @git-config(1)@,
+-- @core.quotePath@) is kept as printed, so it matches no tracked path.
 -- From a record with @+++ a.txt@ and
 -- @\@\@ -0,0 +1,2 \@\@@ followed by @+one@ and @+two@, the added lines are
 -- @a.txt@ 1 @one@ and @a.txt@ 2 @two@.

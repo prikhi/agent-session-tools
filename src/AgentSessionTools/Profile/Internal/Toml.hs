@@ -288,7 +288,7 @@ allowTable terms = do
     member spelling term
         | any (matchesAlike term) heldTerms = Left $ "a term held in code is never allowed: " <> spelling
         | term `elem` terms = Right term
-        | otherwise = Left $ "not one of [private] terms: " <> spelling
+        | otherwise = Left $ "not one of [private] terms as spelled there: " <> spelling
     atLeastOne = maybe (Left "give one path or more, not an empty list") Right . NE.nonEmpty
 
 

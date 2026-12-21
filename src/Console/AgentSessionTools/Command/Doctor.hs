@@ -55,10 +55,10 @@ runDoctor shared = do
         liftIO $ finish $ doctorExit report
 
 
--- | Run @scan@: the checkout, the terms of every profile on the machine
--- (@--profile@ picks the base and the allow entries only), the base and the
--- @[[private.allow]]@ entries from the profile in use; exit 1 when a term is
--- found outside what an entry allows.
+-- | Run @scan@: the checkout; the terms of every profile on the machine;
+-- from the profile in use (@--profile@, else the origin's) the base and
+-- the @[[private.allow]]@ entries; exit 1 when a term is found outside
+-- what an entry allows.
 runScan :: Shared -> IO ()
 runScan shared = do
     cwd <- getCurrentDirectory

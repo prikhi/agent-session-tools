@@ -156,6 +156,7 @@ tests =
                 @?= Just [("me@example.org", ["pkg/a.cabal", "b.txt"]), ("host\\b", ["c.txt"])]
             refusedWith "term" $ privateWith $ entryOf "\"other@example.org\"" "[\"a\"]"
             refusedWith "term" $ privateWith $ entryOf "\"ME@example.org\"" "[\"a\"]"
+            refusedWith "as spelled there" $ privateWith $ entryOf "\"ME@example.org\"" "[\"a\"]"
             refusedWith "term" $ privateWith $ entryOf "\"host\"" "[\"a\"]"
             refusedWith "paths" $ privateWith $ entryOf "\"me@example.org\"" "[]"
             refusedWith "paths" $ privateWith $ entryOf "\"me@example.org\"" "[\"\"]"

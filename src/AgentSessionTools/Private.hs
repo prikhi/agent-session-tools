@@ -2,8 +2,9 @@
 machine plus the terms held in code, the attribution trailer and the
 attribution line. A term matches anywhere in a line, in any case; a term
 ending in @\\b@ matches only where no letter, digit or underscore follows
-(a word's end). 'everyTerm' is the union a scan runs with; the pure scan
-finds the first hit in a text and every hit in a text.
+(a word's end). 'matchesAlike' says whether two terms match the same
+lines, however spelled. 'everyTerm' is the union a scan runs with; the
+pure scan finds the first hit in a text and every hit in a text.
 -}
 module AgentSessionTools.Private
     ( Term

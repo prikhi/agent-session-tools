@@ -204,6 +204,15 @@ tests =
                 let fromAdded = [(line.file, line.text) | line <- everything, line.commit == added]
                 fromAdded @?= [("pkg/caf\233.cabal", "accented"), ("pkg/my file.cabal", "spaced")]
                 all ((`elem` tracked) . fst) fromAdded @?= True
+        , testCase "a line added after an empty context line is read with diff.suppressBlankEmpty set in the checkout" $
+            withScratchRepo $ \repo -> do
+                -- With the setting, git prints an empty context line with no leading space.
+                _ <- gitIn repo ["config", "diff.suppressBlankEmpty", "true"]
+                writeIn repo "x.txt" "top\n\nbottom\n"
+                base <- commitIn repo "Add x"
+                writeIn repo "x.txt" "top\n\nbottom\nafter\n"
+                after <- commitIn repo "Add a line after the blank one"
+                run (addedLinesSince repo $ Just base) >>= (@?= Right [AddedLine after "x.txt" 4 "after"])
         , testCase "a directory that is no repository fails with git's exit 128 on the root read" $
             withScratchRepo $ \repo ->
                 run (checkoutRoot $ takeDirectory repo) >>= \case

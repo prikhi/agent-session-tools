@@ -361,7 +361,18 @@
   profile with no `[transcript]` table, each command stops naming
   `projects-dir, prices`; an id no directory beneath the projects dir
   holds stops naming the dir searched; and a projects dir that is not
-  there stops with exit 6.
+  there stops with exit 6. Four more feed `scan`, the same way, in
+  `Console.AgentSessionTools.Command.Doctor`'s `runScan`: the base
+  (`defaultBaseRef` over the profile in use's `default-base`;
+  `defaultBaseRef` is tested in `GitTest`); the terms (`scanTerms
+  setting.profiles`; `scanTerms` in `ScanTest`); the allow entries of
+  the profile in use (`allow = ... profileInUse setting`, handed to
+  `scan`, whose allow cases are `ScanTest`'s); and the stops' printing
+  (`orStops` calling `scanStops`, whose lines are `RenderTest`'s). Their
+  live runs at the close, as `ScanTest`'s coverage-gap note lists them:
+  `scan` over the tool's own tree with the profile in use; a scratch
+  checkout under a profile allowing a term at a path, one `allowed`
+  line; a profile naming two untracked paths, two stop lines and exit 2.
 - `ModuleRulesTest`: the module rules over the real tree, and over decoys
   that break each one (a Main too long or importing a command; a suite Main
   importing a wiring module; an Internal module with no fence; a module

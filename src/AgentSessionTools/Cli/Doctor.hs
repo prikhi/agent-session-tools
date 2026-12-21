@@ -43,10 +43,11 @@ scan =
             { name = "scan"
             , help =
                 "Scan for private terms: the tracked files as they are on disk, the commit messages since "
-                    <> "the merge base with the default branch, and the lines those commits added; the terms "
-                    <> "are every profile's, whichever profile --profile names, plus the attribution terms "
-                    <> "held in code; the [[private.allow]] entries of the profile in use let a term stand in the "
-                    <> "files they name. One line per hit, then one per allow entry with the hits it let stand."
+                    <> "the merge base with the default branch, and the lines those commits added. The terms are "
+                    <> "every profile's plus the attribution terms held in code; the [[private.allow]] entries of "
+                    <> "one profile, the one --profile names or the checkout's origin picks, let one of its terms "
+                    <> "stand in the tracked files they name. One line per hit, then one per allow entry with the "
+                    <> "hits it let stand."
             , exits = scanExitHelp
             , requests = scanRequests
             , stateFiles = "none"

@@ -11,8 +11,9 @@ Nine commands exist today:
   plus the two terms held in code) in the tracked files, in the commit
   messages since the merge base with the default branch and in the lines
   those commits added. A profile's `[[private.allow]]` entries let one of
-  its terms stand in named files of its own checkout, such as a maintainer
-  address in a package file; the scan counts what each entry let stand.
+  its terms, such as a maintainer address, stand in named files of the
+  checkout it is in use for (a package file, say); the scan reports what
+  each entry let stand.
 - `gate`: a build or test command started detached from the session and
   waited on by its log (`gate launch NAME -- CMD ARGS...`,
   `gate wait NAME [--bound SECS]`, `gate status`, `gate log NAME`,

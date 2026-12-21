@@ -34,7 +34,6 @@ module AgentSessionTools.Scan
     , scan
     , ScanError (..)
     , UntrackedAllowPath (..)
-    , describeScanError
     , scanErrorExit
     ) where
 
@@ -45,7 +44,6 @@ import Data.Bifunctor (first)
 import Data.ByteString (ByteString)
 import Data.List.NonEmpty (NonEmpty)
 import Data.Maybe (listToMaybe, mapMaybe)
-import Data.Text (Text)
 import Effectful (Eff, (:>))
 import GHC.Generics (Generic)
 import System.FilePath ((</>))
@@ -53,10 +51,9 @@ import System.FilePath ((</>))
 import Data.ByteString qualified as BS
 import Data.List.NonEmpty qualified as NE
 import Data.Set qualified as Set
-import Data.Text qualified as T
 
 import AgentSessionTools.Exit (Exit (..))
-import AgentSessionTools.Files (FileFailure (..), FileProblem (..), Files, describeFileFailure, readBytes)
+import AgentSessionTools.Files (FileFailure (..), FileProblem (..), Files, readBytes)
 import AgentSessionTools.Git
     ( AddedLine (..)
     , BaseRef
@@ -67,12 +64,11 @@ import AgentSessionTools.Git
     , TrackedKind (..)
     , addedLinesSince
     , commitsSince
-    , describeGitFailure
     , mergeBase
     , trackedFiles
     )
 import AgentSessionTools.GitHub.Types (Sha)
-import AgentSessionTools.Private (Hit (..), Term, everyHit, everyTerm, matchesAlike, renderTerm, within)
+import AgentSessionTools.Private (Hit (..), Term, everyHit, everyTerm, matchesAlike, within)
 import AgentSessionTools.Profile (AllowEntry (..), PrivateProfile (..), Profile (..), ProfileEntry (..))
 import AgentSessionTools.Text (decodeLenient)
 
@@ -91,7 +87,8 @@ data ScanReport = ScanReport
     -- ^ Commits whose message and added lines were scanned.
     , hits :: [PrivateTermHit]
     -- ^ In file order then line order; then per commit, newest first, its
-    -- message's hits then its added lines'; an allowed hit left out.
+    -- message's hits then its added lines'; a hit an allow entry let
+    -- stand is left out (counted under @allowed@).
     , allowed :: [AllowedHits]
     -- ^ One per allow entry of the profile in use, in the profile's
     -- order; none without one.
@@ -190,7 +187,9 @@ data AllowedHits = AllowedHits
     -- ^ The files the entry names.
     , hitsAllowed :: Int
     -- ^ The hits of the term in those files, in the tree and in the lines
-    -- commits added there, that the report's hits leave out.
+    -- commits added there, that the report's hits leave out: one hit per
+    -- line per spelling of the term, so a line holding a term two profiles
+    -- spell alike counts twice.
     }
     deriving stock (Eq, Show, Generic)
 
@@ -246,7 +245,7 @@ binaryWindow = 8000
 scan :: (Git :> es, Files :> es) => ScanInput -> Eff es (Either ScanError ScanReport)
 scan input = runExceptT $ do
     files <- git $ trackedFiles input.root
-    except $ first AllowPathsUntracked $ allowPathsTracked input.allow files
+    except $ first AllowPathsUntracked $ untrackedAllowPaths input.allow files
     scanned <- scanFiles files
     base <- git $ mergeBase input.root input.base
     commits <- git $ commitsSince input.root base
@@ -279,11 +278,11 @@ scan input = runExceptT $ do
 
 
 -- | Every path of the allow entries that git does not track, with its
--- entry's term, in the entries' order; none, and the scan goes on. From
--- one entry naming @a.cabal@ and @gone.txt@ over the tracked @a.cabal@
--- it is @gone.txt@ with that entry's term.
-allowPathsTracked :: [AllowEntry] -> [TrackedFile] -> Either (NonEmpty UntrackedAllowPath) ()
-allowPathsTracked entries files = maybe (Right ()) Left $ NE.nonEmpty untracked
+-- entry's term, in the entries' order, as the Left; Right when every
+-- path is tracked. From one entry naming @a.cabal@ and @gone.txt@ over
+-- the tracked @a.cabal@ it is @gone.txt@ with that entry's term.
+untrackedAllowPaths :: [AllowEntry] -> [TrackedFile] -> Either (NonEmpty UntrackedAllowPath) ()
+untrackedAllowPaths entries files = maybe (Right ()) Left $ NE.nonEmpty untracked
   where
     tracked = Set.fromList $ map (.path) files
     untracked =
@@ -296,9 +295,9 @@ allowPathsTracked entries files = maybe (Right ()) Left $ NE.nonEmpty untracked
 
 -- | The hits no allow entry lets stand, in their order, and each entry
 -- with the count it let stand. An entry lets a hit stand when the hit's
--- term matches alike the entry's (another profile may spell it in another
--- case) and the hit sits in a file the entry names; a hit
--- two entries allow counts for the first. From the hits of @me@ in
+-- term matches the entry's alike ('matchesAlike': another profile may
+-- spell it in another case) and the hit sits in a file the entry names;
+-- a hit two entries allow counts for the first. From the hits of @me@ in
 -- @a.cabal@ and in a commit message, with one entry allowing @me@ in
 -- @a.cabal@, it is the commit message's hit, and that entry with 1.
 allowHits :: [AllowEntry] -> [PrivateTermHit] -> ([PrivateTermHit], [AllowedHits])
@@ -379,8 +378,8 @@ data ScanError
       ScanFileUnreadable FileFailure
     | -- | An allow entry of the profile in use names a path git does not
       -- track: every such path, in the entries' order. A stale entry
-      -- would hide nothing today and a hit tomorrow, so the scan does not
-      -- run.
+      -- hides nothing today and would hide a hit tomorrow, so the scan
+      -- does not run.
       AllowPathsUntracked (NonEmpty UntrackedAllowPath)
     deriving stock (Eq, Show)
 
@@ -393,18 +392,6 @@ data UntrackedAllowPath = UntrackedAllowPath
     -- ^ The path, as the profile gives it.
     }
     deriving stock (Eq, Show)
-
-
--- | One line: what could not be read or used, and why.
-describeScanError :: ScanError -> Text
-describeScanError = \case
-    ScanGitFailed failure -> describeGitFailure failure
-    ScanFileUnreadable failure -> describeFileFailure failure
-    AllowPathsUntracked untracked ->
-        "an allow entry names a path git does not track: "
-            <> T.intercalate ", " (map named $ NE.toList untracked)
-  where
-    named each = T.pack each.path <> " (" <> renderTerm each.term <> ")"
 
 
 -- | A read the tool could not make is 'Unreachable'; an allow entry naming

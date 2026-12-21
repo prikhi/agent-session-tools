@@ -5529,16 +5529,26 @@ the entry "`scan` runs with every profile's terms; `--profile` picks the
 base only" now reads "the base and the allow entries"; the terms stay the
 union. A hit is allowed when its term matches the entry's alike (the same
 case-folded text and word end), since another profile may list the term
-in another case. A term not in the list, or one that matches a term held
+in another case. A hit two entries allow counts for the first, in the
+profile's order. A term not in the list, or one that matches a term held
 in code alike, is refused when the profile is parsed (the attribution
 terms stay refused everywhere). A path git does not track stops the scan
 before any file is read, one stop line per path, exit 2, since the
-profile is the user's to fix and a stale entry would hide nothing today
-and a hit tomorrow. The posting pre-checks are unchanged: a posted text
+profile is the user's to fix and a stale entry hides nothing today and
+would hide a hit tomorrow. The stop's words live in `scanStops`;
+`describeScanError`, exported with no caller since the scan's first
+commit, is dropped. The posting pre-checks are unchanged: a posted text
 has no path. The added-lines read now runs with `core.quotePath=false`
 and drops the tab git ends a spaced path with in its `+++` header, so an
 allowed path with a space or a non-ASCII letter matches its own added
-lines; a path git still quotes matches nothing and fails closed. Reason:
+lines. A path git still quotes (one holding a quote, a backslash or a
+control character; `git-config(1)`, `core.quotePath`) is matched in the
+tree, where ls-files names it raw. Its added lines keep git's quoted
+header and stay hits, so nothing is hidden. The read also sets
+`diff.suppressBlankEmpty=false` (`git-config(1)`): with the setting on,
+git prints an empty context line with no leading space, and the hunk
+reader, which keys on that space, would drop every added line after it,
+so a term that entered and left history after a blank line would pass. Reason:
 a project whose own package file must carry a maintainer address (the
 first user, a cabal file) could not push without dropping the term from
 every profile. The example profile keeps `terms = []` and shows the table
@@ -5568,4 +5578,8 @@ needs a profile written to allow that very path. A term listed by another
 profile with a different word end, or a broader term that also matches
 the line, is a different term and stays a hit. A path is matched as git
 spells it, so `./a.cabal` is refused as untracked rather than normalized.
-The allow path has no run over the tool's own tree in CI, only the suite.
+The unquoting null (a C-unquote of the `+++` header, under which a quoted
+path would match its added lines too) is the next step when a quoted
+path is the first user; no stop line says why such a path's added-line
+hit stays. The allow path has no run over the tool's own tree in CI,
+only the suite.

@@ -221,7 +221,7 @@ scanStops = \case
             , what = "the allow entry for " <> renderTerm each.term <> " names a path git does not track"
             , site = T.pack each.path
             , why =
-                "the entry is stale and nothing was scanned; fix the path or drop it from the profile's"
+                "nothing was scanned; add the file to git, fix the path, or drop the entry from the profile's"
                     <> " [[private.allow]]"
             , next = Nothing
             }

@@ -331,7 +331,7 @@ data Puppeteer = Puppeteer
 -- | @[private]@.
 data PrivateProfile = PrivateProfile
     { terms :: [Term]
-    -- ^ Never posted, never in a tree (@terms@).
+    -- ^ Never posted; never in a tree except at an allow entry's paths (@terms@).
     , allow :: [AllowEntry]
     -- ^ The terms the profile's own checkout may carry at named paths
     -- (@[[private.allow]]@); none when the key is absent.
@@ -339,12 +339,12 @@ data PrivateProfile = PrivateProfile
     deriving stock (Eq, Show)
 
 
--- | One @[[private.allow]]@ table: a term of the same table's @terms@
--- that @scan@ lets stand in the named tracked files of the checkout the
--- profile is in use for, and refuses everywhere else.
+-- | One @[[private.allow]]@ table: a term of the same table's @terms@ and
+-- the tracked files where @scan@ lets it stand while this profile is the
+-- one in use; everywhere else the term is a hit.
 data AllowEntry = AllowEntry
     { term :: Term
-    -- ^ The term, one of the same table's @terms@ (@term@).
+    -- ^ One of the same table's @terms@, spelled as it is listed there (@term@).
     , paths :: NonEmpty FilePath
     -- ^ Tracked files, each relative to the checkout root as git names
     -- it (@paths@).

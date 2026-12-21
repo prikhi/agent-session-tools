@@ -355,9 +355,15 @@ runGitProcess = interpret_ $ \case
             <$> git
                 ReadAddedLines
                 root
-                -- core.quotePath=false: a non-ASCII path in a +++ header as git lists it.
+                -- core.quotePath=false: a non-ASCII path in a +++ header as git
+                -- lists it (@git-config(1)@, @core.quotePath@).
+                -- diff.suppressBlankEmpty=false: an empty context line keeps its
+                -- leading space, which the hunk reader keys on (@git-config(1)@,
+                -- @diff.suppressBlankEmpty@).
                 [ "-c"
                 , "core.quotePath=false"
+                , "-c"
+                , "diff.suppressBlankEmpty=false"
                 , "log"
                 , "-p"
                 , "--no-prefix"

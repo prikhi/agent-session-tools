@@ -282,13 +282,35 @@ reportTests =
                     }
             text = renderScan allowing
         assertPlainAscii text
-        -- The site column is shared: the widest is the second entry's two files.
-        let column site = T.justifyLeft (T.length "a.txt, docs/long.md") ' ' site <> "  "
+        -- The allowed lines share a files column of their own, the widest the second entry's two files.
+        let column files = T.justifyLeft (T.length "a.txt, docs/long.md") ' ' files <> "  "
         T.lines text
             @?= [ "FAIL: 1 private term hit in 3 files and 2 commits (1 binary file skipped)"
-                , "file    " <> column "src/a.hs:12" <> "secret-host"
-                , "allowed " <> column "pkg/a.cabal" <> "me@example.org  1 hit"
-                , "allowed " <> column "a.txt, docs/long.md" <> "Private/  0 hits"
+                , "file    src/a.hs:12  secret-host"
+                , "allowed " <> column "pkg/a.cabal" <> "me@example.org  1 hit let stand"
+                , "allowed " <> column "a.txt, docs/long.md" <> "Private/  0 hits let stand"
+                ]
+    , testCase "scan: a control or a line separator in a hit's site, an allow path or a term is shown as ?" $ do
+        let broken = term "me\ESC[31m@example.org"
+            folded =
+                hits
+                    { hits = [PrivateTermHit (InFile $ InFileData "src/a\rb.hs" 1) broken]
+                    , allowed = [AllowedHits {term = broken, paths = "pkg/a\x2028\&b.cabal" :| [], hitsAllowed = 1}]
+                    }
+            text = renderScan folded
+        assertPlainAscii text
+        T.lines text
+            @?= [ "FAIL: 1 private term hit in 3 files and 2 commits (1 binary file skipped)"
+                , "file    src/a?b.hs:1  me?[31m@example.org"
+                , "allowed pkg/a?b.cabal  me?[31m@example.org  1 hit let stand"
+                ]
+    , testCase "scan: a hit line's padding depends on the hit sites alone, however long an allow entry's path list" $ do
+        let long = "pkg/a.cabal" :| ["pkg/b.cabal", "docs/a-long-file-name.md"]
+            entry = AllowedHits {term = term "me@example.org", paths = long, hitsAllowed = 1}
+        T.lines (renderScan hits {hits = take 1 hits.hits, allowed = [entry]})
+            @?= [ "FAIL: 1 private term hit in 3 files and 2 commits (1 binary file skipped)"
+                , "file    src/a.hs:12  secret-host"
+                , "allowed pkg/a.cabal, pkg/b.cabal, docs/a-long-file-name.md  me@example.org  1 hit let stand"
                 ]
     , testCase "ps: the verdict with the counts, then one aligned line per process: pid, the ports or -, the argv" $ do
         let text = renderPs listing
@@ -877,11 +899,11 @@ stopTests =
                             :| [UntrackedAllowPath {term = term "Private/", path = "docs/old.md"}]
             )
             @?= [ "agent-session-tools: scan: the allow entry for me@example.org names a path git does not track"
-                    <> " (pkg/gone.cabal); the entry is stale and nothing was scanned; fix the path or drop it from"
-                    <> " the profile's [[private.allow]]."
+                    <> " (pkg/gone.cabal); nothing was scanned; add the file to git, fix the path, or drop the entry"
+                    <> " from the profile's [[private.allow]]."
                 , "agent-session-tools: scan: the allow entry for Private/ names a path git does not track"
-                    <> " (docs/old.md); the entry is stale and nothing was scanned; fix the path or drop it from"
-                    <> " the profile's [[private.allow]]."
+                    <> " (docs/old.md); nothing was scanned; add the file to git, fix the path, or drop the entry"
+                    <> " from the profile's [[private.allow]]."
                 ]
     , testCase "pr: every read-back field's name through the stop line, by enumeration" $ do
         let fields = [minBound .. maxBound] :: [ReadBackField]

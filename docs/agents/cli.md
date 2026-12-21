@@ -216,7 +216,9 @@ What a poll of `gate wait` sees, the first row that fits winning:
   two held in code (`AgentSessionTools.Private`), the same terms `scan`
   runs with over the tree. A profile's `[[private.allow]]` entries let a
   term stand in named tracked files for `scan` only: a posted text has no
-  path, so the pre-checks refuse an allowed term all the same. A posting
+  path, so the pre-checks refuse an allowed term all the same: by type,
+  the pre-checks take a term list alone (`checkText` in
+  `AgentSessionTools.Pull.Internal.Prechecks`). A posting
   command whose request carries no text of ours runs no such pre-check:
   `checks rerun` posts an empty object to a path built from the profile's
   repository and a job id, so there is no text to scan. Checked by the

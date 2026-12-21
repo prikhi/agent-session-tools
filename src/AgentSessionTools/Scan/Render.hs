@@ -1,7 +1,8 @@
 {- | The text of the @scan@ report: the verdict with the counts, then one
 aligned line per hit: its kind, its site and the term as configured;
 then one line per allow entry: its files, its term and the hits it let
-stand. The tool's own words are ASCII; the first line answers.
+stand. The tool's own words are ASCII; the first line answers; a path
+and a term are echoed, a control in them shown as @?@.
 -}
 module AgentSessionTools.Scan.Render
     ( renderScan
@@ -23,7 +24,7 @@ import AgentSessionTools.Scan
     , PrivateTermHit (..)
     , ScanReport (..)
     )
-import AgentSessionTools.Text (count, showText)
+import AgentSessionTools.Text (count, plainText, showText)
 
 
 -- | The verdict, then one line per hit: where, and the term; then one
@@ -31,7 +32,7 @@ import AgentSessionTools.Text (count, showText)
 -- over three files and two commits the text is @FAIL: 1 private term hit
 -- in 3 files and 2 commits@, then @file    src/a.hs:12  secret-host@;
 -- with an entry that let two hits of @me@ stand in @a.cabal@, then
--- @allowed a.cabal      me  2 hits@.
+-- @allowed a.cabal  me  2 hits let stand@.
 renderScan :: ScanReport -> Text
 renderScan report = T.unlines $ verdict : map hitLine report.hits <> map allowedLine report.allowed
   where
@@ -56,21 +57,32 @@ renderScan report = T.unlines $ verdict : map hitLine report.hits <> map allowed
         , number > 0
         ]
     hitLine hit =
-        T.justifyLeft 8 ' ' (kind hit.site) <> T.justifyLeft width ' ' (site hit.site) <> "  " <> renderTerm hit.term
+        T.justifyLeft 8 ' ' (kind hit.site)
+            <> T.justifyLeft siteWidth ' ' (site hit.site)
+            <> "  "
+            <> termText hit.term
     allowedLine entry =
         T.justifyLeft 8 ' ' "allowed"
-            <> T.justifyLeft width ' ' (files entry)
+            <> T.justifyLeft filesWidth ' ' (files entry)
             <> "  "
-            <> renderTerm entry.term
+            <> termText entry.term
             <> "  "
             <> count entry.hitsAllowed "hit"
-    width = maximum $ 1 : map (T.length . site . (.site)) report.hits <> map (T.length . files) report.allowed
-    files entry = T.intercalate ", " $ map T.pack $ NE.toList entry.paths
+            <> " let stand"
+    -- The hit lines align among themselves and the allowed lines among
+    -- themselves: one entry's long path list widens no hit line.
+    siteWidth = maximum $ 1 : map (T.length . site . (.site)) report.hits
+    filesWidth = maximum $ 1 : map (T.length . files) report.allowed
+    -- A path and a term are echoed (git's index and the profile write
+    -- them), so each is folded as every echoed line is.
+    files entry = plainText $ T.intercalate ", " $ map T.pack $ NE.toList entry.paths
+    termText = plainText . renderTerm
     kind = \case
         InFile _ -> "file"
         InCommit _ -> "commit"
         InAddedLine _ -> "added"
-    site = \case
-        InFile inFile -> T.pack inFile.file <> ":" <> showText inFile.lineNumber
-        InCommit inCommit -> inCommit.commit.unSha <> ":" <> showText inCommit.lineNumber
-        InAddedLine inLine -> inLine.commit.unSha <> ":" <> T.pack inLine.file <> ":" <> showText inLine.lineNumber
+    site =
+        plainText . \case
+            InFile inFile -> T.pack inFile.file <> ":" <> showText inFile.lineNumber
+            InCommit inCommit -> inCommit.commit.unSha <> ":" <> showText inCommit.lineNumber
+            InAddedLine inLine -> inLine.commit.unSha <> ":" <> T.pack inLine.file <> ":" <> showText inLine.lineNumber
