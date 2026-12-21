@@ -5189,3 +5189,123 @@ disagree, counted per round) as the signal, and a round where the other
 model's readers never widen or disagree says the swap bought cost alone.
 The harness names its models; when it offers one model only, the readers
 run on it and the review table's row says so.
+
+## 2026-12-20: Two run tiers, a filing rule for small findings, the theorem read at milestone closes, and a shipped design section stops being patched
+
+Four changes to the process, one reason. The review table gains a sweep
+tier: a sweep run takes one sweep ticket's lines as one pull request and
+runs the rows as the table's sweep column says; a ticket run keeps the full
+table; the tier is read at pickup. The close checklist gains the filing
+rule: a finding whose fix is one line, one header or one export is a line
+on the Ready sweep ticket of its kind in the Debt milestone, never a ticket
+of its own, the close filing the sweep ticket when none is Ready; a sweep
+ticket is taken on the pickup's cadence, two ticket runs then one sweep
+run, the fullest sweep ticket first, which the tracker's pickup rule
+states; a behaviour fix is never a sweep line, since its red-first test
+makes it a ticket. The tickets-against-the-theorem read runs at milestone
+closes and at every sweep run's close (the cadence makes that about every
+third run); a ticket close judges the tickets it files and re-scopes as it
+writes them.
+A command's or a shape's design section, once its pull request merges,
+moves to the design's history page with one line at its place naming the
+pull request, so the live design holds the theorem, the laws, the process
+and the blocks not yet shipped; a change to a shipped command is checked
+against its ticket's block, the tree and the decisions log. Reason: the
+tracker's own counts at the retro after the transcript change's close. Of
+76 tickets, 57 were open; each close had filed 4 to 11 and closed 1 to 4
+(76 filed and 18 closed over six days), so the backlog grew by about 7 a
+day; about 38 of the open were
+one-line fixes, header sweeps, pages and splits the reviews had found
+outside their change, each minted as a session-sized ticket by the law
+that findings become tickets. In that run the build took 1.5 h and the
+review and fix rounds about four and a half hours of 7 h 45; the
+readability pairs produced 164 of round 1's raw findings (about 110 after
+their auditors), nearly all wording, while the behaviour defects came from
+the adversarial, test-honesty and law readers (the one HIGH from the first
+two; the UTF-8 defect from the cli law pass). The design patch took about
+twelve minutes of the close, a drafter and the session's own hand, and
+left the document's module map stale by its own precedent; the tool's
+help carried a better theorem sentence than the design did. The
+tickets-against-the-theorem read took a reader on the other model about
+four minutes and the session about twenty to disposition, which answers
+the first milestone audit's question, left "as written until a time table
+shows what the re-read costs": the read is cheap enough for the sweep
+cadence, and this close found two tickets drifted out of scope by other
+tickets landing (a third moved for its own rule), which a read "at filing"
+alone would not catch. The owner, on reading the counts (2026-12-20): "seems like
+cruft is building up and you continue to defer via new tickets instead of
+address"; the change-and-revert row already let any session change this,
+and the session had filed tickets instead. The cadence and the history
+page are the owner's two suggestions on the first draft of this entry,
+taken as the project's calls: a count cadence over a milestone cadence
+("a regularly cadence debt cleanup (on a ticket count cycle instead of
+potentially further & further away milestone cadence)"), since a sweep
+ticket "taken when it holds about ten lines" named no one to take it; and
+a shipped design as history ("after a design is implemented, the
+architecture might be a useful live document, but the initial design is a
+historical document"), since a section left live but unpatched is still
+read by every session that opens the design for the next command. Debt a
+session creates in its own change stays owned by that session: the fix
+lanes mend it before the merge, as before; the sweep is for what a review
+finds in older text. The debt tickets open at this entry (31, pages and
+splits among them, moved to the Debt milestone) stay tickets, taken on
+the cadence at the tier their kind says, or folded into a sweep ticket as
+lines; the first sweep ticket folded four.
+
+This drops, for sweeps alone, the readability auditor that the entry "A
+review's readers run on a model other than the builder's" refused to drop
+the same day. That refusal's reason: "the audit is the law's, the model is
+the lever", that is, the readability row's second reader is a duty the
+law states, and cost is cut by the model swap, not by dropping a read. A
+sweep's lines have already had the law's two reads: a reader found each
+one and a session dispositioned it at the close that filed it; the sweep
+run's one reader is the third read, over the fixes as made, so the duty
+is met and the model stays the lever; a ticket run, whose text is new,
+keeps the auditor. The shared design sections (the module map, the
+profile, the theorem, the laws, the process) stay in the live design and
+are patched as before; the history page holds the shipped commands'
+sections alone, and the sections of the commands shipped before this
+entry move at the first close after it. The sweep tier's law-pass list is
+derived by grep, which keeps the entry "The review reads the decisions log
+by heading, and a help's reader reads its usage page with it" (a reader
+list never typed by hand): derived, but narrower than the `ls` list a
+ticket run reads whole, which the Doubts name.
+
+Supersedes: the first entry's Close line ("findings become tickets, never
+fixes inside another ticket": a small finding is now a sweep line, still
+never a fix inside another ticket) and the design-patch-at-the-close
+Doubts of the entries "The module map lists shipped modules only", "The
+errors law restated to the tree's taxonomy", "The fix pass's renames", "The
+gate types reuse the core's", "The threads report reuses the activity's
+element types", "A thread's resolver rides its resolution" and
+"`WatchReport` carries `WatchEnding`" (each accepted a stale design section
+because a close patch would mend it; a shipped section moves to history
+instead, its last patch the one at its shipping close); and the first
+milestone audit's deferral of the theorem read's cadence (the time table
+above answers it). AGENTS.md stands at 770 lines after this entry against
+the audit's 650 (708 before it); the budgets ticket holds the question,
+not raised here.
+
+Refused: raising the file budgets to fit the growth (a budget raised to
+fit measures nothing; the question stays with the budgets ticket); a fix
+inside another ticket (the sweep line keeps each fix reviewable against
+its own text); dropping the readability row from ticket runs (its findings
+were wording, but the helps and pages are the agent's surface and a ticket
+run adds a surface); a vote per row on whether to run it (the tier is read
+from the ticket at pickup, not argued per row); a sweep line fixed in
+passing by a ticket run that touches its file (the fix-inside refusal
+above, and no one would notice the overlap).
+
+Doubts: a sweep's lens set may miss what the pairs caught, so the next
+milestone audit counts the misses found in sweep pull requests against
+those found in ticket runs; the cadence (two then one) is read from the
+two newest Done tickets and is a signal, never a target; a design section
+for a command not yet shipped stays live and is patched as before; the
+theorem read at a milestone close reads a larger set at once, so the
+reader files its proposals as comments for the pickup, as this close did;
+a sweep ticket whose lines were judged at filing may still stray as a set,
+which the sweep-close read catches; the sweep tier's law pass derives its
+document list by grep of the diff, which is mechanical but narrower than
+the `ls` list a ticket run reads whole, so a law whose words the diff does
+not carry goes unread in a sweep, and the next audit's miss count says
+whether that matters.
