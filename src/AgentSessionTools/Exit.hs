@@ -21,7 +21,7 @@ data Exit
       -- entry (a profile's [[private.allow]] table) allows.
       SubjectFailed
     | -- | The call or the profile is what to fix: a usage or profile error,
-      -- an allow entry naming a path git does not track, or a call naming
+      -- an allow entry naming a path that is not a tracked file, or a call naming
       -- a pull request GitHub does not have; a read may have run, nothing
       -- was written.
       UsageError

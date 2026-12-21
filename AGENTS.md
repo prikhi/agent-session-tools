@@ -237,8 +237,8 @@ Checked by: the types themselves; review.
   of the reads the command makes, and any fault that is known only after
   those reads
   (`ScanError` wraps the git and file failures of its reads, and adds one
-  profile fault only the scan can see: an allow entry naming a path git
-  does not track); a read the wiring makes before the command has its own
+  profile fault only the scan can see: an allow entry naming a path that
+  is not a tracked file); a read the wiring makes before the command has its own
   (`ProfileError`, `TokenError`, `CommandLineError`).
 - One refusal sum per command's pre-check, named `<Op>Refusal`, returned
   in `Either`; validation accumulates refusals as a `NonEmpty`.

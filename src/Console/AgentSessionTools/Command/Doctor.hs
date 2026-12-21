@@ -63,8 +63,8 @@ runDoctor shared = do
 -- entries. The base is @origin/HEAD@ when no profile is in use or it
 -- sets no @default-base@; there are no entries when none is in use. Exit
 -- 1 when a hit no entry allows is found; exit 2 when an entry names a
--- path git does not track; exit 6 when git or a tracked file cannot be
--- read.
+-- path that is not a tracked file; exit 6 when git or a tracked file
+-- cannot be read.
 runScan :: Shared -> IO ()
 runScan shared = do
     cwd <- getCurrentDirectory

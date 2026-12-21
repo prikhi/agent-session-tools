@@ -21,8 +21,8 @@ Nine commands exist today:
   `--profile` names, else the one whose origin matches the checkout's).
   The terms still come from every profile. An allowed hit is not listed
   and does not make the scan exit 1; the scan prints, per entry, how many
-  it allowed. An entry naming a path git does not track stops the scan
-  with exit 2 before any file is read. The `pr open` and `pr body`
+  it allowed. An entry naming a path that is not a tracked file stops the
+  scan with exit 2 before any file is read. The `pr open` and `pr body`
   pre-checks still refuse an allowed term: a posted text has no path.
 - `gate`: a build or test command started detached from the session and
   waited on by its log (`gate launch NAME -- CMD ARGS...`,
