@@ -1,6 +1,6 @@
 {- | What one invocation reads before its command: the checkout root and
 origin of the current directory, every profile on the machine, and the
-one in use (@--profile NAME@, else the one the origin picks); for a
+one in use (@--profile NAME@, else the one matching the origin); for a
 command with state, that profile as a requirement with the state dir and
 every profile ('located', the one sequence every such command runs:
 'Located' carries the profiles, whose private terms a posting command
@@ -125,8 +125,8 @@ locate profilesDir wanted cwd =
                     found -> Right Setting {checkout, profiles, named = found, profilesDir}
 
 
--- | The profile the run uses: the named one, else the one the checkout's
--- origin picks.
+-- | The profile the run uses: the named one, else the one matching the
+-- checkout's origin.
 profileInUse :: Setting -> Maybe ProfileEntry
 profileInUse setting = case setting.named of
     Just entry -> Just entry
@@ -257,9 +257,9 @@ data GitHubSetting = GitHubSetting
     }
 
 
--- | The checkout, the profile its origin picks, the state dir and the
--- client, or the stop line of whichever is missing, under the command's
--- name.
+-- | The checkout, the profile in use (@--profile@, else the one matching
+-- the checkout's origin), the state dir and the client, or the stop line
+-- of whichever is missing, under the command's name.
 gitHubSetting
     :: (Git :> es, Files :> es, Clock :> es, Process :> es, IOE :> es) => Text -> Shared -> Eff es GitHubSetting
 gitHubSetting command shared = do

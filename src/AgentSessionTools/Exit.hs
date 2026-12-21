@@ -17,11 +17,13 @@ data Exit
       -- planned.
       Done
     | -- | The subject failed: a red required check, a gate that exited nonzero
-      -- or vanished, a broken doctor line, or a private term found.
+      -- or vanished, a broken doctor line, or a private term that no allow
+      -- entry (a profile's [[private.allow]] table) allows.
       SubjectFailed
     | -- | The call or the profile is what to fix: a usage or profile error,
-      -- or a call naming a pull request GitHub does not have; a read may
-      -- have run, nothing was written.
+      -- an allow entry naming a path that is not a tracked file the scan
+      -- reads, or a call naming a pull request GitHub does not have; a
+      -- read may have run, nothing was written.
       UsageError
     | -- | Refused before any write, by a pre-check or by GitHub's own
       -- refusal; the message names the next command when one exists.

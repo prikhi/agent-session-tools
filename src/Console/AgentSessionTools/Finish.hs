@@ -1,8 +1,9 @@
 {- | How one invocation ends: the process exits with the report's code
-through 'AgentSessionTools.Exit.exitCode'; a stop line (a refusal or an
-error) prints its one stderr line, and its next command, first; a read's
-failure becomes that stop line through 'orStop', and a command's several
-refusals their lines, then the one next command, through 'orStops'.
+through 'AgentSessionTools.Exit.exitCode'. Before the exit, a stop
+prints its stderr lines, one per refusal or one per path an error names,
+then its next command. 'orStop' turns a read's failure into its stop
+line; 'orStops' turns several refusals, or an error's several paths,
+into their lines, then the one next command.
 -}
 module Console.AgentSessionTools.Finish
     ( finish
@@ -46,11 +47,11 @@ orStop :: (IOE :> es) => (e -> Stop) -> (e -> Exit) -> Either e a -> Eff es a
 orStop toStop toExit = either (\failure -> liftIO $ stop (toStop failure) (toExit failure)) pure
 
 
--- | The value, or the stop lines (every refusal, rendered in order by
--- 'renderStops', the one next command on the last) and the exit the
--- refusals stand for.
+-- | The value, or the stop lines (one per refusal, or one per path an
+-- error names, rendered in order by 'renderStops', the one next command
+-- on the last) and the exit the failure stands for.
 orStops :: (IOE :> es) => (e -> NonEmpty Stop) -> (e -> Exit) -> Either e a -> Eff es a
-orStops toStops toExit = either (\refusals -> liftIO $ stops (toStops refusals) (toExit refusals)) pure
+orStops toStops toExit = either (\failure -> liftIO $ stops (toStops failure) (toExit failure)) pure
   where
     stops stopLines exit = do
         T.hPutStr stderr $ renderStops stopLines

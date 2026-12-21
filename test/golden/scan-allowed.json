@@ -1,0 +1,25 @@
+{
+  "binariesSkipped": 1,
+  "commitsScanned": 1,
+  "filesScanned": 1,
+  "submodulesSkipped": 0,
+  "symlinksSkipped": 0,
+  "allowed": [
+    {"hitsAllowed": 4, "paths": ["a.txt"], "term": "PRIVATE/"},
+    {"hitsAllowed": 0, "paths": ["a.txt", "blob.bin"], "term": "Private/"},
+    {"hitsAllowed": 0, "paths": ["blob.bin"], "term": "secret-host"}
+  ],
+  "hits": [
+    {
+      "site": {"contents": {"file": "a.txt", "lineNumber": 3}, "tag": "InFile"},
+      "term": "secret-host"
+    },
+    {
+      "site": {
+        "contents": {"commit": "2000000000000000000000000000000000000001", "lineNumber": 3},
+        "tag": "InCommit"
+      },
+      "term": "secret-host"
+    }
+  ]
+}

@@ -3,13 +3,16 @@ are ASCII (a line it echoes keeps its characters; a control that would
 break it is shown as @?@), the columns align, every skip reason and failure
 reason renders through the doctor renderer, every liveness through the
 gate renderers, the process listing's counts and columns through the ps
-renderer, and a stop line has the one form every command uses, with its
-next command on its own line and an expected fragment per constructor.
+renderer, the scan report's hit lines and allow lines through the scan
+renderer, each kind padded apart, and a stop line has the one form
+every command uses, with its next command on its own line and an
+expected fragment per constructor.
 -}
 module AgentSessionTools.RenderTest
     ( tests
     ) where
 
+import Data.Foldable (for_)
 import Data.List.NonEmpty (NonEmpty (..))
 import Data.Maybe (fromMaybe)
 import Data.Text (Text)
@@ -98,6 +101,7 @@ import AgentSessionTools.Git
     , GitRead (..)
     , StatusLetter (..)
     , StatusRow (..)
+    , TrackedKind (..)
     )
 import AgentSessionTools.GitHub.Checks (CheckName (..), JobName (..), RunAttempt (..), RunId (..))
 import AgentSessionTools.GitHub.Effect.Pulls (pullPath)
@@ -171,7 +175,7 @@ import AgentSessionTools.Render
     , renderStop
     , renderStops
     , renderWaited
-    , scanStop
+    , scanStops
     , supervisorErrorStop
     , threadsStop
     , tokenStop
@@ -180,7 +184,9 @@ import AgentSessionTools.Render
     , watchStop
     )
 import AgentSessionTools.Scan
-    ( HitSite (..)
+    ( AllowPathNotAFile (..)
+    , AllowedHits (..)
+    , HitSite (..)
     , InAddedLineData (..)
     , InCommitData (..)
     , InFileData (..)
@@ -269,6 +275,90 @@ reportTests =
                 ]
         T.takeWhile (/= '\n') (renderScan hits {hits = [], binariesSkipped = 0})
             @?= "OK: no private term in 3 files and 2 commits"
+    , testCase "scan: after the hits, one line per allow entry: its files, its term and how many hits it allowed" $ do
+        let allowedReport =
+                hits
+                    { hits = take 1 hits.hits
+                    , allowed =
+                        [ AllowedHits {term = term "Private/", paths = "pkg/a.cabal" :| [], hitsAllowed = 1}
+                        , -- An entry that allowed nothing still prints its line, with 0.
+                          AllowedHits
+                            { term = term "me@example.org"
+                            , paths = "a.txt" :| ["docs/long.md"]
+                            , hitsAllowed = 0
+                            }
+                        , AllowedHits {term = term "other", paths = "b.txt" :| [], hitsAllowed = 2}
+                        ]
+                    }
+            text = renderScan allowedReport
+        assertPlainAscii text
+        -- The allowed lines' files column is as wide as the widest files list and the term column as wide as
+        -- the widest term, both the middle entry's (so a renderer padding to the first entry's or to the
+        -- last entry's fails here), so the counts align.
+        let column files = T.justifyLeft (T.length "a.txt, docs/long.md") ' ' files <> "  "
+        -- The verdict counts the entries' hits (1 + 0 + 2) before the files and commits.
+        T.lines text
+            @?= [ "FAIL: 1 private term hit, plus 3 allowed, in 3 files and 2 commits (1 binary file skipped)"
+                , "file    src/a.hs:12  secret-host"
+                , "allowed " <> column "pkg/a.cabal" <> "Private/        1 hit"
+                , "allowed " <> column "a.txt, docs/long.md" <> "me@example.org  0 hits"
+                , "allowed " <> column "b.txt" <> "other           2 hits"
+                ]
+    , testCase
+        ( "scan: when the entries allowed hits, the verdict says all allowed on OK and plus N allowed on FAIL;"
+            <> " at 0 it names no allowed count"
+        )
+        $ do
+            let firstEntry number =
+                    AllowedHits {term = term "me@example.org", paths = "pkg/a.cabal" :| [], hitsAllowed = number}
+                secondEntry number =
+                    AllowedHits {term = term "Private/", paths = "a.txt" :| [], hitsAllowed = number}
+                verdictOf report = T.takeWhile (/= '\n') $ renderScan report
+            -- Two entries that allowed nothing: the bare verdict, on FAIL and on OK alike.
+            verdictOf hits {allowed = [firstEntry 0, secondEntry 0]}
+                @?= "FAIL: 3 private term hits in 3 files and 2 commits (1 binary file skipped)"
+            verdictOf hits {hits = [], allowed = [firstEntry 0, secondEntry 0]}
+                @?= "OK: no private term in 3 files and 2 commits (1 binary file skipped)"
+            -- On FAIL the entries' sum is counted apart from the hits listed ("plus N allowed"); on OK every
+            -- hit was allowed, so the sum is the hit count and "all allowed" says so. The verdict never says
+            -- "no private term" then.
+            verdictOf hits {allowed = [firstEntry 1, secondEntry 0]}
+                @?= "FAIL: 3 private term hits, plus 1 allowed, in 3 files and 2 commits (1 binary file skipped)"
+            verdictOf hits {hits = [], allowed = [firstEntry 2, secondEntry 1]}
+                @?= "OK: 3 private term hits, all allowed, in 3 files and 2 commits (1 binary file skipped)"
+            verdictOf hits {hits = [], allowed = [firstEntry 1, secondEntry 0]}
+                @?= "OK: 1 private term hit, all allowed, in 3 files and 2 commits (1 binary file skipped)"
+    , testCase "scan: a control or a line separator in a hit's site, an allow path or a term is shown as ?" $ do
+        let broken = term "me\ESC[31m@example.org"
+            folded =
+                hits
+                    { hits = [PrivateTermHit (InFile $ InFileData "src/a\rb.hs" 1) broken]
+                    , allowed = [AllowedHits {term = broken, paths = "pkg/a\x2028\&b.cabal" :| [], hitsAllowed = 1}]
+                    }
+            text = renderScan folded
+        assertPlainAscii text
+        T.lines text
+            @?= [ "FAIL: 1 private term hit, plus 1 allowed, in 3 files and 2 commits (1 binary file skipped)"
+                , "file    src/a?b.hs:1  me?[31m@example.org"
+                , "allowed pkg/a?b.cabal  me?[31m@example.org  1 hit"
+                ]
+    , testCase "scan: a tab and an accented letter in an allow path and in a term come out unchanged" $ do
+        let kept = term "me\tcaf\x00e9@example.org"
+            entry = AllowedHits {term = kept, paths = "pkg/caf\x00e9\tb.cabal" :| [], hitsAllowed = 1}
+            text = renderScan hits {hits = [], allowed = [entry]}
+        assertVerdictAscii text
+        T.lines text
+            @?= [ "OK: 1 private term hit, all allowed, in 3 files and 2 commits (1 binary file skipped)"
+                , "allowed pkg/caf\x00e9\tb.cabal  me\tcaf\x00e9@example.org  1 hit"
+                ]
+    , testCase "scan: a hit line's padding depends on the hit sites alone, however long an allow entry's path list" $ do
+        let long = "pkg/a.cabal" :| ["pkg/b.cabal", "docs/a-long-file-name.md"]
+            entry = AllowedHits {term = term "me@example.org", paths = long, hitsAllowed = 1}
+        T.lines (renderScan hits {hits = take 1 hits.hits, allowed = [entry]})
+            @?= [ "FAIL: 1 private term hit, plus 1 allowed, in 3 files and 2 commits (1 binary file skipped)"
+                , "file    src/a.hs:12  secret-host"
+                , "allowed pkg/a.cabal, pkg/b.cabal, docs/a-long-file-name.md  me@example.org  1 hit"
+                ]
     , testCase "ps: the verdict with the counts, then one aligned line per process: pid, the ports or -, the argv" $ do
         let text = renderPs listing
         assertVerdictAscii text
@@ -504,7 +594,7 @@ stopTests =
             (T.lines . renderStop)
             [ profileStop "doctor" $ ProfileNotFound brokenName
             , checkoutStop "ps" "/tmp/a\rb" notARepository
-            , scanStop $ ScanGitFailed $ gitPrinted "fatal: not a\rrepository"
+            , NE.head $ scanStops $ ScanGitFailed $ gitPrinted "fatal: not a\rrepository"
             , gateErrorStop "gate launch" Nothing $ GateError "/a\rb" NotRemoved
             ]
             @?= [
@@ -785,6 +875,56 @@ stopTests =
         assertNotContains "GitHub refused the write" rejectedRerun
         assertContains "next: agent-session-tools checks status 7\n" rejectedRerun
         assertNotContains "doctor" rejectedRerun
+    , testCase "scan: an untracked path in each of two allow entries is two stop lines, in the entries' order" $
+        T.lines
+            ( renderStops $
+                scanStops $
+                    AllowPathsNotFiles $
+                        notAFile
+                            :| [AllowPathNotAFile {term = term "Private/", path = "docs/old.md", kind = Nothing}]
+            )
+            @?= [ "agent-session-tools: scan: the allow entry for the term me@example.org names a path that"
+                    <> " is not a tracked file the scan reads (pkg/gone.cabal); "
+                    <> notTrackedWhy
+                    <> "."
+                , "agent-session-tools: scan: the allow entry for the term Private/ names a path that"
+                    <> " is not a tracked file the scan reads (docs/old.md); "
+                    <> notTrackedWhy
+                    <> "."
+                ]
+    , testCase "scan: one allow entry naming two untracked paths is two stop lines, one per path, each with its term" $
+        T.lines
+            ( renderStops $
+                scanStops $
+                    AllowPathsNotFiles $
+                        notAFile :| [notAFileAt "pkg/old.cabal" Nothing]
+            )
+            @?= [ "agent-session-tools: scan: the allow entry for the term me@example.org names a path that"
+                    <> " is not a tracked file the scan reads (pkg/gone.cabal); "
+                    <> notTrackedWhy
+                    <> "."
+                , "agent-session-tools: scan: the allow entry for the term me@example.org names a path that"
+                    <> " is not a tracked file the scan reads (pkg/old.cabal); "
+                    <> notTrackedWhy
+                    <> "."
+                ]
+    , testCase
+        ( "scan: the stop's why names what git tracks at the path (nothing, a submodule), then the fixes"
+            <> " that apply"
+        )
+        $ do
+            let stopOf kind = NE.head $ scanStops $ AllowPathsNotFiles $ notAFileOf kind :| []
+                whyOf = (.why) . stopOf
+            -- Every value of the kind field through the stop builder: Nothing, then each TrackedKind
+            -- constructor. A file kind or a link never reaches the stop ('allowEntryMayName'), so its line
+            -- names the tool's fault.
+            whyOf Nothing @?= notTrackedWhy
+            for_ [minBound .. maxBound] $ \tracked ->
+                whyOf (Just tracked) @?= case tracked of
+                    RegularFile -> toolsFaultWhy
+                    ExecutableFile -> toolsFaultWhy
+                    SymbolicLink -> toolsFaultWhy
+                    Submodule -> submoduleWhy
     , testCase "pr: several refusals print one line each, the next command on the last alone, under the profile" $ do
         let refusals =
                 textRefused InTitle (PrivateTermFound hit7)
@@ -923,8 +1063,9 @@ stopTests =
         , StopCase (profileStop "gate wait" $ OriginHasNoProfile noProfile) "gate wait" "no profile names the origin"
         , StopCase (profileStop "gate wait" $ ProfileTableAbsent absent) "gate wait" "no [gate] table"
         , StopCase (checkoutStop "scan" "/cwd" notARepository) "scan" "the checkout could not be read"
-        , StopCase (scanStop $ ScanGitFailed unexpected) "scan" "git could not answer"
-        , StopCase (scanStop $ ScanFileUnreadable $ FileFailure "/r/a" NoPermission) "scan" "a tracked file could not"
+        , scanCase (ScanGitFailed unexpected) "git could not answer"
+        , scanCase (ScanFileUnreadable $ FileFailure "/r/a" NoPermission) "a tracked file could not be read"
+        , scanCase (AllowPathsNotFiles $ notAFile :| []) "the allow entry for the term me@example.org names a path"
         , StopCase (psStop $ ProcessTableUnlisted $ FileFailure "/proc" NoPermission) "ps" "the process table could not"
         , StopCase (psStop $ SocketTableUnread $ FileFailure "/proc/net/tcp" WrongKind) "ps" "a socket table could not"
         , StopCase (psStop $ OwnPidUnread $ FileFailure "/proc/self/stat" NoPermission) "ps" "own process-table line"
@@ -1049,6 +1190,9 @@ stopTests =
         , bodyCase BodyNeverRead "no body of #7 was read yet (the state file)"
         ]
     pullCase failure = StopCase (pullStop "pr open" Nothing failure) "pr open"
+    -- scanStops gives one stop for a failed read and one per untracked path; each case here gives one
+    -- path at most, so the head is the whole result.
+    scanCase failure = StopCase (NE.head $ scanStops failure) "scan"
     transcriptCase failure = StopCase (transcriptStop "transcript usage" projectsDir failure) "transcript usage"
     projectsDirMissing = ProjectsDirUnlistedData {dir = projectsDir, problem = Missing}
     transcriptUnread = unreadOf SubagentMeta
@@ -1100,6 +1244,26 @@ stopTests =
     noProfile = OriginHasNoProfileData {origin = "git@x:o/r", directory = "/p"}
     absent = ProfileTableAbsentData {file = "/p/x.toml", table = "gate", keys = ["log-dir"]}
     unexpected = GitOutputUnexpected GitOutputUnexpectedData {read = ReadCommits, why = "nope"}
+    notAFile = notAFileOf Nothing
+    -- The stop's payload for an allow path at which git tracks the kind given, or nothing.
+    notAFileOf = notAFileAt "pkg/gone.cabal"
+    notAFileAt path kind = AllowPathNotAFile {term = term "me@example.org", path, kind}
+    -- The whys of the stop for an allow path that is not a tracked file the scan reads, by what git
+    -- tracks there: the cause first, then the case and the fixes that apply. For an untracked path: what
+    -- a path must be, the risk the stop averts, and the three fixes.
+    notTrackedWhy =
+        "the scan reads no file at that path, so nothing was scanned; git tracks nothing there; a path names"
+            <> " one tracked file as git spells it from the checkout root, with no ./, no glob and no directory;"
+            <> " the entry would allow its term in a file added at that path later, with no stop to show it;"
+            <> " fix the path, drop it from the entry in [[private.allow]] of the profile in use, or add the"
+            <> " file to git where git can take it"
+    submoduleWhy =
+        "the scan reads no file at that path, so nothing was scanned; git tracks a submodule there, whose"
+            <> " files belong to another checkout, so the entry allows nothing; name a tracked file instead, or"
+            <> " drop the path from the entry in [[private.allow]] of the profile in use"
+    toolsFaultWhy =
+        "the scan reads no file at that path, so nothing was scanned; yet git tracks a file or a symbolic link"
+            <> " there, which an entry may name: this stop is the tool's fault, not the entry's"
     gitPrinted line = GitOutputUnexpected GitOutputUnexpectedData {read = ReadRoot, why = line}
     unopened = LogFileUnopenedData {path = "/l", problem = NoPermission}
     notWritten = notWrittenWith ["# header", "sh:\tx: not found\r"]
@@ -1161,6 +1325,7 @@ hits =
             , PrivateTermHit (InCommit $ InCommitData aSha 3) (term "Private/")
             , PrivateTermHit (InAddedLine $ InAddedLineData aSha "src/b.hs" 7) (term "secret-host")
             ]
+        , allowed = []
         }
 
 

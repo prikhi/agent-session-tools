@@ -320,7 +320,7 @@ sharedFlags =
     [ valued
         ["profile"]
         "NAME"
-        "Use this profile instead of the one the checkout's origin picks"
+        "Use this profile instead of the one matching the checkout's origin"
         (fmap ProfileName . nonEmptyText)
         $ \value shared -> shared {profile = Just value}
     , switch ["json"] "Print the typed report as JSON instead of text" $ \on shared -> shared {json = on}

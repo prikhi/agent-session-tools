@@ -361,7 +361,43 @@
   profile with no `[transcript]` table, each command stops naming
   `projects-dir, prices`; an id no directory beneath the projects dir
   holds stops naming the dir searched; and a projects dir that is not
-  there stops with exit 6.
+  there stops with exit 6. Four more feed `scan`, the same way, in
+  `Console.AgentSessionTools.Command.Doctor`'s `runScan`:
+  - the base: `defaultBaseRef` over the `default-base` of the profile
+    in use (the one `--profile` names, else the one whose
+    `[repository] origin` matches the checkout's origin);
+    `defaultBaseRef` is tested in `GitTest`;
+  - the terms: `scanTerms setting.profiles`; `scanTerms` is tested in
+    `ScanTest`;
+  - the allow entries of the profile in use alone, though the terms are
+    every profile's: `allow = maybe [] (.allow) $ (.profile.private)
+    =<< profileInUse setting`, handed to `scan`; there are none when no
+    profile is in use, or when it has no `[private]` table; its allow
+    cases are `ScanTest`'s;
+  - the stops' printing: `orStops` calling `scanStops`, whose lines are
+    `RenderTest`'s.
+
+  Five runs by hand against real checkouts check them, as `ScanTest`'s
+  coverage-gap note lists them. The first checks that the tree itself
+  is clean; the second and third check the terms and the allow entries,
+  since each needs the term found; the fourth checks the stops'
+  printing; the fifth checks the base:
+  - `scan` over the tool's own tree with the profile in use: a verdict
+    beginning `OK: no private term`, exit 0;
+  - a scratch checkout under a profile whose `[[private.allow]]` entry (a
+    `term` and its `paths`, as `profiles/example.toml` shows) allows a
+    term at a path: one `allowed` line, and a verdict counting that hit
+    as allowed (`OK: 1 private term hit, all allowed, in ...`);
+  - the same checkout under a profile with no entry, while another
+    profile on the machine allows that term at a path the checkout does
+    not track: the term is a hit, exit 1, and no stop line prints. Had
+    the scan used every profile's entries, the untracked path would stop
+    it with exit 2;
+  - a profile whose allow entries name two paths git does not track: two
+    stop lines and exit 2;
+  - a scratch checkout under a profile whose `default-base` names a
+    branch other than origin's `HEAD`: the verdict's commit count is the
+    commits since that branch.
 - `ModuleRulesTest`: the module rules over the real tree, and over decoys
   that break each one (a Main too long or importing a command; a suite Main
   importing a wiring module; an Internal module with no fence; a module

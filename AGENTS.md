@@ -94,8 +94,9 @@ Words these docs use, each defined once:
   returned in `Either` and rendered once by the wiring. The stop line: the
   stderr line a command prints when it refuses or errors, in the one form
   every command uses, one line per refusal when a command refuses on
-  several pre-checks, with the next command on its own line after the last
-  when there is one.
+  several pre-checks, and one per path when an error names several paths
+  (`scan`), with the next command on its own line after the last when
+  there is one.
 - A state file: a versioned JSON file under the state dir
   (`$XDG_STATE_HOME/agent-session-tools/<profile>/<checkout-key>/`, the
   path in `docs/agents/cli.md`), one per command subject.
@@ -233,8 +234,11 @@ Checked by: the types themselves; review.
   the effect (the transport, the paging, the file system) is its own sum,
   named `<Thing>Problem`, wrapped by the failure.
 - One error sum per command, named `<Command>Error`, wrapping the failures
-  of the reads the command makes (`ScanError`); a read the wiring makes
-  before the command has its own (`ProfileError`, `TokenError`,
+  of the reads the command makes, and any fault that is known only after
+  those reads (`ScanError` wraps the git and file failures of its reads,
+  and adds one profile fault only the scan can see: an allow entry naming
+  a path that is not a tracked file the scan reads); a read the wiring
+  makes before the command has its own (`ProfileError`, `TokenError`,
   `CommandLineError`).
 - One refusal sum per command's pre-check, named `<Op>Refusal`, returned
   in `Either`; validation accumulates refusals as a `NonEmpty`.
@@ -411,9 +415,12 @@ The rules in full, with the exit table, are in `docs/agents/cli.md`.
 - Every timed wait goes through the `Clock` effect.
 - No AI attribution trailer or attribution line anywhere: not in a commit, a
   pull request or a file; the scan and the pull-request pre-checks (the
-  checks a writing command runs before it posts) refuse both, by terms held
-  in code (their text lives in `AgentSessionTools.Private`, not in a
-  profile).
+  checks a writing command runs before it posts) refuse both, by terms
+  built into the tool (their text lives in `AgentSessionTools.Private`, not
+  in a profile). An allow entry, a `[[private.allow]]` table of the
+  profile in use, allows one of that profile's own terms in the tracked
+  files it names, for the scan alone. No entry can allow either term
+  built into the tool.
 - Nothing internal in the tree: no internal hostname, company name,
   repository `owner/name`, check name, bot login, ticket id or person, in code,
   tests, fixtures, docs, commit messages or examples; every such value is

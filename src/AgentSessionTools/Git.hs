@@ -8,9 +8,12 @@ with their kinds, the merge base with the default branch, and the commit
 messages and the added lines since it, through the @git@ program run as
 an argv over the 'Process' effect. Every read is local: nothing here
 touches the network or writes to the checkout. The remote is the one named
-@origin@. What git prints is parsed by "AgentSessionTools.Git.Internal.Output",
-re-exported here. Why git gave no answer is 'GitFailure', with its exit
-function beside it.
+@origin@. What git prints is parsed by "AgentSessionTools.Git.Internal.Output"
+and re-exported here; from the same module, 'isFile' says which tracked
+kinds are files the scan reads, 'allowEntryMayName' which kinds an
+allow entry may name, and 'quotedByGit' whether git quoted a path it
+printed. Why git gave no answer is 'GitFailure', with its exit function
+beside it.
 -}
 module AgentSessionTools.Git
     ( Git (..)
@@ -36,12 +39,15 @@ module AgentSessionTools.Git
     , TrackedFile (..)
     , TrackedKind (..)
     , parseTrackedKind
+    , isFile
+    , allowEntryMayName
     , parseTrackedFiles
     , BaseRef (..)
     , defaultBaseRef
     , Commit (..)
     , parseCommits
     , AddedLine (..)
+    , quotedByGit
     , parseAddedLines
 
       -- * Failures
@@ -71,11 +77,14 @@ import AgentSessionTools.Git.Internal.Output
     , StatusRow (..)
     , TrackedFile (..)
     , TrackedKind (..)
+    , allowEntryMayName
+    , isFile
     , parseAddedLines
     , parseCommits
     , parseStatusRows
     , parseTrackedFiles
     , parseTrackedKind
+    , quotedByGit
     , statusLetter
     , statusLetterChar
     )
@@ -187,7 +196,9 @@ commitsSince root base = send $ CommitsSince root base
 
 -- | The lines the commits after the base up to @HEAD@ added, newest
 -- commit first; with no base, every commit @HEAD@ reaches, the root
--- commit's whole tree among them.
+-- commit's whole tree among them. The read sets three git keys of its
+-- own (@core.quotePath@, @diff.suppressBlankEmpty@ and @log.showRoot@;
+-- 'runGitProcess'), over the checkout's and the user's values.
 addedLinesSince :: (Git :> es) => FilePath -> Maybe Sha -> Eff es (Either GitFailure [AddedLine])
 addedLinesSince root base = send $ AddedLinesSince root base
 
@@ -355,7 +366,36 @@ runGitProcess = interpret_ $ \case
             <$> git
                 ReadAddedLines
                 root
-                ["log", "-p", "--no-prefix", "--no-color", "--no-ext-diff", "--format=%x00%H", range base]
+                -- Each -c sets a key for this one git run and overrides the
+                -- checkout's and the user's config; nothing is written
+                -- (@git(1)@, @-c@).
+                -- core.quotePath=false prints a non-ASCII path in a +++ header
+                -- raw, as ls-files -z lists it, so the path matches its tracked
+                -- entry (@git-config(1)@, @core.quotePath@).
+                -- diff.suppressBlankEmpty=false is git's default, set here to
+                -- override a checkout or user config that turns it on:
+                -- parseAddedLines needs an empty context line's leading space
+                -- (@git-config(1)@, @diff.suppressBlankEmpty@).
+                -- log.showRoot=true is git's default, set here to override a
+                -- config that turns it off: with it off git prints no patch for
+                -- the root commit, so the read would miss a root commit's added
+                -- lines: with no base, the first commit's; with a base, those
+                -- of any root commit a merge brought into the range
+                -- (@git-config(1)@, @log.showRoot@).
+                [ "-c"
+                , "core.quotePath=false"
+                , "-c"
+                , "diff.suppressBlankEmpty=false"
+                , "-c"
+                , "log.showRoot=true"
+                , "log"
+                , "-p"
+                , "--no-prefix"
+                , "--no-color"
+                , "--no-ext-diff"
+                , "--format=%x00%H"
+                , range base
+                ]
   where
     -- The commits after the base, or every commit HEAD reaches.
     range = maybe "HEAD" (\sha -> sha.unSha <> "..HEAD")

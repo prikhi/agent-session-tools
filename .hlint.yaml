@@ -23,6 +23,7 @@
     - {name: [AgentSessionTools.Watch.Internal, AgentSessionTools.Watch.Internal.**], within: [AgentSessionTools.Watch, AgentSessionTools.Watch.**]}
     - {name: [AgentSessionTools.Pull.Internal, AgentSessionTools.Pull.Internal.**], within: [AgentSessionTools.Pull, AgentSessionTools.Pull.**]}
     - {name: [AgentSessionTools.Transcript.Internal, AgentSessionTools.Transcript.Internal.**], within: [AgentSessionTools.Transcript, AgentSessionTools.Transcript.**]}
+    - {name: [AgentSessionTools.Scan.Internal, AgentSessionTools.Scan.Internal.**], within: [AgentSessionTools.Scan, AgentSessionTools.Scan.**]}
 
 # Waits end on an event or a bound, never after a fixed sleep: only the clock
 # sleeps, in the Clock effect's real interpreter.

@@ -1,12 +1,13 @@
-{- | The stop lines: the one stderr line a command prints when it
-refuses or errors ('Stop', rendered once by 'renderStop'; several
-refusals at once by 'renderStops'); the stop builders of the wiring's
-reads (the command line, the profile, the checkout, the token), of the
-local commands (@scan@, @ps@, the @gate@ commands) and of @threads@ and
-@watch@, which read GitHub; two builders for any command, a read or
-write of GitHub that failed ('gitHubStop') and a state file that could
-not be used ('stateStop'); and the next command @doctor@ under the
-run's profile ('doctorNext'). The @checks@ commands' builders are
+{- | The stop lines: the stderr line a command prints for each refusal
+and each error ('Stop', rendered once by 'renderStop'; several at once
+by 'renderStops'); an error that names several paths prints one line per
+path. Here too: the stop builders of the wiring's reads (the command
+line, the profile, the checkout, the token), of the local commands
+(@scan@, @ps@, the @gate@ commands) and of @threads@ and @watch@, which
+read GitHub; two builders for any command, a read or write of GitHub
+that failed ('gitHubStop') and a state file that could not be used
+('stateStop'); and the next command @doctor@ under the run's profile
+('doctorNext'). The @checks@ commands' builders are
 "AgentSessionTools.Render.Stop.Checks", the @pr@ commands'
 "AgentSessionTools.Render.Stop.Pull" and the @transcript@ commands'
 "AgentSessionTools.Render.Stop.Transcript".
@@ -19,7 +20,7 @@ module AgentSessionTools.Render.Stop
     , usageStop
     , profileStop
     , checkoutStop
-    , scanStop
+    , scanStops
     , psStop
     , threadsStop
     , watchStop
@@ -56,9 +57,10 @@ import AgentSessionTools.Gate.Failure
     , psNext
     )
 import AgentSessionTools.Gate.Types (GateName (unGateName), NamedGate (..), ProcessStanding (..))
-import AgentSessionTools.Git (GitFailure, describeGitFailure)
+import AgentSessionTools.Git (GitFailure, TrackedKind (..), describeGitFailure)
 import AgentSessionTools.GitHub.Failure (ApiFailure (..), describeApiFailure)
 import AgentSessionTools.GitHub.Types (NextCommand (..), PullNumber (..), Seconds (..))
+import AgentSessionTools.Private (renderTerm)
 import AgentSessionTools.Process (Pid (..), ProcessIdentity (..), describeProcessFailure, ownProcStatPath)
 import AgentSessionTools.Profile
     ( OriginHasNoProfileData (..)
@@ -72,7 +74,7 @@ import AgentSessionTools.Profile
     , describeProfileError
     )
 import AgentSessionTools.Ps (PsError (..))
-import AgentSessionTools.Scan (ScanError (..))
+import AgentSessionTools.Scan (AllowPathNotAFile (..), ScanError (..))
 import AgentSessionTools.State (StateFailure (..), StateProblem (..), describeStateProblem)
 import AgentSessionTools.Text (plainText, quoted, showText)
 import AgentSessionTools.Threads (ThreadsError (..))
@@ -125,8 +127,9 @@ renderStop stop =
 
 -- | Several stop lines as one text, each rendered by 'renderStop' in
 -- order: a command that refuses on several pre-checks prints every
--- refusal, and its builder puts the one next command on the last stop,
--- so the next line comes last. From two stops, the second with a next
+-- refusal, an error that names several paths prints a line per path,
+-- and the builder puts the one next command on the last stop, so the
+-- next line comes last. From two stops, the second with a next
 -- command, the text is the first line, the second line, then @next:
 -- ...@.
 renderStops :: NonEmpty Stop -> Text
@@ -190,25 +193,71 @@ checkoutStop command cwd failure =
         }
 
 
--- | The scan could not read.
-scanStop :: ScanError -> Stop
-scanStop = \case
+-- | The scan could not run: one line for a read it could not make, one
+-- line per path an allow entry names that is not a tracked file the
+-- scan reads. An allow entry is a profile's @[[private.allow]]@ table:
+-- it allows one private term in the tracked files it names. Such a
+-- path is untracked or a submodule. An untracked path would allow its
+-- term in a file added there later; a @./@ prefix or a directory is
+-- untracked, since git lists no file at it, and a glob is matched as
+-- its literal text. In a submodule the scan reads no file. The scan
+-- stops rather than skip the entry, and the why names what git tracks
+-- there with the fixes that apply.
+scanStops :: ScanError -> NonEmpty Stop
+scanStops = \case
     ScanGitFailed failure ->
-        Stop
-            { command = "scan"
-            , what = "git could not answer"
-            , site = "the checkout"
-            , why = describeGitFailure failure
-            , next = Just $ NextCommand "agent-session-tools doctor"
-            }
+        pure
+            Stop
+                { command = "scan"
+                , what = "git could not answer"
+                , site = "the checkout"
+                , why = describeGitFailure failure
+                , next = Just $ NextCommand "agent-session-tools doctor"
+                }
     ScanFileUnreadable failure ->
+        pure
+            Stop
+                { command = "scan"
+                , what = "a tracked file could not be read"
+                , site = T.pack failure.path
+                , why = describeFileProblem failure.problem
+                , next = Nothing
+                }
+    AllowPathsNotFiles entries -> fmap notAFileStop entries
+  where
+    notAFileStop notAFile =
         Stop
             { command = "scan"
-            , what = "a tracked file could not be read"
-            , site = T.pack failure.path
-            , why = describeFileProblem failure.problem
+            , what =
+                "the allow entry for the term "
+                    <> renderTerm notAFile.term
+                    <> " names a path that is not a tracked file the scan reads"
+            , site = T.pack notAFile.path
+            , -- The cause first; then the case, what git tracks there; then
+              -- the fixes that apply. For an untracked path, between them:
+              -- what a path must be, and the risk the stop averts.
+              why = "the scan reads no file at that path, so nothing was scanned; " <> caseAndFixes notAFile.kind
             , next = Nothing
             }
+    caseAndFixes = \case
+        Nothing ->
+            "git tracks nothing there; a path names one tracked file as git spells it from the checkout root,"
+                <> " with no ./, no glob and no directory; the entry would allow its term in a file added at that"
+                <> " path later, with no stop to show it; fix the path, drop it from the entry in"
+                <> " [[private.allow]] of the profile in use, or add the file to git where git can take it"
+        Just Submodule ->
+            "git tracks a submodule there, whose files belong to another checkout, so the entry allows"
+                <> " nothing; name a tracked file instead, or drop the path from the entry in [[private.allow]]"
+                <> " of the profile in use"
+        -- A file kind or a link never reaches the stop
+        -- ('allowEntryMayName'): an entry may name it, so the line names
+        -- the tool's fault.
+        Just RegularFile -> toolsFault
+        Just ExecutableFile -> toolsFault
+        Just SymbolicLink -> toolsFault
+    toolsFault =
+        "yet git tracks a file or a symbolic link there, which an entry may name: this stop is the tool's"
+            <> " fault, not the entry's"
 
 
 -- | The process listing could not read a table, or its own line of the

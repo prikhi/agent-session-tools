@@ -71,7 +71,7 @@ here, and each says where the repository checks it.
   count is in characters; the margin covers a character of more than
   one byte. Checked by the two cut cases of
   `AgentSessionTools.PullTest`.
-- A refusal or an error is one line on stderr, the stop line (`Stop` in
+- A refusal or an error is a line on stderr, the stop line (`Stop` in
   `AgentSessionTools.Render.Stop`, re-exported by `Render`, rendered once
   by `renderStop`), in this form:
   `agent-session-tools: <command>: <what> (<where>); <why>.` When a next
@@ -79,7 +79,13 @@ here, and each says where the repository checks it.
   whole and runnable as is, with no placeholder. A command that refuses on
   several pre-checks prints every refusal, then one next line, or, where
   each pre-check presupposes the one before, the first that fits (`checks
-  rerun`). Checked by the render test of each stop line; review.
+  rerun`). An error that names several paths prints one stop line per
+  path, in the order the error names them. `scan` prints one for each
+  path in an allow entry of the profile in use (see Writes, below) that
+  is not a tracked file the scan reads (a regular or executable file git
+  tracks, or a symbolic link, whose content on disk is not scanned; a
+  submodule's path is refused). It exits 2 before it scans any file.
+  Checked by the render test of each stop line; review.
 - No prompt, ever. A missing value is a usage error (exit 2) that names the
   flag. Checked by the parse-table test (`AgentSessionTools.CliTest`);
   review.
@@ -130,8 +136,8 @@ codes; the parse-table test reads every command's `--help`.
 | exit | meaning | what the agent does |
 | --- | --- | --- |
 | 0 | done: the report printed, the gate passed, the write landed as planned | continue |
-| 1 | the subject failed: a red required check, a gate that exited nonzero or vanished, a broken doctor line, a private term found | read the report and fix the subject |
-| 2 | the call or the profile is what to fix: a usage or profile error, a call naming a pull request GitHub does not have (`pr ready` refuses first with 3: its one search cannot tell a missing number from another's), or a file the call names that is not there; a read may have run, nothing was written | fix the call or the profile |
+| 1 | the subject failed: a red required check, a gate that exited nonzero or vanished, a broken doctor line, a private term found that no `[[private.allow]]` entry of the profile in use allows (see Writes, below) | read the report and fix the subject |
+| 2 | the call or the profile is what to fix: a usage or profile error, an allow entry naming a path that is not a tracked file the scan reads (a regular or executable file git tracks, or a symbolic link), a call naming a pull request GitHub does not have (`pr ready` refuses first with 3: its one search cannot tell a missing number from another's), or a file the call names that is not there; a read may have run, nothing was written | fix the call or the profile, or what the stop line names |
 | 3 | refused before any write, by a pre-check or by GitHub's own refusal of the write (a 401 or 403 on a write, a 409 or a 422, or a mutation answered with `errors`); the message names the next command when one exists | run the next command, or fix what the refusal names |
 | 4 | not finished: the subject is still running (a wait's bound elapsed, or a status read found it pending); state saved where the command keeps state | call again, or wait |
 | 5 | written, but the read-back differs from the plan | check by hand before anything else |
@@ -213,13 +219,34 @@ What a poll of `gate wait` sees, the first row that fits winning:
   an attempt that has not moved within the bound exits 5).
 - A posting command's pre-checks refuse a private term, the attribution
   trailer and the attribution line: the terms are every profile's plus the
-  two held in code (`AgentSessionTools.Private`), the same terms `scan`
-  runs with over the tree. A posting command whose request carries no
-  text of ours runs no such pre-check: `checks rerun` posts an empty
-  object to a path built from the profile's repository and a job id, so
-  there is no text to scan. Checked by the scan tests over the held terms,
-  and by the pre-check tests of `pr open` and `pr body`, the writers that
-  post text.
+  two built into the tool (`AgentSessionTools.Private`), the same terms
+  `scan` runs with over the tree. Each `[[private.allow]]` entry of the
+  profile in use names one of that profile's own terms and the tracked
+  files where `scan` allows it; an entry acts for `scan` only. `scan` does
+  not list a hit an entry allows, and does not exit 1 on it. It prints
+  one `allowed` line per entry with how many hits that entry allowed, in
+  aligned columns: the entry's files, its term and the count; a hit on
+  disk and the same line added by a commit count as two. When the
+  entries allowed any hit, the verdict line counts the allowed hits too,
+  before the files and commits: `OK: 3 private term hits, all allowed,
+  in ...` when every hit was allowed, `FAIL: 1 private term hit, plus 3
+  allowed, in ...` when some were not; at 0 it reads `OK: no private
+  term in ...`, or counts the hits alone (`FAIL: 1 private term hit in
+  ...`). The entry "A profile's allow entries scope one of its terms to
+  named paths of the checkout it is in use for" in
+  `docs/agents/decisions.md` holds the reason. A hit in a commit
+  message, or in a line a commit added to a file whose name git quotes
+  (one holding a double quote, a backslash or an ASCII control
+  character), is never allowed; nor is a hit of a term built into the
+  tool. A posted text has no path, so the pre-checks refuse an allowed
+  term all the same: their type takes a term list and no path
+  (`checkText` in `AgentSessionTools.Pull.Internal.Prechecks`). A
+  posting command whose request carries no text of ours runs no such
+  pre-check: `checks rerun` posts an empty object to a path built from
+  the profile's repository and a job id, so there is no text to scan.
+  Checked by the scan tests over the terms built into the tool and the
+  allow entries, and by the pre-check tests of `pr open` and `pr body`,
+  the writers that post text.
 - The `pr` writes (`pr open`, `pr ready`, `pr body N FILE`) run every
   pre-check first and print every refusal at once, then one next line. A
   body is sent normalized (line ends to `\n`, trailing spaces and tabs

@@ -2,8 +2,10 @@
 key read once into its type. A value with a rule (a price, a pattern,
 and the two dirs, the gate's log dir and the transcript's projects dir,
 under the one absolute-path rule) has its parser beside it. The
-census's notes root and the eval's marker and first path are stored as
-the text the file gives, checked non-empty.
+census's notes root, the eval's marker and first path, and each of an
+allow entry's paths (one or more) are stored as the text the file
+gives, checked non-empty. The parser does not check that an allow path
+is a tracked file; the scan asks git when it runs.
 -}
 module AgentSessionTools.Profile.Types
     ( Profile (..)
@@ -33,10 +35,12 @@ module AgentSessionTools.Profile.Types
     , DiagramProfile (..)
     , Puppeteer (..)
     , PrivateProfile (..)
+    , AllowEntry (..)
     ) where
 
 import Data.Aeson (ToJSON)
 import Data.Bifunctor (first)
+import Data.List.NonEmpty (NonEmpty)
 import Data.Map.Strict (Map)
 import Data.Text (Text)
 import Text.Regex.TDFA (Regex, defaultCompOpt, defaultExecOpt, matchTest)
@@ -327,8 +331,43 @@ data Puppeteer = Puppeteer
 
 
 -- | @[private]@.
-newtype PrivateProfile = PrivateProfile
+data PrivateProfile = PrivateProfile
     { terms :: [Term]
-    -- ^ Never posted, never in a tree (@terms@).
+    -- ^ Each term is never posted; in the tree it is a hit everywhere
+    -- except at the paths that an allow entry of the profile in use names
+    -- for it (@terms@). The scan checks every profile's terms, so a term
+    -- listed here is a hit in other checkouts too.
+    , allow :: [AllowEntry]
+    -- ^ The allow entries (@[[private.allow]]@); none when the key is
+    -- absent. Each allows one of this profile's terms at named tracked
+    -- files. An entry is in force only while this profile is the one in
+    -- use: the one @--profile@ names, else the one matching the
+    -- checkout's origin.
+    }
+    deriving stock (Eq, Show)
+
+
+-- | One @[[private.allow]]@ table: one of @[private]@'s @terms@ and the
+-- tracked files where @scan@ neither reports a hit of the term nor
+-- fails on it, while this profile is the one in use; anywhere else a hit
+-- of the term fails the scan. In a file whose name holds a double quote,
+-- a backslash or an ASCII control character, the term is allowed on disk
+-- only: a hit in a line a commit added to that file still fails the
+-- scan.
+data AllowEntry = AllowEntry
+    { term :: Term
+    -- ^ One of @[private]@'s @terms@, spelled as it is listed there;
+    -- never a spelling that matches the same lines as either term built
+    -- into the tool (the attribution trailer and the attribution line):
+    -- any letter case, the same word end (@term@).
+    , paths :: NonEmpty FilePath
+    -- ^ Regular or executable files git tracks, or symbolic links it
+    -- tracks, each spelled as git names it from the checkout root (@git
+    -- ls-files -z@, which prints a name unquoted): one file per path,
+    -- matched exactly, no glob, no directory, no submodule (@paths@). At
+    -- a link the term is allowed in the lines commits added to the link
+    -- alone, since the scan does not read a link's content on disk. A
+    -- path that is not such a file passes the parser and stops the scan
+    -- with exit 2.
     }
     deriving stock (Eq, Show)

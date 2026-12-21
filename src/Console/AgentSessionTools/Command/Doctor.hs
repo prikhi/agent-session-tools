@@ -1,6 +1,9 @@
 {- | The wiring for @doctor@ and @scan@: read what each needs, run it
 under the local stack, print, exit. A read that fails stops the run with
-its stop line and exit, through 'orStop'.
+its stop line and exit, through 'orStop'; a scan that cannot run stops
+the run with its stop lines (one when git or a tracked file cannot be
+read, one per path an allow entry names that is not a tracked file the
+scan reads) and its exit, through 'orStops'.
 -}
 module Console.AgentSessionTools.Command.Doctor
     ( runDoctor
@@ -14,16 +17,17 @@ import AgentSessionTools.Cli.Types (Shared (..))
 import AgentSessionTools.Doctor (DoctorInput (..), ProfileFound (..), Timed (..), doctor, doctorExit)
 import AgentSessionTools.Git (defaultBaseRef, gitFailureExit)
 import AgentSessionTools.Profile
-    ( Profile (..)
+    ( PrivateProfile (..)
+    , Profile (..)
     , ProfileEntry (..)
     , RepositoryProfile (..)
     , profileErrorExit
     , profilesDirectory
     )
-import AgentSessionTools.Render (checkoutStop, profileStop, renderDoctor, renderScan, scanStop)
+import AgentSessionTools.Render (checkoutStop, profileStop, renderDoctor, renderScan, scanStops)
 import AgentSessionTools.Scan (ScanInput (..), scan, scanErrorExit, scanExit, scanTerms)
 import AgentSessionTools.State (stateDirectory)
-import Console.AgentSessionTools.Finish (finish, orStop)
+import Console.AgentSessionTools.Finish (finish, orStop, orStops)
 import Console.AgentSessionTools.Print (printReport)
 import Console.AgentSessionTools.Setup (Checkout (..), Setting (..), locate, profileInUse)
 import Console.AgentSessionTools.Stack (runLocal)
@@ -53,9 +57,14 @@ runDoctor shared = do
         liftIO $ finish $ doctorExit report
 
 
--- | Run @scan@: the checkout, the terms of every profile on the machine
--- (@--profile@ picks the base only), the base from the profile in use;
--- exit 1 when a term is found.
+-- | Run @scan@: the checkout; the terms of every profile on the machine;
+-- from the profile in use (the one @--profile@ names, else the one
+-- matching the checkout's origin) the base and the @[[private.allow]]@
+-- entries. The base is @origin/HEAD@ when no profile is in use or it
+-- sets no @default-base@; there are no entries when none is in use. Exit
+-- 1 when a hit no entry allows is found; exit 2 when an entry names a
+-- path that is not a tracked file the scan reads; exit 6 when git or a
+-- tracked file cannot be read.
 runScan :: Shared -> IO ()
 runScan shared = do
     cwd <- getCurrentDirectory
@@ -69,7 +78,8 @@ runScan shared = do
                     { root = checkout.root
                     , base = defaultBaseRef $ (.profile.repository.defaultBase) =<< profileInUse setting
                     , terms = scanTerms setting.profiles
+                    , allow = maybe [] (.allow) $ (.profile.private) =<< profileInUse setting
                     }
-                >>= orStop scanStop scanErrorExit
+                >>= orStops scanStops scanErrorExit
         liftIO $ printReport shared renderScan report
         liftIO $ finish $ scanExit report

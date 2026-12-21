@@ -18,6 +18,7 @@ module AgentSessionTools.Profile.Internal.Toml
     , parseBound
     ) where
 
+import Control.Monad ((>=>))
 import Data.List.NonEmpty (NonEmpty)
 import Data.Maybe (fromMaybe)
 import Data.Text (Text)
@@ -27,6 +28,7 @@ import Toml.Schema
     , Matcher
     , ParseTable
     , Value' (..)
+    , listOf
     , mapOf
     , optKeyOf
     , parseTableFromValue
@@ -37,10 +39,11 @@ import Data.List.NonEmpty qualified as NE
 import Data.Text qualified as T
 
 import AgentSessionTools.GitHub.Types (Seconds (..), parseBranch, parseLogin, parseRepository)
-import AgentSessionTools.Private (parseTerm)
+import AgentSessionTools.Private (Term, isHeld, parseTerm)
 import AgentSessionTools.Process (Argv (..))
 import AgentSessionTools.Profile.Types
-    ( CensusProfile (..)
+    ( AllowEntry (..)
+    , CensusProfile (..)
     , ChecksProfile (..)
     , DiagramProfile (..)
     , EvalProfile (..)
@@ -263,9 +266,40 @@ puppeteerTable = do
     pure Puppeteer {headless, args}
 
 
--- | @[private]@.
+-- | @[private]@: @terms@, then the @[[private.allow]]@ tables, none when
+-- the @allow@ key is absent.
 privateTable :: ParseTable l PrivateProfile
-privateTable = PrivateProfile <$> reqKeyOf "terms" (validatedList "terms" parseTerm)
+privateTable = do
+    terms <- reqKeyOf "terms" $ validatedList "terms" parseTerm
+    allow <- optKeyOf "allow" $ listOf $ \_ -> parseTableFromValue $ allowTable terms
+    pure PrivateProfile {terms, allow = fromMaybe [] allow}
+
+
+-- | One @[[private.allow]]@ table: @term@ one of @[private]@'s @terms@,
+-- as spelled there, and never a spelling that matches the same lines as
+-- a term built into the tool (any letter case, the same word end;
+-- 'isHeld'); @paths@ one path or more, none empty, each taken as
+-- written: nothing here asks git whether it is a tracked file. The scan
+-- asks git when it runs (@allowPathsNotFiles@ in
+-- "AgentSessionTools.Scan.Internal.Allow"), matching a path exactly, as
+-- @git ls-files -z@ lists it from the checkout root; a path git does
+-- not track as a regular or executable file or as a symbolic link (a
+-- submodule's path, say) passes here and stops the scan with exit 2.
+-- With @terms = ["me\@example.org"]@, @term = "me\@example.org"@ and
+-- @paths = ["a.cabal"]@ parse to that term allowed at @a.cabal@;
+-- @term = "ME\@example.org"@ is refused: it is not spelled as listed.
+allowTable :: [Term] -> ParseTable l AllowEntry
+allowTable terms = do
+    term <- reqKeyOf "term" $ validated "term" allowableTerm
+    paths <- reqKeyOf "paths" $ validatedList "paths" path >=> (refusing "paths" . atLeastOne)
+    pure AllowEntry {term, paths}
+  where
+    allowableTerm spelling = parseTerm spelling >>= listedNotHeld spelling
+    listedNotHeld spelling term
+        | isHeld term = Left $ "a term built into the tool is never allowed: " <> spelling
+        | term `elem` terms = Right term
+        | otherwise = Left $ "not one of [private] terms as spelled there: " <> spelling
+    atLeastOne = maybe (Left "give one path or more, not an empty list") Right . NE.nonEmpty
 
 
 -- | A text value through a validating parser; the error names the key.

@@ -1,8 +1,19 @@
 {- | The real git interpreter on a scratch repository: every read of the
 effect, the status rows, the index entries, the commit records and the
-added lines parsed from git's own output, the no-base path when the base
-ref was never fetched, a directory that is no repository, and every
-failure through its one line.
+added lines parsed from git's own output. The added-lines read passes
+its own @-c@ value for three keys, and one case per key sets the
+opposite value in the scratch checkout to show that the read's value
+wins: with core.quotePath on in the checkout, a non-ASCII path is
+spelled as 'trackedFiles' spells it, and so is a path with a space,
+once the read drops the tab git appends to its @+++@ header; a line
+after an empty context line is read
+at its line with diff.suppressBlankEmpty on; and the root commit's lines
+are read with log.showRoot off. A path git quotes even with
+core.quotePath off (a tab in the name) keeps its quotes and escapes, and
+'quotedByGit' is True for it; its accented letter prints raw inside the
+quotes, which only the read's own core.quotePath off does. Also covered:
+the read with no base when the base ref was never fetched, a directory
+that is no repository, and every failure through its one line.
 -}
 module AgentSessionTools.GitTest
     ( tests
@@ -51,6 +62,7 @@ import AgentSessionTools.Git
     , parseStatusRows
     , parseTrackedFiles
     , parseTrackedKind
+    , quotedByGit
     , runGitProcess
     , statusLetter
     , statusLetterChar
@@ -191,6 +203,75 @@ tests =
                                 , AddedLine second "x.txt" 2 "two"
                                 ]
                         )
+                everything <- assertRight =<< run (addedLinesSince repo Nothing)
+                filter ((== base) . (.commit)) everything @?= [AddedLine base "README.md" 1 "A scratch repository."]
+        , testCase
+            "an added line's file is spelled as trackedFiles spells it: one with a space, one with a non-ASCII letter"
+            $ withScratchRepo
+            $ \repo -> do
+                -- A +++ header quotes a non-ASCII path while core.quotePath
+                -- is true (git-config(1)), and, when the path holds a space,
+                -- ends the header line with a tab: the read turns the quoting
+                -- off and drops the tab. The checkout sets the key to true
+                -- (git's default) so the case holds whatever the machine's
+                -- own git config says.
+                -- "caf\233" is "cafe" with an e-acute (U+00E9), the non-ASCII letter.
+                _ <- gitIn repo ["config", "core.quotePath", "true"]
+                writeIn repo "pkg/my file.cabal" "spaced\n"
+                writeIn repo "pkg/caf\233.cabal" "accented\n"
+                added <- commitIn repo "Add two packages"
+                tracked <- map (.path) <$> (assertRight =<< run (trackedFiles repo))
+                everything <- assertRight =<< run (addedLinesSince repo Nothing)
+                let fromAdded = [(line.file, line.text) | line <- everything, line.commit == added]
+                fromAdded @?= [("pkg/caf\233.cabal", "accented"), ("pkg/my file.cabal", "spaced")]
+                filter (`notElem` tracked) (map fst fromAdded) @?= []
+        , testCase
+            ( "a path git quotes even with core.quotePath off (a tab in the name) keeps git's quotes and"
+                <> " escapes in its added line, its accented letter raw inside the quotes"
+            )
+            $ withScratchRepo
+            $ \repo -> do
+                -- git-config(1), core.quotePath: a double quote, a backslash and an ASCII control character
+                -- are always escaped, whatever the key says; a byte above 0x80 is escaped only while the key
+                -- is true, so only the read's own core.quotePath=false prints the e-acute raw inside the
+                -- quotes. The tracked entry is the raw name (ls-files -z); the added line's file is the
+                -- header's quoted text, and quotedByGit is True for it. The checkout sets the key to true
+                -- (git's default) so the case holds whatever the machine's own git config says.
+                -- "caf\233" is "cafe" with an e-acute (U+00E9), the non-ASCII letter.
+                _ <- gitIn repo ["config", "core.quotePath", "true"]
+                writeIn repo "caf\233\there.txt" "tabbed\n"
+                added <- commitIn repo "Add a file with a tab and an accented letter in its name"
+                tracked <- map (.path) <$> (assertRight =<< run (trackedFiles repo))
+                filter (== "caf\233\there.txt") tracked @?= ["caf\233\there.txt"]
+                everything <- assertRight =<< run (addedLinesSince repo Nothing)
+                let fromAdded = [line.file | line <- everything, line.commit == added]
+                fromAdded @?= ["\"caf\233\\there.txt\""]
+                map quotedByGit fromAdded @?= [True]
+        , testCase "quotedByGit: a path git printed quoted begins with a double quote; a raw path does not" $ do
+            quotedByGit "\"tab\\there.txt\"" @?= True
+            quotedByGit "\"q\\\"uote.cabal\"" @?= True
+            quotedByGit "pkg/a.cabal" @?= False
+            quotedByGit "pkg/caf\233.cabal" @?= False
+            quotedByGit "pkg/my file.cabal" @?= False
+        , testCase
+            ( "a line added after an empty context line is read at its line in the file when the checkout sets"
+                <> " diff.suppressBlankEmpty"
+            )
+            $ withScratchRepo
+            $ \repo -> do
+                -- With the setting, git prints an empty context line with no leading space: the read turns
+                -- the setting back off.
+                _ <- gitIn repo ["config", "diff.suppressBlankEmpty", "true"]
+                writeIn repo "x.txt" "top\n\nbottom\n"
+                base <- commitIn repo "Add x"
+                writeIn repo "x.txt" "top\n\nbottom\nafter\n"
+                after <- commitIn repo "Add a line after the blank one"
+                run (addedLinesSince repo $ Just base) >>= (@?= Right [AddedLine after "x.txt" 4 "after"])
+        , testCase "the root commit's added lines are read with no base even when the checkout turns log.showRoot off" $
+            withScratchRepo $ \repo -> do
+                -- With the setting off, git prints no patch for the root commit: the read turns it back on.
+                _ <- gitIn repo ["config", "log.showRoot", "false"]
+                base <- assertRight =<< run (headSha repo)
                 everything <- assertRight =<< run (addedLinesSince repo Nothing)
                 filter ((== base) . (.commit)) everything @?= [AddedLine base "README.md" 1 "A scratch repository."]
         , testCase "a directory that is no repository fails with git's exit 128 on the root read" $

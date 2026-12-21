@@ -51,8 +51,8 @@ data BodyInput = BodyInput
     , bodyFile :: FilePath
     -- ^ The file holding the new body.
     , terms :: [Term]
-    -- ^ Every private term: every profile's, and the ones held in code
-    -- ('AgentSessionTools.Private.heldTerms').
+    -- ^ Every private term: every profile's, and the ones built into the
+    -- tool ('AgentSessionTools.Private.heldTerms').
     , stateFile :: FilePath
     -- ^ The state file @pulls/\<pr\>.json@: the body last read, and
     -- where the read-back's body is saved.

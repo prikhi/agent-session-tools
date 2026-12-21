@@ -1,9 +1,9 @@
-{- | The wiring for @watch@: the checkout and the profile its origin
-picks, its @[watch]@ table required, the client with gh's token and the
-state dir, then the command under the GitHub stack, print, exit. No
-time is read here: @watch@ reads the clock itself, once per poll. A read
-that fails stops the command with its stop line and exit, through
-'orStop'.
+{- | The wiring for @watch@: the checkout and the profile in use
+(@--profile@, else the one matching the checkout's origin), its @[watch]@
+table required, the client with gh's token and the state dir, then the
+command under the GitHub stack, print, exit. No time is read here:
+@watch@ reads the clock itself, once per poll. A read that fails stops
+the command with its stop line and exit, through 'orStop'.
 -}
 module Console.AgentSessionTools.Command.Watch
     ( runWatch

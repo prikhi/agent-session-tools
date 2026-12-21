@@ -1,6 +1,9 @@
 {- | What git prints, parsed: the rows of @git status@, the entries of
 @git ls-files --stage@, the records of @git log@ and the added lines of
-@git log -p@, each with the type it reads into beside it. Pure.
+@git log -p@, each with the type it reads into beside it. Beside the
+types: 'isFile', which tracked kinds are files the scan reads;
+'allowEntryMayName', which kinds an allow entry may name; and
+'quotedByGit', whether git quoted a path it printed. Pure.
 -}
 module AgentSessionTools.Git.Internal.Output
     ( StatusRow (..)
@@ -11,14 +14,19 @@ module AgentSessionTools.Git.Internal.Output
     , TrackedFile (..)
     , TrackedKind (..)
     , parseTrackedKind
+    , isFile
+    , allowEntryMayName
     , parseTrackedFiles
     , Commit (..)
     , parseCommits
     , AddedLine (..)
+    , quotedByGit
     , parseAddedLines
     ) where
 
 import Data.Aeson (FromJSON, ToJSON)
+import Data.List (isPrefixOf)
+import Data.Maybe (fromMaybe)
 import Data.Text (Text)
 import GHC.Generics (Generic)
 import Text.Read (readMaybe)
@@ -163,7 +171,7 @@ data TrackedKind
       SymbolicLink
     | -- | @160000@: a gitlink, which a submodule is.
       Submodule
-    deriving stock (Eq, Show, Bounded, Enum)
+    deriving stock (Eq, Ord, Show, Bounded, Enum)
 
 
 -- | A kind from git's mode; a mode git does not document is refused by
@@ -175,6 +183,33 @@ parseTrackedKind = \case
     "120000" -> Right SymbolicLink
     "160000" -> Right Submodule
     other -> Left $ "not an index mode: " <> other
+
+
+-- | Whether an entry of this kind is a file whose content is on disk,
+-- which the scan reads: a regular or an executable file. A symbolic
+-- link (the entry is the link itself) and a gitlink (a commit) are not.
+isFile :: TrackedKind -> Bool
+isFile = \case
+    RegularFile -> True
+    ExecutableFile -> True
+    SymbolicLink -> False
+    Submodule -> False
+
+
+-- | Whether an allow entry (a profile's @[[private.allow]]@ table) may
+-- name a tracked path of this kind: a regular or an executable file, or
+-- a symbolic link. A commit that adds a link puts the link's target in
+-- an added line under the link's path, and an entry naming the link
+-- allows a hit there; the link's content on disk is not scanned. A
+-- gitlink (a submodule) is not: its only added line is git's
+-- @Subproject commit <sha>@, and the scan reads no file in it, so an
+-- entry naming one could allow nothing.
+allowEntryMayName :: TrackedKind -> Bool
+allowEntryMayName = \case
+    RegularFile -> True
+    ExecutableFile -> True
+    SymbolicLink -> True
+    Submodule -> False
 
 
 -- | The entries of @git ls-files -z --stage@: each is the mode, the
@@ -222,8 +257,8 @@ data AddedLine = AddedLine
     { commit :: Sha
     -- ^ The commit that added it.
     , file :: FilePath
-    -- ^ The file it was added to, relative to the root, as the commit
-    -- names it.
+    -- ^ The file it was added to, relative to the root, as the commit's
+    -- @+++@ header spells it ('parseAddedLines').
     , lineNumber :: Int
     -- ^ The line's number in the file as the commit left it, counted
     -- from 1.
@@ -233,16 +268,40 @@ data AddedLine = AddedLine
     deriving stock (Eq, Show)
 
 
--- | The added lines of @git log -p --no-prefix --no-color --no-ext-diff
--- --format=%x00%H@: each commit's record starts with NUL, its id and a
--- newline, then its patch (@git-diff(1)@, "Generating patch text with
--- -p"): a @diff --git@ line per file, its header lines, then hunks. A
--- hunk's @\@\@ -<start>[,<count>] +<start>[,<count>] \@\@@ line says where
--- its lines start on each side and how many there are; each line after
--- it is context (a space), added (@+@) or removed (@-@), counted against
--- the two counts, and a @\\ No newline at end of file@ line counts for
--- neither. The file is the @+++@ header's path; @+++ /dev/null@ (a
--- deletion) adds nothing. From a record with @+++ a.txt@ and
+-- | Whether git quoted this path when it printed it: a quoted path
+-- begins with a double quote. Even with @core.quotePath=false@, git
+-- quotes a path holding a double quote, a backslash or an ASCII control
+-- character (@git-config(1)@, @core.quotePath@), and such a path is kept
+-- as printed, quotes and escapes included ('AddedLine'). From
+-- @\"tab\\there.txt\"@ it is True; from @pkg/a.cabal@, False.
+quotedByGit :: FilePath -> Bool
+quotedByGit = ("\"" `isPrefixOf`)
+
+
+-- | The added lines of @git -c core.quotePath=false
+-- -c diff.suppressBlankEmpty=false -c log.showRoot=true log -p
+-- --no-prefix --no-color --no-ext-diff --format=%x00%H@: each commit's
+-- record starts with NUL, its id and a newline, then its patch
+-- (@git-diff(1)@, "Generating patch text with -p"): a @diff --git@ line
+-- per file, its header lines, then hunks. A hunk's
+-- @\@\@ -<start>[,<count>] +<start>[,<count>] \@\@@ line says where its
+-- lines start on each side and how many there are. Each line after it
+-- is context (a space), added (@+@) or removed (@-@), counted against
+-- the two counts; a @\\ No newline at end of file@ line counts for
+-- neither. Any other line, an empty one included, ends the hunk early:
+-- the hunk's remaining lines are read as if between hunks, so its added
+-- lines from there on are lost with no error. The command's
+-- @diff.suppressBlankEmpty=false@ keeps an empty context line's space
+-- (@git-config(1)@), so no hunk in its output holds an empty line. The
+-- command's @log.showRoot=true@, git's default, keeps the root commit's
+-- patch when a checkout or user config turns it off (@git-config(1)@,
+-- @log.showRoot@).
+-- The file is the @+++@ header's path, without the tab git ends it with
+-- when the path holds a space. No git page documents that tab; the
+-- @pkg/my file.cabal@ case in test/AgentSessionTools/GitTest.hs shows it.
+-- A @+++ /dev/null@ header (a deletion) adds nothing. A path git quotes
+-- even with @core.quotePath=false@ is kept as printed, quotes and escapes
+-- included ('quotedByGit'). From a record with @+++ a.txt@ and
 -- @\@\@ -0,0 +1,2 \@\@@ followed by @+one@ and @+two@, the added lines are
 -- @a.txt@ 1 @one@ and @a.txt@ 2 @two@.
 parseAddedLines :: Text -> Either Text [AddedLine]
@@ -265,12 +324,23 @@ patchLines sha = outside Nothing
     outside file = \case
         [] -> Right []
         line : rest
-            | Just path <- T.stripPrefix "+++ " line -> outside (fileOf path) rest
+            | Just header <- T.stripPrefix "+++ " line -> outside (fileOf header) rest
             | "@@ " `T.isPrefixOf` line -> do
                 hunk <- hunkHeader line
                 inHunk file hunk.oldCount hunk.newCount hunk.newStart rest
             | otherwise -> outside file rest
-    fileOf path = if path == "/dev/null" then Nothing else Just $ T.unpack path
+    -- A +++ header's path, less the tab git ends a spaced path with;
+    -- Nothing for /dev/null.
+    -- TODO: a path git quotes keeps its quotes and escapes here, and
+    -- matchableFile in "AgentSessionTools.Scan.Types" lets no profile's
+    -- [[private.allow]] entry match a line under such a header. When a
+    -- profile first needs an allow entry for a quoted path, C-unquote the
+    -- header here and remove matchableFile's quotedByGit clause in the
+    -- same change (the Doubts of the allow entries' decision in
+    -- docs/agents/decisions.md).
+    fileOf header =
+        let path = fromMaybe header $ T.stripSuffix "\t" header
+         in if path == "/dev/null" then Nothing else Just $ T.unpack path
     -- Inside a hunk: the old and new counts left, and the next new line.
     inHunk file old new next lines'
         | old <= 0 && new <= 0 = outside file lines'

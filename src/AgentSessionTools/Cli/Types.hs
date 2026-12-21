@@ -68,8 +68,8 @@ data Invocation = Invocation
 -- | The options every command takes.
 data Shared = Shared
     { profile :: Maybe ProfileName
-    -- ^ @--profile NAME@: this profile, instead of the one the
-    -- checkout's origin picks.
+    -- ^ @--profile NAME@: this profile, instead of the one matching the
+    -- checkout's origin.
     , json :: Bool
     -- ^ @--json@: the typed report as JSON instead of text.
     }

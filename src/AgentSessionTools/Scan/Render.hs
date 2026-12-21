@@ -1,6 +1,22 @@
-{- | The text of the @scan@ report: the verdict with the counts, then one
-aligned line per hit: its kind, its site and the term as configured. The
-tool's own words are ASCII; the first line answers.
+{- | The text of the @scan@ report. An allow entry is one
+@[[private.allow]]@ table of the profile in use: a term and the tracked
+files it may appear in. The hits it allows are left out of the report's
+hits: they neither fail the verdict nor print a hit line. The text is
+the verdict with the counts, then one aligned line per hit: its kind,
+its site and the term as configured; then one aligned line per allow
+entry: its files, its term and how many hits it allowed, 0 included. An
+entry's count covers the files on disk and the lines commits added to
+them, so one occurrence can count twice, and the verdict's allowed
+count is those counts summed. When the entries' total is not 0 the
+verdict counts the allowed hits before the files and commits: on OK
+every hit was allowed (@all allowed@); on FAIL the allowed hits are
+counted apart from the hits listed (@plus N allowed@). At 0, OK reads
+@no private term@ and FAIL counts the listed hits only. The tool's own
+words are ASCII, and the first line says whether the scan found a
+private term that no allow entry allows. A path and a term come from
+git or the profile, not the tool: a character in them that would break
+the line (the line separator U+2028, the paragraph separator U+2029, or
+any control but the tab) is shown as @?@.
 -}
 module AgentSessionTools.Scan.Render
     ( renderScan
@@ -8,31 +24,51 @@ module AgentSessionTools.Scan.Render
 
 import Data.Text (Text)
 
+import Data.List.NonEmpty qualified as NE
 import Data.Text qualified as T
 
 import AgentSessionTools.GitHub.Types (Sha (..))
 import AgentSessionTools.Private (renderTerm)
 import AgentSessionTools.Scan
-    ( HitSite (..)
+    ( AllowedHits (..)
+    , HitSite (..)
     , InAddedLineData (..)
     , InCommitData (..)
     , InFileData (..)
     , PrivateTermHit (..)
     , ScanReport (..)
     )
-import AgentSessionTools.Text (count, showText)
+import AgentSessionTools.Text (count, plainText, showText)
 
 
--- | The verdict, then one line per hit: where, and the term. From a
--- report of one hit in @src/a.hs@ line 12 over three files and two
--- commits the text is @FAIL: 1 private term hit in 3 files and 2
--- commits@, then @file    src/a.hs:12  secret-host@.
+-- | The verdict, then one line per hit: where, and the term; then one
+-- line per allow entry: its files, its term, and how many hits it
+-- allowed (not counted as hits, so they do not fail the scan). From a
+-- report of one hit of @secret-host@ in @src/a.hs@ line 12 over three
+-- files and two commits, with an entry for the term @me@ in @a.cabal@
+-- that allowed two hits, the text is
+-- @FAIL: 1 private term hit, plus 2 allowed, in 3 files and 2 commits@,
+-- then @file    src/a.hs:12  secret-host@, then
+-- @allowed a.cabal  me  2 hits@.
 renderScan :: ScanReport -> Text
-renderScan report = T.unlines $ verdict : map hitLine report.hits
+renderScan report =
+    T.unlines $ [verdict] <> map hitLine report.hits <> map allowedLine report.allowed
   where
-    verdict
-        | null report.hits = "OK: no private term in " <> scanned
-        | otherwise = "FAIL: " <> count (length report.hits) "private term hit" <> " in " <> scanned
+    -- The allowed hits go on the verdict line when their total is not 0,
+    -- so the first line alone shows that allowed terms are still in the
+    -- files, even on OK; the line says "no private term" only when none
+    -- was found.
+    verdict = case (length report.hits, sum $ map (.hitsAllowed) report.allowed) of
+        (0, 0) -> "OK: no private term in " <> scanned
+        (0, total) -> "OK: " <> count total "private term hit" <> ", all allowed, in " <> scanned
+        (found, 0) -> "FAIL: " <> count found "private term hit" <> " in " <> scanned
+        (found, total) ->
+            "FAIL: "
+                <> count found "private term hit"
+                <> ", plus "
+                <> showText total
+                <> " allowed, in "
+                <> scanned
     scanned =
         count report.filesScanned "file"
             <> " and "
@@ -51,13 +87,35 @@ renderScan report = T.unlines $ verdict : map hitLine report.hits
         , number > 0
         ]
     hitLine hit =
-        T.justifyLeft 8 ' ' (kind hit.site) <> T.justifyLeft width ' ' (site hit.site) <> "  " <> renderTerm hit.term
-    width = maximum $ 1 : map (T.length . site . (.site)) report.hits
+        T.justifyLeft 8 ' ' (kind hit.site)
+            <> T.justifyLeft siteWidth ' ' (site hit.site)
+            <> "  "
+            <> termText hit.term
+    allowedLine entry =
+        T.justifyLeft 8 ' ' "allowed"
+            <> T.justifyLeft filesWidth ' ' (files entry)
+            <> "  "
+            <> T.justifyLeft termWidth ' ' (termText entry.term)
+            <> "  "
+            <> count entry.hitsAllowed "hit"
+    -- The hit lines align among themselves and the allowed lines among
+    -- themselves: one entry's long path list widens no hit line. An
+    -- allowed line pads its files and its term, so the counts align too.
+    siteWidth = maximum $ 1 : map (T.length . site . (.site)) report.hits
+    filesWidth = maximum $ 1 : map (T.length . files) report.allowed
+    termWidth = maximum $ 1 : map (T.length . termText . (.term)) report.allowed
+    -- A path and a term come from git or the profile, not the tool, so
+    -- the files, the term and the site each go through 'plainText', which
+    -- shows a line-breaking character as @?@.
+    files entry = plainText $ T.intercalate ", " $ map T.pack $ NE.toList entry.paths
+    termText = plainText . renderTerm
     kind = \case
         InFile _ -> "file"
         InCommit _ -> "commit"
         InAddedLine _ -> "added"
-    site = \case
-        InFile inFile -> T.pack inFile.file <> ":" <> showText inFile.lineNumber
-        InCommit inCommit -> inCommit.commit.unSha <> ":" <> showText inCommit.lineNumber
-        InAddedLine inLine -> inLine.commit.unSha <> ":" <> T.pack inLine.file <> ":" <> showText inLine.lineNumber
+    site =
+        plainText . \case
+            InFile inFile -> T.pack inFile.file <> ":" <> showText inFile.lineNumber
+            InCommit inCommit -> inCommit.commit.unSha <> ":" <> showText inCommit.lineNumber
+            InAddedLine inLine ->
+                inLine.commit.unSha <> ":" <> T.pack inLine.file <> ":" <> showText inLine.lineNumber

@@ -1,5 +1,6 @@
-{- | The wiring for @threads@: the checkout and the profile its origin
-picks (the repository is the profile's), the client with gh's token, the
+{- | The wiring for @threads@: the checkout and the profile in use
+(@--profile@, else the one matching the checkout's origin; the
+repository is the profile's), the client with gh's token, the
 conversation read under the GitHub stack, print, exit. A read that fails
 stops the command with its stop line and exit, through 'orStop'. No
 state file is read or written.
@@ -19,10 +20,11 @@ import Console.AgentSessionTools.Setup (gitHubClient, located, repositoryInUse)
 import Console.AgentSessionTools.Stack (runGitHub, runLocal)
 
 
--- | Run @threads@: the checkout, the profile its origin picks and the
--- client under the local stack, then the read under the GitHub stack;
--- exit 0 once the report printed, 2 when the number names no pull
--- request of the profile's repository, 6 when GitHub could not be read.
+-- | Run @threads@: the checkout, the profile in use (@--profile@, else
+-- the one matching the checkout's origin) and the client under the local
+-- stack, then the read under the GitHub stack; exit 0 once the report
+-- printed, 2 when the number names no pull request of the profile's
+-- repository, 6 when GitHub could not be read.
 runThreads :: Shared -> ThreadsOptions -> IO ()
 runThreads shared options = do
     (repository, client) <- runLocal $ do

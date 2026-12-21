@@ -7,8 +7,10 @@ module AgentSessionTools.ProfileTest
     ( tests
     ) where
 
+import Data.Foldable (for_)
 import Data.Text (Text)
 import Effectful (runPureEff)
+import GHC.Stack (HasCallStack)
 import Test.Tasty (TestTree, testGroup)
 import Test.Tasty.HUnit (assertEqual, assertFailure, testCase, (@?=))
 
@@ -24,10 +26,11 @@ import AgentSessionTools.Exit (Exit (..))
 import AgentSessionTools.Fake (World (..), emptyWorld, runFake, runFilesFake)
 import AgentSessionTools.Files (FileProblem (..))
 import AgentSessionTools.GitHub.Types (Repository (..), RepositoryName (..), Seconds (..))
-import AgentSessionTools.Private (renderTerm)
+import AgentSessionTools.Private (heldTerms, renderTerm)
 import AgentSessionTools.Process (Argv (..))
 import AgentSessionTools.Profile
-    ( CensusProfile (..)
+    ( AllowEntry (..)
+    , CensusProfile (..)
     , ChecksProfile (..)
     , DiagramProfile (..)
     , EvalProfile (..)
@@ -109,6 +112,7 @@ tests =
                         , args = ["--no-sandbox", "--password-store=basic", "--use-mock-keychain"]
                         }
             fmap (map renderTerm . (.terms)) profile.private @?= Just []
+            fmap (length . (.allow)) profile.private @?= Just 0
         , testCase "the smallest profile is [repository] with origin; every other table is absent, the default base too" $ do
             profile <- assertRight $ parseProfile minimal
             profile.repository @?= RepositoryProfile {origin = repository, defaultBase = Nothing}
@@ -140,6 +144,54 @@ tests =
                 refusedWith "log-dir" $ withTable "[gate]\nlog-dir = \"logs\"\npoll-seconds = 15\nbound-seconds = 540\n"
                 refusedWith "bound-seconds" $
                     withTable "[gate]\nlog-dir = \"/tmp\"\npoll-seconds = 15\nbound-seconds = 600\n"
+        , testCase
+            ( "[[private.allow]]: a term spelled as [private] lists it and not built into the tool, one path or"
+                <> " more; else refused"
+            )
+            $ do
+                -- "host\\\\b" is Haskell for the TOML string "host\\b", the term host\b.
+                let privateWith allowTables =
+                        withTable $ "[private]\nterms = [\"me@example.org\", \"host\\\\b\"]\n" <> allowTables
+                    entryOf term paths = "[[private.allow]]\nterm = \"" <> term <> "\"\npaths = " <> paths <> "\n"
+                profile <-
+                    assertRight $
+                        parseProfile $
+                            privateWith $
+                                entryOf "me@example.org" "[\"pkg/a.cabal\", \"b.txt\"]"
+                                    <> entryOf "host\\\\b" "[\"c.txt\"]"
+                fmap (map (\entry -> (renderTerm entry.term, NE.toList entry.paths)) . (.allow)) profile.private
+                    @?= Just [("me@example.org", ["pkg/a.cabal", "b.txt"]), ("host\\b", ["c.txt"])]
+                -- A refusal reads "<key>: <reason> in <location>", and the location of this table ends
+                -- with the key's own name (`in private.allow[0].paths`), so a bare key would match every
+                -- refusal of the table; the cases pass the key with its colon.
+                refusedWith "term:" $ privateWith $ entryOf "other@example.org" "[\"a\"]"
+                -- Only the letter case differs from the listed spelling: refused by key, and the refusal names the
+                -- spelling rule. The scan ignores case, but an entry names its listed term letter for letter.
+                refusedWith "term:" $ privateWith $ entryOf "ME@example.org" "[\"a\"]"
+                refusedWith "as spelled there" $ privateWith $ entryOf "ME@example.org" "[\"a\"]"
+                -- host is not host\b: the word end is part of the term.
+                refusedWith "term:" $ privateWith $ entryOf "host" "[\"a\"]"
+                refusedWith "paths:" $ privateWith $ entryOf "me@example.org" "[]"
+                refusedWith "paths:" $ privateWith $ entryOf "me@example.org" "[\"\"]"
+                refusedWith "typo" $ privateWith $ entryOf "me@example.org" "[\"a\"]" <> "typo = 1\n"
+                refusedWith "paths" $ privateWith "[[private.allow]]\nterm = \"me@example.org\"\n"
+                -- A term built into the tool (the attribution trailer and the attribution line, 'heldTerms',
+                -- read from no profile) may be listed in [private] terms; no allow entry may name it, in the
+                -- tool's spelling or in other letter case: the parser matches a built-in term ignoring case,
+                -- as the scan matches every term. The second case lists and names the term with a \b word
+                -- end: that is another term, so the entry is accepted. In the third case the entry names its
+                -- listed upper-case spelling letter for letter, so only the built-in rule can refuse it.
+                for_ heldTerms $ \heldTerm -> do
+                    let held = renderTerm heldTerm
+                        heldListed = withTable $ "[private]\nterms = [\"" <> held <> "\"]\n"
+                    _ <- assertRight $ parseProfile heldListed
+                    refusedWith "built into the tool" $ heldListed <> entryOf held "[\"a\"]"
+                    let heldEnd = held <> "\\\\b"
+                        heldListedEnd = withTable $ "[private]\nterms = [\"" <> heldEnd <> "\"]\n"
+                    _ <- assertRight $ parseProfile $ heldListedEnd <> entryOf heldEnd "[\"a\"]"
+                    let heldUpper = T.toUpper held
+                        heldListedUpper = withTable $ "[private]\nterms = [\"" <> heldUpper <> "\"]\n"
+                    refusedWith "built into the tool" $ heldListedUpper <> entryOf heldUpper "[\"a\"]"
         , testCase "recent-runs is 1 to 100 (one page of runs): 100 is accepted; 0 and 101 are refused by key" $ do
             edge <- assertRight $ parseProfile $ withTable "[checks]\nrecent-runs = 100\n"
             fmap (.recentRuns) edge.checks @?= Just (RecentRuns 100)
@@ -272,8 +324,9 @@ withTable :: Text -> Text
 withTable table = minimal <> table
 
 
--- | The text is refused, and the refusal names the fragment.
-refusedWith :: Text -> Text -> IO ()
+-- | The text is refused, and the refusal names the fragment; a failure
+-- names the calling line.
+refusedWith :: (HasCallStack) => Text -> Text -> IO ()
 refusedWith fragment text = do
     problems <- assertLeft $ parseProfile text
     assertContains fragment $ T.unlines $ NE.toList problems

@@ -8,9 +8,28 @@ Nine commands exist today:
   gh's login, the token, the state dir, git and gh). The files it names:
   [docs/use/gate-and-ps.md](docs/use/gate-and-ps.md#where-the-files-are).
 - `scan`: finds private terms (the names, hosts and paths the profiles list,
-  plus the two terms held in code) in the tracked files, in the commit
+  plus the two AI-attribution terms built into the tool, the attribution
+  trailer and the attribution line) in the tracked files, in the commit
   messages since the merge base with the default branch and in the lines
-  those commits added.
+  those commits added. A profile's `[[private.allow]]` entries (each a
+  `term` and its `paths`, as `profiles/example.toml` shows; a profile
+  lives at `$XDG_CONFIG_HOME/agent-session-tools/profiles/<name>.toml`,
+  `~/.config` by default) allow a term of that profile, such as a
+  maintainer address, in the tracked files the entry names (a package
+  file, say): on disk and in the lines that commits added to them. An
+  entry may name a tracked symbolic link: it then allows the term in the
+  lines commits added to the link, since a link's content on disk is not
+  scanned. A hit in a commit message is never allowed.
+  When a named file's name holds a double quote, a backslash or an ASCII
+  control character, only its hits on disk are allowed. The entries apply
+  only while that profile is the one in use (the one `--profile` names,
+  else the one whose origin matches the checkout's). The terms still
+  come from every profile. An allowed hit is not listed and does not make
+  the scan exit 1; the scan prints, per entry, how many it allowed. An
+  entry naming a path that is not a tracked file the scan reads (a
+  submodule's path included) stops the scan with exit 2 before any file
+  is read. The `pr open` and `pr body` pre-checks
+  still refuse an allowed term: a posted text has no path.
 - `gate`: a build or test command started detached from the session and
   waited on by its log (`gate launch NAME -- CMD ARGS...`,
   `gate wait NAME [--bound SECS]`, `gate status`, `gate log NAME`,

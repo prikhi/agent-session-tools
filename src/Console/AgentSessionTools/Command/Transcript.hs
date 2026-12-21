@@ -1,8 +1,9 @@
 {- | The wiring for the @transcript@ commands: the checkout and the
-profile the checkout's origin picks, its @[transcript]@ table, then the command
-under the local stack (no token, no GitHub client), print, exit. A
-missing table, a session not found or a file that could not be read
-stops the run with its stop line and exit, through 'orStop'.
+profile in use (@--profile@, else the one matching the checkout's
+origin), its @[transcript]@ table, then the command under the local
+stack (no token, no GitHub client), print, exit. A missing table, a
+session not found or a file that could not be read stops the run with
+its stop line and exit, through 'orStop'.
 -}
 module Console.AgentSessionTools.Command.Transcript
     ( runUsage
