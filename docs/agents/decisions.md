@@ -5566,21 +5566,24 @@ parsed entry allows a hit of either. One predicate, `isHeld` beside
 terms, whatever entry it is handed. Its module exports
 `AllowEntry (..)`, so code outside the parser can build an entry, as
 the tests do. An empty text in `paths` is refused at the same parse. A
-path git does not track as a file stops the scan before any file is
-read, with one stop line per path and exit 2; a submodule's path
-counts, since git tracks a submodule as one entry at its directory
-path and the scan reads no file in it. Such an entry allows nothing
-today, but when a file is added at that path later it would allow the
-term there. So the scan stops rather than skip the entry; the profile
-is the user's to fix. The stop line's parts (`docs/agents/cli.md`,
-Output and messages):
+path that is not a tracked file stops the scan before any file is
+read, with one stop line per path and exit 2; a tracked symbolic
+link's or submodule's path counts, since the scan reads no file at a
+link or a submodule (it skips a link, and git tracks a submodule as
+one entry at its directory path), so an entry there would allow
+nothing and say nothing. Such an entry allows nothing today, but when
+a file is added at that path later it would allow the term there. So
+the scan stops rather than skip the entry; the profile is the user's
+to fix. The stop line's parts (`docs/agents/cli.md`, Output and
+messages):
 
-- what: `the allow entry for the term <term> names a path git does not
-  track`;
+- what: `the allow entry for the term <term> names a path that is not
+  a tracked file`;
 - where: the path;
 - why: that path is not a tracked file, so nothing was scanned; what a
   path must be (one tracked file as git spells it, with no `./`, no
-  glob and no directory; a submodule is not a file the scan reads);
+  glob and no directory; a symbolic link or a submodule is not a file
+  the scan reads);
   that a file added at that path later would be allowed unseen; and
   the three fixes (fix the path, drop it from the entry, or add the
   file to git).
@@ -5691,10 +5694,11 @@ checkout whose origin is not the example's, and the flag exists to name
 the profile when the origin cannot); a missing path as a warning (a
 renamed file would leave the term free at a path nobody checks); a glob or
 a directory in `paths` (one file per path is what was asked, and a pattern
-widens on its own as files are added); a submodule's path in `paths`
-passing the stop (git tracks the submodule as one entry at its directory
-path and the scan reads no file in it, so the entry could allow nothing;
-it is refused as an untracked path is); allowing commit messages (a message
+widens on its own as files are added); a symbolic link's or a submodule's
+path in `paths` passing the stop (the scan skips a link, and git tracks
+a submodule as one entry at its directory path, so the scan reads no file
+at either and the entry could allow nothing; each is refused as an
+untracked path is); allowing commit messages (a message
 is not a file the project chose to carry the term in); a term in the
 example profile allowed in `profiles/example.toml` itself (a scan of this
 tree with no `--profile` runs under this tree's own profile, not the
@@ -5721,8 +5725,8 @@ let a quoted path match its added lines too. It is the next step when
 an allow entry first names such a path; a TODO beside `fileOf` in
 `Git.Internal.Output` marks it, and says to drop `matchableFile`'s rule
 against quoted headers in the same change. Until then no stop line says why such a path's
-added-line hit stays. The stop for a path git does not track names the
-entry (its term and its path), not the profile file the entry sits in,
+added-line hit stays. The stop for a path that is not a tracked file
+names the entry (its term and its path), not the profile file the entry sits in,
 though the stops raised when a profile fails to parse name the
 profile's file: the scan's input holds entries, not the profile, and
 carrying the file into the input and the stop is a change of its own.

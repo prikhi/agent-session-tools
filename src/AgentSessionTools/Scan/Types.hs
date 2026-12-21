@@ -3,7 +3,7 @@
 'InCommitData' and 'InAddedLineData', the record each constructor
 carries; 'matchableFile', the file an allow entry can name for it), how
 many hits one allow entry allowed ('AllowedHits') and a path an allow
-entry names that git does not track ('UntrackedAllowPath').
+entry names that is not a tracked file ('UntrackedAllowPath').
 -}
 module AgentSessionTools.Scan.Types
     ( ScanReport (..)
@@ -162,7 +162,8 @@ data AllowedHits = AllowedHits
     , paths :: NonEmpty FilePath
     -- ^ The files the entry names, each relative to the checkout root as
     -- git names it and matched whole: no glob; a directory's path matches
-    -- none of the files under it, and a submodule's path matches no file.
+    -- none of the files under it, and a symbolic link's or a submodule's
+    -- path matches no file, since the scan reads none there.
     , hitsAllowed :: Int
     -- ^ How many hits this entry allowed: hits of its term in those
     -- files, on disk and in the lines commits added there. A line whose
@@ -177,7 +178,9 @@ data AllowedHits = AllowedHits
 instance ToJSON AllowedHits
 
 
--- | A path an allow entry names that git does not track.
+-- | A path an allow entry names that is not a tracked file: untracked,
+-- or a tracked symbolic link or submodule, at which the scan reads no
+-- file.
 data UntrackedAllowPath = UntrackedAllowPath
     { term :: Term
     -- ^ The entry's term, as configured.

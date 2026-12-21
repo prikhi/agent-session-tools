@@ -103,11 +103,12 @@ terms = []
 # tracked files that may carry it, such as a package file with a
 # maintainer address. A path is one file, relative to the checkout root
 # and spelled as `git ls-files -z` prints it (plain `git ls-files` quotes
-# a non-ASCII name): no glob, no directory, no submodule, no `./`. The
-# entries count only while this profile is the one in use (the one
-# --profile names, else the one matching the checkout's origin). In a
-# named file every hit on the term, in any letter case, is allowed: it is
-# not reported as a hit and does not make the scan exit nonzero. In a file
+# a non-ASCII name): no glob, no directory, no symbolic link, no
+# submodule, no `./`. The entries count only while this profile is the
+# one in use (the one --profile names, else the one matching the
+# checkout's origin). In a named file every hit on the term, in any
+# letter case, is allowed: it is not reported as a hit and does not make
+# the scan exit nonzero. In a file
 # whose name holds a double quote, a backslash or an ASCII control
 # character, the term is allowed on disk only; the lines that commits
 # added to that file stay hits. In other files, in every commit message,
@@ -122,10 +123,11 @@ terms = []
 # other spelling of the term that another installed profile lists counts
 # again at each of those sites. A count of 0 means no hit of the term was
 # left for this entry; the entry still allows the term if it comes back.
-# An entry naming a path git does not track (a typo, or a file deleted
-# since) stops the scan with exit 2 before any file is read, since a file
-# added at that path later would be allowed unseen. No entry may name a
-# term built into the tool. Uncommented as is, this sample fails to parse.
+# An entry naming a path that is not a tracked file (a typo, a file
+# deleted since, a symbolic link or a submodule) stops the scan with exit
+# 2 before any file is read, since a file added at that path later would
+# be allowed unseen. No entry may name a term built into the tool.
+# Uncommented as is, this sample fails to parse.
 # That stops every command of the tool that reads the profiles (all but
 # `ps`), since `terms` above does not list the sample's term:
 # [[private.allow]]

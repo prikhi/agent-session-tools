@@ -1,5 +1,5 @@
 {- | What the allow entries of the profile in use decide: the paths they
-name that git does not track, which stop the scan
+name that are not tracked files, which stop the scan
 ('untrackedAllowPaths'), and which hits no entry allows, with the count
 each entry allowed ('allowHits'). Pure; the hits and the results are
 types of "AgentSessionTools.Scan.Types".
@@ -26,19 +26,27 @@ import AgentSessionTools.Scan.Types
     )
 
 
--- | Every path of the allow entries that git does not track as a file,
--- with its entry's term, in the entries' order, as the Left; Right when
--- every path is such a file. A path counts only when it is spelled as
--- git names it, relative to the checkout root: no glob, no @./@, and no
--- directory. A submodule's path counts as untracked too: git tracks a
--- submodule as one entry at its directory path, and the scan reads no
--- file in it, so an entry naming it could allow nothing. From one entry
--- naming @a.cabal@ and @gone.txt@, with only @a.cabal@ tracked, the Left
--- holds @gone.txt@ alone, with that entry's term.
+-- | Every path of the allow entries that is not a tracked file, with its
+-- entry's term, in the entries' order, as the Left; Right when every
+-- path is one. A path counts only when it is spelled as git names it,
+-- relative to the checkout root: no glob, no @./@, and no directory. A
+-- tracked symbolic link's or submodule's path counts as untracked too:
+-- the scan reads no file at either (it skips a link; git tracks a
+-- submodule as one entry at its directory path), so an entry naming one
+-- could allow nothing. From one entry naming @a.cabal@ and @gone.txt@,
+-- with only @a.cabal@ tracked, the Left holds @gone.txt@ alone, with
+-- that entry's term.
 untrackedAllowPaths :: [AllowEntry] -> [TrackedFile] -> Either (NonEmpty UntrackedAllowPath) ()
 untrackedAllowPaths entries files = maybe (Right ()) Left $ NE.nonEmpty untracked
   where
-    tracked = Set.fromList [file.path | file <- files, file.kind /= Submodule]
+    tracked = Set.fromList [file.path | file <- files, isFile file.kind]
+    -- Whether the scan reads the entry as a file: a link and a submodule
+    -- are skipped, so an entry naming one would allow nothing.
+    isFile = \case
+        RegularFile -> True
+        ExecutableFile -> True
+        SymbolicLink -> False
+        Submodule -> False
     untracked =
         [ UntrackedAllowPath {term = entry.term, path}
         | entry <- entries

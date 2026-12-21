@@ -6,8 +6,9 @@ the terms, pinned by independent spellings; the union of every profile's
 terms; the scan with no merge base; the allow entries (a term allowed at
 the named paths and a hit everywhere else; the counts; terms equal up to
 letter case; a term ending in @\\b@ kept apart from the same term without
-it; a path git does not track, a directory and a submodule among them,
-stopping the scan before any file is read; no entry allowing a term
+it; a path that is not a tracked file (an untracked path, a directory, a
+symbolic link or a submodule) stopping the scan before any file is read;
+no entry allowing a term
 built into the tool, or a line under a header git quoted); no GitHub
 call; the golden of the @--json@ form.
 
@@ -360,6 +361,19 @@ tests =
                     input = ScanInput {root, base = mainBase, terms = [], allow = [submodule]}
                 stopped <- expectError $ runScan world input
                 stopped @?= AllowPathsUntracked (UntrackedAllowPath {term = private, path = "vendor/lib"} :| [])
+        , testCase "an entry naming a tracked symbolic link stops the scan as an untracked path does" $ do
+            -- git tracks a symbolic link as the link itself, and the scan skips it (counted, no file
+            -- read there), so an entry naming that path could allow nothing and is refused as an
+            -- untracked path is.
+            let link = AllowEntry {term = private, paths = "docs/latest" :| []}
+                linkEntry = TrackedFile {path = "docs/latest", kind = SymbolicLink}
+                world =
+                    fakeWorld
+                        { checkout = fmap (\held -> held {tracked = held.tracked <> [linkEntry]}) fakeWorld.checkout
+                        }
+                input = ScanInput {root, base = mainBase, terms = [], allow = [link]}
+            stopped <- expectError $ runScan world input
+            stopped @?= AllowPathsUntracked (UntrackedAllowPath {term = private, path = "docs/latest"} :| [])
         , testCase "an untracked allow path stops the scan before any file read: an unreadable file is not reached" $ do
             let refusing path = if path == root <> "/a.txt" then Just NoPermission else Nothing
                 unreadable = fakeWorld {readRefused = refusing}

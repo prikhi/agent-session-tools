@@ -363,7 +363,7 @@ data AllowEntry = AllowEntry
     , paths :: NonEmpty FilePath
     -- ^ Tracked files, each spelled as git names it from the checkout
     -- root (@git ls-files -z@, which prints a name unquoted): one file
-    -- per path, matched exactly, no glob, no directory and no submodule
-    -- (@paths@).
+    -- per path, matched exactly, no glob, no directory, no symbolic link,
+    -- no submodule (@paths@).
     }
     deriving stock (Eq, Show)

@@ -117,10 +117,11 @@ data ScanError
     | -- | A tracked file could not be read.
       ScanFileUnreadable FileFailure
     | -- | An allow entry of the profile in use names a path that is not a
-      -- tracked file spelled as git lists it (a submodule's path counts,
-      -- since the scan reads no file in it): every such path, in the
-      -- entries' order. Such an entry would allow its term in a file added
-      -- at that path later, so the scan does not run.
+      -- tracked file spelled as git lists it (a symbolic link's or a
+      -- submodule's path counts, since the scan reads no file at either):
+      -- every such path, in the entries' order. Such an entry would allow
+      -- its term in a file added at that path later, so the scan does not
+      -- run.
       AllowPathsUntracked (NonEmpty UntrackedAllowPath)
     deriving stock (Eq, Show)
 
@@ -152,8 +153,8 @@ binaryWindow = 8000
 -- allowed are counted apart. Answers a 'ScanError' when git gave no
 -- answer, a tracked file could not be read, or an allow entry names a
 -- path that is not a tracked file spelled as git lists it (a glob, a
--- @./@ prefix, a directory or a submodule counts as untracked; checked
--- before any file is read).
+-- @./@ prefix, a directory, a symbolic link or a submodule counts as
+-- untracked; checked before any file is read).
 scan :: (Git :> es, Files :> es) => ScanInput -> Eff es (Either ScanError ScanReport)
 scan input = runExceptT $ do
     files <- git $ trackedFiles input.root

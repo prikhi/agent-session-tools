@@ -194,13 +194,13 @@ checkoutStop command cwd failure =
 
 
 -- | The scan could not run: one line for a read it could not make, one
--- line per untracked path an allow entry names. An allow entry is a
--- profile's @[[private.allow]]@ table: it allows one private term in the
--- tracked files it names. An entry naming an untracked path would allow
--- its term in a file added at that path later. Or it names a path no
--- file can have (a glob, a @./@ prefix, a directory), or a submodule, in
--- which the scan reads no file. The scan stops rather than skip the
--- entry.
+-- line per path an allow entry names that is not a tracked file. An
+-- allow entry is a profile's @[[private.allow]]@ table: it allows one
+-- private term in the tracked files it names. An entry naming an
+-- untracked path would allow its term in a file added at that path
+-- later. Or it names a path no file can have (a glob, a @./@ prefix, a
+-- directory), or a symbolic link or a submodule, at which the scan reads
+-- no file. The scan stops rather than skip the entry.
 scanStops :: ScanError -> NonEmpty Stop
 scanStops = \case
     ScanGitFailed failure ->
@@ -227,15 +227,17 @@ scanStops = \case
         Stop
             { command = "scan"
             , what =
-                "the allow entry for the term " <> renderTerm untracked.term <> " names a path git does not track"
+                "the allow entry for the term "
+                    <> renderTerm untracked.term
+                    <> " names a path that is not a tracked file"
             , site = T.pack untracked.path
             , -- The cause first; then what a path must be; then the risk the
               -- stop averts; then the three fixes.
               why =
                 "that path is not a tracked file, so nothing was scanned; a path names one tracked file as git"
-                    <> " spells it, with no ./, no glob and no directory; a submodule is not a file the scan"
-                    <> " reads; a file added at that path later would be allowed unseen; fix the path, drop it"
-                    <> " from the entry in [[private.allow]] of the profile in use, or add the file to git"
+                    <> " spells it, with no ./, no glob and no directory; a symbolic link or a submodule is not a"
+                    <> " file the scan reads; a file added at that path later would be allowed unseen; fix the path,"
+                    <> " drop it from the entry in [[private.allow]] of the profile in use, or add the file to git"
             , next = Nothing
             }
 

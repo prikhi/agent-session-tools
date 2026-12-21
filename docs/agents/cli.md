@@ -81,8 +81,8 @@ here, and each says where the repository checks it.
   each pre-check presupposes the one before, the first that fits (`checks
   rerun`). An error that names several paths prints one stop line per
   path, in entry order. `scan` prints one for each path that an allow
-  entry of the profile in use (see Writes, below) names and git does not
-  track. It exits 2, before it reads any file. Checked by the render test
+  entry of the profile in use (see Writes, below) names that is not a
+  tracked file. It exits 2, before it reads any file. Checked by the render test
   of each stop line; review.
 - No prompt, ever. A missing value is a usage error (exit 2) that names the
   flag. Checked by the parse-table test (`AgentSessionTools.CliTest`);
@@ -135,7 +135,7 @@ codes; the parse-table test reads every command's `--help`.
 | --- | --- | --- |
 | 0 | done: the report printed, the gate passed, the write landed as planned | continue |
 | 1 | the subject failed: a red required check, a gate that exited nonzero or vanished, a broken doctor line, a private term found that no `[[private.allow]]` entry of the profile in use allows (see Writes, below) | read the report and fix the subject |
-| 2 | the call or the profile is what to fix: a usage or profile error, an allow entry naming a path git does not track, a call naming a pull request GitHub does not have (`pr ready` refuses first with 3: its one search cannot tell a missing number from another's), or a file the call names that is not there; a read may have run, nothing was written | fix the call or the profile, or what the stop line names |
+| 2 | the call or the profile is what to fix: a usage or profile error, an allow entry naming a path that is not a tracked file, a call naming a pull request GitHub does not have (`pr ready` refuses first with 3: its one search cannot tell a missing number from another's), or a file the call names that is not there; a read may have run, nothing was written | fix the call or the profile, or what the stop line names |
 | 3 | refused before any write, by a pre-check or by GitHub's own refusal of the write (a 401 or 403 on a write, a 409 or a 422, or a mutation answered with `errors`); the message names the next command when one exists | run the next command, or fix what the refusal names |
 | 4 | not finished: the subject is still running (a wait's bound elapsed, or a status read found it pending); state saved where the command keeps state | call again, or wait |
 | 5 | written, but the read-back differs from the plan | check by hand before anything else |

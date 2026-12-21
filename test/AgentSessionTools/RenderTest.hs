@@ -874,11 +874,11 @@ stopTests =
                         UntrackedAllowPath {term = term "me@example.org", path = "pkg/gone.cabal"}
                             :| [UntrackedAllowPath {term = term "Private/", path = "docs/old.md"}]
             )
-            @?= [ "agent-session-tools: scan: the allow entry for the term me@example.org names a path git"
-                    <> " does not track (pkg/gone.cabal); "
+            @?= [ "agent-session-tools: scan: the allow entry for the term me@example.org names a path that"
+                    <> " is not a tracked file (pkg/gone.cabal); "
                     <> untrackedWhy
-                , "agent-session-tools: scan: the allow entry for the term Private/ names a path git"
-                    <> " does not track (docs/old.md); "
+                , "agent-session-tools: scan: the allow entry for the term Private/ names a path that"
+                    <> " is not a tracked file (docs/old.md); "
                     <> untrackedWhy
                 ]
     , testCase "scan: one allow entry naming two untracked paths is two stop lines, one per path, under its term" $
@@ -889,11 +889,11 @@ stopTests =
                         UntrackedAllowPath {term = term "me@example.org", path = "pkg/gone.cabal"}
                             :| [UntrackedAllowPath {term = term "me@example.org", path = "pkg/old.cabal"}]
             )
-            @?= [ "agent-session-tools: scan: the allow entry for the term me@example.org names a path git"
-                    <> " does not track (pkg/gone.cabal); "
+            @?= [ "agent-session-tools: scan: the allow entry for the term me@example.org names a path that"
+                    <> " is not a tracked file (pkg/gone.cabal); "
                     <> untrackedWhy
-                , "agent-session-tools: scan: the allow entry for the term me@example.org names a path git"
-                    <> " does not track (pkg/old.cabal); "
+                , "agent-session-tools: scan: the allow entry for the term me@example.org names a path that"
+                    <> " is not a tracked file (pkg/old.cabal); "
                     <> untrackedWhy
                 ]
     , testCase "pr: several refusals print one line each, the next command on the last alone, under the profile" $ do
@@ -1216,13 +1216,13 @@ stopTests =
     absent = ProfileTableAbsentData {file = "/p/x.toml", table = "gate", keys = ["log-dir"]}
     unexpected = GitOutputUnexpected GitOutputUnexpectedData {read = ReadCommits, why = "nope"}
     untracked = UntrackedAllowPath {term = term "me@example.org", path = "pkg/gone.cabal"}
-    -- The why of the stop for a path git does not track: the cause first, then what a path must be, the
-    -- risk the stop averts, and the three fixes.
+    -- The why of the stop for an allow path that is not a tracked file: the cause first, then what a
+    -- path must be, the risk the stop averts, and the three fixes.
     untrackedWhy =
         "that path is not a tracked file, so nothing was scanned; a path names one tracked file as git"
-            <> " spells it, with no ./, no glob and no directory; a submodule is not a file the scan reads;"
-            <> " a file added at that path later would be allowed unseen; fix the path, drop it from the"
-            <> " entry in [[private.allow]] of the profile in use, or add the file to git."
+            <> " spells it, with no ./, no glob and no directory; a symbolic link or a submodule is not a"
+            <> " file the scan reads; a file added at that path later would be allowed unseen; fix the path,"
+            <> " drop it from the entry in [[private.allow]] of the profile in use, or add the file to git."
     gitPrinted line = GitOutputUnexpected GitOutputUnexpectedData {read = ReadRoot, why = line}
     unopened = LogFileUnopenedData {path = "/l", problem = NoPermission}
     notWritten = notWrittenWith ["# header", "sh:\tx: not found\r"]
