@@ -368,8 +368,8 @@
   with no header haddock, or one opening on an empty line; a wiring module
   and a module past their limits; fan-in past its limit; a line past the
   length limit; command words and flags past their budgets). The limits are
-  named constants with their reasons and the measure each was set from or
-  kept at.
+  named constants, each with its reason and its source: the measure it was
+  set from or kept at, or, for the line length, the writing law's maximum.
 - `AgentSessionTools.ExitTest`: the seven exits through `exitCode`, by
   enumeration. Each command's exit list (`doctorExitHelp`, `scanExitHelp`,
   the six gate lists, `psExitHelp`, `threadsExitHelp`, the three checks

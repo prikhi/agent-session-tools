@@ -1,7 +1,8 @@
 {- | The @checks@ types: the option sums ('CheckScope', and 'WriteMode',
 re-exported from "AgentSessionTools.GitHub.Write"); the status report
 ('ChecksStatusReport', one 'CheckVerdict' per check), its verdict
-('StatusVerdict' from 'statusVerdict', with the required checks counted) and
+('StatusVerdict' from 'statusVerdict', a red, pending or passing verdict
+counting the required checks in 'RequiredCounts') and
 its exit function; the classify report ('ChecksClassifyReport') with its
 exit function, the classification and its evidence ('Classified',
 'FailingStep'), the class ('RedClass') with what an undecided one lacked
