@@ -1,10 +1,14 @@
 {- | Why a request to GitHub failed: the one failure sum every GitHub
 call returns (the design document's Shared types block, its failures;
 'ApiFailure'), the write GitHub rejected that it may wrap
-('RejectedWrite': what GitHub said, as typed facts), the problem below
-HTTP it may wrap ('TransportProblem'), the paging problem it may wrap
-('PagingProblem'), one line for each, and the exit a failure stands for
-('apiFailureExit').
+('RejectedWrite': what GitHub said, as typed facts, its codes spelt and
+parsed as the vendor lists them), the problem below HTTP it may wrap
+('TransportProblem'), the paging problem it may wrap ('PagingProblem'),
+one line for each and a rejection's words for a stop line
+('rejectedWords'), the exit a failure stands for ('apiFailureExit'), and
+the class of a failed write ('WriteFailureClass', from
+'writeFailureClass'): refused or not taken, so nothing was written, or
+unanswered, so the write may have landed.
 -}
 module AgentSessionTools.GitHub.Failure
     ( ApiFailure (..)

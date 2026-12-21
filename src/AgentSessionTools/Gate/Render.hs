@@ -2,9 +2,9 @@
 dirty-tree warning, a wait's verdict and tail, a verdict and one line per
 gate for status, the log whole, what forget removed. The tool's own words
 are ASCII; a line it echoes but did not write (a tail, a last line, the
-log, a dirty row, a printed path) keeps its characters, a control that
-would break the line shown as @?@, while the JSON form keeps it exact. The
-first line answers.
+log, a dirty row, a printed path) keeps its characters; a control that
+would break a line is shown as @?@, while the JSON form keeps it exact.
+Each report but the log opens with its verdict.
 -}
 module AgentSessionTools.Gate.Render
     ( renderLaunched
@@ -33,7 +33,7 @@ import AgentSessionTools.Gate.Types
     )
 import AgentSessionTools.Git (StatusRow (..), statusLetterChar)
 import AgentSessionTools.GitHub.Types (NextCommand (..), NonZeroExit (unNonZeroExit), Seconds (..))
-import AgentSessionTools.Process (Pid (..), ProcessIdentity (..))
+import AgentSessionTools.Process (Pid (unPid), ProcessIdentity (..))
 import AgentSessionTools.Profile (ProfileName)
 import AgentSessionTools.Text (count, plainText, showText)
 

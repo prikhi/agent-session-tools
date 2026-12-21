@@ -5,9 +5,10 @@ redirect to GitHub's storage, which answers nothing for a job no machine
 took: skipped, or cancelled before a runner took it), one run by id, a
 run's latest jobs (paged), and the newest completed runs of a workflow
 on a branch (one page, bounded). A function whose effects include 'Runs'
-and no write effect can only read them. The paths are functions beside
-the interpreter; the requests each operation makes are a constant beside
-it, which the parity test checks against the fixture server's count.
+and no write effect can only read them. The requests each operation
+makes (a number, or for the paged job listing a function of the jobs'
+count), the paths and a job's path segments ('jobSegments') are at
+the module's foot.
 -}
 module AgentSessionTools.GitHub.Effect.Runs
     ( Runs (..)

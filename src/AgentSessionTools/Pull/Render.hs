@@ -1,12 +1,13 @@
 {- | The text of the @pr@ reports: one verdict line per write carrying
 the same five facts (the number, the readiness, the head's commit, the
-base and the url, through 'writtenWords'; two lines under @--dry-run@,
-the request second); the body read by @--current@ as an indented block
-after its verdict, cut at 'currentBodyShown' with the state file named
-for the rest; the files as aligned columns after their count. The
+base and the url, through 'writtenWords'); a body left unchanged as one
+line, nothing sent; under @--dry-run@, two lines, the verdict then the
+request; the body read by @--current@ as an indented block after its
+verdict, cut at 'currentBodyShown' with the state file named for the
+rest; the files as aligned columns after their count and line totals. The
 tool's own words are ASCII; what it echoes (a body's line, a path, the
 base branch, the url) goes through 'plainText' (a control that would
-break a line shown as @?@), and a body's lines through 'bodyLines',
+break a line is shown as @?@), and a body's lines through 'bodyLines',
 which drops a line end's carriage return; the JSON form keeps them
 exact. No report here names a next command.
 -}

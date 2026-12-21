@@ -1,14 +1,13 @@
-{- | A write to GitHub, as the pull writes make it: the mode a posting
-command runs in ('WriteMode': post, or post nothing under @--dry-run@,
-shared with the run writes of
-"AgentSessionTools.GitHub.Effect.RunWrites"), the request a pull write
-sends ('WriteRequest', with its verb 'WriteMethod', built once by the
-builder of "AgentSessionTools.GitHub.Effect.PullWrites" and sent by its
-real interpreter) and the answer an interpreter gives ('WriteAnswer':
-the reply when it posted, the request when it did not). Under
-@--dry-run@ the @pr@ reports carry a 'WriteRequest', and their text
-form prints it on the line after the verdict ('writeRequestLine');
-@checks rerun@'s report carries its path alone, an 'ApiPath'.
+{- | A write to GitHub: the mode a posting command runs in ('WriteMode':
+post, or post nothing under @--dry-run@), the request a pull write sends
+('WriteRequest': its verb, path and body), the verb ('WriteMethod': a
+REST POST or PATCH, or a GraphQL mutation with its name and document,
+'MutationCall'), that request as JSON and as one printed line
+('writeRequestLine': the verb, the path, a mutation's name), and the
+answer an interpreter gives ('WriteAnswer': the reply when it posted,
+the request when it did not). Both interpreters take the request from
+the one builder per operation, so the one a dry run shows is the one a
+post sends.
 -}
 module AgentSessionTools.GitHub.Write
     ( WriteMode (..)

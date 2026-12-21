@@ -171,8 +171,8 @@ becomes a process code.
   is refused as a usage error (exit 2) naming the ceiling, whether the
   profile or `--bound` gave it; `--bound`'s help says so. Checked
   through the `Clock` effect: `.hlint.yaml` lets only
-  `AgentSessionTools.Clock` call `threadDelay`, so a test runs every wait
-  on a fixed clock and nothing sleeps.
+  `AgentSessionTools.Clock` call `threadDelay`, so a test runs every
+  timed wait on a fixed clock and nothing sleeps.
 - The agent calls a waiting command as one foreground command with the
   harness's command timeout at 600000 ms, and calls again on 4. Settled by
   a spike; its receipts are the entry "The waiting rule is settled by a

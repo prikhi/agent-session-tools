@@ -1,8 +1,7 @@
 {- | The @checks@ group's specs: @status@, @classify@ and @rerun@, each
-with its help, its exit list and its request count. The suite ties each
-exit list to the report's exit function and to the exits the report
-produces, each request count to the fakes' call count, and the help's
-state file to the path rule. The two choices here: @N@ goes through the
+with its help, its exit list and its request count, and the state file
+@classify@ and @rerun@ keep, as the help names it
+('checksStateFileHelp'). The two choices here: @N@ goes through the
 shared pull number argument, and @JOB@ is the job's name as @checks
 status@ lists it, read as the raw text (not empty; quoted for the shell
 as the tool's own next lines print it).

@@ -1,11 +1,9 @@
-{- | The names and ids of a check and of the workflow job and run behind
-it: a check's name on the rollup and a job's name in the jobs API, the
+{- | The names and ids of a check and of its workflow job and run: a
+check's name on the rollup and a job's name in the jobs API, the
 same text each way ('checkNameOf', 'jobNameOf'); a job's, a run's and a
 workflow's database ids, a run's attempt and a step's name. Each is a
-wrapper over GitHub's own value, encoding to and from JSON as its
-content where a report or a state file carries it;
-"AgentSessionTools.GitHub.Checks" re-exports them beside the check's
-enums and the tool's bucket.
+wrapper over GitHub's own value; each but 'WorkflowId' encodes to and
+from JSON as its content.
 -}
 module AgentSessionTools.GitHub.Checks.Names
     ( CheckName (..)

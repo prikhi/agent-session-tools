@@ -1,13 +1,13 @@
 {- | What @checks classify@ decides from what it reads: which red checks
-it classifies and which it cannot ('selectTargets'); the class of a red
-job from its evidence ('redClassOf', the first clause that fits winning)
-and the evidence record it prints and saves ('classifiedOf'); the failing
+it classifies and which it cannot ('selectTargets', a 'ClassifyTargets');
+the class of a red job from its evidence ('ClassifyEvidence';
+'redClassOf', the first clause that fits winning) and the classification
+built from both ('classifiedOf', a 'Classified'); the failing
 step, the matrix siblings of a job (the other jobs of its matrix in the
 run) and whether one of them passed the step, the base branch's buckets
 for the job, and what the log yields (the exit code and the tail that
 ends at the last error line). Pure; the shared reads are in
-"AgentSessionTools.Checks.Internal.Read", and the command in
-"AgentSessionTools.Checks" calls them.
+"AgentSessionTools.Checks.Internal.Read".
 -}
 module AgentSessionTools.Checks.Internal.Classify
     ( -- * Which checks

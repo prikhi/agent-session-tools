@@ -1,8 +1,9 @@
 {- | The gate commands on the fakes, through the public surface alone
 (the pure decisions are "AgentSessionTools.Gate.DecisionsTest", inside
 the fence): the record's codec, with a property where it round-trips
-and the golden of its file; the supervisor's argv and the paths; each
-command on the fakes, one case per liveness, per refusal and per error
+and the golden of its file; the supervisor's argv and the paths, with
+the help's state file tied to the path rule; each command on the
+fakes, one case per liveness, per refusal and per error
 constructor, the exits tied to each command's help list, a golden per
 report; and one real supervisor run of a command killed by a signal.
 The one choice here: the header lines are built through 'headerLine',
@@ -68,6 +69,7 @@ import AgentSessionTools.Build
 import AgentSessionTools.Cli.Gate
     ( forgetExitHelp
     , gateRequests
+    , gateStateFileHelp
     , launchExitHelp
     , logExitHelp
     , runExitHelp
@@ -206,6 +208,12 @@ recordTests =
             gatesDirectory stateDir
         assertEqual "the record" "/state/agent-session-tools/example/-srv-example-repo/gates/demo.json" recordFile
         assertEqual "the log" "/tmp/agent-session-tools/example/-srv-example-repo/demo.log" logFile
+    , testCase
+        "the help's state file is the path rule's: gates/<name>.json under the state dir"
+        $ do
+            recordPath (StateDir "/s") demo @?= "/s/gates/demo.json"
+            let relative = T.unpack $ T.replace "<name>" "demo" $ T.pack gateStateFileHelp
+            "/s" </> relative @?= recordPath (StateDir "/s") demo
     ]
   where
     runWords = ["gate", "run", "demo", "--", "sh", "-c", "echo hello; exit 3"]

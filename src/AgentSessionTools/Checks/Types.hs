@@ -1,16 +1,17 @@
-{- | The @checks@ types: the option sums the command line builds
-('CheckScope', and 'WriteMode', which every posting command shares and
-"AgentSessionTools.GitHub.Write" holds, re-exported here for the checks'
-readers); the status report ('ChecksStatusReport', one
-'CheckVerdict' per check) with the verdict the text form's first line
-and the exit both read ('StatusVerdict', 'statusVerdict') and the exit
-function beside it; the classify report ('ChecksClassifyReport'), the
-evidence a classification rests on ('Classified', 'FailingStep',
-'RedClass', 'MissingEvidence') and the tail length it keeps
+{- | The @checks@ types: the option sums ('CheckScope', and 'WriteMode',
+re-exported from "AgentSessionTools.GitHub.Write"); the status report
+('ChecksStatusReport', one 'CheckVerdict' per check), its verdict
+('StatusVerdict' from 'statusVerdict', a red, pending or passing verdict
+counting the required checks in 'RequiredCounts') and
+its exit function; the classify report ('ChecksClassifyReport') with its
+exit function, the classification and its evidence ('Classified',
+'FailingStep'), the class ('RedClass') with what an undecided one lacked
+('MissingEvidence'), and the tail length a classification keeps
 ('logTailLength'); and the rerun report ('ChecksRerunReport') with its
-exit function and the poll's constants. The state file that keeps the
-evidence is "AgentSessionTools.Checks.State"; why a @checks@ command
-refuses or could not read is "AgentSessionTools.Checks.Failure".
+exit function and the poll's constants.
+The state file that keeps the evidence is "AgentSessionTools.Checks.State";
+why a @checks@ command refuses or could not read is
+"AgentSessionTools.Checks.Failure".
 -}
 module AgentSessionTools.Checks.Types
     ( -- * Options

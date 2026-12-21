@@ -1,16 +1,22 @@
-{- | Small builders for the values tests put in worlds: the repository,
-logins, branches, commit ids, times, pull requests and their summaries,
-a comment, a review and a review thread; a check run and a status
-context on a rollup, a workflow job with its steps, a workflow run, a
-log's line and a classification; the demo gate's name, identities,
-command, paths and records; a process-table line; a socket table's
-header and rows; the transcript's values (a model's name and prices,
-tokens, a cost, the fake projects dir with the fixture session's paths,
-a turn, a time to the second); and the generators the properties share.
-Each takes only what tests vary and fills the rest with plain defaults;
-a builder over a parsed type errors on a refusal, since its input is
-the test's own literal. A value spelled here is spelled nowhere else in
-the suite.
+{- | Small builders for the values tests put in worlds. GitHub's values:
+the repository, logins, branches, commit ids, node ids, titles, times,
+pull requests and the files they change, their summaries as a search
+lists them, a private term, a body's bytes on disk and a body of a given
+length, a checkout with its branch pushed, a rejected write and its coded
+error, a comment, a review and a review thread. A pull request's
+activity: the activity whole, a conversation comment, an edited one and a
+line comment, a numbered review, and the timeline's commit, force push,
+closing, merging and reopening. Checks: a job's reference, a check run
+and a status context on a rollup, a workflow job with its steps, a
+workflow run, a log's line and a classification. The demo gate: its
+name, identities, command, paths, records and exit code, and two work
+tree status rows. A process-table line; a socket table's header and
+rows, a port and the IPv6 any-address. The transcript's values: a
+model's name and prices, tokens, a cost, the fake projects dir with the
+fixture session's paths and id, a turn, a time to the second. The
+generators: gate names, times and words. Each takes only what tests vary
+and fills the rest with plain defaults; a builder over a parsed type
+errors on a refusal, since its input is the test's own literal.
 -}
 module AgentSessionTools.Build
     ( -- * GitHub's values

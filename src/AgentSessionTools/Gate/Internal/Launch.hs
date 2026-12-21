@@ -1,9 +1,8 @@
 {- | What @gate launch@ decides: the supervisor's argv, whether a record
 of the name refuses the launch, whether a log's header names a gate
-still starting (which @forget@ reads too, before it removes the log),
-the next step while it waits for the record the supervisor writes, and
-the interval between its polls. Pure; the reads and the start are in
-"AgentSessionTools.Gate".
+still starting, the next step while it waits for the record the
+supervisor writes, and the interval between its polls. Pure; the shared
+reads are in "AgentSessionTools.Gate.Internal.Read".
 -}
 module AgentSessionTools.Gate.Internal.Launch
     ( supervisorArgv

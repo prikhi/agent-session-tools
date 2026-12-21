@@ -1,9 +1,9 @@
 {- | The reads the @checks@ commands share, deciding nothing: the head's
-rollup with the pull request's facts, the state file (the empty state
-when there is none yet) and one run as its latest attempt stands, each
-through its effect and lifted into the command's error, wrapped in the
-error constructor the command gives ('orFail', the lift every other read
-of the commands goes through). The commands are "AgentSessionTools.Checks".
+rollup with the pull request's facts ('readRollup'), the state file, the
+empty state when there is none yet ('readChecksState'), and one run as
+its latest attempt stands ('readRun'), each through its effect, its
+failure wrapped in the error constructor the command gives ('orFail',
+which lifts an action answering 'Either' into the command's 'ExceptT').
 -}
 module AgentSessionTools.Checks.Internal.Read
     ( readRollup

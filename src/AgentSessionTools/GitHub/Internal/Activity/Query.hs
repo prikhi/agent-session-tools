@@ -1,9 +1,10 @@
 {- | The activity query: the one GraphQL text every activity read posts,
 its five connections, which read a request serves ('ActivityRead'), which
 page it asks for ('ActivityPage') and the variables that say so. The
-interpreters that post it are "AgentSessionTools.GitHub.Effect.Activity";
-the decoders of its reply are "AgentSessionTools.GitHub.Internal.Wire.Activity".
-Pure: nothing here reaches the network.
+decoders of its replies are "AgentSessionTools.GitHub.Internal.Wire.Activity",
+"AgentSessionTools.GitHub.Internal.Wire.Conversation" and
+"AgentSessionTools.GitHub.Internal.Wire.Checks". Pure: nothing here
+reaches the network.
 -}
 module AgentSessionTools.GitHub.Internal.Activity.Query
     ( activityDocument

@@ -1,14 +1,15 @@
 {- | The @pr@ group's specs: @open@, @ready@, @body@ and @files@, each
-with its help, its exit list and its request count. The suite ties each
-exit list to the report's exit function and to the exits the report
-produces, each request count to the fakes' call count, and the help's
-state file to 'AgentSessionTools.Pull.State.pullStateFile'. The choices
-here: @--title@ parses at the command line (one line, trimmed, not
-empty: 'parseTitle' is the rule); @N@ goes through the shared pull
-number argument; @FILE@ is @body@'s second positional, and @--current@
-its other form, which posts nothing, so with @--dry-run@ it is a usage
-error. A name ending in @Requests@ is a request count, the effects'
-convention. The command lines as they are read, and their setters, are
+with its help, its exit list and its request count; each command's words
+as one text ('openCommand', 'readyCommand', 'bodyCommand',
+'filesCommand'; 'openCommandWords', the words of @pr open@ as a list);
+and the state file @open@ and @body@ keep, as the help names it
+('pullStateFileHelp'). The choices here: @--title@ parses at the command
+line (one line, trimmed, not empty: 'parseTitle' is the rule); @N@ goes
+through the shared pull number argument; @FILE@ is @body@'s second
+positional, and @--current@ its other form, which posts nothing, so with
+@--dry-run@ it is a usage error ('bodySource' refuses it). A name ending
+in @Requests@ is a request count, the effects' convention. The command
+lines as they are read, and their setters, are
 "AgentSessionTools.Cli.Internal.PullLine".
 -}
 module AgentSessionTools.Cli.Pull
@@ -268,7 +269,9 @@ body =
                     <> "--current reads GitHub's body, saves it and prints it as an indented block, cut at "
                     <> show currentBodyShown
                     <> " characters on a line boundary, then one line naming the lines left out; the whole body "
-                    <> "is in pulls/<pr>.json and under --json. --dry-run runs every pre-check, sends nothing and "
+                    <> "is in "
+                    <> pullStateFileHelp
+                    <> " and under --json. --dry-run runs every pre-check, sends nothing and "
                     <> "reports the request (the text form on the line after the verdict, the JSON form in its "
                     <> "request field). The request count per run below is the read, the replace and the read-back; "
                     <> show getPullRequests

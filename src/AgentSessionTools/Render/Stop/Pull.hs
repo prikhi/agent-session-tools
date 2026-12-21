@@ -1,15 +1,14 @@
 {- | The @pr@ commands' stop builders: why @open@, @ready@, @body@ and
 @files@ could not read, write or read back ('pullStop'), and why
 @open@, @ready@ and @body@ refused, each in the one stop-line form of
-"AgentSessionTools.Render.Stop". A command that refuses on several
-pre-checks prints every refusal as its own line, then one next command
-(after a pull request already open from the branch, @pr body N FILE@
-when its body was read here, else @pr body N --current@; after a body
-never read, or one that moved since it was read, @pr body N
---current@); the text refusals name the line, the term and the file; a
-detached @HEAD@ or a branch not pushed names no next command, since
-the push is not a command of this tool. "AgentSessionTools.Render"
-re-exports them.
+"AgentSessionTools.Render.Stop". Several refusals at once are one line
+each, with one next command on the last: after the refusal of a pull
+request already open from the branch, @pr body N FILE@ when its body
+was read here, else @pr body N --current@; after a body never read, or
+one that moved since it was read, @pr body N --current@. A text
+refusal names its site (the body file, with the line for a private
+term, or @--title@); a detached @HEAD@ or a branch not pushed names no
+next command, since the push is not a command of this tool.
 -}
 module AgentSessionTools.Render.Stop.Pull
     ( pullStop

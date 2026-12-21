@@ -9,10 +9,10 @@ read. The query and its variables are
 "AgentSessionTools.GitHub.Internal.Activity.Query"; the reply decoders
 are "AgentSessionTools.GitHub.Internal.Wire.Activity" (the activity and
 the window cut), "AgentSessionTools.GitHub.Internal.Wire.Conversation"
-and "AgentSessionTools.GitHub.Internal.Wire.Checks". The requests one
-read makes are a constant beside it, plus one per page past the first of
-any connection, which the parity test checks against the fixture
-server's count.
+and "AgentSessionTools.GitHub.Internal.Wire.Checks". The requests each
+read makes are a number ('getActivityRequests',
+'getConversationRequests', 'getChecksRequests'), plus one per page past
+the first of any connection.
 -}
 module AgentSessionTools.GitHub.Effect.Activity
     ( Activity (..)

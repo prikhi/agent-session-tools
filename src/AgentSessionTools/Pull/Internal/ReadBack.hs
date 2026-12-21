@@ -1,10 +1,11 @@
 {- | What a read-back compares: the pull request as GitHub shows it after
 a write, against what the read-back must show ('Expected'), field by
 field in the order 'ReadBackField' lists them ('differingFields'). A
-field the command did not plan ('Nothing') is not compared: @pr ready@
-plans the readiness and the state alone. The body is compared as
-'normalizeBody' leaves both sides. Pure; the commands under
-"AgentSessionTools.Pull" call it after every write.
+field left 'Nothing' is not compared; the state and the readiness
+always are, the readiness also against the write's own reply when it
+reported one. The body is compared normalized on both sides
+('normalizeBody'). Pure; the shared reads are in
+"AgentSessionTools.Pull.Internal.Read".
 -}
 module AgentSessionTools.Pull.Internal.ReadBack
     ( Expected (..)

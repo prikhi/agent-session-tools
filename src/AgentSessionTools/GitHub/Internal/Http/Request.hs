@@ -1,12 +1,13 @@
 {- | One request to GitHub as it goes out: the client (the base URL, the
-User-Agent, the token and the time its next request may start), what a
-request is ('Outgoing'), its turn ('waitTurn'), the send with req
-('send'; 'sendBare' for the one download that leaves the API host and
-carries no token), and 'fetch', which waits the turn, sends, retries a
-read and classifies the reply. Every wait goes through the 'Clock'
-effect. The reads and writes over this
-("AgentSessionTools.GitHub.Internal.Http") are what the interpreters
-call.
+User-Agent, the token and its latest request's start), what a request is
+('Outgoing', and a GraphQL post, 'GraphQLPost'), the URI it goes to
+('requestUri', 'baseUri') with its query parameters ('Query'), its turn
+('waitTurn'), the send with req ('send'; 'sendBare' for the one download
+that leaves the API host and carries no token), 'fetch', which waits the
+turn, sends, retries a read and classifies the reply ('fetchWith' with a
+classifier of the caller's), and the REST API version every request to
+the API host pins ('apiVersion'). Every timed wait (the turn, the
+retries and the rate-limit wait) goes through the 'Clock' effect.
 -}
 module AgentSessionTools.GitHub.Internal.Http.Request
     ( -- * Clients
@@ -156,7 +157,7 @@ kindOf = \case
 -- through 'classify', which is told whether the request writes; a read
 -- is sent again after a gateway error or a broken connection
 -- ('retryWait' times), and after a rate limit a read may wait it out
--- ('rateLimitRetry' times); every wait through the clock.
+-- ('rateLimitRetry' times); every timed wait through the clock.
 fetch
     :: (IOE :> es, Log :> es, Clock :> es)
     => Client

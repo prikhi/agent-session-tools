@@ -1,22 +1,22 @@
 {- | What the command line says, as types: an 'Invocation' is the shared
 options (@--profile@, @--json@) and the 'Command' sum: @doctor@ and
-@scan@; @gate launch@, @run@ and @wait@ each with an options record (the
-name and the command; the name and the bound); @gate log@ and @forget@
-with the name; @gate status@ and @ps@ with none; @threads@ with an
-options record (the pull request's number and which threads to keep);
-@checks status@, @classify@ and @rerun@ each with an options record (the
-number and the scope; the number and the job, if named; the number, the
-job and whether to post); @watch@ with an options record (the numbers,
-the window's start if given, and the wait with its bound and rule when
-asked); @pr open@, @ready@, @body@ and @files@ each with an options
-record (the title, the body file, the base if given, the readiness and
-whether to post; the number and whether to post; the number and where
-the body comes from; the number); @transcript usage@ and @turns@ each
-with an options record (the session; the session, the time floor if
-given and how many newest turns if given). 'Parsed' is the outcome of a
-parse: run the 'Invocation', or print a text (help or the version) and
-stop. The command line error and its exit function are here too.
-"AgentSessionTools.Cli" parses into them; the wiring modules read them.
+@scan@; @gate launch@ and @run@ each with an options record (the name
+and the command), and @gate wait@ with one (the name and the bound);
+@gate log@ and @forget@ with the name; @gate status@ and @ps@ with none;
+@threads@ with an options record (the pull request's number and which
+threads to keep); @checks status@, @classify@ and @rerun@ each with an
+options record (the number and the scope; the number and the job, if
+named; the number, the job and whether to post); @watch@ with an
+options record (the numbers, the window's start if given, and the wait
+with its bound and rule when asked); @pr open@, @ready@, @body@ and
+@files@ each with an options record (the title, the body file, the base
+if given, the readiness and whether to post; the number and whether to
+post; the number and where the body comes from; the number);
+@transcript usage@ and @turns@ each with an options record (the session;
+the session, the time floor if given and how many newest turns if
+given). 'Parsed' is the outcome of a parse: run the 'Invocation', or
+print a text (help or the version) and stop. The command line error and
+its exit function are here too.
 -}
 module AgentSessionTools.Cli.Types
     ( Invocation (..)

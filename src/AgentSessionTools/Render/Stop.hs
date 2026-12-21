@@ -1,16 +1,15 @@
 {- | The stop lines: the one stderr line a command prints when it
 refuses or errors ('Stop', rendered once by 'renderStop'; several
 refusals at once by 'renderStops'); the stop builders of the wiring's
-reads, of the local commands (the command line, the profile, the
-checkout, the token, @scan@, @ps@, the @gate@ commands) and of
-@threads@ and @watch@, which read GitHub; the two builders the GitHub
-commands share, a read or write of GitHub that failed ('gitHubStop')
-and a state file that could not be used ('stateStop'); and the next
-command @doctor@ under the run's profile ('doctorNext'). The @checks@
-commands' builders are "AgentSessionTools.Render.Stop.Checks", the
-@pr@ commands' "AgentSessionTools.Render.Stop.Pull" and the
-@transcript@ commands' "AgentSessionTools.Render.Stop.Transcript";
-"AgentSessionTools.Render" re-exports all four.
+reads (the command line, the profile, the checkout, the token), of the
+local commands (@scan@, @ps@, the @gate@ commands) and of @threads@ and
+@watch@, which read GitHub; two builders for any command, a read or
+write of GitHub that failed ('gitHubStop') and a state file that could
+not be used ('stateStop'); and the next command @doctor@ under the
+run's profile ('doctorNext'). The @checks@ commands' builders are
+"AgentSessionTools.Render.Stop.Checks", the @pr@ commands'
+"AgentSessionTools.Render.Stop.Pull" and the @transcript@ commands'
+"AgentSessionTools.Render.Stop.Transcript".
 -}
 module AgentSessionTools.Render.Stop
     ( Stop (..)

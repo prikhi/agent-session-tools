@@ -1,11 +1,10 @@
-{- | The @N@ argument every pull request command takes: a pull number
-from the command line through 'readDecimal' (which refuses a sign, a
-space, a letter and a number past 'Int'), then 'parsePullNumber' (1 or
-more); the argument that reads it into a command's line, and the check
-that it was given, in the parser's words, which name @N@. A dash-led @N@
-such as @-1@ reaches them only after @--@, since cmdargs reads a
-dash-led word as a flag first. Shared by @threads@ and the @checks@
-commands.
+{- | The shared @N@ argument: a pull number from the command line through
+'readDecimal' (which refuses a sign, a space, a letter and a number past
+'Int'), then 'parsePullNumber' (1 or more), refused in words that name
+@N@ ('parsePullNumberRaw'). 'numberArgument' reads it into a command's
+line; 'numberOf' checks at the line's end that it was given. A dash-led
+@N@ such as @-1@ reaches them only after @--@, since cmdargs reads a
+dash-led word as a flag first.
 -}
 module AgentSessionTools.Cli.Internal.PullNumber
     ( parsePullNumberRaw

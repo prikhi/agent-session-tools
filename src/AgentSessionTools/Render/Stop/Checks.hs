@@ -1,11 +1,12 @@
 {- | The @checks@ commands' stop builders: why @status@, @classify@ and
-@rerun@ could not read or write, and why @rerun@ refused, each in the one
-stop-line form of "AgentSessionTools.Render.Stop" with its next command
-(@watch N --wait@ to wait for a running run, @checks status N@ to read
-the rollup again, @checks classify N JOB@ to classify again, @doctor@
-for a refused token, @rm -f@ on a state file the tool cannot read, none
-where the agent's next step is a fix or a finding).
-"AgentSessionTools.Render" re-exports them.
+@rerun@ could not read or write, why @classify@ found no red job of
+the name, and why @rerun@ refused, each in the one stop-line form of
+"AgentSessionTools.Render.Stop" with its next command (@watch N
+--wait@ to wait for a running run, @checks status N@ to list the
+checks, @checks classify N JOB@ to classify again, @doctor@ for a
+refused token, @rm -f@ on a state file the tool cannot read; none
+where the agent's next step is a fix or a finding, or where no command
+of the tool's mends it).
 -}
 module AgentSessionTools.Render.Stop.Checks
     ( checksStatusStop

@@ -1,6 +1,6 @@
 {- | The renderers: the first line is the verdict, the tool's own lines
-are ASCII (a line it echoes keeps its characters, a control that would
-break it shown as @?@), the columns align, every skip reason and failure
+are ASCII (a line it echoes keeps its characters; a control that would
+break it is shown as @?@), the columns align, every skip reason and failure
 reason renders through the doctor renderer, every liveness through the
 gate renderers, the process listing's counts and columns through the ps
 renderer, and a stop line has the one form every command uses, with its

@@ -1,9 +1,12 @@
-{- | The client every GitHub effect's interpreter shares: built once by the
-wiring from the base URL, the User-Agent and the token, and handed to
-each @run*GitHub@, so every request of a run keeps its distance from the
-previous one. The request layer behind it is "AgentSessionTools.GitHub.Internal.Http",
-which only the interpreters call; the client, built from the settings,
-comes through here.
+{- | The GitHub client and its settings, re-exported past the fence:
+the client, built once from the base URL, the User-Agent and the token,
+holding its latest request's start, so every request of a run keeps its
+distance from the previous one; the base URL, rendered and parsed, and
+the User-Agent with its parser; and the tool's own values of them
+('githubApi', 'toolUserAgent'). The request layer that owns them,
+"AgentSessionTools.GitHub.Internal.Http" and
+"AgentSessionTools.GitHub.Internal.Http.Types", is fenced to the GitHub
+tree; this module is the one way through the fence to the client.
 -}
 module AgentSessionTools.GitHub.Client
     ( Client

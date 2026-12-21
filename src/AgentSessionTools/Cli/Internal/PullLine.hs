@@ -1,11 +1,10 @@
 {- | What a @pr@ command line holds as it is read: one record per leaf
 ('OpenLine', 'ReadyLine', 'BodyLine', 'FilesLine'), each a line so far
-(the shared options aside), with a setter per flag or argument, and
-where @body@ takes the body from once its line is whole ('bodySource').
-The setters rebuild each record whole, since the four share field names
-and a record update would be ambiguous. The specs of
-"AgentSessionTools.Cli.Pull" start from these and finish into the
-command's options.
+(the shared options aside), with a setter per flag or argument.
+'bodySource' says where @body@ takes the body from once its line is
+whole: the file, or GitHub's body under @--current@. The setters rebuild
+each record whole, since the four share field names and a record update
+would be ambiguous.
 -}
 module AgentSessionTools.Cli.Internal.PullLine
     ( -- * The lines

@@ -1,12 +1,17 @@
-{- | The reads and writes over one request to GitHub, for REST and
-GraphQL: one object, a paged listing (the @Link@ header), a write by POST
-or PATCH, a write whose reply's body is ignored, the body behind a
-redirect (the one request that leaves the API host, with no token), a
-GraphQL document and a connection paged by cursor, each listing's count
-checked against the total GitHub stated. The request itself (the client,
-its turn, the send, the retries and the classification) is
-"AgentSessionTools.GitHub.Internal.Http.Request", whose client this
-module re-exports for the interpreters and the wiring.
+{- | The reads and writes over one request to GitHub, REST and GraphQL:
+one object, a paged listing (the @Link@ header), a write by POST or
+PATCH, a write whose reply's body is ignored, the body behind a redirect
+(the one request that leaves the API host, with no token), a GraphQL
+document and a connection paged by cursor. A REST listing's pages walked
+are checked against the @last@ page its first reply named, a
+connection's nodes against the total GitHub stated; 'pageSize' is the
+entries per page a REST listing asks for. The request itself (the
+client, its turn, the send, the retries and the classification) is
+"AgentSessionTools.GitHub.Internal.Http.Request", whose client and query
+type this module re-exports for the interpreters (the wiring takes the
+client through "AgentSessionTools.GitHub.Client"); the API version and
+the spacing of "AgentSessionTools.GitHub.Internal.Http.Spacing" (the two
+floors, the one each kind keeps and the next start) are re-exported too.
 -}
 module AgentSessionTools.GitHub.Internal.Http
     ( -- * Clients
