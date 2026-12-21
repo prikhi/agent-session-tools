@@ -269,7 +269,9 @@ body =
                     <> "--current reads GitHub's body, saves it and prints it as an indented block, cut at "
                     <> show currentBodyShown
                     <> " characters on a line boundary, then one line naming the lines left out; the whole body "
-                    <> "is in pulls/<pr>.json and under --json. --dry-run runs every pre-check, sends nothing and "
+                    <> "is in "
+                    <> pullStateFileHelp
+                    <> " and under --json. --dry-run runs every pre-check, sends nothing and "
                     <> "reports the request (the text form on the line after the verdict, the JSON form in its "
                     <> "request field). The request count per run below is the read, the replace and the read-back; "
                     <> show getPullRequests

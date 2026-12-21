@@ -5,8 +5,9 @@ REST POST or PATCH, or a GraphQL mutation with its name and document,
 'MutationCall'), that request as JSON and as one printed line
 ('writeRequestLine': the verb, the path, a mutation's name), and the
 answer an interpreter gives ('WriteAnswer': the reply when it posted,
-the request when it did not). The request is built before either
-interpreter runs, so the one a dry run shows is the one a post sends.
+the request when it did not). Both interpreters take the request from
+the one builder per operation, so the one a dry run shows is the one a
+post sends.
 -}
 module AgentSessionTools.GitHub.Write
     ( WriteMode (..)

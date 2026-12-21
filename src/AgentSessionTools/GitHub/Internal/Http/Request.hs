@@ -6,7 +6,8 @@ User-Agent, the token and its latest request's start), what a request is
 that leaves the API host and carries no token), 'fetch', which waits the
 turn, sends, retries a read and classifies the reply ('fetchWith' with a
 classifier of the caller's), and the REST API version every request to
-the API host pins ('apiVersion'). Every wait goes through the 'Clock' effect.
+the API host pins ('apiVersion'). Every timed wait (the turn and the
+retries) goes through the 'Clock' effect.
 -}
 module AgentSessionTools.GitHub.Internal.Http.Request
     ( -- * Clients

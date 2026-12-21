@@ -5458,25 +5458,28 @@ The principle applied:
   sentences named, a help's state file to the function that builds its
   path, so far stated by the tests' headers and the haddocks of the three
   help constants; the gate helps, which named the file with no such test,
-  gain it here, so the law line is true of every group; the parity cases'
-  request counts and the command words read from `--help` are stated in
-  `docs/agents/testing.md`.
+  gain it here, and the `pr body` help's second spelling of its file is
+  built from the help constant, so the law line is true of every group;
+  the Modules group's "Checked by" line names the command groups' tests,
+  where these ties are checked; the parity cases' request counts and the
+  command words read from `--help` are stated in `docs/agents/testing.md`.
 - A clause naming a consumer that was a module's only stated reason to
   exist is restated as the module's own fact: `GitHub.Client` is the one
   way through the GitHub fence to the HTTP `Client`; `Text` holds the
   shared helpers so no module spells its own.
 
-Three rulings came with the sweep: `Pull.State` keeps its file's contract
+Four rulings came with the sweep: `Pull.State` keeps its file's contract
 (the body saved exact, a later replace comparing by equality and refusing
 a body that moved) without the commands that write and read it;
 `test/Main.hs` keeps the evidence for running the suite on one thread
 (the race it avoids, 6 of 10 runs red), which the tests law's "disabled
 at once, with its evidence" asks for, over the writing law's "nothing git
-records"; the `fanInLimit` haddock, as above. The Output law's line
+records"; the `fanInLimit` haddock, as above; and the Output law's line
 "Every wait goes through the `Clock` effect" and `docs/agents/cli.md`'s
 "every wait on a fixed clock" take "timed wait", since the supervisor's
-wait on its child is an event wait outside the effect, which the clock's
-own header now says.
+wait on its child and a request's wait on its reply are event waits
+outside the effect, as the clock's own header now says of the timed
+waits.
 
 Refused: a parser for clauses naming a consumer (the entry "The module
 map goes; a module's header is its map entry" refused the same: the
@@ -5486,7 +5489,7 @@ module's reader looks for the reads it decides over, and the pointer is
 the module's own statement of what it does not hold); a current fan-in
 figure in the haddock (it drifts silently, as it had: the entry "The
 first milestone audit, one ticket late" found it stale and set it to the
-measure of the day, 32, which the suite's line then passed, at 78).
+measure of the day, 32, which the suite's line has since printed at 78).
 
 Doubts: a clause naming a consumer sometimes carries the only hint of a
 module's reason to exist, and when it does the reason is restated as the
@@ -5498,12 +5501,12 @@ test, which the law now says once for each tie and the header no longer
 repeats; a pointer re-pointed can go stale again, and the close
 checklist's modules-against-headers read is the loop that catches it;
 the four renderer headers beside the two the finding named were no line
-of this ticket, and the filing rule would have sent them to a new
-headers sweep ticket, this one being In Progress, which the entry "Two
-run tiers, a filing rule for small findings, the theorem read at
-milestone closes, and a shipped design section stops being patched"
-refused as a fix inside another ticket, its reason that a sweep line
-keeps each fix reviewable against its own text; they are in this change
+of this ticket; the filing rule would have sent them to a new headers
+sweep ticket, this one being In Progress, and the entry "Two run tiers,
+a filing rule for small findings, the theorem read at milestone closes,
+and a shipped design section stops being patched" refused a fix inside
+another ticket, its reason that a sweep line keeps each fix reviewable
+against its own text; they are in this change
 because it rewrites the same clause in two of them, so the six are
 reviewed against one clause's text, and are named here so the overlap is
 seen; four copies left in the old form would state one fact two ways; a

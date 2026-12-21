@@ -1,8 +1,9 @@
 {- | The gate commands on the fakes, through the public surface alone
 (the pure decisions are "AgentSessionTools.Gate.DecisionsTest", inside
 the fence): the record's codec, with a property where it round-trips
-and the golden of its file; the supervisor's argv and the paths; each
-command on the fakes, one case per liveness, per refusal and per error
+and the golden of its file; the supervisor's argv and the paths, with
+the help's state file tied to the path rule's; each command on the
+fakes, one case per liveness, per refusal and per error
 constructor, the exits tied to each command's help list, a golden per
 report; and one real supervisor run of a command killed by a signal.
 The one choice here: the header lines are built through 'headerLine',
