@@ -8,18 +8,22 @@ Nine commands exist today:
   gh's login, the token, the state dir, git and gh). The files it names:
   [docs/use/gate-and-ps.md](docs/use/gate-and-ps.md#where-the-files-are).
 - `scan`: finds private terms (the names, hosts and paths the profiles list,
-  plus the two terms built into the tool) in the tracked files, in the
-  commit messages since the merge base with the default branch and in the
-  lines those commits added. A profile's `[[private.allow]]` entries (each
-  a `term` and its `paths`, as `profiles/example.toml` shows) allow a term
+  plus the two AI-attribution terms built into the tool, the attribution
+  trailer and the attribution line) in the tracked files, in the commit
+  messages since the merge base with the default branch and in the lines
+  those commits added. A profile's `[[private.allow]]` entries (each a
+  `term` and its `paths`, as `profiles/example.toml` shows) allow a term
   of that profile, such as a maintainer address, in the tracked files the
   entry names (a package file, say): on disk and in the lines commits added
-  to them, never in a commit message. The entries count while that profile
-  is the one in use (the one `--profile` names, else the one whose origin
-  matches the checkout's; the terms still come from every profile). An
-  allowed find is not reported and does not make the scan exit 1; the scan
-  prints, per entry, how many it allowed. An entry naming a path git does
-  not track stops the scan with exit 2 before any file is read.
+  to them, never in a commit message, nor in a line added to a file whose
+  name holds a double quote, a backslash or an ASCII control character.
+  The entries apply only while that profile is the one in use (the one
+  `--profile` names, else the one whose origin matches the checkout's).
+  The terms still come from every profile. An allowed hit is not listed
+  and does not make the scan exit 1; the scan prints, per entry, how many
+  it allowed. An entry naming a path git does not track stops the scan
+  with exit 2 before any file is read. The `pr open` and `pr body`
+  pre-checks still refuse an allowed term: a posted text has no path.
 - `gate`: a build or test command started detached from the session and
   waited on by its log (`gate launch NAME -- CMD ARGS...`,
   `gate wait NAME [--bound SECS]`, `gate status`, `gate log NAME`,

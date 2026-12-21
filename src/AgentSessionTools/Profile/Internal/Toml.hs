@@ -276,8 +276,8 @@ privateTable = do
 
 
 -- | One @[[private.allow]]@ table: @term@ one of @[private]@'s @terms@,
--- as spelled there, and never a term built into the tool ('isHeld':
--- @heldTerms@, in any letter case); @paths@ one path or more, none
+-- as spelled there, and never a term built into the tool in any letter
+-- case and with the same word end ('isHeld'); @paths@ one path or more, none
 -- empty, each taken as written: nothing here asks git whether it is
 -- tracked. The scan asks git when it runs (@untrackedAllowPaths@ in
 -- "AgentSessionTools.Scan.Internal.Allow"), matching a path exactly, as

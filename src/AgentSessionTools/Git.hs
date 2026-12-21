@@ -9,8 +9,9 @@ messages and the added lines since it, through the @git@ program run as
 an argv over the 'Process' effect. Every read is local: nothing here
 touches the network or writes to the checkout. The remote is the one named
 @origin@. What git prints is parsed by "AgentSessionTools.Git.Internal.Output",
-re-exported here. Why git gave no answer is 'GitFailure', with its exit
-function beside it.
+re-exported here, with 'quotedByGit', whether git quoted a path it
+printed. Why git gave no answer is 'GitFailure', with its exit function
+beside it.
 -}
 module AgentSessionTools.Git
     ( Git (..)
@@ -357,8 +358,9 @@ runGitProcess = interpret_ $ \case
             <$> git
                 ReadAddedLines
                 root
-                -- Each -c sets a key for this one git run, over the checkout's
-                -- and the user's config; nothing is written (@git(1)@, @-c@).
+                -- Each -c sets a key for this one git run and overrides the
+                -- checkout's and the user's config; nothing is written
+                -- (@git(1)@, @-c@).
                 -- core.quotePath=false prints a non-ASCII path in a +++ header
                 -- raw, as ls-files -z lists it, so the path matches its tracked
                 -- entry (@git-config(1)@, @core.quotePath@).
@@ -368,9 +370,10 @@ runGitProcess = interpret_ $ \case
                 -- (@git-config(1)@, @diff.suppressBlankEmpty@).
                 -- log.showRoot=true is git's default, set here to override a
                 -- config that turns it off: with it off git prints no patch for
-                -- the root commit, so the read would miss the root commit's
-                -- added lines, with no base or with a root commit merged into
-                -- the range (@git-config(1)@, @log.showRoot@).
+                -- the root commit, so the read would miss a root commit's added
+                -- lines: with no base, the first commit's; with a base, those
+                -- of any root commit a merge brought into the range
+                -- (@git-config(1)@, @log.showRoot@).
                 [ "-c"
                 , "core.quotePath=false"
                 , "-c"

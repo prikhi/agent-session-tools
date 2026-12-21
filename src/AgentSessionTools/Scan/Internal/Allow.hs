@@ -15,7 +15,7 @@ import Data.Maybe (listToMaybe)
 import Data.List.NonEmpty qualified as NE
 import Data.Set qualified as Set
 
-import AgentSessionTools.Git (TrackedFile (..))
+import AgentSessionTools.Git (TrackedFile (..), TrackedKind (..))
 import AgentSessionTools.Private (isHeld, matchesAlike)
 import AgentSessionTools.Profile (AllowEntry (..))
 import AgentSessionTools.Scan.Types
@@ -26,17 +26,19 @@ import AgentSessionTools.Scan.Types
     )
 
 
--- | Every path of the allow entries that git does not track, with its
--- entry's term, in the entries' order, as the Left; Right when every
--- path is tracked. A path counts as tracked only when it is spelled as
+-- | Every path of the allow entries that git does not track as a file,
+-- with its entry's term, in the entries' order, as the Left; Right when
+-- every path is such a file. A path counts only when it is spelled as
 -- git names it, relative to the checkout root: no glob, no @./@, and no
--- directory (git tracks files only). From one entry naming @a.cabal@ and
--- @gone.txt@, with only @a.cabal@ tracked, the Left holds @gone.txt@
--- alone, with that entry's term.
+-- directory. A submodule's path counts as untracked too: git tracks a
+-- submodule as one entry at its directory path, and the scan reads no
+-- file in it, so an entry naming it could allow nothing. From one entry
+-- naming @a.cabal@ and @gone.txt@, with only @a.cabal@ tracked, the Left
+-- holds @gone.txt@ alone, with that entry's term.
 untrackedAllowPaths :: [AllowEntry] -> [TrackedFile] -> Either (NonEmpty UntrackedAllowPath) ()
 untrackedAllowPaths entries files = maybe (Right ()) Left $ NE.nonEmpty untracked
   where
-    tracked = Set.fromList $ map (.path) files
+    tracked = Set.fromList [file.path | file <- files, file.kind /= Submodule]
     untracked =
         [ UntrackedAllowPath {term = entry.term, path}
         | entry <- entries
@@ -49,16 +51,18 @@ untrackedAllowPaths entries files = maybe (Right ()) Left $ NE.nonEmpty untracke
 -- the count it allowed. An entry allows a hit when the hit's term
 -- matches the entry's term alike ('matchesAlike': the same case-folded
 -- text, and both or neither matching only at a word's end) and the hit
--- sits in a file the entry names ('matchableFile'). Alike, since the
--- hit's term may be another profile's spelling. A hit two entries allow
--- counts for the first. A hit of a term built into the tool ('isHeld':
--- @heldTerms@, not read from any profile) is never allowed, whatever
--- the entries. Nor is a hit in a line whose file git quoted in the
--- @+++@ header: the hit's file then begins with a double quote and holds
--- escapes, so it is not the file's path, and no entry can name it
--- ('matchableFile'). From the hits of @me@ in @a.cabal@ and in a commit
--- message, with one entry allowing @me@ in @a.cabal@, it is the commit
--- message's hit, and that entry with 1.
+-- sits in a file the entry names ('matchableFile'). The match is alike
+-- because the hit's term may be another profile's spelling. A hit two
+-- entries allow counts for the first. A hit of a term built into the
+-- tool, read from no profile ('isHeld'), is never allowed, whatever the
+-- entries: those two terms are the ones the tool refuses everywhere, in
+-- a posted text as in the tree. Nor is a hit in a line whose file git
+-- quoted in the @+++@ header ('matchableFile'). The hit's @file@ field
+-- then holds git's quoted spelling, a leading double quote and escapes;
+-- that is not the tracked path, so no entry can name it. From the hits
+-- of @me@ in @a.cabal@ and in a commit message, with one entry allowing
+-- @me@ in @a.cabal@, it is the commit message's hit, and that entry
+-- with 1.
 allowHits :: [AllowEntry] -> [PrivateTermHit] -> ([PrivateTermHit], [AllowedHits])
 allowHits entries found =
     ( [hit | (hit, Nothing) <- judged]

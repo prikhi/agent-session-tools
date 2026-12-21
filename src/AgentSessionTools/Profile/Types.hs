@@ -333,15 +333,16 @@ data Puppeteer = Puppeteer
 -- | @[private]@.
 data PrivateProfile = PrivateProfile
     { terms :: [Term]
-    -- ^ Never posted; in the tree, a hit everywhere except at the paths
-    -- that an allow entry of the profile in use names for the term
-    -- (@terms@). The scan checks every profile's terms, so a term listed
-    -- here is a hit in other checkouts too.
+    -- ^ Each term is never posted; in the tree it is a hit everywhere
+    -- except at the paths that an allow entry of the profile in use names
+    -- for it (@terms@). The scan checks every profile's terms, so a term
+    -- listed here is a hit in other checkouts too.
     , allow :: [AllowEntry]
-    -- ^ The terms this profile's checkout may carry at named tracked
-    -- files, in force only while this profile is the one in use: the one
-    -- @--profile@ names, else the one matching the checkout's origin
-    -- (@[[private.allow]]@); none when the key is absent.
+    -- ^ The allow entries: each allows one of this profile's terms at
+    -- named tracked files of a checkout, in force only while this profile
+    -- is the one in use: the one @--profile@ names, else the one matching
+    -- the checkout's origin (@[[private.allow]]@); none when the key is
+    -- absent.
     }
     deriving stock (Eq, Show)
 
@@ -349,15 +350,20 @@ data PrivateProfile = PrivateProfile
 -- | One @[[private.allow]]@ table: one of @[private]@'s @terms@ and the
 -- tracked files where @scan@ neither reports a hit of the term nor
 -- fails on it, while this profile is the one in use; anywhere else a hit
--- of the term fails the scan.
+-- of the term fails the scan. In a file whose name holds a double quote,
+-- a backslash or an ASCII control character the term is allowed on disk
+-- only: a hit in a line a commit added to that file still fails the
+-- scan.
 data AllowEntry = AllowEntry
     { term :: Term
     -- ^ One of @[private]@'s @terms@, spelled as it is listed there;
-    -- never a term built into the tool, the attribution trailer or the
-    -- attribution line, in any letter case (@term@).
+    -- never one of the two terms built into the tool (the attribution
+    -- trailer and the attribution line), in any letter case and with the
+    -- same word end (@term@).
     , paths :: NonEmpty FilePath
     -- ^ Tracked files, each spelled as git names it from the checkout
     -- root (@git ls-files -z@, which prints a name unquoted): one file
-    -- per path, matched exactly, no glob and no directory (@paths@).
+    -- per path, matched exactly, no glob, no directory and no submodule
+    -- (@paths@).
     }
     deriving stock (Eq, Show)

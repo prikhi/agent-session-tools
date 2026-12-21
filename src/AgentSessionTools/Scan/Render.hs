@@ -1,13 +1,18 @@
 {- | The text of the @scan@ report. An allow entry is one
 @[[private.allow]]@ table of the profile in use: a term and the tracked
-files it may appear in; the hits it allows are left out of the report's
+files it may appear in. The hits it allows are left out of the report's
 hits: they neither fail the verdict nor print a hit line. The text is
-the verdict with the counts (and, when it is not 0, how many hits the
-allow entries allowed), then one aligned line per hit: its kind, its
-site and the term as configured; then one line per allow entry: its
-files, its term and how many hits it allowed, 0 included. The tool's
-own words are ASCII, and the first line says whether the scan found a
-private term. A path and a term come from git or the profile, not the
+the verdict with the counts, then one aligned line per hit: its kind,
+its site and the term as configured; then one aligned line per allow
+entry: its files, its term and how many hits it allowed, 0 included. An
+entry's count covers the files on disk and the lines commits added to
+them, so one occurrence can count twice. When the entries' total is not
+0 the verdict counts the allowed hits before the files and commits: on
+OK every hit was allowed (@all allowed@); on FAIL the total is beyond
+the hits listed (@N more allowed@). At 0 the verdict reads @no private
+term@ or counts the hits alone. The tool's own words are ASCII, and the
+first line says whether the scan found a private term that no allow
+entry allows. A path and a term come from git or the profile, not the
 tool: a character in them that would break the line (the line separator
 U+2028, the paragraph separator U+2029, or any control but the tab) is
 shown as @?@.
@@ -39,25 +44,30 @@ import AgentSessionTools.Text (count, plainText, showText)
 -- line per allow entry: its files, its term, and how many hits it
 -- allowed (not counted as hits, so they do not fail the scan). From a
 -- report of one hit of @secret-host@ in @src/a.hs@ line 12 over three
--- files and two commits, with an entry for @me@ in @a.cabal@ that
--- allowed two hits, the text is
--- @FAIL: 1 private term hit in 3 files and 2 commits, 2 hits allowed@,
+-- files and two commits, with an entry for the term @me@ in @a.cabal@
+-- that allowed two hits, the text is
+-- @FAIL: 1 private term hit, 2 more allowed, in 3 files and 2 commits@,
 -- then @file    src/a.hs:12  secret-host@, then
 -- @allowed a.cabal  me  2 hits@.
 renderScan :: ScanReport -> Text
 renderScan report =
     T.unlines $ [verdict] <> map hitLine report.hits <> map allowedLine report.allowed
   where
-    verdict
-        | null report.hits = "OK: no private term in " <> scanned <> allowedTotal
-        | otherwise =
-            "FAIL: " <> count (length report.hits) "private term hit" <> " in " <> scanned <> allowedTotal
-    -- The total the allow entries allowed goes on the verdict line when it
-    -- is not 0, so the first line alone shows that allowed terms are still
-    -- in the files, even on OK.
-    allowedTotal = case sum $ map (.hitsAllowed) report.allowed of
-        0 -> ""
-        total -> ", " <> count total "hit" <> " allowed"
+    -- The allowed hits go on the verdict line when their total is not 0,
+    -- so the first line alone shows that allowed terms are still in the
+    -- files, even on OK; the line says "no private term" only when none
+    -- was found.
+    verdict = case (length report.hits, sum $ map (.hitsAllowed) report.allowed) of
+        (0, 0) -> "OK: no private term in " <> scanned
+        (0, total) -> "OK: " <> count total "private term hit" <> ", all allowed, in " <> scanned
+        (found, 0) -> "FAIL: " <> count found "private term hit" <> " in " <> scanned
+        (found, total) ->
+            "FAIL: "
+                <> count found "private term hit"
+                <> ", "
+                <> showText total
+                <> " more allowed, in "
+                <> scanned
     scanned =
         count report.filesScanned "file"
             <> " and "
@@ -84,13 +94,15 @@ renderScan report =
         T.justifyLeft 8 ' ' "allowed"
             <> T.justifyLeft filesWidth ' ' (files entry)
             <> "  "
-            <> termText entry.term
+            <> T.justifyLeft termWidth ' ' (termText entry.term)
             <> "  "
             <> count entry.hitsAllowed "hit"
     -- The hit lines align among themselves and the allowed lines among
-    -- themselves: one entry's long path list widens no hit line.
+    -- themselves: one entry's long path list widens no hit line. An
+    -- allowed line pads its files and its term, so the counts align too.
     siteWidth = maximum $ 1 : map (T.length . site . (.site)) report.hits
     filesWidth = maximum $ 1 : map (T.length . files) report.allowed
+    termWidth = maximum $ 1 : map (T.length . termText . (.term)) report.allowed
     -- A path and a term come from git or the profile, not the tool, so
     -- the files, the term and the site each go through 'plainText', which
     -- shows a line-breaking character as @?@.

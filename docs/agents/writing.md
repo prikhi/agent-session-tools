@@ -59,8 +59,8 @@ data Exit
       -- planned.
       Done
     | -- | The subject failed: a red required check, a gate that exited nonzero
-      -- or vanished, a broken doctor line, or a private term no allow entry
-      -- allows.
+      -- or vanished, a broken doctor line, or a private term that no allow
+      -- entry (a profile's [[private.allow]] table) allows.
       SubjectFailed
 ```
 

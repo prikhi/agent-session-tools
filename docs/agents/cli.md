@@ -80,9 +80,10 @@ here, and each says where the repository checks it.
   several pre-checks prints every refusal, then one next line, or, where
   each pre-check presupposes the one before, the first that fits (`checks
   rerun`). An error that names several paths prints one stop line per
-  path, entry by entry: `scan` prints one for each path an allow entry of
-  the profile in use names that git does not track, exit 2, before any
-  file is read. Checked by the render test of each stop line; review.
+  path, in entry order. `scan` prints one for each path that an allow
+  entry of the profile in use (see Writes, below) names and git does not
+  track. It exits 2, before it reads any file. Checked by the render test
+  of each stop line; review.
 - No prompt, ever. A missing value is a usage error (exit 2) that names the
   flag. Checked by the parse-table test (`AgentSessionTools.CliTest`);
   review.
@@ -133,8 +134,8 @@ codes; the parse-table test reads every command's `--help`.
 | exit | meaning | what the agent does |
 | --- | --- | --- |
 | 0 | done: the report printed, the gate passed, the write landed as planned | continue |
-| 1 | the subject failed: a red required check, a gate that exited nonzero or vanished, a broken doctor line, a private term found that no `[[private.allow]]` entry of the profile in use allows (Writes) | read the report and fix the subject |
-| 2 | the call or the profile is what to fix: a usage or profile error, an allow entry naming a path git does not track, a call naming a pull request GitHub does not have (`pr ready` refuses first with 3: its one search cannot tell a missing number from another's), or a file the call names that is not there; a read may have run, nothing was written | fix the call or the profile |
+| 1 | the subject failed: a red required check, a gate that exited nonzero or vanished, a broken doctor line, a private term found that no `[[private.allow]]` entry of the profile in use allows (see Writes, below) | read the report and fix the subject |
+| 2 | the call or the profile is what to fix: a usage or profile error, an allow entry naming a path git does not track, a call naming a pull request GitHub does not have (`pr ready` refuses first with 3: its one search cannot tell a missing number from another's), or a file the call names that is not there; a read may have run, nothing was written | fix the call or the profile, or what the stop line names |
 | 3 | refused before any write, by a pre-check or by GitHub's own refusal of the write (a 401 or 403 on a write, a 409 or a 422, or a mutation answered with `errors`); the message names the next command when one exists | run the next command, or fix what the refusal names |
 | 4 | not finished: the subject is still running (a wait's bound elapsed, or a status read found it pending); state saved where the command keeps state | call again, or wait |
 | 5 | written, but the read-back differs from the plan | check by hand before anything else |
@@ -220,20 +221,27 @@ What a poll of `gate wait` sees, the first row that fits winning:
   `scan` runs with over the tree. Each `[[private.allow]]` entry of the
   profile in use names one of that profile's own terms and the tracked
   files where `scan` allows it; an entry acts for `scan` only. `scan` does
-  not list such a hit and does not exit 1 on it. It prints one `allowed`
-  line per entry, counting the hits that entry allowed, and, when the
-  total is not 0, the total on the verdict line (the entry "A profile's
-  allow entries scope one of its terms to named paths of the checkout it
-  is in use for" in `docs/agents/decisions.md`). A hit in a commit
-  message, or in a line added under a path git quotes, is never allowed.
-  A posted text has no path, so the pre-checks refuse an allowed term all
-  the same: their type takes a term list and no path (`checkText` in
+  not list a hit an entry allows, and does not exit 1 on it. It prints
+  one `allowed` line per entry with the hits that entry allowed, in
+  aligned columns; a hit on disk and the same line added by a commit
+  count as two. When the entries' sum is not 0, the verdict line counts
+  it too, before the files and commits: `OK: 3 private term hits, all
+  allowed, in ...` when every hit was allowed, `FAIL: 1 private term hit,
+  3 more allowed, in ...` when some were not; at 0 the verdict is
+  unchanged (the entry "A profile's allow entries scope one of its terms
+  to named paths of the checkout it is in use for" in
+  `docs/agents/decisions.md`). A hit in a commit message, or in a line a
+  commit added to a file whose name git quotes (one holding a double
+  quote, a backslash or an ASCII control character), is never allowed;
+  nor is a hit of a term built into the tool. A posted text has no path,
+  so the pre-checks refuse an allowed term all the same: their type takes
+  a term list and no path (`checkText` in
   `AgentSessionTools.Pull.Internal.Prechecks`). A posting command whose
   request carries no text of ours runs no such pre-check: `checks rerun`
   posts an empty object to a path built from the profile's repository and
   a job id, so there is no text to scan. Checked by the scan tests over
-  the built-in terms and the allow entries, and by the pre-check tests of
-  `pr open` and `pr body`, the writers that post text.
+  the terms built into the tool and the allow entries, and by the
+  pre-check tests of `pr open` and `pr body`, the writers that post text.
 - The `pr` writes (`pr open`, `pr ready`, `pr body N FILE`) run every
   pre-check first and print every refusal at once, then one next line. A
   body is sent normalized (line ends to `\n`, trailing spaces and tabs

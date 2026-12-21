@@ -60,10 +60,11 @@ runDoctor shared = do
 -- | Run @scan@: the checkout; the terms of every profile on the machine;
 -- from the profile in use (the one @--profile@ names, else the one
 -- matching the checkout's origin) the base and the @[[private.allow]]@
--- entries, no entries and the base @origin/HEAD@ when no profile is in
--- use. Exit 1 when a term is found outside what an entry allows; exit 2
--- when an entry names a path git does not track; exit 6 when git or a
--- tracked file cannot be read.
+-- entries. The base is @origin/HEAD@ when no profile is in use or it
+-- sets no @default-base@; there are no entries when none is in use. Exit
+-- 1 when a hit no entry allows is found; exit 2 when an entry names a
+-- path git does not track; exit 6 when git or a tracked file cannot be
+-- read.
 runScan :: Shared -> IO ()
 runScan shared = do
     cwd <- getCurrentDirectory

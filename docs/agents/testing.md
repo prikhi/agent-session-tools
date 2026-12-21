@@ -364,27 +364,29 @@
   there stops with exit 6. Four more feed `scan`, the same way, in
   `Console.AgentSessionTools.Command.Doctor`'s `runScan`: the base
   (`defaultBaseRef` over the `default-base` of the profile in use, the
-  one `--profile` names, else the one whose `origin` key names the
-  checkout's origin repository; `defaultBaseRef` is tested in
+  one `--profile` names, else the one whose `[repository] origin`
+  matches the checkout's origin; `defaultBaseRef` is tested in
   `GitTest`); the terms (`scanTerms setting.profiles`; `scanTerms` is
   tested in `ScanTest`); the allow entries of the profile in use alone,
-  though the terms are every profile's (`allow = maybe [] (.allow) $
-  (.profile.private) =<< profileInUse setting`, none when no profile is
-  in use or it has no `[private]` table, handed to `scan`, whose allow
-  cases are `ScanTest`'s); and the stops' printing (`orStops` calling
-  `scanStops`, whose lines are `RenderTest`'s). Their live runs at the
-  close, as `ScanTest`'s coverage-gap note lists them:
-  - `scan` over the tool's own tree with the profile in use: `OK: no
-    private term`, exit 0;
+  though the terms are every profile's. There are none when no profile
+  is in use, or when it has no `[private]` table (`allow = maybe []
+  (.allow) $ (.profile.private) =<< profileInUse setting`, handed to
+  `scan`; its allow cases are `ScanTest`'s). And the stops' printing
+  (`orStops` calling `scanStops`, whose lines are `RenderTest`'s). Their
+  live runs at the close, as `ScanTest`'s coverage-gap note lists them;
+  the first run checks the terms line, the second and third the allow
+  line, the fourth the stops' printing and the fifth the base line:
+  - `scan` over the tool's own tree with the profile in use: a verdict
+    beginning `OK: no private term`, exit 0;
   - a scratch checkout under a profile whose `[[private.allow]]` entry (a
     `term` and its `paths`, as `profiles/example.toml` shows) allows a
-    term at a path: one `allowed` line, and `1 hit allowed` on the
-    verdict line;
+    term at a path: one `allowed` line, and a verdict counting that hit
+    as allowed (`OK: 1 private term hit, all allowed, in ...`);
   - the same checkout under a profile with no entry, while another
     profile on the machine allows that term at a path the checkout does
-    not track: the term a hit, exit 1, and no stop line (were every
-    profile's entries pooled, the untracked path would stop the scan,
-    exit 2);
+    not track: the term is a hit, exit 1, and no stop line prints. Had
+    the scan used every profile's entries, the untracked path would stop
+    it with exit 2;
   - a profile whose allow entries name two paths git does not track: two
     stop lines and exit 2;
   - a scratch checkout under a profile whose `default-base` names a

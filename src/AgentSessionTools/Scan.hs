@@ -1,25 +1,25 @@
 {- | @agent-session-tools scan@: the private-terms scan over the tracked
 files as they are on disk, the commit messages since the merge base with
-the default branch, and the lines those commits added. The terms are the
-union of every profile's plus the terms built into the tool
+the input's base ref (the caller passes the profile's default branch),
+and the lines those commits added. The terms are the union of every
+profile's plus the terms built into the tool
 ("AgentSessionTools.Private"). A binary file, a symbolic link and a
 submodule are skipped and counted; a tracked file gone from the disk is
 not scanned. With no merge base (a ref never fetched, as the tool's own
 checkout before its first push), every commit @HEAD@ reaches is scanned.
 The input ('ScanInput') carries the allow entries of the profile in use
-(the one @--profile@ names, else the one whose @repository.origin@ the
-checkout's origin URL names), none when no profile is in use. An allow
-entry allows its term in the files it names: a hit of the term in such a
-file, on disk or in a line a commit added to it, is left out of the
-report's hits and counted under the entry. The entry's term matches a
-hit's term alike (@matchesAlike@ in "AgentSessionTools.Private": the
-same case-folded text and the same word end), so another profile's
-spelling of the term is allowed too. A hit in a commit message, a hit of
-a term built into the tool, or a hit in a line under a @+++@ header git
-quoted is never allowed. Why the scan could not run is 'ScanError', with
-its exit function 'scanErrorExit'. The report, with 'scanExit', and the
-hit and allow types are "AgentSessionTools.Scan.Types", re-exported here;
-what the allow entries decide is "AgentSessionTools.Scan.Internal.Allow".
+(the one @--profile@ names, else the one whose @[repository] origin@
+matches the checkout's origin), none when no profile is in use. An allow
+entry allows its term in the files it names, on disk and in the lines
+commits added to them; a hit it allows is left out of the report's hits
+and counted under the first entry that allows it. An entry allows a hit
+whose term equals its own up to letter case, with both or neither
+matching only at a word's end (@matchesAlike@ in
+"AgentSessionTools.Private"). Why the scan could not run is 'ScanError',
+with its exit function 'scanErrorExit'. The report, with 'scanExit', and
+the hit and allow types are "AgentSessionTools.Scan.Types", re-exported
+here; what the allow entries decide, and what is never allowed, is
+"AgentSessionTools.Scan.Internal.Allow".
 -}
 module AgentSessionTools.Scan
     ( -- * The report
@@ -117,9 +117,10 @@ data ScanError
     | -- | A tracked file could not be read.
       ScanFileUnreadable FileFailure
     | -- | An allow entry of the profile in use names a path that is not a
-      -- tracked file as git names it: every such path, in the entries'
-      -- order. Such an entry allows no hit while the path is untracked
-      -- and would allow one once it is tracked, so the scan does not run.
+      -- tracked file spelled as git lists it (a submodule's path counts,
+      -- since the scan reads no file in it): every such path, in the
+      -- entries' order. Such an entry would allow its term in a file added
+      -- at that path later, so the scan does not run.
       AllowPathsUntracked (NonEmpty UntrackedAllowPath)
     deriving stock (Eq, Show)
 
@@ -150,8 +151,9 @@ binaryWindow = 8000
 -- commit's message and the lines it added; the hits the allow entries
 -- allowed are counted apart. Answers a 'ScanError' when git gave no
 -- answer, a tracked file could not be read, or an allow entry names a
--- path that is not a tracked file as git names it (a glob, a @./@ prefix
--- or a directory counts as untracked; checked before any file is read).
+-- path that is not a tracked file spelled as git lists it (a glob, a
+-- @./@ prefix, a directory or a submodule counts as untracked; checked
+-- before any file is read).
 scan :: (Git :> es, Files :> es) => ScanInput -> Eff es (Either ScanError ScanReport)
 scan input = runExceptT $ do
     files <- git $ trackedFiles input.root

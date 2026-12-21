@@ -161,13 +161,15 @@ tests =
                                     <> entryOf "host\\\\b" "[\"c.txt\"]"
                 fmap (map (\entry -> (renderTerm entry.term, NE.toList entry.paths)) . (.allow)) profile.private
                     @?= Just [("me@example.org", ["pkg/a.cabal", "b.txt"]), ("host\\b", ["c.txt"])]
-                refusedWith "term" $ privateWith $ entryOf "other@example.org" "[\"a\"]"
+                -- A refusal reads "<key>: <reason>", so the key with its colon is the fragment that
+                -- shows which key refused; the bare key would also match a reason naming it.
+                refusedWith "term:" $ privateWith $ entryOf "other@example.org" "[\"a\"]"
                 -- Only the letter case differs from the listed spelling: refused by key, and the refusal names the
                 -- spelling rule. The scan ignores case, but an entry names its listed term letter for letter.
-                refusedWith "term" $ privateWith $ entryOf "ME@example.org" "[\"a\"]"
+                refusedWith "term:" $ privateWith $ entryOf "ME@example.org" "[\"a\"]"
                 refusedWith "as spelled there" $ privateWith $ entryOf "ME@example.org" "[\"a\"]"
                 -- host is not host\b: the word end is part of the term.
-                refusedWith "term" $ privateWith $ entryOf "host" "[\"a\"]"
+                refusedWith "term:" $ privateWith $ entryOf "host" "[\"a\"]"
                 refusedWith "paths" $ privateWith $ entryOf "me@example.org" "[]"
                 refusedWith "paths" $ privateWith $ entryOf "me@example.org" "[\"\"]"
                 refusedWith "typo" $ privateWith $ entryOf "me@example.org" "[\"a\"]" <> "typo = 1\n"
@@ -175,12 +177,17 @@ tests =
                 -- A term built into the tool (the attribution trailer and the attribution line, 'heldTerms',
                 -- read from no profile) may be listed in [private] terms; no allow entry may name it, in the
                 -- tool's spelling or in other letter case: the parser matches a built-in term ignoring case,
-                -- as the scan matches every term. An entry still names its listed term letter for letter.
+                -- as the scan matches every term. The second case lists and names the term with a \b word
+                -- end: that is another term, so the entry is accepted. In the third case the entry names its
+                -- listed upper-case spelling letter for letter, so only the built-in rule can refuse it.
                 for_ heldTerms $ \heldTerm -> do
                     let held = renderTerm heldTerm
                         heldListed = withTable $ "[private]\nterms = [\"" <> held <> "\"]\n"
                     _ <- assertRight $ parseProfile heldListed
                     refusedWith "built into the tool" $ heldListed <> entryOf held "[\"a\"]"
+                    let heldEnd = held <> "\\\\b"
+                        heldListedEnd = withTable $ "[private]\nterms = [\"" <> heldEnd <> "\"]\n"
+                    _ <- assertRight $ parseProfile $ heldListedEnd <> entryOf heldEnd "[\"a\"]"
                     let heldUpper = T.toUpper held
                         heldListedUpper = withTable $ "[private]\nterms = [\"" <> heldUpper <> "\"]\n"
                     refusedWith "built into the tool" $ heldListedUpper <> entryOf heldUpper "[\"a\"]"

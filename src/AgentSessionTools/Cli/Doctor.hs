@@ -1,5 +1,6 @@
-{- | The @doctor@ and @scan@ specs: their help, the one exit list of each,
-and the requests each makes per run.
+{- | The @doctor@ and @scan@ specs: their help, the one exit list of each
+(the exits beyond 2 and 6, which every command shares), and the requests
+each makes per run.
 -}
 module AgentSessionTools.Cli.Doctor
     ( doctor
@@ -43,10 +44,13 @@ scan =
             { name = "scan"
             , help =
                 "Scan for private terms: the tracked files on disk, the commit messages since the merge base "
-                    <> "with the default branch, and the lines those commits added. Run it before a push. The "
-                    <> "profile in use (--profile, else the one matching the checkout's origin) can allow one of "
-                    <> "its terms in named tracked files with [[private.allow]] entries; a hit in a commit "
-                    <> "message, or in an added line under a path git quotes, is never allowed."
+                    <> "with the default branch, and the lines those commits added. Run it before a push. One "
+                    <> "line per hit, then one allowed line per entry with how many hits it allowed. The "
+                    <> "profile in use (--profile, else the one matching the checkout's origin) can allow its "
+                    <> "terms in named tracked files, one term per [[private.allow]] entry; a hit in a commit "
+                    <> "message, a hit of a term built into the tool, or a hit in a line a commit added to a "
+                    <> "file whose name holds a double quote, a backslash or an ASCII control character, is "
+                    <> "never allowed."
             , exits = scanExitHelp
             , requests = scanRequests
             , stateFiles = "none"
@@ -68,7 +72,8 @@ scanRequests :: Int
 scanRequests = 0
 
 
--- | @doctor@'s exits with what each means here: the one list, which
+-- | @doctor@'s exits beyond 2 and 6 (which every command shares) with
+-- what each means here: the one list, which
 -- 'AgentSessionTools.Doctor.doctorExit' ranges over.
 doctorExitHelp :: [(Exit, String)]
 doctorExitHelp = [(Done, "every check passed"), (SubjectFailed, "a check is broken")]

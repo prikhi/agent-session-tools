@@ -236,11 +236,11 @@ data AddedLine = AddedLine
     deriving stock (Eq, Show)
 
 
--- | Whether git quoted the path in its output: the text then begins with
--- a double quote. Even with @core.quotePath=false@, git quotes a path
--- holding a double quote, a backslash or a control character
--- (@git-config(1)@, @core.quotePath@), and such a path is kept as
--- printed, quotes and escapes included ('AddedLine'). From
+-- | Whether git quoted this path when it printed it: a quoted path
+-- begins with a double quote. Even with @core.quotePath=false@, git
+-- quotes a path holding a double quote, a backslash or an ASCII control
+-- character (@git-config(1)@, @core.quotePath@), and such a path is kept
+-- as printed, quotes and escapes included ('AddedLine'). From
 -- @\"tab\\there.txt\"@ it is True; from @pkg/a.cabal@, False.
 quotedByGit :: FilePath -> Bool
 quotedByGit = ("\"" `isPrefixOf`)
@@ -260,9 +260,10 @@ quotedByGit = ("\"" `isPrefixOf`)
 -- the hunk's remaining lines are read as if between hunks, so its added
 -- lines from there on are lost with no error. The command's
 -- @diff.suppressBlankEmpty=false@ keeps an empty context line's space
--- (@git-config(1)@), so no hunk in its output holds an empty line. Its
--- @log.showRoot=true@, git's default, keeps the root commit's patch when
--- a checkout's config turns it off (@git-config(1)@, @log.showRoot@).
+-- (@git-config(1)@), so no hunk in its output holds an empty line. The
+-- command's @log.showRoot=true@, git's default, keeps the root commit's
+-- patch when a checkout or user config turns it off (@git-config(1)@,
+-- @log.showRoot@).
 -- The file is the @+++@ header's path, without the tab git ends it with
 -- when the path holds a space. No git page documents that tab; the
 -- @pkg/my file.cabal@ case in test/AgentSessionTools/GitTest.hs shows it.
@@ -300,9 +301,10 @@ patchLines sha = outside Nothing
     -- Nothing for /dev/null.
     -- TODO: a path git quotes keeps its quotes and escapes here, and
     -- matchableFile in "AgentSessionTools.Scan.Types" lets no profile's
-    -- [[private.allow]] entry match a line under such a header. C-unquote
-    -- the header when such an entry first names a quoted path, and drop
-    -- that rule with it (the Doubts of the allow entries' decision in
+    -- [[private.allow]] entry match a line under such a header. When a
+    -- profile first needs an allow entry for a quoted path, C-unquote the
+    -- header here and remove matchableFile's quotedByGit clause in the
+    -- same change (the Doubts of the allow entries' decision in
     -- docs/agents/decisions.md).
     fileOf header =
         let path = fromMaybe header $ T.stripSuffix "\t" header

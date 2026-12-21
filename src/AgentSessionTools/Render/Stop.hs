@@ -1,16 +1,16 @@
-{- | The stop lines: the stderr line a command prints for each refusal,
-and for an error, one line per path when the error names several
-('Stop', rendered once by 'renderStop'; several at once by
-'renderStops'); the stop
-builders of the wiring's reads (the command line, the profile, the
-checkout, the token), of the local commands (@scan@, @ps@, the @gate@
-commands) and of @threads@ and @watch@, which read GitHub; two builders
-for any command, a read or write of GitHub that failed ('gitHubStop')
-and a state file that could not be used ('stateStop'); and the next
-command @doctor@ under the run's profile ('doctorNext'). The @checks@
-commands' builders are "AgentSessionTools.Render.Stop.Checks", the @pr@
-commands' "AgentSessionTools.Render.Stop.Pull" and the @transcript@
-commands' "AgentSessionTools.Render.Stop.Transcript".
+{- | The stop lines: the stderr line a command prints for each refusal
+and each error ('Stop', rendered once by 'renderStop'; several at once
+by 'renderStops'); an error that names several paths prints one line per
+path. Here too: the stop builders of the wiring's reads (the command
+line, the profile, the checkout, the token), of the local commands
+(@scan@, @ps@, the @gate@ commands) and of @threads@ and @watch@, which
+read GitHub; two builders for any command, a read or write of GitHub
+that failed ('gitHubStop') and a state file that could not be used
+('stateStop'); and the next command @doctor@ under the run's profile
+('doctorNext'). The @checks@ commands' builders are
+"AgentSessionTools.Render.Stop.Checks", the @pr@ commands'
+"AgentSessionTools.Render.Stop.Pull" and the @transcript@ commands'
+"AgentSessionTools.Render.Stop.Transcript".
 -}
 module AgentSessionTools.Render.Stop
     ( Stop (..)
@@ -196,9 +196,11 @@ checkoutStop command cwd failure =
 -- | The scan could not run: one line for a read it could not make, one
 -- line per untracked path an allow entry names. An allow entry is a
 -- profile's @[[private.allow]]@ table: it allows one private term in the
--- tracked files it names. An entry naming an untracked path allows no
--- hit today, but it would allow its term in a file added at that path
--- later; the scan stops rather than skip the entry.
+-- tracked files it names. An entry naming an untracked path would allow
+-- its term in a file added at that path later. Or it names a path no
+-- file can have (a glob, a @./@ prefix, a directory), or a submodule, in
+-- which the scan reads no file. The scan stops rather than skip the
+-- entry.
 scanStops :: ScanError -> NonEmpty Stop
 scanStops = \case
     ScanGitFailed failure ->
@@ -227,11 +229,13 @@ scanStops = \case
             , what =
                 "the allow entry for the term " <> renderTerm untracked.term <> " names a path git does not track"
             , site = T.pack untracked.path
-            , why =
-                "nothing was scanned: the entry would allow the term in a file added at that path later, or no"
-                    <> " file can ever have that name; a path is matched to one tracked file as spelled, no glob,"
-                    <> " no directory; fix the path, drop the path from the entry in [[private.allow]] of the"
-                    <> " profile in use, or add the file to git"
+            , -- The cause first; then what a path must be; then the risk the
+              -- stop averts; then the three fixes.
+              why =
+                "that path is not a tracked file, so nothing was scanned; a path names one tracked file as git"
+                    <> " spells it, with no ./, no glob and no directory; a submodule is not a file the scan"
+                    <> " reads; a file added at that path later would be allowed unseen; fix the path, drop it"
+                    <> " from the entry in [[private.allow]] of the profile in use, or add the file to git"
             , next = Nothing
             }
 

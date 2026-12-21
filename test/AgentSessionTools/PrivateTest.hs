@@ -1,6 +1,9 @@
 {- | The private terms: what a term may be, how it matches, every hit and
-the first, the two terms built into the tool pinned by spellings the tree's own
-scan cannot match, and the union a scan runs with.
+the first, the two terms built into the tool, each checked against a
+spelling that the tree's own scan cannot match, and the union a scan runs
+with. The spellings are built at run time from pieces (@T.replace@ over a
+different literal), so neither term appears whole in this file: the scan
+CI runs over the tool's own tree would find it here otherwise.
 -}
 module AgentSessionTools.PrivateTest
     ( tests
@@ -67,8 +70,8 @@ tests =
                 firstHit [alpha, beta] "none" @?= Nothing
                 everyHit [] text @?= []
         , testCase
-            ( "the attribution trailer's key is built into the tool and spelled as the independent spelling"
-                <> " says, colon included"
+            ( "the attribution trailer's key, colon included, is spelled as the test's own spelling, built"
+                <> " from pieces, says"
             )
             $ do
                 let key = T.replace "_" "-" "Co_Authored_By:"
@@ -79,15 +82,15 @@ tests =
                 within attributionTrailer (T.toLower key) @?= True
                 within attributionTrailer (T.dropEnd 1 key) @?= False
         , testCase
-            ( "the attribution line's phrase is built into the tool and spelled as the independent spelling"
-                <> " says, in any letter case"
+            ( "the attribution line's phrase is spelled as the test's own spelling, built from pieces, says,"
+                <> " and matches in any letter case"
             )
             $ do
                 let phrase = T.replace "_" " " "Generated_with_Cl" <> "aude"
                 renderTerm attributionLine @?= phrase
                 within attributionLine (T.toUpper phrase <> " Code") @?= True
                 within attributionLine (T.dropEnd 1 phrase) @?= False
-        , testCase "every scan's terms: the held terms first, then the lists' terms, each once" $ do
+        , testCase "every scan's terms: the terms built into the tool first, then the lists' terms, each once" $ do
             alpha <- term "alpha"
             beta <- term "beta"
             heldTerms @?= [attributionTrailer, attributionLine]

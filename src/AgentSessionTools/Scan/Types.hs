@@ -139,11 +139,13 @@ instance ToJSON InAddedLineData
 
 -- | The file an allow entry can name for a hit: a tracked file's path, or
 -- the file a commit added the line to, unless git quoted that path in
--- the @+++@ header ('quotedByGit'); a commit message is in no file. For a
--- hit in a line a commit added to @pkg/a.cabal@ it is
--- @Just \"pkg/a.cabal\"@; for one in a line under the header
--- @+++ \"tab\\there.txt\"@ it is @Nothing@, as for a hit in a commit
--- message.
+-- the @+++@ header ('quotedByGit'); a commit message is in no file. A
+-- quoted path gives Nothing because the field keeps git's quoted
+-- spelling, while an entry's paths are checked against the raw tracked
+-- paths. For a hit in a line a commit added to @pkg/a.cabal@ it is
+-- @Just \"pkg/a.cabal\"@; for one in a line of the file tab<TAB>here.txt,
+-- whose path git quotes in the header, it is @Nothing@, as for a hit in
+-- a commit message.
 matchableFile :: HitSite -> Maybe FilePath
 matchableFile = \case
     InFile inFile -> Just inFile.file
@@ -159,15 +161,15 @@ data AllowedHits = AllowedHits
     -- ^ The entry's term, as configured.
     , paths :: NonEmpty FilePath
     -- ^ The files the entry names, each relative to the checkout root as
-    -- git names it and matched whole: no glob, and a directory's path
-    -- matches none of the files under it.
+    -- git names it and matched whole: no glob; a directory's path matches
+    -- none of the files under it, and a submodule's path matches no file.
     , hitsAllowed :: Int
-    -- ^ How many hits of the entry's term in those files, on disk and in
-    -- the lines commits added there (not a line under a @+++@ header git
-    -- quoted), this entry allowed; a hit an earlier entry allowed is not
-    -- counted again. One line gives one hit per spelling of the term the
-    -- scan runs with: when two profiles list the term in different
-    -- cases, one line gives two hits.
+    -- ^ How many hits this entry allowed: hits of its term in those
+    -- files, on disk and in the lines commits added there. A line whose
+    -- file git quoted in the @+++@ header is never counted. A hit an
+    -- earlier entry allowed is not counted again. One line gives one hit
+    -- per spelling of the term the scan runs with: when two profiles list
+    -- the term in different cases, one line gives two hits.
     }
     deriving stock (Eq, Show, Generic)
 

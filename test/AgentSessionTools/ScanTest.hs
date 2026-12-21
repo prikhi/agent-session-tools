@@ -5,28 +5,32 @@ from the disk left out; the two terms built into the tool always among
 the terms, pinned by independent spellings; the union of every profile's
 terms; the scan with no merge base; the allow entries (a term allowed at
 the named paths and a hit everywhere else; the counts; terms equal up to
-letter case, and a word-end spelling apart; a path git does not track, a
-directory among them, stopping the scan before any file is read; no
-entry allowing a term built into the tool, or a line under a header git
-quoted); no GitHub call; the golden of the @--json@ form.
+letter case; a term ending in @\\b@ kept apart from the same term without
+it; a path git does not track, a directory and a submodule among them,
+stopping the scan before any file is read; no entry allowing a term
+built into the tool, or a line under a header git quoted); no GitHub
+call; the golden of the @--json@ form.
 
 Coverage gaps: the wiring's four lines in
 "Console.AgentSessionTools.Command.Doctor" (@runScan@) are outside the
 suite's reach, as every wiring module is. They are: the base from the
 profile in use (@defaultBaseRef@); the terms ('scanTerms'); the allow
 entries of the profile in use alone (@profileInUse@); the stops'
-printing (@scanStops@, @orStops@). Five live runs at the close check
-them by hand:
+printing (@scanStops@, @orStops@). Five runs by hand against real
+checkouts check them. The first run checks the terms line, the second
+and third the allow line, the fourth the stops' printing and the fifth
+the base line:
 
-- @scan@ over the tool's own tree with the profile in use: @OK: no
-  private term@, exit 0.
-- A scratch checkout under a profile whose @[[private.allow]]@ entry
-  allows a term at a path: one @allowed@ line, and @1 hit allowed@ on
-  the verdict line.
+- @scan@ over the tool's own tree with the profile in use: a verdict
+  beginning @OK: no private term@, exit 0.
+- A scratch checkout under a profile whose @[[private.allow]]@ entry (a
+  @term@ and its @paths@, as @profiles/example.toml@ shows) allows a
+  term at a path: one @allowed@ line, and a verdict counting that hit as
+  allowed (@OK: 1 private term hit, all allowed, in ...@).
 - The same checkout under a profile with no entry, while another profile
   on the machine allows that term at a path the checkout does not track:
-  the term a hit, exit 1, and no stop line (were every profile's entries
-  pooled, the untracked path would stop the scan, exit 2).
+  the term is a hit, exit 1, and no stop line prints. Had the scan used
+  every profile's entries, the untracked path would stop it with exit 2.
 - A profile whose allow entries name two paths git does not track: two
   stop lines and exit 2.
 - A scratch checkout under a profile whose @default-base@ names a branch
@@ -261,7 +265,7 @@ tests =
                 exitCode (scanExit report) @?= exitCode Done
                 renderScan report
                     @?= T.unlines
-                        [ "OK: no private term in 2 files and 1 commit, 2 hits allowed"
+                        [ "OK: 2 private term hits, all allowed, in 2 files and 1 commit"
                         , "allowed pkg/a.cabal  maintainer@example.org  2 hits"
                         ]
         , testCase
@@ -269,10 +273,11 @@ tests =
                 <> " per spelling the scan runs with; a hit two entries allow counts for the first"
             )
             $ do
-                -- The profile in use spells the term PRIVATE/ and another profile Private/, so the scan runs
-                -- with both spellings ('scanTerms' over every profile): each of a.txt's two lines holding
-                -- the term gives two hits, four in all, and the first entry allows all four. The entries are
-                -- the profile in use's, parsed from it.
+                -- The profile in use, d, lists both PRIVATE/ and Private/ (its second entry needs Private/),
+                -- and the other profiles list Private/, so the scan runs with both spellings ('scanTerms'
+                -- over every profile): each of a.txt's two lines holding the term gives two hits, four in
+                -- all, and the first entry allows all four. The entries are the profile in use's, parsed
+                -- from it.
                 inUse <-
                     entry "d" $
                         T.unlines
@@ -331,7 +336,7 @@ tests =
                                     fakeWorld.checkout
                             }
                     allowEntry = AllowEntry {term = private, paths = "a/b.cabal" :| []}
-                    -- git tracks files, never a directory, so an entry naming one is untracked.
+                    -- git tracks no directory as such, so an entry naming one is untracked.
                     directory = AllowEntry {term = private, paths = "a" :| []}
                     inputWith allow = ScanInput {root, base = headBase, terms = [private], allow}
                 report <- assertRight $ runScan world $ inputWith [allowEntry]
@@ -339,6 +344,22 @@ tests =
                 map (.hitsAllowed) report.allowed @?= [1]
                 stopped <- expectError $ runScan world $ inputWith [directory]
                 stopped @?= AllowPathsUntracked (UntrackedAllowPath {term = private, path = "a"} :| [])
+        , testCase
+            "an entry naming a submodule's path stops the scan as an untracked path does: the scan reads no file in it"
+            $ do
+                -- git tracks a submodule at its directory path (a gitlink), and the scan reads no file in
+                -- it, so an entry naming that path could allow nothing and is refused as an untracked path
+                -- is.
+                let submodule = AllowEntry {term = private, paths = "vendor/lib" :| []}
+                    gitlink = TrackedFile {path = "vendor/lib", kind = Submodule}
+                    world =
+                        fakeWorld
+                            { checkout =
+                                fmap (\held -> held {tracked = held.tracked <> [gitlink]}) fakeWorld.checkout
+                            }
+                    input = ScanInput {root, base = mainBase, terms = [], allow = [submodule]}
+                stopped <- expectError $ runScan world input
+                stopped @?= AllowPathsUntracked (UntrackedAllowPath {term = private, path = "vendor/lib"} :| [])
         , testCase "an untracked allow path stops the scan before any file read: an unreadable file is not reached" $ do
             let refusing path = if path == root <> "/a.txt" then Just NoPermission else Nothing
                 unreadable = fakeWorld {readRefused = refusing}
@@ -364,7 +385,7 @@ tests =
             report.allowed @?= [AllowedHits {term = hostEnd, paths = "a.txt" :| [], hitsAllowed = 1}]
         , testCase
             ( "an entry naming a term built into the tool allows nothing, in the tool's spelling or in upper"
-                <> " case, for both such terms; the verdict carries no total at 0"
+                <> " case, for both such terms; the verdict line names no allowed count when it is 0"
             )
             $ do
                 -- parseProfile refuses such an entry; one built by hand reaches the scan, which allows
@@ -392,14 +413,14 @@ tests =
                         T.takeWhile (/= '\n') (renderScan report) @?= "FAIL: " <> counted <> " in 1 file and 1 commit"
         , testCase
             ( "an added line whose file git quoted in the +++ header stays a hit, even under an entry naming"
-                <> " the quoted text; the hit in the file so named on disk is allowed"
+                <> " the quoted text; a hit in the tracked file whose name is that quoted text is allowed"
             )
             $ do
                 -- git prints the +++ header of the file tab<TAB>here.txt as "tab\there.txt", quotes and all.
                 -- A tracked file named with those very characters is another file: its entry allows the hit
                 -- in that file on disk, never the added lines of tab<TAB>here.txt. Every added line under a
-                -- quoted header stays a hit, whatever path an entry names, until the header is unquoted
-                -- (the TODO in "AgentSessionTools.Git.Internal.Output").
+                -- quoted header stays a hit, whatever path an entry names: the parser keeps git's quoted
+                -- spelling (the TODO in "AgentSessionTools.Git.Internal.Output").
                 let quoted = "\"tab\\there.txt\""
                     allowEntry = AllowEntry {term = private, paths = quoted :| []}
                     line = AddedLine {commit = newest, file = quoted, lineNumber = 1, text = "Private/ x"}

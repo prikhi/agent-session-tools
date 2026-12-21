@@ -19,7 +19,7 @@ import Console.AgentSessionTools.Setup (gitHubClient, located, repositoryInUse)
 import Console.AgentSessionTools.Stack (runGitHub, runLocal)
 
 
--- | Run @threads@: the checkout, the profile its origin picks and the
+-- | Run @threads@: the checkout, the profile matching its origin and the
 -- client under the local stack, then the read under the GitHub stack;
 -- exit 0 once the report printed, 2 when the number names no pull
 -- request of the profile's repository, 6 when GitHub could not be read.

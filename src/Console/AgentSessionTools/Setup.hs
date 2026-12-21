@@ -125,8 +125,8 @@ locate profilesDir wanted cwd =
                     found -> Right Setting {checkout, profiles, named = found, profilesDir}
 
 
--- | The profile the run uses: the named one, else the one the checkout's
--- origin picks.
+-- | The profile the run uses: the named one, else the one matching the
+-- checkout's origin.
 profileInUse :: Setting -> Maybe ProfileEntry
 profileInUse setting = case setting.named of
     Just entry -> Just entry
@@ -257,7 +257,7 @@ data GitHubSetting = GitHubSetting
     }
 
 
--- | The checkout, the profile its origin picks, the state dir and the
+-- | The checkout, the profile matching its origin, the state dir and the
 -- client, or the stop line of whichever is missing, under the command's
 -- name.
 gitHubSetting

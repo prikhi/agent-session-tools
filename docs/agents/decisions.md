@@ -1018,6 +1018,15 @@ the projects dir follows `recent-runs` and the log dir in gaining its
 type, and the list above no longer names the log dir. The notes root
 and the eval marker stay `Text` until their consumers land.
 
+Amended 2026-12-21 (the allow entries): a consumer of a profile's paths
+landed, the `paths` of a `[[private.allow]]` entry, which `scan` reads.
+They are `FilePath`, with no type of their own, since their one rule,
+that git tracks each as spelled, needs git, which the parser does not
+run; the entry "A profile's allow entries scope one of its terms to
+named paths of the checkout it is in use for" holds the reason. The
+notes root and the eval marker still stay `Text` until their consumers
+land.
+
 ## 2026-12-16: Three budgets of the milestone audit wait for the first audit
 
 The close checklist's audit names budgets for the lines of `AGENTS.md`, the
@@ -5520,7 +5529,8 @@ tier's saving.
 `scan` reads three things: every tracked file as it is on disk, each
 line a commit since the base added, and those commits' messages. The
 base is the merge base of `HEAD` with `origin/<default-base>`, or with
-`origin/HEAD` when no profile is in use. With no merge base, every
+`origin/HEAD` when no profile is in use or the one in use sets no
+`default-base`. With no merge base, every
 commit from the root is read. A `[[private.allow]]` table under
 `[private]` has two keys: `term`, one of `[private]`'s `terms` spelled
 as listed there, and `paths`, one tracked path or more. `scan` allows a
@@ -5529,66 +5539,85 @@ line a commit added there: the hit is left out of the hits and so fails
 nothing, and a scan whose every hit is allowed exits 0. Everywhere
 else, in every commit message and in lines added to other files, the
 term is a hit as before. The report counts the hits each entry allowed
-(an `allowed` line per entry, and the `allowed` list of the JSON form).
-An `allowed` line comes after the hit lines and holds the entry's
-paths, its term and how many hits it allowed, in that order. The
-verdict line, the report's first line, carries the total allowed when
-it is not 0, since a reader of that line alone must learn the result
-(`docs/agents/cli.md`, Output and messages). Only the profile in use
-(the one `--profile` names, else the one matching the checkout's
-origin) contributes entries; the terms stay the union (Supersedes,
-below). A hit is allowed when its term equals the entry's term after
-case-folding, since the hit may name another profile's spelling of the
-same term, in another case, and both carry the same `\b` word-end
-suffix or neither does. A hit two entries allow counts for the first,
-in the profile's order. An entry whose `term` is not in the profile's
-`terms`, or equals (as above) one of the two attribution terms built
-into the tool beside every profile's list, is refused when the profile
-is parsed, so no parsed entry allows a hit of either. One predicate,
-`isHeld` beside `heldTerms`, serves the parser and the scan. The
-decision `allowHits` (in `Scan.Internal.Allow`, below) also allows no
-hit of those two terms, whatever entry it is handed, since
-`AllowEntry (..)` exports its constructor, so an entry can be built
-without the parser, as the tests build theirs. An empty text in
-`paths` is refused at the same parse. A path git does not track stops
-the scan before any file is read, with one stop line per path and
-exit 2. Such an entry allows nothing today, but it would allow the
-term in a file added at that path later. So the scan stops rather than
-skip the entry; the profile is the user's to fix. The stop line's parts
-(`docs/agents/cli.md`, Output and messages) read: what, `the allow
-entry for the term <term> names a path git does not track`; where, the
-path; why, that nothing was scanned, what the entry would allow (or
-that no file can ever have that name), that a path is matched to one
-tracked file as spelled, and the three fixes: fix the path, drop the
-path from the entry, or add the file to git. The stop is `ScanError`'s
-constructor `AllowPathsUntracked`. It is the first `<Command>Error`
-constructor that wraps no read's failure, which the entry "The errors
-law restated to the tree's taxonomy" does not foresee, and the fault
-is the profile's, yet it is not a `ProfileError`: whether git tracks a
-path is known only after `scan` lists the tracked files, after the
-wiring has parsed the profile, so the command raises it. It exits
-`UsageError`, as a profile error does; `AGENTS.md`'s error-sum line now
-names such a fault. This widens the stop-line law of `AGENTS.md` (the
-stop line, in the Words list) and of `docs/agents/cli.md` (Output and
-messages): an error that names several paths prints one stop line per
-path, as several refusals print one each; `docs/agents/writing.md`,
-`Console.AgentSessionTools.Finish` and `Render.Stop` say the same. The
-stop's words live in `scanStops`; `describeScanError`, exported with no
-caller since the scan's first commit, is dropped. The checks a posting
-command runs on its text before posting (`checkText`) take no allow
-entries and refuse an allowed term as before: a posted text has no
-path. The `scan` help is written to the contract, as the entries "No
-usage page in this change; the pr helps are written to the contract"
-and "No usage page in this change; the transcript helps are written to
-the contract" wrote theirs: what it scans, when to run it, that the
-profile in use can allow a term in named tracked files, what is never
-allowed, and the exits, with no hand-written exit code in its prose
-(the exit table in `docs/agents/cli.md` names the untracked-path
-cause). The match rule, the count rule and the output's shape are the
-usage page's, and `scan`'s `docs/use/` page is a ticket at the close.
-The entry "A usage page for gate and ps shows one real session beside
-the help" refused more help text than the contract, and this help
-keeps to it.
+(an `allowed` line per entry, and the `allowed` list of the JSON form);
+a hit on disk and the same line added by a commit count as two. An
+`allowed` line comes after the hit lines and holds the entry's paths,
+its term and how many hits it allowed, in that order, in aligned
+columns. The verdict line, the report's first line, counts the allowed
+hits before the files and commits when their total is not 0 (`OK: 3
+private term hits, all allowed, in 2 files and 1 commit`; `FAIL: 1
+private term hit, 3 more allowed, in 3 files and 2 commits`), since a
+reader of that line alone must learn that allowed terms are still in
+the files, even on OK; at 0 the verdict is unchanged, and it never
+says `no private term` when hits were found (`docs/agents/cli.md`,
+Output and messages). Only the profile in use (the one `--profile`
+names, else the one matching the checkout's origin) contributes
+entries; the terms stay the union (Supersedes, below). A hit is allowed
+when its term equals the entry's term after case-folding, and both
+carry the same `\b` word-end suffix or neither does. Case is folded
+since the hit may be another profile's spelling of the same term. A
+hit two entries allow counts for the first, in the profile's order. An
+entry whose `term` is not in the profile's `terms`, or equals (as
+above) one of the two attribution terms built into the tool beside
+every profile's list, is refused when the profile is parsed, so no
+parsed entry allows a hit of either. One predicate, `isHeld` beside
+`heldTerms`, serves the parser and the scan. The decision `allowHits`
+(in `Scan.Internal.Allow`, below) also allows no hit of those two
+terms, whatever entry it is handed. Its module exports
+`AllowEntry (..)`, so code outside the parser can build an entry, as
+the tests do. An empty text in `paths` is refused at the same parse. A
+path git does not track as a file stops the scan before any file is
+read, with one stop line per path and exit 2; a submodule's path
+counts, since git tracks a submodule as one entry at its directory
+path and the scan reads no file in it. Such an entry allows nothing
+today, but when a file is added at that path later it would allow the
+term there. So the scan stops rather than skip the entry; the profile
+is the user's to fix. The stop line's parts (`docs/agents/cli.md`,
+Output and messages):
+
+- what: `the allow entry for the term <term> names a path git does not
+  track`;
+- where: the path;
+- why: that path is not a tracked file, so nothing was scanned; what a
+  path must be (one tracked file as git spells it, with no `./`, no
+  glob and no directory; a submodule is not a file the scan reads);
+  that a file added at that path later would be allowed unseen; and
+  the three fixes (fix the path, drop it from the entry, or add the
+  file to git).
+
+The stop is `ScanError`'s constructor `AllowPathsUntracked`, a fault
+only the command can see, as `checks`' `ClassifyJobNotOnRollup` is.
+Like that one, it wraps no read's failure, which the entry "The errors
+law restated to the tree's taxonomy" did not foresee. The fault is the
+profile's, yet it is not a `ProfileError`. Whether git tracks a path
+is known only after `scan` lists the tracked files, which happens
+after the wiring has parsed the profile, so the command raises it. It
+exits `UsageError`, as `ClassifyJobNotOnRollup` and a profile error
+do; `AGENTS.md`'s error-sum line now names such a fault. This widens
+the stop-line law of `AGENTS.md` (the stop line, in the Words list)
+and of `docs/agents/cli.md` (Output and messages): an error that names
+several paths prints one stop line per path, as several refusals print
+one each; `Console.AgentSessionTools.Finish` and `Render.Stop` say the
+same, and `docs/agents/writing.md` says only that each stop line is
+rendered once, by `renderStop`. The stop's words live in `scanStops`;
+`describeScanError`, exported with no caller since the scan's first
+commit, is dropped. The checks a posting command runs on its text
+before posting (`checkText`) take no allow entries and refuse an
+allowed term as before: a posted text has no path. The `scan` help
+says what the help contract asks and no more: what it scans, when to
+run it, what it prints, that the profile in use can allow a term in
+named tracked files, what is never allowed, and the exits, with no
+hand-written exit code in its prose (the exit table in
+`docs/agents/cli.md` names the untracked-path cause). The contract is
+the list the entries "No usage page in this change; the pr helps are
+written to the contract" and "No usage page in this change; the
+transcript helps are written to the contract" wrote theirs to. The
+allow clause and the never-allowed clause stay because they bear on
+the exit: what the scan allows decides 0 against 1. The match rule,
+the count rule and the output's columns are the usage page's, and
+`scan`'s `docs/use/` page is a ticket at the close. The entry "A usage
+page for gate and ps shows one real session beside the help" refused
+help text beyond that contract, and this help keeps to the contract.
 
 Reason: a project whose package file must carry a maintainer address
 (the first such case was a cabal file) failed `scan`, and so could not
@@ -5604,8 +5633,8 @@ The added-lines read now runs with `core.quotePath=false` and drops the
 tab git appends to the `+++` header of a path holding a space (no git
 page documents the tab; GitTest's spaced-path case shows it), so an
 allowed path with a space or a non-ASCII letter matches its own added
-lines. A path git still quotes (one holding a quote, a backslash or a
-control character; `git-config(1)`, `core.quotePath`) is matched on
+lines. A path git still quotes (one holding a quote, a backslash or an
+ASCII control character; `git-config(1)`, `core.quotePath`) is matched on
 disk, where `git ls-files -z` names it raw (`git-ls-files(1)`). Its
 added lines keep git's quoted header and stay hits, so nothing is
 hidden. Such a header begins with a double quote (`quotedByGit`, beside
@@ -5622,8 +5651,9 @@ exposure to this setting, and to `log.showRoot` below, is older than
 the allow entries, and the entry "Two run tiers, a filing rule for
 small findings, the theorem read at milestone closes, and a shipped
 design section stops being patched" refused a fix inside another
-ticket, since a sweep line keeps each fix reviewable against its own
-text. Both ride here because each is one `-c` key in the argument list
+ticket's change, since a fix filed as its own line on a sweep ticket is
+reviewed against its own text. Both are fixed here because each is one
+`-c` key in the argument list
 this change already rewrites for `core.quotePath=false`, and an added
 line can be allowed only if git prints it and `parseAddedLines` reads
 it. So each key is reviewed against this entry's text.
@@ -5639,11 +5669,12 @@ The two allow decisions, `untrackedAllowPaths` and `allowHits`, are
 `Scan.Internal.Allow`, fenced, since a pure decision its public parent
 calls lives under `X.Internal.*` (`docs/agents/architecture.md`, Module
 rules). The scan's report, with `scanExit`, is `Scan.Types`, as every
-sibling `<Command>.Types` holds its report with its exit function. So
-are the hit and allow types, which the report carries and the allow
-decisions read and return, and `matchableFile`, the helper over
-`HitSite`'s constructors that says which file an entry can name for a
-hit, beside the type as the Bindings law asks. The input, the error and
+sibling `<Command>.Types` holds its report with its exit function.
+`Scan.Types` also holds the hit and allow types, which the report
+carries and the allow decisions read and return. It holds
+`matchableFile` beside `HitSite` too, since a helper over a type's
+constructors lives beside the type (the Bindings law); it says which
+file an entry can name for a hit. The input, the error and
 `scanErrorExit` stay in `Scan`, beside the command, as every sibling
 keeps its input there and `ps` keeps its error. The Internal module
 imports its types from `Scan.Types`, not from `Scan`, so there is no
@@ -5660,7 +5691,10 @@ checkout whose origin is not the example's, and the flag exists to name
 the profile when the origin cannot); a missing path as a warning (a
 renamed file would leave the term free at a path nobody checks); a glob or
 a directory in `paths` (one file per path is what was asked, and a pattern
-widens on its own as files are added); allowing commit messages (a message
+widens on its own as files are added); a submodule's path in `paths`
+passing the stop (git tracks the submodule as one entry at its directory
+path and the scan reads no file in it, so the entry could allow nothing;
+it is refused as an untracked path is); allowing commit messages (a message
 is not a file the project chose to carry the term in); a term in the
 example profile allowed in `profiles/example.toml` itself (a scan of this
 tree with no `--profile` runs under this tree's own profile, not the
@@ -5685,8 +5719,8 @@ type would hold, that git tracks the path as spelled, needs git, which
 the parser does not run. Unquoting git's C-quoted `+++` header would
 let a quoted path match its added lines too. It is the next step when
 an allow entry first names such a path; a TODO beside `fileOf` in
-`Git.Internal.Output` marks it and names `matchableFile`'s rule as the
-other half to drop. Until then no stop line says why such a path's
+`Git.Internal.Output` marks it, and says to drop `matchableFile`'s rule
+against quoted headers in the same change. Until then no stop line says why such a path's
 added-line hit stays. The stop for a path git does not track names the
 entry (its term and its path), not the profile file the entry sits in,
 though the stops raised when a profile fails to parse name the

@@ -285,30 +285,40 @@ reportTests =
                     }
             text = renderScan allowedReport
         assertPlainAscii text
-        -- The allowed lines' files column is as wide as the widest files list, the second entry's two files.
+        -- The allowed lines' files column is as wide as the widest files list, the second entry's two files,
+        -- and the term column as wide as the widest term, the first entry's, so the counts align.
         let column files = T.justifyLeft (T.length "a.txt, docs/long.md") ' ' files <> "  "
-        -- The verdict ends with the entries' counts summed (1 + 0), after the skip count.
+        -- The verdict counts the entries' hits (1 + 0) before the files and commits.
         T.lines text
-            @?= [ "FAIL: 1 private term hit in 3 files and 2 commits (1 binary file skipped), 1 hit allowed"
+            @?= [ "FAIL: 1 private term hit, 1 more allowed, in 3 files and 2 commits (1 binary file skipped)"
                 , "file    src/a.hs:12  secret-host"
                 , "allowed " <> column "pkg/a.cabal" <> "me@example.org  1 hit"
-                , "allowed " <> column "a.txt, docs/long.md" <> "Private/  0 hits"
+                , "allowed " <> column "a.txt, docs/long.md" <> "Private/        0 hits"
                 ]
-    , testCase "scan: the verdict carries the allowed total when it is not 0, and nothing at 0" $ do
-        let allowing number =
-                AllowedHits {term = term "me@example.org", paths = "pkg/a.cabal" :| [], hitsAllowed = number}
-            other number = AllowedHits {term = term "Private/", paths = "a.txt" :| [], hitsAllowed = number}
-            verdictOf report = T.takeWhile (/= '\n') $ renderScan report
-        -- Two entries that allowed nothing: the bare verdict, on FAIL and on OK alike.
-        verdictOf hits {allowed = [allowing 0, other 0]}
-            @?= "FAIL: 3 private term hits in 3 files and 2 commits (1 binary file skipped)"
-        verdictOf hits {hits = [], allowed = [allowing 0, other 0]}
-            @?= "OK: no private term in 3 files and 2 commits (1 binary file skipped)"
-        -- The entries' counts summed, after the skip count; singular at 1.
-        verdictOf hits {allowed = [allowing 1, other 0]}
-            @?= "FAIL: 3 private term hits in 3 files and 2 commits (1 binary file skipped), 1 hit allowed"
-        verdictOf hits {hits = [], allowed = [allowing 2, other 1]}
-            @?= "OK: no private term in 3 files and 2 commits (1 binary file skipped), 3 hits allowed"
+    , testCase
+        ( "scan: the verdict counts the allowed hits, all of them or N more, when the total is not 0;"
+            <> " nothing at 0"
+        )
+        $ do
+            let firstEntry number =
+                    AllowedHits {term = term "me@example.org", paths = "pkg/a.cabal" :| [], hitsAllowed = number}
+                secondEntry number =
+                    AllowedHits {term = term "Private/", paths = "a.txt" :| [], hitsAllowed = number}
+                verdictOf report = T.takeWhile (/= '\n') $ renderScan report
+            -- Two entries that allowed nothing: the bare verdict, on FAIL and on OK alike.
+            verdictOf hits {allowed = [firstEntry 0, secondEntry 0]}
+                @?= "FAIL: 3 private term hits in 3 files and 2 commits (1 binary file skipped)"
+            verdictOf hits {hits = [], allowed = [firstEntry 0, secondEntry 0]}
+                @?= "OK: no private term in 3 files and 2 commits (1 binary file skipped)"
+            -- On FAIL the entries' sum reads as hits beyond the ones listed; on OK every hit was allowed,
+            -- so the sum is the hit count and "all allowed" says so. The verdict never says "no private
+            -- term" then.
+            verdictOf hits {allowed = [firstEntry 1, secondEntry 0]}
+                @?= "FAIL: 3 private term hits, 1 more allowed, in 3 files and 2 commits (1 binary file skipped)"
+            verdictOf hits {hits = [], allowed = [firstEntry 2, secondEntry 1]}
+                @?= "OK: 3 private term hits, all allowed, in 3 files and 2 commits (1 binary file skipped)"
+            verdictOf hits {hits = [], allowed = [firstEntry 1, secondEntry 0]}
+                @?= "OK: 1 private term hit, all allowed, in 3 files and 2 commits (1 binary file skipped)"
     , testCase "scan: a control or a line separator in a hit's site, an allow path or a term is shown as ?" $ do
         let broken = term "me\ESC[31m@example.org"
             folded =
@@ -319,7 +329,7 @@ reportTests =
             text = renderScan folded
         assertPlainAscii text
         T.lines text
-            @?= [ "FAIL: 1 private term hit in 3 files and 2 commits (1 binary file skipped), 1 hit allowed"
+            @?= [ "FAIL: 1 private term hit, 1 more allowed, in 3 files and 2 commits (1 binary file skipped)"
                 , "file    src/a?b.hs:1  me?[31m@example.org"
                 , "allowed pkg/a?b.cabal  me?[31m@example.org  1 hit"
                 ]
@@ -329,14 +339,14 @@ reportTests =
             text = renderScan hits {hits = [], allowed = [entry]}
         assertVerdictAscii text
         T.lines text
-            @?= [ "OK: no private term in 3 files and 2 commits (1 binary file skipped), 1 hit allowed"
+            @?= [ "OK: 1 private term hit, all allowed, in 3 files and 2 commits (1 binary file skipped)"
                 , "allowed pkg/caf\x00e9\tb.cabal  me\tcaf\x00e9@example.org  1 hit"
                 ]
     , testCase "scan: a hit line's padding depends on the hit sites alone, however long an allow entry's path list" $ do
         let long = "pkg/a.cabal" :| ["pkg/b.cabal", "docs/a-long-file-name.md"]
             entry = AllowedHits {term = term "me@example.org", paths = long, hitsAllowed = 1}
         T.lines (renderScan hits {hits = take 1 hits.hits, allowed = [entry]})
-            @?= [ "FAIL: 1 private term hit in 3 files and 2 commits (1 binary file skipped), 1 hit allowed"
+            @?= [ "FAIL: 1 private term hit, 1 more allowed, in 3 files and 2 commits (1 binary file skipped)"
                 , "file    src/a.hs:12  secret-host"
                 , "allowed pkg/a.cabal, pkg/b.cabal, docs/a-long-file-name.md  me@example.org  1 hit"
                 ]
@@ -865,15 +875,26 @@ stopTests =
                             :| [UntrackedAllowPath {term = term "Private/", path = "docs/old.md"}]
             )
             @?= [ "agent-session-tools: scan: the allow entry for the term me@example.org names a path git"
-                    <> " does not track (pkg/gone.cabal); nothing was scanned: the entry would allow the term"
-                    <> " in a file added at that path later, or no file can ever have that name; a path is"
-                    <> " matched to one tracked file as spelled, no glob, no directory; fix the path, drop the"
-                    <> " path from the entry in [[private.allow]] of the profile in use, or add the file to git."
+                    <> " does not track (pkg/gone.cabal); "
+                    <> untrackedWhy
                 , "agent-session-tools: scan: the allow entry for the term Private/ names a path git"
-                    <> " does not track (docs/old.md); nothing was scanned: the entry would allow the term"
-                    <> " in a file added at that path later, or no file can ever have that name; a path is"
-                    <> " matched to one tracked file as spelled, no glob, no directory; fix the path, drop the"
-                    <> " path from the entry in [[private.allow]] of the profile in use, or add the file to git."
+                    <> " does not track (docs/old.md); "
+                    <> untrackedWhy
+                ]
+    , testCase "scan: one allow entry naming two untracked paths is two stop lines, one per path, under its term" $
+        T.lines
+            ( renderStops $
+                scanStops $
+                    AllowPathsUntracked $
+                        UntrackedAllowPath {term = term "me@example.org", path = "pkg/gone.cabal"}
+                            :| [UntrackedAllowPath {term = term "me@example.org", path = "pkg/old.cabal"}]
+            )
+            @?= [ "agent-session-tools: scan: the allow entry for the term me@example.org names a path git"
+                    <> " does not track (pkg/gone.cabal); "
+                    <> untrackedWhy
+                , "agent-session-tools: scan: the allow entry for the term me@example.org names a path git"
+                    <> " does not track (pkg/old.cabal); "
+                    <> untrackedWhy
                 ]
     , testCase "pr: several refusals print one line each, the next command on the last alone, under the profile" $ do
         let refusals =
@@ -1195,6 +1216,13 @@ stopTests =
     absent = ProfileTableAbsentData {file = "/p/x.toml", table = "gate", keys = ["log-dir"]}
     unexpected = GitOutputUnexpected GitOutputUnexpectedData {read = ReadCommits, why = "nope"}
     untracked = UntrackedAllowPath {term = term "me@example.org", path = "pkg/gone.cabal"}
+    -- The why of the stop for a path git does not track: the cause first, then what a path must be, the
+    -- risk the stop averts, and the three fixes.
+    untrackedWhy =
+        "that path is not a tracked file, so nothing was scanned; a path names one tracked file as git"
+            <> " spells it, with no ./, no glob and no directory; a submodule is not a file the scan reads;"
+            <> " a file added at that path later would be allowed unseen; fix the path, drop it from the"
+            <> " entry in [[private.allow]] of the profile in use, or add the file to git."
     gitPrinted line = GitOutputUnexpected GitOutputUnexpectedData {read = ReadRoot, why = line}
     unopened = LogFileUnopenedData {path = "/l", problem = NoPermission}
     notWritten = notWrittenWith ["# header", "sh:\tx: not found\r"]

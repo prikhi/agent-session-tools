@@ -165,7 +165,8 @@ open =
                 "Run it after the push, with the body in a file, to open a pull request from the current branch "
                     <> "into B (the profile's [repository] default-base without --base); --title and --body are "
                     <> "required. Before anything is sent: the title and the body are scanned for every profile's "
-                    <> "private terms and the two terms built into the tool; the body as sent is checked against "
+                    <> "private terms, the attribution trailer and the attribution line (both built into the "
+                    <> "tool); the body as sent is checked against "
                     <> "the limit of "
                     <> show bodyLimit
                     <> " characters (as community captures of GitHub's refusal spell it; no page states it) and "
