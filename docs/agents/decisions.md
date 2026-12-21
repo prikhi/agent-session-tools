@@ -5309,3 +5309,73 @@ document list by grep of the diff, which is mechanical but narrower than
 the `ls` list a ticket run reads whole, so a law whose words the diff does
 not carry goes unread in a sweep, and the next audit's miss count says
 whether that matters.
+
+## 2026-12-21: The process sections move to their own page, and a text finding carries its replacement
+
+The review table, the session process and the close checklist leave
+`AGENTS.md` for `docs/agents/process.md`, moved whole (186 lines, the
+move verified by diff against the original on both sides; `AGENTS.md`
+770 lines before, 587 after with its three pointers); `AGENTS.md`
+keeps the words, the laws, the layout, what a change adds, the checks and
+the names, and points at the page from its opening paragraph and its
+read-first table. The page is a law document like the four topic files,
+so the law pass's `ls` list picks up its reader without a hand edit, and
+its lines count with the topic files' in the audit (the sum of
+`AGENTS.md` and the topic files is unchanged by the move). The move was
+made by a line-range script, verified verbatim by diff on both sides,
+where the practice is the file-editing tools; the receipt stands in for
+the tool this once, and the next move of this size writes the new file
+and deletes the range by the tools. One
+rule is added to the page's review-table paragraph: a finding inside the
+change's scope whose fix changes no behaviour and no string a test or a
+golden pins (a haddock, a comment, a page line, a help wording no test
+pins) carries its proposed replacement, and the asking session applies it
+with the file-editing tools and runs the flake check through the gate
+commands, with no builder lane; a finding whose fix changes behaviour or
+a pinned string is seen red first, in a lane or by the session's own hand
+when it is a few lines. Reason: `AGENTS.md` stood at 770 lines
+against the 650-line budget the first milestone audit set, after the two
+process entries of 2026-12-20; every
+session reads it whole at pickup, and the three process sections are the
+part read at pickup and at close rather than at every change; a page of
+their own is a reader's whole read, which is the shape the owner's own law
+store took (a short law page, a long record). The sum of `AGENTS.md` and
+the topic files does not change by the move (the lines are the same lines),
+so the budgets question stays with the ticket the entry "The first
+milestone audit, one ticket late" opened. The text-finding rule is
+measured: the process change of 2026-12-20 took 43 reader findings, 23 of
+them with proposed rewrites, and the session applied them by hand in
+about ten minutes per pass, where the docs lanes of the earlier rounds
+took from fourteen minutes to over an hour with their landings; a text
+fix has no behaviour to test, so the lane's red-first duty does not apply,
+and the reader's proposed text is already the second read of the line;
+the session applying text is the session's own model, which the entry "A
+review's readers run on a model other than the builder's" keeps for
+builders and drafters. The owner's word on both, at the retro after the
+transcript change (2026-12-21): "yeah lets do it".
+
+Supersedes: the first entry's lane line and the entry "A close has a time
+table, a reader files its own report, a parse names its library, and a
+run gets its own session", where a builder lane was the only hand on the
+tree between reviews (a text fix is now the session's own); and the line
+"the fix lanes mend it before the merge, as before" of the entry "Two run
+tiers, a filing rule for small findings, the theorem read at milestone
+closes, and a shipped design section stops being patched" (a text fix
+inside the change mends by the session's hand, a code fix by a lane).
+
+Refused: splitting the Laws section (it is the part every change reads
+before touching the tree, and it is one read); moving the process page's
+rows back into `AGENTS.md` by reference (a session at pickup reads the
+page whole, so a copy would be two homes); applying a finding that changes
+behaviour or a pinned string without its red seen first (the red-first
+test is the law's, and a reader's proposed code has not run; a rename or
+an export-list edit that changes no behaviour is on the text side, the
+suite its receipt).
+
+Doubts: a fifth law document means a fifth reader in every ticket run's
+law pass; the text-finding rule puts the session's own hand on the tree
+between lanes, which is allowed while no lane is live and the gate checks
+the result, and the line between text and code is "no behaviour and no
+pinned string", which a help wording a test pins crosses; a
+reader's proposed text can still be wrong in a way only a cold read sees,
+which the readability row's second reader still gives a ticket run.
