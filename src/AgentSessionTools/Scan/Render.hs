@@ -6,11 +6,13 @@ the verdict with the counts, then one aligned line per hit: its kind,
 its site and the term as configured; then one aligned line per allow
 entry: its files, its term and how many hits it allowed, 0 included. An
 entry's count covers the files on disk and the lines commits added to
-them, so one occurrence can count twice. When the entries' total is not
-0 the verdict counts the allowed hits before the files and commits: on
-OK every hit was allowed (@all allowed@); on FAIL the total is beyond
-the hits listed (@N more allowed@). At 0 the verdict reads @no private
-term@ or counts the hits alone. The tool's own words are ASCII, and the
+them, so one occurrence can count twice, and the verdict's allowed
+count is those counts summed. When the entries' total is not 0 the
+verdict counts the allowed hits before the files and commits: on OK
+every hit was allowed (@all allowed@); on FAIL the allowed hits are
+counted apart from the hits listed (@plus N allowed@). At 0, OK reads
+@no private term@ and FAIL counts the listed hits only. The tool's own
+words are ASCII, and the
 first line says whether the scan found a private term that no allow
 entry allows. A path and a term come from git or the profile, not the
 tool: a character in them that would break the line (the line separator
@@ -46,7 +48,7 @@ import AgentSessionTools.Text (count, plainText, showText)
 -- report of one hit of @secret-host@ in @src/a.hs@ line 12 over three
 -- files and two commits, with an entry for the term @me@ in @a.cabal@
 -- that allowed two hits, the text is
--- @FAIL: 1 private term hit, 2 more allowed, in 3 files and 2 commits@,
+-- @FAIL: 1 private term hit, plus 2 allowed, in 3 files and 2 commits@,
 -- then @file    src/a.hs:12  secret-host@, then
 -- @allowed a.cabal  me  2 hits@.
 renderScan :: ScanReport -> Text
@@ -64,9 +66,9 @@ renderScan report =
         (found, total) ->
             "FAIL: "
                 <> count found "private term hit"
-                <> ", "
+                <> ", plus "
                 <> showText total
-                <> " more allowed, in "
+                <> " allowed, in "
                 <> scanned
     scanned =
         count report.filesScanned "file"

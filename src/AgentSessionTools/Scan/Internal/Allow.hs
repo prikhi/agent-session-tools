@@ -1,11 +1,11 @@
 {- | What the allow entries of the profile in use decide: the paths they
-name that are not tracked files, which stop the scan
-('untrackedAllowPaths'), and which hits no entry allows, with the count
+name that are not tracked files the scan reads, which stop the scan
+('allowPathsNotFiles'), and which hits no entry allows, with the count
 each entry allowed ('allowHits'). Pure; the hits and the results are
 types of "AgentSessionTools.Scan.Types".
 -}
 module AgentSessionTools.Scan.Internal.Allow
-    ( untrackedAllowPaths
+    ( allowPathsNotFiles
     , allowHits
     ) where
 
@@ -13,45 +13,40 @@ import Data.List.NonEmpty (NonEmpty)
 import Data.Maybe (listToMaybe)
 
 import Data.List.NonEmpty qualified as NE
-import Data.Set qualified as Set
+import Data.Map.Strict qualified as Map
 
-import AgentSessionTools.Git (TrackedFile (..), TrackedKind (..))
+import AgentSessionTools.Git (TrackedFile (..), isFile)
 import AgentSessionTools.Private (isHeld, matchesAlike)
 import AgentSessionTools.Profile (AllowEntry (..))
 import AgentSessionTools.Scan.Types
-    ( AllowedHits (..)
+    ( AllowPathNotAFile (..)
+    , AllowedHits (..)
     , PrivateTermHit (..)
-    , UntrackedAllowPath (..)
     , matchableFile
     )
 
 
--- | Every path of the allow entries that is not a tracked file, with its
--- entry's term, in the entries' order, as the Left; Right when every
--- path is one. A path counts only when it is spelled as git names it,
--- relative to the checkout root: no glob, no @./@, and no directory. A
--- tracked symbolic link's or submodule's path counts as untracked too:
--- the scan reads no file at either (it skips a link; git tracks a
--- submodule as one entry at its directory path), so an entry naming one
--- could allow nothing. From one entry naming @a.cabal@ and @gone.txt@,
--- with only @a.cabal@ tracked, the Left holds @gone.txt@ alone, with
--- that entry's term.
-untrackedAllowPaths :: [AllowEntry] -> [TrackedFile] -> Either (NonEmpty UntrackedAllowPath) ()
-untrackedAllowPaths entries files = maybe (Right ()) Left $ NE.nonEmpty untracked
+-- | Every path of the allow entries that is not a tracked file the scan
+-- reads, with its entry's term and what git tracks there, in the
+-- entries' order, as the Left; Right when every path is such a file. A
+-- path is one only when it is spelled as git names it, relative to the
+-- checkout root: no glob, no @./@, and no directory. A tracked symbolic
+-- link's or submodule's path is not one either ('isFile'): the scan
+-- reads no file at either (it skips a link, and git tracks a submodule
+-- as one gitlink entry at its directory path, @gitsubmodules(7)@), so
+-- an entry naming one could allow nothing. From one entry naming
+-- @a.cabal@ and @gone.txt@, with only @a.cabal@ tracked, the Left holds
+-- @gone.txt@ alone, with that entry's term and Nothing tracked there.
+allowPathsNotFiles :: [AllowEntry] -> [TrackedFile] -> Either (NonEmpty AllowPathNotAFile) ()
+allowPathsNotFiles entries files = maybe (Right ()) Left $ NE.nonEmpty notFiles
   where
-    tracked = Set.fromList [file.path | file <- files, isFile file.kind]
-    -- Whether the scan reads the entry as a file: a link and a submodule
-    -- are skipped, so an entry naming one would allow nothing.
-    isFile = \case
-        RegularFile -> True
-        ExecutableFile -> True
-        SymbolicLink -> False
-        Submodule -> False
-    untracked =
-        [ UntrackedAllowPath {term = entry.term, path}
+    kinds = Map.fromList [(file.path, file.kind) | file <- files]
+    notFiles =
+        [ AllowPathNotAFile {term = entry.term, path, kind}
         | entry <- entries
         , path <- NE.toList entry.paths
-        , not $ Set.member path tracked
+        , let kind = Map.lookup path kinds
+        , not $ maybe False isFile kind
         ]
 
 
@@ -63,11 +58,13 @@ untrackedAllowPaths entries files = maybe (Right ()) Left $ NE.nonEmpty untracke
 -- because the hit's term may be another profile's spelling. A hit two
 -- entries allow counts for the first. A hit of a term built into the
 -- tool, read from no profile ('isHeld'), is never allowed, whatever the
--- entries: those two terms are the ones the tool refuses everywhere, in
--- a posted text as in the tree. Nor is a hit in a line whose file git
--- quoted in the @+++@ header ('matchableFile'). The hit's @file@ field
--- then holds git's quoted spelling, a leading double quote and escapes;
--- that is not the tracked path, so no entry can name it. From the hits
+-- entries. The tool has two such terms, and it refuses them everywhere:
+-- in a posted text and in the tree. Nor is a hit in a line whose file
+-- git quoted in the @+++@ header (a name holding a double quote, a
+-- backslash or an ASCII control character; 'matchableFile'). The hit's
+-- @file@ field then holds git's quoted spelling, a leading double quote
+-- and escapes; that is not the tracked path, so no entry can name it.
+-- From the hits
 -- of @me@ in @a.cabal@ and in a commit message, with one entry allowing
 -- @me@ in @a.cabal@, it is the commit message's hit, and that entry
 -- with 1.

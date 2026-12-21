@@ -371,11 +371,13 @@
   though the terms are every profile's. There are none when no profile
   is in use, or when it has no `[private]` table (`allow = maybe []
   (.allow) $ (.profile.private) =<< profileInUse setting`, handed to
-  `scan`; its allow cases are `ScanTest`'s). And the stops' printing
-  (`orStops` calling `scanStops`, whose lines are `RenderTest`'s). Their
-  live runs at the close, as `ScanTest`'s coverage-gap note lists them;
-  the first run checks the terms line, the second and third the allow
-  line, the fourth the stops' printing and the fifth the base line:
+  `scan`; its allow cases are `ScanTest`'s). The fourth is the stops'
+  printing (`orStops` calling `scanStops`, whose lines are
+  `RenderTest`'s). Five runs by hand against real checkouts check them,
+  as `ScanTest`'s coverage-gap note lists them. The first checks that
+  the tree itself is clean; the second and third check the wiring's
+  terms line and its allow line, since each needs the term found; the
+  fourth checks the stops' printing; the fifth the wiring's base line:
   - `scan` over the tool's own tree with the profile in use: a verdict
     beginning `OK: no private term`, exit 0;
   - a scratch checkout under a profile whose `[[private.allow]]` entry (a

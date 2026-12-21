@@ -235,11 +235,11 @@ Checked by: the types themselves; review.
   named `<Thing>Problem`, wrapped by the failure.
 - One error sum per command, named `<Command>Error`, wrapping the failures
   of the reads the command makes, and any fault that is known only after
-  those reads
-  (`ScanError` wraps the git and file failures of its reads, and adds one
-  profile fault only the scan can see: an allow entry naming a path that
-  is not a tracked file); a read the wiring makes before the command has its own
-  (`ProfileError`, `TokenError`, `CommandLineError`).
+  those reads (`ScanError` wraps the git and file failures of its reads,
+  and adds one profile fault only the scan can see: an allow entry naming
+  a path that is not a tracked file the scan reads); a read the wiring
+  makes before the command has its own (`ProfileError`, `TokenError`,
+  `CommandLineError`).
 - One refusal sum per command's pre-check, named `<Op>Refusal`, returned
   in `Either`; validation accumulates refusals as a `NonEmpty`.
 - A failure, error or refusal sum is named for what it holds, and a
@@ -418,8 +418,9 @@ The rules in full, with the exit table, are in `docs/agents/cli.md`.
   checks a writing command runs before it posts) refuse both, by terms
   built into the tool (their text lives in `AgentSessionTools.Private`, not
   in a profile). An allow entry, a `[[private.allow]]` table of the
-  profile in use, allows one of that profile's own terms, never the two
-  built into the tool, in the tracked files it names, for the scan alone.
+  profile in use, allows one of that profile's own terms in the tracked
+  files it names, for the scan alone. No entry can allow either term
+  built into the tool.
 - Nothing internal in the tree: no internal hostname, company name,
   repository `owner/name`, check name, bot login, ticket id or person, in code,
   tests, fixtures, docs, commit messages or examples; every such value is

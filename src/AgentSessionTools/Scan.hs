@@ -1,17 +1,18 @@
 {- | @agent-session-tools scan@: the private-terms scan over the tracked
 files as they are on disk, the commit messages since the merge base with
-the input's base ref (the caller passes the profile's default branch),
-and the lines those commits added. The terms are the union of every
-profile's plus the terms built into the tool
+the input's base ref (the caller passes the profile's @default-base@,
+else @origin/HEAD@), and the lines those commits added. The terms are
+the union of every profile's plus the terms built into the tool
 ("AgentSessionTools.Private"). A binary file, a symbolic link and a
-submodule are skipped and counted; a tracked file gone from the disk is
-not scanned. With no merge base (a ref never fetched, as the tool's own
+submodule are skipped and counted ('isFile' in "AgentSessionTools.Git"
+says which kinds are read); a tracked file gone from the disk is not
+scanned. With no merge base (a ref never fetched, as the tool's own
 checkout before its first push), every commit @HEAD@ reaches is scanned.
 The input ('ScanInput') carries the allow entries of the profile in use
 (the one @--profile@ names, else the one whose @[repository] origin@
 matches the checkout's origin), none when no profile is in use. An allow
 entry allows its term in the files it names, on disk and in the lines
-commits added to them; a hit it allows is left out of the report's hits
+that commits added to them; a hit it allows is left out of the report's hits
 and counted under the first entry that allows it. An entry allows a hit
 whose term equals its own up to letter case, with both or neither
 matching only at a word's end (@matchesAlike@ in
@@ -39,7 +40,7 @@ module AgentSessionTools.Scan
     , binaryWindow
     , scan
     , ScanError (..)
-    , UntrackedAllowPath (..)
+    , AllowPathNotAFile (..)
     , scanErrorExit
     ) where
 
@@ -48,11 +49,13 @@ import Control.Monad.Trans.Except (ExceptT, except, runExceptT)
 import Data.Bifunctor (first)
 import Data.ByteString (ByteString)
 import Data.List.NonEmpty (NonEmpty)
+import Data.Map.Strict (Map)
 import Data.Maybe (mapMaybe)
 import Effectful (Eff, (:>))
 import System.FilePath ((</>))
 
 import Data.ByteString qualified as BS
+import Data.Map.Strict qualified as Map
 
 import AgentSessionTools.Exit (Exit (..))
 import AgentSessionTools.Files (FileFailure (..), FileProblem (..), Files, readBytes)
@@ -66,21 +69,22 @@ import AgentSessionTools.Git
     , TrackedKind (..)
     , addedLinesSince
     , commitsSince
+    , isFile
     , mergeBase
     , trackedFiles
     )
 import AgentSessionTools.Private (Hit (..), Term, everyHit, everyTerm, within)
 import AgentSessionTools.Profile (AllowEntry, PrivateProfile (..), Profile (..), ProfileEntry (..))
-import AgentSessionTools.Scan.Internal.Allow (allowHits, untrackedAllowPaths)
+import AgentSessionTools.Scan.Internal.Allow (allowHits, allowPathsNotFiles)
 import AgentSessionTools.Scan.Types
-    ( AllowedHits (..)
+    ( AllowPathNotAFile (..)
+    , AllowedHits (..)
     , HitSite (..)
     , InAddedLineData (..)
     , InCommitData (..)
     , InFileData (..)
     , PrivateTermHit (..)
     , ScanReport (..)
-    , UntrackedAllowPath (..)
     , scanExit
     )
 import AgentSessionTools.Text (decodeLenient)
@@ -117,22 +121,25 @@ data ScanError
     | -- | A tracked file could not be read.
       ScanFileUnreadable FileFailure
     | -- | An allow entry of the profile in use names a path that is not a
-      -- tracked file spelled as git lists it (a symbolic link's or a
-      -- submodule's path counts, since the scan reads no file at either):
-      -- every such path, in the entries' order. Such an entry would allow
-      -- its term in a file added at that path later, so the scan does not
-      -- run.
-      AllowPathsUntracked (NonEmpty UntrackedAllowPath)
+      -- tracked file the scan reads, spelled as git lists it: every such
+      -- path, in the entries' order, each with what git tracks there. Git
+      -- tracks nothing at such a path, or tracks a symbolic link or a
+      -- submodule there; the scan reads no file at either. An entry
+      -- naming an untracked path would allow its term in a file added
+      -- there later, and one naming a link or a submodule would allow
+      -- nothing, so the scan does not run.
+      AllowPathsNotFiles (NonEmpty AllowPathNotAFile)
     deriving stock (Eq, Show)
 
 
 -- | A read the tool could not make is 'Unreachable'; an allow entry naming
--- an untracked path is the profile's to fix, a 'UsageError'.
+-- a path that is not a tracked file the scan reads is the profile's to
+-- fix, a 'UsageError'.
 scanErrorExit :: ScanError -> Exit
 scanErrorExit = \case
     ScanGitFailed _ -> Unreachable
     ScanFileUnreadable _ -> Unreachable
-    AllowPathsUntracked _ -> UsageError
+    AllowPathsNotFiles _ -> UsageError
 
 
 -- | Whether the bytes are a binary file's: a NUL byte in the first
@@ -152,13 +159,14 @@ binaryWindow = 8000
 -- commit's message and the lines it added; the hits the allow entries
 -- allowed are counted apart. Answers a 'ScanError' when git gave no
 -- answer, a tracked file could not be read, or an allow entry names a
--- path that is not a tracked file spelled as git lists it (a glob, a
--- @./@ prefix, a directory, a symbolic link or a submodule counts as
--- untracked; checked before any file is read).
+-- path that is not a tracked file the scan reads ('isFile'), spelled as
+-- git lists it: an untracked path (a glob, a @./@ prefix or a directory
+-- among them), a symbolic link or a submodule; checked before any file
+-- is read.
 scan :: (Git :> es, Files :> es) => ScanInput -> Eff es (Either ScanError ScanReport)
 scan input = runExceptT $ do
     files <- git $ trackedFiles input.root
-    except $ first AllowPathsUntracked $ untrackedAllowPaths input.allow files
+    except $ first AllowPathsNotFiles $ allowPathsNotFiles input.allow files
     scanned <- scanFiles files
     base <- git $ mergeBase input.root input.base
     commits <- git $ commitsSince input.root base
@@ -169,8 +177,8 @@ scan input = runExceptT $ do
         ScanReport
             { filesScanned = scanned.scanned
             , binariesSkipped = scanned.binaries
-            , symlinksSkipped = scanned.symlinks
-            , submodulesSkipped = scanned.submodules
+            , symlinksSkipped = Map.findWithDefault 0 SymbolicLink scanned.skipped
+            , submodulesSkipped = Map.findWithDefault 0 Submodule scanned.skipped
             , commitsScanned = length commits
             , hits
             , allowed
@@ -199,10 +207,9 @@ data FilesScanned = FilesScanned
     -- ^ Files read and scanned.
     , binaries :: Int
     -- ^ Files skipped as binary.
-    , symlinks :: Int
-    -- ^ Symbolic links skipped.
-    , submodules :: Int
-    -- ^ Submodules skipped.
+    , skipped :: Map TrackedKind Int
+    -- ^ The entries skipped unread, counted by kind: the symbolic links
+    -- and the submodules ('isFile').
     , hits :: [PrivateTermHit]
     -- ^ The hits so far, in file order then line order.
     }
@@ -210,18 +217,17 @@ data FilesScanned = FilesScanned
 
 -- | Nothing scanned yet.
 noneScanned :: FilesScanned
-noneScanned = FilesScanned {scanned = 0, binaries = 0, symlinks = 0, submodules = 0, hits = []}
+noneScanned = FilesScanned {scanned = 0, binaries = 0, skipped = Map.empty, hits = []}
 
 
--- | One tracked entry folded in: a link or a submodule counted and
--- skipped; a file read, skipped as binary or scanned; a file gone from
--- the disk left out; any other read failure stops the scan.
+-- | One tracked entry folded in: an entry of a kind the scan does not
+-- read ('isFile': a link or a submodule) counted and skipped; a file
+-- read, skipped as binary or scanned; a file gone from the disk left
+-- out; any other read failure stops the scan.
 scanFile :: (Files :> es) => ScanInput -> FilesScanned -> TrackedFile -> ExceptT ScanError (Eff es) FilesScanned
-scanFile input sofar entry = case entry.kind of
-    SymbolicLink -> pure sofar {symlinks = sofar.symlinks + 1}
-    Submodule -> pure sofar {submodules = sofar.submodules + 1}
-    RegularFile -> readFile'
-    ExecutableFile -> readFile'
+scanFile input sofar entry
+    | isFile entry.kind = readFile'
+    | otherwise = pure sofar {skipped = Map.insertWith (+) entry.kind 1 sofar.skipped}
   where
     readFile' =
         lift (readBytes $ input.root </> entry.path) >>= \case

@@ -161,8 +161,8 @@ tests =
                                     <> entryOf "host\\\\b" "[\"c.txt\"]"
                 fmap (map (\entry -> (renderTerm entry.term, NE.toList entry.paths)) . (.allow)) profile.private
                     @?= Just [("me@example.org", ["pkg/a.cabal", "b.txt"]), ("host\\b", ["c.txt"])]
-                -- A refusal reads "<key>: <reason>", so the key with its colon is the fragment that
-                -- shows which key refused; the bare key would also match a reason naming it.
+                -- A refusal reads "<key>: <reason>"; the term cases pass the key with its colon, since a
+                -- reason may name the bare key (the listed-terms reason says "terms").
                 refusedWith "term:" $ privateWith $ entryOf "other@example.org" "[\"a\"]"
                 -- Only the letter case differs from the listed spelling: refused by key, and the refusal names the
                 -- spelling rule. The scan ignores case, but an entry names its listed term letter for letter.

@@ -8,10 +8,11 @@ with their kinds, the merge base with the default branch, and the commit
 messages and the added lines since it, through the @git@ program run as
 an argv over the 'Process' effect. Every read is local: nothing here
 touches the network or writes to the checkout. The remote is the one named
-@origin@. What git prints is parsed by "AgentSessionTools.Git.Internal.Output",
-re-exported here, with 'quotedByGit', whether git quoted a path it
-printed. Why git gave no answer is 'GitFailure', with its exit function
-beside it.
+@origin@. What git prints is parsed by "AgentSessionTools.Git.Internal.Output"
+and re-exported here; from the same module, 'isFile' says which tracked
+kinds are files the scan reads, and 'quotedByGit' whether git quoted a
+path it printed. Why git gave no answer is 'GitFailure', with its exit
+function beside it.
 -}
 module AgentSessionTools.Git
     ( Git (..)
@@ -37,6 +38,7 @@ module AgentSessionTools.Git
     , TrackedFile (..)
     , TrackedKind (..)
     , parseTrackedKind
+    , isFile
     , parseTrackedFiles
     , BaseRef (..)
     , defaultBaseRef
@@ -73,6 +75,7 @@ import AgentSessionTools.Git.Internal.Output
     , StatusRow (..)
     , TrackedFile (..)
     , TrackedKind (..)
+    , isFile
     , parseAddedLines
     , parseCommits
     , parseStatusRows
@@ -190,7 +193,9 @@ commitsSince root base = send $ CommitsSince root base
 
 -- | The lines the commits after the base up to @HEAD@ added, newest
 -- commit first; with no base, every commit @HEAD@ reaches, the root
--- commit's whole tree among them.
+-- commit's whole tree among them. The read sets three git keys of its
+-- own (@core.quotePath@, @diff.suppressBlankEmpty@ and @log.showRoot@;
+-- 'runGitProcess'), over the checkout's and the user's values.
 addedLinesSince :: (Git :> es) => FilePath -> Maybe Sha -> Eff es (Either GitFailure [AddedLine])
 addedLinesSince root base = send $ AddedLinesSince root base
 

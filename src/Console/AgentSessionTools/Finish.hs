@@ -1,7 +1,7 @@
 {- | How one invocation ends: the process exits with the report's code
-through 'AgentSessionTools.Exit.exitCode'. A stop prints first: its
-stderr line, one per refusal or per path an error names, then its next
-command. 'orStop' turns a read's failure into its stop line; 'orStops'
+through 'AgentSessionTools.Exit.exitCode'. Before the exit, a stop
+prints its stderr lines, one per refusal or one per path an error names,
+then its next command. 'orStop' turns a read's failure into its stop line; 'orStops'
 turns several refusals, or an error's several paths, into their lines,
 then the one next command.
 -}

@@ -2,8 +2,8 @@
 under the local stack, print, exit. A read that fails stops the run with
 its stop line and exit, through 'orStop'; a scan that cannot run stops
 the run with its stop lines (one when git or a tracked file cannot be
-read, one per untracked path an allow entry names) and its exit, through
-'orStops'.
+read, one per path an allow entry names that is not a tracked file the
+scan reads) and its exit, through 'orStops'.
 -}
 module Console.AgentSessionTools.Command.Doctor
     ( runDoctor
@@ -63,8 +63,8 @@ runDoctor shared = do
 -- entries. The base is @origin/HEAD@ when no profile is in use or it
 -- sets no @default-base@; there are no entries when none is in use. Exit
 -- 1 when a hit no entry allows is found; exit 2 when an entry names a
--- path that is not a tracked file; exit 6 when git or a tracked file
--- cannot be read.
+-- path that is not a tracked file the scan reads; exit 6 when git or a
+-- tracked file cannot be read.
 runScan :: Shared -> IO ()
 runScan shared = do
     cwd <- getCurrentDirectory

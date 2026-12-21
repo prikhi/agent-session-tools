@@ -3,14 +3,16 @@ effect, the status rows, the index entries, the commit records and the
 added lines parsed from git's own output. The added-lines read passes
 its own @-c@ value for three keys, and one case per key sets the
 opposite value in the scratch checkout to show that the read's value
-wins: a path with a space or a non-ASCII letter is spelled as
-'trackedFiles' spells it with core.quotePath on; a line after an empty
-context line is read at its line with diff.suppressBlankEmpty on; and
-the root commit's lines are read with log.showRoot off. A path git
-quotes even with core.quotePath off (a tab in the name) keeps its quotes
-and escapes, which 'quotedByGit' reads. Also covered: the read with no
-base when the base ref was never fetched, a directory that is no
-repository, and every failure through its one line.
+wins: with core.quotePath on in the checkout, a non-ASCII path is
+spelled as 'trackedFiles' spells it, and so is a path with a space,
+whose header tab is dropped; a line after an empty context line is read
+at its line with diff.suppressBlankEmpty on; and the root commit's lines
+are read with log.showRoot off. A path git quotes even with
+core.quotePath off (a tab in the name) keeps its quotes and escapes, and
+'quotedByGit' is True for it; its accented letter prints raw inside the
+quotes, which only the read's own core.quotePath off does. Also covered:
+the read with no base when the base ref was never fetched, a directory
+that is no repository, and every failure through its one line.
 -}
 module AgentSessionTools.GitTest
     ( tests
@@ -224,20 +226,23 @@ tests =
                 filter (`notElem` tracked) (map fst fromAdded) @?= []
         , testCase
             ( "a path git quotes even with core.quotePath off (a tab in the name) keeps git's quotes and"
-                <> " escapes in its added line"
+                <> " escapes in its added line, its accented letter raw inside the quotes"
             )
             $ withScratchRepo
             $ \repo -> do
                 -- git-config(1), core.quotePath: a double quote, a backslash and an ASCII control character
-                -- are always escaped, whatever the key says. The tracked entry is the raw name (ls-files -z);
-                -- the added line's file is the header's quoted text, which quotedByGit reads.
-                writeIn repo "tab\there.txt" "tabbed\n"
-                added <- commitIn repo "Add a file with a tab in its name"
+                -- are always escaped, whatever the key says; a byte above 0x80 is escaped only while the key
+                -- is true, so only the read's own core.quotePath=false prints the e-acute raw inside the
+                -- quotes. The tracked entry is the raw name (ls-files -z); the added line's file is the
+                -- header's quoted text, and quotedByGit is True for it.
+                -- "caf\233" is "cafe" with an e-acute (U+00E9), the non-ASCII letter.
+                writeIn repo "caf\233\there.txt" "tabbed\n"
+                added <- commitIn repo "Add a file with a tab and an accented letter in its name"
                 tracked <- map (.path) <$> (assertRight =<< run (trackedFiles repo))
-                filter (== "tab\there.txt") tracked @?= ["tab\there.txt"]
+                filter (== "caf\233\there.txt") tracked @?= ["caf\233\there.txt"]
                 everything <- assertRight =<< run (addedLinesSince repo Nothing)
                 let fromAdded = [line.file | line <- everything, line.commit == added]
-                fromAdded @?= ["\"tab\\there.txt\""]
+                fromAdded @?= ["\"caf\233\\there.txt\""]
                 map quotedByGit fromAdded @?= [True]
         , testCase "quotedByGit: a path git printed quoted begins with a double quote; a raw path does not" $ do
             quotedByGit "\"tab\\there.txt\"" @?= True

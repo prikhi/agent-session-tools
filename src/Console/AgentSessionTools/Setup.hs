@@ -257,9 +257,9 @@ data GitHubSetting = GitHubSetting
     }
 
 
--- | The checkout, the profile matching its origin, the state dir and the
--- client, or the stop line of whichever is missing, under the command's
--- name.
+-- | The checkout, the profile in use (@--profile@, else the one matching
+-- the checkout's origin), the state dir and the client, or the stop line
+-- of whichever is missing, under the command's name.
 gitHubSetting
     :: (Git :> es, Files :> es, Clock :> es, Process :> es, IOE :> es) => Text -> Shared -> Eff es GitHubSetting
 gitHubSetting command shared = do

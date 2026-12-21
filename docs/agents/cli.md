@@ -80,10 +80,12 @@ here, and each says where the repository checks it.
   several pre-checks prints every refusal, then one next line, or, where
   each pre-check presupposes the one before, the first that fits (`checks
   rerun`). An error that names several paths prints one stop line per
-  path, in entry order. `scan` prints one for each path that an allow
-  entry of the profile in use (see Writes, below) names that is not a
-  tracked file. It exits 2, before it reads any file. Checked by the render test
-  of each stop line; review.
+  path, in the order the error names them. `scan` prints one for each
+  path in an allow entry of the profile in use (see Writes, below) that
+  is not a tracked file the scan reads (a regular or executable file git
+  tracks; a symbolic link's or a submodule's path is refused too). It
+  exits 2 before it scans any file. Checked by the render test of each
+  stop line; review.
 - No prompt, ever. A missing value is a usage error (exit 2) that names the
   flag. Checked by the parse-table test (`AgentSessionTools.CliTest`);
   review.
@@ -135,7 +137,7 @@ codes; the parse-table test reads every command's `--help`.
 | --- | --- | --- |
 | 0 | done: the report printed, the gate passed, the write landed as planned | continue |
 | 1 | the subject failed: a red required check, a gate that exited nonzero or vanished, a broken doctor line, a private term found that no `[[private.allow]]` entry of the profile in use allows (see Writes, below) | read the report and fix the subject |
-| 2 | the call or the profile is what to fix: a usage or profile error, an allow entry naming a path that is not a tracked file, a call naming a pull request GitHub does not have (`pr ready` refuses first with 3: its one search cannot tell a missing number from another's), or a file the call names that is not there; a read may have run, nothing was written | fix the call or the profile, or what the stop line names |
+| 2 | the call or the profile is what to fix, or what the stop line names: a usage or profile error, an allow entry naming a path that is not a tracked file the scan reads (a regular or executable file git tracks), a call naming a pull request GitHub does not have (`pr ready` refuses first with 3: its one search cannot tell a missing number from another's), or a file the call names that is not there; a read may have run, nothing was written | fix the call or the profile, or what the stop line names |
 | 3 | refused before any write, by a pre-check or by GitHub's own refusal of the write (a 401 or 403 on a write, a 409 or a 422, or a mutation answered with `errors`); the message names the next command when one exists | run the next command, or fix what the refusal names |
 | 4 | not finished: the subject is still running (a wait's bound elapsed, or a status read found it pending); state saved where the command keeps state | call again, or wait |
 | 5 | written, but the read-back differs from the plan | check by hand before anything else |
@@ -222,14 +224,16 @@ What a poll of `gate wait` sees, the first row that fits winning:
   profile in use names one of that profile's own terms and the tracked
   files where `scan` allows it; an entry acts for `scan` only. `scan` does
   not list a hit an entry allows, and does not exit 1 on it. It prints
-  one `allowed` line per entry with the hits that entry allowed, in
-  aligned columns; a hit on disk and the same line added by a commit
-  count as two. When the entries' sum is not 0, the verdict line counts
-  it too, before the files and commits: `OK: 3 private term hits, all
-  allowed, in ...` when every hit was allowed, `FAIL: 1 private term hit,
-  3 more allowed, in ...` when some were not; at 0 the verdict is
-  unchanged (the entry "A profile's allow entries scope one of its terms
-  to named paths of the checkout it is in use for" in
+  one `allowed` line per entry with how many hits that entry allowed, in
+  aligned columns: the entry's files, its term and the count; a hit on
+  disk and the same line added by a commit count as two. When the
+  entries allowed any hit, the verdict line counts the allowed hits too,
+  before the files and commits: `OK: 3 private term hits, all allowed,
+  in ...` when every hit was allowed, `FAIL: 1 private term hit, plus 3
+  allowed, in ...` when some were not; at 0 it reads `OK: no private
+  term in ...`, or counts the hits alone (`FAIL: 1 private term hit in
+  ...`) (the entry "A profile's allow entries scope one of its terms to
+  named paths of the checkout it is in use for" in
   `docs/agents/decisions.md`). A hit in a commit message, or in a line a
   commit added to a file whose name git quotes (one holding a double
   quote, a backslash or an ASCII control character), is never allowed;

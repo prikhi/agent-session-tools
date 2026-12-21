@@ -1,5 +1,6 @@
 {- | The wiring for the @checks@ commands: the checkout and the profile
-matching its origin, the client with gh's token and the state dir, then the
+in use (@--profile@, else the one matching the checkout's origin), the
+client with gh's token and the state dir, then the
 command under the GitHub stack (the stack that posts nothing under
 @--dry-run@), print, exit. @classify@ needs the profile's @[checks]@
 table; @status@ and @rerun@ do not. The time a classification or a rerun

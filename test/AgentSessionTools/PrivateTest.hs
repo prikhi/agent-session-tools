@@ -2,8 +2,9 @@
 the first, the two terms built into the tool, each checked against a
 spelling that the tree's own scan cannot match, and the union a scan runs
 with. The spellings are built at run time from pieces (@T.replace@ over a
-different literal), so neither term appears whole in this file: the scan
-CI runs over the tool's own tree would find it here otherwise.
+different literal), so neither term appears whole in this file:
+otherwise the scan that CI runs over the tool's own tree would find it
+here.
 -}
 module AgentSessionTools.PrivateTest
     ( tests
@@ -70,8 +71,8 @@ tests =
                 firstHit [alpha, beta] "none" @?= Nothing
                 everyHit [] text @?= []
         , testCase
-            ( "the attribution trailer's key, colon included, is spelled as the test's own spelling, built"
-                <> " from pieces, says"
+            ( "the attribution trailer's key, colon included, equals the test's own spelling, which is built"
+                <> " from pieces"
             )
             $ do
                 let key = T.replace "_" "-" "Co_Authored_By:"
@@ -82,8 +83,8 @@ tests =
                 within attributionTrailer (T.toLower key) @?= True
                 within attributionTrailer (T.dropEnd 1 key) @?= False
         , testCase
-            ( "the attribution line's phrase is spelled as the test's own spelling, built from pieces, says,"
-                <> " and matches in any letter case"
+            ( "the attribution line's phrase equals the test's own spelling, built from pieces, and matches"
+                <> " in any letter case"
             )
             $ do
                 let phrase = T.replace "_" " " "Generated_with_Cl" <> "aude"

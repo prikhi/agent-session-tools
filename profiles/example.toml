@@ -98,38 +98,43 @@ puppeteer = { headless = "new", args = ["--no-sandbox", "--password-store=basic"
 terms = []
 
 # Optional: any number of [[private.allow]] tables, as in the sample below.
-# Each names one term of this profile's `terms` (a term another profile
-# lists is added here too), spelled exactly as `terms` lists it, and the
-# tracked files that may carry it, such as a package file with a
-# maintainer address. A path is one file, relative to the checkout root
-# and spelled as `git ls-files -z` prints it (plain `git ls-files` quotes
-# a non-ASCII name): no glob, no directory, no symbolic link, no
-# submodule, no `./`. The entries count only while this profile is the
-# one in use (the one --profile names, else the one matching the
-# checkout's origin). In a named file every hit on the term, in any
-# letter case, is allowed: it is not reported as a hit and does not make
-# the scan exit nonzero. In a file
+# Each names one term of this profile's `terms`, spelled exactly as
+# `terms` lists it (to allow a term another profile lists, list it here
+# too), and the tracked files that may carry it, such as a package file
+# with a maintainer address. A path is one regular or executable file
+# git tracks, relative to the checkout root and spelled as
+# `git ls-files -z` prints it (plain `git ls-files` quotes a non-ASCII
+# name): no glob, no directory, no symbolic link, no submodule, no `./`.
+# The entries apply only while this profile is the one in use (the one
+# --profile names, else the one matching the checkout's origin); with no
+# profile in use, no entry is read, and the report does not say so. In a
+# named file every hit on the term, in any letter case, is allowed: it is
+# not reported as a hit and does not make the scan exit 1. In a file
 # whose name holds a double quote, a backslash or an ASCII control
 # character, the term is allowed on disk only; the lines that commits
 # added to that file stay hits. In other files, in every commit message,
 # and in the lines that commits added to other files, the term is still a
 # hit, as is any other term found in a named file; a spelling of the term
-# with another word end is another term. A line a commit on the branch
-# added under a file's old name stays a hit; only rewriting that commit
-# clears it. The scan covers the commits since the merge base with
-# `default-base`. `scan` prints one `allowed` line per entry: its files,
-# its term and how many hits it allowed. A hit on disk and a hit in a line
-# that a commit added count separately, so one line can count twice. Each
-# other spelling of the term that another installed profile lists counts
-# again at each of those sites. A count of 0 means no hit of the term was
-# left for this entry; the entry still allows the term if it comes back.
-# An entry naming a path that is not a tracked file (a typo, a file
-# deleted since, a symbolic link or a submodule) stops the scan with exit
-# 2 before any file is read, since a file added at that path later would
-# be allowed unseen. No entry may name a term built into the tool.
-# Uncommented as is, this sample fails to parse.
-# That stops every command of the tool that reads the profiles (all but
-# `ps`), since `terms` above does not list the sample's term:
+# with another word end is another term. When a commit on the branch
+# added the term to a file since renamed, that added line stays a hit
+# under the old name, until that commit is behind the base or is
+# rewritten; naming the old name in an entry stops the scan, since it is
+# not a tracked file. The scan covers the commits since the merge base
+# with `default-base`. `scan` prints one `allowed` line per entry: its
+# files, its term and how many hits it allowed. A hit on disk and a hit
+# in a line that a commit added count separately, so one line can count
+# twice. When another installed profile lists the term in another
+# spelling, the scan finds that spelling as a hit of its own, so each
+# spelling counts once more, on disk and in the added line. A count of 0
+# means this entry allowed no hit: the term is not in its files, or an
+# earlier entry allowed each hit; the entry still allows the term if it
+# comes back. An entry naming a path that is not a tracked file the scan
+# reads (a typo, a file deleted since, a symbolic link or a submodule)
+# stops the scan with exit 2 before any file is read; the stop line says
+# what git tracks there and the fixes that apply. No entry may name a
+# term built into the tool. Uncommented as is, this sample fails to
+# parse, since `terms` above does not list its term. A profile that fails
+# to parse stops every command of the tool but `ps`:
 # [[private.allow]]
 # term = "maintainer@example.org"
 # paths = ["example.cabal"]

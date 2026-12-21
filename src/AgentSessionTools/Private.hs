@@ -1,6 +1,7 @@
 {- | The private terms: the terms of every profile on the machine plus the
 terms built into the tool, the attribution trailer and the attribution
-line. A term matches anywhere in a line, in any letter case;
+line. No posted text may carry a term, and no tracked file outside an
+allow entry's paths. A term matches anywhere in a line, in any letter case;
 a term ending in @\\b@ matches only where no letter, digit or underscore
 follows (a word's end). 'matchesAlike' says whether two terms match the
 same lines, however spelled; 'isHeld' whether a term is one built into
@@ -87,13 +88,13 @@ heldTerm :: Text -> Term
 heldTerm spelling = either (error . T.unpack) id $ parseTerm spelling
 
 
--- | The held terms, the ones built into the tool and read from no
--- profile, which every scan runs with.
+-- | The held terms: the ones built into the tool, read from no profile.
+-- Every scan runs with them.
 heldTerms :: [Term]
 heldTerms = [attributionTrailer, attributionLine]
 
 
--- | Whether the term is held, that is built into the tool ('heldTerms'),
+-- | Whether the term is held, that is, built into the tool ('heldTerms'),
 -- in any letter case and with the same word end ('matchesAlike').
 isHeld :: Term -> Bool
 isHeld term = any (matchesAlike term) heldTerms

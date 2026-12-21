@@ -6,11 +6,11 @@ the terms, pinned by independent spellings; the union of every profile's
 terms; the scan with no merge base; the allow entries (a term allowed at
 the named paths and a hit everywhere else; the counts; terms equal up to
 letter case; a term ending in @\\b@ kept apart from the same term without
-it; a path that is not a tracked file (an untracked path, a directory, a
-symbolic link or a submodule) stopping the scan before any file is read;
-no entry allowing a term
-built into the tool, or a line under a header git quoted); no GitHub
-call; the golden of the @--json@ form.
+it; an allow path at which the scan reads no file (an untracked path, a
+directory, a tracked symbolic link or a submodule) stopping the scan
+before any file is read, every tracked kind through that rule; no entry
+allowing a term built into the tool, or a line under a header git
+quoted); no GitHub call; the golden of the @--json@ form.
 
 Coverage gaps: the wiring's four lines in
 "Console.AgentSessionTools.Command.Doctor" (@runScan@) are outside the
@@ -18,9 +18,10 @@ suite's reach, as every wiring module is. They are: the base from the
 profile in use (@defaultBaseRef@); the terms ('scanTerms'); the allow
 entries of the profile in use alone (@profileInUse@); the stops'
 printing (@scanStops@, @orStops@). Five runs by hand against real
-checkouts check them. The first run checks the terms line, the second
-and third the allow line, the fourth the stops' printing and the fifth
-the base line:
+checkouts check them. The first checks that the tree itself is clean;
+the second and third check the wiring's terms line and its allow line,
+since each needs the term found; the fourth checks the stops' printing;
+the fifth the wiring's base line:
 
 - @scan@ over the tool's own tree with the profile in use: a verdict
   beginning @OK: no private term@, exit 0.
@@ -97,7 +98,8 @@ import AgentSessionTools.Profile
     )
 import AgentSessionTools.Render (renderScan)
 import AgentSessionTools.Scan
-    ( AllowedHits (..)
+    ( AllowPathNotAFile (..)
+    , AllowedHits (..)
     , HitSite (..)
     , InAddedLineData (..)
     , InCommitData (..)
@@ -106,7 +108,6 @@ import AgentSessionTools.Scan
     , ScanError (..)
     , ScanInput (..)
     , ScanReport (..)
-    , UntrackedAllowPath (..)
     , binaryWindow
     , isBinary
     , scan
@@ -274,8 +275,9 @@ tests =
                 <> " per spelling the scan runs with; a hit two entries allow counts for the first"
             )
             $ do
-                -- The profile in use, d, lists both PRIVATE/ and Private/ (its second entry needs Private/),
-                -- and the other profiles list Private/, so the scan runs with both spellings ('scanTerms'
+                -- The profile in use, d, lists both PRIVATE/ and Private/ (its second entry names Private/, and
+                -- the parser accepts an entry only for a listed term), and the other profiles list Private/,
+                -- so the scan runs with both spellings ('scanTerms'
                 -- over every profile): each of a.txt's two lines holding the term gives two hits, four in
                 -- all, and the first entry allows all four. The entries are the profile in use's, parsed
                 -- from it.
@@ -306,15 +308,15 @@ tests =
                 assertGolden "scan-allowed.json" report
         , testCase "an allow entry naming a path git does not track stops the scan, each such path named; exit 2" $ do
             -- a.txt and gone.txt are tracked (fakeWorld) but absent from the empty disk, and neither is
-            -- named: the stop reads git's tracked list, never the disk.
+            -- in the stop: the stop reads git's tracked list, never the disk.
             let stale = AllowEntry {term = private, paths = "a.txt" :| ["nope.txt", "gone.txt"]}
                 other = AllowEntry {term = secretHost, paths = "missing/b.txt" :| []}
                 staleInput = ScanInput {root, base = mainBase, terms = [], allow = [stale, other]}
             failure <- expectError $ runScan fakeWorld {disk = Map.empty} staleInput
             failure
-                @?= AllowPathsUntracked
-                    ( UntrackedAllowPath {term = private, path = "nope.txt"}
-                        :| [UntrackedAllowPath {term = secretHost, path = "missing/b.txt"}]
+                @?= AllowPathsNotFiles
+                    ( AllowPathNotAFile {term = private, path = "nope.txt", kind = Nothing}
+                        :| [AllowPathNotAFile {term = secretHost, path = "missing/b.txt", kind = Nothing}]
                     )
             exitCode (scanErrorExit failure) @?= exitCode UsageError
         , testCase
@@ -344,13 +346,13 @@ tests =
                 report.hits @?= [PrivateTermHit (InFile $ InFileData "a/b.cabal.bak" 1) private]
                 map (.hitsAllowed) report.allowed @?= [1]
                 stopped <- expectError $ runScan world $ inputWith [directory]
-                stopped @?= AllowPathsUntracked (UntrackedAllowPath {term = private, path = "a"} :| [])
+                stopped @?= AllowPathsNotFiles (AllowPathNotAFile {term = private, path = "a", kind = Nothing} :| [])
         , testCase
             "an entry naming a submodule's path stops the scan as an untracked path does: the scan reads no file in it"
             $ do
-                -- git tracks a submodule at its directory path (a gitlink), and the scan reads no file in
-                -- it, so an entry naming that path could allow nothing and is refused as an untracked path
-                -- is.
+                -- git tracks a submodule at its directory path (a gitlink entry, gitsubmodules(7)), and the
+                -- scan reads no file in it, so an entry naming that path could allow nothing; the scan
+                -- refuses it with the stop for a path that is not a tracked file it reads.
                 let submodule = AllowEntry {term = private, paths = "vendor/lib" :| []}
                     gitlink = TrackedFile {path = "vendor/lib", kind = Submodule}
                     world =
@@ -360,11 +362,13 @@ tests =
                             }
                     input = ScanInput {root, base = mainBase, terms = [], allow = [submodule]}
                 stopped <- expectError $ runScan world input
-                stopped @?= AllowPathsUntracked (UntrackedAllowPath {term = private, path = "vendor/lib"} :| [])
+                stopped
+                    @?= AllowPathsNotFiles
+                        (AllowPathNotAFile {term = private, path = "vendor/lib", kind = Just Submodule} :| [])
         , testCase "an entry naming a tracked symbolic link stops the scan as an untracked path does" $ do
             -- git tracks a symbolic link as the link itself, and the scan skips it (counted, no file
-            -- read there), so an entry naming that path could allow nothing and is refused as an
-            -- untracked path is.
+            -- read there), so an entry naming that path could allow nothing; the scan refuses it with
+            -- the same stop.
             let link = AllowEntry {term = private, paths = "docs/latest" :| []}
                 linkEntry = TrackedFile {path = "docs/latest", kind = SymbolicLink}
                 world =
@@ -373,7 +377,60 @@ tests =
                         }
                 input = ScanInput {root, base = mainBase, terms = [], allow = [link]}
             stopped <- expectError $ runScan world input
-            stopped @?= AllowPathsUntracked (UntrackedAllowPath {term = private, path = "docs/latest"} :| [])
+            stopped
+                @?= AllowPathsNotFiles
+                    (AllowPathNotAFile {term = private, path = "docs/latest", kind = Just SymbolicLink} :| [])
+        , testCase
+            ( "every tracked kind through the scan as an allow path: an entry naming a regular or an executable"
+                <> " file is allowed its hit there; one naming a symbolic link or a submodule stops the scan"
+            )
+            $ do
+                -- The closed sum TrackedKind by enumeration through the scan's path rule ('isFile'): the fake
+                -- tracks one path per kind, the term is on disk at the two files, and an entry names each
+                -- path in turn. The named file's hit is allowed and the other file's stays.
+                let pathOf = \case
+                        RegularFile -> "pkg/a.cabal"
+                        ExecutableFile -> "bin/run.sh"
+                        SymbolicLink -> "docs/latest"
+                        Submodule -> "vendor/lib"
+                    everyKind = [minBound .. maxBound]
+                    files = [RegularFile, ExecutableFile]
+                    world =
+                        fakeWorld
+                            { disk = Map.fromList [(root <> "/" <> pathOf kind, "Private/\n") | kind <- files]
+                            , checkout =
+                                fmap
+                                    ( \held ->
+                                        held
+                                            { tracked = [TrackedFile {path = pathOf kind, kind} | kind <- everyKind]
+                                            , history = [Commit newest "Clean"]
+                                            }
+                                    )
+                                    fakeWorld.checkout
+                            }
+                    inputFor kind =
+                        ScanInput
+                            { root
+                            , base = headBase
+                            , terms = [private]
+                            , allow = [AllowEntry {term = private, paths = pathOf kind :| []}]
+                            }
+                    allowedAt outcome = do
+                        report <- assertRight outcome
+                        map (.hitsAllowed) report.allowed @?= [1]
+                        length report.hits @?= 1
+                    stoppedAt kind outcome = do
+                        stopped <- expectError outcome
+                        stopped
+                            @?= AllowPathsNotFiles
+                                (AllowPathNotAFile {term = private, path = pathOf kind, kind = Just kind} :| [])
+                for_ everyKind $ \kind ->
+                    let outcome = runScan world $ inputFor kind
+                     in case kind of
+                            RegularFile -> allowedAt outcome
+                            ExecutableFile -> allowedAt outcome
+                            SymbolicLink -> stoppedAt kind outcome
+                            Submodule -> stoppedAt kind outcome
         , testCase "an untracked allow path stops the scan before any file read: an unreadable file is not reached" $ do
             let refusing path = if path == root <> "/a.txt" then Just NoPermission else Nothing
                 unreadable = fakeWorld {readRefused = refusing}
@@ -385,7 +442,7 @@ tests =
                 other -> assertFailure $ "expected the file read to fail, got " <> show other
             exitCode (scanErrorExit unread) @?= exitCode Unreachable
             stopped <- expectError $ runScan unreadable ScanInput {root, base = mainBase, terms = [], allow = [stale]}
-            stopped @?= AllowPathsUntracked (UntrackedAllowPath {term = private, path = "nope.txt"} :| [])
+            stopped @?= AllowPathsNotFiles (AllowPathNotAFile {term = private, path = "nope.txt", kind = Nothing} :| [])
         , testCase "a term and its word-end spelling differ: an entry allowing one leaves the other a hit" $ do
             let hostEnd = term "secret-host\\b"
                 allowEntry = AllowEntry {term = hostEnd, paths = "a.txt" :| []}

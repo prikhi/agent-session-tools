@@ -1,6 +1,8 @@
 {- | What git prints, parsed: the rows of @git status@, the entries of
 @git ls-files --stage@, the records of @git log@ and the added lines of
-@git log -p@, each with the type it reads into beside it. Pure.
+@git log -p@, each with the type it reads into beside it. Beside the
+types: 'isFile', which tracked kinds are files the scan reads, and
+'quotedByGit', whether git quoted a path it printed. Pure.
 -}
 module AgentSessionTools.Git.Internal.Output
     ( StatusRow (..)
@@ -11,6 +13,7 @@ module AgentSessionTools.Git.Internal.Output
     , TrackedFile (..)
     , TrackedKind (..)
     , parseTrackedKind
+    , isFile
     , parseTrackedFiles
     , Commit (..)
     , parseCommits
@@ -166,7 +169,7 @@ data TrackedKind
       SymbolicLink
     | -- | @160000@: a gitlink, which a submodule is.
       Submodule
-    deriving stock (Eq, Show, Bounded, Enum)
+    deriving stock (Eq, Ord, Show, Bounded, Enum)
 
 
 -- | A kind from git's mode; a mode git does not document is refused by
@@ -178,6 +181,17 @@ parseTrackedKind = \case
     "120000" -> Right SymbolicLink
     "160000" -> Right Submodule
     other -> Left $ "not an index mode: " <> other
+
+
+-- | Whether an entry of this kind is a file whose content is on disk,
+-- which the scan reads: a regular or an executable file. A symbolic
+-- link (the entry is the link itself) and a gitlink (a commit) are not.
+isFile :: TrackedKind -> Bool
+isFile = \case
+    RegularFile -> True
+    ExecutableFile -> True
+    SymbolicLink -> False
+    Submodule -> False
 
 
 -- | The entries of @git ls-files -z --stage@: each is the mode, the
