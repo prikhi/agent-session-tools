@@ -45,8 +45,9 @@ scan =
             , help =
                 "Scan for private terms: the tracked files on disk, the commit messages since the merge base "
                     <> "with the default branch, and the lines those commits added. Run it before a push. It "
-                    <> "prints one line per hit, then one `allowed` line per entry with how many hits that entry "
-                    <> "allowed. The profile in use (--profile, else the one matching the checkout's origin) can "
+                    <> "prints the verdict line, then one line per hit, then one `allowed` line per entry with how "
+                    <> "many hits that entry allowed. The profile in use (--profile, else the one matching the "
+                    <> "checkout's origin) can "
                     <> "allow its terms in named tracked files, one term per [[private.allow]] entry. Never "
                     <> "allowed: a hit in a commit message, a hit of an attribution term built into the tool, "
                     <> "or a hit in a line a commit added to a file whose name holds a double quote, a backslash "

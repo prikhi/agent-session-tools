@@ -10,9 +10,10 @@ an argv over the 'Process' effect. Every read is local: nothing here
 touches the network or writes to the checkout. The remote is the one named
 @origin@. What git prints is parsed by "AgentSessionTools.Git.Internal.Output"
 and re-exported here; from the same module, 'isFile' says which tracked
-kinds are files the scan reads, and 'quotedByGit' whether git quoted a
-path it printed. Why git gave no answer is 'GitFailure', with its exit
-function beside it.
+kinds are files the scan reads, 'allowEntryMayName' which kinds an
+allow entry may name, and 'quotedByGit' whether git quoted a path it
+printed. Why git gave no answer is 'GitFailure', with its exit function
+beside it.
 -}
 module AgentSessionTools.Git
     ( Git (..)
@@ -39,6 +40,7 @@ module AgentSessionTools.Git
     , TrackedKind (..)
     , parseTrackedKind
     , isFile
+    , allowEntryMayName
     , parseTrackedFiles
     , BaseRef (..)
     , defaultBaseRef
@@ -75,6 +77,7 @@ import AgentSessionTools.Git.Internal.Output
     , StatusRow (..)
     , TrackedFile (..)
     , TrackedKind (..)
+    , allowEntryMayName
     , isFile
     , parseAddedLines
     , parseCommits

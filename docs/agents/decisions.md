@@ -1022,8 +1022,9 @@ Amended 2026-12-21 (the allow entries): the `paths` of a
 `[[private.allow]]` entry, which `scan` reads, are the first profile
 paths with a consumer. They are `FilePath`, with no type of their own.
 Their one rule is that each names a regular or executable file git
-tracks, as `git ls-files -z` spells it, and only git can check that; the
-parser does not run git. The entry "A profile's allow entries scope one
+tracks, or a symbolic link, as `git ls-files -z` spells it, and only
+git can check that; the parser does not run git. The entry "A profile's
+allow entries scope one
 of its terms to named paths of the checkout it is in use for" holds the
 reason. The notes root and the eval marker still stay `Text` until their
 consumers land.
@@ -5549,15 +5550,18 @@ the report's first line, counts them before the files and commits
 (`OK: 3 private term hits, all allowed, in 2 files and 1 commit`;
 `FAIL: 1 private term hit, plus 3 allowed, in 3 files and 2 commits`).
 A reader of that line alone must learn that allowed terms are still in
-the files, even on OK. At 0 the verdict is unchanged. It never says
-`no private term` when the scan found a hit (`docs/agents/cli.md`,
-Output and messages). The `allowed` line's count is its last column and
-carries its noun (`2 hits`), so it stays left-aligned; the entry "The
-transcript text forms and their words" refused a left-aligned cost
-column among numbers, where a right-aligned column reads as a table,
-and nothing follows this count. Only the profile in use (the one `--profile`
-names, else the one matching the checkout's origin) contributes
-entries; the terms stay the union (Supersedes, below). A hit is allowed
+the files, even on OK. At 0 the verdict reads `OK: no private term in
+...`, or counts the hits alone. It never says `no private term` when
+the scan found a hit (`docs/agents/cli.md`, Output and messages). The
+`allowed` line's count is its last column. It carries its noun (`2
+hits`), so it stays left-aligned. The entry "The transcript text forms
+and their words" refused a left-aligned count column there, since
+counts right-aligned read as a table and a left-aligned count column
+does not. This count is not a column of bare numbers: it ends its line
+with its noun, and nothing follows it. Only the profile in use (the one
+`--profile` names, else the one matching the checkout's origin)
+contributes entries; the terms stay the union (Supersedes, below). A
+hit is allowed
 when its term equals the entry's term after case-folding, and both
 carry the same `\b` word-end suffix or neither does. Case is folded
 since the hit may be another profile's spelling of the same term. A
@@ -5566,23 +5570,30 @@ entry whose `term` is not in the profile's `terms`, or equals (as
 above) one of the two attribution terms built into the tool beside
 every profile's list, is refused when the profile is parsed, so no
 parsed entry allows a hit of either. One predicate, `isHeld` beside
-`heldTerms`, serves the parser and the scan. The decision `allowHits`
-(in `Scan.Internal.Allow`, below) also allows no hit of those two
-terms, whatever entry it is handed, since `AgentSessionTools.Profile`
+`heldTerms`, serves the parser and the scan. `AgentSessionTools.Profile`
 exports `AllowEntry (..)`, so code outside the parser can build an
-entry, as the tests do. An empty text in `paths` is refused at the same
-parse. A path that is not a tracked file the scan reads stops the scan
-before any file is read, with one stop line per path and exit 2. An
-entry naming an untracked path allows nothing today, but it would
+entry, as the tests do. So the decision `allowHits` (in
+`Scan.Internal.Allow`, below) also allows no hit of those two terms,
+whatever entry it is handed. An empty text in `paths` is refused at the
+same parse. A path that is not a tracked file the scan reads stops the
+scan before any file is read, with one stop line per path and exit 2.
+An entry naming an untracked path allows nothing today, but it would
 allow the term in a file added at that path later. A tracked symbolic
-link's or submodule's path counts as not such a file: the scan reads
-no file at either (it skips a link, and git tracks a submodule as one
-gitlink entry at its directory path, `gitsubmodules(7)`), so an entry
-naming one would allow nothing and say nothing. So the scan stops
-rather than skip the entry; the profile is the user's to fix. The stop
-carries what git tracks at the path (nothing, a symbolic link or a
-submodule: `AllowPathNotAFile`'s `kind`, a `Maybe TrackedKind`), so
-its why names the case and the fixes that apply. The stop line's parts
+link's path counts as such a file. A commit that adds a link puts the
+link's target in an added line under the link's path (the scratch case
+in `ScanTest` shows it), and the scan reports that hit; with the link
+refused as an allow path, as an earlier commit of this change had it,
+no entry could allow that hit. So an entry naming a link allows the
+hits in the lines commits added to the link; the link's content on
+disk is skipped and counted, as before. A submodule's path counts as
+not such a file: git tracks a submodule as one gitlink entry at its
+directory path (`gitsubmodules(7)`), its one added line is git's
+`Subproject commit <sha>` line, and the scan reads no file in it, so an
+entry naming one would allow nothing and say nothing. So the scan
+stops rather than skip the entry; the profile is the user's to fix.
+The stop carries what git tracks at the path (nothing or a submodule:
+`AllowPathNotAFile`'s `kind`, a `Maybe TrackedKind`), so its why names
+the case and the fixes that apply. The stop line's parts
 (`docs/agents/cli.md`, Output and messages):
 
 - what: `the allow entry for the term <term> names a path that is not
@@ -5594,10 +5605,11 @@ its why names the case and the fixes that apply. The stop line's parts
   checkout root, with no `./`, no glob and no directory); that the
   entry would allow its term in a file added there later, with no stop
   to show it; and the three fixes (fix the path, drop it from the
-  entry, or add the file to git). For a symbolic link or a submodule:
-  that git tracks one there and the scan reads no file at it, so the
-  entry allows nothing; and the two fixes (name a regular file instead,
-  or drop the path from the entry).
+  entry, or add the file to git where git can take it: `git add` adds
+  nothing at a directory of tracked files, and refuses a path inside a
+  submodule). For a submodule: that git tracks one there and the scan
+  reads no file in it, so the entry allows nothing; and the two fixes
+  (name a tracked file instead, or drop the path from the entry).
 
 The stop is `ScanError`'s constructor `AllowPathsNotFiles`, a fault
 only the command can see, as `checks`' `ClassifyJobNotOnRollup` is.
@@ -5670,7 +5682,11 @@ gathers small fixes is reviewed against its own text. Both are fixed
 here because each is one `-c` key in the argument list this change
 already rewrites for `core.quotePath=false`, and an added line can be
 allowed only if git prints it and `parseAddedLines` reads it. So each
-key is reviewed against this entry's text.
+key is reviewed against this entry's text. The hit lines' fold through
+`plainText` (a control character or a line separator in a path or a
+term shown as `?`) is an older gap fixed here the same way: this change
+rewrites the renderer's lines, and the `allowed` lines it adds go
+through the same fold.
 `log.showRoot=true` (`git-config(1)`), git's default, is set the same
 way over a config that turns it off. With it off, git prints no patch
 for the root commit. With no merge base, every commit is read, the root
@@ -5689,9 +5705,11 @@ carries and the allow decisions read and return. It holds
 `matchableFile` beside `HitSite` too, since a helper over a type's
 constructors lives beside the type (the Bindings law). `matchableFile`
 says which file an entry can name for a hit. By the same law `isFile`,
-which says which tracked kinds are files the scan reads, sits beside
-`TrackedKind` in `Git.Internal.Output`, and the tree read and the allow
-decision both use it. The input, the error and
+which says which tracked kinds are files the scan reads, and
+`allowEntryMayName`, which says which kinds an allow entry may name,
+sit beside `TrackedKind` in `Git.Internal.Output`; the scan's file
+fold (`scanFile`) uses the first and the allow decision the second.
+The input, the error and
 `scanErrorExit` stay in `Scan`, beside the command, as every sibling
 keeps its input there and `ps` keeps its error. The Internal module
 imports its types from `Scan.Types`, not from `Scan`, so there is no
@@ -5708,12 +5726,13 @@ checkout whose origin is not the example's, and the flag exists to name
 the profile when the origin cannot); a missing path as a warning (a
 renamed file would leave the term free at a path nobody checks); a glob or
 a directory in `paths` (one file per path is what was asked, and a pattern
-widens on its own as files are added); letting a symbolic link's or a
-submodule's path in `paths` pass the stop (the scan skips a link, and
-git tracks a submodule as one gitlink entry at its directory path,
-`gitsubmodules(7)`, so the scan reads no file at either and the entry
-could allow nothing; each stops the scan as an untracked path does);
-allowing commit messages (a message
+widens on its own as files are added); letting a submodule's path in
+`paths` pass the stop (git tracks a submodule as one gitlink entry at
+its directory path, `gitsubmodules(7)`, so the scan reads no file in it
+and the entry could allow nothing; it stops the scan as an untracked
+path does; a symbolic link's path was refused with it until the review
+found that refusal left a link's added line a hit no entry could
+allow, above); allowing commit messages (a message
 is not a file the project chose to carry the term in); a term in the
 example profile allowed in `profiles/example.toml` itself (a scan of this
 tree with no `--profile` runs under this tree's own profile, not the
@@ -5734,8 +5753,9 @@ untracked rather than normalized. The paths are `FilePath`, as
 `TrackedFile.path` is, with no type of their own. The entry "Profile
 values stay `Text` until each consumer lands" asks for a type once a
 consumer reads a value, and `scan` now does; but the one rule such a
-type would hold, that the path names a regular or executable file git
-tracks, as spelled, needs git, which the parser does not run. Unquoting
+type would hold, that the path names a regular or executable file or a
+symbolic link git tracks, as spelled, needs git, which the parser does
+not run. Unquoting
 git's C-quoted `+++` header would let a quoted path match its added
 lines too. It is the next step when an allow entry first names such a
 path; a TODO beside `fileOf` in `Git.Internal.Output` marks it, and
@@ -5746,11 +5766,12 @@ names the entry (its term and its path), not the profile file the entry
 sits in, though the stops raised when a profile fails to parse name the
 profile's file: the scan's input holds entries, not the profile, and
 carrying the file into the input and the stop is a change of its own.
-The stop's `kind` is a `Maybe TrackedKind`, which admits a file kind no
-stop carries; the stop builder names such a value as the tool's own
-fault. `scan --help` runs to ten lines; each clause bears on the exit
-(what is allowed, what never is). When no profile is in use, no entry
-is read and the report does not say so; a line naming the profile in
-use, or that none is, is a change of its own. No CI job scans the
-tool's own tree with an allow entry; only the test suite exercises
-allowing.
+The stop's `kind` is a `Maybe TrackedKind`, which admits a file kind or
+a link, which no stop carries; the stop builder names such a value as
+the tool's own fault. `scan --help` runs to ten lines. Two of its
+clauses (what is allowed, what never is) go beyond the help contract,
+and they stay because they bear on the exit. When no profile is in
+use, no entry is read and the report does not say so; a line naming
+the profile in use, or that none is, is a change of its own. No CI job
+scans the tool's own tree with an allow entry; only the test suite
+exercises allowing.

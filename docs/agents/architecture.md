@@ -41,20 +41,19 @@ The same three layers at every level:
    (`Pull.Internal.ReadBack`), which private-term hits an allow entry of
    the profile in use allows, and which such entries name a path that is
    not a tracked file the scan reads (`Scan.Internal.Allow`), which
-   records are the user's turns and
-   how the records of a queued message join into one turn (its enqueue
-   and its delivery as an attachment within 2 s in either order, or as
-   the next user turn, a user record whose `promptSource` is `queued`,
-   however long after), their sort by time and the turns `--since` and
-   `--last` keep (`Transcript.Internal.Turns`), a file's tokens per
-   model with each message counted once by its id (the last record's
-   usage), the records left out and the part of the cache-write tokens
-   at the one-hour tier summed, the
-   sum of the session's files into one count per model and their price
-   (`Transcript.Internal.Usage`), the
-   transcript's record decoders (`Transcript.Internal.Wire`), the exit
-   code and the rendering. No IO of its own; the properties and most unit
-   tests live here.
+   records are the user's turns and how the records of a queued message
+   join into one turn (its enqueue and its delivery as an attachment
+   within 2 s in either order, or as the next user turn, a user record
+   whose `promptSource` is `queued`, however long after), their sort by
+   time and the turns `--since` and `--last` keep
+   (`Transcript.Internal.Turns`), a file's tokens per model with each
+   message counted once by its id (the last record's usage), the records
+   left out and the part of the cache-write tokens at the one-hour tier
+   summed, the sum of the session's files into one count per model and
+   their price (`Transcript.Internal.Usage`), the transcript's record
+   decoders (`Transcript.Internal.Wire`), the exit code and the
+   rendering. No IO of its own; the properties and most unit tests live
+   here.
 
 Why these layers and not a flat script: a decision inside IO cannot be tested
 without GitHub; the layers are what let the GitHub fake and the fixed clock

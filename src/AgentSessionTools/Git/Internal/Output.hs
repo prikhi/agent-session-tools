@@ -1,7 +1,8 @@
 {- | What git prints, parsed: the rows of @git status@, the entries of
 @git ls-files --stage@, the records of @git log@ and the added lines of
 @git log -p@, each with the type it reads into beside it. Beside the
-types: 'isFile', which tracked kinds are files the scan reads, and
+types: 'isFile', which tracked kinds are files the scan reads;
+'allowEntryMayName', which kinds an allow entry may name; and
 'quotedByGit', whether git quoted a path it printed. Pure.
 -}
 module AgentSessionTools.Git.Internal.Output
@@ -14,6 +15,7 @@ module AgentSessionTools.Git.Internal.Output
     , TrackedKind (..)
     , parseTrackedKind
     , isFile
+    , allowEntryMayName
     , parseTrackedFiles
     , Commit (..)
     , parseCommits
@@ -191,6 +193,22 @@ isFile = \case
     RegularFile -> True
     ExecutableFile -> True
     SymbolicLink -> False
+    Submodule -> False
+
+
+-- | Whether an allow entry (a profile's @[[private.allow]]@ table) may
+-- name a tracked path of this kind: a regular or an executable file, or
+-- a symbolic link. A commit that adds a link puts the link's target in
+-- an added line under the link's path, and an entry naming the link
+-- allows a hit there; the link's content on disk is not scanned. A
+-- gitlink (a submodule) is not: its only added line is git's
+-- @Subproject commit <sha>@, and the scan reads no file in it, so an
+-- entry naming one could allow nothing.
+allowEntryMayName :: TrackedKind -> Bool
+allowEntryMayName = \case
+    RegularFile -> True
+    ExecutableFile -> True
+    SymbolicLink -> True
     Submodule -> False
 
 

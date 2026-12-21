@@ -163,11 +163,14 @@ data AllowedHits = AllowedHits
     , paths :: NonEmpty FilePath
     -- ^ The files the entry names, each relative to the checkout root as
     -- git names it and matched whole. Every one is a regular or
-    -- executable file git tracks, since the scan stops on any other path
-    -- ('allowPathsNotFiles' in "AgentSessionTools.Scan.Internal.Allow").
+    -- executable file git tracks, or a symbolic link, since the scan
+    -- stops on any other path ('allowPathsNotFiles' in
+    -- "AgentSessionTools.Scan.Internal.Allow").
     , hitsAllowed :: Int
     -- ^ How many hits this entry allowed: hits of its term in those
-    -- files, on disk and in the lines that commits added there. A hit in
+    -- files, on disk and in the lines that commits added there; at a
+    -- symbolic link, in the lines commits added to the link alone, since
+    -- its content on disk is not scanned. A hit in
     -- a line whose file git quoted in the @+++@ header (a name holding a
     -- double quote, a backslash or an ASCII control character;
     -- 'quotedByGit') is never counted. A hit an earlier entry allowed is
@@ -182,8 +185,8 @@ instance ToJSON AllowedHits
 
 
 -- | A path an allow entry names that is not a tracked file the scan
--- reads: git tracks nothing there, or tracks a symbolic link or a
--- submodule there, at which the scan reads no file ('isFile' in
+-- reads: git tracks nothing there, or tracks a submodule there, in
+-- which the scan reads no file ('allowEntryMayName' in
 -- "AgentSessionTools.Git").
 data AllowPathNotAFile = AllowPathNotAFile
     { term :: Term
@@ -192,7 +195,7 @@ data AllowPathNotAFile = AllowPathNotAFile
     -- ^ The path, as the profile gives it.
     , kind :: Maybe TrackedKind
     -- ^ What git tracks at the path: Nothing when it tracks nothing
-    -- there; Just 'SymbolicLink' or Just 'Submodule' otherwise. Never a
-    -- file kind: the scan stops on no path it reads.
+    -- there; Just 'Submodule' otherwise. Never a file kind or a symbolic
+    -- link: the scan stops on no path an entry may name.
     }
     deriving stock (Eq, Show)

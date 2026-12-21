@@ -197,12 +197,12 @@ checkoutStop command cwd failure =
 -- line per path an allow entry names that is not a tracked file the
 -- scan reads. An allow entry is a profile's @[[private.allow]]@ table:
 -- it allows one private term in the tracked files it names. Such a
--- path is one of three kinds. An untracked path would allow its term in
--- a file added there later; a @./@ prefix or a directory is a path git
--- lists for no file, and a glob is matched as its literal text. At a
--- symbolic link the scan reads no file. At a submodule the scan reads
--- no file either. The scan stops rather than skip the entry, and the
--- why names what git tracks there with the fixes that apply.
+-- path is untracked or a submodule. An untracked path would allow its
+-- term in a file added there later; a @./@ prefix or a directory is
+-- untracked, since git lists no file at it, and a glob is matched as
+-- its literal text. In a submodule the scan reads no file. The scan
+-- stops rather than skip the entry, and the why names what git tracks
+-- there with the fixes that apply.
 scanStops :: ScanError -> NonEmpty Stop
 scanStops = \case
     ScanGitFailed failure ->
@@ -244,21 +244,20 @@ scanStops = \case
             "git tracks nothing there; a path names one tracked file as git spells it from the checkout root,"
                 <> " with no ./, no glob and no directory; the entry would allow its term in a file added at that"
                 <> " path later, with no stop to show it; fix the path, drop it from the entry in"
-                <> " [[private.allow]] of the profile in use, or add the file to git"
-        Just SymbolicLink ->
-            "git tracks a symbolic link there, which the scan skips, so the entry allows nothing; name a"
-                <> " regular file instead, or drop the path from the entry in [[private.allow]] of the profile"
-                <> " in use"
+                <> " [[private.allow]] of the profile in use, or add the file to git where git can take it"
         Just Submodule ->
             "git tracks a submodule there, whose files belong to another checkout, so the entry allows"
-                <> " nothing; name a regular file instead, or drop the path from the entry in [[private.allow]]"
+                <> " nothing; name a tracked file instead, or drop the path from the entry in [[private.allow]]"
                 <> " of the profile in use"
-        -- A file kind never reaches the stop ('isFile'): the scan reads a
-        -- file there, so the line names the tool's fault.
-        Just RegularFile -> fileKind
-        Just ExecutableFile -> fileKind
-    fileKind =
-        "yet git tracks a file there, which the scan reads: this stop is the tool's fault, not the entry's"
+        -- A file kind or a link never reaches the stop
+        -- ('allowEntryMayName'): an entry may name it, so the line names
+        -- the tool's fault.
+        Just RegularFile -> toolsFault
+        Just ExecutableFile -> toolsFault
+        Just SymbolicLink -> toolsFault
+    toolsFault =
+        "yet git tracks a file or a symbolic link there, which an entry may name: this stop is the tool's"
+            <> " fault, not the entry's"
 
 
 -- | The process listing could not read a table, or its own line of the

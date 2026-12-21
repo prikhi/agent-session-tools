@@ -1,12 +1,13 @@
 {- | The private terms: the terms of every profile on the machine plus the
 terms built into the tool, the attribution trailer and the attribution
-line. No posted text may carry a term, and no tracked file outside an
-allow entry's paths. A term matches anywhere in a line, in any letter case;
-a term ending in @\\b@ matches only where no letter, digit or underscore
-follows (a word's end). 'matchesAlike' says whether two terms match the
-same lines, however spelled; 'isHeld' whether a term is one built into
-the tool. 'everyTerm' is the union a scan runs with; the pure scan finds
-the first hit in a text and every hit in a text.
+line. No posted text may carry a term. No commit message may carry one
+either. No tracked file may carry one, except a profile's term in the
+files its allow entry names. A term matches anywhere in a line, in any
+letter case; a term ending in @\\b@ matches only where no letter, digit
+or underscore follows (a word's end). 'matchesAlike' says whether two
+terms match the same lines, however spelled; 'isHeld' whether a term is
+one built into the tool. 'everyTerm' is the union a scan runs with; the
+pure scan finds the first hit in a text and every hit in a text.
 -}
 module AgentSessionTools.Private
     ( Term

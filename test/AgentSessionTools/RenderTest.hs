@@ -287,20 +287,22 @@ reportTests =
                             , paths = "a.txt" :| ["docs/long.md"]
                             , hitsAllowed = 0
                             }
+                        , AllowedHits {term = term "other", paths = "b.txt" :| [], hitsAllowed = 2}
                         ]
                     }
             text = renderScan allowedReport
         assertPlainAscii text
-        -- The allowed lines' files column is as wide as the widest files list, the second entry's two files,
-        -- and the term column as wide as the widest term, the second entry's (so a renderer padding to the
-        -- first entry's term fails here), so the counts align.
+        -- The allowed lines' files column is as wide as the widest files list and the term column as wide as
+        -- the widest term, both the middle entry's (so a renderer padding to the first entry's or to the
+        -- last entry's fails here), so the counts align.
         let column files = T.justifyLeft (T.length "a.txt, docs/long.md") ' ' files <> "  "
-        -- The verdict counts the entries' hits (1 + 0) before the files and commits.
+        -- The verdict counts the entries' hits (1 + 0 + 2) before the files and commits.
         T.lines text
-            @?= [ "FAIL: 1 private term hit, plus 1 allowed, in 3 files and 2 commits (1 binary file skipped)"
+            @?= [ "FAIL: 1 private term hit, plus 3 allowed, in 3 files and 2 commits (1 binary file skipped)"
                 , "file    src/a.hs:12  secret-host"
                 , "allowed " <> column "pkg/a.cabal" <> "Private/        1 hit"
                 , "allowed " <> column "a.txt, docs/long.md" <> "me@example.org  0 hits"
+                , "allowed " <> column "b.txt" <> "other           2 hits"
                 ]
     , testCase
         ( "scan: when the entries allowed hits, the verdict says all allowed on OK and plus N allowed on FAIL;"
@@ -907,20 +909,21 @@ stopTests =
                     <> "."
                 ]
     , testCase
-        ( "scan: the stop's why names what git tracks at the path (nothing, a link, a submodule), then the"
-            <> " fixes that apply"
+        ( "scan: the stop's why names what git tracks at the path (nothing, a submodule), then the fixes"
+            <> " that apply"
         )
         $ do
             let stopOf kind = NE.head $ scanStops $ AllowPathsNotFiles $ notAFileOf kind :| []
                 whyOf = (.why) . stopOf
             -- Every value of the kind field through the stop builder: Nothing, then each TrackedKind
-            -- constructor. A file kind never reaches the stop ('isFile'), so its line names the tool's fault.
+            -- constructor. A file kind or a link never reaches the stop ('allowEntryMayName'), so its line
+            -- names the tool's fault.
             whyOf Nothing @?= notTrackedWhy
             for_ [minBound .. maxBound] $ \tracked ->
                 whyOf (Just tracked) @?= case tracked of
-                    RegularFile -> fileKindWhy
-                    ExecutableFile -> fileKindWhy
-                    SymbolicLink -> linkWhy
+                    RegularFile -> toolsFaultWhy
+                    ExecutableFile -> toolsFaultWhy
+                    SymbolicLink -> toolsFaultWhy
                     Submodule -> submoduleWhy
     , testCase "pr: several refusals print one line each, the next command on the last alone, under the profile" $ do
         let refusals =
@@ -1253,18 +1256,14 @@ stopTests =
             <> " one tracked file as git spells it from the checkout root, with no ./, no glob and no directory;"
             <> " the entry would allow its term in a file added at that path later, with no stop to show it;"
             <> " fix the path, drop it from the entry in [[private.allow]] of the profile in use, or add the"
-            <> " file to git"
-    linkWhy =
-        "the scan reads no file at that path, so nothing was scanned; git tracks a symbolic link there, which"
-            <> " the scan skips, so the entry allows nothing; name a regular file instead, or drop the path from"
-            <> " the entry in [[private.allow]] of the profile in use"
+            <> " file to git where git can take it"
     submoduleWhy =
         "the scan reads no file at that path, so nothing was scanned; git tracks a submodule there, whose"
-            <> " files belong to another checkout, so the entry allows nothing; name a regular file instead, or"
+            <> " files belong to another checkout, so the entry allows nothing; name a tracked file instead, or"
             <> " drop the path from the entry in [[private.allow]] of the profile in use"
-    fileKindWhy =
-        "the scan reads no file at that path, so nothing was scanned; yet git tracks a file there, which the"
-            <> " scan reads: this stop is the tool's fault, not the entry's"
+    toolsFaultWhy =
+        "the scan reads no file at that path, so nothing was scanned; yet git tracks a file or a symbolic link"
+            <> " there, which an entry may name: this stop is the tool's fault, not the entry's"
     gitPrinted line = GitOutputUnexpected GitOutputUnexpectedData {read = ReadRoot, why = line}
     unopened = LogFileUnopenedData {path = "/l", problem = NoPermission}
     notWritten = notWrittenWith ["# header", "sh:\tx: not found\r"]

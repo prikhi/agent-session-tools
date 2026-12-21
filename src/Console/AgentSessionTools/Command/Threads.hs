@@ -22,9 +22,9 @@ import Console.AgentSessionTools.Stack (runGitHub, runLocal)
 
 -- | Run @threads@: the checkout, the profile in use (@--profile@, else
 -- the one matching the checkout's origin) and the client under the local
--- stack, then the read under the GitHub stack;
--- exit 0 once the report printed, 2 when the number names no pull
--- request of the profile's repository, 6 when GitHub could not be read.
+-- stack, then the read under the GitHub stack; exit 0 once the report
+-- printed, 2 when the number names no pull request of the profile's
+-- repository, 6 when GitHub could not be read.
 runThreads :: Shared -> ThreadsOptions -> IO ()
 runThreads shared options = do
     (repository, client) <- runLocal $ do

@@ -12,12 +12,11 @@ verdict counts the allowed hits before the files and commits: on OK
 every hit was allowed (@all allowed@); on FAIL the allowed hits are
 counted apart from the hits listed (@plus N allowed@). At 0, OK reads
 @no private term@ and FAIL counts the listed hits only. The tool's own
-words are ASCII, and the
-first line says whether the scan found a private term that no allow
-entry allows. A path and a term come from git or the profile, not the
-tool: a character in them that would break the line (the line separator
-U+2028, the paragraph separator U+2029, or any control but the tab) is
-shown as @?@.
+words are ASCII, and the first line says whether the scan found a
+private term that no allow entry allows. A path and a term come from
+git or the profile, not the tool: a character in them that would break
+the line (the line separator U+2028, the paragraph separator U+2029, or
+any control but the tab) is shown as @?@.
 -}
 module AgentSessionTools.Scan.Render
     ( renderScan

@@ -6,10 +6,11 @@ the terms, pinned by independent spellings; the union of every profile's
 terms; the scan with no merge base; the allow entries (a term allowed at
 the named paths and a hit everywhere else; the counts; terms equal up to
 letter case; a term ending in @\\b@ kept apart from the same term without
-it; an allow path at which the scan reads no file (an untracked path, a
-directory, a tracked symbolic link or a submodule) stopping the scan
-before any file is read, every tracked kind through that rule; no entry
-allowing a term built into the tool, or a line under a header git
+it; an allow path git does not track as a file or a symbolic link (an
+untracked path, a directory or a submodule) stopping the scan before any
+file is read; an entry naming a tracked symbolic link allowing the hit
+in the link's added line; every tracked kind through that rule; no
+entry allowing a term built into the tool, or a line under a header git
 quoted); no GitHub call; the golden of the @--json@ form.
 
 Coverage gaps: the wiring's four lines in
@@ -19,9 +20,9 @@ profile in use (@defaultBaseRef@); the terms ('scanTerms'); the allow
 entries of the profile in use alone (@profileInUse@); the stops'
 printing (@scanStops@, @orStops@). Five runs by hand against real
 checkouts check them. The first checks that the tree itself is clean;
-the second and third check the wiring's terms line and its allow line,
-since each needs the term found; the fourth checks the stops' printing;
-the fifth the wiring's base line:
+the second and third check the terms and the allow entries, since each
+needs the term found; the fourth checks the stops' printing; the fifth
+checks the base:
 
 - @scan@ over the tool's own tree with the profile in use: a verdict
   beginning @OK: no private term@, exit 0.
@@ -47,7 +48,7 @@ import Data.Foldable (for_)
 import Data.List (nub, sortOn)
 import Data.List.NonEmpty (NonEmpty (..))
 import Effectful (runEff, runPureEff)
-import System.Directory (createDirectoryIfMissing, createDirectoryLink)
+import System.Directory (createDirectoryIfMissing, createDirectoryLink, createFileLink)
 import System.FilePath (takeDirectory, (</>))
 import Test.Tasty (TestTree, testGroup)
 import Test.Tasty.HUnit (assertFailure, testCase, (@?=))
@@ -211,6 +212,23 @@ tests =
                         , PrivateTermHit (InAddedLine $ InAddedLineData sha "notes.txt" 2) secretHost
                         ]
                 assertPlainAscii $ renderScan report
+        , testCase
+            ( "on a scratch repository: a symbolic link's target is the link's one added line, and an entry naming"
+                <> " the link allows the hit in it"
+            )
+            $ withScratchRepo
+            $ \repo -> do
+                -- git stores a symbolic link as its target text, so the commit that adds the link adds that
+                -- text as the link's one line, and the scan reads the link's content from no file.
+                createFileLink "Private/notes.txt" (repo </> "notes")
+                sha <- commitIn repo "Add a link"
+                let link = AllowEntry {term = private, paths = "notes" :| []}
+                unallowed <- assertRight =<< scanAllowing repo [private] []
+                unallowed.hits @?= [PrivateTermHit (InAddedLine $ InAddedLineData sha "notes" 1) private]
+                (unallowed.filesScanned, unallowed.symlinksSkipped) @?= (1, 1)
+                report <- assertRight =<< scanAllowing repo [private] [link]
+                report.hits @?= []
+                report.allowed @?= [AllowedHits {term = private, paths = "notes" :| [], hitsAllowed = 1}]
         , testCase "a term that entered and left history inside the unpushed range is a hit in the commit's added lines" $
             withScratchRepo $ \repo -> do
                 writeIn repo "notes.txt" "line one\nsee secret-host today\nline three\n"
@@ -221,8 +239,9 @@ tests =
                 report <- assertRight =<< scanReal repo terms
                 report.commitsScanned @?= 2
                 report.hits @?= [PrivateTermHit (InAddedLine $ InAddedLineData added "notes.txt" 2) secretHost]
-        , testCase "a tracked symbolic link to a directory and a submodule are skipped and counted; the files are scanned" $
+        , testCase "two tracked symbolic links and a submodule are skipped and counted by kind; the files are scanned" $
             withScratchRepo $ \repo -> do
+                -- Two links and one submodule, so a count read under the other kind's name fails here.
                 let sub = takeDirectory repo </> "sub"
                 createDirectoryIfMissing True sub
                 _ <- gitIn sub ["init", "-q", "-b", "main"]
@@ -230,14 +249,15 @@ tests =
                 _ <- commitIn sub "Sub first"
                 writeIn repo "d/f.txt" "a file in a directory\n"
                 createDirectoryLink "d" (repo </> "link")
+                createFileLink "d/f.txt" (repo </> "link-to-file")
                 _ <- gitIn repo ["-c", "protocol.file.allow=always", "submodule", "add", "-q", T.pack sub, "sub"]
-                _ <- commitIn repo "Add a link and a submodule"
+                _ <- commitIn repo "Add two links and a submodule"
                 report <- assertRight =<< scanReal repo []
                 (report.filesScanned, report.binariesSkipped) @?= (3, 0)
-                (report.symlinksSkipped, report.submodulesSkipped) @?= (1, 1)
+                (report.symlinksSkipped, report.submodulesSkipped) @?= (2, 1)
                 report.hits @?= []
                 T.takeWhile (/= '\n') (renderScan report)
-                    @?= "OK: no private term in 3 files and 1 commit (1 symbolic link, 1 submodule skipped)"
+                    @?= "OK: no private term in 3 files and 1 commit (2 symbolic links, 1 submodule skipped)"
         , testCase
             ( "a term is allowed at its entry's path, in the file and in its added lines; at another path and"
                 <> " in a message, a hit"
@@ -365,34 +385,62 @@ tests =
                 stopped
                     @?= AllowPathsNotFiles
                         (AllowPathNotAFile {term = private, path = "vendor/lib", kind = Just Submodule} :| [])
-        , testCase "an entry naming a tracked symbolic link stops the scan as an untracked path does" $ do
-            -- git tracks a symbolic link as the link itself, and the scan skips it (counted, no file
-            -- read there), so an entry naming that path could allow nothing; the scan refuses it with
-            -- the same stop.
-            let link = AllowEntry {term = private, paths = "docs/latest" :| []}
-                linkEntry = TrackedFile {path = "docs/latest", kind = SymbolicLink}
-                world =
-                    fakeWorld
-                        { checkout = fmap (\held -> held {tracked = held.tracked <> [linkEntry]}) fakeWorld.checkout
-                        }
-                input = ScanInput {root, base = mainBase, terms = [], allow = [link]}
-            stopped <- expectError $ runScan world input
-            stopped
-                @?= AllowPathsNotFiles
-                    (AllowPathNotAFile {term = private, path = "docs/latest", kind = Just SymbolicLink} :| [])
         , testCase
-            ( "every tracked kind through the scan as an allow path: an entry naming a regular or an executable"
-                <> " file is allowed its hit there; one naming a symbolic link or a submodule stops the scan"
+            ( "an entry naming a tracked symbolic link allows the hit in the link's added line; the link's"
+                <> " content on disk is skipped"
             )
             $ do
-                -- The closed sum TrackedKind by enumeration through the scan's path rule ('isFile'): the fake
-                -- tracks one path per kind, the term is on disk at the two files, and an entry names each
-                -- path in turn. The named file's hit is allowed and the other file's stays.
+                -- A commit that adds a link puts the link's target in an added line under the link's path
+                -- (git log -p prints the target as the link's one line), and the scan reports that hit.
+                -- git tracks the link as the link itself, so its content on disk is skipped (counted, no
+                -- file read there): the disk's text under the link gives no hit, with or without the entry.
+                let link = AllowEntry {term = private, paths = "docs/latest" :| []}
+                    linkEntry = TrackedFile {path = "docs/latest", kind = SymbolicLink}
+                    target = AddedLine newest "docs/latest" 1 "../Private/notes"
+                    world =
+                        fakeWorld
+                            { disk = Map.fromList [(root <> "/docs/latest", "Private/ on disk\n")]
+                            , checkout =
+                                fmap
+                                    ( \held ->
+                                        held
+                                            { tracked = [linkEntry]
+                                            , history = [Commit newest "Add a link"]
+                                            , added = [target]
+                                            }
+                                    )
+                                    fakeWorld.checkout
+                            }
+                    inputWith allow = ScanInput {root, base = headBase, terms = [private], allow}
+                unallowed <- assertRight $ runScan world $ inputWith []
+                unallowed.hits @?= [PrivateTermHit (InAddedLine $ InAddedLineData newest "docs/latest" 1) private]
+                unallowed.symlinksSkipped @?= 1
+                report <- assertRight $ runScan world $ inputWith [link]
+                report.hits @?= []
+                report.allowed @?= [AllowedHits {term = private, paths = "docs/latest" :| [], hitsAllowed = 1}]
+                exitCode (scanExit report) @?= exitCode Done
+        , testCase
+            ( "every tracked kind through the scan as an allow path: an entry naming a regular file, an"
+                <> " executable file or a symbolic link is allowed its hit there, and the other hits stay; one"
+                <> " naming a submodule stops the scan"
+            )
+            $ do
+                -- The closed sum TrackedKind by enumeration through the scan's path rule
+                -- ('allowEntryMayName'): the fake tracks one path per kind, the term is on disk at the two
+                -- files and in a line a commit added at the link, and an entry names each path in turn. The
+                -- named path's hit is allowed and the other two stay, pinned by site, in the report's order
+                -- (the files in git's order, then the added line).
                 let pathOf = \case
                         RegularFile -> "pkg/a.cabal"
                         ExecutableFile -> "bin/run.sh"
                         SymbolicLink -> "docs/latest"
                         Submodule -> "vendor/lib"
+                    hitAt = \case
+                        RegularFile -> Just $ PrivateTermHit (InFile $ InFileData (pathOf RegularFile) 1) private
+                        ExecutableFile -> Just $ PrivateTermHit (InFile $ InFileData (pathOf ExecutableFile) 1) private
+                        SymbolicLink -> Just linkHit
+                        Submodule -> Nothing
+                    linkHit = PrivateTermHit (InAddedLine $ InAddedLineData newest (pathOf SymbolicLink) 1) private
                     everyKind = [minBound .. maxBound]
                     files = [RegularFile, ExecutableFile]
                     world =
@@ -403,7 +451,8 @@ tests =
                                     ( \held ->
                                         held
                                             { tracked = [TrackedFile {path = pathOf kind, kind} | kind <- everyKind]
-                                            , history = [Commit newest "Clean"]
+                                            , history = [Commit newest "Add the link"]
+                                            , added = [AddedLine newest (pathOf SymbolicLink) 1 "../Private/notes"]
                                             }
                                     )
                                     fakeWorld.checkout
@@ -415,10 +464,10 @@ tests =
                             , terms = [private]
                             , allow = [AllowEntry {term = private, paths = pathOf kind :| []}]
                             }
-                    allowedAt outcome = do
+                    allowedAt kind outcome = do
                         report <- assertRight outcome
                         map (.hitsAllowed) report.allowed @?= [1]
-                        length report.hits @?= 1
+                        report.hits @?= [hit | other <- everyKind, other /= kind, Just hit <- [hitAt other]]
                     stoppedAt kind outcome = do
                         stopped <- expectError outcome
                         stopped
@@ -427,9 +476,9 @@ tests =
                 for_ everyKind $ \kind ->
                     let outcome = runScan world $ inputFor kind
                      in case kind of
-                            RegularFile -> allowedAt outcome
-                            ExecutableFile -> allowedAt outcome
-                            SymbolicLink -> stoppedAt kind outcome
+                            RegularFile -> allowedAt kind outcome
+                            ExecutableFile -> allowedAt kind outcome
+                            SymbolicLink -> allowedAt kind outcome
                             Submodule -> stoppedAt kind outcome
         , testCase "an untracked allow path stops the scan before any file read: an unreadable file is not reached" $ do
             let refusing path = if path == root <> "/a.txt" then Just NoPermission else Nothing

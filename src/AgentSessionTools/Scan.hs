@@ -12,8 +12,10 @@ The input ('ScanInput') carries the allow entries of the profile in use
 (the one @--profile@ names, else the one whose @[repository] origin@
 matches the checkout's origin), none when no profile is in use. An allow
 entry allows its term in the files it names, on disk and in the lines
-that commits added to them; a hit it allows is left out of the report's hits
-and counted under the first entry that allows it. An entry allows a hit
+that commits added to them; at a symbolic link it names, in the lines
+commits added to the link alone, since the link's content on disk is
+skipped. A hit an entry allows is left out of the report's hits and
+counted under the first entry that allows it. An entry allows a hit
 whose term equals its own up to letter case, with both or neither
 matching only at a word's end (@matchesAlike@ in
 "AgentSessionTools.Private"). Why the scan could not run is 'ScanError',
@@ -123,11 +125,10 @@ data ScanError
     | -- | An allow entry of the profile in use names a path that is not a
       -- tracked file the scan reads, spelled as git lists it: every such
       -- path, in the entries' order, each with what git tracks there. Git
-      -- tracks nothing at such a path, or tracks a symbolic link or a
-      -- submodule there; the scan reads no file at either. An entry
-      -- naming an untracked path would allow its term in a file added
-      -- there later, and one naming a link or a submodule would allow
-      -- nothing, so the scan does not run.
+      -- tracks nothing at such a path, or tracks a submodule there. An
+      -- entry naming an untracked path would allow its term in a file
+      -- added there later; the scan reads no file in a submodule, so an
+      -- entry naming one would allow nothing. So the scan does not run.
       AllowPathsNotFiles (NonEmpty AllowPathNotAFile)
     deriving stock (Eq, Show)
 
@@ -159,10 +160,10 @@ binaryWindow = 8000
 -- commit's message and the lines it added; the hits the allow entries
 -- allowed are counted apart. Answers a 'ScanError' when git gave no
 -- answer, a tracked file could not be read, or an allow entry names a
--- path that is not a tracked file the scan reads ('isFile'), spelled as
--- git lists it: an untracked path (a glob, a @./@ prefix or a directory
--- among them), a symbolic link or a submodule; checked before any file
--- is read.
+-- path git does not track as a file or a symbolic link
+-- ('allowEntryMayName'), spelled as git lists it: an untracked path (a
+-- glob, a @./@ prefix or a directory among them) or a submodule;
+-- checked before any file is read.
 scan :: (Git :> es, Files :> es) => ScanInput -> Eff es (Either ScanError ScanReport)
 scan input = runExceptT $ do
     files <- git $ trackedFiles input.root
@@ -177,8 +178,8 @@ scan input = runExceptT $ do
         ScanReport
             { filesScanned = scanned.scanned
             , binariesSkipped = scanned.binaries
-            , symlinksSkipped = Map.findWithDefault 0 SymbolicLink scanned.skipped
-            , submodulesSkipped = Map.findWithDefault 0 Submodule scanned.skipped
+            , symlinksSkipped = skippedCount scanned SymbolicLink
+            , submodulesSkipped = skippedCount scanned Submodule
             , commitsScanned = length commits
             , hits
             , allowed
@@ -218,6 +219,18 @@ data FilesScanned = FilesScanned
 -- | Nothing scanned yet.
 noneScanned :: FilesScanned
 noneScanned = FilesScanned {scanned = 0, binaries = 0, skipped = Map.empty, hits = []}
+
+
+-- | How many entries of a kind the fold skipped unread, for the report:
+-- a kind the scan reads ('isFile') is never skipped, so its count is 0.
+-- Every constructor of 'TrackedKind' is named, so a kind added later
+-- must say here whether the scan reads it or the report counts it.
+skippedCount :: FilesScanned -> TrackedKind -> Int
+skippedCount sofar = \case
+    RegularFile -> 0
+    ExecutableFile -> 0
+    SymbolicLink -> Map.findWithDefault 0 SymbolicLink sofar.skipped
+    Submodule -> Map.findWithDefault 0 Submodule sofar.skipped
 
 
 -- | One tracked entry folded in: an entry of a kind the scan does not

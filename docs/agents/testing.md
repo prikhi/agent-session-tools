@@ -362,22 +362,26 @@
   `projects-dir, prices`; an id no directory beneath the projects dir
   holds stops naming the dir searched; and a projects dir that is not
   there stops with exit 6. Four more feed `scan`, the same way, in
-  `Console.AgentSessionTools.Command.Doctor`'s `runScan`: the base
-  (`defaultBaseRef` over the `default-base` of the profile in use, the
-  one `--profile` names, else the one whose `[repository] origin`
-  matches the checkout's origin; `defaultBaseRef` is tested in
-  `GitTest`); the terms (`scanTerms setting.profiles`; `scanTerms` is
-  tested in `ScanTest`); the allow entries of the profile in use alone,
-  though the terms are every profile's. There are none when no profile
-  is in use, or when it has no `[private]` table (`allow = maybe []
-  (.allow) $ (.profile.private) =<< profileInUse setting`, handed to
-  `scan`; its allow cases are `ScanTest`'s). The fourth is the stops'
-  printing (`orStops` calling `scanStops`, whose lines are
-  `RenderTest`'s). Five runs by hand against real checkouts check them,
-  as `ScanTest`'s coverage-gap note lists them. The first checks that
-  the tree itself is clean; the second and third check the wiring's
-  terms line and its allow line, since each needs the term found; the
-  fourth checks the stops' printing; the fifth the wiring's base line:
+  `Console.AgentSessionTools.Command.Doctor`'s `runScan`:
+  - the base: `defaultBaseRef` over the `default-base` of the profile
+    in use (the one `--profile` names, else the one whose
+    `[repository] origin` matches the checkout's origin);
+    `defaultBaseRef` is tested in `GitTest`;
+  - the terms: `scanTerms setting.profiles`; `scanTerms` is tested in
+    `ScanTest`;
+  - the allow entries of the profile in use alone, though the terms are
+    every profile's: `allow = maybe [] (.allow) $ (.profile.private)
+    =<< profileInUse setting`, handed to `scan`; there are none when no
+    profile is in use, or when it has no `[private]` table; its allow
+    cases are `ScanTest`'s;
+  - the stops' printing: `orStops` calling `scanStops`, whose lines are
+    `RenderTest`'s.
+
+  Five runs by hand against real checkouts check them, as `ScanTest`'s
+  coverage-gap note lists them. The first checks that the tree itself
+  is clean; the second and third check the terms and the allow entries,
+  since each needs the term found; the fourth checks the stops'
+  printing; the fifth checks the base:
   - `scan` over the tool's own tree with the profile in use: a verdict
     beginning `OK: no private term`, exit 0;
   - a scratch checkout under a profile whose `[[private.allow]]` entry (a

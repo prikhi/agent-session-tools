@@ -72,7 +72,7 @@ tests =
                 everyHit [] text @?= []
         , testCase
             ( "the attribution trailer's key, colon included, equals the test's own spelling, which is built"
-                <> " from pieces"
+                <> " from pieces, and matches in any letter case"
             )
             $ do
                 let key = T.replace "_" "-" "Co_Authored_By:"

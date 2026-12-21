@@ -357,14 +357,17 @@ data PrivateProfile = PrivateProfile
 data AllowEntry = AllowEntry
     { term :: Term
     -- ^ One of @[private]@'s @terms@, spelled as it is listed there;
-    -- never a spelling that matches either term built into the tool (the
-    -- attribution trailer and the attribution line) alike: any letter
-    -- case, the same word end (@term@).
+    -- never a spelling that matches the same lines as either term built
+    -- into the tool (the attribution trailer and the attribution line):
+    -- any letter case, the same word end (@term@).
     , paths :: NonEmpty FilePath
-    -- ^ Regular or executable files git tracks, each spelled as git names
-    -- it from the checkout root (@git ls-files -z@, which prints a name
-    -- unquoted): one file per path, matched exactly, no glob, no
-    -- directory, no symbolic link, no submodule (@paths@). A path that is
-    -- not such a file passes the parser and stops the scan with exit 2.
+    -- ^ Regular or executable files git tracks, or symbolic links it
+    -- tracks, each spelled as git names it from the checkout root (@git
+    -- ls-files -z@, which prints a name unquoted): one file per path,
+    -- matched exactly, no glob, no directory, no submodule (@paths@). At
+    -- a link the term is allowed in the lines commits added to the link
+    -- alone, since the scan does not read a link's content on disk. A
+    -- path that is not such a file passes the parser and stops the scan
+    -- with exit 2.
     }
     deriving stock (Eq, Show)

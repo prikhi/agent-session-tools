@@ -5,7 +5,8 @@ its own @-c@ value for three keys, and one case per key sets the
 opposite value in the scratch checkout to show that the read's value
 wins: with core.quotePath on in the checkout, a non-ASCII path is
 spelled as 'trackedFiles' spells it, and so is a path with a space,
-whose header tab is dropped; a line after an empty context line is read
+once the read drops the tab git appends to its @+++@ header; a line
+after an empty context line is read
 at its line with diff.suppressBlankEmpty on; and the root commit's lines
 are read with log.showRoot off. A path git quotes even with
 core.quotePath off (a tab in the name) keeps its quotes and escapes, and
@@ -234,8 +235,10 @@ tests =
                 -- are always escaped, whatever the key says; a byte above 0x80 is escaped only while the key
                 -- is true, so only the read's own core.quotePath=false prints the e-acute raw inside the
                 -- quotes. The tracked entry is the raw name (ls-files -z); the added line's file is the
-                -- header's quoted text, and quotedByGit is True for it.
+                -- header's quoted text, and quotedByGit is True for it. The checkout sets the key to true
+                -- (git's default) so the case holds whatever the machine's own git config says.
                 -- "caf\233" is "cafe" with an e-acute (U+00E9), the non-ASCII letter.
+                _ <- gitIn repo ["config", "core.quotePath", "true"]
                 writeIn repo "caf\233\there.txt" "tabbed\n"
                 added <- commitIn repo "Add a file with a tab and an accented letter in its name"
                 tracked <- map (.path) <$> (assertRight =<< run (trackedFiles repo))

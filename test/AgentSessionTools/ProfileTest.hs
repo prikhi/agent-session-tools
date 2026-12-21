@@ -161,8 +161,9 @@ tests =
                                     <> entryOf "host\\\\b" "[\"c.txt\"]"
                 fmap (map (\entry -> (renderTerm entry.term, NE.toList entry.paths)) . (.allow)) profile.private
                     @?= Just [("me@example.org", ["pkg/a.cabal", "b.txt"]), ("host\\b", ["c.txt"])]
-                -- A refusal reads "<key>: <reason>"; the term cases pass the key with its colon, since a
-                -- reason may name the bare key (the listed-terms reason says "terms").
+                -- A refusal reads "<key>: <reason> in <location>", and the location of this table ends
+                -- with the key's own name (`in private.allow[0].paths`), so a bare key would match every
+                -- refusal of the table; the cases pass the key with its colon.
                 refusedWith "term:" $ privateWith $ entryOf "other@example.org" "[\"a\"]"
                 -- Only the letter case differs from the listed spelling: refused by key, and the refusal names the
                 -- spelling rule. The scan ignores case, but an entry names its listed term letter for letter.
@@ -170,8 +171,8 @@ tests =
                 refusedWith "as spelled there" $ privateWith $ entryOf "ME@example.org" "[\"a\"]"
                 -- host is not host\b: the word end is part of the term.
                 refusedWith "term:" $ privateWith $ entryOf "host" "[\"a\"]"
-                refusedWith "paths" $ privateWith $ entryOf "me@example.org" "[]"
-                refusedWith "paths" $ privateWith $ entryOf "me@example.org" "[\"\"]"
+                refusedWith "paths:" $ privateWith $ entryOf "me@example.org" "[]"
+                refusedWith "paths:" $ privateWith $ entryOf "me@example.org" "[\"\"]"
                 refusedWith "typo" $ privateWith $ entryOf "me@example.org" "[\"a\"]" <> "typo = 1\n"
                 refusedWith "paths" $ privateWith "[[private.allow]]\nterm = \"me@example.org\"\n"
                 -- A term built into the tool (the attribution trailer and the attribution line, 'heldTerms',

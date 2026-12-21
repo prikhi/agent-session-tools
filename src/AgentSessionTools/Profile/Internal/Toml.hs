@@ -276,16 +276,16 @@ privateTable = do
 
 
 -- | One @[[private.allow]]@ table: @term@ one of @[private]@'s @terms@,
--- as spelled there, and never a spelling that matches a term built into
--- the tool alike, in any letter case with the same word end ('isHeld');
--- @paths@ one path or more, none empty, each taken as written: nothing
--- here asks git whether it is a tracked file. The scan asks git when it
--- runs (@allowPathsNotFiles@ in "AgentSessionTools.Scan.Internal.Allow"),
--- matching a path exactly, as @git ls-files -z@ lists it from the
--- checkout root; a path that is not a regular or executable file git
--- tracks (a symbolic link's or a submodule's among them) passes here and
--- stops the scan with exit 2. With
--- @terms = ["me\@example.org"]@, @term = "me\@example.org"@ and
+-- as spelled there, and never a spelling that matches the same lines as
+-- a term built into the tool (any letter case, the same word end;
+-- 'isHeld'); @paths@ one path or more, none empty, each taken as
+-- written: nothing here asks git whether it is a tracked file. The scan
+-- asks git when it runs (@allowPathsNotFiles@ in
+-- "AgentSessionTools.Scan.Internal.Allow"), matching a path exactly, as
+-- @git ls-files -z@ lists it from the checkout root; a path git does
+-- not track as a regular or executable file or as a symbolic link (a
+-- submodule's path, say) passes here and stops the scan with exit 2.
+-- With @terms = ["me\@example.org"]@, @term = "me\@example.org"@ and
 -- @paths = ["a.cabal"]@ parse to that term allowed at @a.cabal@;
 -- @term = "ME\@example.org"@ is refused: it is not spelled as listed.
 allowTable :: [Term] -> ParseTable l AllowEntry

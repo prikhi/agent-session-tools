@@ -15,7 +15,7 @@ import Data.Maybe (listToMaybe)
 import Data.List.NonEmpty qualified as NE
 import Data.Map.Strict qualified as Map
 
-import AgentSessionTools.Git (TrackedFile (..), isFile)
+import AgentSessionTools.Git (TrackedFile (..), allowEntryMayName)
 import AgentSessionTools.Private (isHeld, matchesAlike)
 import AgentSessionTools.Profile (AllowEntry (..))
 import AgentSessionTools.Scan.Types
@@ -31,12 +31,16 @@ import AgentSessionTools.Scan.Types
 -- entries' order, as the Left; Right when every path is such a file. A
 -- path is one only when it is spelled as git names it, relative to the
 -- checkout root: no glob, no @./@, and no directory. A tracked symbolic
--- link's or submodule's path is not one either ('isFile'): the scan
--- reads no file at either (it skips a link, and git tracks a submodule
--- as one gitlink entry at its directory path, @gitsubmodules(7)@), so
--- an entry naming one could allow nothing. From one entry naming
--- @a.cabal@ and @gone.txt@, with only @a.cabal@ tracked, the Left holds
--- @gone.txt@ alone, with that entry's term and Nothing tracked there.
+-- link's path is one ('allowEntryMayName'): a commit that adds a link
+-- puts the link's target in an added line under the link's path, which
+-- the scan reports, so an entry naming the link allows that hit; the
+-- link's content on disk is not scanned. A submodule's path is not one:
+-- git tracks a submodule as one gitlink entry at its directory path
+-- (@gitsubmodules(7)@), its only added line is @Subproject commit
+-- <sha>@, and the scan reads no file in it, so an entry naming one
+-- could allow nothing. From one entry naming @a.cabal@ and @gone.txt@,
+-- with only @a.cabal@ tracked, the Left holds @gone.txt@ alone, with
+-- that entry's term and Nothing tracked there.
 allowPathsNotFiles :: [AllowEntry] -> [TrackedFile] -> Either (NonEmpty AllowPathNotAFile) ()
 allowPathsNotFiles entries files = maybe (Right ()) Left $ NE.nonEmpty notFiles
   where
@@ -46,7 +50,7 @@ allowPathsNotFiles entries files = maybe (Right ()) Left $ NE.nonEmpty notFiles
         | entry <- entries
         , path <- NE.toList entry.paths
         , let kind = Map.lookup path kinds
-        , not $ maybe False isFile kind
+        , not $ maybe False allowEntryMayName kind
         ]
 
 
@@ -64,10 +68,9 @@ allowPathsNotFiles entries files = maybe (Right ()) Left $ NE.nonEmpty notFiles
 -- backslash or an ASCII control character; 'matchableFile'). The hit's
 -- @file@ field then holds git's quoted spelling, a leading double quote
 -- and escapes; that is not the tracked path, so no entry can name it.
--- From the hits
--- of @me@ in @a.cabal@ and in a commit message, with one entry allowing
--- @me@ in @a.cabal@, it is the commit message's hit, and that entry
--- with 1.
+-- From the hits of @me@ in @a.cabal@ and in a commit message, with one
+-- entry allowing @me@ in @a.cabal@, it is the commit message's hit, and
+-- that entry with 1.
 allowHits :: [AllowEntry] -> [PrivateTermHit] -> ([PrivateTermHit], [AllowedHits])
 allowHits entries found =
     ( [hit | (hit, Nothing) <- judged]

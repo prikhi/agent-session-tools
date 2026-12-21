@@ -1,12 +1,11 @@
 {- | The wiring for the @checks@ commands: the checkout and the profile
 in use (@--profile@, else the one matching the checkout's origin), the
-client with gh's token and the state dir, then the
-command under the GitHub stack (the stack that posts nothing under
-@--dry-run@), print, exit. @classify@ needs the profile's @[checks]@
-table; @status@ and @rerun@ do not. The time a classification or a rerun
-is saved with is read once here, through the clock, and passed in. A
-read that fails stops the command with its stop line and exit, through
-'orStop'.
+client with gh's token and the state dir, then the command under the
+GitHub stack (the stack that posts nothing under @--dry-run@), print,
+exit. @classify@ needs the profile's @[checks]@ table; @status@ and
+@rerun@ do not. The time a classification or a rerun is saved with is
+read once here, through the clock, and passed in. A read that fails
+stops the command with its stop line and exit, through 'orStop'.
 -}
 module Console.AgentSessionTools.Command.Checks
     ( runChecksStatus
