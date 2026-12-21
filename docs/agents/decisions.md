@@ -5581,5 +5581,9 @@ spells it, so `./a.cabal` is refused as untracked rather than normalized.
 The unquoting null (a C-unquote of the `+++` header, under which a quoted
 path would match its added lines too) is the next step when a quoted
 path is the first user; no stop line says why such a path's added-line
-hit stays. The allow path has no run over the tool's own tree in CI,
-only the suite.
+hit stays. The untracked-path stop names the entry (its term and its
+path), not the profile file the entry sits in, where the profile stops
+name their file: the scan's input holds entries, not the profile, and
+carrying the file into the input and the stop is a change of its own.
+The allow path has no run over the tool's own tree in CI, only the
+suite.
