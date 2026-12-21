@@ -2,8 +2,10 @@
 key read once into its type. A value with a rule (a price, a pattern,
 and the two dirs, the gate's log dir and the transcript's projects dir,
 under the one absolute-path rule) has its parser beside it. The
-census's notes root and the eval's marker and first path are stored as
-the text the file gives, checked non-empty.
+census's notes root, the eval's marker and first path, and an allow
+entry's paths are stored as the text the file gives, checked non-empty.
+Whether git tracks an allow path is no rule of the file: only git can
+answer it, when the scan runs.
 -}
 module AgentSessionTools.Profile.Types
     ( Profile (..)
@@ -331,22 +333,25 @@ data Puppeteer = Puppeteer
 -- | @[private]@.
 data PrivateProfile = PrivateProfile
     { terms :: [Term]
-    -- ^ Never posted; never in a tree except at an allow entry's paths (@terms@).
+    -- ^ Never posted; never in a tree except at the paths of an allow
+    -- entry for the term in the profile in use (@terms@).
     , allow :: [AllowEntry]
-    -- ^ The terms the profile's own checkout may carry at named paths
-    -- (@[[private.allow]]@); none when the key is absent.
+    -- ^ The allow entries, which count only while this profile is the one
+    -- in use (@[[private.allow]]@); none when the key is absent.
     }
     deriving stock (Eq, Show)
 
 
--- | One @[[private.allow]]@ table: a term of the same table's @terms@ and
--- the tracked files where @scan@ lets it stand while this profile is the
--- one in use; everywhere else the term is a hit.
+-- | One @[[private.allow]]@ table: one of @[private]@'s @terms@ and the
+-- tracked files where @scan@ leaves a hit on it out of the hits and the
+-- exit, while this profile is the one in use; elsewhere it fails the scan.
 data AllowEntry = AllowEntry
     { term :: Term
-    -- ^ One of the same table's @terms@, spelled as it is listed there (@term@).
+    -- ^ One of @[private]@'s @terms@, spelled as it is listed there, and
+    -- never alike a term held in code (@term@).
     , paths :: NonEmpty FilePath
-    -- ^ Tracked files, each relative to the checkout root as git names
-    -- it (@paths@).
+    -- ^ Tracked files, each spelled as @git ls-files@ lists it from the
+    -- checkout root: one file per path, matched exactly, no glob and no
+    -- directory (@paths@).
     }
     deriving stock (Eq, Show)

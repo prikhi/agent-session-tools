@@ -34,7 +34,8 @@ import AgentSessionTools.Private (Term)
 import AgentSessionTools.Profile (AllowEntry)
 
 
--- | What the scan read, and every hit.
+-- | What the scan read, the hits no allow entry let stand, and how many
+-- each entry let stand.
 data ScanReport = ScanReport
     { filesScanned :: Int
     -- ^ Tracked files read and scanned.
@@ -52,7 +53,7 @@ data ScanReport = ScanReport
     -- stand is left out (counted under @allowed@).
     , allowed :: [AllowedHits]
     -- ^ One per allow entry of the profile in use, in the profile's
-    -- order; none without one.
+    -- order; empty when no profile is in use or it has no allow entry.
     }
     deriving stock (Eq, Show, Generic)
 
@@ -60,7 +61,8 @@ data ScanReport = ScanReport
 instance ToJSON ScanReport
 
 
--- | Done with no hit; the subject failed with any.
+-- | Done when no hit is left after the allow entries; the subject failed
+-- with any.
 scanExit :: ScanReport -> Exit
 scanExit report
     | null report.hits = Done
@@ -76,7 +78,8 @@ data ScanInput = ScanInput
     , terms :: [Term]
     -- ^ Every term to find; 'scanTerms' builds it.
     , allow :: [AllowEntry]
-    -- ^ The allow entries of the profile in use; none without one.
+    -- ^ The allow entries of the profile in use; empty when no profile is
+    -- in use or it has none.
     }
     deriving stock (Eq, Show)
 
@@ -104,7 +107,7 @@ scanErrorExit = \case
     AllowPathsUntracked _ -> UsageError
 
 
--- | A private term found by scan; exit 1 when any.
+-- | A private term found by scan, and where.
 data PrivateTermHit = PrivateTermHit
     { site :: HitSite
     -- ^ Where the term was found.
@@ -150,7 +153,7 @@ data InCommitData = InCommitData
     { commit :: Sha
     -- ^ The commit.
     , lineNumber :: Int
-    -- ^ Counted from 1, the subject the first line.
+    -- ^ Counted from 1; the subject is line 1.
     }
     deriving stock (Eq, Show, Generic)
 
@@ -167,7 +170,8 @@ data InAddedLineData = InAddedLineData
     -- the commit names it.
     , lineNumber :: Int
     -- ^ The line's number in the file as the commit left it, counted
-    -- from 1: @git show <commit>:<file>@ shows it there.
+    -- from 1: @git show <commit>:<file>@ prints the file with the line at
+    -- that number.
     }
     deriving stock (Eq, Show, Generic)
 
@@ -176,7 +180,9 @@ instance ToJSON InAddedLineData
 
 
 -- | The file a hit sits in: a tracked file's path, or the file a commit
--- added the line to; a commit message is in no file.
+-- added the line to; a commit message is in no file. From @InAddedLine@
+-- at @pkg/a.cabal@ it is @Just \"pkg/a.cabal\"@; from @InCommit@ it is
+-- @Nothing@.
 siteFile :: HitSite -> Maybe FilePath
 siteFile = \case
     InFile inFile -> Just inFile.file
@@ -184,17 +190,20 @@ siteFile = \case
     InAddedLine inLine -> Just inLine.file
 
 
--- | One allow entry of the profile in use, and the hits it let stand.
+-- | One allow entry of the profile in use, and how many hits it let stand.
 data AllowedHits = AllowedHits
     { term :: Term
     -- ^ The entry's term, as configured.
     , paths :: NonEmpty FilePath
-    -- ^ The files the entry names.
+    -- ^ The files the entry names, each relative to the checkout root as
+    -- git names it and matched whole: no glob, and a directory names no
+    -- file in it.
     , hitsAllowed :: Int
-    -- ^ The hits of the term in those files, in the tree and in the lines
-    -- commits added there, that the report's hits leave out: one hit per
-    -- line per spelling of the term, so a line holding a term two profiles
-    -- spell alike counts twice.
+    -- ^ How many hits of the entry's term in those files, in the tree and
+    -- in the lines commits added there, this entry let stand; a hit an
+    -- earlier entry let stand is not counted again. A line counts once per
+    -- spelling of the term the scan runs with: two profiles listing the
+    -- term in different cases make one line count twice.
     }
     deriving stock (Eq, Show, Generic)
 

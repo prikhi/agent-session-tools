@@ -1,8 +1,14 @@
-{- | The text of the @scan@ report: the verdict with the counts, then one
+{- | The text of the @scan@ report: the verdict with the counts (and,
+when it is not 0, how many hits the allow entries let stand), then one
 aligned line per hit: its kind, its site and the term as configured;
-then one line per allow entry: its files, its term and the hits it let
-stand. The tool's own words are ASCII; the first line answers; a path
-and a term are echoed, a control in them shown as @?@.
+then one line per allow entry: its files, its term and how many hits it
+let stand. An allow entry is one @[[private.allow]]@ table of the
+profile in use: a term and the tracked files it may stand in; the hits
+it lets stand are out of the report's hits, so they neither fail the
+verdict nor print a hit line. The tool's own words are ASCII; the first
+line answers; a path and a term come from git or the profile, not the
+tool, so a character that would break the line (a control other than
+the tab, U+2028, U+2029) is shown as @?@.
 -}
 module AgentSessionTools.Scan.Render
     ( renderScan
@@ -28,17 +34,25 @@ import AgentSessionTools.Text (count, plainText, showText)
 
 
 -- | The verdict, then one line per hit: where, and the term; then one
--- line per allow entry. From a report of one hit in @src/a.hs@ line 12
--- over three files and two commits the text is @FAIL: 1 private term hit
--- in 3 files and 2 commits@, then @file    src/a.hs:12  secret-host@;
--- with an entry that let two hits of @me@ stand in @a.cabal@, then
--- @allowed a.cabal  me  2 hits let stand@.
+-- line per allow entry: its files, its term, and how many hits it let
+-- stand (left out of the hits and the exit). From a report of one hit in
+-- @src/a.hs@ line 12 over three files and two commits, with an entry for
+-- @me@ in @a.cabal@ that let two hits stand, the text is @FAIL: 1 private
+-- term hit in 3 files and 2 commits, 2 hits let stand@, then
+-- @file    src/a.hs:12  secret-host@, then @allowed a.cabal  me  2 hits let stand@.
 renderScan :: ScanReport -> Text
-renderScan report = T.unlines $ verdict : map hitLine report.hits <> map allowedLine report.allowed
+renderScan report =
+    T.unlines $ [verdict] <> map hitLine report.hits <> map allowedLine report.allowed
   where
     verdict
-        | null report.hits = "OK: no private term in " <> scanned
-        | otherwise = "FAIL: " <> count (length report.hits) "private term hit" <> " in " <> scanned
+        | null report.hits = "OK: no private term in " <> scanned <> letStand
+        | otherwise =
+            "FAIL: " <> count (length report.hits) "private term hit" <> " in " <> scanned <> letStand
+    -- The total the allow entries let stand goes on the verdict line when
+    -- it is not 0, so the first line alone says the files hold the term.
+    letStand = case sum $ map (.hitsAllowed) report.allowed of
+        0 -> ""
+        total -> ", " <> count total "hit" <> " let stand"
     scanned =
         count report.filesScanned "file"
             <> " and "
@@ -73,8 +87,9 @@ renderScan report = T.unlines $ verdict : map hitLine report.hits <> map allowed
     -- themselves: one entry's long path list widens no hit line.
     siteWidth = maximum $ 1 : map (T.length . site . (.site)) report.hits
     filesWidth = maximum $ 1 : map (T.length . files) report.allowed
-    -- A path and a term are echoed (git's index and the profile write
-    -- them), so each is folded as every echoed line is.
+    -- A path and a term come from git or the profile, not the tool, so
+    -- each (the files, the term, the site) goes through 'plainText', which
+    -- shows a line-breaking character as @?@.
     files entry = plainText $ T.intercalate ", " $ map T.pack $ NE.toList entry.paths
     termText = plainText . renderTerm
     kind = \case
@@ -85,4 +100,5 @@ renderScan report = T.unlines $ verdict : map hitLine report.hits <> map allowed
         plainText . \case
             InFile inFile -> T.pack inFile.file <> ":" <> showText inFile.lineNumber
             InCommit inCommit -> inCommit.commit.unSha <> ":" <> showText inCommit.lineNumber
-            InAddedLine inLine -> inLine.commit.unSha <> ":" <> T.pack inLine.file <> ":" <> showText inLine.lineNumber
+            InAddedLine inLine ->
+                inLine.commit.unSha <> ":" <> T.pack inLine.file <> ":" <> showText inLine.lineNumber

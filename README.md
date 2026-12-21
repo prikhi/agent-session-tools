@@ -10,10 +10,12 @@ Nine commands exist today:
 - `scan`: finds private terms (the names, hosts and paths the profiles list,
   plus the two terms held in code) in the tracked files, in the commit
   messages since the merge base with the default branch and in the lines
-  those commits added. A profile's `[[private.allow]]` entries let one of
-  its terms, such as a maintainer address, stand in named files of the
-  checkout it is in use for (a package file, say); the scan reports what
-  each entry let stand.
+  those commits added. A profile's `[[private.allow]]` entries (each a
+  `term` and its `paths`, as `profiles/example.toml` shows) let a term of
+  that profile, such as a maintainer address, stand in the tracked files
+  the entry names (a package file, say) while that profile is the one in
+  use: such a hit is left out of the hits and the exit, and the scan
+  prints, per entry, how many hits it let stand.
 - `gate`: a build or test command started detached from the session and
   waited on by its log (`gate launch NAME -- CMD ARGS...`,
   `gate wait NAME [--bound SECS]`, `gate status`, `gate log NAME`,

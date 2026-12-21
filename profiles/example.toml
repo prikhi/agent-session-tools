@@ -80,24 +80,35 @@ init = '%%{init: {"theme": "neutral"}}%%'
 puppeteer = { headless = "new", args = ["--no-sandbox", "--password-store=basic", "--use-mock-keychain"] }
 
 [private]
-# Never posted; never in the tree except where an allow entry below names a
-# file; the scan unions every profile's list, whichever profile --profile
-# names. The attribution trailer and the attribution line are refused by
-# code, not by this list. Empty here: a term written in this file would be
-# found in this file by the scan CI runs over the tool's own tree, and by a
-# plain scan of this tree on any machine with this profile installed.
+# Never posted; never in the tree except in a file that an allow entry of
+# the profile in use names (below). The scan unions every profile's list,
+# whichever profile --profile names. The attribution trailer and the
+# attribution line are terms held in code: every scan finds them, whether
+# or not this list names them. A term matches anywhere in a line, in any
+# case; one ending in \b matches only at a word's end. Empty here: a term
+# written in this file would be found in this file by the scan CI runs
+# over the tool's own tree, and by any scan of this tree on a machine with
+# this profile installed.
 terms = []
 
-# Optional, any number. Each entry names one term of `terms`, spelled as it
-# is listed there, and the tracked files that may carry it, such as a package
-# file with a maintainer address. The entries count only when this profile is
-# the one in use (picked by the checkout's origin, or named by --profile).
-# Elsewhere in the tree, in every commit message and in lines commits added
-# to other files the term is still a hit; `scan` prints one `allowed` line
-# per entry with the hits it let stand. A path git does not track stops the
-# scan before it reads a file (exit 2), so a stale entry hides nothing; a
-# term held in code is never allowed. This sample is refused until `terms`
-# above lists its term:
+# Optional: any number of [[private.allow]] tables, as in the sample below.
+# Each names one term of `terms`, spelled exactly as `terms` lists it, and
+# the tracked files that may carry it, such as a package file with a
+# maintainer address. A path is one file, relative to the checkout root and
+# spelled as `git ls-files` lists it: no glob, no directory, no `./`. The
+# entries count only while this profile is the one in use (picked by the
+# checkout's origin, or named by --profile). In a named file every hit on
+# the term, in any case, is let stand: left out of the hits and the exit.
+# In other files, in every commit message, and in the lines commits added
+# to other files, the term is still a hit, as is any other term found in a
+# named file. `scan` prints one `allowed` line per entry: its files, its
+# term and how many hits it let stand (a line on disk and each line a
+# commit added count apart; 0 when it let none stand). An entry naming a
+# path git does not track (a typo, or a file renamed or deleted since)
+# stops the scan with exit 2 before any file is read, since a file added
+# at that path later would be let stand unseen. No entry may name a term
+# held in code. Left as is, uncommented, this sample makes the whole
+# profile an error, since `terms` above does not list its term:
 # [[private.allow]]
 # term = "maintainer@example.org"
 # paths = ["example.cabal"]

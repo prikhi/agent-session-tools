@@ -1,9 +1,12 @@
 {- | The real git interpreter on a scratch repository: every read of the
 effect, the status rows, the index entries, the commit records and the
 added lines parsed from git's own output (a path with a space or a
-non-ASCII letter named as ls-files names it), the no-base path when the base
-ref was never fetched, a directory that is no repository, and every
-failure through its one line.
+non-ASCII letter spelled as 'trackedFiles' spells it, a line after an
+empty context line placed even when the checkout sets
+diff.suppressBlankEmpty, and the root commit's lines read even when the
+checkout turns log.showRoot off), the no-base path when the base ref
+was never fetched, a directory that is no repository, and every failure
+through its one line.
 -}
 module AgentSessionTools.GitTest
     ( tests
@@ -194,8 +197,14 @@ tests =
                         )
                 everything <- assertRight =<< run (addedLinesSince repo Nothing)
                 filter ((== base) . (.commit)) everything @?= [AddedLine base "README.md" 1 "A scratch repository."]
-        , testCase "an added line's file is the path ls-files names: one with a space, one with a non-ASCII letter" $
-            withScratchRepo $ \repo -> do
+        , testCase
+            "an added line's file is spelled as trackedFiles spells it: one with a space, one with a non-ASCII letter"
+            $ withScratchRepo
+            $ \repo -> do
+                -- A +++ header quotes a non-ASCII path unless core.quotePath
+                -- is false (git-config(1)), and ends a path holding a space
+                -- with a tab: the read turns the quoting off and drops the tab.
+                -- "caf\233" is "cafe" with an e-acute (U+00E9), the non-ASCII letter.
                 writeIn repo "pkg/my file.cabal" "spaced\n"
                 writeIn repo "pkg/caf\233.cabal" "accented\n"
                 added <- commitIn repo "Add two packages"
@@ -203,9 +212,11 @@ tests =
                 everything <- assertRight =<< run (addedLinesSince repo Nothing)
                 let fromAdded = [(line.file, line.text) | line <- everything, line.commit == added]
                 fromAdded @?= [("pkg/caf\233.cabal", "accented"), ("pkg/my file.cabal", "spaced")]
-                all ((`elem` tracked) . fst) fromAdded @?= True
-        , testCase "a line added after an empty context line is read with diff.suppressBlankEmpty set in the checkout" $
-            withScratchRepo $ \repo -> do
+                filter (`notElem` tracked) (map fst fromAdded) @?= []
+        , testCase
+            "a line added after an empty context line is still placed when the checkout sets diff.suppressBlankEmpty"
+            $ withScratchRepo
+            $ \repo -> do
                 -- With the setting, git prints an empty context line with no leading space.
                 _ <- gitIn repo ["config", "diff.suppressBlankEmpty", "true"]
                 writeIn repo "x.txt" "top\n\nbottom\n"
@@ -213,6 +224,13 @@ tests =
                 writeIn repo "x.txt" "top\n\nbottom\nafter\n"
                 after <- commitIn repo "Add a line after the blank one"
                 run (addedLinesSince repo $ Just base) >>= (@?= Right [AddedLine after "x.txt" 4 "after"])
+        , testCase "the root commit's added lines are read with no base even when the checkout turns log.showRoot off" $
+            withScratchRepo $ \repo -> do
+                -- With the setting off, git prints no patch for the root commit.
+                _ <- gitIn repo ["config", "log.showRoot", "false"]
+                base <- assertRight =<< run (headSha repo)
+                everything <- assertRight =<< run (addedLinesSince repo Nothing)
+                filter ((== base) . (.commit)) everything @?= [AddedLine base "README.md" 1 "A scratch repository."]
         , testCase "a directory that is no repository fails with git's exit 128 on the root read" $
             withScratchRepo $ \repo ->
                 run (checkoutRoot $ takeDirectory repo) >>= \case

@@ -89,7 +89,7 @@ import AgentSessionTools.Text (decodeLenient)
 
 
 -- | The union of the profiles' private terms plus the terms held in code,
--- each once ('everyTerm' over every profile's list).
+-- each spelling once ('everyTerm' over every profile's list).
 scanTerms :: [ProfileEntry] -> [Term]
 scanTerms entries = everyTerm $ map (.terms) $ mapMaybe (.profile.private) entries
 
@@ -120,7 +120,8 @@ scan input = runExceptT $ do
     base <- git $ mergeBase input.root input.base
     commits <- git $ commitsSince input.root base
     added <- git $ addedLinesSince input.root base
-    let (hits, allowed) = allowHits input.allow $ scanned.hits <> concatMap (commitHits added) commits
+    let (hits, allowed) =
+            allowHits input.allow $ scanned.hits <> concatMap (commitHits added) commits
     pure
         ScanReport
             { filesScanned = scanned.scanned
@@ -136,12 +137,14 @@ scan input = runExceptT $ do
     git reading = lift reading >>= except . first ScanGitFailed
     scanFiles = foldlM' (scanFile input) noneScanned
     commitHits added commit =
-        [ PrivateTermHit {site = InCommit InCommitData {commit = commit.sha, lineNumber = hit.line}, term = hit.term}
+        [ PrivateTermHit {site = InCommit inCommit, term = hit.term}
         | hit <- everyHit input.terms commit.message
+        , let inCommit = InCommitData {commit = commit.sha, lineNumber = hit.line}
         ]
-            <> [ PrivateTermHit {site = InAddedLine InAddedLineData {commit = commit.sha, file, lineNumber}, term}
+            <> [ PrivateTermHit {site = InAddedLine inLine, term}
                | AddedLine {commit = sha, file, lineNumber, text} <- added
                , sha == commit.sha
+               , let inLine = InAddedLineData {commit = commit.sha, file, lineNumber}
                , term <- input.terms
                , term `within` text
                ]
@@ -184,10 +187,12 @@ scanFile input sofar entry = case entry.kind of
                 | otherwise -> except $ Left $ ScanFileUnreadable failure
             Right bytes
                 | isBinary bytes -> pure sofar {binaries = sofar.binaries + 1}
-                | otherwise -> pure sofar {scanned = sofar.scanned + 1, hits = sofar.hits <> fileHits bytes}
+                | otherwise ->
+                    pure sofar {scanned = sofar.scanned + 1, hits = sofar.hits <> fileHits bytes}
     fileHits bytes =
-        [ PrivateTermHit {site = InFile InFileData {file = entry.path, lineNumber = hit.line}, term = hit.term}
+        [ PrivateTermHit {site = InFile inFile, term = hit.term}
         | hit <- everyHit input.terms $ decodeLenient bytes
+        , let inFile = InFileData {file = entry.path, lineNumber = hit.line}
         ]
 
 

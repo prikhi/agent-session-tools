@@ -1,15 +1,15 @@
-{- | The stop lines: the one stderr line a command prints when it
-refuses or errors ('Stop', rendered once by 'renderStop'; several
-refusals at once by 'renderStops'); the stop builders of the wiring's
-reads (the command line, the profile, the checkout, the token), of the
-local commands (@scan@, @ps@, the @gate@ commands) and of @threads@ and
-@watch@, which read GitHub; two builders for any command, a read or
-write of GitHub that failed ('gitHubStop') and a state file that could
-not be used ('stateStop'); and the next command @doctor@ under the
-run's profile ('doctorNext'). The @checks@ commands' builders are
-"AgentSessionTools.Render.Stop.Checks", the @pr@ commands'
-"AgentSessionTools.Render.Stop.Pull" and the @transcript@ commands'
-"AgentSessionTools.Render.Stop.Transcript".
+{- | The stop lines: the stderr line a command prints for each refusal,
+and for an error, one per path when it names several ('Stop', rendered
+once by 'renderStop'; several at once by 'renderStops'); the stop
+builders of the wiring's reads (the command line, the profile, the
+checkout, the token), of the local commands (@scan@, @ps@, the @gate@
+commands) and of @threads@ and @watch@, which read GitHub; two builders
+for any command, a read or write of GitHub that failed ('gitHubStop')
+and a state file that could not be used ('stateStop'); and the next
+command @doctor@ under the run's profile ('doctorNext'). The @checks@
+commands' builders are "AgentSessionTools.Render.Stop.Checks", the @pr@
+commands' "AgentSessionTools.Render.Stop.Pull" and the @transcript@
+commands' "AgentSessionTools.Render.Stop.Transcript".
 -}
 module AgentSessionTools.Render.Stop
     ( Stop (..)
@@ -192,7 +192,9 @@ checkoutStop command cwd failure =
 
 
 -- | The scan could not run: one line for a read it could not make, one
--- line per untracked path an allow entry names.
+-- line per untracked path an allow entry names. Such an entry hides
+-- nothing today and would let the term stand in a file added there
+-- later, so the scan stops instead of skipping it.
 scanStops :: ScanError -> NonEmpty Stop
 scanStops = \case
     ScanGitFailed failure ->
@@ -213,16 +215,18 @@ scanStops = \case
                 , why = describeFileProblem failure.problem
                 , next = Nothing
                 }
-    AllowPathsUntracked untracked -> fmap untrackedStop untracked
+    AllowPathsUntracked paths -> fmap untrackedStop paths
   where
-    untrackedStop each =
+    untrackedStop untracked =
         Stop
             { command = "scan"
-            , what = "the allow entry for " <> renderTerm each.term <> " names a path git does not track"
-            , site = T.pack each.path
+            , what =
+                "the allow entry for " <> renderTerm untracked.term <> " names a path git does not track"
+            , site = T.pack untracked.path
             , why =
-                "nothing was scanned; add the file to git, fix the path, or drop the entry from the profile's"
-                    <> " [[private.allow]]"
+                "nothing was scanned: the entry would let the term stand in a file added at that path later;"
+                    <> " a path is matched to one tracked file as spelled, no glob, no directory; fix the path,"
+                    <> " drop the entry from [[private.allow]] in the profile in use, or add the file to git"
             , next = Nothing
             }
 

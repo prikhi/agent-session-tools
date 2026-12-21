@@ -5,7 +5,7 @@
   "submodulesSkipped": 0,
   "symlinksSkipped": 0,
   "allowed": [
-    {"hitsAllowed": 2, "paths": ["a.txt"], "term": "PRIVATE/"},
+    {"hitsAllowed": 4, "paths": ["a.txt"], "term": "PRIVATE/"},
     {"hitsAllowed": 0, "paths": ["a.txt", "blob.bin"], "term": "Private/"},
     {"hitsAllowed": 0, "paths": ["blob.bin"], "term": "secret-host"}
   ],

@@ -13,10 +13,13 @@ the profile in use through @defaultBaseRef@, the terms through
 'scanTerms', the allow entries of the profile in use through
 @profileInUse@, and the stops' printing through @scanStops@ and
 @orStops@) are outside the suite's reach, as every wiring module is; the
-close's three live runs are their receipt (@scan@ over the tool's own
-tree with the profile in use; a scratch checkout under a profile
-allowing a term at a path, one @allowed@ line; a profile naming two
-untracked paths, two stop lines and exit 2).
+close's four live runs are their receipt (@scan@ over the tool's own
+tree with the profile in use, OK with no hit; a scratch checkout under a
+profile allowing a term at a path, one @allowed@ line; the same checkout
+under a profile with no entry while another profile on the machine
+allows that term at a path the checkout does not track, the scan running
+with no stop; a profile whose allow entries name two paths git does not
+track, two stop lines and exit 2).
 -}
 module AgentSessionTools.ScanTest
     ( tests
@@ -33,6 +36,7 @@ import Test.Tasty.HUnit (assertFailure, testCase, (@?=))
 import Data.ByteString qualified as BS
 import Data.Map.Strict qualified as Map
 import Data.Text qualified as T
+import Data.Text.Encoding qualified as TE
 
 import AgentSessionTools.Assert (assertPlainAscii, assertRight)
 import AgentSessionTools.Build (branch, fullSha)
@@ -50,7 +54,8 @@ import AgentSessionTools.Fake
     )
 import AgentSessionTools.Files (FileFailure (..), FileProblem (..), runFilesIO)
 import AgentSessionTools.Git
-    ( BaseRef (..)
+    ( AddedLine (..)
+    , BaseRef (..)
     , Commit (..)
     , GitExitedData (..)
     , GitFailure (..)
@@ -120,10 +125,12 @@ tests =
             report <- assertRight $ scanWith headBase terms
             report.commitsScanned @?= 2
             length [() | PrivateTermHit (InCommit _) _ <- report.hits] @?= 2
-        , testCase "the terms are the union of every profile's, each once, plus the two held in code; no [private], none" $ do
-            terms <- unionTerms
-            map renderTerm terms
-                @?= [renderTerm attributionTrailer, renderTerm attributionLine, "secret-host", "Private/", "other"]
+        , testCase
+            "the terms are every profile's, each spelling once, plus the two held in code; no [private], none"
+            $ do
+                terms <- unionTerms
+                map renderTerm terms
+                    @?= [renderTerm attributionTrailer, renderTerm attributionLine, "secret-host", "Private/", "other"]
         , testCase "a clean checkout: no hit, exit 0; the verdict line is first and ASCII" $ do
             let clean =
                     fakeWorld
@@ -148,7 +155,7 @@ tests =
             length (filter isGitHubCall calls) @?= scanRequests
         , testCase "a directory that is no checkout is a scan error the tool could not read; its exit is 6" $ do
             failure <-
-                either pure (\report -> assertFailure $ "expected an error, got " <> show report) $
+                expectError $
                     runScan fakeWorld ScanInput {root = "/elsewhere", base = headBase, terms = [], allow = []}
             case failure of
                 ScanGitFailed (GitExited exited) -> exited.read @?= ReadTracked
@@ -203,13 +210,15 @@ tests =
                 report.hits @?= []
                 T.takeWhile (/= '\n') (renderScan report)
                     @?= "OK: no private term in 3 files and 1 commit (1 symbolic link, 1 submodule skipped)"
-        , testCase "an allowed term stands in its path, file and added lines; elsewhere and in a message, a hit" $
-            withScratchRepo $ \repo -> do
+        , testCase
+            "an allowed term stands at its path, in the file and in its added lines; elsewhere and in a message, a hit"
+            $ withScratchRepo
+            $ \repo -> do
                 writeIn repo "pkg/a.cabal" "name: a\nmaintainer: maintainer@example.org\n"
                 writeIn repo "other.txt" "mail maintainer@example.org\n"
                 sha <- commitIn repo "Add the package\n\nAsk maintainer@example.org."
-                let entry' = AllowEntry {term = maintainer, paths = "pkg/a.cabal" :| []}
-                report <- assertRight =<< scanAllowing repo [maintainer] [entry']
+                let allowEntry = AllowEntry {term = maintainer, paths = "pkg/a.cabal" :| []}
+                report <- assertRight =<< scanAllowing repo [maintainer] [allowEntry]
                 report.hits
                     @?= [ PrivateTermHit (InFile $ InFileData "other.txt" 1) maintainer
                         , PrivateTermHit (InCommit $ InCommitData sha 3) maintainer
@@ -221,82 +230,89 @@ tests =
             withScratchRepo $ \repo -> do
                 writeIn repo "pkg/a.cabal" "name: a\nmaintainer: maintainer@example.org\n"
                 _ <- commitIn repo "Add the package"
-                let entry' = AllowEntry {term = maintainer, paths = "pkg/a.cabal" :| []}
-                report <- assertRight =<< scanAllowing repo [maintainer] [entry']
+                let allowEntry = AllowEntry {term = maintainer, paths = "pkg/a.cabal" :| []}
+                report <- assertRight =<< scanAllowing repo [maintainer] [allowEntry]
                 report.hits @?= []
                 map (.hitsAllowed) report.allowed @?= [2]
                 exitCode (scanExit report) @?= exitCode Done
                 renderScan report
                     @?= T.unlines
-                        [ "OK: no private term in 2 files and 1 commit"
+                        [ "OK: no private term in 2 files and 1 commit, 2 hits let stand"
                         , "allowed pkg/a.cabal  maintainer@example.org  2 hits let stand"
                         ]
-        , testCase "an entry allows its term in any case, no other; a hit two entries allow counts for the first" $ do
-            terms <- unionTerms
-            -- Another profile may list the term in another case; it matches the same lines.
-            let first' = AllowEntry {term = term "PRIVATE/", paths = "a.txt" :| []}
-                again = AllowEntry {term = private, paths = "a.txt" :| ["blob.bin"]}
-                host = AllowEntry {term = secretHost, paths = "blob.bin" :| []}
-                allowing = ScanInput {root, base = mainBase, terms, allow = [first', again, host]}
-            report <- assertRight $ runScan fakeWorld allowing
-            report.hits
-                @?= [ PrivateTermHit (InFile $ InFileData "a.txt" 3) secretHost
-                    , PrivateTermHit (InCommit $ InCommitData newest 3) secretHost
-                    ]
-            map (.hitsAllowed) report.allowed @?= [2, 0, 0]
-            assertGolden "scan-allowed.json" report
+        , testCase
+            "an entry allows its term in any letter case, no other term; a hit two entries allow counts for the first"
+            $ do
+                union <- unionTerms
+                -- The profile in use lists the term in another case than the profile whose list spells
+                -- it Private/; the scan runs with both spellings, so a line holding the term counts twice.
+                let upper = term "PRIVATE/"
+                    first' = AllowEntry {term = upper, paths = "a.txt" :| []}
+                    again = AllowEntry {term = private, paths = "a.txt" :| ["blob.bin"]}
+                    host = AllowEntry {term = secretHost, paths = "blob.bin" :| []}
+                    input = ScanInput {root, base = mainBase, terms = union <> [upper], allow = [first', again, host]}
+                report <- assertRight $ runScan fakeWorld input
+                report.hits
+                    @?= [ PrivateTermHit (InFile $ InFileData "a.txt" 3) secretHost
+                        , PrivateTermHit (InCommit $ InCommitData newest 3) secretHost
+                        ]
+                map (.hitsAllowed) report.allowed @?= [4, 0, 0]
+                assertGolden "scan-allowed.json" report
         , testCase "an allow entry naming a path git does not track stops the scan, each such path named; exit 2" $ do
+            -- gone.txt is tracked though no file is on the disk, so it is not named: the stop asks git,
+            -- never the disk, which the empty disk shows.
             let stale = AllowEntry {term = private, paths = "a.txt" :| ["nope.txt", "gone.txt"]}
                 other = AllowEntry {term = secretHost, paths = "missing/b.txt" :| []}
                 staleInput = ScanInput {root, base = mainBase, terms = [], allow = [stale, other]}
-            failure <-
-                either pure (\report -> assertFailure $ "expected an error, got " <> show report) $
-                    runScan fakeWorld {disk = Map.empty} staleInput
+            failure <- expectError $ runScan fakeWorld {disk = Map.empty} staleInput
             failure
                 @?= AllowPathsUntracked
                     ( UntrackedAllowPath {term = private, path = "nope.txt"}
                         :| [UntrackedAllowPath {term = secretHost, path = "missing/b.txt"}]
                     )
             exitCode (scanErrorExit failure) @?= exitCode UsageError
-        , testCase "an entry at a/b.cabal lets nothing stand at a/b.cabal.bak or a/b.cabal/x: a path, no prefix" $ do
-            let paths = ["a/b.cabal", "a/b.cabal.bak", "a/b.cabal/x"]
-                world =
-                    fakeWorld
-                        { disk = Map.fromList [(root <> "/" <> path, "Private/\n") | path <- paths]
-                        , checkout =
-                            fmap
-                                ( \held ->
-                                    held
-                                        { tracked = [TrackedFile {path, kind = RegularFile} | path <- paths]
-                                        , history = [Commit newest "Clean"]
-                                        }
-                                )
-                                fakeWorld.checkout
-                        }
-                entry' = AllowEntry {term = private, paths = "a/b.cabal" :| []}
-            report <- assertRight $ runScan world ScanInput {root, base = headBase, terms = [private], allow = [entry']}
-            report.hits
-                @?= [ PrivateTermHit (InFile $ InFileData "a/b.cabal.bak" 1) private
-                    , PrivateTermHit (InFile $ InFileData "a/b.cabal/x" 1) private
-                    ]
-            map (.hitsAllowed) report.allowed @?= [1]
-        , testCase "an untracked allow path stops the scan before any read: an unreadable file is not reached" $ do
+        , testCase
+            "an entry at a/b.cabal lets nothing stand at a/b.cabal.bak, never a prefix; one at the directory a stops"
+            $ do
+                let paths = ["a/b.cabal", "a/b.cabal.bak"]
+                    world =
+                        fakeWorld
+                            { disk = Map.fromList [(root <> "/" <> path, "Private/\n") | path <- paths]
+                            , checkout =
+                                fmap
+                                    ( \held ->
+                                        held
+                                            { tracked = [TrackedFile {path, kind = RegularFile} | path <- paths]
+                                            , history = [Commit newest "Clean"]
+                                            }
+                                    )
+                                    fakeWorld.checkout
+                            }
+                    allowEntry = AllowEntry {term = private, paths = "a/b.cabal" :| []}
+                    -- git tracks files, never a directory, so an entry naming one is untracked.
+                    directory = AllowEntry {term = private, paths = "a" :| []}
+                    inputWith allow = ScanInput {root, base = headBase, terms = [private], allow}
+                report <- assertRight $ runScan world $ inputWith [allowEntry]
+                report.hits @?= [PrivateTermHit (InFile $ InFileData "a/b.cabal.bak" 1) private]
+                map (.hitsAllowed) report.allowed @?= [1]
+                stopped <- expectError $ runScan world $ inputWith [directory]
+                stopped @?= AllowPathsUntracked (UntrackedAllowPath {term = private, path = "a"} :| [])
+        , testCase "an untracked allow path stops the scan before any file read: an unreadable file is not reached" $ do
             let refusing path = if path == root <> "/a.txt" then Just NoPermission else Nothing
                 unreadable = fakeWorld {readRefused = refusing}
                 stale = AllowEntry {term = private, paths = "nope.txt" :| []}
-                failed = either pure (\report -> assertFailure $ "expected an error, got " <> show report)
             -- Without the entry the read is reached, and it is the error.
-            unread <- failed $ runScan unreadable ScanInput {root, base = mainBase, terms = [], allow = []}
+            unread <- expectError $ runScan unreadable ScanInput {root, base = mainBase, terms = [], allow = []}
             case unread of
                 ScanFileUnreadable failure -> failure.problem @?= NoPermission
                 other -> assertFailure $ "expected the file read to fail, got " <> show other
             exitCode (scanErrorExit unread) @?= exitCode Unreachable
-            stopped <- failed $ runScan unreadable ScanInput {root, base = mainBase, terms = [], allow = [stale]}
+            stopped <- expectError $ runScan unreadable ScanInput {root, base = mainBase, terms = [], allow = [stale]}
             stopped @?= AllowPathsUntracked (UntrackedAllowPath {term = private, path = "nope.txt"} :| [])
         , testCase "a term and its word-end spelling differ: an entry allowing one leaves the other a hit" $ do
             let hostEnd = term "secret-host\\b"
-                entry' = AllowEntry {term = hostEnd, paths = "a.txt" :| []}
-                input = ScanInput {root, base = mainBase, terms = [secretHost, hostEnd], allow = [entry']}
+                allowEntry = AllowEntry {term = hostEnd, paths = "a.txt" :| []}
+                input = ScanInput {root, base = mainBase, terms = [secretHost, hostEnd], allow = [allowEntry]}
             report <- assertRight $ runScan fakeWorld input
             report.hits
                 @?= [ PrivateTermHit (InFile $ InFileData "a.txt" 3) secretHost
@@ -304,6 +320,43 @@ tests =
                     , PrivateTermHit (InCommit $ InCommitData newest 3) hostEnd
                     ]
             report.allowed @?= [AllowedHits {term = hostEnd, paths = "a.txt" :| [], hitsAllowed = 1}]
+        , testCase "an entry built with a term held in code lets nothing stand, however the entry was made" $ do
+            -- The parser refuses such an entry; a caller that builds one by hand gets the same answer.
+            let held = AllowEntry {term = attributionTrailer, paths = "a.txt" :| []}
+                world =
+                    fakeWorld
+                        { disk = Map.fromList [(root <> "/a.txt", TE.encodeUtf8 $ trailerKey <> " Someone\n")]
+                        , checkout = fmap (\checkout -> checkout {history = [Commit newest "Clean"]}) fakeWorld.checkout
+                        }
+                input = ScanInput {root, base = headBase, terms = scanTerms [], allow = [held]}
+            report <- assertRight $ runScan world input
+            report.hits @?= [PrivateTermHit (InFile $ InFileData "a.txt" 1) attributionTrailer]
+            report.allowed @?= [AllowedHits {term = attributionTrailer, paths = "a.txt" :| [], hitsAllowed = 0}]
+            exitCode (scanExit report) @?= exitCode SubjectFailed
+        , testCase "an added line under a +++ header git quoted stays a hit, even for an entry naming that text" $ do
+            -- git prints the header of tab<TAB>here.txt as "tab\there.txt", quotes and all; a tracked file
+            -- named with those very characters is another file, and its entry must not cover the first.
+            let quoted = "\"tab\\there.txt\""
+                allowEntry = AllowEntry {term = private, paths = quoted :| []}
+                line = AddedLine {commit = newest, file = quoted, lineNumber = 1, text = "Private/ x"}
+                world =
+                    fakeWorld
+                        { disk = Map.empty
+                        , checkout =
+                            fmap
+                                ( \checkout ->
+                                    checkout
+                                        { tracked = [TrackedFile {path = quoted, kind = RegularFile}]
+                                        , history = [Commit newest "Add a line"]
+                                        , added = [line]
+                                        }
+                                )
+                                fakeWorld.checkout
+                        }
+                input = ScanInput {root, base = headBase, terms = [private], allow = [allowEntry]}
+            report <- assertRight $ runScan world input
+            report.hits @?= [PrivateTermHit (InAddedLine $ InAddedLineData newest quoted 1) private]
+            map (.hitsAllowed) report.allowed @?= [0]
         , testCase "a file is binary when a NUL byte is in its first 8000 bytes, git's own window" $ do
             binaryWindow @?= 8000
             isBinary "plain text\n" @?= False
@@ -350,11 +403,15 @@ tests =
                         }
             }
     runScan world input = let (got, _, _) = runPureEff $ runFake world $ runFilesFake $ runGitFake $ scan input in got
+    -- The scan's error, or the test fails on a report.
+    expectError = either pure (\report -> assertFailure $ "expected an error, got " <> show report)
     scanReal repo terms = scanAllowing repo terms []
     scanAllowing repo terms allow =
         runEff $ runFilesIO $ runProcessIO $ runGitProcess $ scan ScanInput {root = repo, base = mainBase, terms, allow}
 
 
--- | A term from its spelling.
+-- | A term from its spelling: it matches in any letter case, and a
+-- trailing @\\b@ makes it match only at a word end
+-- ("AgentSessionTools.Private").
 term :: T.Text -> Term
 term = either (error . T.unpack) id . parseTerm

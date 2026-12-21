@@ -355,15 +355,23 @@ runGitProcess = interpret_ $ \case
             <$> git
                 ReadAddedLines
                 root
-                -- core.quotePath=false: a non-ASCII path in a +++ header as git
-                -- lists it (@git-config(1)@, @core.quotePath@).
-                -- diff.suppressBlankEmpty=false: an empty context line keeps its
-                -- leading space, which the hunk reader keys on (@git-config(1)@,
+                -- core.quotePath=false prints a non-ASCII path in a +++ header
+                -- raw, as ls-files -z lists it, so the path matches its tracked
+                -- entry (@git-config(1)@, @core.quotePath@).
+                -- diff.suppressBlankEmpty=false is git's default, set here over
+                -- a checkout or user config that turns it on: parseAddedLines
+                -- needs an empty context line's leading space (@git-config(1)@,
                 -- @diff.suppressBlankEmpty@).
+                -- log.showRoot=true is git's default, set here over a config
+                -- that turns it off: with it off git prints no patch for the
+                -- root commit, so a term it added would pass on the no-base
+                -- path (@git-config(1)@, @log.showRoot@).
                 [ "-c"
                 , "core.quotePath=false"
                 , "-c"
                 , "diff.suppressBlankEmpty=false"
+                , "-c"
+                , "log.showRoot=true"
                 , "log"
                 , "-p"
                 , "--no-prefix"

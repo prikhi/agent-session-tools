@@ -223,8 +223,8 @@ data AddedLine = AddedLine
     { commit :: Sha
     -- ^ The commit that added it.
     , file :: FilePath
-    -- ^ The file it was added to, relative to the root, as the commit
-    -- names it.
+    -- ^ The file it was added to, relative to the root, as the commit's
+    -- @+++@ header spells it ('parseAddedLines').
     , lineNumber :: Int
     -- ^ The line's number in the file as the commit left it, counted
     -- from 1.
@@ -234,25 +234,29 @@ data AddedLine = AddedLine
     deriving stock (Eq, Show)
 
 
--- | The added lines of @git -c core.quotePath=false -c
--- diff.suppressBlankEmpty=false log -p --no-prefix --no-color
--- --no-ext-diff --format=%x00%H@: each commit's record starts
--- with NUL, its id and a
--- newline, then its patch (@git-diff(1)@, "Generating patch text with
--- -p"): a @diff --git@ line per file, its header lines, then hunks. A
--- hunk's @\@\@ -<start>[,<count>] +<start>[,<count>] \@\@@ line says
--- where its lines start on each side and how many there are; each line
--- after it is context (a space, which an empty context line keeps under
--- @diff.suppressBlankEmpty=false@; @git-config(1)@), added (@+@) or
--- removed (@-@), counted against the two counts, and a @\\ No newline at
--- end of file@ line counts for neither. The file is the @+++@ header's
--- path, without the tab git ends it with when the path holds a space;
--- @+++ /dev/null@ (a deletion) adds nothing. A path git still quotes (one
--- holding a quote, a backslash or a control character; @git-config(1)@,
--- @core.quotePath@) is kept as printed, so it matches no tracked path.
--- From a record with @+++ a.txt@ and
--- @\@\@ -0,0 +1,2 \@\@@ followed by @+one@ and @+two@, the added lines are
--- @a.txt@ 1 @one@ and @a.txt@ 2 @two@.
+-- | The added lines of @git -c core.quotePath=false
+-- -c diff.suppressBlankEmpty=false -c log.showRoot=true log -p
+-- --no-prefix --no-color --no-ext-diff --format=%x00%H@: each commit's
+-- record starts with NUL, its id and a newline, then its patch
+-- (@git-diff(1)@, "Generating patch text with -p"): a @diff --git@ line
+-- per file, its header lines, then hunks. A hunk's
+-- @\@\@ -<start>[,<count>] +<start>[,<count>] \@\@@ line says where its
+-- lines start on each side and how many there are. Each line after it
+-- is context (a space), added (@+@) or removed (@-@), counted against
+-- the two counts; a @\\ No newline at end of file@ line counts for
+-- neither. Any other line, an empty one included, ends the hunk early:
+-- the lines left in it are read as between hunks, and its later added
+-- lines are lost with no error. The command's
+-- @diff.suppressBlankEmpty=false@ keeps an empty context line's space
+-- (@git-config(1)@), so no hunk git prints for it ends early. The file is
+-- the @+++@ header's path, without the tab git ends it with when the path
+-- holds a space. No git page documents that tab; GitTest's spaced-path
+-- case shows it. A @+++ /dev/null@ header (a deletion) adds nothing. Even
+-- with @core.quotePath=false@, git quotes a path holding a quote, a
+-- backslash or a control character (@git-config(1)@, @core.quotePath@);
+-- such a path is kept as printed, quotes and escapes included. From a
+-- record with @+++ a.txt@ and @\@\@ -0,0 +1,2 \@\@@ followed by @+one@
+-- and @+two@, the added lines are @a.txt@ 1 @one@ and @a.txt@ 2 @two@.
 parseAddedLines :: Text -> Either Text [AddedLine]
 parseAddedLines raw = case T.splitOn "\0" raw of
     "" : records -> concat <$> traverse record records
@@ -273,11 +277,17 @@ patchLines sha = outside Nothing
     outside file = \case
         [] -> Right []
         line : rest
-            | Just path <- T.stripPrefix "+++ " line -> outside (fileOf path) rest
+            | Just header <- T.stripPrefix "+++ " line -> outside (fileOf header) rest
             | "@@ " `T.isPrefixOf` line -> do
                 hunk <- hunkHeader line
                 inHunk file hunk.oldCount hunk.newCount hunk.newStart rest
             | otherwise -> outside file rest
+    -- A +++ header's path, less the tab git ends a spaced path with;
+    -- Nothing for /dev/null.
+    -- TODO: a path git quotes keeps its quotes and escapes here, so no
+    -- allow entry matches its added lines; C-unquote the header when an
+    -- allow entry first names such a path (the allow entries' Doubts in
+    -- docs/agents/decisions.md).
     fileOf header =
         let path = fromMaybe header $ T.stripSuffix "\t" header
          in if path == "/dev/null" then Nothing else Just $ T.unpack path

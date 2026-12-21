@@ -126,8 +126,9 @@ Accepted: `checkoutKey`, `mergeBase`, `headSha`. Rejected: `ckKey`, `mb`,
 - Control flow never spells prose: a decision is a closed sum, and one
   renderer at the boundary turns it into text. The exit code is `Exit`;
   `exitCode` is the one place it becomes a number, and the stop line (the
-  one stderr line of a refusal or an error) is rendered once from the typed
-  value, by `renderStop`.
+  stderr line of a refusal or an error, one per refusal or per path when a
+  command names several) is rendered once from the typed value, by
+  `renderStop`.
 - A classification over several conditions is written as ordered
   alternatives: one clause per condition, tried in order, the first match
   winning. Never nested `if`s, and never guards that repeat each other's

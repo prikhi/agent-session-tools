@@ -89,15 +89,17 @@ heldTerms :: [Term]
 heldTerms = [attributionTrailer, attributionLine]
 
 
--- | The union of the term lists plus the terms held in code, each once:
--- from @[[a, b], [b, c]]@ the terms are the held ones, then @a@, @b@, @c@.
+-- | The union of the term lists plus the terms held in code, each
+-- spelling once: from @[[a, b], [b, c]]@ the terms are the held ones,
+-- then @a@, @b@, @c@.
 everyTerm :: [[Term]] -> [Term]
 everyTerm lists = nub $ heldTerms <> concat lists
 
 
 -- | Whether two terms match the same lines: the same case-folded text and
--- the same word end, however each is spelled. @Me\@x.org@ and @me\@X.org@
--- match alike; @host@ and @host\\b@ do not.
+-- the same word end, however each is spelled. @Host@ and @hOST@
+-- match alike; @host@ and @host\\b@ do not. Unlike '==', which compares
+-- the spelling too, so two spellings of one term are unequal.
 matchesAlike :: Term -> Term -> Bool
 matchesAlike one other = one.core == other.core && one.wordEnd == other.wordEnd
 

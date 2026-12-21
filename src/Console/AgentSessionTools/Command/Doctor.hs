@@ -1,7 +1,8 @@
 {- | The wiring for @doctor@ and @scan@: read what each needs, run it
 under the local stack, print, exit. A read that fails stops the run with
-its stop line and exit, through 'orStop'; a scan that cannot run prints a
-line for each reason, through 'orStops'.
+its stop line and exit, through 'orStop'; a scan that cannot run stops
+the run with its stop lines (one for a failed read, one per untracked
+path an allow entry names) and its exit, through 'orStops'.
 -}
 module Console.AgentSessionTools.Command.Doctor
     ( runDoctor
@@ -56,9 +57,11 @@ runDoctor shared = do
 
 
 -- | Run @scan@: the checkout; the terms of every profile on the machine;
--- from the profile in use (@--profile@, else the origin's) the base and
--- the @[[private.allow]]@ entries; exit 1 when a term is found outside
--- what an entry allows.
+-- from the profile in use (the one @--profile@ names, else the one the
+-- checkout's origin picks) the base and the @[[private.allow]]@ entries,
+-- none when no profile is in use. Exit 1 when a term is found outside
+-- what an entry allows; exit 2 when an entry names a path git does not
+-- track.
 runScan :: Shared -> IO ()
 runScan shared = do
     cwd <- getCurrentDirectory

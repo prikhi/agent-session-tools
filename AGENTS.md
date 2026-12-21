@@ -233,8 +233,10 @@ Checked by: the types themselves; review.
   the effect (the transport, the paging, the file system) is its own sum,
   named `<Thing>Problem`, wrapped by the failure.
 - One error sum per command, named `<Command>Error`, wrapping the failures
-  of the reads the command makes (`ScanError`); a read the wiring makes
-  before the command has its own (`ProfileError`, `TokenError`,
+  of the reads the command makes (`ScanError`: git could not answer, a
+  tracked file could not be read, or an allow entry names a path git does
+  not track, a profile fault only the command can see); a read the wiring
+  makes before the command has its own (`ProfileError`, `TokenError`,
   `CommandLineError`).
 - One refusal sum per command's pre-check, named `<Op>Refusal`, returned
   in `Either`; validation accumulates refusals as a `NonEmpty`.

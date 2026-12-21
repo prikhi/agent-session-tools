@@ -71,15 +71,18 @@ here, and each says where the repository checks it.
   count is in characters; the margin covers a character of more than
   one byte. Checked by the two cut cases of
   `AgentSessionTools.PullTest`.
-- A refusal or an error is one line on stderr, the stop line (`Stop` in
+- A refusal or an error is a line on stderr, the stop line (`Stop` in
   `AgentSessionTools.Render.Stop`, re-exported by `Render`, rendered once
-  by `renderStop`), in this form:
+  by `renderStop`), one per refusal or per path when a command names
+  several, in this form:
   `agent-session-tools: <command>: <what> (<where>); <why>.` When a next
   command exists, `next: <command>` follows on its own line; the command is
   whole and runnable as is, with no placeholder. A command that refuses on
   several pre-checks prints every refusal, then one next line, or, where
   each pre-check presupposes the one before, the first that fits (`checks
-  rerun`). Checked by the render test of each stop line; review.
+  rerun`). An error that names several paths prints one stop line per
+  path (`scan`, for each path its allow entries name that git does not
+  track). Checked by the render test of each stop line; review.
 - No prompt, ever. A missing value is a usage error (exit 2) that names the
   flag. Checked by the parse-table test (`AgentSessionTools.CliTest`);
   review.
@@ -130,7 +133,7 @@ codes; the parse-table test reads every command's `--help`.
 | exit | meaning | what the agent does |
 | --- | --- | --- |
 | 0 | done: the report printed, the gate passed, the write landed as planned | continue |
-| 1 | the subject failed: a red required check, a gate that exited nonzero or vanished, a broken doctor line, a private term found | read the report and fix the subject |
+| 1 | the subject failed: a red required check, a gate that exited nonzero or vanished, a broken doctor line, a private term found that no allow entry lets stand | read the report and fix the subject |
 | 2 | the call or the profile is what to fix: a usage or profile error, a call naming a pull request GitHub does not have (`pr ready` refuses first with 3: its one search cannot tell a missing number from another's), or a file the call names that is not there; a read may have run, nothing was written | fix the call or the profile |
 | 3 | refused before any write, by a pre-check or by GitHub's own refusal of the write (a 401 or 403 on a write, a 409 or a 422, or a mutation answered with `errors`); the message names the next command when one exists | run the next command, or fix what the refusal names |
 | 4 | not finished: the subject is still running (a wait's bound elapsed, or a status read found it pending); state saved where the command keeps state | call again, or wait |
@@ -214,16 +217,20 @@ What a poll of `gate wait` sees, the first row that fits winning:
 - A posting command's pre-checks refuse a private term, the attribution
   trailer and the attribution line: the terms are every profile's plus the
   two held in code (`AgentSessionTools.Private`), the same terms `scan`
-  runs with over the tree. A profile's `[[private.allow]]` entries let a
-  term stand in named tracked files for `scan` only: a posted text has no
-  path, so the pre-checks refuse an allowed term all the same: by type,
-  the pre-checks take a term list alone (`checkText` in
-  `AgentSessionTools.Pull.Internal.Prechecks`). A posting
-  command whose request carries no text of ours runs no such pre-check:
-  `checks rerun` posts an empty object to a path built from the profile's
-  repository and a job id, so there is no text to scan. Checked by the
-  scan tests over the held terms and the allow entries, and by the
-  pre-check tests of `pr open` and `pr body`, the writers that post text.
+  runs with over the tree. A profile's `[[private.allow]]` entries, while
+  that profile is the one in use, each let one of its terms stand in the
+  tracked files the entry names, for `scan` only: `scan` leaves such a hit
+  out of its hits and its exit and counts it on an `allowed` line (the
+  entry "A profile's allow entries scope one of its terms to named paths
+  of the checkout it is in use for" in `docs/agents/decisions.md`). A
+  posted text has no path, so the pre-checks refuse an allowed term all
+  the same. By type, they take a term list alone (`checkText` in
+  `AgentSessionTools.Pull.Internal.Prechecks`). A posting command whose
+  request carries no text of ours runs no such pre-check: `checks rerun`
+  posts an empty object to a path built from the profile's repository and
+  a job id, so there is no text to scan. Checked by the scan tests over
+  the held terms and the allow entries, and by the pre-check tests of
+  `pr open` and `pr body`, the writers that post text.
 - The `pr` writes (`pr open`, `pr ready`, `pr body N FILE`) run every
   pre-check first and print every refusal at once, then one next line. A
   body is sent normalized (line ends to `\n`, trailing spaces and tabs

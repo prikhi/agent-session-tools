@@ -267,7 +267,7 @@ puppeteerTable = do
 
 
 -- | @[private]@: @terms@, then the @[[private.allow]]@ tables, none when
--- the key is absent.
+-- the @allow@ key is absent.
 privateTable :: ParseTable l PrivateProfile
 privateTable = do
     terms <- reqKeyOf "terms" $ validatedList "terms" parseTerm
@@ -275,17 +275,21 @@ privateTable = do
     pure PrivateProfile {terms, allow = fromMaybe [] allow}
 
 
--- | One @[[private.allow]]@ table: @term@ one of the table's @terms@, as
--- spelled there, and never one of the terms held in code; @paths@ a list
--- of one path or more, none empty.
+-- | One @[[private.allow]]@ table: @term@ one of @[private]@'s @terms@,
+-- as spelled there, and never alike a term held in code ('heldTerms', as
+-- 'matchesAlike' compares: in any case); @paths@ one path or more, none
+-- empty, each taken as written: nothing here asks git whether it is
+-- tracked. With @terms = ["me\@example.org"]@, @term = "me\@example.org"@
+-- and @paths = ["a.cabal"]@ give that term at @a.cabal@;
+-- @term = "ME\@example.org"@ is refused.
 allowTable :: [Term] -> ParseTable l AllowEntry
 allowTable terms = do
-    term <- reqKeyOf "term" $ validated "term" listed
-    paths <- reqKeyOf "paths" $ validatedList "paths" path >=> refusing "paths" . atLeastOne
+    term <- reqKeyOf "term" $ validated "term" allowableTerm
+    paths <- reqKeyOf "paths" $ validatedList "paths" path >=> (refusing "paths" . atLeastOne)
     pure AllowEntry {term, paths}
   where
-    listed spelling = parseTerm spelling >>= member spelling
-    member spelling term
+    allowableTerm spelling = parseTerm spelling >>= listedNotHeld spelling
+    listedNotHeld spelling term
         | any (matchesAlike term) heldTerms = Left $ "a term held in code is never allowed: " <> spelling
         | term `elem` terms = Right term
         | otherwise = Left $ "not one of [private] terms as spelled there: " <> spelling

@@ -142,31 +142,41 @@ tests =
                 refusedWith "log-dir" $ withTable "[gate]\nlog-dir = \"logs\"\npoll-seconds = 15\nbound-seconds = 540\n"
                 refusedWith "bound-seconds" $
                     withTable "[gate]\nlog-dir = \"/tmp\"\npoll-seconds = 15\nbound-seconds = 600\n"
-        , testCase "[[private.allow]]: a listed term as spelled there, one path or more; else refused by key" $ do
-            let privateWith allowTables =
-                    withTable $ "[private]\nterms = [\"me@example.org\", \"host\\\\b\"]\n" <> allowTables
-                entryOf term paths = "[[private.allow]]\nterm = " <> term <> "\npaths = " <> paths <> "\n"
-            profile <-
-                assertRight $
-                    parseProfile $
-                        privateWith $
-                            entryOf "\"me@example.org\"" "[\"pkg/a.cabal\", \"b.txt\"]"
-                                <> entryOf "\"host\\\\b\"" "[\"c.txt\"]"
-            fmap (map (\entry -> (renderTerm entry.term, NE.toList entry.paths)) . (.allow)) profile.private
-                @?= Just [("me@example.org", ["pkg/a.cabal", "b.txt"]), ("host\\b", ["c.txt"])]
-            refusedWith "term" $ privateWith $ entryOf "\"other@example.org\"" "[\"a\"]"
-            refusedWith "term" $ privateWith $ entryOf "\"ME@example.org\"" "[\"a\"]"
-            refusedWith "as spelled there" $ privateWith $ entryOf "\"ME@example.org\"" "[\"a\"]"
-            refusedWith "term" $ privateWith $ entryOf "\"host\"" "[\"a\"]"
-            refusedWith "paths" $ privateWith $ entryOf "\"me@example.org\"" "[]"
-            refusedWith "paths" $ privateWith $ entryOf "\"me@example.org\"" "[\"\"]"
-            refusedWith "typo" $ privateWith $ entryOf "\"me@example.org\"" "[\"a\"]" <> "typo = 1\n"
-            refusedWith "paths" $ privateWith "[[private.allow]]\nterm = \"me@example.org\"\n"
-            -- A term held in code stays refused everywhere, even listed in the profile too.
-            let held = renderTerm attributionTrailer
-                heldListed = withTable $ "[private]\nterms = [\"" <> held <> "\"]\n"
-            _ <- assertRight $ parseProfile heldListed
-            refusedWith "held in code" $ heldListed <> entryOf ("\"" <> held <> "\"") "[\"a\"]"
+        , testCase
+            "[[private.allow]]: a term as [private] lists it, not held in code, one path or more; else refused by key"
+            $ do
+                -- "host\\\\b" is Haskell for the TOML string "host\\b", the term host\b.
+                let privateWith allowTables =
+                        withTable $ "[private]\nterms = [\"me@example.org\", \"host\\\\b\"]\n" <> allowTables
+                    entryOf term paths = "[[private.allow]]\nterm = \"" <> term <> "\"\npaths = " <> paths <> "\n"
+                profile <-
+                    assertRight $
+                        parseProfile $
+                            privateWith $
+                                entryOf "me@example.org" "[\"pkg/a.cabal\", \"b.txt\"]"
+                                    <> entryOf "host\\\\b" "[\"c.txt\"]"
+                fmap (map (\entry -> (renderTerm entry.term, NE.toList entry.paths)) . (.allow)) profile.private
+                    @?= Just [("me@example.org", ["pkg/a.cabal", "b.txt"]), ("host\\b", ["c.txt"])]
+                refusedWith "term" $ privateWith $ entryOf "other@example.org" "[\"a\"]"
+                -- Only the case differs from the listed spelling: refused by key, and the line names the spelling rule.
+                refusedWith "term" $ privateWith $ entryOf "ME@example.org" "[\"a\"]"
+                refusedWith "as spelled there" $ privateWith $ entryOf "ME@example.org" "[\"a\"]"
+                -- host is not host\b: the word end is part of the term.
+                refusedWith "term" $ privateWith $ entryOf "host" "[\"a\"]"
+                refusedWith "paths" $ privateWith $ entryOf "me@example.org" "[]"
+                refusedWith "paths" $ privateWith $ entryOf "me@example.org" "[\"\"]"
+                refusedWith "typo" $ privateWith $ entryOf "me@example.org" "[\"a\"]" <> "typo = 1\n"
+                refusedWith "paths" $ privateWith "[[private.allow]]\nterm = \"me@example.org\"\n"
+                -- A term held in code (built into the tool; here the attribution
+                -- trailer) may be listed in [private] terms; no allow entry may name it.
+                let held = renderTerm attributionTrailer
+                    heldListed = withTable $ "[private]\nterms = [\"" <> held <> "\"]\n"
+                _ <- assertRight $ parseProfile heldListed
+                refusedWith "held in code" $ heldListed <> entryOf held "[\"a\"]"
+                -- Nor may an entry name it in another case: a held term is matched alike, as the scan matches.
+                let heldUpper = T.toUpper held
+                    heldListedUpper = withTable $ "[private]\nterms = [\"" <> heldUpper <> "\"]\n"
+                refusedWith "held in code" $ heldListedUpper <> entryOf heldUpper "[\"a\"]"
         , testCase "recent-runs is 1 to 100 (one page of runs): 100 is accepted; 0 and 101 are refused by key" $ do
             edge <- assertRight $ parseProfile $ withTable "[checks]\nrecent-runs = 100\n"
             fmap (.recentRuns) edge.checks @?= Just (RecentRuns 100)
