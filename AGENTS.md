@@ -685,8 +685,11 @@ protocol name, beside `http`); `rest` (the API style's name, beside `api`);
 `utf8` (the encoding's registered name, beside `tcp`); `pull` (the design's own
 type names: `PullRequest`, `PullNumber`); `dir` (the design's keys: `log-dir`,
 `projects-dir`, `state dir`); `ref` (git's own word for a name that points at
-a commit, as `sha` is: `BaseRef`, `SessionRef`); `meta` (the harness's own
-file name, `<agent>.meta.json`, as the `/proc` names are the kernel's);
+a commit, as `sha` is, in `BaseRef`; the tree's two other refs take the
+same word for a name that points at a thing of the tool's: `SessionRef`,
+how the command line names a session, and `JobRef`, the job behind a
+check); `meta` (the harness's own names, its file `<agent>.meta.json`
+and its record key `isMeta`, as the `/proc` names are the kernel's);
 `spec` (the ticket's word for a command's definition); the command words
 `pr`, `ps`; and `gh`, the CLI the tool runs.
 

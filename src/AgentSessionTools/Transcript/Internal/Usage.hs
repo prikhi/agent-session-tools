@@ -2,8 +2,9 @@
 file's assistant records with the count of the records left out
 ('tokensByModel': each message counted once by its id, the last
 record's usage kept, and a record lacking its id, model or usage
-counted, not summed), the merge of the main file's and the subagents'
-sums ('mergeSums'), the price of a model's tokens at the profile's rows
+counted, not summed, and the one-hour tier's tokens summed beside), the
+merge of the main file's and the subagents' sums into the session's
+('mergeSums'), the price of a model's tokens at the profile's rows
 ('priceOf': exact in 'Rational', rounded half-even once to the
 microdollar) and the priced rows a report carries ('pricedModels',
 sorted by model name).
@@ -28,7 +29,7 @@ import AgentSessionTools.Transcript.Types (Cost (..), ModelUsage (..), Tokens (.
 
 
 -- | A file's tokens per model, the records the sums left out and the
--- one-hour cache tier's tokens.
+-- part of its cache-write tokens written at the one-hour tier.
 data TokenSums = TokenSums
     { byModel :: Map ModelName Tokens
     -- ^ The tokens per model, one entry per model seen.
@@ -36,62 +37,73 @@ data TokenSums = TokenSums
     -- ^ The assistant records left out of the sums: no message id, no
     -- model or no usage.
     , cacheWriteOneHour :: Int
-    -- ^ The one-hour cache tier's tokens of the messages summed.
+    -- ^ The part of the messages' 'cacheWrite' tokens written at the
+    -- one-hour tier, counted apart for the report's WARN line (it is
+    -- priced at the five-minute rate, so it is not a count to price).
     }
     deriving stock (Eq, Show)
 
 
--- | What one message's last record holds: its model, its usage and its
--- one-hour cache tier's tokens.
+-- | What one message's last record holds: its model, its usage and the
+-- part of its cache-write tokens written at the one-hour tier.
 data KeptUsage = KeptUsage
     { model :: ModelName
     -- ^ The message's model.
     , usage :: Tokens
     -- ^ Its usage, the last record's.
     , cacheWriteOneHour :: Int
-    -- ^ Its one-hour cache tier's tokens, the last record's.
+    -- ^ The part of its cache-write tokens written at the one-hour
+    -- tier, the last record's.
     }
 
 
 -- | The tokens per model of a file's assistant records, and the records
--- left out: the records with an id, a model and a usage, each message
--- counted once by its id with the last record's usage kept (the last
--- record of a message carries its final usage), then summed per model,
--- with the one-hour tier's tokens summed beside; a record lacking an
--- id, a model or a usage is counted, not summed; a record of another
--- kind is neither. From two records of id @m@ (output 4, then 348) and
+-- left out: of the records with an id, a model and a usage, each
+-- message is counted once by its id with the last record's usage kept
+-- (the last record of a message carries its final usage), then summed
+-- per model, with the one-hour tier's tokens summed beside; a record
+-- lacking an id, a model or a usage is counted as left out, not
+-- summed; a record of another kind is neither. From two records of id
+-- @m@ (output 4, then 348) and
 -- one of id @n@ (output 10), all of model @x@, with one record of model
 -- null, the sums are @x@ at output 358 and 1 left out.
 tokensByModel :: [Record] -> TokenSums
 tokensByModel records =
     TokenSums
-        { byModel = Map.fromListWith addTokens [(kept.model, kept.usage) | kept <- Map.elems byId]
+        { byModel = Map.fromListWith addTokens [(message.model, message.usage) | message <- Map.elems kept]
         , leftOut
-        , cacheWriteOneHour = sum [kept.cacheWriteOneHour | kept <- Map.elems byId]
+        , cacheWriteOneHour = sum [message.cacheWriteOneHour | message <- Map.elems kept]
         }
   where
-    (byId, leftOut) = foldl' step (Map.empty, 0) records
+    (kept, leftOut) = foldl' step (Map.empty, 0) records
     -- insert replaces, so a message's last record in file order wins.
     step :: (Map MessageId KeptUsage, Int) -> Record -> (Map MessageId KeptUsage, Int)
-    step (kept, count) = \case
+    step (byId, count) = \case
         AssistantRecord assistant -> case (assistant.messageId, assistant.model, assistant.usage) of
             (Just messageId, Just model, Just usage) ->
-                ( Map.insert messageId KeptUsage {model, usage, cacheWriteOneHour = assistant.cacheWriteOneHour} kept
+                ( Map.insert messageId KeptUsage {model, usage, cacheWriteOneHour = assistant.cacheWriteOneHour} byId
                 , count
                 )
-            _ -> (kept, count + 1)
-        UserRecord _ -> (kept, count)
-        AttachmentRecord _ -> (kept, count)
-        QueueOperationRecord _ -> (kept, count)
-        Other _ -> (kept, count)
+            _ -> (byId, count + 1)
+        UserRecord _ -> (byId, count)
+        AttachmentRecord _ -> (byId, count)
+        QueueOperationRecord _ -> (byId, count)
+        Other _ -> (byId, count)
 
 
--- | Several files' tokens per model as one: each model's counts summed
--- across the files. From a main file with @x@ at input 100 and a
--- subagent file with @x@ at input 10 and @y@ at input 1, the merge is
--- @x@ at input 110 and @y@ at input 1.
-mergeSums :: [Map ModelName Tokens] -> Map ModelName Tokens
-mergeSums = Map.unionsWith addTokens
+-- | Several files' sums as one: each model's counts summed across the
+-- files, the records left out and the one-hour tier's tokens added up.
+-- From a main file with @x@ at input 100, 1 left out and 300 one-hour
+-- tokens, and a subagent file with @x@ at input 10 and @y@ at input 1,
+-- none left out and 40 one-hour tokens, the merge is @x@ at input 110
+-- and @y@ at input 1, 1 left out, 340 one-hour tokens.
+mergeSums :: [TokenSums] -> TokenSums
+mergeSums sums =
+    TokenSums
+        { byModel = Map.unionsWith addTokens $ map (.byModel) sums
+        , leftOut = sum $ map (.leftOut) sums
+        , cacheWriteOneHour = sum $ map (.cacheWriteOneHour) sums
+        }
 
 
 -- | Two counts summed by kind.
@@ -106,8 +118,9 @@ addTokens left right =
 
 
 -- | A model's tokens priced at the profile's row for it: each count
--- times its price over a million, summed exactly in 'Rational' (the
--- price as the profile's number, 'toRational' of its 'Double'), then
+-- times its price over a million, summed in 'Rational' (the price as
+-- the 'Double' the profile parsed, through 'toRational'; exact from
+-- there on), then
 -- rounded half-even once to the microdollar, the unit 'Micro' holds; a
 -- model with no tokens at all costs 0 whether the profile has a row for
 -- it or not (the @\<synthetic\>@ model's records carry zeros); else

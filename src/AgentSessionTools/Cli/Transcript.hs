@@ -45,9 +45,11 @@ transcript =
     group
         transcriptWord
         ( "A session's cost and the user's own turns, read from the session's jsonl and its subagents dir "
-            <> "under the profile's [transcript] projects-dir. Typical use: transcript usage SESSION at a run's "
-            <> "close, for the run's cost; transcript turns SESSION --last 3 after a compaction or at a resume, "
-            <> "before any summary is trusted. One command's flags: transcript COMMAND --help."
+            <> "under the profile's [transcript] projects-dir. Run it inside a checkout: the profile is the one "
+            <> "whose origin matches the checkout's, or the one --profile NAME names. Typical use: transcript "
+            <> "usage SESSION at a run's close, for the run's cost; transcript turns SESSION --last 3 after a "
+            <> "compaction or at a resume, before any summary is trusted. One command's flags: transcript "
+            <> "COMMAND --help."
         )
         "give a command (usage, turns)"
         [usage, turns]
@@ -78,19 +80,22 @@ usage =
                 "Run it at a run's close, for the run's cost. Print the session's spend: the assistant records "
                     <> "of SESSION's jsonl and of every jsonl under its subagents dir, each message counted once, "
                     <> "summed per model and priced at the profile's [transcript.prices] rows (USD per million "
-                    <> "tokens: input, cache-write, cache-read, output). A verdict first: OK with the session's cost "
-                    <> "in USD, its model count and its subagent count, WARN in its place when a model with tokens "
-                    <> "has no price row, and, when any assistant record was left out (no message id, model or "
-                    <> "usage, so its tokens are not in the total), how many; then one WARN line when the one-hour "
-                    <> "cache tier's tokens are not 0 (the cost is a floor: the profile holds the five-minute price "
-                    <> "alone); then a heading and one line per model (its tokens by kind and its cost to the cent, "
-                    <> "or WARN no price row); then a subagents heading and, per subagent file, its name with the "
-                    <> "description of its .meta.json when it holds one, and its lines per model the same way. "
-                    <> "SESSION is a session id, found as <id>.jsonl in the first directory beneath projects-dir, "
-                    <> "in name order, that holds it, or a jsonl's path (a word holding a / or ending in .jsonl); "
-                    <> "the report names the file found. Under --json the cost is to the microdollar (six decimals). "
-                    <> "A session not found exits 2; a file that could not be read, or a line that does not decode, "
-                    <> "6, naming the file and the line."
+                    <> "tokens: input, cache-write, cache-read, output; cache-write tokens come in a five-minute "
+                    <> "tier and a one-hour tier, and the cache-write price is the five-minute tier's). A verdict "
+                    <> "first: OK with the session's cost in USD, its model count and its subagent count, WARN in "
+                    <> "its place when a model with tokens has no price row, and, when any assistant record was "
+                    <> "left out (no message id, model or usage, so its tokens are not in the total), how many; "
+                    <> "then one WARN line when the one-hour tier's tokens are not 0 (they are priced at the "
+                    <> "five-minute rate, so the cost is a floor); then a heading and one line per model (its "
+                    <> "tokens by kind and its cost to the cent, or WARN no price row); then a subagents heading "
+                    <> "and, per subagent file, its name and, when the <name>.meta.json beside it holds one, its "
+                    <> "description, then its lines per model the same way. SESSION is a session id, found as "
+                    <> "<id>.jsonl in the "
+                    <> "first directory beneath projects-dir, in name order, that holds it, or a jsonl's path (a "
+                    <> "word holding a / or ending in .jsonl); the report names the file found. Under --json the "
+                    <> "cost is to the microdollar (six decimals). A session not found exits 2; a projects dir "
+                    <> "that could not be listed, a file that could not be read, or a line that does not decode, "
+                    <> "6, naming the dir or the file and the line."
             , exits = usageExitHelp
             , requests = usageRequests
             , stateFiles = "none"
@@ -108,18 +113,20 @@ turns =
         Spec
             { name = turnsWord
             , help =
-                "Run it after a compaction or at a resume, before any summary is trusted; --last N reads the last "
-                    <> "instruction without the whole file. Print the user's own turns from SESSION's jsonl, oldest "
-                    <> "first, from three channels: user, a user record of human origin or a slash command the user "
-                    <> "typed; queued_command, a queued-command attachment of human origin (a message typed while "
-                    <> "the agent worked, as delivered); enqueue, the harness's record of a message as it entered "
-                    <> "the queue, when the message is not the harness's own (a task notification, a subagent's or "
-                    <> "another session's message). A message the harness recorded in two channels prints once, "
-                    <> "both named. A verdict first (OK: the turns found, and how many are shown), then per turn one "
-                    <> "line with its time and its channels and its text as an indented block, a control that would "
-                    <> "break a line shown as ?; under --json the text is exact. SESSION is a session id or a "
-                    <> "jsonl's path, as transcript usage takes it. A session not found exits 2; a file that could "
-                    <> "not be read, or a line that does not decode, 6."
+                "Run it after a compaction or at a resume, before any summary is trusted; --last N prints the "
+                    <> "newest N turns, so the last instruction is read without the whole file. Print the user's "
+                    <> "own turns from SESSION's jsonl, oldest first, from three channels: user, a user record (the "
+                    <> "harness's record type) of human origin or a slash command the user typed; queued_command, "
+                    <> "a queued-command attachment of human origin (a message typed while the agent worked, as "
+                    <> "delivered); enqueue, the harness's record of a message as it entered the queue, when the "
+                    <> "message is the user's: not a task notification, a subagent's message or another "
+                    <> "session's. A message the harness recorded in two channels prints once, both named. A "
+                    <> "verdict first (OK: "
+                    <> "the turns found, and how many are shown), then per turn one line with its time and its "
+                    <> "channels and its text as an indented block, a control that would break a line shown as ?; "
+                    <> "under --json the text is exact. SESSION is a session id or a jsonl's path, as transcript "
+                    <> "usage takes it. A session not found exits 2; a projects dir that could not be listed, a "
+                    <> "file that could not be read, or a line that does not decode, 6."
             , exits = turnsExitHelp
             , requests = turnsRequests
             , stateFiles = "none"
@@ -133,13 +140,17 @@ turns =
                         <> "; another form is a usage error, exit 2"
                     )
                     parseSince
-                    (\value line -> TurnsLine {session = line.session, since = Just value, last = line.last})
+                    ( \value line ->
+                        TurnsLine {session = line.session, since = Just value, last = line.last}
+                    )
                 , valued
                     ["last"]
                     "N"
                     "Keep the newest N turns, printed in time order; N is 1 or more, else a usage error, exit 2"
                     parseLastFlag
-                    (\value line -> TurnsLine {session = line.session, since = line.since, last = Just value})
+                    ( \value line ->
+                        TurnsLine {session = line.session, since = line.since, last = Just value}
+                    )
                 ]
             , arguments =
                 (
@@ -169,8 +180,8 @@ sessionArgument set =
         }
 
 
--- | A session reference from the command line, refused in the parser's
--- words, which name @SESSION@.
+-- | A session reference from its raw command-line word, refused in the
+-- parser's words, which name @SESSION@.
 parseSessionRaw :: Parse SessionRef
 parseSessionRaw raw = first T.unpack $ parseSessionRef $ T.pack raw
 
@@ -226,8 +237,8 @@ turnsRequests = 0
 
 -- | @usage@'s exits with what each means here: the one list, which
 -- 'AgentSessionTools.Transcript.Types.usageExit' ranges over, beyond
--- the 2 (a session not found) and 6 (a file unread or undecodable)
--- every command can return.
+-- the 2 (a session not found) and 6 (a dir unlisted, a file unread or
+-- undecodable) every command can return.
 usageExitHelp :: [(Exit, String)]
 usageExitHelp = [(Done, "the report printed")]
 

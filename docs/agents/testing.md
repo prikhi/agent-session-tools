@@ -272,44 +272,58 @@
   commands on the fakes through their public surface over a disk seeded
   from the files under `test/fixtures/transcript/` (a synthetic session
   in the harness's shapes, laid out as the harness lays one out: the
-  jsonl in a project dir under the fake projects dir, a project dir
-  sorted before it holding another session, and the subagents dir beside
-  the jsonl with an old-form agent file whose message's usage drifts, its
-  meta, and a new-form agent file with no meta; the main file's second
-  message carries 300 one-hour cache tokens, and its queued message's
-  user record follows its enqueue by 31.2 s, past the attachment
-  window, where its attachment pair lies 1.4 s apart; the derivation in
-  the test's header, since no page documents the record shapes). Its
-  cases:
+  jsonl in a directory beneath the fake projects dir, a directory sorted
+  before it holding another session, and the subagents dir beside the
+  jsonl with an old-form subagent file whose message's usage drifts, its
+  meta, and a new-form subagent file with no meta; the main file's
+  second message carries 300 one-hour cache-write tokens and the
+  new-form subagent's message 40, 340 over the session, and its queued
+  message's user record follows its enqueue by 31.2 s, past the 2 s
+  join span (`sameMessageWindow`: how far apart an enqueue and its
+  attachment may be written and still join into one turn; not the Words
+  list's window, the span a read covers), where its attachment pair lies
+  1.4 s apart; the derivation in the test's header, since no page
+  documents the record shapes). Its cases:
   - `usage` by id and by path against the sums computed by hand (the
-    golden `transcript-usage.json`);
+    golden `transcript-usage.json`), the one-hour tier summed over the
+    main file and the subagent file that carries it; the id under two
+    directories read from the first in name order;
   - the ids and paths not found; a projects dir that cannot be listed
-    (`ProjectsDirUnlistable`); a line that does not decode and a partial
+    (`ProjectsDirUnlisted`); a line that does not decode and a partial
     last line; a subagents dir absent; a subagents dir that cannot be
-    listed, a subagent jsonl that cannot be read, a file under the dir
+    listed (`SubagentsDirUnlisted`), a subagent jsonl that cannot be
+    read, a file under the dir
     that is not a jsonl, a subagent file that does not decode; a meta
     unreadable or undecodable; a session with no assistant record;
   - `turns` against the turns listed by hand (`transcript-turns.json`),
     `--since` at its boundary, `--last`, both;
   - the exit lists tied both ways, every error constructor's exit by
     enumeration, the request counts pinned at 0, the text forms (the
-    one-hour WARN line, the verdict's cost summed in microdollars, the
-    fold over a turn's tab, control and `\r\n` and over a model's name
-    and a subagent's description).
+    one-hour WARN line and its absence at 0, the verdict's cost summed in
+    microdollars over the session's rows alone, the cents through the
+    cost cell, the fold over a turn's tab, control and `\r\n` and over a
+    model's name and a subagent's description); the stop lines and each
+    file kind's words in the what, by enumeration, are
+    `AgentSessionTools.RenderTest`'s.
 - `AgentSessionTools.Transcript.WireTest` and
   `AgentSessionTools.Transcript.DecisionsTest`, named under the tree for
   the fence, cover:
   - the decoders: the fixture files whole, and hand-written lines for the
     edges (a line that does not decode, a partial last line, an empty
     line, an empty file (no record), a line that is not UTF-8 with the
-    byte offset where its valid UTF-8 ends);
+    byte offset where its valid UTF-8 ends, a text block without its
+    text refused);
+  - the session reference: the four path rules' examples, the id or path
+    from the command-line word;
   - each channel's rule, one case per clause and, where a swap changes
     the answer, per clause order; a record's turn with how it delivers
     the message; the channel's words and JSON form by enumeration;
-  - one turn per message: the attachment pair within the window in
+  - one turn per message: the attachment pair within the join span in
     either order and at its boundary, the queued user record with no
-    window, never within one channel, every kept turn searched; the
-    sort; the flags' cut;
+    span joining the latest earlier enqueue of its text, each role's
+    partner by enumeration of `QueueRole` against each channel, the
+    text compared exact, never within one channel, every kept turn
+    searched; the sort; the flags' cut;
   - each message counted once with the last record kept even when its
     output is the smaller; the records left out; the one-hour tier; the
     price by kind, its half-even rounding once over the sum, the rows
@@ -341,10 +355,13 @@
   `transcriptKeys`, the key list `ProfileTest` reads) in
   `Console.AgentSessionTools.Command.Transcript`'s `runUsage` and
   `runTurns`; and the transcript stops' printing (`transcriptStop`
-  through `orStop`, as the pr stops above). Their live runs at the close:
-  under a profile with no `[transcript]` table, each command stops naming
-  `projects-dir, prices`; and an id no project dir holds stops naming the
-  dir searched.
+  called with the profile's projects dir, through `orStop`, as the pr
+  stops above). Their live runs at
+  the close, as the test home's coverage-gap note lists them: under a
+  profile with no `[transcript]` table, each command stops naming
+  `projects-dir, prices`; an id no directory beneath the projects dir
+  holds stops naming the dir searched; and a projects dir that is not
+  there stops with exit 6.
 - `ModuleRulesTest`: the module rules over the real tree, and over decoys
   that break each one (a Main too long or importing a command; a suite Main
   importing a wiring module; an Internal module with no fence; a module

@@ -1,6 +1,7 @@
 {- | The text of the @transcript@ reports: usage's verdict with the
-session's cost, a WARN line when the one-hour cache tier was priced at
-the five-minute rate, then a heading and one aligned line per model,
+session's cost, a WARN line when the one-hour tier of the cache-write
+tokens was priced at the five-minute rate, then a heading and one
+aligned line per model,
 then each subagent's heading with its own lines per model; turns'
 verdict with the counts, then per turn a heading line (its time, its
 channels) and its text as an indented block. The tool's own words are
@@ -15,7 +16,6 @@ line answers.
 module AgentSessionTools.Transcript.Render
     ( renderUsage
     , renderTurns
-    , centsText
     ) where
 
 import Data.Fixed (Centi, Fixed (..), showFixed)
@@ -47,26 +47,33 @@ import AgentSessionTools.Transcript.Types
 -- | The usage report as text. The first line is the verdict: @OK:
 -- \<id\> \<cost\> USD, \<n\> models, \<m\> subagents@, the cost the sum
 -- of every priced model to the cent; @WARN@ in place of @OK@ when a
--- model with tokens has no price row, with @(\<j\> without a price
--- row)@ after the model count; @, \<k\> records left out@ at the end
--- when any assistant record lacked its id, model or usage. Then, when
--- the one-hour cache tier's tokens are not 0, one line @WARN: \<t\>
--- one-hour cache tokens priced at the five-minute rate@ (the cost is a
--- floor: the profile holds the five-minute price alone). Then the
--- heading @model  input  cache write  cache read  output  cost@ and one
--- line per model in aligned columns (the counts right-aligned, the cost
--- as it is; @WARN no price row@ for a model without one); then
--- @subagents:@ and, per subagent, its name with its description in
--- double quotes when known, then its lines per model indented two
--- spaces in the same columns. From a session @s@ of one model @x@ at 1
--- input token and nothing else, priced at 3 USD per million, with no
--- subagent, the text is @OK: s 0.00 USD, 1 model, 0 subagents@, the
--- heading, @x  1  0  0  0  0.00@ with its columns padded, and
--- @subagents:@.
+-- model's row carries no cost (a model with tokens and no price row;
+-- a row of no tokens is priced at 0, by
+-- 'AgentSessionTools.Transcript.Internal.Usage.priceOf'), with
+-- @(\<j\> without a price row)@
+-- after the model count; @, \<k\> records left out@ at the end when
+-- any assistant record lacked its id, model or usage. Then, when the
+-- one-hour tier of the cache-write tokens is not 0, one line @WARN:
+-- \<t\> one-hour cache-write tokens priced at the five-minute rate@
+-- (the cost is a floor: the profile's one @cache-write@ price is the
+-- five-minute tier's). Then the heading @model  input  cache write
+-- cache read  output  cost@ and one line per model in aligned columns
+-- (the counts right-aligned, the cost as it is; @WARN no price row@
+-- for a model without one); then @subagents:@ and, per subagent, its
+-- name with its description in double quotes when known, then its
+-- lines per model indented two spaces in the same columns. From a
+-- session @s@ of one model @x@ at 1 input token and nothing else,
+-- priced at 3 USD per million, with no subagent, the text is @OK: s
+-- 0.00 USD, 1 model, 0 subagents@, the heading, @x  1  0  0  0  0.00@
+-- with its columns padded, and @subagents:@.
 renderUsage :: UsageReport -> Text
 renderUsage report =
     T.unlines $
-        [verdict] <> oneHourWarning <> [layout columns] <> map (layout . modelCells "") report.byModel <> subagentLines
+        [verdict]
+            <> oneHourWarning
+            <> [layout columns]
+            <> map layout sessionCells
+            <> subagentLines
   where
     priced = mapMaybe (.cost) report.byModel
     unpriced = length report.byModel - length priced
@@ -81,21 +88,27 @@ renderUsage report =
             <> (if unpriced == 0 then "" else " (" <> showText unpriced <> " without a price row)")
             <> ", "
             <> count (length report.subagents) "subagent"
-            <> (if report.leftOut == 0 then "" else ", " <> count report.leftOut "record" <> " left out")
+            <> leftOutClause
+    leftOutClause
+        | report.leftOut == 0 = ""
+        | otherwise = ", " <> count report.leftOut "record" <> " left out"
     oneHourWarning =
-        [ "WARN: " <> showText report.cacheWriteOneHour <> " one-hour cache tokens priced at the five-minute rate"
+        [ "WARN: "
+            <> showText report.cacheWriteOneHour
+            <> " one-hour cache-write tokens priced at the five-minute rate"
         | report.cacheWriteOneHour /= 0
         ]
     subagentLines = "subagents:" : concatMap linesOf report.subagents
-    linesOf row = subagentHeading row : map (layout . modelCells "  ") row.byModel
-    subagentHeading row =
-        plainText row.name.unSubagentName
-            <> maybe "" (\description -> " \"" <> plainText description <> "\"") row.description
+    linesOf subagent = subagentHeading subagent : map (layout . modelCells "  ") subagent.byModel
+    subagentHeading subagent =
+        plainText subagent.name.unSubagentName
+            <> maybe "" (\description -> " \"" <> plainText description <> "\"") subagent.description
     columns = ["model", "input", "cache write", "cache read", "output", "cost"]
     -- Every model line's cells, the session's and the subagents', so one
     -- set of widths aligns them all.
-    rows = columns : map (modelCells "") report.byModel <> concatMap subagentCells report.subagents
-    subagentCells row = map (modelCells "  ") row.byModel
+    rows = columns : (sessionCells <> concatMap subagentCells report.subagents)
+    sessionCells = map (modelCells "") report.byModel
+    subagentCells subagent = map (modelCells "  ") subagent.byModel
     widths = map (maximum . map T.length) $ transpose rows
     -- The first column left-aligned, the counts right-aligned, the last
     -- cell as it is, two spaces between.
@@ -130,7 +143,8 @@ renderTurns report = T.unlines $ verdict : concatMap turnLines report.turns
             <> showText (length report.turns)
             <> " shown"
     turnLines turn = heading turn : bodyLines turn.text
-    heading turn = milliseconds turn.at <> " " <> T.intercalate ", " (map channelWord $ NE.toList turn.channels)
+    heading turn = milliseconds turn.at <> " " <> channelWords turn
+    channelWords turn = T.intercalate ", " $ map channelWord $ NE.toList turn.channels
 
 
 -- | A model row's cells: its name (echoed, so folded) behind the indent,

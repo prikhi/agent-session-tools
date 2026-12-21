@@ -82,8 +82,9 @@ Nine commands exist today:
   subagent file, each message counted once, priced from the profile's
   `[transcript.prices]` (one row per model, named as the jsonl spells it,
   with USD per million tokens as `input`, `cache-write`, `cache-read` and
-  `output`, as `profiles/example.toml` shows; a model without a row prints
-  WARN), the subagents' spend beneath. `transcript turns SESSION
+  `output`, as `profiles/example.toml` shows; a model with tokens and no
+  row prints WARN, and a model with no tokens costs 0 with or without a
+  row), the subagents' spend beneath. `transcript turns SESSION
   [--since TIME] [--last N]` answers what you told the session: your turns
   from the three channels the harness writes them in (`user`: the user
   record you typed; `queued_command`: a message you typed while the agent
@@ -114,9 +115,9 @@ nix profile install github:prikhi/agent-session-tools
 ```
 
 Then, in a checkout: `agent-session-tools doctor`. It names what is
-missing. Every command but `doctor`, `scan` and `ps` needs a profile: run
-it inside a checkout whose origin a profile names, or pass
-`--profile NAME`.
+missing. Every command but `doctor`, `scan` and `ps` runs inside a
+checkout and needs a profile: the one whose origin matches the
+checkout's, or the one `--profile NAME` names.
 
 To work on it, clone `git@github.com:prikhi/agent-session-tools.git`, enter
 `nix develop`, and run `nix flake check` for every check.

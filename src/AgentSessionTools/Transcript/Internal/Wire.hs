@@ -1,6 +1,7 @@
 {- | Decoders for the transcript's record shapes: one line of the
 harness's jsonl into a 'Record' (an assistant record with its usage; the
-three kinds a user's turn can sit in; any other kind kept as 'Other'
+three kinds a user's turn can sit in, @user@, @attachment@ and
+@queue-operation@; any other kind kept as 'Other'
 with its type string, an open set the harness grows freely), a whole
 file into its records, or the first line that does not decode, by its
 number, and a subagent's meta file into its description. Each line is checked
@@ -75,10 +76,11 @@ data AssistantData = AssistantData
     -- ^ @message.usage@'s four counts; 'Nothing' when null, missing, or
     -- missing any of the four.
     , cacheWriteOneHour :: Int
-    -- ^ @message.usage.cache_creation.ephemeral_1h_input_tokens@, the
-    -- one-hour cache tier's tokens; 0 when the usage, the
-    -- @cache_creation@ object or the count is null or missing (older
-    -- files carry no @cache_creation@).
+    -- ^ @message.usage.cache_creation.ephemeral_1h_input_tokens@: the
+    -- part of the usage's @cache_creation_input_tokens@ written at the
+    -- one-hour tier, read apart so the usage report can warn when it is
+    -- not 0; 0 when the usage, the @cache_creation@ object or the count
+    -- is null or missing (older files carry no @cache_creation@).
     }
     deriving stock (Eq, Show)
 
@@ -95,15 +97,16 @@ data UserData = UserData
     -- ^ @timestamp@, when the record has one.
     , isMeta :: Bool
     -- ^ @isMeta@: a line the harness wrote in the user's role (a caveat,
-    -- a reminder, a subagent's report); false when missing.
+    -- a reminder, a subagent's report as an @\<agent-message\>@); false
+    -- when missing.
     , isCompactSummary :: Bool
     -- ^ @isCompactSummary@: the summary a compaction wrote; false when
     -- missing.
     , isToolResult :: Bool
     -- ^ Whether @toolUseResult@ is present: a tool's result.
     , origin :: Maybe Text
-    -- ^ @origin.kind@: @human@, @peer@, @task-notification@; 'Nothing'
-    -- when missing.
+    -- ^ @origin.kind@: @human@, @peer@, @task-notification@ and the
+    -- harness's other kinds; 'Nothing' when missing.
     , promptSource :: Maybe Text
     -- ^ @promptSource@: @typed@, @queued@ (a message typed while the
     -- agent worked, delivered as this turn), @system@ and the harness's
@@ -145,15 +148,15 @@ data QueueOperationData = QueueOperationData
     deriving stock (Eq, Show)
 
 
--- | A whole file as its records, line by line: a file with no line at
--- all is 'NoRecord'; the first line that is not UTF-8 names its number,
--- from 1, and the offset in bytes where its valid UTF-8 ends (text's
--- 'TE.validateUtf8Chunk', as the pull request pre-checks read a body
--- file); the first line that does not decode ('decodeRecord') names its
--- number with the decoder's message, a partial last line (a file still
--- being written) refused like any other. From two records and a third
--- line @{"type"@ the result names line 3; from a second line
--- @{"a":"\\xff"}@, line 2 at byte 6.
+-- | A whole file as its records, line by line: an empty file (no
+-- bytes) is 'NoRecord'; the first line that is not UTF-8 names its
+-- number, from 1, and the length of its longest valid UTF-8 prefix, a
+-- byte offset from 0 (text's 'TE.validateUtf8Chunk'); the first line
+-- that does not decode ('decodeRecord') names its number with the
+-- decoder's message, a partial last line (a file still being written)
+-- refused like any other. From two records and a third line @{"type"@
+-- the result names line 3; from a second line holding the byte 0xFF
+-- after the six bytes @{"a":"@, line 2 at offset 6.
 decodeTranscript :: ByteString -> Either TranscriptProblem [Record]
 decodeTranscript bytes = case BC.lines bytes of
     [] -> Left NoRecord
@@ -162,7 +165,7 @@ decodeTranscript bytes = case BC.lines bytes of
     numbered (line, raw) = do
         text <- first (const $ notUtf8 line raw) $ TE.decodeUtf8' raw
         first (\why -> LineUndecodable LineUndecodableData {line, why}) $ decodeRecord text
-    notUtf8 line raw = LineNotUtf8 LineNotUtf8Data {line, byte = fst $ TE.validateUtf8Chunk raw}
+    notUtf8 line raw = LineNotUtf8 LineNotUtf8Data {line, offset = fst $ TE.validateUtf8Chunk raw}
 
 
 -- | One line, already UTF-8, as a record: JSON with a @type@ string,
@@ -174,7 +177,7 @@ decodeTranscript bytes = case BC.lines bytes of
 -- without its @attachment@ object or its @type@ and a queue-operation
 -- record without its @operation@.
 decodeRecord :: Text -> Either Text Record
-decodeRecord raw = first T.pack $ eitherDecodeStrictText raw >>= parseEither record
+decodeRecord text = first T.pack $ eitherDecodeStrictText text >>= parseEither record
   where
     record = withObject "record" $ \object -> do
         kind <- object .: "type"
@@ -212,23 +215,25 @@ assistant object = do
     message <- object .:? "message" .!= KeyMap.empty
     messageId <- fmap MessageId <$> message .:? "id"
     model <- fmap ModelName <$> message .:? "model"
-    usage <- message .:? "usage" .!= KeyMap.empty
-    tokens <- counts usage
-    tiers <- usage .:? "cache_creation" .!= KeyMap.empty
-    cacheWriteOneHour <- tiers .:? "ephemeral_1h_input_tokens" .!= 0
-    pure AssistantData {at, messageId, model, usage = tokens, cacheWriteOneHour}
+    (usage, cacheWriteOneHour) <- usageCounts =<< message .:? "usage" .!= KeyMap.empty
+    pure AssistantData {at, messageId, model, usage, cacheWriteOneHour}
   where
-    counts usage = do
+    -- The usage object's four counts, when all four are there, and its
+    -- one-hour tier's count, 0 when absent.
+    usageCounts usage = do
         inputCount <- usage .:? "input_tokens"
         cacheWriteCount <- usage .:? "cache_creation_input_tokens"
         cacheReadCount <- usage .:? "cache_read_input_tokens"
         outputCount <- usage .:? "output_tokens"
-        pure $ do
-            input <- inputCount
-            cacheWrite <- cacheWriteCount
-            cacheRead <- cacheReadCount
-            output <- outputCount
-            pure Tokens {input, cacheWrite, cacheRead, output}
+        cacheCreation <- usage .:? "cache_creation" .!= KeyMap.empty
+        cacheWriteOneHour <- cacheCreation .:? "ephemeral_1h_input_tokens" .!= 0
+        let tokens = do
+                input <- inputCount
+                cacheWrite <- cacheWriteCount
+                cacheRead <- cacheReadCount
+                output <- outputCount
+                pure Tokens {input, cacheWrite, cacheRead, output}
+        pure (tokens, cacheWriteOneHour)
 
 
 -- | A user record's fields: the flags false when missing, the content

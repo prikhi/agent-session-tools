@@ -194,7 +194,8 @@ import AgentSessionTools.Token (TokenError (..))
 import AgentSessionTools.Transcript.Failure
     ( LineNotUtf8Data (..)
     , LineUndecodableData (..)
-    , ProjectsDirUnlistableData (..)
+    , ProjectsDirUnlistedData (..)
+    , SubagentsDirUnlistedData (..)
     , TranscriptError (..)
     , TranscriptFileKind (..)
     , TranscriptProblem (..)
@@ -463,10 +464,9 @@ stopTests =
             @?= [ "agent-session-tools: transcript turns: no transcript at the path (/x/s.jsonl); it does not exist;"
                     <> " check the path."
                 ]
-        T.lines (renderStop $ transcriptStop "transcript usage" projectsDir $ ProjectsDirUnlistable projectsDirMissing)
-            @?= [ "agent-session-tools: transcript usage: the profile's projects-dir could not be listed"
-                    <> " (/srv/example/.claude/projects); it does not exist; check the path; fix the profile's"
-                    <> " [transcript] projects-dir."
+        T.lines (renderStop $ transcriptStop "transcript usage" projectsDir $ ProjectsDirUnlisted projectsDirMissing)
+            @?= [ "agent-session-tools: transcript usage: the profile's [transcript] projects-dir could not be listed"
+                    <> " (/srv/example/.claude/projects); it does not exist; check the path."
                 ]
         T.lines
             (renderStop $ transcriptStop "transcript usage" projectsDir $ TranscriptUnreadable transcriptUndecodable)
@@ -477,17 +477,23 @@ stopTests =
             @?= [ "agent-session-tools: transcript usage: a subagent's meta file could not be read"
                     <> " (/x/s/subagents/a.meta.json); permission denied; check its permissions."
                 ]
-        T.lines (renderStop $ transcriptStop "transcript usage" projectsDir $ TranscriptUnreadable subagentsDirUnlisted)
+        T.lines (renderStop $ transcriptStop "transcript usage" projectsDir $ SubagentsDirUnlisted subagentsDirRefused)
             @?= [ "agent-session-tools: transcript usage: the subagents dir could not be listed (/x/s/subagents);"
                     <> " permission denied; check its permissions."
                 ]
         T.lines (renderStop $ transcriptStop "transcript usage" projectsDir $ TranscriptUnreadable transcriptNotUtf8)
             @?= [ "agent-session-tools: transcript usage: a subagent's jsonl is not UTF-8 (/x/s/subagents/a.jsonl);"
-                    <> " line 2 is not UTF-8: its bytes stop being UTF-8 at 7."
+                    <> " line 2 is not UTF-8: its bytes stop being UTF-8 at offset 7."
                 ]
         T.lines (renderStop $ transcriptStop "transcript usage" projectsDir $ TranscriptUnreadable transcriptEmpty)
             @?= [ "agent-session-tools: transcript usage: the session's jsonl holds no record (/x/s.jsonl); it holds no"
                     <> " record; a transcript holds at least its first line."
+                ]
+    , testCase "transcript: each of the session's file kinds has its words in the what, by enumeration" $
+        map whatOf [minBound .. maxBound]
+            @?= [ "the session's jsonl could not be read"
+                , "a subagent's jsonl could not be read"
+                , "a subagent's meta file could not be read"
                 ]
     , testCase "a carriage return in a stop's what, path or why becomes ?; the next line is exact" $
         -- Echoed text reaches all three: a profile name as typed, a path, git's
@@ -980,9 +986,9 @@ stopTests =
         , StopCase (watchStop Nothing $ WatchStateUnusable unwritable) "watch" "the state file could not be used"
         , transcriptCase (TranscriptNotFound $ ById $ SessionId "s") "no session s"
         , transcriptCase (TranscriptNotFound $ ByPath "/x/s.jsonl") "no transcript at the path"
-        , transcriptCase (ProjectsDirUnlistable projectsDirMissing) "the profile's projects-dir could not be listed"
+        , transcriptCase (ProjectsDirUnlisted projectsDirMissing) "the profile's [transcript] projects-dir could not"
         , transcriptCase (TranscriptUnreadable transcriptUnread) "a subagent's meta file could not be read"
-        , transcriptCase (TranscriptUnreadable subagentsDirUnlisted) "the subagents dir could not be listed"
+        , transcriptCase (SubagentsDirUnlisted subagentsDirRefused) "the subagents dir could not be listed"
         , transcriptCase (TranscriptUnreadable transcriptUndecodable) "the session's jsonl does not decode"
         , transcriptCase (TranscriptUnreadable transcriptNotUtf8) "a subagent's jsonl is not UTF-8"
         , transcriptCase (TranscriptUnreadable transcriptEmpty) "the session's jsonl holds no record"
@@ -1044,15 +1050,19 @@ stopTests =
         ]
     pullCase failure = StopCase (pullStop "pr open" Nothing failure) "pr open"
     transcriptCase failure = StopCase (transcriptStop "transcript usage" projectsDir failure) "transcript usage"
-    projectsDirMissing = ProjectsDirUnlistableData {dir = projectsDir, problem = Missing}
-    transcriptUnread =
-        TranscriptUnreadableData
-            { path = "/x/s/subagents/a.meta.json"
-            , kind = SubagentMeta
-            , problem = FileUnreadable NoPermission
-            }
-    subagentsDirUnlisted =
-        TranscriptUnreadableData {path = "/x/s/subagents", kind = SubagentsDir, problem = FileUnreadable NoPermission}
+    projectsDirMissing = ProjectsDirUnlistedData {dir = projectsDir, problem = Missing}
+    transcriptUnread = unreadOf SubagentMeta
+    -- A file of the kind the disk refused, at a path of its kind.
+    unreadOf kind = TranscriptUnreadableData {path = pathOf kind, kind, problem = FileUnreadable NoPermission}
+    -- The what of the usage stop for a file of the kind the disk refused.
+    whatOf kind = stop.what
+      where
+        stop = transcriptStop "transcript usage" projectsDir $ TranscriptUnreadable $ unreadOf kind
+    pathOf = \case
+        SessionJsonl -> "/x/s.jsonl"
+        SubagentJsonl -> "/x/s/subagents/a.jsonl"
+        SubagentMeta -> "/x/s/subagents/a.meta.json"
+    subagentsDirRefused = SubagentsDirUnlistedData {dir = "/x/s/subagents", problem = NoPermission}
     transcriptUndecodable =
         TranscriptUnreadableData
             { path = "/x/s.jsonl"
@@ -1063,7 +1073,7 @@ stopTests =
         TranscriptUnreadableData
             { path = "/x/s/subagents/a.jsonl"
             , kind = SubagentJsonl
-            , problem = LineNotUtf8 LineNotUtf8Data {line = 2, byte = 7}
+            , problem = LineNotUtf8 LineNotUtf8Data {line = 2, offset = 7}
             }
     transcriptEmpty = TranscriptUnreadableData {path = "/x/s.jsonl", kind = SessionJsonl, problem = NoRecord}
     openCase refusal = StopCase (firstOpenStop refusal) "pr open"

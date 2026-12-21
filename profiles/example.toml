@@ -48,7 +48,7 @@ projects-dir = "/srv/example/.claude/projects"
 [transcript.prices]
 # USD per million tokens: input, cache write, cache read, output; the values
 # come from the model vendor's price page (zeros here are placeholders). A
-# model with no row prints WARN with its tokens and no cost.
+# model with tokens and no row prints WARN with its tokens and no cost.
 "claude-fable-5-1" = { input = 0, cache-write = 0, cache-read = 0, output = 0 }
 
 [census]

@@ -6,9 +6,9 @@ session's files sit ('sessionFileName', 'subagentsDirOf', 'metaFileOf',
 and its subagent files, each subagent's beneath, with 'ModelUsage',
 'Tokens', 'Cost', 'SubagentUsage' and 'SubagentName') and the turns
 report ('TurnsReport': the user's turns from the three channels, with
-'Turn' and 'Channel', whose harness's own word, @user@,
-@queued_command@ or @enqueue@, both the text and the JSON form print
-through 'channelWord'), each with its exit function beside it; and the
+'Turn' and 'Channel', which both forms print as the harness's own word
+for the record, @user@, @queued_command@ or @enqueue@, through
+'channelWord'), each with its exit function beside it; and the
 option records the command line builds ('UsageOptions', 'TurnsOptions',
 with 'TurnCount' through 'parseTurnCount'). Why a transcript command
 stops is "AgentSessionTools.Transcript.Failure".
@@ -117,12 +117,13 @@ metaFileOf :: FilePath -> FilePath
 metaFileOf file = replaceExtension file "meta.json"
 
 
--- | The session's id for the report: the id as named, or a path's base
--- name. From @ById "s"@ it is @s@; from @ByPath "/p/d/s.jsonl"@, @s@.
-sessionIdOf :: SessionRef -> FilePath -> SessionId
-sessionIdOf reference file = case reference of
+-- | The session's id for the report: the id as named, or the path's
+-- base name. From @ById "s"@ it is @s@; from @ByPath "/p/d/s.jsonl"@,
+-- @s@.
+sessionIdOf :: SessionRef -> SessionId
+sessionIdOf = \case
     ById session -> session
-    ByPath _ -> SessionId $ T.pack $ takeBaseName file
+    ByPath path -> SessionId $ T.pack $ takeBaseName path
 
 
 -- | A session's spend: its tokens and cost per model over its jsonl and
@@ -144,11 +145,13 @@ data UsageReport = UsageReport
     -- ^ The assistant records left out of the sums, over every file: no
     -- message id, no model or no usage.
     , cacheWriteOneHour :: Int
-    -- ^ The one-hour cache tier's tokens
-    -- (@cache_creation.ephemeral_1h_input_tokens@) over every file,
-    -- each message counted once as the sums are: they are in
-    -- 'cacheWrite' and priced at the profile's one @cache-write@ price,
-    -- the five-minute tier's, so a count above 0 makes the cost a floor.
+    -- ^ The part of the 'cacheWrite' tokens written at the one-hour
+    -- tier (@cache_creation.ephemeral_1h_input_tokens@), over every
+    -- file, each message counted once as the sums are. The one-hour
+    -- tokens are priced at the profile's one @cache-write@ price, the
+    -- five-minute tier's, and the vendor prices their tier higher, so a
+    -- count above 0 makes the cost a floor; the text form warns when
+    -- it is.
     }
     deriving stock (Eq, Show, Generic)
 
@@ -207,7 +210,7 @@ newtype Cost = Cost {unCost :: Micro}
 -- | One subagent's spend.
 data SubagentUsage = SubagentUsage
     { name :: SubagentName
-    -- ^ The subagent's file name.
+    -- ^ Its file's name without the extension.
     , description :: Maybe Text
     -- ^ The @description@ of its @.meta.json@ when the file is there,
     -- decodes and holds a string one; 'Nothing' when the file is
@@ -257,6 +260,8 @@ instance ToJSON TurnsReport
 data Turn = Turn
     { at :: UTCTime
     -- ^ When it was written: the earliest of its channels' timestamps.
+    -- The JSON form is aeson's, the fraction trimmed of its trailing
+    -- zeros (@09:05:00.1Z@), where the text form prints three places.
     , channels :: NonEmpty Channel
     -- ^ Every channel it was seen in, in time order: an enqueue and its
     -- delivery are one turn.
@@ -279,8 +284,10 @@ data Channel
       QueuedCommand
     | -- | A record of type queue-operation with an enqueue operation
       -- whose content does not open with one of the harness's own tags
-      -- (@\<task-notification\>@, @\<agent-message@,
-      -- @\<cross-session-message@): the message as it entered the queue.
+      -- (the three of
+      -- 'AgentSessionTools.Transcript.Internal.Turns.harnessTags', two
+      -- of them without their closing bracket): the message as it
+      -- entered the queue.
       QueueOperation
     deriving stock (Eq, Show, Bounded, Enum)
 
@@ -336,10 +343,10 @@ newtype TurnCount = TurnCount {unTurnCount :: Int}
 -- not a whole number of 1 or more, @99999999999999999999@ as past the
 -- bound.
 parseTurnCount :: Text -> Either Text TurnCount
-parseTurnCount raw
-    | Just number <- readDecimal raw, number >= 1 = Right $ TurnCount number
-    | Nothing <- readDecimal raw
-    , not (T.null raw)
-    , T.all isDigit raw =
-        Left $ "N is at most " <> showText (maxBound :: Int) <> ", not " <> raw
-    | otherwise = Left $ "N is a whole number of 1 or more, not " <> raw
+parseTurnCount raw = case readDecimal raw of
+    Just number | number >= 1 -> Right $ TurnCount number
+    Nothing
+        | not (T.null raw)
+        , T.all isDigit raw ->
+            Left $ "N is at most " <> showText (maxBound :: Int) <> ", not " <> raw
+    _ -> Left $ "N is a whole number of 1 or more, not " <> raw

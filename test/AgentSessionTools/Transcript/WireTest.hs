@@ -2,14 +2,16 @@
 the suite may import the Internal modules (the fence admits a test
 named under @AgentSessionTools.Transcript@): the fixture session
 decoded whole (the records per kind counted; the fields of one record
-of each kind the commands read; the one-hour tier), the old-form agent
-file's drifting usage read as written, the new-form agent's attachment
-of another kind; hand-written lines for the edges (a line without a
+of each kind the commands read; the one-hour tier), the old-form
+subagent file's drifting usage read as written, the new-form subagent's
+attachment of another kind and its one-hour tier; hand-written lines
+for the edges (a line without a
 type, a line that is not JSON, the smallest records, a message without
 its id or its usage, a null usage, a usage missing a count or with a
 count of the wrong type, a null model, a timestamp with milliseconds, a
 content array with a block of another type, a content of another type,
-a block without its type, a queue operation without content or without
+a block without its type, a text block without its text, a queue
+operation without content or without
 its operation, an attachment without an origin, without its object or
 without its type); the file's line numbering with a bad third line, a
 partial last line, an empty line, an empty file and a line that is not
@@ -75,7 +77,7 @@ fixtureTests =
         (length $ attachments records, length $ operations records) @?= (4, 6)
         [kind | Other kind <- records]
             @?= ["last-prompt", "mode", "api-request", "file-history-snapshot", "system", "system"]
-    , testCase "the typed turn: its time, no flags, human origin, typed, the string content as text" $ do
+    , testCase "the typed turn: its time; not a tool result, not meta, not a summary; human origin; typed; text" $ do
         records <- sessionRecords
         typedTurn <- one "the typed turn" (\user -> user.text == Just "Start the example run.") (users records)
         typedTurn
@@ -122,21 +124,26 @@ fixtureTests =
             @?= (Just $ addUTCTime 1.5 $ clock 9 5 0, "queued_command", Just "Also check the example log.")
         reminder <- one "the reminder" (\attachment -> attachment.kind == "total_tokens_reminder") (attachments records)
         (reminder.origin, reminder.prompt) @?= (Nothing, Nothing)
-    , testCase "the queue operations: an enqueue with its content, a dequeue with none, the removal's content" $ do
+    , testCase "the queue operations in file order, each with its content: the dequeue's none, the popAll's empty" $ do
         records <- sessionRecords
         map (.operation) (operations records) @?= ["enqueue", "remove", "enqueue", "dequeue", "enqueue", "popAll"]
-        dequeue <- one "the dequeue" (\operation -> operation.operation == "dequeue") (operations records)
-        dequeue.content @?= Nothing
-        removal <- one "the removal" (\operation -> operation.operation == "remove") (operations records)
-        removal.content @?= Just "Also check the example log."
-    , testCase "the old-form agent file: one message's three records carry the stream-start usage then the final" $ do
-        records <- agentRecords "agent-0123456789abcdef0.jsonl"
+        map (.content) (operations records)
+            @?= [ Just "Also check the example log."
+                , Just "Also check the example log."
+                , Just "Then stop."
+                , Nothing
+                , Just "<task-notification>example task done</task-notification>"
+                , Just ""
+                ]
+    , testCase "the old-form subagent file: a message's three records carry the stream-start usage then the final" $ do
+        records <- subagentRecords "agent-0123456789abcdef0.jsonl"
         map (fmap (.output) . (.usage)) (assistants records) @?= [Just 4, Just 4, Just 348]
         map (.messageId) (assistants records) @?= replicate 3 (Just $ MessageId "msg_agent_0001")
-    , testCase "the new-form agent file: an attachment of another kind, with no origin or prompt" $ do
-        records <- agentRecords "agent-0123456789abcdef1.jsonl"
+    , testCase "the new-form subagent file: another attachment kind, no origin or prompt; its one-hour tier" $ do
+        records <- subagentRecords "agent-0123456789abcdef1.jsonl"
         map (\attachment -> (attachment.kind, attachment.origin, attachment.prompt)) (attachments records)
             @?= [("date", Nothing, Nothing)]
+        map (.cacheWriteOneHour) (assistants records) @?= [40, 40]
     ]
 
 
@@ -214,11 +221,14 @@ lineTests =
                 "{\"type\":\"user\",\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"a\"},"
                     <> "{\"type\":\"image\"},{\"type\":\"text\",\"text\":\"b\"}]}}"
         user.text @?= Just "a\n\n[image]\n\nb"
-    , testCase "a content of another type, a block that is not an object, and a block without its type are refused" $ do
-        _ <- assertLeft $ decodeRecord "{\"type\":\"user\",\"message\":{\"content\":3}}"
-        _ <- assertLeft $ decodeRecord "{\"type\":\"user\",\"message\":{\"content\":[\"a\"]}}"
-        _ <- assertLeft $ decodeRecord "{\"type\":\"user\",\"message\":{\"content\":[{\"text\":\"a\"}]}}"
-        pure ()
+    , testCase
+        "a content of another type, a block not an object or without its type, a text block without its text: refused"
+        $ do
+            _ <- assertLeft $ decodeRecord "{\"type\":\"user\",\"message\":{\"content\":3}}"
+            _ <- assertLeft $ decodeRecord "{\"type\":\"user\",\"message\":{\"content\":[\"a\"]}}"
+            _ <- assertLeft $ decodeRecord "{\"type\":\"user\",\"message\":{\"content\":[{\"text\":\"a\"}]}}"
+            _ <- assertLeft $ decodeRecord "{\"type\":\"user\",\"message\":{\"content\":[{\"type\":\"text\"}]}}"
+            pure ()
     , testCase "a queue operation without content, and an attachment without an origin, carry none" $ do
         decodeRecord "{\"type\":\"queue-operation\",\"operation\":\"dequeue\"}"
             @?= Right (QueueOperationRecord QueueOperationData {at = Nothing, operation = "dequeue", content = Nothing})
@@ -245,7 +255,7 @@ fileTests =
         failure <- assertLeft $ decodeTranscript "{\"type\":\"mode\"}\n{\"type\":\"mode\"}\nnope\n"
         failure @?= undecodableAt 3 "nope"
     , testCase "a partial last line (a file still being written) names its line" $
-        first lineOf (decodeTranscript "{\"type\":\"mode\"}\n{\"type\":\"us") @?= Left 2
+        first lineOf (decodeTranscript "{\"type\":\"mode\"}\n{\"type\":\"us") @?= Left (Just 2)
     , testCase "an empty line inside the file is refused as any line that is not JSON, naming its number" $
         decodeTranscript "{\"type\":\"mode\"}\n\n{\"type\":\"mode\"}\n"
             @?= Left (LineUndecodable LineUndecodableData {line = 2, why = endOfInput})
@@ -255,7 +265,7 @@ fileTests =
         decodeTranscript "" @?= Left NoRecord
     , testCase "a line holding a byte that is not UTF-8 names its line and the offset where its valid UTF-8 ends" $
         decodeTranscript "{\"type\":\"mode\"}\n{\"a\":\"\xff\"}\n"
-            @?= Left (LineNotUtf8 LineNotUtf8Data {line = 2, byte = 6})
+            @?= Left (LineNotUtf8 LineNotUtf8Data {line = 2, offset = 6})
     ]
 
 
@@ -276,9 +286,9 @@ sessionRecords :: IO [Record]
 sessionRecords = fixtureRecords "transcript/example-session.jsonl"
 
 
--- | A fixture agent file's records.
-agentRecords :: FilePath -> IO [Record]
-agentRecords name = fixtureRecords $ "transcript/example-session/subagents/" <> name
+-- | A fixture subagent file's records.
+subagentRecords :: FilePath -> IO [Record]
+subagentRecords name = fixtureRecords $ "transcript/example-session/subagents/" <> name
 
 
 -- | A fixture file's records, whole.
@@ -343,13 +353,13 @@ endOfInput :: Text
 endOfInput = "Unexpected end-of-input, expecting JSON value"
 
 
--- | The line a problem names.
-lineOf :: TranscriptProblem -> Int
+-- | The line a problem names, when it names one.
+lineOf :: TranscriptProblem -> Maybe Int
 lineOf = \case
-    LineNotUtf8 notUtf8 -> notUtf8.line
-    LineUndecodable undecodable -> undecodable.line
-    FileUnreadable _ -> 0
-    NoRecord -> 0
+    LineNotUtf8 notUtf8 -> Just notUtf8.line
+    LineUndecodable undecodable -> Just undecodable.line
+    FileUnreadable _ -> Nothing
+    NoRecord -> Nothing
 
 
 -- | The caveat record's text, as the fixture spells it.
@@ -377,4 +387,4 @@ atTime time assistant = assistant.at == Just time
 one :: (Show a) => String -> (a -> Bool) -> [a] -> IO a
 one label picks records = case filter picks records of
     [found] -> pure found
-    several -> assertFailure $ label <> ": expected one record, got " <> show several
+    matches -> assertFailure $ label <> ": expected one record, got " <> show matches

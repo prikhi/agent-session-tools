@@ -5,15 +5,15 @@ origin or a slash command the user typed ('userTurnText'), a
 queued-command attachment of human origin ('attachmentTurnText'), an
 enqueue that is not the harness's own ('enqueueTurnText')); the sort by
 time; one turn per message where the harness recorded a message in two
-channels ('oneTurnPerMessage', by how the record delivers the message:
-'Candidate', 'Delivery', 'sameMessageWindow'); and the cut @--since@
-and @--last@ make ('boundTurns'). The harness's own tags are named
-lists with their reasons ('slashCommandTags', 'harnessTags').
+channels ('oneTurnPerMessage', by the record's role in a queued
+message: 'Candidate', 'QueueRole', 'sameMessageWindow'); and what
+@--since@ and @--last@ keep ('boundTurns'). The harness's own tags are
+named lists with their reasons ('slashCommandTags', 'harnessTags').
 -}
 module AgentSessionTools.Transcript.Internal.Turns
     ( usersTurns
     , Candidate (..)
-    , Delivery (..)
+    , QueueRole (..)
     , turnOf
     , userTurnText
     , attachmentTurnText
@@ -54,13 +54,13 @@ usersTurns :: [Record] -> [Turn]
 usersTurns = oneTurnPerMessage . sortOn (.turn.at) . mapMaybe turnOf
 
 
--- | A record's turn before the join: the turn, and how its record
--- delivers the message, which decides what it joins.
+-- | A record's turn before the join: the turn, and the record's role in
+-- a queued message, which decides what it joins.
 data Candidate = Candidate
     { turn :: Turn
     -- ^ The turn, in the record's one channel.
-    , delivery :: Delivery
-    -- ^ How the record delivers the message, if it does.
+    , role :: QueueRole
+    -- ^ The record's role in a queued message, if any.
     }
     deriving stock (Eq, Show)
 
@@ -68,16 +68,21 @@ data Candidate = Candidate
 -- | Which record of a queued message a record is, if any: a message the
 -- user types while the agent works, the harness records first as an
 -- enqueue, then delivers as an attachment or as the next user turn; the
--- records of one message join into one turn, so it prints once.
-data Delivery
+-- records of one message join into one turn, so it prints once. The
+-- join ('oneTurnPerMessage') walks the candidates in time order, each
+-- against the turns kept before it, so each constructor names the
+-- partner written at or before its record; the attachment pair, which
+-- the harness writes in either order, joins through two constructors,
+-- one per order.
+data QueueRole
     = -- | Not a queued message's record: a user record the user typed
       -- (@promptSource@ @typed@, or none); its message's only record,
       -- it never joins.
       NotQueued
     | -- | The enqueue, the message as it entered the queue: it joins an
-      -- attachment of equal text the harness wrote a moment before it
-      -- (within 'sameMessageWindow'; the two timestamps come in either
-      -- order).
+      -- attachment of equal text written at or before it, within
+      -- 'sameMessageWindow' (one written after it joins the enqueue
+      -- through 'DeliveredAsAttachment').
       Enqueued
     | -- | Delivered as the next user turn, a user record whose
       -- @promptSource@ is @queued@: it joins the latest earlier enqueue
@@ -85,31 +90,36 @@ data Delivery
       -- record when the next turn starts, minutes after the enqueue).
       DeliveredAsTurn
     | -- | Delivered as a queued-command attachment while the agent
-      -- worked: it joins an enqueue of equal text within
-      -- 'sameMessageWindow', before or after it.
+      -- worked: it joins an enqueue of equal text written at or before
+      -- it, within 'sameMessageWindow' (one written after it joins the
+      -- attachment through 'Enqueued').
       DeliveredAsAttachment
     deriving stock (Eq, Show, Bounded, Enum)
 
 
 -- | A record's turn, when the record is the user's by its kind's rule
 -- and carries a timestamp: a record without one cannot be placed and is
--- no turn (every record of those kinds in the real transcripts read
--- carried one; one without is dropped, not guessed). An assistant
--- record and any other kind are no turn. From a user record of human
--- origin at 09:00 with the text @x@ and @promptSource@ @queued@ it is
--- the turn @x@ at 09:00 in the channel 'Typed', 'DeliveredAsTurn'.
+-- no turn (in the real transcripts this module was written from, every
+-- record of those kinds carried one; one without is dropped, not
+-- guessed). An assistant record and any other kind are no turn. From a
+-- user record of human origin at 09:00 with the text @x@ and
+-- @promptSource@ @queued@ it is the turn @x@ at 09:00 in the channel
+-- 'Typed', 'DeliveredAsTurn'.
 turnOf :: Record -> Maybe Candidate
 turnOf = \case
-    UserRecord user -> candidate user.at Typed (userDelivery user) $ userTurnText user
+    UserRecord user -> candidate user.at Typed (userRole user) $ userTurnText user
     AttachmentRecord attachment ->
         candidate attachment.at QueuedCommand DeliveredAsAttachment $ attachmentTurnText attachment
     QueueOperationRecord operation -> candidate operation.at QueueOperation Enqueued $ enqueueTurnText operation
     AssistantRecord _ -> Nothing
     Other _ -> Nothing
   where
-    candidate stamp channel delivery body =
-        (\at text -> Candidate {turn = Turn {at, channels = channel :| [], text}, delivery}) <$> stamp <*> body
-    userDelivery user
+    -- A turn from the time, the one channel and the text, when the
+    -- record has the time and the text.
+    candidate at channel role body = (\turn -> Candidate {turn, role}) <$> (turnIn <$> at <*> body)
+      where
+        turnIn time text = Turn {at = time, channels = channel :| [], text}
+    userRole user
         | user.promptSource == Just queuedPromptSource = DeliveredAsTurn
         | otherwise = NotQueued
 
@@ -117,7 +127,8 @@ turnOf = \case
 -- | A user record's text when the record is the user's, the first
 -- clause that fits winning: a tool result is not; a line the harness
 -- wrote in the user's role (@isMeta@: a caveat, a reminder, a
--- subagent's report) is not; a compaction's summary is not; one of
+-- subagent's report as an @\<agent-message\>@) is not; a compaction's
+-- summary is not; one of
 -- human origin is, with its text; one whose text opens with a slash
 -- command's tag is (the harness writes no origin on some slash
 -- commands, and the command is the user's instruction); else not. From
@@ -201,21 +212,19 @@ harnessTags = ["<task-notification>", "<agent-message", "<cross-session-message"
 
 -- | How far apart an enqueue and the queued-command attachment of the
 -- same message may be written and still join: two seconds, since the
--- harness writes the two within a fraction of a second of each other,
--- in either order (a user record delivered as the next turn follows
--- minutes later, so it joins with no window).
+-- harness writes the two within a fraction of a second of each other.
 sameMessageWindow :: NominalDiffTime
 sameMessageWindow = 2
 
 
--- | Turns sorted by time, with a message the harness recorded in two
--- channels kept once: a candidate joins the newest kept turn that is a
--- record of its message ('Delivery': an attachment and its enqueue
--- within 'sameMessageWindow' in either order; a user record delivered
--- as the next turn and the latest earlier enqueue, however long after)
--- when that turn lacks the candidate's channel (the earliest time kept,
--- the channels in time order); any other candidate, a repeat in the
--- same channel among them, is its own turn. From @x@ as an enqueue at
+-- | Candidates in time order (as 'usersTurns' sorts them: each is
+-- measured against the turns kept before it, so an earlier candidate
+-- after a later one would pass a negative gap), as turns with a message
+-- the harness recorded in two channels kept once: a candidate joins the
+-- newest kept turn of equal text that lacks the candidate's channel and
+-- is the partner its 'QueueRole' names (the earliest time kept, the
+-- channels in time order); any other candidate, a repeat in the same
+-- channel among them, is its own turn. From @x@ as an enqueue at
 -- 09:05:00 and as a queued-command attachment at 09:05:01, one turn at
 -- 09:05:00 with both channels; three seconds apart, two turns; as an
 -- enqueue at 09:05:00 and as a queued user record at 09:09:00, one
@@ -231,8 +240,8 @@ oneTurnPerMessage = reverse . foldl' keep []
     sameMessage candidate earlier =
         earlier.text == candidate.turn.text
             && all (`notElem` earlier.channels) candidate.turn.channels
-            && joins candidate.delivery earlier.channels (diffUTCTime candidate.turn.at earlier.at)
-    joins delivery channels gap = case delivery of
+            && joins candidate.role earlier.channels (diffUTCTime candidate.turn.at earlier.at)
+    joins role channels gap = case role of
         NotQueued -> False
         Enqueued -> QueuedCommand `elem` channels && gap <= sameMessageWindow
         DeliveredAsTurn -> QueueOperation `elem` channels

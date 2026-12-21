@@ -41,7 +41,8 @@ import Data.Text qualified as T
 import AgentSessionTools.Files (FileFailure (..), Files, listEntries, pathExists, readBytes)
 import AgentSessionTools.Profile (ModelName, ModelPrices, ProjectsDir (..))
 import AgentSessionTools.Transcript.Failure
-    ( ProjectsDirUnlistableData (..)
+    ( ProjectsDirUnlistedData (..)
+    , SubagentsDirUnlistedData (..)
     , TranscriptError (..)
     , TranscriptFileKind (..)
     , TranscriptProblem (..)
@@ -88,7 +89,7 @@ data TurnsInput = TurnsInput
     , since :: Maybe UTCTime
     -- ^ Keep the turns at or after it, when given.
     , last :: Maybe TurnCount
-    -- ^ Keep the newest so many, when given.
+    -- ^ Keep the newest N, when given.
     }
     deriving stock (Eq, Show)
 
@@ -118,12 +119,12 @@ usage input = runExceptT $ do
     subagents <- ExceptT $ readSubagents $ subagentsDirOf file
     let mainSums = tokensByModel records
         subagentSums = [(subagent, tokensByModel subagent.records) | subagent <- subagents]
-        everySum = mainSums : map snd subagentSums
+        sessionSums = mergeSums $ mainSums : map snd subagentSums
     pure
         UsageReport
-            { session = sessionIdOf input.session file
+            { session = sessionIdOf input.session
             , file
-            , byModel = pricedModels input.prices $ mergeSums $ map (.byModel) everySum
+            , byModel = pricedModels input.prices sessionSums.byModel
             , subagents =
                 [ SubagentUsage
                     { name = subagent.name
@@ -132,8 +133,8 @@ usage input = runExceptT $ do
                     }
                 | (subagent, sums) <- subagentSums
                 ]
-            , leftOut = sum $ map (.leftOut) everySum
-            , cacheWriteOneHour = sum $ map (.cacheWriteOneHour) everySum
+            , leftOut = sessionSums.leftOut
+            , cacheWriteOneHour = sessionSums.cacheWriteOneHour
             }
 
 
@@ -150,7 +151,7 @@ turns input = runExceptT $ do
     let everyTurn = usersTurns records
     pure
         TurnsReport
-            { session = sessionIdOf input.session file
+            { session = sessionIdOf input.session
             , file
             , turns = boundTurns input.since input.last everyTurn
             , found = length everyTurn
@@ -161,20 +162,20 @@ turns input = runExceptT $ do
 -- id as @\<id\>.jsonl@ under the first directory beneath the projects
 -- dir, in name order, that holds it (session ids are unique across the
 -- dirs). None is 'TranscriptNotFound'; a projects dir that cannot be
--- listed (not there, or refused) is 'ProjectsDirUnlistable', since the
+-- listed (not there, or refused) is 'ProjectsDirUnlisted', since the
 -- dir is the profile's.
 locateSession :: (Files :> es) => ProjectsDir -> SessionRef -> Eff es (Either TranscriptError FilePath)
 locateSession projectsDir reference = case reference of
     ByPath path -> pathExists path <&> \there -> if there then Right path else Left notFound
     ById session ->
         listEntries projectsDir.unProjectsDir >>= \case
-            Left failure -> pure $ Left $ unlistable failure.problem
+            Left failure -> pure $ Left $ unlisted failure.problem
             Right entries -> do
                 let candidates = [projectsDir.unProjectsDir </> entry </> sessionFileName session | entry <- entries]
                 maybe (Left notFound) Right <$> firstExisting candidates
   where
     notFound = TranscriptNotFound reference
-    unlistable problem = ProjectsDirUnlistable ProjectsDirUnlistableData {dir = projectsDir, problem}
+    unlisted problem = ProjectsDirUnlisted ProjectsDirUnlistedData {dir = projectsDir, problem}
 
 
 -- | The first path something is at, in order; 'Nothing' when none.
@@ -197,20 +198,21 @@ readTranscript kind path =
 
 -- | Every subagent jsonl under the dir, in name order, each with its
 -- description from its meta file: a dir that is not there holds no
--- subagents; one that cannot be listed, a jsonl that cannot be read or
--- does not decode, or a meta that is there and cannot be read, is
--- 'TranscriptUnreadable' naming it; a meta absent, undecodable or
--- without a description gives none.
+-- subagents; one that cannot be listed is 'SubagentsDirUnlisted'; a
+-- jsonl that cannot be read or does not decode, or a meta that is there
+-- and cannot be read, is 'TranscriptUnreadable' naming it; a meta
+-- absent, undecodable or without a description gives none.
 readSubagents :: (Files :> es) => FilePath -> Eff es (Either TranscriptError [SubagentFile])
 readSubagents directory = runExceptT $ do
     there <- lift $ pathExists directory
     if there
         then do
-            entries <- ExceptT $ first (unreadable SubagentsDir) <$> listEntries directory
-            traverse subagent [entry | entry <- entries, takeExtension entry == jsonlExtension]
+            entries <- ExceptT $ first unlisted <$> listEntries directory
+            traverse readSubagent [entry | entry <- entries, takeExtension entry == jsonlExtension]
         else pure []
   where
-    subagent entry = do
+    unlisted failure = SubagentsDirUnlisted SubagentsDirUnlistedData {dir = failure.path, problem = failure.problem}
+    readSubagent entry = do
         let file = directory </> entry
         records <- ExceptT $ readTranscript SubagentJsonl file
         description <- ExceptT $ readMeta $ metaFileOf file
@@ -227,8 +229,8 @@ readMeta file =
         True -> readBytes file <&> either (Left . unreadable SubagentMeta) (Right . decodeSubagentMeta)
 
 
--- | A read or a listing the disk refused, as the error naming the path
--- and which of the session's files it is.
+-- | A read the disk refused, as the error naming the path and which of
+-- the session's files it is.
 unreadable :: TranscriptFileKind -> FileFailure -> TranscriptError
 unreadable kind failure =
     TranscriptUnreadable TranscriptUnreadableData {path = failure.path, kind, problem = FileUnreadable failure.problem}

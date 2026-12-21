@@ -45,7 +45,8 @@ The same three layers at every level:
    however long after), their sort by time and the turns `--since` and
    `--last` keep (`Transcript.Internal.Turns`), a file's tokens per
    model with each message counted once by its id (the last record's
-   usage), the records left out and the one-hour cache tier summed, the
+   usage), the records left out and the part of the cache-write tokens
+   at the one-hour tier summed, the
    sum of the session's files into one count per model and their price
    (`Transcript.Internal.Usage`), the
    transcript's record decoders (`Transcript.Internal.Wire`), the exit

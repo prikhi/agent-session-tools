@@ -397,28 +397,38 @@ lawTests =
         groupHelp <- flatHelp ["transcript"]
         assertContains "transcript usage SESSION at a run's close, for the run's cost" groupHelp
         assertContains "transcript turns SESSION --last 3 after a compaction or at a resume" groupHelp
+        assertContains "Run it inside a checkout: the profile is the one whose origin matches" groupHelp
         usageHelp <- flatHelp ["transcript", "usage"]
         assertContains "Run it at a run's close, for the run's cost" usageHelp
         assertContains "each message counted once, summed per model" usageHelp
         assertContains "WARN in its place when a model with tokens has no price row" usageHelp
         assertContains "when any assistant record was left out (no message id, model or usage, so its tokens" usageHelp
-        assertContains "one WARN line when the one-hour cache tier's tokens are not 0 (the cost is a floor" usageHelp
+        assertContains "cache-write tokens come in a five-minute tier and a one-hour tier" usageHelp
+        assertContains
+            "one WARN line when the one-hour tier's tokens are not 0 (they are priced at the five-minute rate"
+            usageHelp
         assertContains
             "SESSION is a session id, found as <id>.jsonl in the first directory beneath projects-dir, in name order"
             usageHelp
         assertContains "Under --json the cost is to the microdollar (six decimals)" usageHelp
         assertContains
-            "A session not found exits 2; a file that could not be read, or a line that does not decode, 6"
+            "A session not found exits 2; a projects dir that could not be listed, a file that could not be read,"
             usageHelp
+        assertContains "or a line that does not decode, 6, naming the dir or the file and the line" usageHelp
         assertContains "Requests per run: 0" usageHelp
         assertContains "State files: none" usageHelp
         assertNotContains "time table" usageHelp
         turnsHelp <- flatHelp ["transcript", "turns"]
         assertContains "Run it after a compaction or at a resume, before any summary is trusted" turnsHelp
-        assertContains "from three channels: user, a user record of human origin or a slash command" turnsHelp
+        assertContains "--last N prints the newest N turns, so the last instruction is read without" turnsHelp
+        assertContains "from three channels: user, a user record (the harness's record type) of human origin" turnsHelp
         assertContains "queued_command, a queued-command attachment of human origin" turnsHelp
         assertContains "enqueue, the harness's record of a message as it entered the queue" turnsHelp
+        assertContains "when the message is the user's: not a task notification, a subagent's message" turnsHelp
         assertContains "A message the harness recorded in two channels prints once, both named" turnsHelp
+        assertContains
+            "A session not found exits 2; a projects dir that could not be listed, a file that could not be read,"
+            turnsHelp
         assertContains "State files: none" turnsHelp
         assertNotContains "2 s" turnsHelp
         turnsFlags <- T.unwords . T.words <$> shownHelp ["transcript", "turns", "--help"]
