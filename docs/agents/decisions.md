@@ -977,7 +977,7 @@ where that shows.
 
 ## 2026-12-16: Profile values stay `Text` until each consumer lands
 
-A profile's paths and markers (the log dir, the notes root, the eval
+A profile's paths and markers (the notes root, the eval
 marker, the transcript's projects dir) are checked non-empty and stored as
 the text the file gives; each becomes its own type when the command that
 consumes it lands, and `Profile.Types`'s header names that trigger. Reason:
@@ -1005,6 +1005,18 @@ Amended 2026-12-18 (the review's fix pass): the parser beside
 `RecentRuns` is `parseRecentRuns`; the bound is 1 to 100, since the runs
 come in one page and 100 is the most GitHub serves on one (`per_page`,
 "Using pagination in the REST API").
+
+Amended 2026-12-20 (the transcript commands): the transcript's
+projects dir is `ProjectsDir`, parsed beside its type in `Profile.Types`
+through `parseAbsoluteDir`, the rule the gate's `log-dir` already had
+(an absolute path, `~` not expanded), since the transcript commands list
+it; the entry "`projects-dir` is absolute, and `[transcript]` is
+required by both transcript commands" holds the reason. The log dir,
+once in this entry's list, was typed `LogDir` with the gate commands
+(the gate tickets' change, unrecorded under this entry until now), so
+the projects dir follows `recent-runs` and the log dir in gaining its
+type, and the list above no longer names the log dir. The notes root
+and the eval marker stay `Text` until their consumers land.
 
 ## 2026-12-16: Three budgets of the milestone audit wait for the first audit
 
@@ -4130,7 +4142,8 @@ law).
 Refused: raising the constant here (a number read as a target).
 
 Doubts: the next command of any kind crosses the word budget by its
-leaf count.
+leaf count. (Settled by the entry "The command-word counter counts each
+command path once": 21 of 31 under it.)
 
 ## 2026-12-20: The wrapped-paragraph refusal is added, lifted from the client's rule
 
@@ -4613,3 +4626,566 @@ repository's own, and neutralized they are the derived item).
 
 Doubts: the 36-key set was read from one listing; a key GitHub adds is
 unread until a decoder reads it, and the decoder reads what it reads.
+
+## 2026-12-20: The command-word counter counts each command path once
+
+`ModuleRulesTest`'s counter counts the distinct non-empty prefixes of
+the command paths the program's help lists (`wordPaths`): each group's
+word once, each command's word once, as the budget's reason text counts
+them (the design's map, 24 commands under 7 groups, 31 words). It read
+35 of 31 with the transcript group under the old counter, which counted
+a group's word once per command; it reads 24 words of 31 now (4 groups
+and 20 commands; 21 words at the change's base, counted the same way).
+The constant stays 31 and its haddock keeps its sentence, gaining the
+re-measurement. Reason: the counter and its reason must count the same
+thing (the ticket's law), and the reason's count re-derives as 24
+commands and 7 groups at the design's full map, so route 1 keeps the
+constant true where route 2 would move it to a command-path count (41
+or 45 at the map) and rewrite the reason around the counter, a number
+read as a target. The report's line reads `N of 31 command words, one
+per path (...)`, each path's words joined by a space, the paths by a
+comma. This entry settles what the entry "The budgets land at 31 of 31
+words and 14 of 16 flags" left to the next command, the disagreement
+between the counter and its reason: that entry's 31 of 31 reads 21 of
+31 under this counter (the earlier budget entries' 22 and 23 are their
+day's counts under the old one).
+
+Refused: moving the constant to the command-path count (the reason
+would follow the counter instead of the counter the reason); raising
+the constant to pass (the same).
+
+Doubts: `gate run`, the supervisor's internal command, counts as a
+command until the ticket that hides it from the help lands; the count
+is 23 of 31 then.
+
+## 2026-12-20: `projects-dir` is absolute, and `[transcript]` is required by both transcript commands
+
+The profile's `[transcript] projects-dir` is an absolute path, `~` not
+expanded, through the one rule the gate's `log-dir` already had, lifted
+into `parseAbsoluteDir` beside both parsers (its second instance; not
+exported: the rule is reached through `parseLogDir` and
+`parseProjectsDir`), with `ProjectsDir` the parsed type beside
+`LogDir`; `profiles/example.toml`
+writes an absolute example path. Both `transcript` commands require the
+`[transcript]` table through `tableRequired "transcript" transcriptKeys`,
+beside the checks and watch requirements: a missing table is the profile
+error naming the file, the table and its keys (`projects-dir`, `prices`),
+exit 2. Reason: the tree expands `~` nowhere and the path parser's own
+haddock left expansion to its reader, so a `~` path would reach `listEntries`
+as written and fail there, naming a path no shell wrote; one rule for every
+directory key; the entry "No profile for the origin, and no `[gate]` table,
+are profile errors naming what to add" refused a default dir, and a
+`ByPath` run without the table would price nothing, a report with every
+cost WARN that says nothing a reader wants. The entry "Profile values
+stay `Text` until each consumer lands" is amended under this one: the
+projects dir follows `recent-runs` and the gate's log dir (typed
+`LogDir` with the gate commands) in gaining its type.
+
+Refused: a `~` expansion by the reader (whose home is a guess, and the
+tool expands none elsewhere); a default projects dir (a hidden knob);
+`ByPath` without the table.
+
+Doubts: every machine writes its own absolute path into its profile,
+where `~` would have been one text for every machine; the example
+profile's comment says so.
+
+## 2026-12-20: The usage dedupe keeps the last record of a message
+
+`tokensByModel` dedupes a file's assistant records by `message.id` with
+the LAST record's usage kept (`Map.insert`, replacing), then sums per
+model. Reason: the block said the records of one message carry identical
+usage and the first is kept, and the recon refuted it for the subagent
+files of harness versions 2.1.217 to 2.1.261: in 1,813 of 1,813 drifting
+ids the first record carries a stream-start usage (`output_tokens` 4)
+and the last the final one, while every main file and every newer
+subagent file carries one usage per message, so last and first agree
+there; keeping the last is right everywhere, keeping the first
+undercounts every older subagent's output. The design's clause is
+patched at the close.
+
+Refused: the first record (the refuted clause); the maximum output
+across the records (a second rule for one fact the last record holds).
+
+Doubts: a harness that rewrites a message's usage after its last record
+would be read wrong; none has been seen.
+
+## 2026-12-20: A session's spend is its jsonl and every subagent file, with no flag
+
+`transcript usage` sums the main file and every `*.jsonl` under the
+session's `subagents/` dir into the session's `byModel`, and always
+carries `subagents` (the block's `agents`, renamed for the word the text
+form and the help use, so a reader of the text finds the same word in
+`--json`; the types `SubagentUsage` and `SubagentName` follow), one
+entry per subagent jsonl with its `name` (the file's name without the
+extension), its tokens per model and the `description` of its
+`.meta.json` when the file is there and holds one; the block's
+`--agents` is dropped. Reason: the design's own first line reads the
+session "from the session's jsonl & its subagents dir", so the whole is
+the subject; a flag that adds the `subagents` field breaks the
+narrowing-flag rule of `docs/agents/cli.md` ("such a flag
+never adds, removes or reshapes a field", the entry "A flag may narrow
+a report to the items that still need the agent's action"); and the
+flag budget would stand at 16 of 16 with it, 15 without. The text form
+prints the session's lines per model first, then one heading per
+subagent (its name, its description in double quotes when known) and
+its lines per model under it, in the same columns.
+
+Refused: `--agents` (the rule above); a main-file-only sum (a run's cost
+is its lanes' too, and a consumer summing the subagents by hand is the
+hand-typed procedure the command replaces).
+
+Doubts: a session with many subagents (165 files in one session on the
+machine whose transcripts were read) prints a long text form;
+`--json | jq` is the cut.
+
+## 2026-12-20: `Cost` is `Micro` and the report's model is the profile's `ModelName`
+
+`Cost` wraps `Data.Fixed.Micro`, USD to the microdollar: each count
+times its price over a million, summed exactly in `Rational` (the price
+`toRational` of the profile's `Double`), rounded half-even once by
+`round` at `Integer` into `MkFixed`; the JSON form is aeson's number for
+a `Fixed` (`3.703701`; a value under 0.1 prints with an exponent,
+`9.525e-3`, as aeson prints any number under 0.1, and a jq reader reads
+both forms as one number: `jq -n '9.525e-3 == 0.009525'` prints `true`,
+the probe of review round 2); the text form is the cent, rounded half-even
+again from the micro value. The report's model is the profile's
+`ModelName`, which gains `ToJSON` since the report carries it; the
+block's `Model` newtype is dropped. A pure module (`Transcript.Types`,
+the `Internal` modules) imports `Profile.Types` for it, where a command
+or wiring module imports the `Profile` facade: the facade pulls `Files`,
+`Token` and the TOML reader into whatever imports it, which a pure
+module keeps out of its height; the one pure module that imports the
+facade is the stop builder `Render.Stop.Transcript`, as its sibling stop
+builders `Render.Stop.Pull` and `Render.Stop.Checks` do, so the stop
+builders keep one form and a reader of one reads the others. `Tokens`
+keeps its four `Int` fields,
+`cacheWrite` the harness's `cache_creation_input_tokens` whole (both
+cache tiers at one price: the 1-hour tier summed to 0 over 487,481
+records on the machine whose transcripts were read, so the profile's
+one `cache-write` price is the 5-minute tier's; the decoder reads the
+1-hour count too, `cache_creation.ephemeral_1h_input_tokens`, 0 when
+the `cache_creation` object or the count is missing, as on older files,
+and the report carries its sum as `cacheWriteOneHour`, each message
+counted once as the sums are).
+Reason: aeson encodes a `Rational` as `{numerator, denominator}`, which
+no `jq` reader wants, and a `Double` is binary, so a decimal amount is
+rounded on the way in; `Micro` is the library type that models a
+fixed-decimal money value (the Types law: wrapped, never
+re-implemented), and `fromRational` at a `Fixed` truncates, so the
+rounding is by `round`; two names for one value break one source. The
+pages and the spike: aeson 2.2.5.1's `Data.Aeson` page,
+https://hackage.haskell.org/package/aeson-2.2.5.1/docs/Data-Aeson.html,
+lists `ToJSON (Ratio a)` and `HasResolution a => ToJSON (Fixed a)`, and
+the dev shell's ghc printed `encode (37 % 10 :: Rational)` as
+`{"numerator":37,"denominator":10}`, `encode (2.1e-6 :: Double)` as
+`2.1e-6`, `encode (3.7 :: Micro)` as `3.7` and
+`encode (0.009525 :: Micro)` as `9.525e-3`; base's `Data.Fixed` page,
+https://hackage.haskell.org/package/base-4.21.3.0/docs/Data-Fixed.html,
+defines `Micro` as `Fixed E6`, and the same ghc printed
+`fromRational (21 % 10000000) :: Micro` as `0.000002`, the seventh
+place dropped; `round` takes the even neighbour of a half, the
+`RealFrac` class's `round` on base's Prelude page,
+https://hackage.haskell.org/package/base-4.21.3.0/docs/Prelude.html#v:round.
+
+Refused: `Rational` in the report (its JSON form); a `Double` (its
+binary rounding of a decimal amount; its exponent printing is not the
+reason, since `Micro` prints the same way under 0.1); a cent-precision
+`Centi` (a subagent's cost is under a cent); a string for the JSON form
+(the one form with no exponent, which a jq reader would have to parse).
+
+Doubts: the cent is a double rounding, micro then cent, each half-even;
+a sum of priced models is a sum of micro values, never of cents. The
+one `cache-write` price is right while the 1-hour tier is 0: the trigger
+on the premise's own path is the text form's WARN line, printed when
+the report's `cacheWriteOneHour` is not 0 (`WARN: <t> one-hour
+cache-write tokens priced at the five-minute rate`, the cost a floor until a row
+prices the tier), since the vendor prices the 1-hour tier at twice
+the base rate against the 5-minute tier's 1.25 (its pricing page,
+https://platform.claude.com/docs/en/about-claude/pricing); a second
+price row is the change when it fires.
+
+## 2026-12-20: A session is found by its id under every project dir, and `SESSION` parses at the command line
+
+`ById` is resolved by listing the profile's projects dir and taking the
+first entry, in name order, under which `<id>.jsonl` exists; none is
+`TranscriptNotFound`, exit 2; a projects dir that cannot be listed (not
+there, or refused) is `ProjectsDirUnlisted`, its stop naming the
+profile key whose value the dir is (`[transcript] projects-dir`), the
+dir and the disk's own line, exit 6, since the dir is the profile's own
+and a file's stop would name a dir as a file. Both reports carry `file`, the jsonl resolved, and
+`session`, the id, though the file determines it: the id is the
+verdict's word and a reader's key, the path is the next read's, and a
+report carries what every consumer would compute the same way
+(`docs/agents/cli.md`: a field joins the report so every consumer gets
+it computed once). `SESSION` parses at the command line: a value
+holding a `/` or ending in `.jsonl` is `ByPath`; else a non-empty
+`ById`, its form unchecked. Reason: the harness names a project dir for
+the session's start cwd, every `/` and `.` written as `-` (the rule
+`ProjectsDir`'s haddock states once; 31 of 33 dirs on the machine whose
+transcripts were read match the `/` rule, 33 of 33 the `/`-and-`.`
+rule), a session started in a checkout's subdirectory gets its own dir,
+and the tree's `checkoutKey` maps `/` alone from the checkout root: the
+tool cannot rebuild the harness's name, while session ids are UUIDs
+unique across every dir (169 of 169); the Types law parses the
+reference once at the boundary, and the design's "the jsonl's base
+name" asks no UUID form.
+
+Refused: rebuilding the harness's dir key from the checkout root (the
+rule above); a `ByPath` guess when a file exists at the id (an id is an
+id).
+
+Doubts: two project dirs holding one id would resolve to the first in
+name order; none does today, and the report's `file` says which was
+read.
+
+## 2026-12-20: A transcript line is JSON or the file is unreadable; the record kinds are open
+
+`decodeTranscript` decodes a file line by line, each problem its own
+constructor of `TranscriptProblem`, the command stopping as
+`TranscriptUnreadable` naming the file and which of the session's
+files it is: a file with no line at all is `NoRecord` (a transcript
+holds at least its first line); a line that is not UTF-8 is
+`LineNotUtf8`, naming the line's number, from 1, and the byte offset
+where its valid UTF-8 ends, checked before aeson sees the line, the
+stop in the tool's words; a line that is not a JSON object with a
+`type` string is `LineUndecodable` with the decoder's message (a
+partial last line, a session still being written, is refused like any
+other: the harness's hooks page, https://code.claude.com/docs/en/hooks,
+"Common input fields", says the transcript file "is written
+asynchronously and may lag the in-memory conversation", and lists no
+record key, so that page documents the location and the jsonl form and
+the shapes come from reading real files); under a known type the shape
+is lenient on the keys
+the sums read and strict on the record's own shape: an assistant
+record's `message.id`, `message.model` and `message.usage` are each
+`Nothing` when null or missing (the usage too when any of its four
+counts is), and such a record leaves the sums and is counted in the
+report's `leftOut`, while a `queue-operation` record without its
+`operation`, an `attachment` record without its `attachment` object or
+its `type`, a count of the wrong JSON type, a `message.content` neither
+a string nor an array, a content-array block that is not an object and
+a `text` block without its `text` each fail the line, since a known
+type in a shape no real file showed is corruption read loud, not a
+lenient `Nothing`; a record of any other `type` is `Other` with its
+type string (23 kinds in the files read, 7 of them new in one month).
+The four discriminators the turn rules read, an attachment's `type`,
+an origin's `kind`, a queue operation's `operation` and a user record's
+`promptSource`, stay `Text` for the same reason: each is an open set the
+harness grows (49 attachment kinds in the files read), and a vendor enum
+with no catch-all would stop `usage` on a new kind. The timestamp decodes through aeson's
+`FromJSON UTCTime`. A session's subagents dir that is there and cannot
+be listed is `SubagentsDirUnlisted`, exit 6, beside `ProjectsDirUnlisted`
+(the entry "A session is found by its id under every project dir, and
+`SESSION` parses at the command line"): a dir is not one of the
+session's files, so its stop names the dir and the disk's own line, no
+file kind. Reason: the design's open set (a new record kind
+must not stop `usage`); the Errors law (a problem below the effect is
+its own sum, `TranscriptProblem`, with typed facts and `Text` only as
+the echoed message); a bad line skipped would undercount silently,
+where a stop naming the line is the cheap failure the agent re-runs
+past.
+
+Refused: skipping a line that does not decode (silent undercount); a
+closed kind sum, for the record `type`, the attachment type, the origin
+kind, the operation or the prompt source (the harness adds kinds
+freely); a usage with a missing count read as zero (a shape no real file
+showed, read loud as none); a lenient decode of a line's bytes, an
+invalid byte read as U+FFFD under the entry "An echoed line keeps its
+characters; only a control that breaks a line is folded" (the harness
+writes its records as JSON text, so an invalid byte there is
+corruption, not a byte the decoder could not read, and the line fails
+naming the byte).
+
+Doubts: a live file's partial last line stops the command; the second
+call, a moment later, reads a whole line, and the hooks page's lag
+sentence above is the receipt that such a line is a write in progress,
+not corruption.
+
+## 2026-12-20: The user's turns come from three channels, printed once with their channels
+
+A `user` record is the user's when it has no `toolUseResult`, neither
+`isMeta` nor `isCompactSummary` is true, and either `origin.kind` is
+`human` or its text opens with `<command-message>` or `<command-name>`
+(a slash command the user typed: the builtin commands carry no origin,
+nor do the skill commands of harness version 2.1.220); a
+`queued_command` attachment is the user's when `attachment.origin.kind`
+is `human`; an `enqueue` is the user's unless its content opens with
+`<task-notification>`, `<agent-message` or `<cross-session-message`, the
+harness's three tags, a named list with its reason: an unknown tag
+prints as a turn, a false positive the reader sees, where a missed turn
+is silent. A user record's text is its `message.content` as is when a
+string, or, when an array, its `text` blocks joined by one blank line,
+a block of another type as `[<its type>]`; an attachment's `prompt` and
+an enqueue's `content` are strings, and an array there fails the line.
+A message seen in two channels prints once at the earliest time with
+`channels` in time order (the block's `channel` becomes a `NonEmpty`):
+a queued message's records join into one turn, its enqueue and its
+delivery as a queued-command attachment (equal text, within 2 s in
+either order: the live run over the session that built the `pr`
+commands found an attachment written at or before its enqueue, within
+the same second, which a join to the earlier enqueue alone printed
+twice) or as the next user turn (a user record whose `promptSource` is
+`queued`, equal text, the latest earlier enqueue, however long after:
+282 of 323 such pairs on the machine whose transcripts were read lie
+past 2 s); a repeat within one channel stays its own turn; the list is
+sorted by timestamp, since the user's records are out of file order in
+3 of 9 files read; `--since` keeps the turns at or after TIME,
+`--last N` the newest N in time order.
+Reason: `origin.kind` is present since the oldest file on the machine
+and `turnOrigin` only since December, so the latter cannot
+discriminate; the two joins are measured, over the 169 main session
+files on the machine whose transcripts were read, by a jq probe pairing
+every enqueue with every human `queued_command` attachment and every
+`promptSource: queued` user record of equal content, the nearest
+enqueue's distance in milliseconds (the test-honesty pass of review
+round 1): the attachments join within 21 ms in 1,458 of 1,458 matched
+pairs, which grounds the 2 s window (the first measurement, 26 of 26
+within 2 s, was at whole seconds and admitted gaps to 2.999 s), while
+the queued user records lie beyond 2 s in 282 of 323 matched pairs (41
+within 2 s, 143 at 2 to 10 s, 117 at 10 to 60 s, 22 at 60 to 600 s, the
+widest 253,870 ms; 16 with no equal enqueue), since the harness writes
+the user record when the message is delivered at the turn's end, so a
+window on that pair printed such a message twice; no enqueue reappeared
+in both an attachment and a user record, so a per-channel print would
+show every mid-turn message twice; the law the ticket cites (the
+transcript read before any summary, across all three channels).
+
+Refused: `turnOrigin` as the discriminator (absent before December); a
+per-channel print; a `last-prompt` fourth channel (a copy of the typed
+line, a cross-check); one 2 s window over both joins, the queued user
+record joining its enqueue only within 2 s as the attachment does (the
+build's first rule, refuted by the measurement above: 282 of 323 queued
+user records printed twice); the attachment joined to an earlier
+enqueue alone (the live run's pair above, printed twice).
+
+Doubts: the harness's tag list is three today; a fourth tag prints as a
+false positive until named here; the measured gaps are one machine's,
+and a queued user record whose enqueue the harness did not write (16 of
+339) prints once, as its own turn.
+
+## 2026-12-20: The transcript text forms and their words
+
+`transcript usage`: `OK: <id> <cost> USD, <n> models, <m> subagents`,
+the cost the sum of every priced model to the cent; `WARN:` in place of
+`OK:` when a model with tokens has no price row (a model with no tokens
+at all costs 0 with or without a row), `(<j> without a price row)`
+after the model count; `, <k> records left out` at the end when any
+assistant record lacked its id, model or usage (the report's `leftOut`);
+then one line `WARN: <t> one-hour cache-write tokens priced at the
+five-minute rate` when the one-hour tier's tokens (the report's
+`cacheWriteOneHour`, the part of the cache-write tokens written at that
+tier) are not 0; then the heading
+`model  input  cache write  cache read  output  cost` and one line per
+model in aligned columns, the counts right-aligned,
+the cost as it is (`WARN no price row` for a model without one); then
+`subagents:` and per subagent its name with its description in double
+quotes when known, then its lines per model indented two spaces in the
+same columns. `transcript turns`: `OK: <n> turns of <id>, <k> shown`,
+then per turn a heading line, its time in the fixed form the harness
+writes, `2026-12-08T09:00:00.000Z` (three places of the second,
+`formatTime` with `%3Q`: time 1.14's `Data.Time.Format` page,
+https://hackage.haskell.org/package/time-1.14/docs/Data-Time-Format.html,
+lists `%Q` as "decimal point and fraction of second, up to 12 second
+decimals, without trailing zeros" and lets width digits stand before any
+specifier, and the dev shell's ghc printed `%3Q` as `.100` for a tenth
+of a second and `.000` for a whole second, where `%Q` printed `.1` and
+nothing), and its channels as the harness's words
+(`user`, `queued_command`, `enqueue`) joined by a comma, the same words
+a channel's JSON form carries (one source, `channelWord`, so a reader of
+the text finds the word in `--json`), and its text as an indented block
+through the conversation renderer's `bodyLines`. The flags: `--since
+TIME` through the parse `watch` shares, moved to `Cli.Internal.Spec` as
+`parseSince` and `sinceForms` at its second instance, as
+`parseBoundFlag` was, with the entry "`--since TIME` is RFC 3339 with a
+zone" the rule; `--last N` as a `TurnCount` through `parseTurnCount`
+beside the type (`readDecimal`, 1 or more; digits past the `Int` bound
+refused naming the bound), wrapped by `parseLastFlag` in
+`Cli.Transcript`, a refusal naming `--last` and `N`
+(`--last: N is a whole number of 1 or more, not 0`). Both flags are the
+ticket's block's, decided scope under the entry "The watch's four flags
+are decided scope" (its clause: a new command's flags as its ticket's
+block declares them);
+they select by time, not by what still needs the agent's action, so
+they are not the exception the entry "A flag may narrow a report to the
+items that still need the agent's action" admits, whose Doubts expected
+every later selection flag to say which it is. Reason: the tree's
+verdict lines open with the marker word, so WARN stands where OK would,
+not in the cost's place; the counts right-aligned read as a table where
+a left-aligned count column does not; the cent is what a run's cost is
+reported in, the microdollar what `--json` carries for a reader summing
+lanes.
+
+Refused: the design's `channel` word per turn (the channels are
+several); the time at whole seconds, the conversation renderer's form
+under the entry "A body's lines are split on the newline, a carriage
+return before it dropped" (its reason was a fixed width over GitHub's
+whole-second stamps; the harness writes a fraction, which tells the
+turns of one second apart, so the heading keeps the fraction at the
+fixed three places that reason asks, where `iso8601Show`'s width would
+follow the value and sort the headings wrong as strings); a cost column
+left-aligned.
+
+Doubts: the heading's `cache write` and `cache read` hold a space, so
+`awk` over the line counts seven fields where six columns stand; the
+JSON form is the reader's.
+
+## 2026-12-20: No usage page in this change; the transcript helps are written to the contract
+
+The `transcript` helps say what each command prints, when to run it
+(`usage` at a run's close, for the run's cost at its close; `turns`
+after a compaction or at a resume, before any summary is trusted, with
+`--last N` for the last instruction), one line per flag, how `SESSION`
+is typed, the exits, the cost (requests per run 0) and the state files
+(none); a `docs/use/` page for the reading commands is a ticket at the
+close if the readers route items there (the entry "The review reads the
+decisions log by heading, and a help's reader reads its usage page with
+it"). Reason: the entry "A usage page for gate and ps shows one real
+session beside the help" refused more help text than the contract (the
+help is read whole on every call; a run belongs beside it, not in it),
+and the entry "No usage page in this change; the pr helps are written
+to the contract" landed the pr group under that reason, the receipt
+that a group lands without its page when its readers route no item
+there. The entry "The review reads the decisions log by heading, and a
+help's reader reads its usage page with it" lists what a help keeps (a
+flag, an argument's form, an exit, the next command, the request count,
+a state file, the line that says when to run the command) and sends the
+rest to the page: the turns help keeps what each channel is, in the
+words of what prints, since a reader of the headings must know which
+records the three words name (an argument's form, in the output's
+words), and drops the mechanism (how two records of one message are
+told to be one, the window; how a message's records are summed), which
+is the page's and these entries'.
+
+Refused: a `docs/use/` page in this change (another ticket's, and a real
+session's output on it would be the owner's transcript, which no page
+may quote).
+
+Doubts: `transcript usage --help` is the longer of the two; each clause
+names a fact the agent must know before the call (what is summed, that
+each message is counted once, where the session is looked for).
+
+## 2026-12-20: A fixture is written from real files where no page documents the shapes and a capture would hold private text
+
+The transcript fixtures under `test/fixtures/transcript/` are written by
+hand in the shapes real transcripts show, every value neutral: the
+record kinds, their keys and their shapes come from reading real files
+whole, and the test home that reads the fixtures names the derivation
+in its header (`AgentSessionTools.TranscriptTest`). The fixture rule of
+`docs/agents/testing.md` gains this fourth source beside the captured
+reply, the derived reply and the refusal written in a page's documented
+shape. Reason: the harness documents the transcript's location and its
+jsonl form and no record key (its hooks page,
+https://code.claude.com/docs/en/hooks, "Common input fields",
+`transcript_path`), so no page can be the source; a captured transcript
+holds the owner's own text and paths, which no tracked file may carry
+(the Output law's "nothing internal"); a redacted capture is a
+hand-written file whose provenance is harder to state than a written
+one's; and the kinds, keys and shapes seen in real files are a receipt
+a reader can take again.
+
+Refused: a captured transcript (the owner's text); a redacted capture
+(the same file with its provenance obscured); a fixture written from
+the design's shapes alone (the design's "the first is kept" clause was
+refuted by the files, so the files are the source).
+
+Doubts: a shape the reading missed reads as the fixture does not, and a
+new harness version adds shapes the fixture lacks; the live run the
+close takes over a real session is the check, and a decoder refusal
+there names the line to add.
+
+## 2026-12-20: The transcript modules follow the checks group
+
+The modules: `AgentSessionTools.Transcript` (both commands: locate the
+session's files, read them, decode them, the pure decisions, the
+reports), `Transcript.Types` (the reports, `SessionRef` and `SessionId`
+with the path rules beside them, `TurnCount` with `parseTurnCount`, the
+exits), `Transcript.Failure` (`TranscriptError`, its exit, its
+description), `Transcript.Internal.Wire` (the record decoders),
+`Transcript.Internal.Usage` (each message counted once, the sums, the
+price), `Transcript.Internal.Turns` (the channels' rules, the join, the
+sort, the bounds, with `sameMessageWindow` and the tag lists beside the
+rules they serve), `Transcript.Render`, `Render.Stop.Transcript`,
+`Cli.Transcript` (the two specs and `parseLastFlag`) and
+`Console.AgentSessionTools.Command.Transcript`; the
+`Transcript.Internal` tree has its fence in `.hlint.yaml`
+(`AgentSessionTools.Transcript.Internal.**` within
+`AgentSessionTools.Transcript` and `AgentSessionTools.Transcript.**`).
+Reason: the two leaves share their reads (the same files located, read
+and decoded for `usage` and for `turns`), so one module holds both, as
+the checks group's three leaves share `Checks` (the entry "The checks
+reads the commands share live in `Checks.Internal.Read`"), where the pr
+group's leaves, each a command over effects of its own, got one module
+each (the entry "The pr modules follow the checks group; `WriteMode`
+moves to `GitHub.Write`; `Title` lives on `NewPull`"); the types and the
+failures split into their own modules as the checks and pr groups split
+theirs, and `Cli.Types` imports `Transcript.Types`, never the command
+module (as it imports `Threads.Types`); the path rules sit beside
+`SessionRef`, since a helper over one type's constructors lives beside
+the type, and each constant sits beside the one rule that reads it;
+`parseTurnCount` and `parseLastFlag` stay beside their one caller, since
+one caller is a first instance and `Cli.Internal.Spec` takes a parser at
+its second (`parseSince` and `sinceForms` moved there at theirs); the
+stop builder is a sibling under the entry "The scan renderer and the
+stop builders move out of `Render`", since `Render.Stop` stands at 450
+of 500 and that entry refused builders past the limit. The paragraph of
+`AGENTS.md` (What a change adds) that the pr entry widened now states
+the two forms: a group whose leaves share their reads keeps one module
+under the group's name (`checks`, `gate`, `transcript`); a group whose
+leaves are each a command over effects of their own gets one module per
+leaf. Two more lines of `AGENTS.md` changed with this group: the Words
+list gained `transcript record`, `user`, `turn`, `channel` and
+`subagent` (the entry "The user's turns come from three channels,
+printed once with their channels" holds their rules), and the Conduct
+law's ruling line, which defined a turn in its own parenthetical ("one
+message to the session and its reply"), reads "in the reply to the turn
+that rules it", since the list's `turn` is the transcript's (one message
+of the user's) and a law line carries no second definition of a listed
+word.
+
+Refused: one module per leaf (`Transcript.Usage`, `Transcript.Turns`:
+each would import the other's reads or a third module holding them, the
+pr form without its reason); a bare `Transcript` module holding the
+types (the tree spells a command's types module `<Command>.Types`); the
+stop builder inside `Render.Stop` (past the limit); `parseLastFlag` in
+the shared spec module (one caller).
+
+Doubts: `Transcript` is 240 lines; a third transcript command that
+shares the reads moves them to `Transcript.Internal.Read`, as the checks
+group's did, and the `Internal` tree then holds a read beside its
+decisions.
+
+## 2026-12-20: A review's readers run on a model other than the builder's
+
+A review round's readers (the law passes, the shape check, the
+readability readers and their auditors, the adversarial and test-honesty
+passes, the close checklist's reads) run on a language model other than
+the one that built the change, where the harness offers one; the
+builders and the drafters stay on the session's model, whose priors wrote
+the design the change serves. The session-process paragraph of
+`AGENTS.md`, which said every session is "the same model as every other",
+now says so of the sessions and excepts the readers within one. Reason:
+the owner's ruling at this ticket's second review round (2026-12-20):
+"just gets expensive & one model reviewing same model seems like it might
+make a blindspot". Two reasons in one line. The cost is measured: in this
+run a reader on the other model at a medium effort finished in about a
+minute on about 85,000 tokens, where a reader on the builder's model at
+its highest effort took seven to ten minutes and 150,000 or more, so a
+round of twenty readers costs a fraction of what it did. The blind spot
+is the owner's argument, not yet a measurement: a reader with the
+builder's priors shares the builder's omissions, and a second model reads
+with other ones; the effort stays high for the two lenses whose job is to
+doubt (adversarial, test honesty) and medium for the rest.
+
+Refused: the same model at a lower effort alone (cheaper, the same
+priors); dropping the second reader of the readability row (the audit is
+the law's, the model is the lever); the builder on the other model (the
+builder's model is the session's, and a build is judged by readers, not
+by its own model's second opinion).
+
+Doubts: the other model's readers were not measured against the same
+model's on one delta, so what the swap catches is unknown; the next
+milestone audit reads the sidecars' auditor verdicts (agree, widen,
+disagree, counted per round) as the signal, and a round where the other
+model's readers never widen or disagree says the swap bought cost alone.
+The harness names its models; when it offers one model only, the readers
+run on it and the review table's row says so.

@@ -16,6 +16,7 @@ import Console.AgentSessionTools.Command.Gate qualified as Gate
 import Console.AgentSessionTools.Command.Ps qualified as Ps
 import Console.AgentSessionTools.Command.Pull qualified as Pull
 import Console.AgentSessionTools.Command.Threads qualified as Threads
+import Console.AgentSessionTools.Command.Transcript qualified as Transcript
 import Console.AgentSessionTools.Command.Watch qualified as Watch
 import Console.AgentSessionTools.Finish (stopUsage)
 
@@ -50,3 +51,5 @@ dispatch Invocation {shared, command} = case command of
     PullReady options -> Pull.runReady shared options
     PullBody options -> Pull.runBody shared options
     PullFiles options -> Pull.runFiles shared options
+    TranscriptUsage options -> Transcript.runUsage shared options
+    TranscriptTurns options -> Transcript.runTurns shared options

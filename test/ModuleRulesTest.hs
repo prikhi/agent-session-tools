@@ -14,7 +14,7 @@ module ModuleRulesTest
     ) where
 
 import Control.Monad (filterM)
-import Data.List (intercalate, sort)
+import Data.List (intercalate, nub, sort)
 import Data.Maybe (listToMaybe, mapMaybe)
 import Data.Text (Text)
 import System.Directory (doesDirectoryExist, doesFileExist, listDirectory)
@@ -56,10 +56,10 @@ tests =
             files <- concat <$> mapM sourceFiles checkedRoots
             longLineProblems knownLongLines files @?= []
         , testCase "the command words and flags, counted from the program's help, stay within their budgets" $
-            budgetProblems (concat programCommands) programFlags @?= []
+            budgetProblems (wordPaths programCommands) programFlags @?= []
         , testCaseInfo "the command words and flags as counted" $
             pure $
-                budgetReport (concat programCommands) programFlags
+                budgetReport (wordPaths programCommands) programFlags
         , testCase "a long Main, or one importing a command, is found; a dispatch table passes" $ do
             let table =
                     T.unlines
@@ -155,9 +155,13 @@ tests =
             longLineProblems [known] [(known, long)] @?= []
             longLineProblems [known] [(known, "clean\n")]
                 @?= [T.pack known <> " has no line over the limit any more: remove it from knownLongLines"]
+        , testCase "a group's word counts once and each command's word once: the distinct prefixes of the paths" $ do
+            wordPaths [["gate", "wait"], ["gate", "log"], ["ps"]]
+                @?= [["gate"], ["gate", "wait"], ["gate", "log"], ["ps"]]
+            wordPaths [] @?= []
         , testCase "command words and flags past their budgets are found; within them passes" $ do
-            budgetProblems (replicate commandWordBudget "w") (replicate flagBudget "f") @?= []
-            budgetProblems (replicate (commandWordBudget + 1) "w") (replicate (flagBudget + 1) "f")
+            budgetProblems (wordPaths $ oneWordCommands commandWordBudget) (replicate flagBudget "f") @?= []
+            budgetProblems (wordPaths $ oneWordCommands $ commandWordBudget + 1) (replicate (flagBudget + 1) "f")
                 @?= [ showT (commandWordBudget + 1)
                         <> " command words, more than the budget "
                         <> showT commandWordBudget
@@ -241,9 +245,11 @@ knownLongLines =
 
 -- | The most command words (every group's and command's word) the command
 -- line may have. Measured at the first command line: 2 (doctor, scan); the
--- design's map plans 24 commands under 7 groups, 31 words. Past this, a new
--- command retires or merges one: commands grow by field within a subject,
--- never by shape.
+-- design's map plans 24 commands under 7 groups, 31 words. Re-measured at
+-- the transcript change, each group's word once and each command's word
+-- once ('wordPaths'): 24 words (4 groups and 20 commands; 21 words at the
+-- change's base, counted the same way). Past this, a new command retires
+-- or merges one: commands grow by field within a subject, never by shape.
 commandWordBudget :: Int
 commandWordBudget = 31
 
@@ -481,11 +487,30 @@ longLineProblems known files =
         ]
 
 
--- | The counts past their budgets.
-budgetProblems :: [String] -> [String] -> [Text]
-budgetProblems commandWords flags =
-    [ showT (length commandWords) <> " command words, more than the budget " <> showT commandWordBudget <> overBudget
-    | length commandWords > commandWordBudget
+-- | The paths that stand for the counted command words, one per group's
+-- word and one per command's word: the distinct non-empty prefixes of
+-- the command paths the help lists, in the order first seen, so a path
+-- stands for one word and @status@ under @gate@ and under @checks@
+-- counts twice, as the budget's reason counts them. From
+-- @[["gate", "wait"], ["gate", "log"], ["ps"]]@ the paths are
+-- @["gate"]@, @["gate", "wait"]@, @["gate", "log"]@ and @["ps"]@: 4
+-- words, where the command paths alone hold 5.
+wordPaths :: [[String]] -> [[String]]
+wordPaths commands = nub [take n path | path <- commands, n <- [1 .. length path]]
+
+
+-- | Distinct one-word command paths, this many: a decoy at a budget,
+-- counted through 'wordPaths' as the tree's are.
+oneWordCommands :: Int -> [[String]]
+oneWordCommands count = [["w" <> show index] | index <- [1 .. count]]
+
+
+-- | The counts past their budgets: the command words are the paths that
+-- stand for them ('wordPaths').
+budgetProblems :: [[String]] -> [String] -> [Text]
+budgetProblems paths flags =
+    [ showT (length paths) <> " command words, more than the budget " <> showT commandWordBudget <> overBudget
+    | length paths > commandWordBudget
     ]
         <> [ showT (length flags) <> " flags, more than the budget " <> showT flagBudget <> overBudget
            | length flags > flagBudget
@@ -497,14 +522,15 @@ overBudget :: Text
 overBudget = ": retire or merge one"
 
 
--- | The counts as one line, for the test's output.
-budgetReport :: [String] -> [String] -> String
-budgetReport commandWords flags =
-    show (length commandWords)
+-- | The counts as one line, for the test's output: one word per path,
+-- each path's words joined by a space, the paths by a comma.
+budgetReport :: [[String]] -> [String] -> String
+budgetReport paths flags =
+    show (length paths)
         <> " of "
         <> show commandWordBudget
-        <> " command words ("
-        <> unwords commandWords
+        <> " command words, one per path ("
+        <> intercalate ", " (map unwords paths)
         <> "); "
         <> show (length flags)
         <> " of "

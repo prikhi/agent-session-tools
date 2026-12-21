@@ -195,7 +195,7 @@ describeFileProblem :: FileProblem -> Text
 describeFileProblem = \case
     Missing -> "it does not exist; check the path"
     NoPermission -> "permission denied; check its permissions"
-    WrongKind -> "it is a directory where a file was wanted, or a file where a directory was"
+    WrongKind -> "it is a directory where a file was wanted, or a file where a directory was; check what is at the path"
     AlreadyThere -> "something is already there; move it away first"
     DiskFull -> "the disk is full; free some space and run again"
     OtherIO why -> why

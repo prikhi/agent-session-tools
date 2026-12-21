@@ -4,15 +4,16 @@ once into "AgentSessionTools.Profile.Types" with toml-parser's
 a value that breaks its rule is an error naming the key. The
 @ProfileFile@ newtype keeps the TOML instance off the domain types. The
 key names of the tables a command requires ('watchKeys', 'checksKeys',
-'gateKeys'), the harness's ceiling on one foreground command
-('harnessCeiling') and the bound's one rule ('parseBound') live here
-beside the reader of the keys they rule.
+'gateKeys', 'transcriptKeys'), the harness's ceiling on one foreground
+command ('harnessCeiling') and the bound's one rule ('parseBound') live
+here beside the reader of the keys they rule.
 -}
 module AgentSessionTools.Profile.Internal.Toml
     ( parseProfile
     , watchKeys
     , gateKeys
     , checksKeys
+    , transcriptKeys
     , harnessCeiling
     , parseBound
     ) where
@@ -58,6 +59,7 @@ import AgentSessionTools.Profile.Types
     , parseLogDir
     , parsePattern
     , parsePrice
+    , parseProjectsDir
     , parseRecentRuns
     )
 import AgentSessionTools.Text (showText)
@@ -182,12 +184,30 @@ logDirKey :: Text
 logDirKey = "log-dir"
 
 
--- | @[transcript]@ and its @prices@ table, one row per model.
+-- | @[transcript]@: @projects-dir@ an absolute path, and its @prices@
+-- table, one row per model.
 transcriptTable :: ParseTable l TranscriptProfile
 transcriptTable = do
-    projectsDir <- reqKeyOf "projects-dir" $ validated "projects-dir" path
-    prices <- reqKeyOf "prices" $ mapOf (\_ key -> pure $ ModelName key) (\_ -> parseTableFromValue pricesTable)
+    projectsDir <- reqKeyOf projectsDirKey $ validated projectsDirKey parseProjectsDir
+    prices <- reqKeyOf pricesKey $ mapOf (\_ key -> pure $ ModelName key) (\_ -> parseTableFromValue pricesTable)
     pure TranscriptProfile {projectsDir, prices}
+
+
+-- | The @[transcript]@ table's keys, in @profiles/example.toml@'s order:
+-- what the table's parser reads, and what a missing table's error
+-- names.
+transcriptKeys :: [Text]
+transcriptKeys = [projectsDirKey, pricesKey]
+
+
+-- | @[transcript]@'s @projects-dir@.
+projectsDirKey :: Text
+projectsDirKey = "projects-dir"
+
+
+-- | @[transcript]@'s @prices@, the @[transcript.prices]@ table.
+pricesKey :: Text
+pricesKey = "prices"
 
 
 -- | One model's prices.
@@ -292,7 +312,8 @@ nonEmpty raw
     | otherwise = Right raw
 
 
--- | A path as written; expansion of @~@ is its reader's.
+-- | A path as written, checked non-empty; @~@ is not expanded, since
+-- the tool expands it nowhere.
 path :: Text -> Either Text FilePath
 path = fmap T.unpack . nonEmpty
 

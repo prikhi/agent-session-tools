@@ -5,9 +5,10 @@ and the help's state file to the path rule. The choices here: the
 numbers are the rest arguments (what takes the rest, after the
 positional ones), zero or more, each through the shared pull number
 parser; @--since TIME@ is RFC 3339 with a zone (@Z@ or an offset),
-through @time@'s ISO 8601 parser at @UTCTime@ then at @ZonedTime@;
-@--bound@ goes through the bound rule every wait shares; @--bound@ or
-@--wake@ without @--wait@ is refused, naming @--wait@.
+through the shared @--since@ parse
+("AgentSessionTools.Cli.Internal.Spec"); @--bound@ goes through the
+bound rule every wait shares; @--bound@ or @--wake@ without @--wait@ is
+refused, naming @--wait@.
 -}
 module AgentSessionTools.Cli.Watch
     ( watch
@@ -17,14 +18,24 @@ module AgentSessionTools.Cli.Watch
     ) where
 
 import Data.Maybe (fromMaybe)
-import Data.Time (UTCTime, ZonedTime, zonedTimeToUTC)
-import Data.Time.Format.ISO8601 (iso8601ParseM)
+import Data.Time (UTCTime)
 import System.Console.CmdArgs.Explicit (Arg (..))
 
 import Data.Text qualified as T
 
 import AgentSessionTools.Cli.Internal.PullNumber (parsePullNumberRaw)
-import AgentSessionTools.Cli.Internal.Spec (Node, Parse, Spec (..), boundHelp, leaf, parseBoundFlag, switch, valued)
+import AgentSessionTools.Cli.Internal.Spec
+    ( Node
+    , Parse
+    , Spec (..)
+    , boundHelp
+    , leaf
+    , parseBoundFlag
+    , parseSince
+    , sinceForms
+    , switch
+    , valued
+    )
 import AgentSessionTools.Cli.Types (Command (..), WatchOptions (..))
 import AgentSessionTools.Exit (Exit (..))
 import AgentSessionTools.GitHub.Effect.Activity (getActivityRequests)
@@ -98,6 +109,7 @@ watch =
                         <> " hours back on a first poll); a later TIME leaves the window as it is. RFC 3339 with a "
                         <> "zone, "
                         <> sinceForms
+                        <> "; another form is a usage error, exit 2"
                     )
                     parseSince
                     withSinceFlag
@@ -140,11 +152,6 @@ watch =
   where
     decisions = T.unpack $ wakeRuleName DecisionsOnly
     everyEvent = T.unpack $ wakeRuleName EveryEvent
-
-
--- | The two forms @--since@ takes, as the help and the refusal show them.
-sinceForms :: String
-sinceForms = "2026-12-19T03:00:00Z or 2026-12-19T03:00:00+05:00"
 
 
 -- | A @watch@ line so far.
@@ -232,18 +239,6 @@ waitModeOf line = case (line.waiting, line.bound, line.wake) of
     (False, Just _, Nothing) -> Left "--bound needs --wait: add it"
     (False, Nothing, Just _) -> Left "--wake needs --wait: add it"
     (False, Just _, Just _) -> Left "--bound and --wake need --wait: add it"
-
-
--- | @--since@'s value, the first clause that fits winning: RFC 3339 at
--- @UTCTime@ (@2026-12-19T03:00:00Z@, a fraction of a second allowed);
--- else at @ZonedTime@ read as UTC (@2026-12-19T03:00:00+05:00@ is
--- 2026-12-18T22:00:00Z); else refused, naming the two forms, since a
--- bare date or a time without a zone would be a guess.
-parseSince :: Parse UTCTime
-parseSince raw
-    | Just time <- iso8601ParseM raw :: Maybe UTCTime = Right time
-    | Just zoned <- iso8601ParseM raw :: Maybe ZonedTime = Right $ zonedTimeToUTC zoned
-    | otherwise = Left $ "TIME is RFC 3339 with a zone, " <> sinceForms <> ", not " <> raw
 
 
 -- | @--wake@'s value: one of the two spellings.

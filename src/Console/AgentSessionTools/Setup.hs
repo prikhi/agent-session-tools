@@ -5,8 +5,9 @@ command with state, that profile as a requirement with the state dir and
 every profile ('located', the one sequence every such command runs:
 'Located' carries the profiles, whose private terms a posting command
 scans with), for a gate command its @[gate]@ table, for @checks
-classify@ its @[checks]@ table and for @watch@ its @[watch]@ table
-('tableRequired'), for @pr open@ its base ('baseRequired': @--base@,
+classify@ its @[checks]@ table, for @watch@ its @[watch]@ table and for
+a @transcript@ command its @[transcript]@ table ('tableRequired'), for
+@pr open@ its base ('baseRequired': @--base@,
 else the profile's @default-base@, else a usage stop); the repository
 the profile in use names ('repositoryInUse'); for a GitHub command, the
 token and the client built with it, and for one with state, the client
@@ -30,6 +31,7 @@ module Console.AgentSessionTools.Setup
     , gitHubSetting
     , checksTableRequired
     , watchTableRequired
+    , transcriptTableRequired
     , baseRequired
     ) where
 
@@ -60,6 +62,7 @@ import AgentSessionTools.Profile
     , ProfileNotFoundData (..)
     , ProfileTableAbsentData (..)
     , RepositoryProfile (..)
+    , TranscriptProfile
     , WatchProfile
     , checksKeys
     , gateKeys
@@ -68,6 +71,7 @@ import AgentSessionTools.Profile
     , profileNamed
     , profilesDirectory
     , readProfiles
+    , transcriptKeys
     , watchKeys
     )
 import AgentSessionTools.Pull.Open (openBase)
@@ -274,3 +278,11 @@ checksTableRequired setting = tableRequired "checks" checksKeys (.checks) settin
 -- the error naming the file, the table and its keys.
 watchTableRequired :: GitHubSetting -> Either ProfileError WatchProfile
 watchTableRequired setting = tableRequired "watch" watchKeys (.watch) setting.here
+
+
+-- | The profile's @[transcript]@ table, which both @transcript@ commands
+-- read: the table, or the error naming the file, the table and its keys.
+-- Over 'Located' alone, since a transcript command reads no GitHub and
+-- builds no client.
+transcriptTableRequired :: Located -> Either ProfileError TranscriptProfile
+transcriptTableRequired = tableRequired "transcript" transcriptKeys (.transcript)

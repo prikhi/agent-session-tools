@@ -48,6 +48,10 @@ extra-source-files:
     test/fixtures/github/run.json
     test/fixtures/github/search-issues.json
     test/fixtures/github/workflow-runs.json
+    test/fixtures/transcript/example-session.jsonl
+    test/fixtures/transcript/example-session/subagents/agent-0123456789abcdef0.jsonl
+    test/fixtures/transcript/example-session/subagents/agent-0123456789abcdef0.meta.json
+    test/fixtures/transcript/example-session/subagents/agent-0123456789abcdef1.jsonl
 extra-doc-files:
     AGENTS.md
     docs/agents/architecture.md
@@ -75,6 +79,7 @@ library
       AgentSessionTools.Cli.Internal.Spec
       AgentSessionTools.Cli.Pull
       AgentSessionTools.Cli.Threads
+      AgentSessionTools.Cli.Transcript
       AgentSessionTools.Cli.Types
       AgentSessionTools.Cli.Watch
       AgentSessionTools.Clock
@@ -149,6 +154,7 @@ library
       AgentSessionTools.Render.Stop
       AgentSessionTools.Render.Stop.Checks
       AgentSessionTools.Render.Stop.Pull
+      AgentSessionTools.Render.Stop.Transcript
       AgentSessionTools.Scan
       AgentSessionTools.Scan.Render
       AgentSessionTools.State
@@ -157,6 +163,13 @@ library
       AgentSessionTools.Threads.Render
       AgentSessionTools.Threads.Types
       AgentSessionTools.Token
+      AgentSessionTools.Transcript
+      AgentSessionTools.Transcript.Failure
+      AgentSessionTools.Transcript.Internal.Turns
+      AgentSessionTools.Transcript.Internal.Usage
+      AgentSessionTools.Transcript.Internal.Wire
+      AgentSessionTools.Transcript.Render
+      AgentSessionTools.Transcript.Types
       AgentSessionTools.Watch
       AgentSessionTools.Watch.Internal.News
       AgentSessionTools.Watch.Internal.Wake
@@ -170,6 +183,7 @@ library
       Console.AgentSessionTools.Command.Ps
       Console.AgentSessionTools.Command.Pull
       Console.AgentSessionTools.Command.Threads
+      Console.AgentSessionTools.Command.Transcript
       Console.AgentSessionTools.Command.Watch
       Console.AgentSessionTools.Finish
       Console.AgentSessionTools.Main
@@ -275,6 +289,9 @@ test-suite agent-session-tools-test
       AgentSessionTools.StateTest
       AgentSessionTools.ThreadsTest
       AgentSessionTools.TokenTest
+      AgentSessionTools.Transcript.DecisionsTest
+      AgentSessionTools.Transcript.WireTest
+      AgentSessionTools.TranscriptTest
       AgentSessionTools.Watch.DecisionsTest
       AgentSessionTools.WatchTest
       ModuleRulesTest

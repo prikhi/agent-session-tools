@@ -6,10 +6,11 @@ and carries them into the command. A command's help is built from its
 spec: what it does, then its exit codes from the spec's own list, its
 request count and the state files it reads. A flag is built by 'switch'
 (yes or no) or 'valued' (a value through a 'Parse'); 'nonEmptyText' is
-the 'Parse' of a text that is not empty, and 'parseBoundFlag' the
-'Parse' of a wait's @--bound SECS@ with its help ('boundHelp'), shared
-by every command that waits. Only "AgentSessionTools.Cli" and its
-modules use it.
+the 'Parse' of a text that is not empty. The parses two commands share
+live here: 'parseBoundFlag', a wait's @--bound SECS@ with its help
+('boundHelp'), and 'parseSince', the parse of a @--since TIME@ flag,
+RFC 3339 with a zone, with the two forms its help and its refusal show
+('sinceForms'). Only "AgentSessionTools.Cli" and its modules use it.
 -}
 module AgentSessionTools.Cli.Internal.Spec
     ( Node (..)
@@ -23,6 +24,8 @@ module AgentSessionTools.Cli.Internal.Spec
     , nonEmptyText
     , parseBoundFlag
     , boundHelp
+    , parseSince
+    , sinceForms
     , toolVersion
     ) where
 
@@ -30,6 +33,8 @@ import Data.Bifunctor (first)
 import Data.Either (isRight)
 import Data.List (intercalate, isPrefixOf)
 import Data.Maybe (fromMaybe, listToMaybe)
+import Data.Time (UTCTime, ZonedTime, zonedTimeToUTC)
+import Data.Time.Format.ISO8601 (iso8601ParseM)
 import Data.Version (showVersion)
 import System.Console.CmdArgs.Explicit
     ( Arg (..)
@@ -377,6 +382,25 @@ boundHelp table =
         <> " s: the most one foreground tool call may run under the agent's harness); more is a usage error, exit 2."
   where
     ceiling' = show harnessCeiling.unSeconds
+
+
+-- | The two forms a @--since TIME@ takes, as its help and its refusal
+-- show them.
+sinceForms :: String
+sinceForms = "2026-12-19T03:00:00Z or 2026-12-19T03:00:00+05:00"
+
+
+-- | The parse of a @--since TIME@ flag, the first clause that fits
+-- winning: RFC 3339 at @UTCTime@ (@2026-12-19T03:00:00Z@, a fraction of
+-- a second allowed); else at @ZonedTime@ read as UTC
+-- (@2026-12-19T03:00:00+05:00@ is 2026-12-18T22:00:00Z); else refused,
+-- naming the two forms, since a bare date or a time without a zone
+-- would be a guess. Through @time@'s "Data.Time.Format.ISO8601".
+parseSince :: Parse UTCTime
+parseSince raw
+    | Just time <- iso8601ParseM raw :: Maybe UTCTime = Right time
+    | Just zoned <- iso8601ParseM raw :: Maybe ZonedTime = Right $ zonedTimeToUTC zoned
+    | otherwise = Left $ "TIME is RFC 3339 with a zone, " <> sinceForms <> ", not " <> raw
 
 
 -- | A flag over a part of a larger value.

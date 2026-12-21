@@ -125,6 +125,7 @@ tests =
             exitCode (threadsErrorExit $ ConversationUnread Challenged) @?= exitCode Unreachable
         , testCase "the exits the reports of threads produce are exactly its help's list" $ do
             report <- assertRight $ run EveryThread (PullNumber 7)
+            -- The report as read and an empty one: the exit is one constant, whatever the report holds.
             nub [threadsExit report, threadsExit emptyReport] @?= map fst threadsExitHelp
         , testGroup "the text" textTests
         ]

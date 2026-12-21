@@ -33,23 +33,26 @@ recent-runs = 5
 # setup-steps = ["^Checkout", "^Fetch "]
 
 [gate]
-# Logs live under `log-dir`/agent-session-tools/<profile>/<checkout-key>/.
+# Logs live under `log-dir`/agent-session-tools/<profile>/<checkout-key>/;
+# an absolute path (`~` is not expanded).
 log-dir = "/tmp"
 poll-seconds = 15
 bound-seconds = 540
 
 [transcript]
-# Where the harness keeps transcripts; a session id resolves to
-# <projects-dir>/<encoded cwd>/<id>.jsonl and <id>/subagents/, the cwd encoded
-# with every `/` as `-`.
-projects-dir = "~/.claude/projects"
+# Where the harness keeps transcripts (its .claude/projects), an absolute path
+# (`~` is not expanded): the tool looks in each directory beneath it, in name
+# order, for <id>.jsonl, and reads the session's subagents from <id>/subagents/
+# beside the jsonl.
+projects-dir = "/srv/example/.claude/projects"
 [transcript.prices]
 # USD per million tokens: input, cache write, cache read, output; the values
 # come from the model vendor's price page (zeros here are placeholders). A
-# model with no row prints WARN with its tokens and no cost.
+# model with tokens and no row prints WARN with its tokens and no cost.
 "claude-fable-5-1" = { input = 0, cache-write = 0, cache-read = 0, output = 0 }
 
 [census]
+# As written, `~` and all; its command has not landed.
 notes-root = "~/notes"
 # Project-specific procedure rows, added to the generic table in code; the
 # regex is regex-tdfa syntax.

@@ -12,20 +12,51 @@ here, and each says where the repository checks it.
   `->`; a report whose items carry a body (a comment's text) prints one
   block per item, a heading line then the body's lines indented. A line the
   tool echoes but did not write (a log's tail, a dirty-tree row, a
-  process's argv, a body's line) keeps its characters in the text form,
+  process's argv, a body's line, a transcript turn's line, a model's
+  name, a subagent's description) keeps its characters in the text form,
   ASCII or not, except the controls (every one but the tab) and the line
   and paragraph separators, each shown as `?` since it breaks or hides a
   line; a carriage return ending a line of an echoed multi-line body is the
   line end's own and is dropped, not shown, every other control still `?`
   (the entry "A body's lines are split on the newline, a carriage return
   before it dropped" in `docs/agents/decisions.md`); an invalid byte reads
-  as U+FFFD (the replacement character) and is kept; the `--json` form
-  keeps the text exact.
+  as U+FFFD (the replacement character) and is kept, except in a
+  transcript's line, where an invalid byte stops the command as
+  `LineNotUtf8`, naming the line and the byte offset where its valid
+  UTF-8 ends, in the tool's words (`line 2 is not UTF-8: its bytes stop
+  being UTF-8 at offset 7`), exit 6, since the harness writes its records as
+  JSON text and an invalid byte there is corruption, not text (the entry
+  "A transcript line is JSON or the file is unreadable; the record kinds
+  are open"), and a subagent's meta file that does not decode, an
+  invalid byte in it included, gives no description, as a meta file
+  that is not there does (the file is read for one label; the entry "A
+  session's spend is its jsonl and every subagent file, with no flag");
+  the `--json` form keeps the text exact.
   Checked by the render tests, which assert printable ASCII over the
   verdict line where an echoed line follows, and over the whole text
   elsewhere, pass a tab, a bullet and an accented letter through an
   echoed line unchanged, and, in `AgentSessionTools.ThreadsTest`, print a
   body with `\r\n` line ends as two lines with no `?`.
+- A verdict says when its figure is a floor: `transcript usage` opens
+  with `WARN` in place of `OK` when a model with tokens has no price row
+  in the profile's `[transcript.prices]` (a model with no tokens at all,
+  the `<synthetic>` records, costs 0 with or without a row), its row
+  reading `WARN no price row`, so the cost on the verdict line is the
+  priced models' alone; then one line `WARN: <t> one-hour cache-write
+  tokens priced at the five-minute rate` when the one-hour tier's tokens
+  (`cache_creation.ephemeral_1h_input_tokens`, a part of the cache-write
+  tokens, read apart) are not 0, since the profile holds the five-minute
+  price alone and the cost is then a floor; the text form shows a cost
+  to the cent, the `--json` form to
+  the microdollar (six decimals; aeson prints a value under 0.1 with an
+  exponent, `9.525e-3`, the page and the spike in the entry "`Cost` is
+  `Micro` and the report's model is the profile's `ModelName`").
+  `transcript turns` prints each turn's text as an indented block
+  through the same fold as a body, under a heading line with its time
+  at a fixed width with three fractional digits
+  (`2026-12-08T09:05:00.100Z`, the harness's own form) and its channels
+  as the harness's words. Checked by the text cases of
+  `AgentSessionTools.TranscriptTest`.
 - `pr body N --current` prints the body GitHub holds as such a block,
   cut on a line boundary before the first line that would carry the
   block as printed past 20,000 characters (`currentBodyShown` in
@@ -104,7 +135,7 @@ codes; the parse-table test reads every command's `--help`.
 | 3 | refused before any write, by a pre-check or by GitHub's own refusal of the write (a 401 or 403 on a write, a 409 or a 422, or a mutation answered with `errors`); the message names the next command when one exists | run the next command, or fix what the refusal names |
 | 4 | not finished: the subject is still running (a wait's bound elapsed, or a status read found it pending); state saved where the command keeps state | call again, or wait |
 | 5 | written, but the read-back differs from the plan | check by hand before anything else |
-| 6 | the tool could not reach or read (GitHub, the network, a file it was told to read) | `doctor`, then retry |
+| 6 | the tool could not reach or read (GitHub, the network, a file it was told to read) | when GitHub or the network failed, `doctor` (it checks GitHub's reach and the profile, nothing of a transcript), then retry; a file the tool could not read names itself in the stop line: fix what the line names, then retry; a projects dir that cannot be listed (`ProjectsDirUnlisted`) stops as `the profile's [transcript] projects-dir could not be listed (<dir>); <the disk's own line: it does not exist; check the path>`, the profile key named in the what since the dir is the key's value, so the disk's line, with its next step where it has one, is the whole fix; a subagents dir that cannot be listed (`SubagentsDirUnlisted`) stops as `the subagents dir could not be listed (<dir>); <the disk's line>`; a file of the session names which it is: the session's jsonl, a subagent's jsonl, a subagent's meta file |
 
 The sum is `Exit` in `AgentSessionTools.Exit`, seven constructors in this
 order; each report, refusal and error type carries an exit function named
