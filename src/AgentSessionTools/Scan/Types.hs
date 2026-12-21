@@ -1,13 +1,18 @@
-{- | The @scan@ types a hit and an allow decision span: where a hit sits
-('HitSite', with the file it sits in through 'siteFile' beside it), a
-hit ('PrivateTermHit'), what one allow entry let stand ('AllowedHits')
-and a path an allow entry names that git does not track
-('UntrackedAllowPath'). The report, the input, the error and their exit
-functions stay beside 'AgentSessionTools.Scan.scan', which re-exports
-these.
+{- | The @scan@ types: the report ('ScanReport', with 'scanExit'), the
+input ('ScanInput'), why the scan could not run ('ScanError', with
+'scanErrorExit'), a hit ('PrivateTermHit'), where it sits ('HitSite',
+the record each site carries, and the file it sits in through
+'siteFile' beside it), how many hits one allow entry let stand
+('AllowedHits') and a path an allow entry names that git does not
+track ('UntrackedAllowPath').
 -}
 module AgentSessionTools.Scan.Types
-    ( PrivateTermHit (..)
+    ( ScanReport (..)
+    , scanExit
+    , ScanInput (..)
+    , ScanError (..)
+    , scanErrorExit
+    , PrivateTermHit (..)
     , HitSite (..)
     , InFileData (..)
     , InCommitData (..)
@@ -21,8 +26,82 @@ import Data.Aeson (ToJSON)
 import Data.List.NonEmpty (NonEmpty)
 import GHC.Generics (Generic)
 
+import AgentSessionTools.Exit (Exit (..))
+import AgentSessionTools.Files (FileFailure)
+import AgentSessionTools.Git (BaseRef, GitFailure)
 import AgentSessionTools.GitHub.Types (Sha)
 import AgentSessionTools.Private (Term)
+import AgentSessionTools.Profile (AllowEntry)
+
+
+-- | What the scan read, and every hit.
+data ScanReport = ScanReport
+    { filesScanned :: Int
+    -- ^ Tracked files read and scanned.
+    , binariesSkipped :: Int
+    -- ^ Tracked files skipped as binary.
+    , symlinksSkipped :: Int
+    -- ^ Tracked symbolic links, skipped: the link is not a file of the tree.
+    , submodulesSkipped :: Int
+    -- ^ Tracked submodules, skipped: their files belong to another checkout.
+    , commitsScanned :: Int
+    -- ^ Commits whose message and added lines were scanned.
+    , hits :: [PrivateTermHit]
+    -- ^ In file order then line order; then per commit, newest first, its
+    -- message's hits then its added lines'; a hit an allow entry let
+    -- stand is left out (counted under @allowed@).
+    , allowed :: [AllowedHits]
+    -- ^ One per allow entry of the profile in use, in the profile's
+    -- order; none without one.
+    }
+    deriving stock (Eq, Show, Generic)
+
+
+instance ToJSON ScanReport
+
+
+-- | Done with no hit; the subject failed with any.
+scanExit :: ScanReport -> Exit
+scanExit report
+    | null report.hits = Done
+    | otherwise = SubjectFailed
+
+
+-- | What the scan reads.
+data ScanInput = ScanInput
+    { root :: FilePath
+    -- ^ The checkout root.
+    , base :: BaseRef
+    -- ^ The ref the merge base is taken against.
+    , terms :: [Term]
+    -- ^ Every term to find; 'scanTerms' builds it.
+    , allow :: [AllowEntry]
+    -- ^ The allow entries of the profile in use; none without one.
+    }
+    deriving stock (Eq, Show)
+
+
+-- | Why the scan could not run.
+data ScanError
+    = -- | git could not answer.
+      ScanGitFailed GitFailure
+    | -- | A tracked file could not be read.
+      ScanFileUnreadable FileFailure
+    | -- | An allow entry of the profile in use names a path git does not
+      -- track: every such path, in the entries' order. A stale entry
+      -- hides nothing today and would hide a hit tomorrow, so the scan
+      -- does not run.
+      AllowPathsUntracked (NonEmpty UntrackedAllowPath)
+    deriving stock (Eq, Show)
+
+
+-- | A read the tool could not make is 'Unreachable'; an allow entry naming
+-- an untracked path is the profile's to fix, a 'UsageError'.
+scanErrorExit :: ScanError -> Exit
+scanErrorExit = \case
+    ScanGitFailed _ -> Unreachable
+    ScanFileUnreadable _ -> Unreachable
+    AllowPathsUntracked _ -> UsageError
 
 
 -- | A private term found by scan; exit 1 when any.
