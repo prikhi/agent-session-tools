@@ -3,7 +3,7 @@ rollup with the pull request's facts, the state file (the empty state
 when there is none yet) and one run as its latest attempt stands, each
 through its effect and lifted into the command's error, wrapped in the
 error constructor the command gives ('orFail', the lift every other read
-of the commands goes through). The commands are "AgentSessionTools.Checks".
+of the commands goes through).
 -}
 module AgentSessionTools.Checks.Internal.Read
     ( readRollup

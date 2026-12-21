@@ -11,8 +11,7 @@ are "AgentSessionTools.GitHub.Internal.Wire.Activity" (the activity and
 the window cut), "AgentSessionTools.GitHub.Internal.Wire.Conversation"
 and "AgentSessionTools.GitHub.Internal.Wire.Checks". The requests one
 read makes are a constant beside it, plus one per page past the first of
-any connection, which the parity test checks against the fixture
-server's count.
+any connection.
 -}
 module AgentSessionTools.GitHub.Effect.Activity
     ( Activity (..)

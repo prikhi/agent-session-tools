@@ -1,7 +1,5 @@
-{- | The @doctor@ and @scan@ specs: their help, the one exit list of each
-(which the suite ties to the report's exit function and to the exits the
-reports produce), and the requests each makes per run, as constants the
-suite checks against the fakes' call counts.
+{- | The @doctor@ and @scan@ specs: their help, the one exit list of each,
+and the requests each makes per run, as constants.
 -}
 module AgentSessionTools.Cli.Doctor
     ( doctor

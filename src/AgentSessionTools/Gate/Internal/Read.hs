@@ -3,8 +3,7 @@ The reads go over 'Files': the record through its codec, the supervisor's
 standing from its line of the process table, the log whole with the
 liveness read from it (a vanished reading settled by the record's exit,
 read once more), and whether a log's header names a gate still starting
-(its supervisor live, by pid, its record not written yet). The commands
-are in "AgentSessionTools.Gate", which re-exports the paths.
+(its supervisor live, by pid, its record not written yet).
 -}
 module AgentSessionTools.Gate.Internal.Read
     ( -- * Where the files are

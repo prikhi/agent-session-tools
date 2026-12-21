@@ -16,7 +16,6 @@ with an options record (the session; the session, the time floor if
 given and how many newest turns if given). 'Parsed' is the outcome of a
 parse: run the 'Invocation', or print a text (help or the version) and
 stop. The command line error and its exit function are here too.
-"AgentSessionTools.Cli" parses into them; the wiring modules read them.
 -}
 module AgentSessionTools.Cli.Types
     ( Invocation (..)

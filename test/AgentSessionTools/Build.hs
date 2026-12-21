@@ -1,16 +1,18 @@
 {- | Small builders for the values tests put in worlds: the repository,
 logins, branches, commit ids, times, pull requests and their summaries,
-a comment, a review and a review thread; a check run and a status
-context on a rollup, a workflow job with its steps, a workflow run, a
-log's line and a classification; the demo gate's name, identities,
-command, paths and records; a process-table line; a socket table's
-header and rows; the transcript's values (a model's name and prices,
-tokens, a cost, the fake projects dir with the fixture session's paths,
-a turn, a time to the second); and the generators the properties share.
-Each takes only what tests vary and fills the rest with plain defaults;
-a builder over a parsed type errors on a refusal, since its input is
-the test's own literal. A value spelled here is spelled nowhere else in
-the suite.
+a title, a node id, a changed file, a body on the disk and a long one,
+the @pr@ checkout, a private term and a write GitHub rejected with its
+coded error, a comment, a review and a review thread; a check run and a
+status context on a rollup, a workflow job with its steps, a workflow
+run, a log's line and a classification; the demo gate's name,
+identities, command, paths and records; a process-table line; a socket
+table's header and rows; the transcript's values (a model's name and
+prices, tokens, a cost, the fake projects dir with the fixture session's
+paths, a turn, a time to the second); and the generators the properties
+share. Each takes only what tests vary and fills the rest with plain
+defaults; a builder over a parsed type errors on a refusal, since its
+input is the test's own literal. A value spelled here is spelled nowhere
+else in the suite.
 -}
 module AgentSessionTools.Build
     ( -- * GitHub's values

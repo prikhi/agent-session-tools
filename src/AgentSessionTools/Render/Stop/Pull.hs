@@ -8,8 +8,7 @@ when its body was read here, else @pr body N --current@; after a body
 never read, or one that moved since it was read, @pr body N
 --current@); the text refusals name the line, the term and the file; a
 detached @HEAD@ or a branch not pushed names no next command, since
-the push is not a command of this tool. "AgentSessionTools.Render"
-re-exports them.
+the push is not a command of this tool.
 -}
 module AgentSessionTools.Render.Stop.Pull
     ( pullStop

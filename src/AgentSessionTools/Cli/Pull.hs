@@ -1,12 +1,9 @@
 {- | The @pr@ group's specs: @open@, @ready@, @body@ and @files@, each
-with its help, its exit list and its request count. The suite ties each
-exit list to the report's exit function and to the exits the report
-produces, each request count to the fakes' call count, and the help's
-state file to 'AgentSessionTools.Pull.State.pullStateFile'. The choices
-here: @--title@ parses at the command line (one line, trimmed, not
-empty: 'parseTitle' is the rule); @N@ goes through the shared pull
-number argument; @FILE@ is @body@'s second positional, and @--current@
-its other form, which posts nothing, so with @--dry-run@ it is a usage
+with its help, its exit list and its request count. The choices here:
+@--title@ parses at the command line (one line, trimmed, not empty:
+'parseTitle' is the rule); @N@ goes through the shared pull number
+argument; @FILE@ is @body@'s second positional, and @--current@ its
+other form, which posts nothing, so with @--dry-run@ it is a usage
 error. A name ending in @Requests@ is a request count, the effects'
 convention. The command lines as they are read, and their setters, are
 "AgentSessionTools.Cli.Internal.PullLine".

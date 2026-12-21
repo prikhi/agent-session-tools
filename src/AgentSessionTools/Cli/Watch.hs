@@ -1,11 +1,8 @@
 {- | The @watch@ spec: its help, its one exit list and its request count.
-The suite ties the exit list to the report's exit function and to the
-exits the report produces, the request count to the fakes' call count,
-and the help's state file to the path rule. The choices here: the
-numbers are the rest arguments (what takes the rest, after the
-positional ones), zero or more, each through the shared pull number
-parser; @--since TIME@ is RFC 3339 with a zone (@Z@ or an offset),
-through the shared @--since@ parse
+The choices here: the numbers are the rest arguments (what takes the
+rest, after the positional ones), zero or more, each through the shared
+pull number parser; @--since TIME@ is RFC 3339 with a zone (@Z@ or an
+offset), through the shared @--since@ parse
 ("AgentSessionTools.Cli.Internal.Spec"); @--bound@ goes through the
 bound rule every wait shares; @--bound@ or @--wake@ without @--wait@ is
 refused, naming @--wait@.

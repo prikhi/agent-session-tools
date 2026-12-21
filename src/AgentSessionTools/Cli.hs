@@ -2,8 +2,7 @@
 defined once, beside its mode (cmdargs' Explicit interface): its flags
 and arguments parse into their types as they are read, and its required
 values are checked in one place when the line ends, giving the typed
-'Command'. The program lists the command groups; the suite counts the
-command words and flags from its @--help@.
+'Command'. The program lists the command groups.
 -}
 module AgentSessionTools.Cli
     ( parseArgv

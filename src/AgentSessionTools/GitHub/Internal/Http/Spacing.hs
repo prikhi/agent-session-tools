@@ -1,7 +1,7 @@
-{- | How close a request may follow the last, purely: the two floors, the
-one a request of each kind keeps, and when a request may start given the
-previous start. "AgentSessionTools.GitHub.Internal.Http" reserves the
-start and waits through the clock.
+{- | How close a request may follow the last, purely: the two floors
+('readSpacing', 'writeSpacing'), the one a request of each kind keeps
+('requestSpacing'), and when a request may start given the previous
+start ('nextStart'). Nothing here waits or reads the clock.
 -}
 module AgentSessionTools.GitHub.Internal.Http.Spacing
     ( readSpacing

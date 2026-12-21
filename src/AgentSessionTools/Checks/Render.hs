@@ -4,8 +4,8 @@ its evidence and the log's tail, rerun's one line (two under
 @--dry-run@).
 The tool's own words are ASCII; a check's name, a step's name, a
 runner's name, a details page and the log's lines, which it echoes,
-are folded by 'plainText' (a control that would break a line shown as
-@?@), while the JSON form keeps them exact. The first line answers; a
+are folded by 'plainText' (a control that would break a line is shown
+as @?@), while the JSON form keeps them exact. The first line answers; a
 next command follows the lines on its own, exact since it runs as is,
 when the verdict has one.
 -}

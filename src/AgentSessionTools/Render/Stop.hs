@@ -9,8 +9,7 @@ and a state file that could not be used ('stateStop'); and the next
 command @doctor@ under the run's profile ('doctorNext'). The @checks@
 commands' builders are "AgentSessionTools.Render.Stop.Checks", the
 @pr@ commands' "AgentSessionTools.Render.Stop.Pull" and the
-@transcript@ commands' "AgentSessionTools.Render.Stop.Transcript";
-"AgentSessionTools.Render" re-exports all four.
+@transcript@ commands' "AgentSessionTools.Render.Stop.Transcript".
 -}
 module AgentSessionTools.Render.Stop
     ( Stop (..)

@@ -3,8 +3,7 @@ the body file read as UTF-8 ('decodeBody'), the body as it is sent
 ('normalizeBody'), the text checks over a title or a body ('checkText':
 the private terms, the size, the wrap), and the plan of each writing
 command over the facts it read ('openPlan', 'readyPlan', 'bodyPlan'),
-every refusal of a run returned at once through 'both'. Pure; the
-commands under "AgentSessionTools.Pull" read the facts and call these.
+every refusal of a run returned at once through 'both'. Pure.
 -}
 module AgentSessionTools.Pull.Internal.Prechecks
     ( -- * The text

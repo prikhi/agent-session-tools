@@ -3,8 +3,7 @@ a write, against what the read-back must show ('Expected'), field by
 field in the order 'ReadBackField' lists them ('differingFields'). A
 field the command did not plan ('Nothing') is not compared: @pr ready@
 plans the readiness and the state alone. The body is compared as
-'normalizeBody' leaves both sides. Pure; the commands under
-"AgentSessionTools.Pull" call it after every write.
+'normalizeBody' leaves both sides. Pure.
 -}
 module AgentSessionTools.Pull.Internal.ReadBack
     ( Expected (..)

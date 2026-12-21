@@ -3,9 +3,7 @@ it: a check's name on the rollup and a job's name in the jobs API, the
 same text each way ('checkNameOf', 'jobNameOf'); a job's, a run's and a
 workflow's database ids, a run's attempt and a step's name. Each is a
 wrapper over GitHub's own value, encoding to and from JSON as its
-content where a report or a state file carries it;
-"AgentSessionTools.GitHub.Checks" re-exports them beside the check's
-enums and the tool's bucket.
+content where a report or a state file carries it.
 -}
 module AgentSessionTools.GitHub.Checks.Names
     ( CheckName (..)

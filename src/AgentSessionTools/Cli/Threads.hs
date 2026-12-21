@@ -1,7 +1,5 @@
 {- | The @threads@ spec: its help, its one exit list and its request count.
-The suite ties the exit list to the report's exit function and to the
-exits the report produces, and the request count to the fake's call
-count. @N@ goes through the shared pull number argument
+@N@ goes through the shared pull number argument
 ("AgentSessionTools.Cli.Internal.PullNumber"), whose refusal names @N@.
 -}
 module AgentSessionTools.Cli.Threads

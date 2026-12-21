@@ -3,10 +3,13 @@ GraphQL: one object, a paged listing (the @Link@ header), a write by POST
 or PATCH, a write whose reply's body is ignored, the body behind a
 redirect (the one request that leaves the API host, with no token), a
 GraphQL document and a connection paged by cursor, each listing's count
-checked against the total GitHub stated. The request itself (the client,
-its turn, the send, the retries and the classification) is
-"AgentSessionTools.GitHub.Internal.Http.Request", whose client this
-module re-exports for the interpreters and the wiring.
+checked against the total GitHub stated; 'pageSize' is the page a
+listing asks for. The request itself (the client, its turn, the send,
+the retries and the classification) is
+"AgentSessionTools.GitHub.Internal.Http.Request", whose client and API
+version this module re-exports, with the spacing floors of
+"AgentSessionTools.GitHub.Internal.Http.Spacing", for the interpreters
+and the wiring.
 -}
 module AgentSessionTools.GitHub.Internal.Http
     ( -- * Clients

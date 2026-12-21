@@ -5,7 +5,6 @@ stop-line form of "AgentSessionTools.Render.Stop" with its next command
 the rollup again, @checks classify N JOB@ to classify again, @doctor@
 for a refused token, @rm -f@ on a state file the tool cannot read, none
 where the agent's next step is a fix or a finding).
-"AgentSessionTools.Render" re-exports them.
 -}
 module AgentSessionTools.Render.Stop.Checks
     ( checksStatusStop

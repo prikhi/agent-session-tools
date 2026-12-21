@@ -4,9 +4,10 @@
 (a search, paginated), a pull request's files (paginated), and the open
 ones from a head branch into a base (a paged listing that GitHub's
 filter keeps to one page). A function whose effects include 'Pulls' and
-no write effect can only read them. The requests each operation makes
-are a constant at the module's foot, which the parity test checks
-against the fixture server's count.
+no write effect can only read them. The requests each operation makes,
+a constant each, the paths ('pullPath', 'pullsPath', 'pullFilesPath',
+'searchPath') and the search query ('myOpenPullsQuery') are at the
+module's foot.
 -}
 module AgentSessionTools.GitHub.Effect.Pulls
     ( Pulls (..)

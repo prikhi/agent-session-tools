@@ -6,7 +6,7 @@ after its verdict, cut at 'currentBodyShown' with the state file named
 for the rest; the files as aligned columns after their count. The
 tool's own words are ASCII; what it echoes (a body's line, a path, the
 base branch, the url) goes through 'plainText' (a control that would
-break a line shown as @?@), and a body's lines through 'bodyLines',
+break a line is shown as @?@), and a body's lines through 'bodyLines',
 which drops a line end's carriage return; the JSON form keeps them
 exact. No report here names a next command.
 -}

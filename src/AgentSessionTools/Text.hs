@@ -1,9 +1,9 @@
-{- | The text helpers every renderer and reader shares: a value shown as
-'Text', the first line of a text, a count with its noun, a number from
-decimal digits (read as an unbounded 'Integer', then bounded by 'Int'),
-an echoed line with the controls that break a line folded, bytes
-decoded leniently, and a word quoted for the shell. Each has one home
-here so no module spells its own.
+{- | The shared text helpers: a value shown as 'Text', the first line of
+a text, a count with its noun, a number from decimal digits (read as an
+unbounded 'Integer', then bounded by 'Int'), an echoed line with the
+controls that break a line folded, bytes decoded leniently, and a word
+quoted for the shell. Each has one home here so no module spells its
+own.
 -}
 module AgentSessionTools.Text
     ( showText

@@ -6,8 +6,7 @@ step, the matrix siblings of a job (the other jobs of its matrix in the
 run) and whether one of them passed the step, the base branch's buckets
 for the job, and what the log yields (the exit code and the tail that
 ends at the last error line). Pure; the shared reads are in
-"AgentSessionTools.Checks.Internal.Read", and the command in
-"AgentSessionTools.Checks" calls them.
+"AgentSessionTools.Checks.Internal.Read".
 -}
 module AgentSessionTools.Checks.Internal.Classify
     ( -- * Which checks

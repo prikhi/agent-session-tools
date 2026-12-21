@@ -6,8 +6,8 @@ then each subagent's heading with its own lines per model; turns'
 verdict with the counts, then per turn a heading line (its time, its
 channels) and its text as an indented block. The tool's own words are
 ASCII; a model's name and a subagent's description, which it echoes,
-are folded by 'plainText' (a control that would break a line shown as
-@?@), and a turn's text goes through 'bodyLines' (each line folded and
+are folded by 'plainText' (a control that would break a line is shown
+as @?@), and a turn's text goes through 'bodyLines' (each line folded and
 indented, a line end's carriage return dropped), while the JSON form
 keeps them exact. A cost prints to the cent ('centsText', half-even
 from the microdollar); a model with no price row prints WARN. The first

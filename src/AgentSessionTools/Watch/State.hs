@@ -11,8 +11,7 @@ value), its codec ('watchStateCodec'), the lookups by url
 as its @since@. The vendor's facts are saved, never a bucket
 ('AgentSessionTools.GitHub.Checks.Bucket'), since a bucket is computed
 from the facts ('AgentSessionTools.GitHub.Checks.bucketOf') and nothing
-is stored that another value determines; the decision that reads and
-rewrites the lists is "AgentSessionTools.Watch.Internal.News".
+is stored that another value determines.
 -}
 module AgentSessionTools.Watch.State
     ( WatchState (..)

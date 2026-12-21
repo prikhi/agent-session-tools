@@ -7,7 +7,7 @@ run's latest jobs (paged), and the newest completed runs of a workflow
 on a branch (one page, bounded). A function whose effects include 'Runs'
 and no write effect can only read them. The paths are functions beside
 the interpreter; the requests each operation makes are a constant beside
-it, which the parity test checks against the fixture server's count.
+it.
 -}
 module AgentSessionTools.GitHub.Effect.Runs
     ( Runs (..)

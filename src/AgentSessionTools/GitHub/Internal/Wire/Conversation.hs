@@ -4,7 +4,7 @@ connections, each through the per-connection page decoder of
 "AgentSessionTools.GitHub.Internal.Wire.Activity". 'conversationOf'
 builds the conversation ("AgentSessionTools.GitHub.Activity") from their
 nodes whole, each of its three lists sorted oldest first. The query is
-beside its interpreter in "AgentSessionTools.GitHub.Effect.Activity".
+"AgentSessionTools.GitHub.Internal.Activity.Query".
 -}
 module AgentSessionTools.GitHub.Internal.Wire.Conversation
     ( ConversationReply (..)

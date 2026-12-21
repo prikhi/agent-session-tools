@@ -6,8 +6,7 @@ comment, a review, a line comment, a thread, the head, the required
 checks, the mergeable value, the pull request's state); and the merge
 of a wait's held items with a poll's ('mergedItems'). Every helper that
 takes what was saved and what was read takes them in that order, the
-old before the new. Pure; the reads are in "AgentSessionTools.Watch",
-which polls and holds the items.
+old before the new. Pure.
 -}
 module AgentSessionTools.Watch.Internal.News
     ( PollFacts (..)

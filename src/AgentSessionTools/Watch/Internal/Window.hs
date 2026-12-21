@@ -3,9 +3,7 @@
 ('reportSince'), and the start a poll leaves for the next call
 ('secondBefore'). A window start is the one value the flag @--since@,
 the state file's @since@ and the report's @since@ all hold; "window" in
-prose is the span it opens. Pure; the command in
-"AgentSessionTools.Watch" calls them before its first poll and after
-its last.
+prose is the span it opens. Pure.
 -}
 module AgentSessionTools.Watch.Internal.Window
     ( windowStart

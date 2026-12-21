@@ -1,8 +1,7 @@
 {- | What @watch --wait@ decides: whether an item ends the wait under the
 rule asked for ('wakes', with the all-pass rule 'allPassing'), and the
 watch's wait's next step after a poll ('nextWatchStep', over what the
-wait knows, 'WaitFacts'). Pure; the poll loop in
-"AgentSessionTools.Watch" calls them.
+wait knows, 'WaitFacts'). Pure.
 -}
 module AgentSessionTools.Watch.Internal.Wake
     ( wakes

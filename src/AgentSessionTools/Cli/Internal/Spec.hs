@@ -10,7 +10,7 @@ the 'Parse' of a text that is not empty. The parses two commands share
 live here: 'parseBoundFlag', a wait's @--bound SECS@ with its help
 ('boundHelp'), and 'parseSince', the parse of a @--since TIME@ flag,
 RFC 3339 with a zone, with the two forms its help and its refusal show
-('sinceForms'). Only "AgentSessionTools.Cli" and its modules use it.
+('sinceForms').
 -}
 module AgentSessionTools.Cli.Internal.Spec
     ( Node (..)

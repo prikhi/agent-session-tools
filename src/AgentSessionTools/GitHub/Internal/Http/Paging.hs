@@ -3,8 +3,6 @@ page (its @Link@ header), where a GraphQL connection goes after a page
 (its @pageInfo@), the window judge a connection's pages pass through,
 and the count checks: the pages walked against the @last@ page the first
 reply named, and the entries collected against the total GitHub stated.
-"AgentSessionTools.GitHub.Internal.Http" fetches the pages and follows
-these verdicts.
 -}
 module AgentSessionTools.GitHub.Internal.Http.Paging
     ( -- * REST

@@ -1,8 +1,8 @@
 {- | The text of the @ps@ report: the verdict with the counts, then one
 aligned line per process: its pid, the ports it listens on, its argv.
 The tool's own words are ASCII; the argv and the root, which it echoes,
-keep their characters, a control that would break the line shown as @?@,
-while the JSON form keeps it exact. The first line answers.
+keep their characters; a control that would break the line is shown as
+@?@, while the JSON form keeps it exact. The first line answers.
 -}
 module AgentSessionTools.Ps.Render
     ( renderPs
@@ -12,7 +12,7 @@ import Data.Text (Text)
 
 import Data.Text qualified as T
 
-import AgentSessionTools.Process (Argv (..), Pid (..), ProcessIdentity (..))
+import AgentSessionTools.Process (Argv (..), Pid (unPid), ProcessIdentity (..))
 import AgentSessionTools.Ps (Port (unPort), PsReport (..), RunningProcess (..))
 import AgentSessionTools.Text (plainText, showText)
 

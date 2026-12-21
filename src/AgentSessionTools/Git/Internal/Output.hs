@@ -1,8 +1,6 @@
 {- | What git prints, parsed: the rows of @git status@, the entries of
 @git ls-files --stage@, the records of @git log@ and the added lines of
-@git log -p@, each with the type it reads into beside it. Pure; the
-reads that run git and call these are in "AgentSessionTools.Git", which
-re-exports them.
+@git log -p@, each with the type it reads into beside it. Pure.
 -}
 module AgentSessionTools.Git.Internal.Output
     ( StatusRow (..)

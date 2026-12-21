@@ -5,8 +5,7 @@ rerun is allowed, over the run as read now, the classification saved for
 the job and whether a rerun is recorded ('rerunDecision', the five
 refusals in order); and the poll's next step after the post
 ('nextRerunPoll'). Pure; the shared reads are in
-"AgentSessionTools.Checks.Internal.Read", and the command in
-"AgentSessionTools.Checks" calls them, then the post and the poll.
+"AgentSessionTools.Checks.Internal.Read".
 -}
 module AgentSessionTools.Checks.Internal.Rerun
     ( rollupJob

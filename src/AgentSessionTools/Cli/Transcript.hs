@@ -1,9 +1,7 @@
 {- | The @transcript@ group's specs: @usage@ and @turns@, each with its
 help, its exit list and its request count (none), and the one text each
 stop line names the command by ('usageCommand', 'turnsCommand'). The
-suite ties each exit list to the report's exit function and to the exits
-the report produces, and each request count to the fakes' call count.
-The choices here: @SESSION@ goes through the session reference's parser
+choices here: @SESSION@ goes through the session reference's parser
 (an id, or a path when it holds a @/@ or ends in @.jsonl@), refused in
 the parser's words; @--since TIME@ goes through the shared @--since@
 parse ('parseSince') and @--last N@ through the turn count's parser

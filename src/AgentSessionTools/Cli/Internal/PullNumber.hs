@@ -4,8 +4,7 @@ space, a letter and a number past 'Int'), then 'parsePullNumber' (1 or
 more); the argument that reads it into a command's line, and the check
 that it was given, in the parser's words, which name @N@. A dash-led @N@
 such as @-1@ reaches them only after @--@, since cmdargs reads a
-dash-led word as a flag first. Shared by @threads@ and the @checks@
-commands.
+dash-led word as a flag first.
 -}
 module AgentSessionTools.Cli.Internal.PullNumber
     ( parsePullNumberRaw
