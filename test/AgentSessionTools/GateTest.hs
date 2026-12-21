@@ -68,6 +68,7 @@ import AgentSessionTools.Build
 import AgentSessionTools.Cli.Gate
     ( forgetExitHelp
     , gateRequests
+    , gateStateFileHelp
     , launchExitHelp
     , logExitHelp
     , runExitHelp
@@ -206,6 +207,12 @@ recordTests =
             gatesDirectory stateDir
         assertEqual "the record" "/state/agent-session-tools/example/-srv-example-repo/gates/demo.json" recordFile
         assertEqual "the log" "/tmp/agent-session-tools/example/-srv-example-repo/demo.log" logFile
+    , testCase
+        "the help's state file is the path rule's: gates/<name>.json under the state dir"
+        $ do
+            recordPath (StateDir "/s") demo @?= "/s/gates/demo.json"
+            let relative = T.unpack $ T.replace "<name>" "demo" $ T.pack gateStateFileHelp
+            "/s" </> relative @?= recordPath (StateDir "/s") demo
     ]
   where
     runWords = ["gate", "run", "demo", "--", "sh", "-c", "echo hello; exit 3"]

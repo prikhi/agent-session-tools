@@ -1,9 +1,8 @@
 {-# LANGUAGE TypeFamilies #-}
 
 {- | Time as the tool sees it: the clock and a wait, as an effect. Every
-timed wait in the tree goes through it (a command's poll, the request
-layer's spacing and retries), so a test can run them on a fake clock;
-nothing sleeps there. The real interpreter is the one caller of
+timed wait in the tree goes through it, so a test can run them on a fake
+clock; nothing sleeps there. The real interpreter is the one caller of
 'threadDelay' in the tree (@.hlint.yaml@ fences it).
 -}
 module AgentSessionTools.Clock

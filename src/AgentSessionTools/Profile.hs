@@ -12,8 +12,8 @@ here: the profiles on the machine, listed from the profiles directory,
 and why a profile could not be used (@ProfileError@: the directory
 unlisted, a file unreadable or invalid, the named one not found, no
 profile for the origin, a table the command needs absent), described
-one line per problem, with its exit function beside it. From the
-reader too: the bound's one rule ('parseBound', under
+one line per problem, with its exit function beside it. The reader
+also gives the bound's one rule ('parseBound': above zero and under
 'harnessCeiling') and the key list of each table a command may need.
 -}
 module AgentSessionTools.Profile

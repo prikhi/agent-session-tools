@@ -1,7 +1,6 @@
 {- | What @watch@ reads with: each pull request's window start
 ('windowStart'), the start the report's @since@ names for the set
-('reportSince'), and the whole second before a time ('secondBefore'),
-which a saved window start and the first-poll default go through. A
+('reportSince'), and the whole second before a time ('secondBefore'). A
 window start is the one value the flag @--since@, the state file's
 @since@ and the report's @since@ all hold; "window" in prose is the span
 it opens. Pure.

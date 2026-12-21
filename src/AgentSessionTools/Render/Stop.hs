@@ -6,10 +6,10 @@ local commands (@scan@, @ps@, the @gate@ commands) and of @threads@ and
 @watch@, which read GitHub; two builders for any command, a read or
 write of GitHub that failed ('gitHubStop') and a state file that could
 not be used ('stateStop'); and the next command @doctor@ under the
-run's profile ('doctorNext'). The @checks@
-commands' builders are "AgentSessionTools.Render.Stop.Checks", the
-@pr@ commands' "AgentSessionTools.Render.Stop.Pull" and the
-@transcript@ commands' "AgentSessionTools.Render.Stop.Transcript".
+run's profile ('doctorNext'). The @checks@ commands' builders are
+"AgentSessionTools.Render.Stop.Checks", the @pr@ commands'
+"AgentSessionTools.Render.Stop.Pull" and the @transcript@ commands'
+"AgentSessionTools.Render.Stop.Transcript".
 -}
 module AgentSessionTools.Render.Stop
     ( Stop (..)

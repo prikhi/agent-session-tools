@@ -1,12 +1,12 @@
 {- | One request to GitHub as it goes out: the client (the base URL, the
-User-Agent, the token and its latest request's start), what a request
-is ('Outgoing'; a GraphQL post, 'GraphQLPost'), the URI it goes to
-('requestUri', 'baseUri', with its query parameters, 'Query'), its turn
+User-Agent, the token and its latest request's start), what a request is
+('Outgoing', and a GraphQL post, 'GraphQLPost'), the URI it goes to
+('requestUri', 'baseUri') with its query parameters ('Query'), its turn
 ('waitTurn'), the send with req ('send'; 'sendBare' for the one download
 that leaves the API host and carries no token), 'fetch', which waits the
-turn, sends, retries a read and classifies the reply, and the REST API
-version every request to the API host pins ('apiVersion'). Every wait
-goes through the 'Clock' effect.
+turn, sends, retries a read and classifies the reply ('fetchWith' with a
+classifier of the caller's), and the REST API version every request to
+the API host pins ('apiVersion'). Every wait goes through the 'Clock' effect.
 -}
 module AgentSessionTools.GitHub.Internal.Http.Request
     ( -- * Clients

@@ -4,7 +4,7 @@ table (by identity, or by pid alone for a log's header); a gate's
 liveness, from the supervisor's standing and the log's header and last
 line, or from the record's exit when the log has no @EXIT@ line or
 cannot be used; the log's tail and last line; the seconds elapsed; and
-whether a wait polls again or reports. Pure; the reads are in
+whether a wait polls again or reports. Pure; the shared reads are in
 "AgentSessionTools.Gate.Internal.Read".
 -}
 module AgentSessionTools.Gate.Internal.Wait

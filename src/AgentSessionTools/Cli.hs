@@ -1,8 +1,9 @@
 {- | The command line, parsed purely into a 'Parsed': an 'Invocation' to
 run, or a text (help, the version) to print. Each command is defined
-once, by its spec ("AgentSessionTools.Cli.Internal.Spec"), into the
-typed 'Command'. Its top level lists every command and command group,
-in the order help shows them.
+once, as a 'Spec' in its group's module (the type and its machinery are
+"AgentSessionTools.Cli.Internal.Spec"), and parses into the typed
+'Command'. The program's top level lists every command and command
+group, in the order help shows them.
 -}
 module AgentSessionTools.Cli
     ( parseArgv

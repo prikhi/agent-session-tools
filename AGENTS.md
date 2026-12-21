@@ -301,11 +301,13 @@ a header's first line is its map entry) are in `docs/agents/architecture.md`.
   exit codes it lists are one list per command in the command's spec
   module, tied to the report's exit function by tests (the help to the
   list, and the reports' exits to it); a state file a help names is tied
-  to its path rule by a test; a request count (API requests per run) is a
-  constant with a test against the call count in the fakes' logs (a call
-  through `GitHub.Client`, or a program run that itself asks GitHub).
+  by a test to the function that builds its path; a request count (API
+  requests per run) is a constant with a test against the call count in
+  the fakes' logs (a call through `GitHub.Client`, or a program run that
+  itself asks GitHub).
 
-Checked by: `ModuleRulesTest`; the hlint fences.
+Checked by: `ModuleRulesTest`; the hlint fences; the command groups' tests
+for the ties.
 
 ### Tests
 
@@ -406,7 +408,7 @@ The rules in full, with the exit table, are in `docs/agents/cli.md`.
 - `--dry-run` on every command that posts (a write to GitHub); a local write
   (a state file, a gate's log) has none.
 - The exit codes in every `--help`.
-- Every wait goes through the `Clock` effect.
+- Every timed wait goes through the `Clock` effect.
 - No AI attribution trailer or attribution line anywhere: not in a commit, a
   pull request or a file; the scan and the pull-request pre-checks (the
   checks a writing command runs before it posts) refuse both, by terms held

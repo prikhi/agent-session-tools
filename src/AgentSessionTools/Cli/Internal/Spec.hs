@@ -7,7 +7,7 @@ spec ('commandHelp'): what it does, then its exit codes from the spec's
 own list, its request count and the state files it reads; 'toolVersion'
 is the text @--version@ prints. A flag is built by 'switch' (yes or no)
 or 'valued' (a value through a 'Parse'); 'nonEmptyText' is the 'Parse'
-of a text that is not empty. Two more parses live here: 'parseBoundFlag',
+of a text that is not empty. Two shared parses live here: 'parseBoundFlag',
 a wait's @--bound SECS@ with its help ('boundHelp'), and 'parseSince',
 the parse of a @--since TIME@ flag, RFC 3339 with a zone, with the two
 forms its help and its refusal show ('sinceForms').

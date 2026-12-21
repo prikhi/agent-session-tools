@@ -2,9 +2,8 @@
 rollup with the pull request's facts ('readRollup'), the state file, the
 empty state when there is none yet ('readChecksState'), and one run as
 its latest attempt stands ('readRun'), each through its effect, its
-failure wrapped in the error constructor the command gives; and that
-lift itself ('orFail': an action answering 'Either', lifted into the
-command's 'ExceptT').
+failure wrapped in the error constructor the command gives ('orFail',
+which lifts an action answering 'Either' into the command's 'ExceptT').
 -}
 module AgentSessionTools.Checks.Internal.Read
     ( readRollup

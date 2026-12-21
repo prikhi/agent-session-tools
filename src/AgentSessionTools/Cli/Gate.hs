@@ -1,14 +1,16 @@
 {- | The @gate@ group's specs: @launch@, @run@ (internal: the supervisor
 @launch@ starts), @wait@, @status@, @log@ and @forget@, each with its
-help, its exit list and its request count (none); and the @ps@ spec
-beside the group, as "AgentSessionTools.Cli.Doctor" holds @scan@ beside
-@doctor@. The one choice here: @NAME@ goes through the gate name's
-parser, and the command comes after @--@, since cmdargs reads every
-word after it as an argument.
+help, its exit list and its request count (none), and the state file
+the named commands read, as the help names it ('gateStateFileHelp');
+and the @ps@ spec beside the group, as "AgentSessionTools.Cli.Doctor"
+holds @scan@ beside @doctor@. The one choice here: @NAME@ goes through
+the gate name's parser, and the command comes after @--@, since cmdargs
+reads every word after it as an argument.
 -}
 module AgentSessionTools.Cli.Gate
     ( gate
     , gateRequests
+    , gateStateFileHelp
     , launchExitHelp
     , runExitHelp
     , waitExitHelp
@@ -77,7 +79,7 @@ launch =
                     <> "was dirty. --profile and --json go before --; every word after -- belongs to CMD."
             , exits = launchExitHelp
             , requests = gateRequests
-            , stateFiles = recordStateFile
+            , stateFiles = gateStateFileHelp
             , start = startLine
             , flags = []
             , arguments = ([nameArgument], Just commandArgument)
@@ -97,7 +99,7 @@ run =
                     <> "and write the exit into the record; print nothing."
             , exits = runExitHelp
             , requests = gateRequests
-            , stateFiles = recordStateFile
+            , stateFiles = gateStateFileHelp
             , start = startLine
             , flags = []
             , arguments = ([nameArgument], Just commandArgument)
@@ -120,7 +122,7 @@ wait =
                     <> "exit 4; call again to resume."
             , exits = waitExitHelp
             , requests = gateRequests
-            , stateFiles = recordStateFile
+            , stateFiles = gateStateFileHelp
             , start = startLine
             , flags =
                 [ valued ["bound"] "SECS" (boundHelp "gate") parseBoundFlag $ \value line ->
@@ -143,7 +145,7 @@ status =
                     <> "(its supervisor gone with no EXIT line), and its log's last line."
             , exits = statusExitHelp
             , requests = gateRequests
-            , stateFiles = "every gates/<name>.json"
+            , stateFiles = "every " <> gateStateFileHelp
             , start = startLine
             , flags = []
             , arguments = ([], Nothing)
@@ -162,7 +164,7 @@ gateLog =
                     <> "once it has exited; a command that wrote nothing leaves the header and the EXIT line."
             , exits = logExitHelp
             , requests = gateRequests
-            , stateFiles = recordStateFile
+            , stateFiles = gateStateFileHelp
             , start = startLine
             , flags = []
             , arguments = ([nameArgument], Nothing)
@@ -181,7 +183,7 @@ forget =
                     <> "the gate is neither running nor starting; say what was removed."
             , exits = forgetExitHelp
             , requests = gateRequests
-            , stateFiles = recordStateFile
+            , stateFiles = gateStateFileHelp
             , start = startLine
             , flags = []
             , arguments = ([nameArgument], Nothing)
@@ -209,9 +211,10 @@ ps =
             }
 
 
--- | The state file every named gate command reads, as the help names it.
-recordStateFile :: String
-recordStateFile = "gates/<name>.json"
+-- | The state file every named gate command reads, as the help names it;
+-- 'AgentSessionTools.Gate.recordPath' builds its path.
+gateStateFileHelp :: String
+gateStateFileHelp = "gates/<name>.json"
 
 
 -- | The requests one run of any gate command makes: none.

@@ -1,5 +1,5 @@
-{- | What @watch@ decides from one poll of one pull request ('PollFacts',
-what the poll saw): which of its facts are news against the state saved,
+{- | What @watch@ decides from one poll of one pull request: which of its
+facts ('PollFacts', what the poll saw) are news against the state saved,
 and the state the poll leaves ('newsOf'); one function per kind of news
 (a conversation comment, a review, a line comment, a thread, the head,
 the required checks, the mergeable value, the pull request's state),

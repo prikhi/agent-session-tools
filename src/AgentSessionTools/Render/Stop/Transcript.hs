@@ -1,9 +1,9 @@
 {- | The @transcript@ commands' stop builder: why @usage@ or @turns@
 could not find or read a session, in the one stop-line form of
-"AgentSessionTools.Render.Stop", whose what, where and why are folded as
-any echoed text is; the stop line carries no next command, since
-there is nothing of the tool's to remove and no step of its own to run
-again.
+"AgentSessionTools.Render.Stop", whose @what@, @site@ and @why@ are
+folded as any echoed text is; the stop line carries no next command,
+since there is nothing of the tool's to remove and no step of its own to
+run again.
 -}
 module AgentSessionTools.Render.Stop.Transcript
     ( transcriptStop

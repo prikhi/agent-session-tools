@@ -5,6 +5,7 @@ characters, folded by 'plainText' (a control that would break a line is
 shown as @?@). A body is split on its newlines, and a carriage return
 that ends a line is dropped (the entry "A body's lines are split on the
 newline, a carriage return before it dropped" in @docs/agents/decisions.md@).
+Each piece has one home here, so no renderer spells its own.
 -}
 module AgentSessionTools.Render.Conversation
     ( bodyLines

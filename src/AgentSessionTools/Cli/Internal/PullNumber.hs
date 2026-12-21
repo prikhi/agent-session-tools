@@ -1,4 +1,4 @@
-{- | The @N@ argument: a pull number from the command line through
+{- | The shared @N@ argument: a pull number from the command line through
 'readDecimal' (which refuses a sign, a space, a letter and a number past
 'Int'), then 'parsePullNumber' (1 or more), refused in words that name
 @N@ ('parsePullNumberRaw'). 'numberArgument' reads it into a command's

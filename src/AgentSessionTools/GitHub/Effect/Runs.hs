@@ -6,9 +6,9 @@ took: skipped, or cancelled before a runner took it), one run by id, a
 run's latest jobs (paged), and the newest completed runs of a workflow
 on a branch (one page, bounded). A function whose effects include 'Runs'
 and no write effect can only read them. The requests each operation
-makes are a number beside the interpreter, for the paged job listing a
-function of the jobs' count; the paths and a job's path segments
-('jobSegments') are functions after them.
+makes (a number, or for the paged job listing a function of the jobs'
+count), the paths and a job's path segments ('jobSegments') are at
+the module's foot.
 -}
 module AgentSessionTools.GitHub.Effect.Runs
     ( Runs (..)

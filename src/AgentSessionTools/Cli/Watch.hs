@@ -1,12 +1,11 @@
 {- | The @watch@ spec: its help, its one exit list, its request count,
 and its state file as the help names it ('watchStateFileHelp'). The
-choices here: the numbers are the rest arguments (what takes the
-rest, after the positional ones), zero or more, each through the shared
-pull number parser; @--since TIME@ is RFC 3339 with a zone (@Z@ or an
-offset), through the shared @--since@ parse
-("AgentSessionTools.Cli.Internal.Spec"); @--bound@ goes through the
-bound rule every wait shares; @--bound@ or @--wake@ without @--wait@ is
-refused, naming @--wait@.
+choices here: the numbers are the spec's rest argument (watch has no
+positional one), zero or more, each through the shared pull number
+parser; @--since TIME@ is RFC 3339 with a zone (@Z@ or an offset),
+through the shared @--since@ parse ("AgentSessionTools.Cli.Internal.Spec");
+@--bound@ goes through the bound rule every wait shares; @--bound@ or
+@--wake@ without @--wait@ is refused, naming @--wait@.
 -}
 module AgentSessionTools.Cli.Watch
     ( watch

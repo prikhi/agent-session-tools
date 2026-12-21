@@ -1,13 +1,13 @@
 {- | The @pr@ group's specs: @open@, @ready@, @body@ and @files@, each
-with its help, its exit list and its request count; the text each stop
-line names a command by ('openCommand' and its siblings, with
-'openCommandWords' the words as a list); and the state file @open@ and
-@body@ keep, as the help names it ('pullStateFileHelp'). The choices
-here: @--title@ parses at the command line (one line, trimmed, not
-empty: 'parseTitle' is the rule); @N@ goes through the shared pull
-number argument; @FILE@ is @body@'s second positional, and @--current@
-its other form; @--current@ posts nothing, so @--current@ with
-@--dry-run@ is a usage error ('bodySource' refuses it). A name ending
+with its help, its exit list and its request count; each command's words
+as one text ('openCommand', 'readyCommand', 'bodyCommand',
+'filesCommand'; 'openCommandWords', the words of @pr open@ as a list);
+and the state file @open@ and @body@ keep, as the help names it
+('pullStateFileHelp'). The choices here: @--title@ parses at the command
+line (one line, trimmed, not empty: 'parseTitle' is the rule); @N@ goes
+through the shared pull number argument; @FILE@ is @body@'s second
+positional, and @--current@ its other form, which posts nothing, so with
+@--dry-run@ it is a usage error ('bodySource' refuses it). A name ending
 in @Requests@ is a request count, the effects' convention. The command
 lines as they are read, and their setters, are
 "AgentSessionTools.Cli.Internal.PullLine".
