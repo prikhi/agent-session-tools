@@ -404,6 +404,7 @@ lawTests =
         assertContains "WARN in its place when a model with tokens has no price row" usageHelp
         assertContains "when any assistant record was left out (no message id, model or usage, so its tokens" usageHelp
         assertContains "cache-write tokens come in a five-minute tier and a one-hour tier" usageHelp
+        assertContains "and the cache-write price is the five-minute tier's" usageHelp
         assertContains
             "one WARN line when the one-hour tier's tokens are not 0 (they are priced at the five-minute rate"
             usageHelp
@@ -412,7 +413,10 @@ lawTests =
             usageHelp
         assertContains "Under --json the cost is to the microdollar (six decimals)" usageHelp
         assertContains
-            "A session not found exits 2; a projects dir that could not be listed, a file that could not be read,"
+            "A session not found exits 2; a projects dir or a subagents dir that could not be listed,"
+            usageHelp
+        assertContains
+            "a subagents dir that could not be listed, a file that could not be read, or a line that does not decode,"
             usageHelp
         assertContains "or a line that does not decode, 6, naming the dir or the file and the line" usageHelp
         assertContains "Requests per run: 0" usageHelp
@@ -429,6 +433,7 @@ lawTests =
         assertContains
             "A session not found exits 2; a projects dir that could not be listed, a file that could not be read,"
             turnsHelp
+        assertContains "a file that could not be read, or a line that does not decode, 6." turnsHelp
         assertContains "State files: none" turnsHelp
         assertNotContains "2 s" turnsHelp
         turnsFlags <- T.unwords . T.words <$> shownHelp ["transcript", "turns", "--help"]

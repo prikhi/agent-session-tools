@@ -198,6 +198,8 @@ turnTests :: [TestTree]
 turnTests =
     [ testCase "a record of each channel is a turn in that channel at its time, with its role in a queued message" $ do
         turnOf (UserRecord $ humanUser "x") @?= Just (Candidate (turnAt start [Typed] "x") NotQueued)
+        turnOf (UserRecord $ (humanUser "x") {promptSource = Just "typed"})
+            @?= Just (Candidate (turnAt start [Typed] "x") NotQueued)
         turnOf (UserRecord $ queuedUser "x") @?= Just (Candidate (turnAt start [Typed] "x") DeliveredAsTurn)
         turnOf (AttachmentRecord $ attachmentOf "queued_command" (Just "human") (Just "x"))
             @?= Just (Candidate (turnAt start [QueuedCommand] "x") DeliveredAsAttachment)
@@ -267,11 +269,13 @@ joinTests =
     , testCase "the same text twice in one channel within the window stays two turns: the join is across channels" $
         oneTurnPerMessage [enqueue start "x", enqueue (later 1) "x"]
             @?= [turnAt start [QueueOperation] "x", turnAt (later 1) [QueueOperation] "x"]
-    , testCase "different texts within the window stay two turns; so do texts apart by a trailing space" $ do
+    , testCase "different texts within the window stay two turns: by a letter, a space or case" $ do
         oneTurnPerMessage [enqueue start "x", attached (later 1) "y"]
             @?= [turnAt start [QueueOperation] "x", turnAt (later 1) [QueuedCommand] "y"]
         oneTurnPerMessage [enqueue start "x", attached (later 1) "x "]
             @?= [turnAt start [QueueOperation] "x", turnAt (later 1) [QueuedCommand] "x "]
+        oneTurnPerMessage [enqueue start "x", attached (later 1) "X"]
+            @?= [turnAt start [QueueOperation] "x", turnAt (later 1) [QueuedCommand] "X"]
     , testCase "every kept turn is searched: a second message between an enqueue and its delivery does not hide it" $
         oneTurnPerMessage [enqueue start "x", enqueue (later 0.5) "y", attached (later 1) "x"]
             @?= [turnAt start [QueueOperation, QueuedCommand] "x", turnAt (later 0.5) [QueueOperation] "y"]

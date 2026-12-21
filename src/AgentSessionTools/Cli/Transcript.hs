@@ -94,8 +94,8 @@ usage =
                     <> "first directory beneath projects-dir, in name order, that holds it, or a jsonl's path (a "
                     <> "word holding a / or ending in .jsonl); the report names the file found. Under --json the "
                     <> "cost is to the microdollar (six decimals). A session not found exits 2; a projects dir "
-                    <> "that could not be listed, a file that could not be read, or a line that does not decode, "
-                    <> "6, naming the dir or the file and the line."
+                    <> "or a subagents dir that could not be listed, a file that could not be read, or a line "
+                    <> "that does not decode, 6, naming the dir or the file and the line."
             , exits = usageExitHelp
             , requests = usageRequests
             , stateFiles = "none"

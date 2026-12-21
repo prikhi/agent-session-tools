@@ -125,13 +125,18 @@ tests =
                     (onFake, _, _) = runPureEff $ runFake world $ runFilesFake $ (,) <$> readLink link <*> readLink none
                 real @?= onFake
                 real @?= (Right "/some/where", Left (FileFailure none Missing))
-        , testCase "a directory that is not there cannot be listed; each problem's line is ASCII and names the next step" $
+        , testCase "a directory that is not there cannot be listed; each problem's line is ASCII, the named ones with a next step" $
             withSystemTempDirectory "files" $ \dir -> do
                 listed <- runEff $ runFilesIO $ listFiles (dir </> "none")
                 listed @?= Left (FileFailure (dir </> "none") Missing)
                 mapM_
                     (assertPlainAscii . describeFileProblem)
                     [Missing, NoPermission, WrongKind, AlreadyThere, DiskFull, OtherIO "x"]
+                -- The step follows the "; " of a named problem's line; an
+                -- unnamed IO error carries the disk's text alone.
+                mapM_
+                    (assertContains "; " . describeFileProblem)
+                    [Missing, NoPermission, WrongKind, AlreadyThere, DiskFull]
                 assertContains "check the path" $ describeFileFailure $ FileFailure "f" Missing
                 assertContains "f: " $ describeFileFailure $ FileFailure "f" Missing
         ]

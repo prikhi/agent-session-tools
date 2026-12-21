@@ -26,7 +26,6 @@ module AgentSessionTools.Transcript
     , turns
     ) where
 
-import Control.Monad.Trans.Class (lift)
 import Control.Monad.Trans.Except (ExceptT (..), runExceptT)
 import Data.Bifunctor (first)
 import Data.Functor ((<&>))
@@ -38,7 +37,7 @@ import System.FilePath (takeBaseName, takeExtension, (</>))
 
 import Data.Text qualified as T
 
-import AgentSessionTools.Files (FileFailure (..), Files, listEntries, pathExists, readBytes)
+import AgentSessionTools.Files (FileFailure (..), FileProblem (..), Files, listEntries, pathExists, readBytes)
 import AgentSessionTools.Profile (ModelName, ModelPrices, ProjectsDir (..))
 import AgentSessionTools.Transcript.Failure
     ( ProjectsDirUnlistedData (..)
@@ -201,16 +200,20 @@ readTranscript kind path =
 -- subagents; one that cannot be listed is 'SubagentsDirUnlisted'; a
 -- jsonl that cannot be read or does not decode, or a meta that is there
 -- and cannot be read, is 'TranscriptUnreadable' naming it; a meta
--- absent, undecodable or without a description gives none.
+-- absent, undecodable or without a description gives none. The listing
+-- itself tells absent from refused (its 'Missing' against any other
+-- problem): a stat first would read a dir that could not be looked at
+-- as absent and undercount in silence.
 readSubagents :: (Files :> es) => FilePath -> Eff es (Either TranscriptError [SubagentFile])
 readSubagents directory = runExceptT $ do
-    there <- lift $ pathExists directory
-    if there
-        then do
-            entries <- ExceptT $ first unlisted <$> listEntries directory
-            traverse readSubagent [entry | entry <- entries, takeExtension entry == jsonlExtension]
-        else pure []
+    entries <- ExceptT $ subagentEntries <$> listEntries directory
+    traverse readSubagent [entry | entry <- entries, takeExtension entry == jsonlExtension]
   where
+    subagentEntries = \case
+        Right entries -> Right entries
+        Left failure
+            | failure.problem == Missing -> Right []
+            | otherwise -> Left $ unlisted failure
     unlisted failure = SubagentsDirUnlisted SubagentsDirUnlistedData {dir = failure.path, problem = failure.problem}
     readSubagent entry = do
         let file = directory </> entry

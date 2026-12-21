@@ -243,6 +243,10 @@ usageTests =
             @?= Left (SubagentsDirUnlisted SubagentsDirUnlistedData {dir = subagentsDir, problem = NoPermission})
         runUsage (ById exampleSession) world {readRefused = refuse oldSubagentFile}
             @?= Left (TranscriptUnreadable $ unreadable SubagentJsonl oldSubagentFile NoPermission)
+        -- A dir the disk refuses to list is the stop even when nothing is
+        -- known under it: the listing's refusal is read, not a stat first.
+        runUsage (ById exampleSession) (mainFileAlone world) {readRefused = refuse subagentsDir}
+            @?= Left (SubagentsDirUnlisted SubagentsDirUnlistedData {dir = subagentsDir, problem = NoPermission})
     , testCase "a file under the subagents dir that is not a jsonl is not a subagent: the report is unchanged" $ do
         world <- fixtureWorld
         plain <- assertRight $ runUsage (ById exampleSession) world
