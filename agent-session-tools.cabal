@@ -157,7 +157,9 @@ library
       AgentSessionTools.Render.Stop.Pull
       AgentSessionTools.Render.Stop.Transcript
       AgentSessionTools.Scan
+      AgentSessionTools.Scan.Internal.Allow
       AgentSessionTools.Scan.Render
+      AgentSessionTools.Scan.Types
       AgentSessionTools.State
       AgentSessionTools.Text
       AgentSessionTools.Threads

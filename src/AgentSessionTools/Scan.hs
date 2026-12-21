@@ -13,7 +13,9 @@ commit message's line, or a line a commit added, and what each allow
 entry let stand) has its exit function beside it: exit 1 when any term
 is found. Why the scan could not run ('ScanError': git could not answer,
 a tracked file could not be read, or an allow entry names a path git
-does not track) has its exit function beside it.
+does not track) has its exit function beside it. The hit and allow
+types are "AgentSessionTools.Scan.Types", re-exported here; what the
+allow entries decide is "AgentSessionTools.Scan.Internal.Allow".
 -}
 module AgentSessionTools.Scan
     ( -- * The report
@@ -43,14 +45,12 @@ import Data.Aeson (ToJSON)
 import Data.Bifunctor (first)
 import Data.ByteString (ByteString)
 import Data.List.NonEmpty (NonEmpty)
-import Data.Maybe (listToMaybe, mapMaybe)
+import Data.Maybe (mapMaybe)
 import Effectful (Eff, (:>))
 import GHC.Generics (Generic)
 import System.FilePath ((</>))
 
 import Data.ByteString qualified as BS
-import Data.List.NonEmpty qualified as NE
-import Data.Set qualified as Set
 
 import AgentSessionTools.Exit (Exit (..))
 import AgentSessionTools.Files (FileFailure (..), FileProblem (..), Files, readBytes)
@@ -67,9 +67,18 @@ import AgentSessionTools.Git
     , mergeBase
     , trackedFiles
     )
-import AgentSessionTools.GitHub.Types (Sha)
-import AgentSessionTools.Private (Hit (..), Term, everyHit, everyTerm, matchesAlike, within)
-import AgentSessionTools.Profile (AllowEntry (..), PrivateProfile (..), Profile (..), ProfileEntry (..))
+import AgentSessionTools.Private (Hit (..), Term, everyHit, everyTerm, within)
+import AgentSessionTools.Profile (AllowEntry, PrivateProfile (..), Profile (..), ProfileEntry (..))
+import AgentSessionTools.Scan.Internal.Allow (allowHits, untrackedAllowPaths)
+import AgentSessionTools.Scan.Types
+    ( AllowedHits (..)
+    , HitSite (..)
+    , InAddedLineData (..)
+    , InCommitData (..)
+    , InFileData (..)
+    , PrivateTermHit (..)
+    , UntrackedAllowPath (..)
+    )
 import AgentSessionTools.Text (decodeLenient)
 
 
@@ -97,104 +106,6 @@ data ScanReport = ScanReport
 
 
 instance ToJSON ScanReport
-
-
--- | A private term found by scan; exit 1 when any.
-data PrivateTermHit = PrivateTermHit
-    { site :: HitSite
-    -- ^ Where the term was found.
-    , term :: Term
-    -- ^ The term, as configured.
-    }
-    deriving stock (Eq, Show, Generic)
-
-
-instance ToJSON PrivateTermHit
-
-
--- | Where a hit sits.
-data HitSite
-    = -- | In a tracked file as it is on disk.
-      InFile InFileData
-    | -- | In a commit's message.
-      InCommit InCommitData
-    | -- | In a line a commit added, whether or not the line is still in
-      -- the tree.
-      InAddedLine InAddedLineData
-    deriving stock (Eq, Show, Generic)
-
-
-instance ToJSON HitSite
-
-
--- | A hit in the working tree.
-data InFileData = InFileData
-    { file :: FilePath
-    -- ^ Relative to the checkout root.
-    , lineNumber :: Int
-    -- ^ Counted from 1.
-    }
-    deriving stock (Eq, Show, Generic)
-
-
-instance ToJSON InFileData
-
-
--- | A hit in a commit message.
-data InCommitData = InCommitData
-    { commit :: Sha
-    -- ^ The commit.
-    , lineNumber :: Int
-    -- ^ Counted from 1, the subject the first line.
-    }
-    deriving stock (Eq, Show, Generic)
-
-
-instance ToJSON InCommitData
-
-
--- | A hit in a line a commit added.
-data InAddedLineData = InAddedLineData
-    { commit :: Sha
-    -- ^ The commit that added the line.
-    , file :: FilePath
-    -- ^ The file the line was added to, relative to the checkout root, as
-    -- the commit names it.
-    , lineNumber :: Int
-    -- ^ The line's number in the file as the commit left it, counted
-    -- from 1: @git show <commit>:<file>@ shows it there.
-    }
-    deriving stock (Eq, Show, Generic)
-
-
-instance ToJSON InAddedLineData
-
-
--- | The file a hit sits in: a tracked file's path, or the file a commit
--- added the line to; a commit message is in no file.
-siteFile :: HitSite -> Maybe FilePath
-siteFile = \case
-    InFile inFile -> Just inFile.file
-    InCommit _ -> Nothing
-    InAddedLine inLine -> Just inLine.file
-
-
--- | One allow entry of the profile in use, and the hits it let stand.
-data AllowedHits = AllowedHits
-    { term :: Term
-    -- ^ The entry's term, as configured.
-    , paths :: NonEmpty FilePath
-    -- ^ The files the entry names.
-    , hitsAllowed :: Int
-    -- ^ The hits of the term in those files, in the tree and in the lines
-    -- commits added there, that the report's hits leave out: one hit per
-    -- line per spelling of the term, so a line holding a term two profiles
-    -- spell alike counts twice.
-    }
-    deriving stock (Eq, Show, Generic)
-
-
-instance ToJSON AllowedHits
 
 
 -- | Done with no hit; the subject failed with any.
@@ -277,46 +188,6 @@ scan input = runExceptT $ do
                ]
 
 
--- | Every path of the allow entries that git does not track, with its
--- entry's term, in the entries' order, as the Left; Right when every
--- path is tracked. From one entry naming @a.cabal@ and @gone.txt@ over
--- the tracked @a.cabal@ it is @gone.txt@ with that entry's term.
-untrackedAllowPaths :: [AllowEntry] -> [TrackedFile] -> Either (NonEmpty UntrackedAllowPath) ()
-untrackedAllowPaths entries files = maybe (Right ()) Left $ NE.nonEmpty untracked
-  where
-    tracked = Set.fromList $ map (.path) files
-    untracked =
-        [ UntrackedAllowPath {term = entry.term, path}
-        | entry <- entries
-        , path <- NE.toList entry.paths
-        , not $ Set.member path tracked
-        ]
-
-
--- | The hits no allow entry lets stand, in their order, and each entry
--- with the count it let stand. An entry lets a hit stand when the hit's
--- term matches the entry's alike ('matchesAlike': another profile may
--- spell it in another case) and the hit sits in a file the entry names;
--- a hit two entries allow counts for the first. From the hits of @me@ in
--- @a.cabal@ and in a commit message, with one entry allowing @me@ in
--- @a.cabal@, it is the commit message's hit, and that entry with 1.
-allowHits :: [AllowEntry] -> [PrivateTermHit] -> ([PrivateTermHit], [AllowedHits])
-allowHits entries found =
-    ( [hit | (hit, Nothing) <- judged]
-    , [ AllowedHits
-            { term = entry.term
-            , paths = entry.paths
-            , hitsAllowed = length [() | (_, Just allowing) <- judged, allowing == position]
-            }
-      | (position, entry) <- numbered
-      ]
-    )
-  where
-    numbered = zip [0 :: Int ..] entries
-    judged = [(hit, listToMaybe [position | (position, entry) <- numbered, allows entry hit]) | hit <- found]
-    allows entry hit = matchesAlike entry.term hit.term && maybe False (`elem` entry.paths) (siteFile hit.site)
-
-
 -- | What scanning the files found so far.
 data FilesScanned = FilesScanned
     { scanned :: Int
@@ -381,16 +252,6 @@ data ScanError
       -- hides nothing today and would hide a hit tomorrow, so the scan
       -- does not run.
       AllowPathsUntracked (NonEmpty UntrackedAllowPath)
-    deriving stock (Eq, Show)
-
-
--- | A path an allow entry names that git does not track.
-data UntrackedAllowPath = UntrackedAllowPath
-    { term :: Term
-    -- ^ The entry's term, as configured.
-    , path :: FilePath
-    -- ^ The path, as the profile gives it.
-    }
     deriving stock (Eq, Show)
 
 
