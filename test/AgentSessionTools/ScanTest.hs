@@ -1,30 +1,43 @@
 {- | @scan@: hits in files, in commit messages and in the lines commits
 added, on the fake checkout and on scratch repositories; a binary file,
 a symbolic link and a submodule skipped and counted; a tracked file gone
-from the disk left out; the two terms held in code always among the
-terms, pinned by independent spellings; the union of every profile's
-terms; the no-base path; the allow entries (a term standing in the
-named paths and a hit everywhere else, the counts, a path git does not
-track); no GitHub call; the golden of the @--json@ form.
+from the disk left out; the two terms built into the tool always among
+the terms, pinned by independent spellings; the union of every profile's
+terms; the scan with no merge base; the allow entries (a term allowed at
+the named paths and a hit everywhere else; the counts; terms equal up to
+letter case, and a word-end spelling apart; a path git does not track, a
+directory among them, stopping the scan before any file is read; no
+entry allowing a term built into the tool, or a line under a header git
+quoted); no GitHub call; the golden of the @--json@ form.
 
-Coverage gaps: the wiring's four lines
-("Console.AgentSessionTools.Command.Doctor", @runScan@: the base from
-the profile in use through @defaultBaseRef@, the terms through
-'scanTerms', the allow entries of the profile in use through
-@profileInUse@, and the stops' printing through @scanStops@ and
-@orStops@) are outside the suite's reach, as every wiring module is; the
-close's four live runs are their receipt (@scan@ over the tool's own
-tree with the profile in use, OK with no hit; a scratch checkout under a
-profile allowing a term at a path, one @allowed@ line; the same checkout
-under a profile with no entry while another profile on the machine
-allows that term at a path the checkout does not track, the scan running
-with no stop; a profile whose allow entries name two paths git does not
-track, two stop lines and exit 2).
+Coverage gaps: the wiring's four lines in
+"Console.AgentSessionTools.Command.Doctor" (@runScan@) are outside the
+suite's reach, as every wiring module is. They are: the base from the
+profile in use (@defaultBaseRef@); the terms ('scanTerms'); the allow
+entries of the profile in use alone (@profileInUse@); the stops'
+printing (@scanStops@, @orStops@). Five live runs at the close check
+them by hand:
+
+- @scan@ over the tool's own tree with the profile in use: @OK: no
+  private term@, exit 0.
+- A scratch checkout under a profile whose @[[private.allow]]@ entry
+  allows a term at a path: one @allowed@ line, and @1 hit allowed@ on
+  the verdict line.
+- The same checkout under a profile with no entry, while another profile
+  on the machine allows that term at a path the checkout does not track:
+  the term a hit, exit 1, and no stop line (were every profile's entries
+  pooled, the untracked path would stop the scan, exit 2).
+- A profile whose allow entries name two paths git does not track: two
+  stop lines and exit 2.
+- A scratch checkout under a profile whose @default-base@ names a branch
+  other than origin's @HEAD@: the verdict's commit count is the commits
+  since that branch.
 -}
 module AgentSessionTools.ScanTest
     ( tests
     ) where
 
+import Data.Foldable (for_)
 import Data.List (nub, sortOn)
 import Data.List.NonEmpty (NonEmpty (..))
 import Effectful (runEff, runPureEff)
@@ -67,9 +80,16 @@ import AgentSessionTools.Git
     )
 import AgentSessionTools.GitHub.Fake (runActivityFake, runPullsFake)
 import AgentSessionTools.Golden (assertGolden)
-import AgentSessionTools.Private (Term, attributionLine, attributionTrailer, parseTerm, renderTerm)
+import AgentSessionTools.Private (Term, attributionLine, attributionTrailer, heldTerms, parseTerm, renderTerm)
 import AgentSessionTools.Process (runProcessIO)
-import AgentSessionTools.Profile (AllowEntry (..), ProfileEntry (..), ProfileName (..), parseProfile)
+import AgentSessionTools.Profile
+    ( AllowEntry (..)
+    , PrivateProfile (..)
+    , Profile (..)
+    , ProfileEntry (..)
+    , ProfileName (..)
+    , parseProfile
+    )
 import AgentSessionTools.Render (renderScan)
 import AgentSessionTools.Scan
     ( AllowedHits (..)
@@ -111,11 +131,11 @@ tests =
                     ]
             exitCode (scanExit report) @?= exitCode SubjectFailed
             assertGolden "scan.json" report
-        , testCase "the attribution trailer, spelled independently in a commit body, is found by the term held in code" $ do
+        , testCase "the attribution trailer, spelled independently in a commit body, is found by the built-in term" $ do
             report <- assertRight $ scanWith (BaseRef "origin/HEAD") (scanTerms [])
             report.commitsScanned @?= 2
             report.hits @?= [PrivateTermHit (InCommit $ InCommitData oldest 3) attributionTrailer]
-        , testCase "the attribution line, spelled independently in a commit body, is found by the term held in code" $ do
+        , testCase "the attribution line, spelled independently in a commit body, is found by the built-in term" $ do
             let body = "Add\n\n" <> T.replace "_" " " "Generated_with_Cl" <> "aude Code"
                 world = fakeWorld {checkout = fmap (\held -> held {history = [Commit newest body]}) fakeWorld.checkout}
             report <- assertRight $ runScan world ScanInput {root, base = headBase, terms = scanTerms [], allow = []}
@@ -126,7 +146,9 @@ tests =
             report.commitsScanned @?= 2
             length [() | PrivateTermHit (InCommit _) _ <- report.hits] @?= 2
         , testCase
-            "the terms are every profile's, each spelling once, plus the two held in code; no [private], none"
+            ( "the terms are every profile's, each spelling once, plus the two built into the tool; a profile"
+                <> " with no [private] table adds none"
+            )
             $ do
                 terms <- unionTerms
                 map renderTerm terms
@@ -211,7 +233,9 @@ tests =
                 T.takeWhile (/= '\n') (renderScan report)
                     @?= "OK: no private term in 3 files and 1 commit (1 symbolic link, 1 submodule skipped)"
         , testCase
-            "an allowed term stands at its path, in the file and in its added lines; elsewhere and in a message, a hit"
+            ( "a term is allowed at its entry's path, in the file and in its added lines; at another path and"
+                <> " in a message, a hit"
+            )
             $ withScratchRepo
             $ \repo -> do
                 writeIn repo "pkg/a.cabal" "name: a\nmaintainer: maintainer@example.org\n"
@@ -226,7 +250,7 @@ tests =
                         ]
                 report.allowed @?= [AllowedHits {term = maintainer, paths = "pkg/a.cabal" :| [], hitsAllowed = 2}]
                 exitCode (scanExit report) @?= exitCode SubjectFailed
-        , testCase "with every hit in an allowed path the scan passes, and the report counts what the entry let stand" $
+        , testCase "with every hit in an allowed path the scan passes, and the report counts what the entry allowed" $
             withScratchRepo $ \repo -> do
                 writeIn repo "pkg/a.cabal" "name: a\nmaintainer: maintainer@example.org\n"
                 _ <- commitIn repo "Add the package"
@@ -237,20 +261,36 @@ tests =
                 exitCode (scanExit report) @?= exitCode Done
                 renderScan report
                     @?= T.unlines
-                        [ "OK: no private term in 2 files and 1 commit, 2 hits let stand"
-                        , "allowed pkg/a.cabal  maintainer@example.org  2 hits let stand"
+                        [ "OK: no private term in 2 files and 1 commit, 2 hits allowed"
+                        , "allowed pkg/a.cabal  maintainer@example.org  2 hits"
                         ]
         , testCase
-            "an entry allows its term in any letter case, no other term; a hit two entries allow counts for the first"
+            ( "an entry covers every term equal to its own up to letter case, no other term; a line counts once"
+                <> " per spelling the scan runs with; a hit two entries allow counts for the first"
+            )
             $ do
-                union <- unionTerms
-                -- The profile in use lists the term in another case than the profile whose list spells
-                -- it Private/; the scan runs with both spellings, so a line holding the term counts twice.
-                let upper = term "PRIVATE/"
-                    first' = AllowEntry {term = upper, paths = "a.txt" :| []}
-                    again = AllowEntry {term = private, paths = "a.txt" :| ["blob.bin"]}
-                    host = AllowEntry {term = secretHost, paths = "blob.bin" :| []}
-                    input = ScanInput {root, base = mainBase, terms = union <> [upper], allow = [first', again, host]}
+                -- The profile in use spells the term PRIVATE/ and another profile Private/, so the scan runs
+                -- with both spellings ('scanTerms' over every profile): each of a.txt's two lines holding
+                -- the term gives two hits, four in all, and the first entry allows all four. The entries are
+                -- the profile in use's, parsed from it.
+                inUse <-
+                    entry "d" $
+                        T.unlines
+                            [ "[private]"
+                            , "terms = [\"PRIVATE/\", \"Private/\", \"secret-host\"]"
+                            , "[[private.allow]]"
+                            , "term = \"PRIVATE/\""
+                            , "paths = [\"a.txt\"]"
+                            , "[[private.allow]]"
+                            , "term = \"Private/\""
+                            , "paths = [\"a.txt\", \"blob.bin\"]"
+                            , "[[private.allow]]"
+                            , "term = \"secret-host\""
+                            , "paths = [\"blob.bin\"]"
+                            ]
+                others <- unionEntries
+                let allow = maybe [] (.allow) inUse.profile.private
+                    input = ScanInput {root, base = mainBase, terms = scanTerms $ others <> [inUse], allow}
                 report <- assertRight $ runScan fakeWorld input
                 report.hits
                     @?= [ PrivateTermHit (InFile $ InFileData "a.txt" 3) secretHost
@@ -259,8 +299,8 @@ tests =
                 map (.hitsAllowed) report.allowed @?= [4, 0, 0]
                 assertGolden "scan-allowed.json" report
         , testCase "an allow entry naming a path git does not track stops the scan, each such path named; exit 2" $ do
-            -- gone.txt is tracked though no file is on the disk, so it is not named: the stop asks git,
-            -- never the disk, which the empty disk shows.
+            -- a.txt and gone.txt are tracked (fakeWorld) but absent from the empty disk, and neither is
+            -- named: the stop reads git's tracked list, never the disk.
             let stale = AllowEntry {term = private, paths = "a.txt" :| ["nope.txt", "gone.txt"]}
                 other = AllowEntry {term = secretHost, paths = "missing/b.txt" :| []}
                 staleInput = ScanInput {root, base = mainBase, terms = [], allow = [stale, other]}
@@ -272,7 +312,9 @@ tests =
                     )
             exitCode (scanErrorExit failure) @?= exitCode UsageError
         , testCase
-            "an entry at a/b.cabal lets nothing stand at a/b.cabal.bak, never a prefix; one at the directory a stops"
+            ( "an entry at a/b.cabal allows nothing at a/b.cabal.bak, never a prefix; an entry naming the"
+                <> " directory `a` stops the scan"
+            )
             $ do
                 let paths = ["a/b.cabal", "a/b.cabal.bak"]
                     world =
@@ -320,43 +362,65 @@ tests =
                     , PrivateTermHit (InCommit $ InCommitData newest 3) hostEnd
                     ]
             report.allowed @?= [AllowedHits {term = hostEnd, paths = "a.txt" :| [], hitsAllowed = 1}]
-        , testCase "an entry built with a term held in code lets nothing stand, however the entry was made" $ do
-            -- The parser refuses such an entry; a caller that builds one by hand gets the same answer.
-            let held = AllowEntry {term = attributionTrailer, paths = "a.txt" :| []}
-                world =
-                    fakeWorld
-                        { disk = Map.fromList [(root <> "/a.txt", TE.encodeUtf8 $ trailerKey <> " Someone\n")]
-                        , checkout = fmap (\checkout -> checkout {history = [Commit newest "Clean"]}) fakeWorld.checkout
-                        }
-                input = ScanInput {root, base = headBase, terms = scanTerms [], allow = [held]}
-            report <- assertRight $ runScan world input
-            report.hits @?= [PrivateTermHit (InFile $ InFileData "a.txt" 1) attributionTrailer]
-            report.allowed @?= [AllowedHits {term = attributionTrailer, paths = "a.txt" :| [], hitsAllowed = 0}]
-            exitCode (scanExit report) @?= exitCode SubjectFailed
-        , testCase "an added line under a +++ header git quoted stays a hit, even for an entry naming that text" $ do
-            -- git prints the header of tab<TAB>here.txt as "tab\there.txt", quotes and all; a tracked file
-            -- named with those very characters is another file, and its entry must not cover the first.
-            let quoted = "\"tab\\there.txt\""
-                allowEntry = AllowEntry {term = private, paths = quoted :| []}
-                line = AddedLine {commit = newest, file = quoted, lineNumber = 1, text = "Private/ x"}
-                world =
-                    fakeWorld
-                        { disk = Map.empty
-                        , checkout =
-                            fmap
-                                ( \checkout ->
-                                    checkout
-                                        { tracked = [TrackedFile {path = quoted, kind = RegularFile}]
-                                        , history = [Commit newest "Add a line"]
-                                        , added = [line]
-                                        }
-                                )
-                                fakeWorld.checkout
-                        }
-                input = ScanInput {root, base = headBase, terms = [private], allow = [allowEntry]}
-            report <- assertRight $ runScan world input
-            report.hits @?= [PrivateTermHit (InAddedLine $ InAddedLineData newest quoted 1) private]
-            map (.hitsAllowed) report.allowed @?= [0]
+        , testCase
+            ( "an entry naming a term built into the tool allows nothing, in the tool's spelling or in upper"
+                <> " case, for both such terms; the verdict carries no total at 0"
+            )
+            $ do
+                -- parseProfile refuses such an entry; one built by hand reaches the scan, which allows
+                -- nothing under it. The scan runs with the built-in term and, in the upper-case half, the
+                -- entry's spelling too, so a line holding the term gives one hit per spelling.
+                map fst heldTexts @?= heldTerms
+                for_ heldTexts $ \(heldTerm, text) -> do
+                    let upper = term $ T.toUpper $ renderTerm heldTerm
+                        spellings = [(heldTerm, "1 private term hit"), (upper, "2 private term hits")]
+                    for_ spellings $ \(spelled, counted) -> do
+                        let heldEntry = AllowEntry {term = spelled, paths = "a.txt" :| []}
+                            world =
+                                fakeWorld
+                                    { disk = Map.fromList [(root <> "/a.txt", TE.encodeUtf8 $ text <> "\n")]
+                                    , checkout =
+                                        fmap (\held -> held {history = [Commit newest "Clean"]}) fakeWorld.checkout
+                                    }
+                            terms = nub $ scanTerms [] <> [spelled]
+                            input = ScanInput {root, base = headBase, terms, allow = [heldEntry]}
+                            found = nub [heldTerm, spelled]
+                        report <- assertRight $ runScan world input
+                        report.hits @?= [PrivateTermHit (InFile $ InFileData "a.txt" 1) hitTerm | hitTerm <- found]
+                        report.allowed @?= [AllowedHits {term = spelled, paths = "a.txt" :| [], hitsAllowed = 0}]
+                        exitCode (scanExit report) @?= exitCode SubjectFailed
+                        T.takeWhile (/= '\n') (renderScan report) @?= "FAIL: " <> counted <> " in 1 file and 1 commit"
+        , testCase
+            ( "an added line whose file git quoted in the +++ header stays a hit, even under an entry naming"
+                <> " the quoted text; the hit in the file so named on disk is allowed"
+            )
+            $ do
+                -- git prints the +++ header of the file tab<TAB>here.txt as "tab\there.txt", quotes and all.
+                -- A tracked file named with those very characters is another file: its entry allows the hit
+                -- in that file on disk, never the added lines of tab<TAB>here.txt. Every added line under a
+                -- quoted header stays a hit, whatever path an entry names, until the header is unquoted
+                -- (the TODO in "AgentSessionTools.Git.Internal.Output").
+                let quoted = "\"tab\\there.txt\""
+                    allowEntry = AllowEntry {term = private, paths = quoted :| []}
+                    line = AddedLine {commit = newest, file = quoted, lineNumber = 1, text = "Private/ x"}
+                    world =
+                        fakeWorld
+                            { disk = Map.fromList [(root <> "/" <> quoted, "Private/ on disk\n")]
+                            , checkout =
+                                fmap
+                                    ( \held ->
+                                        held
+                                            { tracked = [TrackedFile {path = quoted, kind = RegularFile}]
+                                            , history = [Commit newest "Add a line"]
+                                            , added = [line]
+                                            }
+                                    )
+                                    fakeWorld.checkout
+                            }
+                    input = ScanInput {root, base = headBase, terms = [private], allow = [allowEntry]}
+                report <- assertRight $ runScan world input
+                report.hits @?= [PrivateTermHit (InAddedLine $ InAddedLineData newest quoted 1) private]
+                map (.hitsAllowed) report.allowed @?= [1]
         , testCase "a file is binary when a NUL byte is in its first 8000 bytes, git's own window" $ do
             binaryWindow @?= 8000
             isBinary "plain text\n" @?= False
@@ -371,11 +435,13 @@ tests =
     mainBase = defaultBaseRef $ Just $ branch "main"
     headBase = BaseRef "origin/HEAD"
     scanWith base terms = runScan fakeWorld ScanInput {root, base, terms, allow = []}
-    unionTerms = do
+    unionTerms = scanTerms <$> unionEntries
+    -- Three parsed profiles: two listing terms, one spelling shared, and one with no [private] table.
+    unionEntries = do
         first' <- entry "a" "[private]\nterms = [\"secret-host\", \"Private/\"]\n"
         second <- entry "b" "[private]\nterms = [\"Private/\", \"other\"]\n"
         third <- entry "c" ""
-        pure $ scanTerms [first', second, third]
+        pure [first', second, third]
     entry name privateTable =
         ProfileEntry (ProfileName name)
             <$> assertRight (parseProfile $ "[repository]\norigin = \"example-org/example-repo\"\n" <> privateTable)
@@ -384,6 +450,12 @@ tests =
     maintainer = term "maintainer@example.org"
     -- The trailer's key spelled so the tree's own scan cannot match it.
     trailerKey = T.replace "_" "-" "Co_Authored_By:"
+    -- Each term built into the tool with a line holding it, spelled so the
+    -- tree's own scan cannot match either.
+    heldTexts =
+        [ (attributionTrailer, trailerKey <> " Someone")
+        , (attributionLine, T.replace "_" " " "Generated_with_Cl" <> "aude here")
+        ]
     fakeWorld =
         emptyWorld
             { disk =

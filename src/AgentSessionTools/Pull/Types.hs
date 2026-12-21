@@ -192,7 +192,8 @@ pullFilesExit _ = Done
 data TextRefusal
     = -- | A private term is in the text: the hit ('Hit': its @line@
       -- number, the line's @text@ and the @term@). The attribution
-      -- trailer and the attribution line are terms too, held in code.
+      -- trailer and the attribution line are terms too, built into the
+      -- tool.
       PrivateTermFound Hit
     | -- | The body as sent (as 'AgentSessionTools.Pull.Internal.Prechecks.normalizeBody'
       -- leaves it) is longer than 'bodyLimit': its count of characters.

@@ -58,8 +58,8 @@ data OpenInput = OpenInput
     , readiness :: Readiness
     -- ^ Open it as a draft, or ready.
     , terms :: [Term]
-    -- ^ Every private term: every profile's, and the ones held in code
-    -- ('AgentSessionTools.Private.heldTerms').
+    -- ^ Every private term: every profile's, and the ones built into the
+    -- tool ('AgentSessionTools.Private.heldTerms').
     , stateDir :: StateDir
     -- ^ The state dir, where the read-back's body is saved as
     -- @pulls/\<pr\>.json@ under the number GitHub gave.

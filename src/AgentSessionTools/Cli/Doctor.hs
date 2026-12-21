@@ -42,18 +42,11 @@ scan =
         Spec
             { name = "scan"
             , help =
-                "Scan for private terms: the tracked files as they are on disk, the commit messages since "
-                    <> "the merge base with the default branch, and the lines those commits added. "
-                    <> "Run it before a push. The terms are every profile's, plus the two attribution terms "
-                    <> "built into the tool. The profile in use (the one --profile names, else the one the "
-                    <> "checkout's origin picks) gives the default branch and the [[private.allow]] entries. "
-                    <> "With no profile in use, the default branch is origin/HEAD and no entry counts. Each "
-                    <> "entry names one of that profile's terms and the tracked files it may sit in. A hit of "
-                    <> "that term in those files, on disk or in a line a commit added there, is let stand: it "
-                    <> "gets no hit line and does not fail the scan. A hit in a commit message is never let "
-                    <> "stand. An entry naming a path git does not track stops the scan before it reads a "
-                    <> "file (exit 2). One line per hit, then one allowed line per entry with how many hits "
-                    <> "it let stand, 0 included. The first line adds the total let stand when it is not 0."
+                "Scan for private terms: the tracked files on disk, the commit messages since the merge base "
+                    <> "with the default branch, and the lines those commits added. Run it before a push. The "
+                    <> "profile in use (--profile, else the one matching the checkout's origin) can allow one of "
+                    <> "its terms in named tracked files with [[private.allow]] entries; a hit in a commit "
+                    <> "message, or in an added line under a path git quotes, is never allowed."
             , exits = scanExitHelp
             , requests = scanRequests
             , stateFiles = "none"
@@ -81,10 +74,11 @@ doctorExitHelp :: [(Exit, String)]
 doctorExitHelp = [(Done, "every check passed"), (SubjectFailed, "a check is broken")]
 
 
--- | @scan@'s exits with what each means here: the one list, which
--- 'AgentSessionTools.Scan.scanExit' ranges over.
+-- | @scan@'s exits beyond 2 and 6 (which every command shares) with what
+-- each means here: the one list, which 'AgentSessionTools.Scan.scanExit'
+-- ranges over.
 scanExitHelp :: [(Exit, String)]
 scanExitHelp =
-    [ (Done, "no private term found outside what the allow entries let stand")
-    , (SubjectFailed, "a private term found that no allow entry lets stand")
+    [ (Done, "no hit or every hit allowed")
+    , (SubjectFailed, "a hit no entry allows")
     ]

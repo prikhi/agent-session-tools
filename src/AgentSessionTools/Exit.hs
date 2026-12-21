@@ -17,7 +17,8 @@ data Exit
       -- planned.
       Done
     | -- | The subject failed: a red required check, a gate that exited nonzero
-      -- or vanished, a broken doctor line, or a private term found.
+      -- or vanished, a broken doctor line, or a private term no allow entry
+      -- allows.
       SubjectFailed
     | -- | The call or the profile is what to fix: a usage or profile error,
       -- or a call naming a pull request GitHub does not have; a read may

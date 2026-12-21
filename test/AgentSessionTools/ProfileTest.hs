@@ -7,8 +7,10 @@ module AgentSessionTools.ProfileTest
     ( tests
     ) where
 
+import Data.Foldable (for_)
 import Data.Text (Text)
 import Effectful (runPureEff)
+import GHC.Stack (HasCallStack)
 import Test.Tasty (TestTree, testGroup)
 import Test.Tasty.HUnit (assertEqual, assertFailure, testCase, (@?=))
 
@@ -24,7 +26,7 @@ import AgentSessionTools.Exit (Exit (..))
 import AgentSessionTools.Fake (World (..), emptyWorld, runFake, runFilesFake)
 import AgentSessionTools.Files (FileProblem (..))
 import AgentSessionTools.GitHub.Types (Repository (..), RepositoryName (..), Seconds (..))
-import AgentSessionTools.Private (attributionTrailer, renderTerm)
+import AgentSessionTools.Private (heldTerms, renderTerm)
 import AgentSessionTools.Process (Argv (..))
 import AgentSessionTools.Profile
     ( AllowEntry (..)
@@ -143,7 +145,9 @@ tests =
                 refusedWith "bound-seconds" $
                     withTable "[gate]\nlog-dir = \"/tmp\"\npoll-seconds = 15\nbound-seconds = 600\n"
         , testCase
-            "[[private.allow]]: a term as [private] lists it, not held in code, one path or more; else refused by key"
+            ( "[[private.allow]]: a term spelled as [private] lists it and not built into the tool, one path or"
+                <> " more; else refused"
+            )
             $ do
                 -- "host\\\\b" is Haskell for the TOML string "host\\b", the term host\b.
                 let privateWith allowTables =
@@ -158,7 +162,8 @@ tests =
                 fmap (map (\entry -> (renderTerm entry.term, NE.toList entry.paths)) . (.allow)) profile.private
                     @?= Just [("me@example.org", ["pkg/a.cabal", "b.txt"]), ("host\\b", ["c.txt"])]
                 refusedWith "term" $ privateWith $ entryOf "other@example.org" "[\"a\"]"
-                -- Only the case differs from the listed spelling: refused by key, and the line names the spelling rule.
+                -- Only the letter case differs from the listed spelling: refused by key, and the refusal names the
+                -- spelling rule. The scan ignores case, but an entry names its listed term letter for letter.
                 refusedWith "term" $ privateWith $ entryOf "ME@example.org" "[\"a\"]"
                 refusedWith "as spelled there" $ privateWith $ entryOf "ME@example.org" "[\"a\"]"
                 -- host is not host\b: the word end is part of the term.
@@ -167,16 +172,18 @@ tests =
                 refusedWith "paths" $ privateWith $ entryOf "me@example.org" "[\"\"]"
                 refusedWith "typo" $ privateWith $ entryOf "me@example.org" "[\"a\"]" <> "typo = 1\n"
                 refusedWith "paths" $ privateWith "[[private.allow]]\nterm = \"me@example.org\"\n"
-                -- A term held in code (built into the tool; here the attribution
-                -- trailer) may be listed in [private] terms; no allow entry may name it.
-                let held = renderTerm attributionTrailer
-                    heldListed = withTable $ "[private]\nterms = [\"" <> held <> "\"]\n"
-                _ <- assertRight $ parseProfile heldListed
-                refusedWith "held in code" $ heldListed <> entryOf held "[\"a\"]"
-                -- Nor may an entry name it in another case: a held term is matched alike, as the scan matches.
-                let heldUpper = T.toUpper held
-                    heldListedUpper = withTable $ "[private]\nterms = [\"" <> heldUpper <> "\"]\n"
-                refusedWith "held in code" $ heldListedUpper <> entryOf heldUpper "[\"a\"]"
+                -- A term built into the tool (the attribution trailer and the attribution line, 'heldTerms',
+                -- read from no profile) may be listed in [private] terms; no allow entry may name it, in the
+                -- tool's spelling or in other letter case: the parser matches a built-in term ignoring case,
+                -- as the scan matches every term. An entry still names its listed term letter for letter.
+                for_ heldTerms $ \heldTerm -> do
+                    let held = renderTerm heldTerm
+                        heldListed = withTable $ "[private]\nterms = [\"" <> held <> "\"]\n"
+                    _ <- assertRight $ parseProfile heldListed
+                    refusedWith "built into the tool" $ heldListed <> entryOf held "[\"a\"]"
+                    let heldUpper = T.toUpper held
+                        heldListedUpper = withTable $ "[private]\nterms = [\"" <> heldUpper <> "\"]\n"
+                    refusedWith "built into the tool" $ heldListedUpper <> entryOf heldUpper "[\"a\"]"
         , testCase "recent-runs is 1 to 100 (one page of runs): 100 is accepted; 0 and 101 are refused by key" $ do
             edge <- assertRight $ parseProfile $ withTable "[checks]\nrecent-runs = 100\n"
             fmap (.recentRuns) edge.checks @?= Just (RecentRuns 100)
@@ -309,8 +316,9 @@ withTable :: Text -> Text
 withTable table = minimal <> table
 
 
--- | The text is refused, and the refusal names the fragment.
-refusedWith :: Text -> Text -> IO ()
+-- | The text is refused, and the refusal names the fragment; a failure
+-- names the calling line.
+refusedWith :: (HasCallStack) => Text -> Text -> IO ()
 refusedWith fragment text = do
     problems <- assertLeft $ parseProfile text
     assertContains fragment $ T.unlines $ NE.toList problems

@@ -15,10 +15,12 @@ module AgentSessionTools.Git.Internal.Output
     , Commit (..)
     , parseCommits
     , AddedLine (..)
+    , quotedByGit
     , parseAddedLines
     ) where
 
 import Data.Aeson (FromJSON, ToJSON)
+import Data.List (isPrefixOf)
 import Data.Maybe (fromMaybe)
 import Data.Text (Text)
 import GHC.Generics (Generic)
@@ -234,6 +236,16 @@ data AddedLine = AddedLine
     deriving stock (Eq, Show)
 
 
+-- | Whether git quoted the path in its output: the text then begins with
+-- a double quote. Even with @core.quotePath=false@, git quotes a path
+-- holding a double quote, a backslash or a control character
+-- (@git-config(1)@, @core.quotePath@), and such a path is kept as
+-- printed, quotes and escapes included ('AddedLine'). From
+-- @\"tab\\there.txt\"@ it is True; from @pkg/a.cabal@, False.
+quotedByGit :: FilePath -> Bool
+quotedByGit = ("\"" `isPrefixOf`)
+
+
 -- | The added lines of @git -c core.quotePath=false
 -- -c diff.suppressBlankEmpty=false -c log.showRoot=true log -p
 -- --no-prefix --no-color --no-ext-diff --format=%x00%H@: each commit's
@@ -245,18 +257,20 @@ data AddedLine = AddedLine
 -- is context (a space), added (@+@) or removed (@-@), counted against
 -- the two counts; a @\\ No newline at end of file@ line counts for
 -- neither. Any other line, an empty one included, ends the hunk early:
--- the lines left in it are read as between hunks, and its later added
--- lines are lost with no error. The command's
+-- the hunk's remaining lines are read as if between hunks, so its added
+-- lines from there on are lost with no error. The command's
 -- @diff.suppressBlankEmpty=false@ keeps an empty context line's space
--- (@git-config(1)@), so no hunk git prints for it ends early. The file is
--- the @+++@ header's path, without the tab git ends it with when the path
--- holds a space. No git page documents that tab; GitTest's spaced-path
--- case shows it. A @+++ /dev/null@ header (a deletion) adds nothing. Even
--- with @core.quotePath=false@, git quotes a path holding a quote, a
--- backslash or a control character (@git-config(1)@, @core.quotePath@);
--- such a path is kept as printed, quotes and escapes included. From a
--- record with @+++ a.txt@ and @\@\@ -0,0 +1,2 \@\@@ followed by @+one@
--- and @+two@, the added lines are @a.txt@ 1 @one@ and @a.txt@ 2 @two@.
+-- (@git-config(1)@), so no hunk in its output holds an empty line. Its
+-- @log.showRoot=true@, git's default, keeps the root commit's patch when
+-- a checkout's config turns it off (@git-config(1)@, @log.showRoot@).
+-- The file is the @+++@ header's path, without the tab git ends it with
+-- when the path holds a space. No git page documents that tab; the
+-- @pkg/my file.cabal@ case in test/AgentSessionTools/GitTest.hs shows it.
+-- A @+++ /dev/null@ header (a deletion) adds nothing. A path git quotes
+-- even with @core.quotePath=false@ is kept as printed, quotes and escapes
+-- included ('quotedByGit'). From a record with @+++ a.txt@ and
+-- @\@\@ -0,0 +1,2 \@\@@ followed by @+one@ and @+two@, the added lines are
+-- @a.txt@ 1 @one@ and @a.txt@ 2 @two@.
 parseAddedLines :: Text -> Either Text [AddedLine]
 parseAddedLines raw = case T.splitOn "\0" raw of
     "" : records -> concat <$> traverse record records
@@ -284,9 +298,11 @@ patchLines sha = outside Nothing
             | otherwise -> outside file rest
     -- A +++ header's path, less the tab git ends a spaced path with;
     -- Nothing for /dev/null.
-    -- TODO: a path git quotes keeps its quotes and escapes here, so no
-    -- allow entry matches its added lines; C-unquote the header when an
-    -- allow entry first names such a path (the allow entries' Doubts in
+    -- TODO: a path git quotes keeps its quotes and escapes here, and
+    -- matchableFile in "AgentSessionTools.Scan.Types" lets no profile's
+    -- [[private.allow]] entry match a line under such a header. C-unquote
+    -- the header when such an entry first names a quoted path, and drop
+    -- that rule with it (the Doubts of the allow entries' decision in
     -- docs/agents/decisions.md).
     fileOf header =
         let path = fromMaybe header $ T.stripSuffix "\t" header

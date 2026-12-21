@@ -1,10 +1,12 @@
-{- | The private terms no text may carry: the terms of every profile on the
-machine plus the terms held in code, the attribution trailer and the
-attribution line. A term matches anywhere in a line, in any case; a term
-ending in @\\b@ matches only where no letter, digit or underscore follows
-(a word's end). 'matchesAlike' says whether two terms match the same
-lines, however spelled. 'everyTerm' is the union a scan runs with; the
-pure scan finds the first hit in a text and every hit in a text.
+{- | The private terms no posted text may carry, and no tracked file
+outside an allow entry's paths: the terms of every profile on the machine
+plus the terms built into the tool, the attribution trailer and the
+attribution line. A term matches anywhere in a line, in any letter case;
+a term ending in @\\b@ matches only where no letter, digit or underscore
+follows (a word's end). 'matchesAlike' says whether two terms match the
+same lines, however spelled; 'isHeld' whether a term is one built into
+the tool. 'everyTerm' is the union a scan runs with; the pure scan finds
+the first hit in a text and every hit in a text.
 -}
 module AgentSessionTools.Private
     ( Term
@@ -13,6 +15,7 @@ module AgentSessionTools.Private
     , attributionTrailer
     , attributionLine
     , heldTerms
+    , isHeld
     , everyTerm
     , matchesAlike
     , Hit (..)
@@ -62,15 +65,15 @@ renderTerm :: Term -> Text
 renderTerm term = term.spelling
 
 
--- | The attribution trailer's key, held in code: the owner's law bans the
--- trailer whoever it names, and a session has no human co-author. Spelled
--- in pieces, so the scan over this tree does not find the term in its own
--- definition.
+-- | The attribution trailer's key, built into the tool: the owner's law
+-- bans the trailer whoever it names, and a session has no human
+-- co-author. Spelled in pieces, so the scan over this tree does not find
+-- the term in its own definition.
 attributionTrailer :: Term
 attributionTrailer = heldTerm $ T.intercalate "-" ["Co", "Authored", "By"] <> ":"
 
 
--- | The attribution line's phrase, held in code: the line an agent
+-- | The attribution line's phrase, built into the tool: the line an agent
 -- harness writes into a commit body or a pull request body to name the
 -- model, which the owner's law bans as it bans the trailer. Spelled in
 -- pieces, so the scan over this tree does not find the phrase in its own
@@ -79,27 +82,36 @@ attributionLine :: Term
 attributionLine = heldTerm $ T.unwords ["Generated", "with", T.concat ["Cl", "aude"]]
 
 
--- | A term held in code; its spelling is the tool's, so a refusal is a bug.
+-- | A term built into the tool; its spelling is the tool's, so a refusal
+-- is a bug.
 heldTerm :: Text -> Term
 heldTerm spelling = either (error . T.unpack) id $ parseTerm spelling
 
 
--- | The terms held in code, which every scan runs with.
+-- | The terms built into the tool, read from no profile, which every scan
+-- runs with.
 heldTerms :: [Term]
 heldTerms = [attributionTrailer, attributionLine]
 
 
--- | The union of the term lists plus the terms held in code, each
--- spelling once: from @[[a, b], [b, c]]@ the terms are the held ones,
--- then @a@, @b@, @c@.
+-- | Whether the term is one built into the tool ('heldTerms'), in any
+-- letter case and with the same word end ('matchesAlike').
+isHeld :: Term -> Bool
+isHeld term = any (matchesAlike term) heldTerms
+
+
+-- | The union of the term lists plus the terms built into the tool, a
+-- repeated spelling kept once: from @[[a, b], [b, c]]@ the terms are the
+-- built-in ones, then @a@, @b@, @c@; @Host@ and @hOST@ both stay.
 everyTerm :: [[Term]] -> [Term]
 everyTerm lists = nub $ heldTerms <> concat lists
 
 
 -- | Whether two terms match the same lines: the same case-folded text and
--- the same word end, however each is spelled. @Host@ and @hOST@
--- match alike; @host@ and @host\\b@ do not. Unlike '==', which compares
--- the spelling too, so two spellings of one term are unequal.
+-- the same word end, however each is spelled. @Host@ and @hOST@ match
+-- alike; @host@ and @host\\b@ do not. '==' compares the spelling too, so
+-- two spellings of one term are unequal under it. An allow entry allows a
+-- hit when the entry's term matches the hit's term alike.
 matchesAlike :: Term -> Term -> Bool
 matchesAlike one other = one.core == other.core && one.wordEnd == other.wordEnd
 

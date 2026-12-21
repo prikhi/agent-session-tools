@@ -42,6 +42,7 @@ module AgentSessionTools.Git
     , Commit (..)
     , parseCommits
     , AddedLine (..)
+    , quotedByGit
     , parseAddedLines
 
       -- * Failures
@@ -76,6 +77,7 @@ import AgentSessionTools.Git.Internal.Output
     , parseStatusRows
     , parseTrackedFiles
     , parseTrackedKind
+    , quotedByGit
     , statusLetter
     , statusLetterChar
     )
@@ -355,17 +357,20 @@ runGitProcess = interpret_ $ \case
             <$> git
                 ReadAddedLines
                 root
+                -- Each -c sets a key for this one git run, over the checkout's
+                -- and the user's config; nothing is written (@git(1)@, @-c@).
                 -- core.quotePath=false prints a non-ASCII path in a +++ header
                 -- raw, as ls-files -z lists it, so the path matches its tracked
                 -- entry (@git-config(1)@, @core.quotePath@).
-                -- diff.suppressBlankEmpty=false is git's default, set here over
-                -- a checkout or user config that turns it on: parseAddedLines
-                -- needs an empty context line's leading space (@git-config(1)@,
-                -- @diff.suppressBlankEmpty@).
-                -- log.showRoot=true is git's default, set here over a config
-                -- that turns it off: with it off git prints no patch for the
-                -- root commit, so a term it added would pass on the no-base
-                -- path (@git-config(1)@, @log.showRoot@).
+                -- diff.suppressBlankEmpty=false is git's default, set here to
+                -- override a checkout or user config that turns it on:
+                -- parseAddedLines needs an empty context line's leading space
+                -- (@git-config(1)@, @diff.suppressBlankEmpty@).
+                -- log.showRoot=true is git's default, set here to override a
+                -- config that turns it off: with it off git prints no patch for
+                -- the root commit, so the read would miss the root commit's
+                -- added lines, with no base or with a root commit merged into
+                -- the range (@git-config(1)@, @log.showRoot@).
                 [ "-c"
                 , "core.quotePath=false"
                 , "-c"

@@ -2,10 +2,10 @@
 key read once into its type. A value with a rule (a price, a pattern,
 and the two dirs, the gate's log dir and the transcript's projects dir,
 under the one absolute-path rule) has its parser beside it. The
-census's notes root, the eval's marker and first path, and an allow
-entry's paths are stored as the text the file gives, checked non-empty.
-Whether git tracks an allow path is no rule of the file: only git can
-answer it, when the scan runs.
+census's notes root, the eval's marker and first path, and each of an
+allow entry's paths (one or more) are stored as the text the file
+gives, checked non-empty. The parser does not check that git tracks an
+allow path; the scan asks git when it runs.
 -}
 module AgentSessionTools.Profile.Types
     ( Profile (..)
@@ -333,25 +333,31 @@ data Puppeteer = Puppeteer
 -- | @[private]@.
 data PrivateProfile = PrivateProfile
     { terms :: [Term]
-    -- ^ Never posted; never in a tree except at the paths of an allow
-    -- entry for the term in the profile in use (@terms@).
+    -- ^ Never posted; in the tree, a hit everywhere except at the paths
+    -- that an allow entry of the profile in use names for the term
+    -- (@terms@). The scan checks every profile's terms, so a term listed
+    -- here is a hit in other checkouts too.
     , allow :: [AllowEntry]
-    -- ^ The allow entries, which count only while this profile is the one
-    -- in use (@[[private.allow]]@); none when the key is absent.
+    -- ^ The terms this profile's checkout may carry at named tracked
+    -- files, in force only while this profile is the one in use: the one
+    -- @--profile@ names, else the one matching the checkout's origin
+    -- (@[[private.allow]]@); none when the key is absent.
     }
     deriving stock (Eq, Show)
 
 
 -- | One @[[private.allow]]@ table: one of @[private]@'s @terms@ and the
--- tracked files where @scan@ leaves a hit on it out of the hits and the
--- exit, while this profile is the one in use; elsewhere it fails the scan.
+-- tracked files where @scan@ neither reports a hit of the term nor
+-- fails on it, while this profile is the one in use; anywhere else a hit
+-- of the term fails the scan.
 data AllowEntry = AllowEntry
     { term :: Term
-    -- ^ One of @[private]@'s @terms@, spelled as it is listed there, and
-    -- never alike a term held in code (@term@).
+    -- ^ One of @[private]@'s @terms@, spelled as it is listed there;
+    -- never a term built into the tool, the attribution trailer or the
+    -- attribution line, in any letter case (@term@).
     , paths :: NonEmpty FilePath
-    -- ^ Tracked files, each spelled as @git ls-files@ lists it from the
-    -- checkout root: one file per path, matched exactly, no glob and no
-    -- directory (@paths@).
+    -- ^ Tracked files, each spelled as git names it from the checkout
+    -- root (@git ls-files -z@, which prints a name unquoted): one file
+    -- per path, matched exactly, no glob and no directory (@paths@).
     }
     deriving stock (Eq, Show)

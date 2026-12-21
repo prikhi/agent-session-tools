@@ -262,7 +262,7 @@ refusalTests =
         refusals <- refusalsOf (worldWith $ bodyOnDisk "A line.\n\nsee secret-host here\n") anOpen
         refusals
             @?= [inBody $ PrivateTermFound Hit {line = 3, text = "see secret-host here", term = term "secret-host"}]
-    , testCase "the attribution trailer in the body, spelled independently, is found by the term held in code" $ do
+    , testCase "the attribution trailer in the body, spelled independently, is found by the built-in term" $ do
         let spelled = T.replace "_" "-" "Co_Authored_By: Someone <someone@example.com>"
         refusals <- refusalsOf (worldWith $ bodyOnDisk $ "Done.\n\n" <> spelled <> "\n") anOpen
         refusals @?= [inBody $ PrivateTermFound Hit {line = 3, text = spelled, term = attributionTrailer}]

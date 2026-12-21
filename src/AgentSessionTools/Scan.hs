@@ -1,27 +1,25 @@
 {- | @agent-session-tools scan@: the private-terms scan over the tracked
 files as they are on disk, the commit messages since the merge base with
-the default branch, and the lines those commits added, with the union of
-every profile's terms plus the terms held in "AgentSessionTools.Private".
-A binary file, a symbolic link and a submodule are skipped and counted;
-a tracked file gone from the disk is not scanned. With no merge base (a
-ref never fetched, as the tool's own checkout before its first push),
-every commit @HEAD@ reaches is scanned. The profile in use is the
-caller's pick (the one @--profile@ names, else the one the checkout's
-origin picks); its allow entries come in through 'ScanInput', none when
-no profile is in use, while the terms come from every profile. An allow
-entry lets its term stand in the files it names: a hit of the term
-there, in the tree or in a line a commit added, is left out of the
-report's hits and counted under the entry. A hit in a commit message is
-never let stand. The report holds the counts read and skipped; each hit
-left, with its site (a file's line, a commit message's line or a line a
-commit added); and how many hits each allow entry let stand. Its exit
-function is 'scanExit': exit 1 when any hit is left. Why the scan could
-not run ('ScanError': git could not answer, a tracked file could not be
-read, or an allow entry names a path that is not a tracked file as git
-names it) has its exit function, 'scanErrorExit'. The report, the input,
-the error, both exit functions and the hit and allow types are
-"AgentSessionTools.Scan.Types", re-exported here; what the allow entries
-decide is "AgentSessionTools.Scan.Internal.Allow".
+the default branch, and the lines those commits added. The terms are the
+union of every profile's plus the terms built into the tool
+("AgentSessionTools.Private"). A binary file, a symbolic link and a
+submodule are skipped and counted; a tracked file gone from the disk is
+not scanned. With no merge base (a ref never fetched, as the tool's own
+checkout before its first push), every commit @HEAD@ reaches is scanned.
+The input ('ScanInput') carries the allow entries of the profile in use
+(the one @--profile@ names, else the one whose @repository.origin@ the
+checkout's origin URL names), none when no profile is in use. An allow
+entry allows its term in the files it names: a hit of the term in such a
+file, on disk or in a line a commit added to it, is left out of the
+report's hits and counted under the entry. The entry's term matches a
+hit's term alike (@matchesAlike@ in "AgentSessionTools.Private": the
+same case-folded text and the same word end), so another profile's
+spelling of the term is allowed too. A hit in a commit message, a hit of
+a term built into the tool, or a hit in a line under a @+++@ header git
+quoted is never allowed. Why the scan could not run is 'ScanError', with
+its exit function 'scanErrorExit'. The report, with 'scanExit', and the
+hit and allow types are "AgentSessionTools.Scan.Types", re-exported here;
+what the allow entries decide is "AgentSessionTools.Scan.Internal.Allow".
 -}
 module AgentSessionTools.Scan
     ( -- * The report
@@ -49,15 +47,18 @@ import Control.Monad.Trans.Class (lift)
 import Control.Monad.Trans.Except (ExceptT, except, runExceptT)
 import Data.Bifunctor (first)
 import Data.ByteString (ByteString)
+import Data.List.NonEmpty (NonEmpty)
 import Data.Maybe (mapMaybe)
 import Effectful (Eff, (:>))
 import System.FilePath ((</>))
 
 import Data.ByteString qualified as BS
 
+import AgentSessionTools.Exit (Exit (..))
 import AgentSessionTools.Files (FileFailure (..), FileProblem (..), Files, readBytes)
 import AgentSessionTools.Git
     ( AddedLine (..)
+    , BaseRef
     , Commit (..)
     , Git
     , GitFailure
@@ -69,7 +70,7 @@ import AgentSessionTools.Git
     , trackedFiles
     )
 import AgentSessionTools.Private (Hit (..), Term, everyHit, everyTerm, within)
-import AgentSessionTools.Profile (PrivateProfile (..), Profile (..), ProfileEntry (..))
+import AgentSessionTools.Profile (AllowEntry, PrivateProfile (..), Profile (..), ProfileEntry (..))
 import AgentSessionTools.Scan.Internal.Allow (allowHits, untrackedAllowPaths)
 import AgentSessionTools.Scan.Types
     ( AllowedHits (..)
@@ -78,20 +79,58 @@ import AgentSessionTools.Scan.Types
     , InCommitData (..)
     , InFileData (..)
     , PrivateTermHit (..)
-    , ScanError (..)
-    , ScanInput (..)
     , ScanReport (..)
     , UntrackedAllowPath (..)
-    , scanErrorExit
     , scanExit
     )
 import AgentSessionTools.Text (decodeLenient)
 
 
--- | The union of the profiles' private terms plus the terms held in code,
--- each spelling once ('everyTerm' over every profile's list).
+-- | The union of the profiles' private terms plus the terms built into
+-- the tool, each spelling once ('everyTerm' over every profile's list).
 scanTerms :: [ProfileEntry] -> [Term]
 scanTerms entries = everyTerm $ map (.terms) $ mapMaybe (.profile.private) entries
+
+
+-- | What the scan reads.
+data ScanInput = ScanInput
+    { root :: FilePath
+    -- ^ The checkout root.
+    , base :: BaseRef
+    -- ^ The ref whose merge base with @HEAD@ starts the commits scanned:
+    -- every commit after it up to @HEAD@, or every commit @HEAD@ reaches
+    -- when there is none.
+    , terms :: [Term]
+    -- ^ Every term to find: every profile's private terms and the terms
+    -- built into the tool, each spelling once ('scanTerms' builds it).
+    , allow :: [AllowEntry]
+    -- ^ The allow entries of the profile in use alone; empty when no
+    -- profile is in use or it has none.
+    }
+    deriving stock (Eq, Show)
+
+
+-- | Why the scan could not run.
+data ScanError
+    = -- | git could not answer.
+      ScanGitFailed GitFailure
+    | -- | A tracked file could not be read.
+      ScanFileUnreadable FileFailure
+    | -- | An allow entry of the profile in use names a path that is not a
+      -- tracked file as git names it: every such path, in the entries'
+      -- order. Such an entry allows no hit while the path is untracked
+      -- and would allow one once it is tracked, so the scan does not run.
+      AllowPathsUntracked (NonEmpty UntrackedAllowPath)
+    deriving stock (Eq, Show)
+
+
+-- | A read the tool could not make is 'Unreachable'; an allow entry naming
+-- an untracked path is the profile's to fix, a 'UsageError'.
+scanErrorExit :: ScanError -> Exit
+scanErrorExit = \case
+    ScanGitFailed _ -> Unreachable
+    ScanFileUnreadable _ -> Unreachable
+    AllowPathsUntracked _ -> UsageError
 
 
 -- | Whether the bytes are a binary file's: a NUL byte in the first
@@ -109,9 +148,10 @@ binaryWindow = 8000
 
 -- | Scan the tracked files, then the commits since the merge base: each
 -- commit's message and the lines it added; the hits the allow entries
--- let stand are counted apart. Answers a 'ScanError' when git gave no
+-- allowed are counted apart. Answers a 'ScanError' when git gave no
 -- answer, a tracked file could not be read, or an allow entry names a
--- path git does not track (checked before any file is read).
+-- path that is not a tracked file as git names it (a glob, a @./@ prefix
+-- or a directory counts as untracked; checked before any file is read).
 scan :: (Git :> es, Files :> es) => ScanInput -> Eff es (Either ScanError ScanReport)
 scan input = runExceptT $ do
     files <- git $ trackedFiles input.root

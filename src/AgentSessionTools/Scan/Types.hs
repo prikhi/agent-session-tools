@@ -1,23 +1,19 @@
-{- | The @scan@ types: the report ('ScanReport', with 'scanExit'), the
-input ('ScanInput'), why the scan could not run ('ScanError', with
-'scanErrorExit'), a hit ('PrivateTermHit'), where it sits ('HitSite',
-the record each site carries, and the file it sits in through
-'siteFile' beside it), how many hits one allow entry let stand
-('AllowedHits') and a path an allow entry names that git does not
-track ('UntrackedAllowPath').
+{- | The @scan@ types: the report ('ScanReport', with 'scanExit'), a hit
+('PrivateTermHit'), where it sits ('HitSite'; 'InFileData',
+'InCommitData' and 'InAddedLineData', the record each constructor
+carries; 'matchableFile', the file an allow entry can name for it), how
+many hits one allow entry allowed ('AllowedHits') and a path an allow
+entry names that git does not track ('UntrackedAllowPath').
 -}
 module AgentSessionTools.Scan.Types
     ( ScanReport (..)
     , scanExit
-    , ScanInput (..)
-    , ScanError (..)
-    , scanErrorExit
     , PrivateTermHit (..)
     , HitSite (..)
     , InFileData (..)
     , InCommitData (..)
     , InAddedLineData (..)
-    , siteFile
+    , matchableFile
     , AllowedHits (..)
     , UntrackedAllowPath (..)
     ) where
@@ -27,15 +23,13 @@ import Data.List.NonEmpty (NonEmpty)
 import GHC.Generics (Generic)
 
 import AgentSessionTools.Exit (Exit (..))
-import AgentSessionTools.Files (FileFailure)
-import AgentSessionTools.Git (BaseRef, GitFailure)
+import AgentSessionTools.Git (quotedByGit)
 import AgentSessionTools.GitHub.Types (Sha)
 import AgentSessionTools.Private (Term)
-import AgentSessionTools.Profile (AllowEntry)
 
 
--- | What the scan read, the hits no allow entry let stand, and how many
--- each entry let stand.
+-- | What the scan read, the hits no allow entry allowed, and how many
+-- each entry allowed.
 data ScanReport = ScanReport
     { filesScanned :: Int
     -- ^ Tracked files read and scanned.
@@ -48,9 +42,10 @@ data ScanReport = ScanReport
     , commitsScanned :: Int
     -- ^ Commits whose message and added lines were scanned.
     , hits :: [PrivateTermHit]
-    -- ^ In file order then line order; then per commit, newest first, its
-    -- message's hits then its added lines'; a hit an allow entry let
-    -- stand is left out (counted under @allowed@).
+    -- ^ The tree's hits first, by tracked file in git's order, then by
+    -- line; then each commit's hits, newest commit first, its message's
+    -- before its added lines'. A hit an allow entry allowed is left out
+    -- (counted under @allowed@).
     , allowed :: [AllowedHits]
     -- ^ One per allow entry of the profile in use, in the profile's
     -- order; empty when no profile is in use or it has no allow entry.
@@ -61,50 +56,12 @@ data ScanReport = ScanReport
 instance ToJSON ScanReport
 
 
--- | Done when no hit is left after the allow entries; the subject failed
--- with any.
+-- | 'Done' when no hit is left after the allow entries; 'SubjectFailed'
+-- when one or more is.
 scanExit :: ScanReport -> Exit
 scanExit report
     | null report.hits = Done
     | otherwise = SubjectFailed
-
-
--- | What the scan reads.
-data ScanInput = ScanInput
-    { root :: FilePath
-    -- ^ The checkout root.
-    , base :: BaseRef
-    -- ^ The ref the merge base is taken against.
-    , terms :: [Term]
-    -- ^ Every term to find; 'scanTerms' builds it.
-    , allow :: [AllowEntry]
-    -- ^ The allow entries of the profile in use; empty when no profile is
-    -- in use or it has none.
-    }
-    deriving stock (Eq, Show)
-
-
--- | Why the scan could not run.
-data ScanError
-    = -- | git could not answer.
-      ScanGitFailed GitFailure
-    | -- | A tracked file could not be read.
-      ScanFileUnreadable FileFailure
-    | -- | An allow entry of the profile in use names a path git does not
-      -- track: every such path, in the entries' order. A stale entry
-      -- hides nothing today and would hide a hit tomorrow, so the scan
-      -- does not run.
-      AllowPathsUntracked (NonEmpty UntrackedAllowPath)
-    deriving stock (Eq, Show)
-
-
--- | A read the tool could not make is 'Unreachable'; an allow entry naming
--- an untracked path is the profile's to fix, a 'UsageError'.
-scanErrorExit :: ScanError -> Exit
-scanErrorExit = \case
-    ScanGitFailed _ -> Unreachable
-    ScanFileUnreadable _ -> Unreachable
-    AllowPathsUntracked _ -> UsageError
 
 
 -- | A private term found by scan, and where.
@@ -167,7 +124,8 @@ data InAddedLineData = InAddedLineData
     -- ^ The commit that added the line.
     , file :: FilePath
     -- ^ The file the line was added to, relative to the checkout root, as
-    -- the commit names it.
+    -- the commit's @+++@ header spells it: a path git quoted keeps its
+    -- quotes and escapes ('quotedByGit').
     , lineNumber :: Int
     -- ^ The line's number in the file as the commit left it, counted
     -- from 1: @git show <commit>:<file>@ prints the file with the line at
@@ -179,31 +137,37 @@ data InAddedLineData = InAddedLineData
 instance ToJSON InAddedLineData
 
 
--- | The file a hit sits in: a tracked file's path, or the file a commit
--- added the line to; a commit message is in no file. From @InAddedLine@
--- at @pkg/a.cabal@ it is @Just \"pkg/a.cabal\"@; from @InCommit@ it is
--- @Nothing@.
-siteFile :: HitSite -> Maybe FilePath
-siteFile = \case
+-- | The file an allow entry can name for a hit: a tracked file's path, or
+-- the file a commit added the line to, unless git quoted that path in
+-- the @+++@ header ('quotedByGit'); a commit message is in no file. For a
+-- hit in a line a commit added to @pkg/a.cabal@ it is
+-- @Just \"pkg/a.cabal\"@; for one in a line under the header
+-- @+++ \"tab\\there.txt\"@ it is @Nothing@, as for a hit in a commit
+-- message.
+matchableFile :: HitSite -> Maybe FilePath
+matchableFile = \case
     InFile inFile -> Just inFile.file
     InCommit _ -> Nothing
-    InAddedLine inLine -> Just inLine.file
+    InAddedLine inLine
+        | quotedByGit inLine.file -> Nothing
+        | otherwise -> Just inLine.file
 
 
--- | One allow entry of the profile in use, and how many hits it let stand.
+-- | One allow entry of the profile in use, and how many hits it allowed.
 data AllowedHits = AllowedHits
     { term :: Term
     -- ^ The entry's term, as configured.
     , paths :: NonEmpty FilePath
     -- ^ The files the entry names, each relative to the checkout root as
-    -- git names it and matched whole: no glob, and a directory names no
-    -- file in it.
+    -- git names it and matched whole: no glob, and a directory's path
+    -- matches none of the files under it.
     , hitsAllowed :: Int
-    -- ^ How many hits of the entry's term in those files, in the tree and
-    -- in the lines commits added there, this entry let stand; a hit an
-    -- earlier entry let stand is not counted again. A line counts once per
-    -- spelling of the term the scan runs with: two profiles listing the
-    -- term in different cases make one line count twice.
+    -- ^ How many hits of the entry's term in those files, on disk and in
+    -- the lines commits added there (not a line under a @+++@ header git
+    -- quoted), this entry allowed; a hit an earlier entry allowed is not
+    -- counted again. One line gives one hit per spelling of the term the
+    -- scan runs with: when two profiles list the term in different
+    -- cases, one line gives two hits.
     }
     deriving stock (Eq, Show, Generic)
 

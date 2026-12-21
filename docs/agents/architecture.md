@@ -38,9 +38,9 @@ The same three layers at every level:
    the private terms, the body's size, the wrapped paragraphs
    (`Pull.Internal.Wrap`), the branch's standing and the open listing
    folded into every refusal at once), what a read-back compares
-   (`Pull.Internal.ReadBack`), which hits a profile's allow entries let
-   stand and which of their paths git does not track
-   (`Scan.Internal.Allow`), which records are the user's turns and
+   (`Pull.Internal.ReadBack`), which private-term hits the profile in
+   use's allow entries allow, and which entries name a path git does not
+   track (`Scan.Internal.Allow`), which records are the user's turns and
    how the records of a queued message join into one turn (its enqueue
    and its delivery as an attachment within 2 s in either order, or as
    the next user turn, a user record whose `promptSource` is `queued`,

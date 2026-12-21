@@ -39,7 +39,7 @@ import Data.List.NonEmpty qualified as NE
 import Data.Text qualified as T
 
 import AgentSessionTools.GitHub.Types (Seconds (..), parseBranch, parseLogin, parseRepository)
-import AgentSessionTools.Private (Term, heldTerms, matchesAlike, parseTerm)
+import AgentSessionTools.Private (Term, isHeld, parseTerm)
 import AgentSessionTools.Process (Argv (..))
 import AgentSessionTools.Profile.Types
     ( AllowEntry (..)
@@ -276,12 +276,15 @@ privateTable = do
 
 
 -- | One @[[private.allow]]@ table: @term@ one of @[private]@'s @terms@,
--- as spelled there, and never alike a term held in code ('heldTerms', as
--- 'matchesAlike' compares: in any case); @paths@ one path or more, none
+-- as spelled there, and never a term built into the tool ('isHeld':
+-- @heldTerms@, in any letter case); @paths@ one path or more, none
 -- empty, each taken as written: nothing here asks git whether it is
--- tracked. With @terms = ["me\@example.org"]@, @term = "me\@example.org"@
--- and @paths = ["a.cabal"]@ give that term at @a.cabal@;
--- @term = "ME\@example.org"@ is refused.
+-- tracked. The scan asks git when it runs (@untrackedAllowPaths@ in
+-- "AgentSessionTools.Scan.Internal.Allow"), matching a path exactly, as
+-- @git ls-files -z@ lists it from the checkout root. With
+-- @terms = ["me\@example.org"]@, @term = "me\@example.org"@ and
+-- @paths = ["a.cabal"]@ parse to that term allowed at @a.cabal@;
+-- @term = "ME\@example.org"@ is refused: it is not spelled as listed.
 allowTable :: [Term] -> ParseTable l AllowEntry
 allowTable terms = do
     term <- reqKeyOf "term" $ validated "term" allowableTerm
@@ -290,7 +293,7 @@ allowTable terms = do
   where
     allowableTerm spelling = parseTerm spelling >>= listedNotHeld spelling
     listedNotHeld spelling term
-        | any (matchesAlike term) heldTerms = Left $ "a term held in code is never allowed: " <> spelling
+        | isHeld term = Left $ "a term built into the tool is never allowed: " <> spelling
         | term `elem` terms = Right term
         | otherwise = Left $ "not one of [private] terms as spelled there: " <> spelling
     atLeastOne = maybe (Left "give one path or more, not an empty list") Right . NE.nonEmpty

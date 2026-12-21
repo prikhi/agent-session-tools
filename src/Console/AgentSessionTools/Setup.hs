@@ -1,6 +1,6 @@
 {- | What one invocation reads before its command: the checkout root and
 origin of the current directory, every profile on the machine, and the
-one in use (@--profile NAME@, else the one the origin picks); for a
+one in use (@--profile NAME@, else the one matching the origin); for a
 command with state, that profile as a requirement with the state dir and
 every profile ('located', the one sequence every such command runs:
 'Located' carries the profiles, whose private terms a posting command
