@@ -1,7 +1,8 @@
 {- | What the command line says, as types: an 'Invocation' is the shared
 options (@--profile@, @--json@) and the 'Command' sum: @doctor@ and
-@scan@; @gate launch@, @run@ and @wait@ each with an options record (the
-name and the command; the name and the bound); @gate log@ and @forget@
+@scan@; @gate launch@ and @run@ each with an options record (the name
+and the command), and @gate wait@ with one (the name and the bound);
+@gate log@ and @forget@
 with the name; @gate status@ and @ps@ with none; @threads@ with an
 options record (the pull request's number and which threads to keep);
 @checks status@, @classify@ and @rerun@ each with an options record (the

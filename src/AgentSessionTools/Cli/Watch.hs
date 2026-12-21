@@ -1,5 +1,6 @@
-{- | The @watch@ spec: its help, its one exit list and its request count.
-The choices here: the numbers are the rest arguments (what takes the
+{- | The @watch@ spec: its help, its one exit list, its request count,
+and its state file as the help names it ('watchStateFileHelp'). The
+choices here: the numbers are the rest arguments (what takes the
 rest, after the positional ones), zero or more, each through the shared
 pull number parser; @--since TIME@ is RFC 3339 with a zone (@Z@ or an
 offset), through the shared @--since@ parse

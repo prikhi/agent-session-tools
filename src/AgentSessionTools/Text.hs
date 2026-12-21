@@ -1,9 +1,9 @@
 {- | The shared text helpers: a value shown as 'Text', the first line of
 a text, a count with its noun, a number from decimal digits (read as an
-unbounded 'Integer', then bounded by 'Int'), an echoed line with the
-controls that break a line folded, bytes decoded leniently, and a word
-quoted for the shell. Each has one home here so no module spells its
-own.
+unbounded 'Integer', refused when it does not fit an 'Int'), an echoed
+line with each control that would break it folded to @?@, bytes decoded
+leniently, and a word quoted for the shell. Each has one home here so
+no module spells its own.
 -}
 module AgentSessionTools.Text
     ( showText

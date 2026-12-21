@@ -5,8 +5,8 @@ line, cut at 'bodyCutLength'; after a wait that ended on its bound, the
 next command. The tool's own words are ASCII; a login, a title, a path,
 a check's name, a url and a body, which it echoes, keep their characters,
 folded by 'plainText' (a control that would break a line is shown as
-@?@; the body's lines by 'bodyLines'); the JSON form keeps them exact and the
-body whole. The first line answers.
+@?@), a body's lines through 'bodyLines'; the JSON form keeps them exact
+and the body whole. The first line answers.
 -}
 module AgentSessionTools.Watch.Render
     ( renderWatch

@@ -1,8 +1,8 @@
 {- | The @pr@ state file @pulls/\<pr\>.json@: where it lies
 ('pullStateFile'), its shape ('SavedBody': the body as GitHub last
 returned it, exact, its line ends and trailing spaces kept) and its
-codec. The body is saved whole and a later replace compares GitHub's
-current body with it by equality, refusing a body that moved under
+codec ('pullStateCodec'). A later replace compares GitHub's current
+body with the saved one by equality, refusing a body that moved under
 another writer; no hash is kept: the thing compared is the thing saved.
 -}
 module AgentSessionTools.Pull.State

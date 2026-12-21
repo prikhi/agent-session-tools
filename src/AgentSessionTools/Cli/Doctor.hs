@@ -1,5 +1,5 @@
 {- | The @doctor@ and @scan@ specs: their help, the one exit list of each,
-and the requests each makes per run, as constants.
+and the requests each makes per run.
 -}
 module AgentSessionTools.Cli.Doctor
     ( doctor

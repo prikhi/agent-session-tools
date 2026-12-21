@@ -3,14 +3,14 @@
 ('group'); every command takes the shared flags, @--help@ and
 @--version@, and a group takes the shared flags before its command word
 and carries them into the command. A command's help is built from its
-spec: what it does, then its exit codes from the spec's own list, its
-request count and the state files it reads. A flag is built by 'switch'
-(yes or no) or 'valued' (a value through a 'Parse'); 'nonEmptyText' is
-the 'Parse' of a text that is not empty. The parses two commands share
-live here: 'parseBoundFlag', a wait's @--bound SECS@ with its help
-('boundHelp'), and 'parseSince', the parse of a @--since TIME@ flag,
-RFC 3339 with a zone, with the two forms its help and its refusal show
-('sinceForms').
+spec ('commandHelp'): what it does, then its exit codes from the spec's
+own list, its request count and the state files it reads; 'toolVersion'
+is the text @--version@ prints. A flag is built by 'switch' (yes or no)
+or 'valued' (a value through a 'Parse'); 'nonEmptyText' is the 'Parse'
+of a text that is not empty. Two more parses live here: 'parseBoundFlag',
+a wait's @--bound SECS@ with its help ('boundHelp'), and 'parseSince',
+the parse of a @--since TIME@ flag, RFC 3339 with a zone, with the two
+forms its help and its refusal show ('sinceForms').
 -}
 module AgentSessionTools.Cli.Internal.Spec
     ( Node (..)

@@ -2,14 +2,16 @@
 GraphQL: one object, a paged listing (the @Link@ header), a write by POST
 or PATCH, a write whose reply's body is ignored, the body behind a
 redirect (the one request that leaves the API host, with no token), a
-GraphQL document and a connection paged by cursor, each listing's count
-checked against the total GitHub stated; 'pageSize' is the page a
-listing asks for. The request itself (the client, its turn, the send,
-the retries and the classification) is
-"AgentSessionTools.GitHub.Internal.Http.Request", whose client and API
-version this module re-exports, with the spacing floors of
-"AgentSessionTools.GitHub.Internal.Http.Spacing", for the interpreters
-and the wiring.
+GraphQL document and a connection paged by cursor. A REST listing's
+pages walked are checked against the @last@ page its first reply named,
+a connection's nodes against the total GitHub stated; 'pageSize' is the
+entries per page a REST listing asks for. The request itself (the
+client, its turn, the send, the retries and the classification) is
+"AgentSessionTools.GitHub.Internal.Http.Request", whose client, API
+version and query type this module re-exports, with the spacing of
+"AgentSessionTools.GitHub.Internal.Http.Spacing" (the two floors, the
+one each kind keeps and the next start), for the interpreters, and for
+the wiring through "AgentSessionTools.GitHub.Client".
 -}
 module AgentSessionTools.GitHub.Internal.Http
     ( -- * Clients

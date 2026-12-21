@@ -1,8 +1,8 @@
-{- | The command line, parsed purely into an 'Invocation'. Each command is
-defined once, beside its mode (cmdargs' Explicit interface): its flags
-and arguments parse into their types as they are read, and its required
-values are checked in one place when the line ends, giving the typed
-'Command'. The program lists the command groups.
+{- | The command line, parsed purely into a 'Parsed': an 'Invocation' to
+run, or a text (help, the version) to print. Each command is defined
+once, by its spec ("AgentSessionTools.Cli.Internal.Spec"), into the
+typed 'Command'. Its top level lists every command and command group,
+in the order help shows them.
 -}
 module AgentSessionTools.Cli
     ( parseArgv

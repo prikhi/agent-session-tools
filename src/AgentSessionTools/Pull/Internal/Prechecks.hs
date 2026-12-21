@@ -1,9 +1,11 @@
 {- | What @pr open@, @pr ready@ and @pr body@ check and plan before any write:
 the body file read as UTF-8 ('decodeBody'), the body as it is sent
-('normalizeBody'), the text checks over a title or a body ('checkText':
-the private terms, the size, the wrap), and the plan of each writing
-command over the facts it read ('openPlan', 'readyPlan', 'bodyPlan'),
-every refusal of a run returned at once through 'both'. Pure.
+('normalizeBody'), the text checks ('checkText': the private terms in a
+title or a body; for a body, the size and the wrap), and each writing
+command's plan over the facts it read ('openPlan', 'readyPlan',
+'bodyPlan'). The open and body plans return every refusal of a run at
+once. Pure; the shared reads are in
+"AgentSessionTools.Pull.Internal.Read".
 -}
 module AgentSessionTools.Pull.Internal.Prechecks
     ( -- * The text

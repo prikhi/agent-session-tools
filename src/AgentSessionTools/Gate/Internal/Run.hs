@@ -1,8 +1,8 @@
-{- | What the supervisor writes around the command's output, rendered and parsed:
-the log's header line, which names the gate, when it started and the
-supervisor's pid, and the @EXIT=@ line that ends the log once the command
-has exited; whether a log ends in a newline; and the tree state from
-git's status rows. Pure.
+{- | The lines the supervisor writes around the command's output: the log's
+header line, which names the gate, when it started and the supervisor's
+pid, and the @EXIT=@ line once the command has exited, each rendered and
+parsed; whether a log ends in a newline; and the tree state from git's
+status rows. Pure.
 -}
 module AgentSessionTools.Gate.Internal.Run
     ( HeaderLine (..)

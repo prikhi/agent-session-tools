@@ -11,10 +11,10 @@ spellings git uses for GitHub; @--profile NAME@ names one instead. Also
 here: the profiles on the machine, listed from the profiles directory,
 and why a profile could not be used (@ProfileError@: the directory
 unlisted, a file unreadable or invalid, the named one not found, no
-profile for the origin, a table the command needs absent), with its exit
-function beside it. The bound's one rule ('parseBound', under
-'harnessCeiling') and the key lists of the tables a command requires are
-the decoder's, re-exported with it.
+profile for the origin, a table the command needs absent), described
+one line per problem, with its exit function beside it. From the
+reader too: the bound's one rule ('parseBound', under
+'harnessCeiling') and the key list of each table a command may need.
 -}
 module AgentSessionTools.Profile
     ( -- * The profile

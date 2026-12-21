@@ -5386,49 +5386,103 @@ The headers sweep read every module header under `src` (128) and
 `test` (47) against one rule: a header says what the module holds (its
 types, its functions, its one choice) in the module's own words, never
 which module imports it, which command calls it, or what the suite needs
-from it; a fact a consumer needs about the module stays, a fact about
-the consumer goes. Fifty-six headers changed: forty-one carried a
-consumer clause (ten of them a sentence on what the suite ties or
-checks), five pointed at a wrong sibling, four omitted an export
-(`GitHub.Effect.Pulls`'s paths and search query, `GitHub.Failure`'s
-write failure class, `GitHub.Internal.Http`'s page size and re-exports,
-the suite's builders for the `pr` values), one claimed a re-export as
-its own (`Profile`'s bound rule, which is the decoder's), two opened
-their first line with a consumer (`GitHub.Client`, `Text`), two read as
-a garden path (`Gate.Render`, `Ps.Render`), and one listed consumers
-that grow (`Render.Conversation`). With them, five sibling renderer
-headers took the same finite form ("a control that would break a line is
-shown as `?`"), and the two renderers narrowed their `Pid` import to the
-one field they read. Reason: the module map's cut made a header's first
-line the map entry, read in a list by the grep, and a header that says
-who imports it goes stale the day the importer moves; three of the gate's
-pure modules had done so (their reads had moved to `Gate.Internal.Read`
-and their writer to `Gate.Supervisor`), as had the conversation
-renderer's list and the shared pull-number argument's. The principle
-applied: a sentence whose subject is the module's holdings stays, and one
-whose verb is a consumer's act on the module (calls, uses, shares,
-re-exports it, hands to, ties, checks) goes; a pointer to the sibling
-that holds the other half (the reads a decision is made over, the types,
-the state file) stays when right and is re-pointed when wrong, where a
-pointer to a consumer goes; a layer the layers law names (the wiring, the
-interpreters) stays under the writing law's exception, since the layers
-law fixes who that is; a sentence on what the suite ties goes, the law
-stating the tie once (`AGENTS.md`, Modules, "Derive before
-hand-keeping"); a consumer clause that was a module's only stated reason
-to exist is restated as the module's own fact (`GitHub.Client` is the one
-way through the GitHub fence to the client; `Text` holds the shared
-helpers so no module spells its own).
+from it. A fact a consumer needs about the module stays; a fact about
+the consumer goes. Sixty headers changed, fifty-six for the rule and four
+beside them:
 
-Refused: a parser for consumer clauses (the entry "The module map goes;
-a module's header is its map entry" refused the same: the header's
-wording is a rule for the writer and the reader, not a check); dropping
-the right sibling pointers with the wrong ones (a decision module's
-reader looks for the reads it decides over, and the pointer is the
-module's own statement of what it does not hold).
+| Headers | What they did | Examples |
+| --- | --- | --- |
+| 41 | named a consumer (nine of them in a sentence on what the suite ties or checks; a tenth such sentence rode an omitted-export row) | `Cli.Internal.PullNumber`'s list of commands |
+| 5 | pointed at a wrong sibling | the three gate pure modules |
+| 4 | omitted an export | `GitHub.Effect.Pulls`'s paths and search query, `GitHub.Failure`'s write failure class, `GitHub.Internal.Http`'s page size and re-exports, the suite's builders for the `pr` values |
+| 1 | claimed a re-export as its own | `Profile`'s bound rule, which is the decoder's |
+| 2 | opened the first line with a consumer | `GitHub.Client`, `Text` |
+| 2 | had a clause with no verb, read at first as one more item of the list before it | `Gate.Render`, `Ps.Render` |
+| 1 | listed consumers that grow | `Render.Conversation` |
+| 4 | shared the verbless clause with the two above and took the same wording, its verb restored | `Checks.Render`, `Pull.Render`, `Transcript.Render`, `Watch.Render` (`Render.Conversation`, among the fifty-six, took it too) |
 
-Doubts: a layer-named clause rests on the layers law and drifts if the
-layers do; the suite-tie sentences told a maintainer a list is pinned by
-a test, which the law now says once and the header no longer repeats; a
-pointer re-pointed can go stale again, and the close checklist's
-modules-against-headers read is the loop that catches it; a sweep run
-has one reader over the fixes, where a ticket run's new text has two.
+Two renderers narrowed their `Pid` import to the one field they read.
+The `fanInLimit` haddock in `ModuleRulesTest` keeps the measure the limit
+was set from and no later figure: the suite's own line prints the current
+measure, and a figure in a comment had drifted (32 where the line said
+78) with nothing failing. The review's readers then found, in fifty-five
+of these headers and one test header beside them, a fact the module did
+not bear out (a request count called a constant where it is a function
+of the count; "every request" where the tokenless download sends no API
+version; a login cut from the conversation renderer's echoed text that it
+still echoes; "the parsers that build them" where the parent builds one),
+an export the header never named, or a sentence read twice; each took the
+reader's wording, by the session's hand, in the same change.
+
+Reason: the module map's cut made a header's first line the map entry,
+which the map's grep lists alone, and a header that says who imports it
+goes stale the day the importer moves. Three of the gate's pure modules
+had done so (their reads had moved to `Gate.Internal.Read` and their
+writer to `Gate.Supervisor`); so had the conversation renderer's list
+and the shared pull-number argument's. Some of the cut clauses came into
+the headers with the entry "The module map goes; a module's header is
+its map entry", which kept what each map line knew; what a line knew
+about a module's importers goes by this rule, and what it knew about the
+module stays: each re-export among them is still stated in the
+re-exporting module's own header (`Git`, `Gate`, `Ps`), so nothing the
+tree knew leaves it.
+
+The principle applied:
+
+- A sentence whose subject is the module's holdings stays.
+- A sentence that names which module or command calls, uses, shares,
+  re-exports, ties or checks the module goes; that a value is shared,
+  with no sharer named, is a fact a consumer needs and stays.
+- A pointer to a sibling that holds the other half (the reads a decision
+  is made over, the types, the state file) stays when right and is
+  re-pointed when wrong, even where that sibling also imports the
+  module (`Gate.Internal.Read`, `Checks.Internal.Read`,
+  `Pull.Internal.Read`); a pointer up to the command module that both
+  holds the reads and calls the decision goes (`Git`, `Ps`, `Watch`),
+  since that module's header names its Internal modules.
+- A clause naming the wiring (a layer the layers law names) or an
+  effect's interpreters (what the wiring installs) stays under the
+  writing law's exception, read here as a consumer that cannot drift
+  without a change to the layers law.
+- A sentence on what the suite ties goes: the exit lists and the request
+  counts are tied once in `AGENTS.md` (Modules, "Derive before
+  hand-keeping"), which this change extends with the third tie the cut
+  sentences named, a help's state file to its path rule, so far stated
+  by the tests alone; the parity cases' request counts and the command
+  words read from `--help` are stated in `docs/agents/testing.md`.
+- A clause naming a consumer that was a module's only stated reason to
+  exist is restated as the module's own fact: `GitHub.Client` is the one
+  way through the GitHub fence to the HTTP `Client`; `Text` holds the
+  shared helpers so no module spells its own.
+- Three rulings rode the sweep: `Pull.State` keeps its file's contract
+  (the body saved exact, a later replace comparing by equality and
+  refusing a body that moved) without the commands that write and read
+  it; `test/Main.hs` keeps the evidence for its disabled flaky test,
+  which the tests law asks for, over the writing law's "nothing git
+  records"; the `fanInLimit` haddock, as above.
+
+Refused: a parser for clauses naming a consumer (the entry "The module
+map goes; a module's header is its map entry" refused the same: the
+header's wording is a rule for the writer and the reader, not a check);
+dropping the right sibling pointers with the wrong ones (a decision
+module's reader looks for the reads it decides over, and the pointer is
+the module's own statement of what it does not hold); a current fan-in
+figure in the haddock (it drifts silently, as it had).
+
+Doubts: a clause naming a consumer sometimes carries the only hint of a
+module's reason to exist, and when it does the reason is restated as the
+module's own fact, as `GitHub.Client` and `Text` now state theirs; a
+clause naming a layer meets the exception's "cannot drift" only while
+the layers law holds, and a change to the layers leaves it stale; the
+sentences on what the suite ties told a maintainer a list is pinned by a
+test, which the law now says once for each tie and the header no longer
+repeats; a pointer re-pointed can go stale again, and the close
+checklist's modules-against-headers read is the loop that catches it;
+the four renderer headers beside the two the finding named were no line
+of this ticket, and the filing rule would have sent them to a wording
+sweep, this ticket being In Progress; they ride here because the change
+rewrites the same clause in two of them, and four copies left in the old
+form would state one fact two ways; a sweep run has one reader over the
+fixes where a ticket run's new text has two, and here the one reader per
+group found fifty-five of sixty headers wanting a second pass, which the
+next milestone audit weighs against the tier's saving.

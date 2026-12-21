@@ -1,11 +1,11 @@
 {- | What @checks rerun@ decides from what it reads: the job behind the
 rollup entry of the name, a duplicated name resolved by the state's
 saved classifications and recorded reruns ('rollupJob'); whether the
-rerun is allowed, over the run as read now, the classification saved for
-the job and whether a rerun is recorded ('rerunDecision', the five
-refusals in order); and the poll's next step after the post
-('nextRerunPoll'). Pure; the shared reads are in
-"AgentSessionTools.Checks.Internal.Read".
+rerun is allowed ('rerunDecision', the five refusals in order) from its
+facts ('RerunFacts': the run as read now, the classification saved for
+the job and whether a rerun is recorded); and the poll's next step after
+the post ('nextRerunPoll', a 'RerunPollNext'). Pure; the shared reads
+are in "AgentSessionTools.Checks.Internal.Read".
 -}
 module AgentSessionTools.Checks.Internal.Rerun
     ( rollupJob

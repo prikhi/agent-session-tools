@@ -1,7 +1,7 @@
 {- | The text of the @ps@ report: the verdict with the counts, then one
 aligned line per process: its pid, the ports it listens on, its argv.
 The tool's own words are ASCII; the argv and the root, which it echoes,
-keep their characters; a control that would break the line is shown as
+keep their characters; a control that would break a line is shown as
 @?@, while the JSON form keeps it exact. The first line answers.
 -}
 module AgentSessionTools.Ps.Render

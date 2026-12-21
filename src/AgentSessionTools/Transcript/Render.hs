@@ -1,17 +1,17 @@
-{- | The text of the @transcript@ reports: usage's verdict with the
-session's cost, a WARN line when the one-hour tier of the cache-write
-tokens was priced at the five-minute rate, then a heading and one
-aligned line per model,
-then each subagent's heading with its own lines per model; turns'
-verdict with the counts, then per turn a heading line (its time, its
-channels) and its text as an indented block. The tool's own words are
-ASCII; a model's name and a subagent's description, which it echoes,
-are folded by 'plainText' (a control that would break a line is shown
-as @?@), and a turn's text goes through 'bodyLines' (each line folded and
-indented, a line end's carriage return dropped), while the JSON form
-keeps them exact. A cost prints to the cent ('centsText', half-even
-from the microdollar); a model with no price row prints WARN. The first
-line answers.
+{- | The text of the @transcript@ reports: the usage report's verdict
+with the session's cost, a WARN line when the one-hour tier of the
+cache-write tokens was priced at the five-minute rate, then a heading
+and one aligned line per model, then @subagents:@ and each subagent's
+heading with its own lines per model; the turns report's verdict with
+the counts, then per turn a heading line (its time, its channels) and
+its text as an indented block. The tool's own words are ASCII; a
+session's id, a model's name and a subagent's name and description,
+which it echoes, are folded by 'plainText' (a control that would break
+a line is shown as @?@), and a turn's text goes through 'bodyLines'
+(each line folded and indented, a line end's carriage return dropped),
+while the JSON form keeps them exact. A cost prints to the cent
+('centsText', half-even from the microdollar); a model with no price
+row prints WARN. The first line answers.
 -}
 module AgentSessionTools.Transcript.Render
     ( renderUsage

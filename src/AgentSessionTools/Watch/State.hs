@@ -1,14 +1,16 @@
 {- | The @watch@ state file @watch/\<pr\>.json@: where it lies
-('watchStateFile'), its shape ('WatchState': the next window's start; the
-reported marks, written when an item was reported and never otherwise,
-which are the conversation comments with each one's @updatedAt@, the
-reviews and the line comments; the seen baselines, written at every
-poll, which are the pull request's state, the threads with their
-resolution, the head, the required checks' facts and the known mergeable
-value), its codec ('watchStateCodec'), the lookups by url
+('watchStateFile'), its shape ('WatchState', with 'ReportedComment',
+'SeenThread' and 'SeenCheck'), the state before any poll
+('emptyWatchState'), its codec ('watchStateCodec'), the lookups by url
 ('commentReportedAt', 'reviewReported', 'lineCommentReported',
 'threadSeenResolution'), and 'withSince', the state with a window start
-as its @since@. The vendor's facts are saved, never a bucket
+as its @since@. The shape holds the next window's start; the reported
+marks, written when an item is reported and never otherwise: the
+conversation comments, each with its @updatedAt@, the reviews and the
+line comments; and the seen baselines, written at every poll: the pull
+request's state, the threads with their resolution, the head, the
+required checks' facts and the known mergeable value. The vendor's
+facts are saved, never a bucket
 ('AgentSessionTools.GitHub.Checks.Bucket'), since a bucket is computed
 from the facts ('AgentSessionTools.GitHub.Checks.bucketOf') and nothing
 is stored that another value determines.

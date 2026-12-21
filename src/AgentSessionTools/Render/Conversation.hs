@@ -1,10 +1,10 @@
 {- | The text of a conversation's pieces: a body's lines, a thread's site
 and a resolution as words, and a time at a fixed width. The tool's own
-words are ASCII; a path and a body, which it echoes, keep their
+words are ASCII; a login, a path and a body, which it echoes, keep their
 characters, folded by 'plainText' (a control that would break a line is
-shown as @?@). A body is split on its newlines, a carriage return ending
-a line dropped (the entry "A body's lines are split on the newline, a
-carriage return before it dropped" in @docs/agents/decisions.md@).
+shown as @?@). A body is split on its newlines, and a carriage return
+that ends a line is dropped (the entry "A body's lines are split on the
+newline, a carriage return before it dropped" in @docs/agents/decisions.md@).
 -}
 module AgentSessionTools.Render.Conversation
     ( bodyLines

@@ -1,8 +1,10 @@
 {-# LANGUAGE QuasiQuotes #-}
 
 {- | The values the request layer takes: the API's base URL, the
-User-Agent the tool sends, whether a request reads or writes, and the
-GraphQL document kinds. Each value with rules has its parser beside it.
+User-Agent the tool sends, and the tool's own value of each ('githubApi',
+'toolUserAgent'); whether a request reads or writes; and a GraphQL
+document, a query or a mutation, with its kind and text. Each value with
+rules has its parser beside it.
 -}
 module AgentSessionTools.GitHub.Internal.Http.Types
     ( BaseUrl (unBaseUrl)

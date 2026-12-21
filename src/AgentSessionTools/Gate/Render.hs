@@ -3,8 +3,8 @@ dirty-tree warning, a wait's verdict and tail, a verdict and one line per
 gate for status, the log whole, what forget removed. The tool's own words
 are ASCII; a line it echoes but did not write (a tail, a last line, the
 log, a dirty row, a printed path) keeps its characters; a control that
-would break the line is shown as @?@, while the JSON form keeps it exact.
-The first line answers.
+would break a line is shown as @?@, while the JSON form keeps it exact.
+Each report but the log opens with its verdict.
 -}
 module AgentSessionTools.Gate.Render
     ( renderLaunched

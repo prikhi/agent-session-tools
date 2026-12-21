@@ -5,10 +5,12 @@ every profile's terms plus the terms held in "AgentSessionTools.Private".
 A binary file, a symbolic link and a submodule are skipped and counted;
 a tracked file gone from the disk is not scanned. With no merge base (a
 ref never fetched, as the tool's own checkout before its first push),
-every commit @HEAD@ reaches is scanned. The report's exit function is
-beside it, exit 1 when any term is found. Why the scan could not read
-('ScanError': git could not answer, or a tracked file could not be read)
-has its exit function beside it.
+every commit @HEAD@ reaches is scanned. The report (the counts read and
+skipped, and each hit with its site: a file's line, a commit message's
+line, or a line a commit added) has its exit function beside it: exit 1
+when any term is found. Why the scan could not read ('ScanError': git
+could not answer, or a tracked file could not be read) has its exit
+function beside it.
 -}
 module AgentSessionTools.Scan
     ( -- * The report

@@ -1,8 +1,8 @@
 {- | The GitHub client and its settings, re-exported past the fence:
 the client, built once from the base URL, the User-Agent and the token,
-holding the time its next request may start, so every request of a run
-keeps its distance from the previous one; the base URL and the
-User-Agent, each with its parser, and the tool's own values of them
+holding its latest request's start, so every request of a run keeps its
+distance from the previous one; the base URL, rendered and parsed, and
+the User-Agent with its parser; and the tool's own values of them
 ('githubApi', 'toolUserAgent'). The request layer that owns them,
 "AgentSessionTools.GitHub.Internal.Http" and
 "AgentSessionTools.GitHub.Internal.Http.Types", is fenced to the GitHub

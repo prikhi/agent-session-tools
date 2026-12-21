@@ -1,13 +1,12 @@
-{- | A write to GitHub, as a posting command makes it: the mode the
-command runs in ('WriteMode': post, or post nothing under @--dry-run@),
-the request a pull write sends ('WriteRequest': its verb 'WriteMethod',
-a REST POST or PATCH or a GraphQL mutation with its name and document
-('MutationCall'); the path; the body), that request as JSON and as one
-printed line ('writeRequestLine': the verb, the path, a mutation's
-name), and the answer an interpreter gives ('WriteAnswer': the reply
-when it posted, the request when it did not). The request is built
-once, so the real interpreter and the dry-run one hold the same one,
-and the one shown is the one sent.
+{- | A write to GitHub: the mode a posting command runs in ('WriteMode':
+post, or post nothing under @--dry-run@), the request a pull write sends
+('WriteRequest': its verb, path and body), the verb ('WriteMethod': a
+REST POST or PATCH, or a GraphQL mutation with its name and document,
+'MutationCall'), that request as JSON and as one printed line
+('writeRequestLine': the verb, the path, a mutation's name), and the
+answer an interpreter gives ('WriteAnswer': the reply when it posted,
+the request when it did not). A dry run's answer carries the request a
+post would send, so the request shown is the request sent.
 -}
 module AgentSessionTools.GitHub.Write
     ( WriteMode (..)

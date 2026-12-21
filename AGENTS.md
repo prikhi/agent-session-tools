@@ -300,10 +300,10 @@ a header's first line is its map entry) are in `docs/agents/architecture.md`.
 - Derive before hand-keeping: `--help` is built from the command's spec; the
   exit codes it lists are one list per command in the command's spec
   module, tied to the report's exit function by tests (the help to the
-  list, and the reports' exits to it); a request count (API requests per
-  run) is a constant with a test against the call count in the fakes' logs
-  (a call through `GitHub.Client`, or a program run that itself asks
-  GitHub).
+  list, and the reports' exits to it); a state file a help names is tied
+  to its path rule by a test; a request count (API requests per run) is a
+  constant with a test against the call count in the fakes' logs (a call
+  through `GitHub.Client`, or a program run that itself asks GitHub).
 
 Checked by: `ModuleRulesTest`; the hlint fences.
 

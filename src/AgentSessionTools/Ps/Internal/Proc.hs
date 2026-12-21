@@ -6,8 +6,9 @@ holds; the listening sockets of a TCP socket table (@/proc/net/tcp@ and
 the socket inode an @fd@ link names; the ports a process's sockets
 listen on; and what reading one process found, with the reading a
 failed read settles to (a file missing: the process gone, left out; any
-other problem: unreadable). Pure. 'Port' and 'RunningProcess' live
-here, beside the parsers that build them.
+other problem: unreadable). Pure. 'Port' lives here beside 'parsePort',
+which builds it, and 'RunningProcess' beside 'ProcessReading', whose
+'Listed' constructor holds it.
 -}
 module AgentSessionTools.Ps.Internal.Proc
     ( processTable
