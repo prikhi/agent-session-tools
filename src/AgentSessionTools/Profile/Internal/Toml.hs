@@ -18,6 +18,7 @@ module AgentSessionTools.Profile.Internal.Toml
     , parseBound
     ) where
 
+import Control.Monad ((>=>))
 import Data.List.NonEmpty (NonEmpty)
 import Data.Maybe (fromMaybe)
 import Data.Text (Text)
@@ -27,6 +28,7 @@ import Toml.Schema
     , Matcher
     , ParseTable
     , Value' (..)
+    , listOf
     , mapOf
     , optKeyOf
     , parseTableFromValue
@@ -37,10 +39,11 @@ import Data.List.NonEmpty qualified as NE
 import Data.Text qualified as T
 
 import AgentSessionTools.GitHub.Types (Seconds (..), parseBranch, parseLogin, parseRepository)
-import AgentSessionTools.Private (parseTerm)
+import AgentSessionTools.Private (Term, heldTerms, matchesAlike, parseTerm)
 import AgentSessionTools.Process (Argv (..))
 import AgentSessionTools.Profile.Types
-    ( CensusProfile (..)
+    ( AllowEntry (..)
+    , CensusProfile (..)
     , ChecksProfile (..)
     , DiagramProfile (..)
     , EvalProfile (..)
@@ -263,9 +266,30 @@ puppeteerTable = do
     pure Puppeteer {headless, args}
 
 
--- | @[private]@.
+-- | @[private]@: @terms@, then the @[[private.allow]]@ tables, none when
+-- the key is absent.
 privateTable :: ParseTable l PrivateProfile
-privateTable = PrivateProfile <$> reqKeyOf "terms" (validatedList "terms" parseTerm)
+privateTable = do
+    terms <- reqKeyOf "terms" $ validatedList "terms" parseTerm
+    allow <- optKeyOf "allow" $ listOf $ \_ -> parseTableFromValue $ allowTable terms
+    pure PrivateProfile {terms, allow = fromMaybe [] allow}
+
+
+-- | One @[[private.allow]]@ table: @term@ one of the table's @terms@, as
+-- spelled there, and never one of the terms held in code; @paths@ a list
+-- of one path or more, none empty.
+allowTable :: [Term] -> ParseTable l AllowEntry
+allowTable terms = do
+    term <- reqKeyOf "term" $ validated "term" listed
+    paths <- reqKeyOf "paths" $ validatedList "paths" path >=> refusing "paths" . atLeastOne
+    pure AllowEntry {term, paths}
+  where
+    listed spelling = parseTerm spelling >>= member spelling
+    member spelling term
+        | any (matchesAlike term) heldTerms = Left $ "a term held in code is never allowed: " <> spelling
+        | term `elem` terms = Right term
+        | otherwise = Left $ "not one of [private] terms: " <> spelling
+    atLeastOne = maybe (Left "give one path or more, not an empty list") Right . NE.nonEmpty
 
 
 -- | A text value through a validating parser; the error names the key.

@@ -33,10 +33,12 @@ module AgentSessionTools.Profile.Types
     , DiagramProfile (..)
     , Puppeteer (..)
     , PrivateProfile (..)
+    , AllowEntry (..)
     ) where
 
 import Data.Aeson (ToJSON)
 import Data.Bifunctor (first)
+import Data.List.NonEmpty (NonEmpty)
 import Data.Map.Strict (Map)
 import Data.Text (Text)
 import Text.Regex.TDFA (Regex, defaultCompOpt, defaultExecOpt, matchTest)
@@ -327,8 +329,24 @@ data Puppeteer = Puppeteer
 
 
 -- | @[private]@.
-newtype PrivateProfile = PrivateProfile
+data PrivateProfile = PrivateProfile
     { terms :: [Term]
     -- ^ Never posted, never in a tree (@terms@).
+    , allow :: [AllowEntry]
+    -- ^ The terms the profile's own checkout may carry at named paths
+    -- (@[[private.allow]]@); none when the key is absent.
+    }
+    deriving stock (Eq, Show)
+
+
+-- | One @[[private.allow]]@ table: a term of the same table's @terms@
+-- that @scan@ lets stand in the named tracked files of the checkout the
+-- profile is in use for, and refuses everywhere else.
+data AllowEntry = AllowEntry
+    { term :: Term
+    -- ^ The term, one of the same table's @terms@ (@term@).
+    , paths :: NonEmpty FilePath
+    -- ^ Tracked files, each relative to the checkout root as git names
+    -- it (@paths@).
     }
     deriving stock (Eq, Show)

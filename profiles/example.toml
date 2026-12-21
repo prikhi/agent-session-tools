@@ -84,5 +84,17 @@ puppeteer = { headless = "new", args = ["--no-sandbox", "--password-store=basic"
 # whichever profile --profile names. The attribution trailer and the
 # attribution line are refused by code, not by this list. Empty here: a term
 # written in this file would be found in this file by the scan CI runs over
-# the tool's own tree.
+# the tool's own tree, and by a plain scan of this tree on any machine with
+# this profile installed.
 terms = []
+
+# Optional, any number: a term of `terms` that the profile's own checkout
+# (the profile in use, picked by origin or --profile) may carry in the named
+# tracked files, such as a maintainer address in a package file. Elsewhere
+# in the tree, in commit messages and in lines commits added to other files
+# it is still a hit; `scan` counts the hits each entry let stand. A path git
+# does not track is an error, so a stale entry cannot hide anything; a term
+# held in code is never allowed.
+# [[private.allow]]
+# term = "maintainer@example.org"
+# paths = ["example.cabal"]

@@ -1,6 +1,7 @@
 {- | The real git interpreter on a scratch repository: every read of the
 effect, the status rows, the index entries, the commit records and the
-added lines parsed from git's own output, the no-base path when the base
+added lines parsed from git's own output (a path with a space or a
+non-ASCII letter named as ls-files names it), the no-base path when the base
 ref was never fetched, a directory that is no repository, and every
 failure through its one line.
 -}
@@ -193,6 +194,16 @@ tests =
                         )
                 everything <- assertRight =<< run (addedLinesSince repo Nothing)
                 filter ((== base) . (.commit)) everything @?= [AddedLine base "README.md" 1 "A scratch repository."]
+        , testCase "an added line's file is the path ls-files names: one with a space, one with a non-ASCII letter" $
+            withScratchRepo $ \repo -> do
+                writeIn repo "pkg/my file.cabal" "spaced\n"
+                writeIn repo "pkg/caf\233.cabal" "accented\n"
+                added <- commitIn repo "Add two packages"
+                tracked <- map (.path) <$> (assertRight =<< run (trackedFiles repo))
+                everything <- assertRight =<< run (addedLinesSince repo Nothing)
+                let fromAdded = [(line.file, line.text) | line <- everything, line.commit == added]
+                fromAdded @?= [("pkg/caf\233.cabal", "accented"), ("pkg/my file.cabal", "spaced")]
+                all ((`elem` tracked) . fst) fromAdded @?= True
         , testCase "a directory that is no repository fails with git's exit 128 on the root read" $
             withScratchRepo $ \repo ->
                 run (checkoutRoot $ takeDirectory repo) >>= \case

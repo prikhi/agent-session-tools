@@ -43,7 +43,7 @@ module AgentSessionTools.Render
     , usageStop
     , profileStop
     , checkoutStop
-    , scanStop
+    , scanStops
     , psStop
     , threadsStop
     , tokenStop
@@ -90,7 +90,7 @@ import AgentSessionTools.Render.Stop
     , psStop
     , renderStop
     , renderStops
-    , scanStop
+    , scanStops
     , supervisorErrorStop
     , threadsStop
     , tokenStop

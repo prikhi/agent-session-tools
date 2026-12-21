@@ -13,6 +13,7 @@ module AgentSessionTools.Private
     , attributionLine
     , heldTerms
     , everyTerm
+    , matchesAlike
     , Hit (..)
     , firstHit
     , everyHit
@@ -91,6 +92,13 @@ heldTerms = [attributionTrailer, attributionLine]
 -- from @[[a, b], [b, c]]@ the terms are the held ones, then @a@, @b@, @c@.
 everyTerm :: [[Term]] -> [Term]
 everyTerm lists = nub $ heldTerms <> concat lists
+
+
+-- | Whether two terms match the same lines: the same case-folded text and
+-- the same word end, however each is spelled. @Me\@x.org@ and @me\@X.org@
+-- match alike; @host@ and @host\\b@ do not.
+matchesAlike :: Term -> Term -> Bool
+matchesAlike one other = one.core == other.core && one.wordEnd == other.wordEnd
 
 
 -- | A line holding a term.

@@ -21,6 +21,7 @@ module AgentSessionTools.Git.Internal.Output
     ) where
 
 import Data.Aeson (FromJSON, ToJSON)
+import Data.Maybe (fromMaybe)
 import Data.Text (Text)
 import GHC.Generics (Generic)
 import Text.Read (readMaybe)
@@ -235,16 +236,20 @@ data AddedLine = AddedLine
     deriving stock (Eq, Show)
 
 
--- | The added lines of @git log -p --no-prefix --no-color --no-ext-diff
--- --format=%x00%H@: each commit's record starts with NUL, its id and a
+-- | The added lines of @git -c core.quotePath=false log -p --no-prefix
+-- --no-color --no-ext-diff --format=%x00%H@: each commit's record starts
+-- with NUL, its id and a
 -- newline, then its patch (@git-diff(1)@, "Generating patch text with
 -- -p"): a @diff --git@ line per file, its header lines, then hunks. A
 -- hunk's @\@\@ -<start>[,<count>] +<start>[,<count>] \@\@@ line says where
 -- its lines start on each side and how many there are; each line after
 -- it is context (a space), added (@+@) or removed (@-@), counted against
 -- the two counts, and a @\\ No newline at end of file@ line counts for
--- neither. The file is the @+++@ header's path; @+++ /dev/null@ (a
--- deletion) adds nothing. From a record with @+++ a.txt@ and
+-- neither. The file is the @+++@ header's path, without the tab git ends
+-- it with when the path holds a space; @+++ /dev/null@ (a deletion) adds
+-- nothing. A path git still quotes (one holding a quote, a backslash or a
+-- control character) is kept as printed, so it matches no tracked path.
+-- From a record with @+++ a.txt@ and
 -- @\@\@ -0,0 +1,2 \@\@@ followed by @+one@ and @+two@, the added lines are
 -- @a.txt@ 1 @one@ and @a.txt@ 2 @two@.
 parseAddedLines :: Text -> Either Text [AddedLine]
@@ -272,7 +277,9 @@ patchLines sha = outside Nothing
                 hunk <- hunkHeader line
                 inHunk file hunk.oldCount hunk.newCount hunk.newStart rest
             | otherwise -> outside file rest
-    fileOf path = if path == "/dev/null" then Nothing else Just $ T.unpack path
+    fileOf header =
+        let path = fromMaybe header $ T.stripSuffix "\t" header
+         in if path == "/dev/null" then Nothing else Just $ T.unpack path
     -- Inside a hunk: the old and new counts left, and the next new line.
     inHunk file old new next lines'
         | old <= 0 && new <= 0 = outside file lines'

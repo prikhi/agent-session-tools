@@ -49,6 +49,7 @@ module AgentSessionTools.Profile
     , DiagramProfile (..)
     , Puppeteer (..)
     , PrivateProfile (..)
+    , AllowEntry (..)
     , parseProfile
 
       -- * The profiles on the machine
@@ -97,7 +98,8 @@ import AgentSessionTools.Profile.Internal.Toml
     , watchKeys
     )
 import AgentSessionTools.Profile.Types
-    ( CensusProfile (..)
+    ( AllowEntry (..)
+    , CensusProfile (..)
     , ChecksProfile (..)
     , DiagramProfile (..)
     , EvalProfile (..)

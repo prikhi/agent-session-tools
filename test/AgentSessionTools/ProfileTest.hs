@@ -24,10 +24,11 @@ import AgentSessionTools.Exit (Exit (..))
 import AgentSessionTools.Fake (World (..), emptyWorld, runFake, runFilesFake)
 import AgentSessionTools.Files (FileProblem (..))
 import AgentSessionTools.GitHub.Types (Repository (..), RepositoryName (..), Seconds (..))
-import AgentSessionTools.Private (renderTerm)
+import AgentSessionTools.Private (attributionTrailer, renderTerm)
 import AgentSessionTools.Process (Argv (..))
 import AgentSessionTools.Profile
-    ( CensusProfile (..)
+    ( AllowEntry (..)
+    , CensusProfile (..)
     , ChecksProfile (..)
     , DiagramProfile (..)
     , EvalProfile (..)
@@ -109,6 +110,7 @@ tests =
                         , args = ["--no-sandbox", "--password-store=basic", "--use-mock-keychain"]
                         }
             fmap (map renderTerm . (.terms)) profile.private @?= Just []
+            fmap (length . (.allow)) profile.private @?= Just 0
         , testCase "the smallest profile is [repository] with origin; every other table is absent, the default base too" $ do
             profile <- assertRight $ parseProfile minimal
             profile.repository @?= RepositoryProfile {origin = repository, defaultBase = Nothing}
@@ -140,6 +142,30 @@ tests =
                 refusedWith "log-dir" $ withTable "[gate]\nlog-dir = \"logs\"\npoll-seconds = 15\nbound-seconds = 540\n"
                 refusedWith "bound-seconds" $
                     withTable "[gate]\nlog-dir = \"/tmp\"\npoll-seconds = 15\nbound-seconds = 600\n"
+        , testCase "[[private.allow]]: a listed term as spelled there, one path or more; else refused by key" $ do
+            let privateWith allowTables =
+                    withTable $ "[private]\nterms = [\"me@example.org\", \"host\\\\b\"]\n" <> allowTables
+                entryOf term paths = "[[private.allow]]\nterm = " <> term <> "\npaths = " <> paths <> "\n"
+            profile <-
+                assertRight $
+                    parseProfile $
+                        privateWith $
+                            entryOf "\"me@example.org\"" "[\"pkg/a.cabal\", \"b.txt\"]"
+                                <> entryOf "\"host\\\\b\"" "[\"c.txt\"]"
+            fmap (map (\entry -> (renderTerm entry.term, NE.toList entry.paths)) . (.allow)) profile.private
+                @?= Just [("me@example.org", ["pkg/a.cabal", "b.txt"]), ("host\\b", ["c.txt"])]
+            refusedWith "term" $ privateWith $ entryOf "\"other@example.org\"" "[\"a\"]"
+            refusedWith "term" $ privateWith $ entryOf "\"ME@example.org\"" "[\"a\"]"
+            refusedWith "term" $ privateWith $ entryOf "\"host\"" "[\"a\"]"
+            refusedWith "paths" $ privateWith $ entryOf "\"me@example.org\"" "[]"
+            refusedWith "paths" $ privateWith $ entryOf "\"me@example.org\"" "[\"\"]"
+            refusedWith "typo" $ privateWith $ entryOf "\"me@example.org\"" "[\"a\"]" <> "typo = 1\n"
+            refusedWith "paths" $ privateWith "[[private.allow]]\nterm = \"me@example.org\"\n"
+            -- A term held in code stays refused everywhere, even listed in the profile too.
+            let held = renderTerm attributionTrailer
+                heldListed = withTable $ "[private]\nterms = [\"" <> held <> "\"]\n"
+            _ <- assertRight $ parseProfile heldListed
+            refusedWith "held in code" $ heldListed <> entryOf ("\"" <> held <> "\"") "[\"a\"]"
         , testCase "recent-runs is 1 to 100 (one page of runs): 100 is accepted; 0 and 101 are refused by key" $ do
             edge <- assertRight $ parseProfile $ withTable "[checks]\nrecent-runs = 100\n"
             fmap (.recentRuns) edge.checks @?= Just (RecentRuns 100)
