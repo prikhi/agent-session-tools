@@ -466,8 +466,11 @@ law's revert clause), never by the choice of place alone.
 
 There is no persistent session over this project: each is independent,
 short-lived and the same model as every other (the same language model, with
-the same priors). The practice follows, each line with its reason; the
-reasons are argued in the first entry of `docs/agents/decisions.md`.
+the same priors); within a session, a review's readers run on a model other
+than the builder's where the harness offers one (the entry "A review's
+readers run on a model other than the builder's"). The practice follows,
+each line with its reason; the reasons are argued in the first entry of
+`docs/agents/decisions.md`.
 
 | step | the practice | why |
 | --- | --- | --- |

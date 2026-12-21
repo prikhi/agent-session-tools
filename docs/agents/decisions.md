@@ -5153,3 +5153,39 @@ Doubts: `Transcript` is 240 lines; a third transcript command that
 shares the reads moves them to `Transcript.Internal.Read`, as the checks
 group's did, and the `Internal` tree then holds a read beside its
 decisions.
+
+## 2026-12-20: A review's readers run on a model other than the builder's
+
+A review round's readers (the law passes, the shape check, the
+readability readers and their auditors, the adversarial and test-honesty
+passes, the close checklist's reads) run on a language model other than
+the one that built the change, where the harness offers one; the
+builders and the drafters stay on the session's model, whose priors wrote
+the design the change serves. The session-process paragraph of
+`AGENTS.md`, which said every session is "the same model as every other",
+now says so of the sessions and excepts the readers within one. Reason:
+the owner's ruling at this ticket's second review round (2026-12-20):
+"just gets expensive & one model reviewing same model seems like it might
+make a blindspot". Two reasons in one line. The cost is measured: in this
+run a reader on the other model at a medium effort finished in about a
+minute on about 85,000 tokens, where a reader on the builder's model at
+its highest effort took seven to ten minutes and 150,000 or more, so a
+round of twenty readers costs a fraction of what it did. The blind spot
+is the owner's argument, not yet a measurement: a reader with the
+builder's priors shares the builder's omissions, and a second model reads
+with other ones; the effort stays high for the two lenses whose job is to
+doubt (adversarial, test honesty) and medium for the rest.
+
+Refused: the same model at a lower effort alone (cheaper, the same
+priors); dropping the second reader of the readability row (the audit is
+the law's, the model is the lever); the builder on the other model (the
+builder's model is the session's, and a build is judged by readers, not
+by its own model's second opinion).
+
+Doubts: the other model's readers were not measured against the same
+model's on one delta, so what the swap catches is unknown; the next
+milestone audit reads the sidecars' auditor verdicts (agree, widen,
+disagree, counted per round) as the signal, and a round where the other
+model's readers never widen or disagree says the swap bought cost alone.
+The harness names its models; when it offers one model only, the readers
+run on it and the review table's row says so.
