@@ -57,6 +57,7 @@ extra-doc-files:
     docs/agents/architecture.md
     docs/agents/cli.md
     docs/agents/decisions.md
+    docs/agents/process.md
     docs/agents/testing.md
     docs/agents/writing.md
 
