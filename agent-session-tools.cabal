@@ -48,10 +48,12 @@ extra-source-files:
     test/fixtures/github/run.json
     test/fixtures/github/search-issues.json
     test/fixtures/github/workflow-runs.json
+    test/fixtures/transcript/census-session.jsonl
     test/fixtures/transcript/example-session.jsonl
     test/fixtures/transcript/example-session/subagents/agent-0123456789abcdef0.jsonl
     test/fixtures/transcript/example-session/subagents/agent-0123456789abcdef0.meta.json
     test/fixtures/transcript/example-session/subagents/agent-0123456789abcdef1.jsonl
+    test/fixtures/transcript/census-session/subagents/agent-0123456789abcdef2.jsonl
 extra-doc-files:
     AGENTS.md
     docs/agents/architecture.md
@@ -63,6 +65,15 @@ extra-doc-files:
 
 library
   exposed-modules:
+      AgentSessionTools.Census.Commands
+      AgentSessionTools.Census.Failure
+      AgentSessionTools.Census.Internal.Classify
+      AgentSessionTools.Census.Internal.Commands
+      AgentSessionTools.Census.Internal.Scripts
+      AgentSessionTools.Census.Internal.Table
+      AgentSessionTools.Census.Render
+      AgentSessionTools.Census.Scripts
+      AgentSessionTools.Census.Types
       AgentSessionTools.Checks
       AgentSessionTools.Checks.Failure
       AgentSessionTools.Checks.Internal.Classify
@@ -72,6 +83,7 @@ library
       AgentSessionTools.Checks.State
       AgentSessionTools.Checks.Types
       AgentSessionTools.Cli
+      AgentSessionTools.Cli.Census
       AgentSessionTools.Cli.Checks
       AgentSessionTools.Cli.Doctor
       AgentSessionTools.Cli.Gate
@@ -153,6 +165,7 @@ library
       AgentSessionTools.Render
       AgentSessionTools.Render.Conversation
       AgentSessionTools.Render.Stop
+      AgentSessionTools.Render.Stop.Census
       AgentSessionTools.Render.Stop.Checks
       AgentSessionTools.Render.Stop.Pull
       AgentSessionTools.Render.Stop.Transcript
@@ -180,6 +193,7 @@ library
       AgentSessionTools.Watch.Render
       AgentSessionTools.Watch.State
       AgentSessionTools.Watch.Types
+      Console.AgentSessionTools.Command.Census
       Console.AgentSessionTools.Command.Checks
       Console.AgentSessionTools.Command.Doctor
       Console.AgentSessionTools.Command.Gate
@@ -227,6 +241,7 @@ library
     , toml-parser ==2.*
     , transformers <1
     , typed-process <1
+    , unix >=2.8 && <3
   default-language: GHC2024
 
 executable agent-session-tools
@@ -254,6 +269,8 @@ test-suite agent-session-tools-test
   other-modules:
       AgentSessionTools.Assert
       AgentSessionTools.Build
+      AgentSessionTools.Census.DecisionsTest
+      AgentSessionTools.CensusTest
       AgentSessionTools.Checks.DecisionsTest
       AgentSessionTools.ChecksTest
       AgentSessionTools.CliTest
@@ -331,6 +348,7 @@ test-suite agent-session-tools-test
     , temporary >=1.3 && <2
     , text ==2.*
     , time <2
+    , unix >=2.8 && <3
     , wai >=3.2 && <4
     , warp >=3.4 && <4
   default-language: GHC2024

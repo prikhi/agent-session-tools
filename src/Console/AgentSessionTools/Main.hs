@@ -10,6 +10,7 @@ import System.Environment (getArgs)
 
 import AgentSessionTools.Cli (parseArgv)
 import AgentSessionTools.Cli.Types (Command (..), Invocation (..), Parsed (..))
+import Console.AgentSessionTools.Command.Census qualified as Census
 import Console.AgentSessionTools.Command.Checks qualified as Checks
 import Console.AgentSessionTools.Command.Doctor qualified as Doctor
 import Console.AgentSessionTools.Command.Gate qualified as Gate
@@ -53,3 +54,5 @@ dispatch Invocation {shared, command} = case command of
     PullFiles options -> Pull.runFiles shared options
     TranscriptUsage options -> Transcript.runUsage shared options
     TranscriptTurns options -> Transcript.runTurns shared options
+    CensusScripts options -> Census.runScripts shared options
+    CensusCommands options -> Census.runCommands shared options

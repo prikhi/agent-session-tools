@@ -12,8 +12,11 @@ workflow run, a log's line and a classification. The demo gate: its
 name, identities, command, paths, records and exit code, and two work
 tree status rows. A process-table line; a socket table's header and
 rows, a port and the IPv6 any-address. The transcript's values: a
-model's name and prices, tokens, a cost, the fake projects dir with the
-fixture session's paths and id, a turn, a time to the second. The
+model's name and prices, tokens, a cost, the fake projects dir and the
+project dir under it with the fixture session's paths and id, a turn,
+a time to the second. The
+census's values: the census fixture session's paths and id, the fake
+notes root and a @[census]@ table over it. The
 generators: gate names, times and words. Each takes only what tests vary
 and fills the rest with plain defaults; a builder over a parsed type
 errors on a refusal, since its input is the test's own literal.
@@ -93,11 +96,19 @@ module AgentSessionTools.Build
     , tokens
     , microdollars
     , projectsDir
+    , projectDir
     , sessionFile
     , subagentsDir
     , exampleSession
     , turnAt
     , clock
+
+      -- * The census's values
+    , censusSession
+    , censusSessionFile
+    , censusSubagentFile
+    , notesRoot
+    , censusProfile
 
       -- * Generators
     , gateNames
@@ -199,11 +210,16 @@ import AgentSessionTools.GitHub.Types
 import AgentSessionTools.Private (Term, parseTerm)
 import AgentSessionTools.Process (Argv (..), Pid (..), ProcessIdentity (..), StartTicks (..))
 import AgentSessionTools.Profile
-    ( LogDir (..)
+    ( CensusProfile (..)
+    , LogDir (..)
     , ModelName (..)
     , ModelPrices (..)
+    , NotesRoot (..)
+    , Procedure (..)
+    , ProcedureName (..)
     , ProfileName (..)
     , ProjectsDir (..)
+    , parsePattern
     , parsePrice
     )
 import AgentSessionTools.Ps (Port, parsePort)
@@ -765,6 +781,42 @@ turnAt at channels text = Turn {at, channels = NE.fromList channels, text}
 -- | 'utc''s day, 2026-12-08, at hours:minutes:seconds UTC.
 clock :: Int -> Int -> Int -> UTCTime
 clock hours minutes seconds = addUTCTime (fromIntegral seconds) $ utc hours minutes
+
+
+-- | The census fixture session's id.
+censusSession :: SessionId
+censusSession = SessionId "census-session"
+
+
+-- | The census fixture session's jsonl, beside the example session's.
+censusSessionFile :: FilePath
+censusSessionFile = projectDir </> "census-session.jsonl"
+
+
+-- | The census fixture session's one subagent jsonl.
+censusSubagentFile :: FilePath
+censusSubagentFile = projectDir </> "census-session" </> "subagents" </> "agent-0123456789abcdef2.jsonl"
+
+
+-- | The fake notes root: @/srv/example/notes@.
+notesRoot :: NotesRoot
+notesRoot = NotesRoot "/srv/example/notes"
+
+
+-- | A @[census]@ table over 'notesRoot' with one profile row,
+-- @make-check@ (@(^|[;&| ])make check@, its logic in @Makefile@), and
+-- one @skip-dirs@ pattern, @snapshot@.
+censusProfile :: CensusProfile
+censusProfile =
+    CensusProfile
+        { notesRoot
+        , procedures =
+            Map.fromList [(ProcedureName "make-check", makeCheck)]
+        , skipDirs = [compiled "snapshot"]
+        }
+  where
+    makeCheck = Procedure {commandPattern = compiled "(^|[;&| ])make check", logic = "Makefile"}
+    compiled = either (error . T.unpack) id . parsePattern
 
 
 -- | Generated gate names: a 'word', which starts with a letter or digit.

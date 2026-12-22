@@ -1,25 +1,41 @@
 {- | The shared text helpers: a value shown as 'Text', the first line of
-a text, a count with its noun, a number from decimal digits (read as an
+a text, a text's lines under the one line-end rule ('textLines'), a
+count with its noun, a number from decimal digits (read as an
 unbounded 'Integer', refused when it does not fit an 'Int'), an echoed
 line with each control that would break it folded to @?@, bytes decoded
-leniently, and a word quoted for the shell. Each has one home here so
-no module spells its own.
+leniently, whether bytes are a binary file's (a NUL in the first
+'binaryWindow' bytes, 'isBinary'), a word quoted for the shell, and
+the one Markdown code-fence rule ('CodeFence', 'fenceOf',
+'closesFence': the CommonMark spec's; a code fence, apart from the
+hlint fences of @.hlint.yaml@). Each has one home here so no module
+spells its own.
 -}
 module AgentSessionTools.Text
     ( showText
     , firstLine
+    , textLines
     , count
     , readDecimal
     , plainText
     , decodeLenient
+    , isBinary
+    , binaryWindow
     , quoted
+    , CodeFence
+    , fenceMark
+    , fenceInfo
+    , FenceMark (..)
+    , fenceOf
+    , closesFence
     ) where
 
+import Control.Monad (guard)
 import Data.ByteString (ByteString)
 import Data.Char (isControl, isDigit)
 import Data.Text (Text)
 import Text.Read (readMaybe)
 
+import Data.ByteString qualified as BS
 import Data.Text qualified as T
 import Data.Text.Encoding qualified as TE
 import Data.Text.Encoding.Error qualified as TE
@@ -34,6 +50,17 @@ showText = T.pack . show
 -- @"git version 2.49.0\\nmore"@ it is @"git version 2.49.0"@.
 firstLine :: Text -> Text
 firstLine = T.strip . T.takeWhile (/= '\n')
+
+
+-- | A text's lines, the line endings dropped: a line feed, a carriage
+-- return followed by one, or a lone carriage return (the CommonMark
+-- spec, 0.31.2, section 2.1, the three line endings). The one rule for
+-- every line the tool reads for its content (a body's wrap check and
+-- its normalization, a script, a fenced block, a hint); a line keeps
+-- its blanks. From @"a\\r\\nb\\rc\\n"@ the lines are @["a", "b", "c"]@;
+-- from @""@, none.
+textLines :: Text -> [Text]
+textLines = T.lines . T.replace "\r" "\n" . T.replace "\r\n" "\n"
 
 
 -- | A count with its noun: @1 file@, @2 files@.
@@ -83,6 +110,20 @@ decodeLenient :: ByteString -> Text
 decodeLenient = TE.decodeUtf8With TE.lenientDecode
 
 
+-- | Whether the bytes are a binary file's: a NUL byte in the first
+-- 'binaryWindow' bytes. From @"a\\0b"@ it is 'True'; from plain text,
+-- 'False'.
+isBinary :: ByteString -> Bool
+isBinary = BS.elem 0 . BS.take binaryWindow
+
+
+-- | How many leading bytes decide whether a file is binary: 8000, git's
+-- own rule (@FIRST_FEW_BYTES@ in @xdiff-interface.c@, which
+-- @buffer_is_binary@ applies).
+binaryWindow :: Int
+binaryWindow = 8000
+
+
 -- | A path or a name in single quotes, so a space in it survives a
 -- shell; a single quote inside it is written @'\\''@ (the quote closed,
 -- escaped, and opened again), which sh reads as the one character. For
@@ -90,3 +131,79 @@ decodeLenient = TE.decodeUtf8With TE.lenientDecode
 -- @'/a'\\''b c'@.
 quoted :: Text -> Text
 quoted word = "'" <> T.replace "'" "'\\''" word <> "'"
+
+
+-- | A Markdown code fence, as the CommonMark spec reads one (0.31.2,
+-- section 4.5, Fenced code blocks): at least three backticks or at
+-- least three tildes, "preceded by up to three spaces of indentation",
+-- with the rest of the line its info string, "trimmed of leading and
+-- trailing spaces or tabs". Built by 'fenceOf' alone (neither its
+-- constructor nor its fields are exported, so no record update builds
+-- one either), so every value is a fence some line opened; read
+-- through 'fenceMark' and 'fenceInfo', its width observed through
+-- 'closesFence'.
+data CodeFence = CodeFence
+    { mark :: FenceMark
+    -- ^ The fence's character.
+    , width :: Int
+    -- ^ How many of them: three or more.
+    , info :: Text
+    -- ^ The info string; empty when the line holds none.
+    }
+    deriving stock (Eq, Show)
+
+
+-- | The fence's character.
+fenceMark :: CodeFence -> FenceMark
+fenceMark fence = fence.mark
+
+
+-- | The fence's info string; empty when the line held none.
+fenceInfo :: CodeFence -> Text
+fenceInfo fence = fence.info
+
+
+-- | The character a code fence is made of.
+data FenceMark
+    = -- | @`@.
+      Backtick
+    | -- | @~@.
+      Tilde
+    deriving stock (Eq, Show, Bounded, Enum)
+
+
+-- | The code fence a line is, when it is one. Not a fence: four or
+-- more spaces of indent, a tab in the indent, fewer than three marks,
+-- or a backtick fence whose info string holds a backtick (the spec:
+-- "it may not contain any backtick characters"). From @```sh@ it is a
+-- backtick fence of width 3 with the info @sh@; from @  ~~~~@, a tilde
+-- fence of width 4 with no info; from @    ```@ (four spaces), @``@
+-- and @``` a`b@, 'Nothing'.
+fenceOf :: Text -> Maybe CodeFence
+fenceOf line = do
+    let (indent, unindented) = T.span (== ' ') line
+    guard $ T.length indent <= 3
+    (first, _) <- T.uncons unindented
+    mark <- markOf first
+    let (marks, rest) = T.span (== first) unindented
+        info = T.dropAround (\character -> character == ' ' || character == '\t') rest
+    guard $ T.length marks >= 3
+    guard $ mark /= Backtick || not ('`' `T.elem` info)
+    pure CodeFence {mark, width = T.length marks, info}
+  where
+    markOf = \case
+        '`' -> Just Backtick
+        '~' -> Just Tilde
+        _ -> Nothing
+
+
+-- | Whether a line closes the block the fence opened: a fence "of the
+-- same type as the code block began with", "with at least as many
+-- backticks or tildes as the opening code fence", which "may be
+-- followed only by spaces or tabs" (so a line with an info string
+-- closes nothing). From the opening @````@, the line @```@ does not
+-- close and @`````@ does; from @```@, @~~~@ and @```sh@ do not.
+closesFence :: CodeFence -> Text -> Bool
+closesFence open line = case fenceOf line of
+    Just closing -> closing.mark == open.mark && closing.width >= open.width && T.null closing.info
+    Nothing -> False

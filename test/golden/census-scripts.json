@@ -1,0 +1,26 @@
+{
+  "root": "/srv/example/notes",
+  "profileTable": "ProfileTableUsed",
+  "rows": [
+    {"file": "/srv/example/notes/run-a/gate.sh", "runDir": "run-a", "scriptClass": "Project", "hint": "setsid nohup make check > /tmp/gate.log 2>&1 &", "kind": {"tag": "WholeFile"}},
+    {"file": "/srv/example/notes/run-a/notes.md", "runDir": "run-a", "scriptClass": "GenericGitHub", "hint": "gh pr checks 7", "kind": {"tag": "FencedBlock", "contents": 3}},
+    {"file": "/srv/example/notes/run-a/notes.md", "runDir": "run-a", "scriptClass": "GenericShell", "hint": "git push origin HEAD", "kind": {"tag": "FencedBlock", "contents": 16}},
+    {"file": "/srv/example/notes/run-a/notes.md", "runDir": "run-a", "scriptClass": "GenericShell", "hint": "$ nohup sleep 1 &", "kind": {"tag": "FencedBlock", "contents": 19}},
+    {"file": "/srv/example/notes/run-a/poll.sh", "runDir": "run-a", "scriptClass": "GenericShell", "hint": "until grep -q EXIT= /tmp/x.log; do sleep 5; done", "kind": {"tag": "WholeFile"}},
+    {"file": "/srv/example/notes/run-a/snapshot.sh", "runDir": "run-a", "scriptClass": "Project", "hint": "make check", "kind": {"tag": "WholeFile"}},
+    {"file": "/srv/example/notes/run-b/check", "runDir": "run-b", "scriptClass": "Project", "hint": "make check", "kind": {"tag": "WholeFile"}},
+    {"file": "/srv/example/notes/run-b/plain.py", "runDir": "run-b", "scriptClass": "OneOff", "hint": "print(\"hi\")", "kind": {"tag": "WholeFile"}},
+    {"file": "/srv/example/notes/top.sh", "runDir": null, "scriptClass": "OneOff", "hint": "echo top", "kind": {"tag": "WholeFile"}}
+  ],
+  "byClass": [
+    {"scriptClass": "GenericShell", "count": 3},
+    {"scriptClass": "GenericGitHub", "count": 1},
+    {"scriptClass": "Project", "count": 3},
+    {"scriptClass": "OneOff", "count": 2}
+  ],
+  "byRunDir": [
+    {"runDir": "run-a", "count": 6},
+    {"runDir": "run-b", "count": 2},
+    {"runDir": null, "count": 1}
+  ]
+}

@@ -4,9 +4,9 @@ once into "AgentSessionTools.Profile.Types" with toml-parser's
 a value that breaks its rule is an error naming the key. The
 @ProfileFile@ newtype keeps the TOML instance off the domain types. The
 key names of the tables a command requires ('watchKeys', 'checksKeys',
-'gateKeys', 'transcriptKeys'), the harness's ceiling on one foreground
-command ('harnessCeiling') and the bound's one rule ('parseBound') live
-here beside the reader of the keys they rule.
+'gateKeys', 'transcriptKeys', 'censusKeys'), the harness's ceiling on
+one foreground command ('harnessCeiling') and the bound's one rule
+('parseBound') live here beside the reader of the keys they rule.
 -}
 module AgentSessionTools.Profile.Internal.Toml
     ( parseProfile
@@ -14,6 +14,7 @@ module AgentSessionTools.Profile.Internal.Toml
     , gateKeys
     , checksKeys
     , transcriptKeys
+    , censusKeys
     , harnessCeiling
     , parseBound
     ) where
@@ -36,6 +37,7 @@ import Toml.Schema
     )
 
 import Data.List.NonEmpty qualified as NE
+import Data.Map.Strict qualified as Map
 import Data.Text qualified as T
 
 import AgentSessionTools.GitHub.Types (Seconds (..), parseBranch, parseLogin, parseRepository)
@@ -60,6 +62,7 @@ import AgentSessionTools.Profile.Types
     , TranscriptProfile (..)
     , WatchProfile (..)
     , parseLogDir
+    , parseNotesRoot
     , parsePattern
     , parsePrice
     , parseProjectsDir
@@ -223,13 +226,41 @@ pricesTable = do
     pure ModelPrices {input, cacheWrite, cacheRead, output}
 
 
--- | @[census]@ and its @procedures@ table, one row per procedure.
+-- | @[census]@: @notes-root@, required, an absolute path; @procedures@
+-- (a table, one row per procedure) and @skip-dirs@ (a list of
+-- regexes), both optional: no rows, no skipped names, when absent.
 censusTable :: ParseTable l CensusProfile
 censusTable = do
-    notesRoot <- reqKeyOf "notes-root" $ validated "notes-root" path
+    notesRoot <- reqKeyOf notesRootKey $ validated notesRootKey parseNotesRoot
     procedures <-
-        reqKeyOf "procedures" $ mapOf (\_ key -> pure $ ProcedureName key) (\_ -> parseTableFromValue procedureTable)
-    pure CensusProfile {notesRoot, procedures}
+        fromMaybe Map.empty
+            <$> optKeyOf
+                proceduresKey
+                (mapOf (\_ key -> pure $ ProcedureName key) (\_ -> parseTableFromValue procedureTable))
+    skipDirs <- fromMaybe [] <$> optKeyOf skipDirsKey (validatedList skipDirsKey parsePattern)
+    pure CensusProfile {notesRoot, procedures, skipDirs}
+
+
+-- | The @[census]@ table's keys, in @profiles/example.toml@'s order:
+-- what the table's parser reads, and what a missing table's error
+-- names.
+censusKeys :: [Text]
+censusKeys = [notesRootKey, proceduresKey, skipDirsKey]
+
+
+-- | @[census]@'s @notes-root@.
+notesRootKey :: Text
+notesRootKey = "notes-root"
+
+
+-- | @[census]@'s @procedures@, the @[census.procedures]@ table.
+proceduresKey :: Text
+proceduresKey = "procedures"
+
+
+-- | @[census]@'s @skip-dirs@.
+skipDirsKey :: Text
+skipDirsKey = "skip-dirs"
 
 
 -- | One procedure row.

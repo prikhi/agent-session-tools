@@ -1,7 +1,14 @@
 {- | In-memory interpreters for the local effects, and the 'World' every
-fake answers from: a local disk, the programs the fake machine has with
-their scripted replies, one checkout the fake git knows, what the fake
-GitHub holds, and a clock that never waits. The world lives in a state
+fake answers from: a local disk (its files, which of them carry the
+execute bit, its links, its empty directories and its paths of another
+kind, with the paths whose read and whose kind read it refuses, apart),
+the programs the fake
+machine has with their scripted replies, one checkout the fake git
+knows, what the fake GitHub holds, and a clock that never waits. The
+fake disk resolves a link among a path's directories as the real disk
+does ('throughLinks'), and a read or a listing follows a link at the
+path's end ('followed'), so a program that follows a link reads what
+the link's target holds. The world lives in a state
 effect, so what a program writes it can read back, and every GitHub call
 and every program run is logged as a typed 'FakeCall'. A detached start
 and a logged run append what their scripts say to the log they were
@@ -36,9 +43,10 @@ module AgentSessionTools.Fake
 import Control.Monad (unless)
 import Data.Bifunctor (bimap)
 import Data.ByteString (ByteString)
-import Data.List (isPrefixOf, nub, sort, stripPrefix)
+import Data.List (isPrefixOf, isSuffixOf, nub, sort, sortOn, stripPrefix)
 import Data.Map.Strict (Map)
 import Data.Maybe (fromMaybe, mapMaybe)
+import Data.Ord (Down (..))
 import Data.Text (Text)
 import Data.Time (NominalDiffTime, UTCTime, addUTCTime)
 import Effectful (Eff, (:>))
@@ -48,7 +56,7 @@ import Effectful.State.Static.Local (State, get, gets, modify, runState)
 import Data.Map.Strict qualified as Map
 
 import AgentSessionTools.Clock (Clock (..))
-import AgentSessionTools.Files (FileFailure (..), FileProblem (..), Files (..))
+import AgentSessionTools.Files (FileFailure (..), FileProblem (..), Files (..), PathKind (..))
 import AgentSessionTools.Git
     ( AddedLine (..)
     , BaseRef
@@ -144,12 +152,19 @@ data World = World
     -- draft.
     , disk :: Map FilePath ByteString
     -- ^ The local disk's files, by path.
+    , executables :: [FilePath]
+    -- ^ The disk's files that carry the execute bit; a file of 'disk'
+    -- not here is a regular file.
     , links :: Map FilePath FilePath
     -- ^ The local disk's symbolic links, by path, with their targets.
     , directories :: [FilePath]
     -- ^ Directories the disk holds with nothing under them, so a
     -- listing answers an empty list where a directory that is not there
     -- answers Missing, as the real disk does.
+    , otherPaths :: [FilePath]
+    -- ^ Paths of another kind (a socket, a named pipe, a device): a
+    -- kind read answers 'OtherPath', and nothing else of the disk
+    -- answers for them.
     , pending :: Maybe Landing
     -- ^ What the detached child started last will write, once the reads
     -- of its path are counted down: the fake's stand-in for a supervisor
@@ -158,7 +173,18 @@ data World = World
     -- ^ A path the disk refuses to write or append to, with why.
     , readRefused :: FilePath -> Maybe FileProblem
     -- ^ A path the disk refuses to read, list or follow, with why; it
-    -- wins over a file or a link held at the path.
+    -- wins over a file or a link held at the path. A Missing refusal
+    -- models a file gone between its kind read and its read: the kind
+    -- read answers from the entry, the read answers Missing.
+    , kindRefused :: FilePath -> Maybe FileProblem
+    -- ^ A path whose kind read the disk refuses, with why: the real
+    -- stat is refused for a path under a directory the account may not
+    -- search (its execute bit unset for the account), while a file the
+    -- account may not read still answers its kind; so a refusal here is
+    -- apart from 'readRefused'. No parity case makes such a directory:
+    -- the suite may run as root, whom no mode refuses; the rule was read
+    -- off the real disk by hand (a mode-000 file answers its kind, a
+    -- path under a mode-600 directory is refused).
     , removeRefused :: FilePath -> Bool
     -- ^ A path the disk refuses to remove: it stays, as the real disk's
     -- removal says nothing.
@@ -200,11 +226,14 @@ emptyWorld =
         , pullReads = Map.empty
         , readyAnswer = Ready
         , disk = Map.empty
+        , executables = []
         , links = Map.empty
         , directories = []
+        , otherPaths = []
         , pending = Nothing
         , writeRefused = const Nothing
         , readRefused = const Nothing
+        , kindRefused = const Nothing
         , removeRefused = const False
         , programs = Map.empty
         , loggedRuns = Map.empty
@@ -450,9 +479,12 @@ runFilesFake = interpret_ $ \case
                     modify $ \held -> held {pending = Just landing {afterReads = landing.afterReads - 1}}
             _ -> pure ()
         world :: World <- get
+        let there = followed world path
         pure $ case world.readRefused path of
             Just problem -> Left $ FileFailure path problem
-            Nothing -> maybe (Left $ FileFailure path Missing) Right $ Map.lookup path world.disk
+            Nothing
+                | there `elem` world.otherPaths -> Left $ FileFailure path $ OtherIO otherKindRead
+                | otherwise -> maybe (Left $ FileFailure path Missing) Right $ Map.lookup there world.disk
     WriteBytes path bytes -> do
         world :: World <- get
         case world.writeRefused path of
@@ -469,45 +501,127 @@ runFilesFake = interpret_ $ \case
                 pure $ Right ()
     PathExists path -> do
         world :: World <- get
+        let there = followed world path
         pure $
-            Map.member path world.disk
-                || Map.member path world.links
-                || path `elem` world.directories
-                || any (\file -> (path <> "/") `isPrefixOf` file) (Map.keys world.disk)
+            Map.member there world.disk
+                || Map.member (throughLinks world path) world.links
+                || there `elem` world.directories
+                || there `elem` world.otherPaths
+                || any (\held -> (there <> "/") `isPrefixOf` held) (everyPath world)
     ListFiles directory -> do
         world :: World <- get
+        let there = followed world directory
         pure $ case world.readRefused directory of
             Just problem -> Left $ FileFailure directory problem
             Nothing ->
-                listing world directory $
-                    [ drop (length directory + 1) path
+                listing world there $
+                    [ drop (length there + 1) path
                     | path <- Map.keys world.disk
-                    , (directory <> "/") `isPrefixOf` path
+                    , (there <> "/") `isPrefixOf` path
                     ]
+    -- The real listing names every entry, whatever its kind: the files,
+    -- the links, the paths of another kind and the directories held or
+    -- implied by a path under them.
     ListEntries directory -> do
         world :: World <- get
+        let there = followed world directory
         pure $ case world.readRefused directory of
             Just problem -> Left $ FileFailure directory problem
-            Nothing ->
-                listing world directory $
-                    nub $
-                        sort $
-                            mapMaybe (entryUnder directory) $
-                                Map.keys world.disk <> Map.keys world.links
+            Nothing -> listing world there $ nub $ sort $ mapMaybe (entryUnder there) $ everyPath world
+    -- A kind is read from the path's own entry, as the real disk's stat
+    -- reads it, the path refused where 'kindRefused' says and nowhere
+    -- else: a file the account may not read still answers its kind, as
+    -- the real stat does.
+    PathKind path -> do
+        world :: World <- get
+        pure $ case world.kindRefused path of
+            Just problem -> Left $ FileFailure path problem
+            Nothing -> kindOn world path
     ReadLink path -> do
         world :: World <- get
         pure $ case world.readRefused path of
             Just problem -> Left $ FileFailure path problem
-            Nothing -> maybe (Left $ FileFailure path Missing) Right $ Map.lookup path world.links
+            Nothing -> maybe (Left $ FileFailure path Missing) Right $ Map.lookup (throughLinks world path) world.links
     RemoveFile path -> do
         world :: World <- get
         unless (world.removeRefused path) $ modify $ \held -> held {disk = Map.delete path held.disk}
+
+
+-- | The disk's line for a read of a path of another kind (a socket, a
+-- named pipe): a stand-in for the real disk, where a read of a named
+-- pipe with no writer blocks and a socket's open fails, so no parity
+-- case reads one. A failure that is not 'Missing', so a reader that
+-- passes a Missing read over is stopped by it.
+otherKindRead :: Text
+otherKindRead = "not a regular file"
 
 
 -- | The bytes appended to the file on the disk, the file made when it is
 -- not there.
 appendTo :: FilePath -> ByteString -> Map FilePath ByteString -> Map FilePath ByteString
 appendTo path bytes = Map.alter (Just . maybe bytes (<> bytes)) path
+
+
+-- | What is at a path on the world's disk, the first clause that fits
+-- winning: a path ending in a slash or in @/.@ is what its link points
+-- at (the real stat follows a link when a slash or a dot follows its
+-- name) or what is at the path without that ending; then, the links
+-- among the path's directories resolved ('throughLinks'): a link; a
+-- path of another kind; a file (executable when the world says so); a
+-- directory held or implied by a path under it; else Missing.
+kindOn :: World -> FilePath -> Either FileFailure PathKind
+kindOn world path
+    | Just unslashed <- followingEnd = kindOn world $ fromMaybe unslashed $ Map.lookup unslashed world.links
+    | Map.member resolved world.links = Right LinkPath
+    | resolved `elem` world.otherPaths = Right OtherPath
+    | Map.member resolved world.disk =
+        Right $ if resolved `elem` world.executables then ExecutablePath else PlainPath
+    | resolved `elem` world.directories || underIt = Right DirectoryPath
+    | otherwise = Left $ FileFailure path Missing
+  where
+    followingEnd
+        | "/." `isSuffixOf` path = Just $ take (length path - 2) path
+        | "/" `isSuffixOf` path = Just $ init path
+        | otherwise = Nothing
+    resolved = throughLinks world path
+    underIt = any (\held -> (resolved <> "/") `isPrefixOf` held) (everyPath world)
+
+
+-- | Every path the world holds something at: the files, the links, the
+-- paths of another kind and the directories held empty.
+everyPath :: World -> [FilePath]
+everyPath world = Map.keys world.disk <> Map.keys world.links <> world.otherPaths <> world.directories
+
+
+-- | The path with each link among its directories replaced by what the
+-- link points at, as the real disk resolves a path (a link that is a
+-- directory of the path is followed; the path's last name is not,
+-- which the kind read and the link read rely on): the longest link a
+-- directory of the path spells is replaced, again until none is, eight
+-- times at most so a looping link ends. From the link @/n/latest@ to
+-- @/n/b@, the path @/n/latest/x@ is @/n/b/x@.
+throughLinks :: World -> FilePath -> FilePath
+throughLinks world = resolve (8 :: Int)
+  where
+    resolve 0 path = path
+    resolve budget path = case sortOn (Down . length . fst) (linksIn path) of
+        (_, through) : _ -> resolve (budget - 1) through
+        [] -> path
+    linksIn path =
+        [ (link, target <> "/" <> rest)
+        | (link, target) <- Map.toList world.links
+        , Just rest <- [stripPrefix (link <> "/") path]
+        ]
+
+
+-- | The path with every link followed, its last name included, as a
+-- read or a listing follows them: 'throughLinks', then the link at the
+-- path's end replaced by its target. From the link @/n/latest@ to
+-- @/n/b@, the path @/n/latest@ is @/n/b@.
+followed :: World -> FilePath -> FilePath
+followed world path =
+    let through = throughLinks world path
+     in maybe through (throughLinks world) $ Map.lookup through world.links
 
 
 -- | A directory's listing as the real disk answers it: the names found

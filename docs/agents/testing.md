@@ -48,9 +48,10 @@
   lists no record key), it is written from real files read whole, the
   record kinds, their keys and shapes kept and every value neutral, the
   derivation named in the test home that reads it (the header of
-  `AgentSessionTools.TranscriptTest`; the entry "A fixture is written
-  from real files where no page documents the shapes and a capture would
-  hold private text" in `docs/agents/decisions.md`).
+  `AgentSessionTools.TranscriptTest` for the example session, the header
+  of `AgentSessionTools.CensusTest` for the census session; the entry "A
+  fixture is written from real files where no page documents the shapes
+  and a capture would hold private text" in `docs/agents/decisions.md`).
 - A GitHub effect's fake and its real interpreter agree: a parity test runs
   the same program through both, the real one against a local fixture
   server, and demands the same result from each.
@@ -80,10 +81,29 @@
 - The fake World (`test/AgentSessionTools/Fake.hs`): in-memory interpreters
   of the local effects (`Files`, `Process`, `Git`, `Clock`, `Log`) over one
   `World` record: a disk, the programs the fake machine has with their
-  scripted replies, one checkout, what the fake GitHub holds, and a clock
-  that never waits. The world lives in a state effect, so what a program
-  writes it reads back; every GitHub call and every program run is logged as
-  a typed `FakeCall`, which the request-count tests read. The GitHub fakes
+  scripted replies, one checkout, what the fake GitHub holds, the files
+  carrying the execute bit (`executables`), the paths of the other kinds
+  (`otherPaths`: a socket, a named pipe; a read of one fails, a stand-in
+  for the real disk, where a named pipe's read blocks), the paths whose
+  kind read is refused (`kindRefused`, apart from `readRefused`), and a
+  clock that never waits. The world lives in a state effect, so what a
+  program writes it reads back; every GitHub call and every program run
+  is logged as a typed `FakeCall`, which the request-count tests read.
+  The kind read (`PathKind`) answers from the links, the disk, the
+  execute-bit and other-kind fields and the directories the disk holds
+  or that a held file's path implies, and refuses only where
+  `kindRefused` names the path (the real stat is refused under a
+  directory the account may not search, while a file the account may not
+  read still answers its kind, so the field stands apart from
+  `readRefused`), so the kind-read refusal paths and the reads' own are
+  each reached; `AgentSessionTools.FilesTest`'s parity case runs it
+  through the real interpreter and the fake over a temporary directory
+  holding a plain file, an executable, a directory, a link (and the same
+  link named with a trailing slash or a trailing `/.`, which the stat
+  follows), a named pipe, a socket and a missing path, and demands the
+  same answer from each, and a second parity case reads a file and its
+  kind through a linked directory, as the fake's reads and listings
+  follow a link among a path's directories. The GitHub fakes
   (`Pulls`; `Activity`, whose activity, conversation and checks reads all
   answer from the next of a pull request's scripted activities (the
   world's `activityReads`, through the fake's `activityFor`), the
@@ -313,6 +333,18 @@
     line, an empty file (no record), a line that is not UTF-8 with the
     byte offset where its valid UTF-8 ends, a text block without its
     text refused);
+  - the Bash-command decoder, a line's Bash commands
+    (`decodeLineCommands`, `decodeCommands` over a file): the census
+    fixture's files whole (the main file's five commands in file order,
+    the credential-looking one among them; the subagent file's two), the
+    example fixture through it, a Bash block with a description and a
+    timeout beside it, two Bash blocks of one record in order, a block
+    of another name, a `Write` block holding a command, a text block, a
+    user record, an assistant record without content and one whose
+    content is a string, each yielding none, and the refusals that fail
+    the line (a content that is neither absent, a string nor an array;
+    a block that is not an object or has no `type`; a Bash block whose
+    `command` is not a string);
   - the session reference: the four path rules' examples, the id or path
     from the command-line word;
   - each channel's rule, one case per clause and, where a swap changes
@@ -328,6 +360,103 @@
     output is the smaller; the records left out; the one-hour tier; the
     price by kind, its half-even rounding once over the sum, the rows
     priced; the cents.
+- The census group: `AgentSessionTools.CensusTest` runs the two
+  commands on the fakes through their public surface over two worlds.
+  The notes world is a fake disk under the Build module's `notesRoot`:
+  `top.sh` directly under the root; `run-a/` with a detached-launch
+  script that also runs the profile's `make check`, a poll script, a
+  Markdown file whose blocks are tagged `sh`, `haskell`, none, `bash`
+  and `console` with one left open, a script named like the profile's
+  `skip-dirs` pattern (a file is never skipped by name), a checkout
+  (`repo/.git`), a snapshot directory the profile's `skip-dirs` passes
+  over, a link to `run-b` and a link named like a Markdown file;
+  `run-b/` with an executable `check` with no extension, a plain
+  `.py`, an executable `.json`, an executable binary, a named pipe
+  called `notes.sh` and a named pipe called `pipe.md`; and a `.git`
+  directly under the root. The sessions world is the transcript
+  fixtures laid
+  out as the harness lays them out: the census session's jsonl
+  (`census-session.jsonl`, written from real files as the example
+  session was, the derivation in `CensusTest`'s header: a typed turn, a
+  `git status`, a multi-line Bash command past 400 characters whose
+  `setsid nohup` line comes last, a command carrying a token variable
+  with a neutral value, a `Read` and a `Write` tool use, a `for` loop
+  and an `ls` under the notes root) and its one subagent jsonl (a `git
+  status` and a `make check`) beside the example session's, another
+  session under a directory sorted before theirs, a non-jsonl under a
+  project dir, a directory named like a jsonl under a project dir, a
+  stray file directly under the projects dir, a link to a project dir
+  beside it, and the entries that take `PathKind` through
+  `everySessionFile` at both levels: an executable jsonl under a
+  project dir (read), a link named like a jsonl and a named pipe under
+  a project dir, and an executable file and a named pipe directly under
+  the projects dir (each passed over). Its cases:
+  - `scripts` over the notes world by hand (the rows in walk order, the
+    counts per class and per run dir, the golden `census-scripts.json`);
+    under a named `DIR`, with and without a trailing slash; without a
+    `[census]` table (the generic rows alone, no `Project` row, the
+    snapshot walked, the verdict opening `WARN`); `DirNotFound` for
+    nothing, a file, a link, a link with a trailing slash and a link
+    with a trailing `/.` (exit 2); a profile row named like a generic
+    row or `notes-root` (`ProcedureNamesTaken`, exit 2, every taken
+    name named, one stop line each); `RootUnreadable` for the profile's
+    root, a `DIR` whose kind read is refused, an entry under the root
+    whose kind read is refused and a file under the root that cannot be
+    read (exit 6); what the walk never lists (`.git`, a checkout, a
+    link, a link named like a Markdown file, a skipped name, a binary, a
+    never-script name, a named pipe, a named pipe named like a Markdown
+    file); a script gone between the listing and its read, left out; a
+    script with CRLF line ends classed as its LF twin is;
+  - `commands` by id (the rows by hand, the golden
+    `census-commands.json`), a detached launch past the 400th character
+    of a multi-line command counted, by path, the commands' sources in
+    order (the session jsonl's, then the subagents'), with no `SESSION`
+    (every session beneath the projects dir; a stray file, a non-jsonl,
+    a linked project dir, a directory named like a jsonl and the
+    other-kind entries passed over; an empty jsonl passed over and
+    counted in `emptyFiles`, at one and at two such files; a row three
+    sessions typed counted once per session, by its own id), the same
+    session named twice read once, two files of one id named by id and
+    by path read as two sessions (the dedupe keys on the file), the
+    credential drop, without a `[census]` table (no `Project` row,
+    `WARN`), a profile row named like a generic row (2), a session not
+    found (2), a `SESSION` named that is empty (`NoRecord`, 6), an empty
+    subagent jsonl stopping the bare run (6), a projects dir not there
+    (6), a directory beneath it that cannot be listed or an entry at
+    either level whose kind cannot be read (6, that path named), a line
+    that does not decode (6, the line named), the errors' exits by
+    enumeration, `TableProblem`'s among them;
+  - the exit lists tied both ways, the request counts pinned at 0, the
+    text forms with and without the profile's table (an empty hint's
+    `(none)`; the commands verdict's empty-file clause at one and at two
+    files), and the stop lines.
+
+  `AgentSessionTools.Census.DecisionsTest`, named under `Census.` so the
+  Internal-module fence admits its imports, covers the pure decisions:
+  the generic rows (the 40 pinned verbatim: name, class, covering
+  command and pattern source, 9 GitHub then 31 shell; reading each
+  source compiles it; that none names a private thing is `scan`'s check
+  at the push, never a word list in the tree), the table with and
+  without a profile and a profile row named as a generic row or
+  `notes-root` refused, the notes-root row matching its path literally,
+  the rows' class and cover by enumeration of `GenericClass` and the
+  profile's source, every class through `classOf` by enumeration and
+  the clauses' order, the multi-label match, the rewritten newline
+  alternative (`\n *` as `^ *`, since regex-tdfa reads a written `\n`
+  as `n`) and a negated class stopping at a newline, the credential
+  filter over its seven words in any case and over the command's text
+  alone, the ranking with its tie-break and the zero rows, the samples'
+  rule, a script by name and kind by enumeration of `PathKind`, a
+  `DIR`'s root through `dirRoot` by enumeration of `PathKind`, the two
+  hint rules (a carriage return ending the line dropped, trailing
+  blanks kept), the fenced blocks under the code-fence rule (a tilde
+  code fence, a longer closing code fence, an indent, a tab in the
+  indent, a tab ending the tag, an open block dropped, CRLF and CR-only
+  line ends, the info string trimmed and each mark opening a fence),
+  the one line-end splitter over its three endings, which blocks
+  count, the run dir, the counts per class and per run dir with a tie,
+  the walk's name rules and the checkout rule with the root's
+  exemption.
 - The wiring (`Console.*`) is outside the suite's reach: `test/Main.hs`
   imports no wiring module (`ModuleRulesTest` checks it, since the hlint
   fence admits any module named `Main`), so a line the wiring alone holds
@@ -398,6 +527,27 @@
   - a scratch checkout under a profile whose `default-base` names a
     branch other than origin's `HEAD`: the verdict's commit count is the
     commits since that branch.
+
+  Four more feed the census commands, the same way, in
+  `Console.AgentSessionTools.Command.Census`: the `[census]` table's
+  requirement when `scripts` names no `DIR` (`censusTableRequired` in
+  `Console.AgentSessionTools.Setup`, `tableRequired` over `censusKeys`)
+  in `runScripts`; the `[transcript]` table's requirement
+  (`transcriptTableRequired`) in `runCommands`; the `[census]` table
+  handed to both commands (`census = here.entry.profile.census`), which
+  decides whether the profile's rows join the walk under a named `DIR`
+  and join the commands' table; and the stops' printing (`scriptsStop`
+  and `commandsStop`, handed the profile's file by `profileFile`,
+  through `orStops`). Their live runs at the close, as `CensusTest`'s
+  coverage-gap note lists them: under a profile with no `[census]`
+  table, `census scripts` with no `DIR` stops naming `notes-root,
+  procedures, skip-dirs`, and `census scripts DIR` runs with no
+  `Project` row; under a profile with a `[census]` row, `census scripts
+  DIR` shows `Project` rows; under a profile with no `[transcript]`
+  table, `census commands` stops naming `projects-dir, prices`; under a
+  profile whose `[census.procedures]` holds a row named `git-push`, each
+  command stops with one line naming `<profiles dir>/<profile>.toml` as
+  the file to edit.
 - `ModuleRulesTest`: the module rules over the real tree, and over decoys
   that break each one (a Main too long or importing a command; a suite Main
   importing a wiring module; an Internal module with no fence; a module
@@ -409,6 +559,7 @@
 - `AgentSessionTools.ExitTest`: the seven exits through `exitCode`, by
   enumeration. Each command's exit list (`doctorExitHelp`, `scanExitHelp`,
   the six gate lists, `psExitHelp`, `threadsExitHelp`, the three checks
-  lists, `watchExitHelp`, the four pr lists, `usageExitHelp` and
-  `turnsExitHelp`, in the command's spec module) is tied by tests to the
-  help it prints and to the exits the command's reports produce.
+  lists, `watchExitHelp`, the four pr lists, `usageExitHelp`,
+  `turnsExitHelp`, `scriptsExitHelp` and `commandsExitHelp`, in the
+  command's spec module) is tied by tests to the help it prints and to
+  the exits the command's reports produce.

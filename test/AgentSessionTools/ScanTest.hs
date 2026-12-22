@@ -109,14 +109,13 @@ import AgentSessionTools.Scan
     , ScanError (..)
     , ScanInput (..)
     , ScanReport (..)
-    , binaryWindow
-    , isBinary
     , scan
     , scanErrorExit
     , scanExit
     , scanTerms
     )
 import AgentSessionTools.Scratch (commitIn, gitIn, withScratchRepo, writeIn)
+import AgentSessionTools.Text (binaryWindow, isBinary)
 
 
 -- | The checks.

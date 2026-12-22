@@ -2,7 +2,10 @@
 
 {- | The 'Files' effect: the local files a command reads, writes, appends
 to, tests for, lists (a tree whole, or one level, for @\/proc@), reads
-as a link, or removes. Commands reach the disk only through this effect,
+the kind of ('PathKind': a link, a directory, an executable file, a
+plain file or another kind, the link not followed; 'isFileKind' tells
+the two file kinds), reads as a link, or
+removes. Commands reach the disk only through this effect,
 so tests run them on an in-memory disk. A write is whole: the bytes land
 in a file beside the target, renamed over it, so a reader never sees
 half a file. An append lands at the file's end, after whatever other
@@ -19,6 +22,9 @@ module AgentSessionTools.Files
     , pathExists
     , listFiles
     , listEntries
+    , pathKind
+    , PathKind (..)
+    , isFileKind
     , readLink
     , removeFile
     , temporarySuffix
@@ -46,6 +52,7 @@ import System.FilePath (takeDirectory, (</>))
 import Data.ByteString qualified as BS
 import Data.Text qualified as T
 import System.Directory qualified as Directory
+import System.Posix.Files qualified as Posix
 
 
 -- | The file operations.
@@ -62,6 +69,8 @@ data Files :: Effect where
     ListFiles :: FilePath -> Files m (Either FileFailure [FilePath])
     -- | Every entry one level under a directory.
     ListEntries :: FilePath -> Files m (Either FileFailure [FilePath])
+    -- | What is at a path, a symbolic link not followed.
+    PathKind :: FilePath -> Files m (Either FileFailure PathKind)
     -- | Where a symbolic link points.
     ReadLink :: FilePath -> Files m (Either FileFailure FilePath)
     -- | Remove a file the tool made.
@@ -121,6 +130,43 @@ listFiles = send . ListFiles
 -- is read one level at a time.
 listEntries :: (Files :> es) => FilePath -> Eff es (Either FileFailure [FilePath])
 listEntries = send . ListEntries
+
+
+-- | What is at a path, a symbolic link not followed; a path with nothing
+-- at it is a 'FileFailure' whose problem is 'Missing'.
+pathKind :: (Files :> es) => FilePath -> Eff es (Either FileFailure PathKind)
+pathKind = send . PathKind
+
+
+-- | What a path is on the disk, read without following a symbolic link
+-- (an @lstat@, @unix@'s 'Posix.getSymbolicLinkStatus', then for a
+-- regular file one @access(2)@ check, 'Posix.fileAccess'); the first
+-- constructor below that fits wins, a link before anything it points at.
+data PathKind
+    = -- | A symbolic link, wherever it points, even at nothing.
+      LinkPath
+    | -- | A directory.
+      DirectoryPath
+    | -- | A regular file the running user may execute (@unix@'s
+      -- 'Posix.fileAccess' with the execute flag: @access(2)@, as
+      -- @directory@'s 'Directory.executable' reads it).
+      ExecutablePath
+    | -- | A regular file the running user may not execute.
+      PlainPath
+    | -- | Anything else that exists: a socket, a named pipe, a device.
+      OtherPath
+    deriving stock (Eq, Show, Bounded, Enum)
+
+
+-- | Whether a kind is a regular file's, plain or executable: the kinds
+-- a reader may open. A link, a directory or another kind is not.
+isFileKind :: PathKind -> Bool
+isFileKind = \case
+    ExecutablePath -> True
+    PlainPath -> True
+    LinkPath -> False
+    DirectoryPath -> False
+    OtherPath -> False
 
 
 -- | Where a symbolic link points (@/proc/<pid>/cwd@, say), as the link
@@ -216,6 +262,7 @@ runFilesIO = interpret_ $ \case
     PathExists path -> liftIO $ Directory.doesPathExist path
     ListFiles directory -> liftIO $ caught directory $ sort <$> walk directory ""
     ListEntries directory -> liftIO $ caught directory $ sort <$> Directory.listDirectory directory
+    PathKind path -> liftIO $ caught path $ kindOf path
     ReadLink path -> liftIO $ caught path $ Directory.getSymbolicLinkTarget path
     RemoveFile path -> liftIO $ do
         _ <- try @IOException $ Directory.removeFile path
@@ -223,6 +270,24 @@ runFilesIO = interpret_ $ \case
   where
     caught path action =
         either (\(failure :: IOException) -> Left $ FileFailure path $ fileProblem failure) Right <$> try action
+    -- One stat of the path itself ('Posix.getSymbolicLinkStatus' throws
+    -- on nothing there, which 'caught' reads as Missing), then the
+    -- kinds in order: a link, a directory, a regular file (one access
+    -- check asking whether the running user may execute it:
+    -- 'Posix.fileAccess' takes the read, the write and the execute
+    -- flags in that order, and only the execute flag is asked), else
+    -- another kind.
+    kindOf path = Posix.getSymbolicLinkStatus path >>= kindFrom
+      where
+        kindFrom status
+            | Posix.isSymbolicLink status = pure LinkPath
+            | Posix.isDirectory status = pure DirectoryPath
+            | Posix.isRegularFile status = regularFileKind <$> Posix.fileAccess path readFlag writeFlag executeFlag
+            | otherwise = pure OtherPath
+        readFlag = False
+        writeFlag = False
+        executeFlag = True
+        regularFileKind executable = if executable then ExecutablePath else PlainPath
     walk directory relative = do
         names <- Directory.listDirectory (directory </> relative)
         concat

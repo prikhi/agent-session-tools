@@ -2,7 +2,7 @@
 
 A Haskell command-line tool: one command for each question a coding agent
 keeps asking about a GitHub repository, its git checkout or its own session.
-Nine commands exist today:
+Ten commands exist today:
 
 - `doctor`: can this machine run the tool here (a profile for the checkout,
   gh's login, the token, the state dir, git and gh). The files it names:
@@ -114,11 +114,48 @@ Nine commands exist today:
   `<id>.jsonl` in the first directory, in name order, beneath the
   profile's `projects-dir` (the harness's projects dir, one directory per
   session's start directory) that holds it, or a jsonl's path.
+- `census`: what sessions typed by hand instead of running a command, for
+  a run's close. `census commands [SESSION...]` reads every Bash tool call
+  of the sessions' transcripts (each session's jsonl and every jsonl under
+  its subagents dir, so a subagent's commands count under its session;
+  every session beneath `projects-dir` when none is named; two names
+  that locate the same jsonl path, compared as text, are read once),
+  sets aside the commands that look like they carry a credential,
+  matching none of them and reporting how many, and matches
+  the rest, whole, against the procedure table: the generic rows built
+  into the tool (the gh reads and writes, the gate launches and waits,
+  git, jq, heredocs, process reads and the other shell commands), the
+  profile's `[census.procedures]` rows (each a regex and the private
+  file or target the procedure's logic lives in, as
+  `profiles/example.toml` shows) and a row that matches the `notes-root`
+  path literally; it prints one row per procedure ranked by the distinct
+  sessions that typed it, with its command count, up to two sample
+  commands and, when one of the tool's commands covers the procedure,
+  that command's name. `census scripts [DIR]` walks `DIR`, else the
+  profile's `[census] notes-root` (the directory of every run's notes),
+  for the script files (by the name's ending or by the execute bit) and
+  the fenced shell blocks, in Markdown files, whose body a procedure row
+  matches, one row each with its run dir (the first directory under the
+  root), its class
+  (`Project` when a profile row or the notes-root row matches the
+  content; else `GenericGitHub` when a GitHub row does; else
+  `GenericShell` when a shell row does; else `OneOff`, a file only, since
+  a block no row matches is not listed) and a hint (a file's first line
+  that is not blank, a shebang, a `#` comment or a `set -`, `import`,
+  `from`, `"""` or `cd` line; a block's first line that is not blank or
+  a `#` or `//` comment; cut to 90 characters); it never follows a link,
+  never enters `.git`, and passes over any directory below the root that
+  holds a `.git` entry (a checkout) and the names `[census] skip-dirs`
+  lists. Without a `[census]` table in use the verdict opens `WARN`,
+  since no profile row, no notes-root row and no `skip-dirs` pattern
+  takes part (`.git` and a checkout are still passed over). A generic
+  row two or more sessions typed that names no covering command is
+  a candidate the run's close judges against the theorem (the close
+  checklist's Census item in
+  [docs/agents/process.md](docs/agents/process.md)).
 
-A command to come, `census`, will count what sessions typed by hand instead
-of running a command. Every command
-prints a typed report, gives each exit code
-one meaning, and never prints the GitHub token. Agents are the readers:
+Every command prints a typed report, gives each exit code one meaning,
+and never prints the GitHub token. Agents are the readers:
 the rules for changing the tool, the layout and the checks are in
 [AGENTS.md](AGENTS.md); the rules for using gate and ps are in
 [docs/use/gate-and-ps.md](docs/use/gate-and-ps.md); each module's header

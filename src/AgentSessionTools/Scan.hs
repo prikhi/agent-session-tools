@@ -3,9 +3,10 @@ files as they are on disk, the commit messages since the merge base with
 the input's base ref (the caller passes the profile's @default-base@,
 else @origin/HEAD@), and the lines those commits added. The terms are
 the union of every profile's plus the terms built into the tool
-("AgentSessionTools.Private"). A binary file, a symbolic link and a
-submodule are skipped and counted ('isFile' in "AgentSessionTools.Git"
-says which kinds are read); a tracked file gone from the disk is not
+("AgentSessionTools.Private"). A binary file ('isBinary' in
+"AgentSessionTools.Text"), a symbolic link and a submodule are skipped
+and counted ('isFile' in "AgentSessionTools.Git" says which kinds are
+read); a tracked file gone from the disk is not
 scanned. With no merge base (a ref never fetched, as the tool's own
 checkout before its first push), every commit @HEAD@ reaches is scanned.
 The input ('ScanInput') carries the allow entries of the profile in use
@@ -38,8 +39,6 @@ module AgentSessionTools.Scan
       -- * Running the scan
     , ScanInput (..)
     , scanTerms
-    , isBinary
-    , binaryWindow
     , scan
     , ScanError (..)
     , AllowPathNotAFile (..)
@@ -49,14 +48,12 @@ module AgentSessionTools.Scan
 import Control.Monad.Trans.Class (lift)
 import Control.Monad.Trans.Except (ExceptT, except, runExceptT)
 import Data.Bifunctor (first)
-import Data.ByteString (ByteString)
 import Data.List.NonEmpty (NonEmpty)
 import Data.Map.Strict (Map)
 import Data.Maybe (mapMaybe)
 import Effectful (Eff, (:>))
 import System.FilePath ((</>))
 
-import Data.ByteString qualified as BS
 import Data.Map.Strict qualified as Map
 
 import AgentSessionTools.Exit (Exit (..))
@@ -89,7 +86,7 @@ import AgentSessionTools.Scan.Types
     , ScanReport (..)
     , scanExit
     )
-import AgentSessionTools.Text (decodeLenient)
+import AgentSessionTools.Text (decodeLenient, isBinary)
 
 
 -- | The union of the profiles' private terms plus the terms built into
@@ -141,19 +138,6 @@ scanErrorExit = \case
     ScanGitFailed _ -> Unreachable
     ScanFileUnreadable _ -> Unreachable
     AllowPathsNotFiles _ -> UsageError
-
-
--- | Whether the bytes are a binary file's: a NUL byte in the first
--- 'binaryWindow' bytes.
-isBinary :: ByteString -> Bool
-isBinary = BS.elem 0 . BS.take binaryWindow
-
-
--- | How many leading bytes decide whether a file is binary: 8000, git's
--- own rule (@FIRST_FEW_BYTES@ in @xdiff-interface.c@, which
--- @buffer_is_binary@ applies).
-binaryWindow :: Int
-binaryWindow = 8000
 
 
 -- | Scan the tracked files, then the commits since the merge base: each

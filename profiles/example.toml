@@ -52,13 +52,26 @@ projects-dir = "/srv/example/.claude/projects"
 "claude-fable-5-1" = { input = 0, cache-write = 0, cache-read = 0, output = 0 }
 
 [census]
-# As written, `~` and all; its command has not landed.
-notes-root = "~/notes"
-# Project-specific procedure rows, added to the generic table in code; the
-# regex is regex-tdfa syntax.
+# The notes root, the directory holding every run's notes, which
+# `census scripts` walks when the call names no DIR; an absolute path (`~`
+# is not expanded). Its path is also a procedure row, `notes-root`, matched
+# literally in the sessions' commands and in the run notes' scripts.
+notes-root = "/srv/example/notes"
+# Optional: directory names (regex over the name alone) the walk passes
+# over whole, in addition to `.git` and any directory below the root
+# holding a `.git` entry, which are always passed over; a symbolic link is
+# never followed.
+skip-dirs = ["^node_modules$", "snapshot"]
+# Optional: project-specific procedure rows, added to the generic table in
+# code (the gh reads and writes, the gate launches and waits, git, jq,
+# heredocs, process reads and the other shell commands); the regex is
+# regex-tdfa syntax, matched against the whole command, `^` matching at the
+# start of every line. Without rows, the generic rows and the notes-root
+# row serve.
 [census.procedures]
 # Each row: the pattern, and the private file or target the procedure's logic
-# lives in; a public tool's feature is generic however a sample spells it.
+# lives in. A row for a public tool's feature belongs in the generic table in
+# code, never here, however a sample spells it.
 make-check = { pattern = "(^|[;&| ])make check", logic = "Makefile" }
 
 [eval]

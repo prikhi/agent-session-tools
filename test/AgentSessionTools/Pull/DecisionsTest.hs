@@ -179,6 +179,14 @@ wrapTests =
     , testCase "fenced code is never checked, and the fence closes" $ do
         continuationLines "Run:\n\n```sh\nmake\nmake test\n```\n\nThen it\nwraps.\n" @?= [9]
         continuationLines "~~~\na\nb\n~~~\n" @?= []
+    , testCase "a fence closes only at a fence of its own character at least as wide with no info string" $ do
+        -- A four-backtick block holds a three-backtick line: the prose after it is still fenced.
+        continuationLines "````\n```\nstill\nfenced\n````\n" @?= []
+        -- A tilde fence is not closed by a backtick fence, nor a fence by a tagged line.
+        continuationLines "~~~\n```\nstill\nfenced\n~~~\n" @?= []
+        continuationLines "```\n```sh\nstill\nfenced\n```\n" @?= []
+        -- A wider closing fence closes.
+        continuationLines "```\ncode\n`````\n\nThen it\nwraps.\n" @?= [6]
     , testCase "lines indented four spaces or a tab are code; three spaces are not" $ do
         continuationLines "Code:\n\n    a\n    b\n\tc\n" @?= []
         -- A tab right after a prose line is code too (a tab stop of four, the GFM spec's Tabs section).

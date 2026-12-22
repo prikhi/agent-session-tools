@@ -1,9 +1,13 @@
 {- | The profile's typed values: one record per table of the file, each
-key read once into its type. A value with a rule (a price, a pattern,
-and the two dirs, the gate's log dir and the transcript's projects dir,
-under the one absolute-path rule) has its parser beside it. The
-census's notes root, the eval's marker and first path, and each of an
-allow entry's paths (one or more) are stored as the text the file
+key read once into its type. A value with a rule has its parser beside
+it: a price, a pattern, and the three dirs under the one absolute-path
+rule (the gate's log dir, the transcript's projects dir and the
+census's notes root). A pattern compiles once, from its source as
+written ('parsePattern') or from a text taken literally
+('literalPattern'), and answers whether it matches ('patternMatches')
+and where its first match starts ('patternMatchStart'). The eval's
+marker and first path, and each of an
+allow entry's paths (one or more), are stored as the text the file
 gives, checked non-empty. The parser does not check that an allow path
 is a tracked file; the scan asks git when it runs.
 -}
@@ -25,12 +29,16 @@ module AgentSessionTools.Profile.Types
     , Price (unPrice)
     , parsePrice
     , CensusProfile (..)
+    , NotesRoot (..)
+    , parseNotesRoot
     , ProcedureName (..)
     , Procedure (..)
     , Pattern
     , parsePattern
+    , literalPattern
     , patternSource
     , patternMatches
+    , patternMatchStart
     , EvalProfile (..)
     , DiagramProfile (..)
     , Puppeteer (..)
@@ -43,7 +51,7 @@ import Data.Bifunctor (first)
 import Data.List.NonEmpty (NonEmpty)
 import Data.Map.Strict (Map)
 import Data.Text (Text)
-import Text.Regex.TDFA (Regex, defaultCompOpt, defaultExecOpt, matchTest)
+import Text.Regex.TDFA (Regex, defaultCompOpt, defaultExecOpt, matchOnceText, matchTest)
 
 import Data.Text qualified as T
 import Text.Regex.TDFA.Text qualified as Regex
@@ -233,17 +241,39 @@ parsePrice value
 
 -- | @[census]@.
 data CensusProfile = CensusProfile
-    { notesRoot :: FilePath
-    -- ^ The notes root @census scripts@ walks (@notes-root@), as written.
+    { notesRoot :: NotesRoot
+    -- ^ The directory @census scripts@ walks when the call names no
+    -- @DIR@ (@notes-root@).
     , procedures :: Map ProcedureName Procedure
-    -- ^ The project's procedure rows (@[census.procedures]@).
+    -- ^ The project's procedure rows (@[census.procedures]@); none when
+    -- the key is absent.
+    , skipDirs :: [Pattern]
+    -- ^ Patterns over a directory's own name (@skip-dirs@); @census
+    -- scripts@ skips a directory whose own name matches one, and
+    -- everything beneath it; none when the key is absent.
     }
     deriving stock (Eq, Show)
 
 
--- | A procedure row's name, the key of its table.
+-- | The directory @census scripts@ walks when the call names none: an
+-- absolute path, built by its parser (@~@ is not expanded), so a census
+-- report row's path reads the same whatever directory the command runs
+-- in.
+newtype NotesRoot = NotesRoot {unNotesRoot :: FilePath}
+    deriving stock (Eq, Show)
+
+
+-- | A notes root from its text, through 'parseAbsoluteDir'. From
+-- @/srv/example/notes@ the root is that path; @~/notes@ is refused.
+parseNotesRoot :: Text -> Either Text NotesRoot
+parseNotesRoot = fmap NotesRoot . parseAbsoluteDir
+
+
+-- | A procedure row's name, the key of its table; the census reports
+-- carry it, so it has a JSON form.
 newtype ProcedureName = ProcedureName {unProcedureName :: Text}
     deriving stock (Eq, Ord, Show)
+    deriving newtype (ToJSON)
 
 
 -- | One procedure row.
@@ -258,7 +288,8 @@ data Procedure = Procedure
 
 
 -- | A regular expression (regex-tdfa syntax), compiled once as the
--- profile is read; equal when the sources are.
+-- profile is read; equal when the sources are, since every pattern is
+-- compiled with regex-tdfa's default options ('parsePattern').
 data Pattern = Pattern
     { source :: Text
     -- ^ As written.
@@ -277,12 +308,33 @@ instance Show Pattern where
     show held = "Pattern " <> show held.source
 
 
--- | A pattern from its source, compiled; the error says what regex-tdfa
--- refused.
+-- | A pattern from its source, compiled with regex-tdfa's defaults
+-- (@Text.Regex.TDFA.Common@'s @defaultCompOpt@: case-sensitive,
+-- @multiline@ on, so @^@ and @$@ match at every line boundary of a
+-- multi-line text, and @.@ and a negated class stop at a newline); the
+-- error says what regex-tdfa refused.
 parsePattern :: Text -> Either Text Pattern
 parsePattern source =
     first (\why -> "not a regex: " <> T.pack why) $
         Pattern source <$> Regex.compile defaultCompOpt defaultExecOpt source
+
+
+-- | A pattern matching a text literally: each of regex-tdfa's special
+-- characters (@\\ ^ $ . | ? * + ( ) [ ] { }@) gets a backslash before
+-- it, and the escaped text is the source, compiled as 'parsePattern'
+-- compiles one. The compile cannot refuse an escaped text (every
+-- special character is escaped), so the refusal is unreachable. From
+-- @/srv/a.b+c@ the source is @/srv/a\\.b\\+c@, which matches
+-- @ls /srv/a.b+c/run@ and not @ls /srv/aXb+c/run@.
+literalPattern :: Text -> Pattern
+literalPattern text =
+    either (error . T.unpack . ("a literal pattern does not compile: " <>)) id $ parsePattern escaped
+  where
+    escaped = T.concatMap escapedCharacter text
+    escapedCharacter character
+        | character `elem` specials = T.pack ['\\', character]
+        | otherwise = T.singleton character
+    specials = "\\^$.|?*+()[]{}" :: String
 
 
 -- | The pattern as written.
@@ -293,6 +345,14 @@ patternSource held = held.source
 -- | Whether the pattern matches anywhere in the text.
 patternMatches :: Pattern -> Text -> Bool
 patternMatches held = matchTest held.compiled
+
+
+-- | Where the pattern's first match starts in the text: the offset in
+-- characters, from 0, of the leftmost match; 'Nothing' when it matches
+-- nowhere. From the pattern @b+@ over @aabba@ it is @Just 2@; over
+-- @aaa@, 'Nothing'.
+patternMatchStart :: Pattern -> Text -> Maybe Int
+patternMatchStart held text = (\(before, _, _) -> T.length before) <$> matchOnceText held.compiled text
 
 
 -- | @[eval]@.

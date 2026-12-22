@@ -1,9 +1,9 @@
 {- | The @transcript@ commands' stop builder: why @usage@ or @turns@
 could not find or read a session, in the one stop-line form of
-"AgentSessionTools.Render.Stop", whose @what@, @site@ and @why@ are
-folded as any echoed text is; the stop line carries no next command,
-since there is nothing of the tool's to remove and no step of its own to
-run again.
+"AgentSessionTools.Render.Stop", whose 'renderStop' folds the @what@,
+the @site@ and the @why@ as it folds any echoed text; the stop line
+carries no next command, since there is nothing of the tool's to
+remove and no step of its own to run again.
 -}
 module AgentSessionTools.Render.Stop.Transcript
     ( transcriptStop
@@ -17,6 +17,7 @@ import AgentSessionTools.Profile (ProjectsDir (..))
 import AgentSessionTools.Render.Stop (Stop (..))
 import AgentSessionTools.Transcript.Failure
     ( ProjectsDirUnlistedData (..)
+    , ProjectsPathUnreadData (..)
     , SubagentsDirUnlistedData (..)
     , TranscriptError (..)
     , TranscriptFileKind (..)
@@ -29,16 +30,26 @@ import AgentSessionTools.Transcript.Types (SessionId (..), SessionRef (..))
 
 -- | A transcript command could not find or read the session, for the
 -- command (@transcript usage@ or @transcript turns@) under the
--- profile's projects dir: a session id not found names the id, the
--- projects dir as the site; a path not found names the path; the
--- projects dir that could not be listed names the profile key whose
--- value it is, the dir as the site; the subagents dir that could not be
--- listed names itself; a file names which of the session's files it is
--- (the session's jsonl, a subagent's jsonl, a subagent's meta file) and
--- what was wrong (could not be read, holds no record, is not UTF-8,
--- does not decode), the path as the site; the why is the error's own
--- line. From @transcript usage@ and the id @s@ not found under @/p@ the
--- stop is @no session s@ at @/p@, its why @no s.jsonl in any directory
+-- profile's projects dir; the why is the error's own line, and the
+-- what and the site per error:
+--
+-- - a session id not found: @no session \<id\>@, the projects dir as
+--   the site;
+-- - a path not found: @no transcript at the path@, the path;
+-- - the projects dir that could not be listed: @the profile's
+--   [transcript] projects-dir could not be listed@, the dir;
+-- - a path under it that could not be listed or read for its kind: @a
+--   path under the profile's [transcript] projects-dir could not be
+--   read@, that path;
+-- - the subagents dir that could not be listed: @the subagents dir
+--   could not be listed@, the dir;
+-- - a file of the session: which file it is (@the session's jsonl@,
+--   @a subagent's jsonl@, @a subagent's meta file@) and what was wrong
+--   (@could not be read@, @holds no record@, @is not UTF-8@, @does not
+--   decode@), the path.
+--
+-- From @transcript usage@ and the id @s@ not found under @/p@ the stop
+-- is @no session s@ at @/p@, its why @no s.jsonl in any directory
 -- beneath it; check the id, or give the jsonl's path@.
 transcriptStop :: Text -> ProjectsDir -> TranscriptError -> Stop
 transcriptStop command projectsDir failure =
@@ -50,6 +61,8 @@ transcriptStop command projectsDir failure =
         TranscriptNotFound (ByPath path) -> ("no transcript at the path", T.pack path)
         ProjectsDirUnlisted unlisted ->
             ("the profile's [transcript] projects-dir could not be listed", T.pack unlisted.dir.unProjectsDir)
+        ProjectsPathUnread unread ->
+            ("a path under the profile's [transcript] projects-dir could not be read", T.pack unread.path)
         SubagentsDirUnlisted unlisted -> ("the subagents dir could not be listed", T.pack unlisted.dir)
         TranscriptUnreadable unreadable ->
             (fileWords unreadable.kind <> problemWords unreadable.problem, T.pack unreadable.path)
