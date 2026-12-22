@@ -8,7 +8,10 @@ and its subagent files, each subagent's beneath, with 'ModelUsage',
 report ('TurnsReport': the user's turns from the three channels, with
 'Turn' and 'Channel', which both forms print as the harness's own word
 for the record, @user@, @queued_command@ or @enqueue@, through
-'channelWord'), each with its exit function beside it; and the
+'channelWord'), each with its exit function beside it; the sessions'
+Bash commands as read ('CommandsRead': each session's 'SessionCommands',
+each 'BashCommand' with the file it sits in, 'CommandSource', and the
+empty session files passed over); and the
 option records the command line builds ('UsageOptions', 'TurnsOptions',
 with 'TurnCount' through 'parseTurnCount'). Why a transcript command
 stops is "AgentSessionTools.Transcript.Failure".
@@ -23,6 +26,12 @@ module AgentSessionTools.Transcript.Types
     , subagentsDirOf
     , metaFileOf
     , sessionIdOf
+
+      -- * The sessions' commands
+    , CommandsRead (..)
+    , SessionCommands (..)
+    , BashCommand (..)
+    , CommandSource (..)
 
       -- * The usage report
     , UsageReport (..)
@@ -76,7 +85,7 @@ data SessionRef
 
 -- | A session's id, the jsonl's base name.
 newtype SessionId = SessionId {unSessionId :: Text}
-    deriving stock (Eq, Show)
+    deriving stock (Eq, Ord, Show)
     deriving newtype (ToJSON)
 
 
@@ -124,6 +133,52 @@ sessionIdOf :: SessionRef -> SessionId
 sessionIdOf = \case
     ById session -> session
     ByPath path -> SessionId $ T.pack $ takeBaseName path
+
+
+-- | What a read of the sessions' commands answers.
+data CommandsRead = CommandsRead
+    { bySession :: [SessionCommands]
+    -- ^ The commands by session: each session read, with its commands,
+    -- in the order the sessions were named or listed.
+    , emptyFiles :: Int
+    -- ^ How many session jsonls were passed over as empty (no bytes):
+    -- the harness makes a session's file before it writes its first
+    -- record, so a read over every session meets one.
+    }
+    deriving stock (Eq, Show)
+
+
+-- | The Bash commands one session's transcript holds: those of its
+-- jsonl, then those of every jsonl under its subagents dir, each
+-- file's commands in the order the file holds them.
+data SessionCommands = SessionCommands
+    { session :: SessionId
+    -- ^ The top-level session's id; a subagent's commands count under
+    -- it.
+    , commands :: [BashCommand]
+    -- ^ Every @Bash@ tool call's command: the session jsonl's commands
+    -- first, then the subagents'.
+    }
+    deriving stock (Eq, Show)
+
+
+-- | One @Bash@ tool call, as the assistant wrote it.
+data BashCommand = BashCommand
+    { text :: Text
+    -- ^ The command's text, whole.
+    , source :: CommandSource
+    -- ^ Which of the session's files holds it.
+    }
+    deriving stock (Eq, Show)
+
+
+-- | Which of a session's files a command sits in.
+data CommandSource
+    = -- | The session's own jsonl.
+      FromSessionJsonl
+    | -- | A subagent's jsonl under the subagents dir.
+      FromSubagentJsonl
+    deriving stock (Eq, Show, Bounded, Enum)
 
 
 -- | A session's spend: its tokens and cost per model over its jsonl and

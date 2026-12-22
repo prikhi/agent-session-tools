@@ -14,9 +14,12 @@ if given, the readiness and whether to post; the number and whether to
 post; the number and where the body comes from; the number);
 @transcript usage@ and @turns@ each with an options record (the session;
 the session, the time floor if given and how many newest turns if
-given). 'Parsed' is the outcome of a parse: run the 'Invocation', or
-print a text (help or the version) and stop. The command line error and
-its exit function are here too.
+given); @census scripts@ and @commands@ each with an options record
+(the directory, if given; the sessions, where none means every
+session). 'Parsed' is
+the outcome of a parse: run the 'Invocation', or print a text (help or
+the version) and stop. The command line error and its exit function are
+here too.
 -}
 module AgentSessionTools.Cli.Types
     ( Invocation (..)
@@ -40,6 +43,7 @@ module AgentSessionTools.Cli.Types
 
 import Data.Time (UTCTime)
 
+import AgentSessionTools.Census.Types (CommandsOptions, ScriptsOptions)
 import AgentSessionTools.Checks.Types (CheckScope)
 import AgentSessionTools.Exit (Exit (UsageError))
 import AgentSessionTools.Gate.Types (GateName)
@@ -134,6 +138,15 @@ data Command
       -- user's turns from the three channels (user, queued_command,
       -- enqueue), narrowed by @--since@ and @--last@.
       TranscriptTurns TurnsOptions
+    | -- | @census scripts [DIR]@: the script files, and the fenced shell
+      -- blocks of Markdown files that a procedure row matches, under
+      -- DIR or under the profile's notes root, one row each with the
+      -- counts per class and per run dir.
+      CensusScripts ScriptsOptions
+    | -- | @census commands [SESSION...]@: every Bash command of the
+      -- sessions' transcripts matched against the procedure table, one
+      -- row per procedure ranked by distinct sessions.
+      CensusCommands CommandsOptions
     deriving stock (Eq, Show)
 
 

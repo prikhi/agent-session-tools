@@ -1,17 +1,20 @@
 {- | Why a @transcript@ command stops: the session not found, the
-profile's projects dir or the session's subagents dir not listed, or a
-file of the session that could not be read or is not a transcript
-('TranscriptError'; 'ProjectsDirUnlistedData' and
-'SubagentsDirUnlistedData': the dir and the disk's problem;
-'TranscriptUnreadableData': the path, which of the session's files it
-is ('TranscriptFileKind') and the problem ('TranscriptProblem',
-'LineNotUtf8Data', 'LineUndecodableData')), with its exit function and
-the why of its stop line beside it. The stop line carries no next
-command: no file of the tool's is there to remove or to run again.
+profile's projects dir or the session's subagents dir not listed, a
+path under the projects dir not read, or a file of the session that
+could not be read or is not a transcript ('TranscriptError';
+'ProjectsDirUnlistedData' and 'SubagentsDirUnlistedData': the dir and
+the disk's problem; 'ProjectsPathUnreadData': the path and the
+problem; 'TranscriptUnreadableData': the path, which of the session's
+files it is ('TranscriptFileKind') and the problem
+('TranscriptProblem', 'LineNotUtf8Data', 'LineUndecodableData')), with
+its exit function and the why of its stop line beside it. The stop
+line carries no next command: no file of the tool's is there to remove
+or to run again.
 -}
 module AgentSessionTools.Transcript.Failure
     ( TranscriptError (..)
     , ProjectsDirUnlistedData (..)
+    , ProjectsPathUnreadData (..)
     , SubagentsDirUnlistedData (..)
     , TranscriptUnreadableData (..)
     , TranscriptFileKind (..)
@@ -39,8 +42,14 @@ data TranscriptError
       -- directory beneath the projects dir, or a path with nothing at it.
       TranscriptNotFound SessionRef
     | -- | The profile's projects dir could not be listed, so no id can be
-      -- searched under it.
+      -- searched under it and no session listed.
       ProjectsDirUnlisted ProjectsDirUnlistedData
+    | -- | A path under the projects dir could not be read: a project
+      -- dir (a directory under the projects dir, one per session start
+      -- directory) could not be listed, or an entry under the projects
+      -- dir, or one under a project dir named like a jsonl, could not
+      -- be read for its kind; so the sessions there cannot be listed.
+      ProjectsPathUnread ProjectsPathUnreadData
     | -- | The session's subagents dir is there and could not be listed,
       -- so no subagent file can be read.
       SubagentsDirUnlisted SubagentsDirUnlistedData
@@ -56,6 +65,18 @@ data ProjectsDirUnlistedData = ProjectsDirUnlistedData
     -- ^ The profile's projects dir.
     , problem :: FileProblem
     -- ^ Why the disk refused the listing.
+    }
+    deriving stock (Eq, Show)
+
+
+-- | The path under the projects dir and what was wrong.
+data ProjectsPathUnreadData = ProjectsPathUnreadData
+    { path :: FilePath
+    -- ^ The project dir that could not be listed, or the entry, under
+    -- the projects dir or under a project dir, whose kind could not be
+    -- read.
+    , problem :: FileProblem
+    -- ^ Why the disk refused the listing or the kind read.
     }
     deriving stock (Eq, Show)
 
@@ -128,12 +149,14 @@ data LineUndecodableData = LineUndecodableData
 
 
 -- | A session not found is the call's to fix (a file the call names is
--- not there); a dir the tool could not list, and a file it could not
--- read or could not decode, are a read it could not make.
+-- not there), exit 2; a dir the tool could not list, and a file it
+-- could not read or could not decode, are a read it could not make,
+-- exit 6.
 transcriptErrorExit :: TranscriptError -> Exit
 transcriptErrorExit = \case
     TranscriptNotFound _ -> UsageError
     ProjectsDirUnlisted _ -> Unreachable
+    ProjectsPathUnread _ -> Unreachable
     SubagentsDirUnlisted _ -> Unreachable
     TranscriptUnreadable _ -> Unreachable
 
@@ -157,6 +180,7 @@ describeTranscriptError = \case
             <> " in any directory beneath it; check the id, or give the jsonl's path"
     TranscriptNotFound (ByPath _) -> "it does not exist; check the path"
     ProjectsDirUnlisted unlisted -> describeFileProblem unlisted.problem
+    ProjectsPathUnread unread -> describeFileProblem unread.problem
     SubagentsDirUnlisted unlisted -> describeFileProblem unlisted.problem
     TranscriptUnreadable unreadable -> case unreadable.problem of
         FileUnreadable problem -> describeFileProblem problem

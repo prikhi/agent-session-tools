@@ -7,10 +7,12 @@ spec ('commandHelp'): what it does, then its exit codes from the spec's
 own list, its request count and the state files it reads; 'toolVersion'
 is the text @--version@ prints. A flag is built by 'switch' (yes or no)
 or 'valued' (a value through a 'Parse'); 'nonEmptyText' is the 'Parse'
-of a text that is not empty. Two shared parses live here: 'parseBoundFlag',
-a wait's @--bound SECS@ with its help ('boundHelp'), and 'parseSince',
+of a text that is not empty. Three shared parses live here: 'parseBoundFlag',
+a wait's @--bound SECS@ with its help ('boundHelp'); 'parseSince',
 the parse of a @--since TIME@ flag, RFC 3339 with a zone, with the two
-forms its help and its refusal show ('sinceForms').
+forms its help and its refusal show ('sinceForms'); and
+'parseSessionRaw', the parse of a @SESSION@ word (a session id, or a
+path when it holds a @/@ or ends in @.jsonl@).
 -}
 module AgentSessionTools.Cli.Internal.Spec
     ( Node (..)
@@ -26,6 +28,7 @@ module AgentSessionTools.Cli.Internal.Spec
     , boundHelp
     , parseSince
     , sinceForms
+    , parseSessionRaw
     , toolVersion
     ) where
 
@@ -66,6 +69,7 @@ import AgentSessionTools.Cli.Types (Command, CommandLineError (..), Invocation (
 import AgentSessionTools.Exit (Exit, exitCode)
 import AgentSessionTools.GitHub.Types (Seconds (..))
 import AgentSessionTools.Profile (ProfileName (..), harnessCeiling, parseBound)
+import AgentSessionTools.Transcript.Types (SessionRef, parseSessionRef)
 import Paths_agent_session_tools (version)
 
 
@@ -401,6 +405,15 @@ parseSince raw
     | Just time <- iso8601ParseM raw :: Maybe UTCTime = Right time
     | Just zoned <- iso8601ParseM raw :: Maybe ZonedTime = Right $ zonedTimeToUTC zoned
     | otherwise = Left $ "TIME is RFC 3339 with a zone, " <> sinceForms <> ", not " <> raw
+
+
+-- | A session reference from its raw command-line word, through the
+-- session reference's parser ('parseSessionRef'), refused in the
+-- parser's words, which name @SESSION@; the one parse the @transcript@
+-- and @census@ commands share. From @a/b.jsonl@ it is the path; from
+-- @example-session@, the id.
+parseSessionRaw :: Parse SessionRef
+parseSessionRaw raw = first T.unpack $ parseSessionRef $ T.pack raw
 
 
 -- | A flag over a part of a larger value.

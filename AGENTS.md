@@ -104,8 +104,22 @@ Words these docs use, each defined once:
   the ticket close that brings that figure to 100% is the milestone's
   close and runs the audit.
 - The census: the count of what sessions typed by hand instead of running a
-  command; `census` will be the command group that counts (`census
-  commands`, `census scripts`), once its tickets land.
+  command; the command group `census` counts it. The procedure table: the
+  generic rows built into the tool, the profile's `[census.procedures]`
+  rows and one row for the profile's notes root (`[census] notes-root`,
+  the directory holding every run's notes). A procedure: one row of that
+  table, a command sessions type by hand again and again, named as the
+  table spells it. `census commands` matches every Bash command of the
+  sessions' transcripts against the table and prints one report row per
+  procedure, ranked by how many distinct sessions typed it, each row
+  naming the tool command that covers it when one does. `census scripts`
+  reads, under the notes root, the script files (by the name's ending or
+  by the execute bit) and the fenced shell blocks of Markdown files
+  whose body a procedure row matches, and prints one report row each
+  with its class: `Project` when a profile row or the notes-root row
+  matches it, else `GenericGitHub` when a GitHub row does, else
+  `GenericShell` when a shell row does, else `OneOff`, a file only (this
+  `class` is a census word, not the class of a miss above).
 - The rollup: GitHub's word for the set of checks on a commit (the
   `statusCheckRollup`), one entry per check run or status context.
 - A bucket: the tool's reading of one check, gh's word for it: `Pass`,
@@ -234,10 +248,14 @@ Checked by: the types themselves; review.
   the effect (the transport, the paging, the file system) is its own sum,
   named `<Thing>Problem`, wrapped by the failure.
 - One error sum per command, named `<Command>Error`, wrapping the failures
-  of the reads the command makes, and any fault that is known only after
-  those reads (`ScanError` wraps the git and file failures of its reads,
-  and adds one profile fault only the scan can see: an allow entry naming
-  a path that is not a tracked file the scan reads); a read the wiring
+  of the reads the command makes, and any fault only the command can see,
+  known after those reads (`ScanError` wraps the git and file failures of
+  its reads, and adds one profile fault only the scan can see: an allow
+  entry naming a path that is not a tracked file the scan reads) or, where
+  the fact it is checked against lives in the command alone, before them
+  (the census's `TableProblem`: a profile row named like a generic row,
+  the generic rows' names being known nowhere else; the entry "What
+  review round two found in the census commands"); a read the wiring
   makes before the command has its own (`ProfileError`, `TokenError`,
   `CommandLineError`).
 - One refusal sum per command's pre-check, named `<Op>Refusal`, returned
@@ -470,7 +488,8 @@ test/ModuleRulesTest.hs     the module rules: the headers, the fences, the limit
 test/fixtures/github/       GitHub replies with neutral values, captured, derived or written in a documented shape
                             (docs/agents/testing.md), one or more per decoder; the fixture server serves them
 test/fixtures/transcript/   the harness's transcript shapes with neutral values, written from a reading of real files, never captured
-                            (docs/agents/testing.md; the derivation in AgentSessionTools.TranscriptTest's header)
+                            (docs/agents/testing.md; the derivations in the header of the test that reads each:
+                            AgentSessionTools.TranscriptTest, AgentSessionTools.CensusTest)
 test/golden/                the stored JSON form of each report and each state file, which the suite compares and never writes
 ```
 

@@ -4,7 +4,10 @@ three kinds a user's turn can sit in, @user@, @attachment@ and
 @queue-operation@; any other kind kept as 'Other'
 with its type string, an open set the harness grows freely), a whole
 file into its records, or the first line that does not decode, by its
-number, and a subagent's meta file into its description. Each line is checked
+number; and a subagent's meta file into its description. A second
+decoder reads the same lines for the Bash commands of an assistant
+record's tool-use blocks: one line ('decodeLineCommands') or a whole
+file ('decodeCommands'), under the same line rules. Each line is checked
 as UTF-8 first (text's 'TE.decodeUtf8''), then aeson owns the JSON
 ('eitherDecodeStrictText' to a value, then 'withObject' and the key
 readers), the timestamp decodes through aeson's @FromJSON UTCTime@ and
@@ -25,6 +28,8 @@ module AgentSessionTools.Transcript.Internal.Wire
     , QueueOperationData (..)
     , decodeTranscript
     , decodeRecord
+    , decodeCommands
+    , decodeLineCommands
     , decodeSubagentMeta
     ) where
 
@@ -158,13 +163,34 @@ data QueueOperationData = QueueOperationData
 -- the result names line 3; from a second line holding the byte 0xFF
 -- after the six bytes @{"a":"@, line 2 at offset 6.
 decodeTranscript :: ByteString -> Either TranscriptProblem [Record]
-decodeTranscript bytes = case BC.lines bytes of
+decodeTranscript = decodeLines decodeRecord
+
+
+-- | A whole file as the Bash commands of its assistant records, in
+-- file order, with the line rules of 'decodeTranscript' (an empty file,
+-- no bytes, is 'NoRecord'; the first line not UTF-8, or not decoding,
+-- names its number): each line's commands ('decodeLineCommands') joined. From an
+-- assistant record whose content holds one @Bash@ tool-use block with
+-- the command @true@, then a user record, the result is @["true"]@.
+decodeCommands :: ByteString -> Either TranscriptProblem [Text]
+decodeCommands = fmap concat . decodeLines decodeLineCommands
+
+
+-- | A whole file line by line through a line decoder: an empty file (no
+-- bytes) is 'NoRecord'; the first line that is not UTF-8 names its
+-- number, from 1, and the length of its longest valid UTF-8 prefix, a
+-- byte offset from 0 (text's 'TE.validateUtf8Chunk'); the first line
+-- the decoder refuses names its number with the decoder's message.
+-- From 'decodeRecord' over two lines, the second not JSON, the result
+-- is 'LineUndecodable' at line 2; over no bytes, 'NoRecord'.
+decodeLines :: (Text -> Either Text a) -> ByteString -> Either TranscriptProblem [a]
+decodeLines decodeLine bytes = case BC.lines bytes of
     [] -> Left NoRecord
     raws -> traverse numbered $ zip [1 ..] raws
   where
     numbered (line, raw) = do
         text <- first (const $ notUtf8 line raw) $ TE.decodeUtf8' raw
-        first (\why -> LineUndecodable LineUndecodableData {line, why}) $ decodeRecord text
+        first (\why -> LineUndecodable LineUndecodableData {line, why}) $ decodeLine text
     notUtf8 line raw = LineNotUtf8 LineNotUtf8Data {line, offset = fst $ TE.validateUtf8Chunk raw}
 
 
@@ -187,6 +213,45 @@ decodeRecord text = first T.pack $ eitherDecodeStrictText text >>= parseEither r
             "attachment" -> AttachmentRecord <$> attachment object
             "queue-operation" -> QueueOperationRecord <$> queueOperation object
             _ -> pure $ Other kind
+
+
+-- | One line, already UTF-8, as the Bash commands it holds: a record of
+-- type @assistant@ whose @message.content@ is an array yields the
+-- @input.command@ of each block of type @tool_use@ whose @name@ is
+-- @Bash@; a record of another type (the record kinds are open), an
+-- assistant record whose content is absent or a string, and a block of
+-- another type or another name (the block types are open) yield none.
+-- Refused (as 'decodeRecord' refuses a known type in a shape no real
+-- file showed): a line that is not a JSON object with a @type@ string,
+-- an assistant content that is neither absent, a string nor an array,
+-- a content-array block that is not an object or has no @type@, and a
+-- @Bash@ block whose @input.command@ is absent or not a string. From
+-- @{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Bash","input":{"command":"true"}}]}}@
+-- it is @["true"]@; from @{"type":"user"}@, @[]@.
+decodeLineCommands :: Text -> Either Text [Text]
+decodeLineCommands text = first T.pack $ eitherDecodeStrictText text >>= parseEither record
+  where
+    record = withObject "record" $ \object -> do
+        kind <- object .: "type"
+        case kind :: Text of
+            "assistant" -> do
+                message <- object .:? "message" .!= KeyMap.empty
+                content <- message .:? "content"
+                case content of
+                    Nothing -> pure []
+                    Just (String _) -> pure []
+                    Just (Array blocks) -> concat <$> traverse blockCommands (toList blocks)
+                    Just _ -> fail "content: expected a string or an array of blocks"
+            _ -> pure []
+    blockCommands = withObject "block" $ \block -> do
+        kind <- block .: "type"
+        name <- block .:? "name"
+        case (kind :: Text, name :: Maybe Text) of
+            ("tool_use", Just "Bash") -> do
+                input <- block .:? "input" .!= KeyMap.empty
+                command <- input .: "command"
+                pure [command]
+            _ -> pure []
 
 
 -- | A subagent's meta file's @description@, when the file decodes and

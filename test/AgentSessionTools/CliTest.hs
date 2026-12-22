@@ -29,8 +29,17 @@ import Hedgehog.Range qualified as Range
 
 import AgentSessionTools.Assert (assertContains, assertLeft, assertNotContains, assertPlainAscii)
 import AgentSessionTools.Build (branch, gateName, gateNames, times, title, utc, word)
+import AgentSessionTools.Census.Types (CommandsOptions (..), CoveringCommand, ScriptsOptions (..), coveringCommandWords)
 import AgentSessionTools.Checks.Types (CheckScope (..), WriteMode (..), logTailLength)
 import AgentSessionTools.Cli (parseArgv)
+import AgentSessionTools.Cli.Census
+    ( commandsCommand
+    , commandsExitHelp
+    , commandsRequests
+    , scriptsCommand
+    , scriptsExitHelp
+    , scriptsRequests
+    )
 import AgentSessionTools.Cli.Checks
     ( checksStatusExitHelp
     , checksStatusRequests
@@ -125,7 +134,8 @@ tests =
             assertContains "doctor" $ T.pack none.problem
             unknown <- assertLeft $ parseArgv ["bogus"]
             unknown.problem
-                @?= "unknown command bogus; give one of: doctor, scan, gate, ps, threads, checks, watch, pr, transcript"
+                @?= "unknown command bogus; give one of: doctor, scan, gate, ps, threads, checks, watch, pr, "
+                    <> "transcript, census"
             lateUnknown <- assertLeft $ parseArgv ["--json", "bogus"]
             lateUnknown.problem @?= unknown.problem
             inGroup <- assertLeft $ parseArgv ["gate", "bogus"]
@@ -160,6 +170,7 @@ lawTests =
                 <> [["watch"]]
                 <> map (\commandWord -> ["pr", commandWord]) prWords
                 <> map (\commandWord -> ["transcript", commandWord]) transcriptWords
+                <> map (\commandWord -> ["census", commandWord]) censusWords
     , testCase "the help's flags are read from its flag table alone: a flag spelled in the description is not one" $ do
         flagWords
             ( "t post [OPTIONS]\n  Post it; --profile and --json go before --; every word\n"
@@ -222,8 +233,13 @@ lawTests =
         requestsIn <$> helpOf ["transcript", "usage"] @?= Just usageRequests
         requestsIn <$> helpOf ["transcript", "turns"] @?= Just turnsRequests
         (usageRequests, turnsRequests) @?= (0, 0)
+        requestsIn <$> helpOf ["census", "scripts"] @?= Just scriptsRequests
+        requestsIn <$> helpOf ["census", "commands"] @?= Just commandsRequests
+        (scriptsRequests, commandsRequests) @?= (0, 0)
     , testCase "the stop lines' command texts are pr then the leaf's word: pr open, pr ready, pr body, pr files" $
         [openCommand, readyCommand, bodyCommand, filesCommand] @?= ["pr open", "pr ready", "pr body", "pr files"]
+    , testCase "the stop lines' command texts are census then the leaf's word: census scripts, census commands" $
+        [scriptsCommand, commandsCommand] @?= ["census scripts", "census commands"]
     , testCase "the exits each help lists are the one list in the command's spec module, in order" $ do
         (helpOf ["doctor"] >>= codesIn) @?= Just (map (codeOf . fst) doctorExitHelp)
         (helpOf ["scan"] >>= codesIn) @?= Just (map (codeOf . fst) scanExitHelp)
@@ -247,6 +263,83 @@ lawTests =
         forM_ transcriptLists $ \(commandWord, list) ->
             assertEqual commandWord (Just $ map (codeOf . fst) list) $ helpOf ["transcript", commandWord] >>= codesIn
         map (map (codeOf . fst) . snd) transcriptLists @?= [[0], [0]]
+        forM_ censusLists $ \(commandWord, list) ->
+            assertEqual commandWord (Just $ map (codeOf . fst) list) $ helpOf ["census", commandWord] >>= codesIn
+        map (map (codeOf . fst) . snd) censusLists @?= [[0], [0]]
+    , testCase "each census help opens with when to run it, names its argument's form, its exits and its cost" $ do
+        groupHelp <- flatHelp ["census"]
+        assertContains "The census: the commands sessions typed by hand, counted per procedure" groupHelp
+        assertContains "Each row names its covering command: the command of this tool that does the procedure" groupHelp
+        assertContains "census commands (every session, in one call), then census scripts (the notes root)" groupHelp
+        assertContains
+            "that names no covering command is a candidate for a command of this tool, judged at the run's close"
+            groupHelp
+        assertNotContains "worth a ticket" groupHelp
+        assertContains "Run it inside a checkout: the profile is the one whose origin matches" groupHelp
+        assertNotContains "where one of this tool's commands could have run" groupHelp
+        scriptsHelp <- flatHelp ["census", "scripts"]
+        assertContains "Run it at a run's close. Print the script files, and the fenced shell blocks" scriptsHelp
+        assertContains "whose body a procedure row matches" scriptsHelp
+        assertContains "under the root (DIR when given, else the profile's [census] notes-root)" scriptsHelp
+        assertContains "for a block, the file and the line of its opening fence" scriptsHelp
+        assertContains "the first directory under the root; none for a file directly under it" scriptsHelp
+        assertContains "(none) when every line is skipped; every control character but the tab shown as ?" scriptsHelp
+        -- The class sentence teaches the rows it names: the generic rows and the notes-root row.
+        assertContains
+            ( "The class, by the procedure table (the generic rows built into the tool, GitHub and shell, the "
+                <> "profile's [census.procedures] rows and the notes-root row, which matches the profile's [census] "
+                <> "notes-root path): "
+            )
+            scriptsHelp
+        assertContains
+            ( "Project when a profile row or the notes-root row matches; else GenericGitHub when a GitHub row does; "
+                <> "else GenericShell when a shell row does; else OneOff, a file only (a block no row matches is not "
+                <> "listed)"
+            )
+            scriptsHelp
+        assertContains "OK, or WARN when no [census] table is in use" scriptsHelp
+        assertContains "never follows a link, never enters .git, and passes over a checkout below the root" scriptsHelp
+        assertContains "a directory whose name matches a [census] skip-dirs pattern" scriptsHelp
+        assertContains "DIR is a directory's path" scriptsHelp
+        assertContains "Exits 2 when DIR is not a directory, or a [census.procedures] row is named like" scriptsHelp
+        assertContains "is named like a generic row or notes-root; exits 6" scriptsHelp
+        assertContains
+            "exits 6, naming the path, when the root, or a directory or a file under it, could not be read"
+            scriptsHelp
+        assertContains "Requests per run: 0" scriptsHelp
+        assertContains "State files: none" scriptsHelp
+        -- The mechanism (the extension lists, the hint's skips, the byte window, the fence tags, the hint's cut
+        -- and the sample's cut) lives in docs/agents/decisions.md, not the help.
+        mapM_ (`assertNotContains` scriptsHelp) [".mjs", "8000", "shebang", "console", "90 characters"]
+        assertNotContains "close checklist" scriptsHelp
+        commandsHelp <- flatHelp ["census", "commands"]
+        assertContains "Run it at a run's close. Print one row per procedure of the procedure table" commandsHelp
+        assertContains "the notes-root row: a Project row matching any command naming the profile's" commandsHelp
+        assertContains "ranked by its session count, then its command count, then its name" commandsHelp
+        assertContains "the command of this tool that covers it when one does, and up to two sample" commandsHelp
+        assertContains "each cut and folded to one line, every control character but the tab shown as ?" commandsHelp
+        assertContains "shown as ? (whole under --json)" commandsHelp
+        assertContains "OK, or WARN when the profile has no [census] table" commandsHelp
+        assertContains "the commands dropped as credential-looking, the commands no row matched" commandsHelp
+        -- The verdict names the empty files only when there are any.
+        assertContains "the commands no row matched and, when any, the empty session files passed over" commandsHelp
+        assertContains "SESSION is a session id or a jsonl's path, as transcript usage takes it, zero or" commandsHelp
+        assertContains "with none, every session under the profile's [transcript] projects-dir is read" commandsHelp
+        assertContains "an empty jsonl passed over and counted" commandsHelp
+        assertContains "a subagent's commands count under its session's id" commandsHelp
+        assertContains "Exits 2 when a session is not found, or a [census.procedures] row is named like" commandsHelp
+        assertContains "is named like a generic row or notes-root; exits 6" commandsHelp
+        assertContains "when a dir could not be listed or a path in it read for its kind, a file could not" commandsHelp
+        assertContains "holds no record (a SESSION named), or a line does not decode" commandsHelp
+        assertContains "Requests per run: 0" commandsHelp
+        assertContains "State files: none" commandsHelp
+        -- The credential words and the sample's and the match's figures are the entries' too.
+        mapM_ (`assertNotContains` commandsHelp) ["api key", "200 characters", "80 characters", "token"]
+        assertNotContains "close checklist" commandsHelp
+    , testCase "every command the census names as covering a procedure is a command path of the program" $
+        mapM_
+            (\cover -> assertEqual (T.unpack $ coveringCommandWords cover) True $ pathOf cover `elem` programCommands)
+            [minBound .. maxBound :: CoveringCommand]
     , testCase "each pr help opens with when to run it, names its flags and its cost, and its state file" $ do
         prHelp <- flatHelp ["pr"]
         assertContains "pr open --title T --body FILE after the push; pr ready N when a draft is ready" prHelp
@@ -453,6 +546,8 @@ lawTests =
     noCodes = ["its help gives no exit codes (\"Exits: N meaning, ...\")"]
     -- cmdargs wraps the help at its own width: the check reads it as one line.
     flatHelp path = T.unwords . T.words <$> maybe (assertFailure "no help") pure (helpOf path)
+    -- A covering command's words as a command path, the group's word first.
+    pathOf cover = words $ T.unpack $ coveringCommandWords cover
     -- A command's whole --help, its flags' lines included.
     shownHelp argv = case parseArgv argv of
         Right (ShowText text) -> pure $ T.pack text
@@ -468,6 +563,7 @@ lawTests =
     checksLists = [("status", checksStatusExitHelp), ("classify", classifyExitHelp), ("rerun", rerunExitHelp)]
     prLists = [("open", openExitHelp), ("ready", readyExitHelp), ("body", bodyExitHelp), ("files", filesExitHelp)]
     transcriptLists = [("usage", usageExitHelp), ("turns", turnsExitHelp)]
+    censusLists = [("scripts", scriptsExitHelp), ("commands", commandsExitHelp)]
 
 
 -- | The pr group's command words, in help order.
@@ -478,6 +574,11 @@ prWords = ["open", "ready", "body", "files"]
 -- | The transcript group's command words, in help order.
 transcriptWords :: [String]
 transcriptWords = ["usage", "turns"]
+
+
+-- | The census group's command words, in help order.
+censusWords :: [String]
+censusWords = ["scripts", "commands"]
 
 
 -- | The gate group's command words, in help order.
@@ -545,6 +646,7 @@ commandPath = \case
     "checks" : commandWord : _ -> ["checks", commandWord]
     "pr" : commandWord : _ -> ["pr", commandWord]
     "transcript" : commandWord : _ -> ["transcript", commandWord]
+    "census" : commandWord : _ -> ["census", commandWord]
     commandWord : _ -> [commandWord]
     [] -> []
 
@@ -685,10 +787,32 @@ table =
         , Invocation (Shared (Just $ ProfileName "p") True) $ TranscriptUsage $ UsageOptions $ byId "example-session"
         )
     , (["tr", "tu", "example-session"], plain $ TranscriptTurns $ turnsOf "example-session" Nothing Nothing)
+    , (["census", "scripts"], plain $ CensusScripts ScriptsOptions {dir = Nothing})
+    , (["census", "scripts", "/srv/notes"], plain $ CensusScripts ScriptsOptions {dir = Just "/srv/notes"})
+    ,
+        ( ["census", "scripts", "--json", "notes"]
+        , Invocation (Shared Nothing True) $ CensusScripts ScriptsOptions {dir = Just "notes"}
+        )
+    , (["census", "commands"], plain $ CensusCommands CommandsOptions {sessions = []})
+    ,
+        ( ["census", "commands", "example-session"]
+        , plain $ CensusCommands CommandsOptions {sessions = [byId "example-session"]}
+        )
+    ,
+        ( ["census", "commands", "example-session", "a/b.jsonl"]
+        , plain $ CensusCommands CommandsOptions {sessions = [byId "example-session", ByPath "a/b.jsonl"]}
+        )
+    ,
+        ( ["--profile", "p", "--json", "census", "commands", "example-session"]
+        , Invocation (Shared (Just $ ProfileName "p") True) $ CensusCommands $ sessionsOf [byId "example-session"]
+        )
+    , (["ce", "sc"], plain $ CensusScripts ScriptsOptions {dir = Nothing})
+    , (["ce", "co", "b.jsonl"], plain $ CensusCommands CommandsOptions {sessions = [ByPath "b.jsonl"]})
     ]
   where
     plain = Invocation (Shared Nothing False)
     byId = ById . SessionId
+    sessionsOf sessions = CommandsOptions {sessions}
     turnsOf session since limit = TurnsOptions {session = byId session, since, last = TurnCount <$> limit}
     openOf titleText bodyFile base readiness mode =
         OpenOptions {title = title titleText, bodyFile, base = branch <$> base, readiness, mode}
@@ -716,9 +840,13 @@ helpTests =
                 text <- shown ["--help"]
                 mapM_
                     (`assertContains` text)
-                    ["doctor", "scan", "gate", "ps", "threads", "checks", "watch", "pr", "transcript"]
+                    ["doctor", "scan", "gate", "ps", "threads", "checks", "watch", "pr", "transcript", "census"]
                 turnsHelp <- shown ["transcript", "turns", "--help"]
                 mapM_ (`assertContains` turnsHelp) ["SESSION", "--since=TIME", "--last=N"]
+                scriptsHelp <- shown ["census", "scripts", "--help"]
+                mapM_ (`assertContains` scriptsHelp) ["--profile=NAME", "--json", "[DIR]"]
+                commandsHelp <- shown ["census", "commands", "--help"]
+                mapM_ (`assertContains` commandsHelp) ["--profile=NAME", "--json", "[SESSION...]"]
                 usageHelp <- shown ["transcript", "usage", "--help"]
                 mapM_ (`assertContains` usageHelp) ["--profile=NAME", "--json", "SESSION"]
                 openHelp <- shown ["pr", "open", "--help"]
@@ -769,6 +897,8 @@ modePaths =
         <> map (\commandWord -> ["pr", commandWord]) prWords
         <> [["transcript"]]
         <> map (\commandWord -> ["transcript", commandWord]) transcriptWords
+        <> [["census"]]
+        <> map (\commandWord -> ["census", commandWord]) censusWords
 
 
 -- | Each validated flag and argument refuses a bad value, naming it;
@@ -935,10 +1065,25 @@ refusals =
         "--since: TIME is RFC 3339 with a zone"
         ["transcript", "turns", "s", "--since", "x"]
         turns'
+    , refused "census needs a command" "scripts" ["census"] ["census"]
+    , refused
+        "census scripts refuses an empty DIR"
+        "DIR is a directory's path, not an empty name"
+        ["census", "scripts", ""]
+        scripts'
+    , refused "census scripts takes one DIR" "other" ["census", "scripts", "/n", "other"] scripts'
+    , refused "census commands refuses an empty SESSION" "SESSION is a session id" ["census", "commands", ""] commands'
+    , refused
+        "c is ambiguous between checks and census, in the help's order"
+        "ambiguous command c; it begins checks, census"
+        ["c"]
+        []
     ]
   where
     usage' = ["transcript", "usage"]
     turns' = ["transcript", "turns"]
+    scripts' = ["census", "scripts"]
+    commands' = ["census", "commands"]
     open' = ["pr", "open"]
     body' = ["pr", "body"]
     gateWait = ["gate", "wait"]
@@ -982,6 +1127,8 @@ invocations = do
             , PullFiles . FilesOptions <$> numbers
             , TranscriptUsage . UsageOptions <$> sessionRefs
             , TranscriptTurns <$> (TurnsOptions <$> sessionRefs <*> Gen.maybe times <*> Gen.maybe turnCounts)
+            , CensusScripts . ScriptsOptions <$> Gen.maybe word
+            , CensusCommands . CommandsOptions <$> Gen.list (Range.linear 0 3) sessionRefs
             ]
     profile <- Gen.maybe $ ProfileName . T.pack <$> word
     json <- Gen.bool
@@ -1095,6 +1242,8 @@ render invocation =
             ["transcript", "turns", sessionWord options.session]
                 <> maybe [] (\since -> ["--since", iso8601Show since]) options.since
                 <> maybe [] (\limit -> ["--last", show limit.unTurnCount]) options.last
+        CensusScripts options -> ["census", "scripts"] <> maybe [] pure options.dir
+        CensusCommands options -> ["census", "commands"] <> map sessionWord options.sessions
     withCommand options =
         [T.unpack options.name.unGateName, "--", options.command.program] <> map T.unpack options.command.arguments
     sessionWord = \case

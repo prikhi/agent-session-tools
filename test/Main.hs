@@ -16,6 +16,8 @@ import System.IO.Temp (withSystemTempDirectory)
 import Test.Tasty (defaultMain, localOption, testGroup)
 import Test.Tasty.Runners (NumThreads (..))
 
+import AgentSessionTools.Census.DecisionsTest qualified
+import AgentSessionTools.CensusTest qualified
 import AgentSessionTools.Checks.DecisionsTest qualified
 import AgentSessionTools.ChecksTest qualified
 import AgentSessionTools.CliTest qualified
@@ -91,6 +93,8 @@ main = withSystemTempDirectory "fake-gh" $ \scripts -> do
                 , AgentSessionTools.Transcript.WireTest.tests
                 , AgentSessionTools.Transcript.DecisionsTest.tests
                 , AgentSessionTools.TranscriptTest.tests
+                , AgentSessionTools.Census.DecisionsTest.tests
+                , AgentSessionTools.CensusTest.tests
                 , AgentSessionTools.RenderTest.tests
                 , AgentSessionTools.CliTest.tests
                 , AgentSessionTools.GitHub.FailureTest.tests

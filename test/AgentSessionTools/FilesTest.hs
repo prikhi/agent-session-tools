@@ -1,7 +1,10 @@
 {- | The Files effect: the real disk and the fake answer the same program,
 a write lands whole, an append lands at the end and makes the file, a
-one-level listing names a directory's entries, a link's target is read,
-and a missing path is named with its problem.
+one-level listing names a directory's entries, a path's kind is read
+without following a link (one of each kind under a temporary
+directory, a named pipe and a socket among them, a link named with a
+trailing slash, and a missing path), a link's target is read, and a
+missing path is named with its problem.
 -}
 module AgentSessionTools.FilesTest
     ( tests
@@ -9,9 +12,11 @@ module AgentSessionTools.FilesTest
 
 import Data.ByteString (ByteString)
 import Effectful (Eff, runEff, runPureEff, (:>))
-import System.Directory (createDirectory, createFileLink)
+import Network.Socket (Family (..), SockAddr (..), SocketType (..), bind, close, defaultProtocol, socket)
+import System.Directory (createDirectory, createFileLink, getPermissions, setOwnerExecutable, setPermissions)
 import System.FilePath ((</>))
 import System.IO.Temp (withSystemTempDirectory)
+import System.Posix.Files (createNamedPipe, ownerModes)
 import Test.Tasty (TestTree, testGroup)
 import Test.Tasty.HUnit (testCase, (@?=))
 
@@ -23,12 +28,15 @@ import AgentSessionTools.Files
     ( FileFailure (..)
     , FileProblem (..)
     , Files
+    , PathKind (..)
     , appendBytes
     , describeFileFailure
     , describeFileProblem
+    , isFileKind
     , listEntries
     , listFiles
     , pathExists
+    , pathKind
     , readBytes
     , readLink
     , removeFile
@@ -104,17 +112,95 @@ tests =
                 let (onFake, _, _) = runPureEff $ runFake emptyWorld {directories = [empty]} $ runFilesFake program
                 real @?= onFake
                 real @?= (Left (FileFailure none Missing), Right [])
-        , testCase "a one-level listing names the entries, files and directories alike, sorted; a missing one is Missing" $
-            withSystemTempDirectory "files" $ \dir -> do
-                let program :: (Files :> es) => Eff es (Either FileFailure [FilePath], Either FileFailure [FilePath])
+        , testCase
+            ( "a one-level listing names the entries of every kind (a file, a directory, a link, a named pipe), "
+                <> "sorted, and follows a link to a directory; a missing one is Missing; the fake agrees"
+            )
+            $ withSystemTempDirectory "files"
+            $ \dir -> do
+                let pipe = dir </> "pipe"
+                    link = dir </> "link"
+                    program :: (Files :> es) => Eff es [Either FileFailure [FilePath]]
                     program = do
                         _ <- writeBytes (dir </> "b" </> "deep.txt") "x"
                         _ <- writeBytes (dir </> "a.txt") "y"
-                        (,) <$> listEntries dir <*> listEntries (dir </> "none")
+                        mapM listEntries [dir, link, dir </> "none"]
+                createNamedPipe pipe ownerModes
+                createFileLink (dir </> "b") link
                 real <- runEff $ runFilesIO program
-                let (onFake, _, _) = runPureEff $ runFake emptyWorld $ runFilesFake program
+                let world = emptyWorld {links = Map.fromList [(link, dir </> "b")], otherPaths = [pipe]}
+                    (onFake, _, _) = runPureEff $ runFake world $ runFilesFake program
                 real @?= onFake
-                real @?= (Right ["a.txt", "b"], Left (FileFailure (dir </> "none") Missing))
+                real
+                    @?= [ Right ["a.txt", "b", "link", "pipe"]
+                        , Right ["deep.txt"]
+                        , Left (FileFailure (dir </> "none") Missing)
+                        ]
+        , testCase "a read and a kind read reach through a link among a path's directories; the fake agrees" $
+            withSystemTempDirectory "files" $ \dir -> do
+                let link = dir </> "link"
+                    deep = link </> "deep.txt"
+                    program :: (Files :> es) => Eff es (Either FileFailure ByteString, Either FileFailure PathKind)
+                    program = do
+                        _ <- writeBytes (dir </> "b" </> "deep.txt") "x"
+                        (,) <$> readBytes deep <*> pathKind deep
+                createFileLink (dir </> "b") link
+                real <- runEff $ runFilesIO program
+                let world = emptyWorld {links = Map.fromList [(link, dir </> "b")]}
+                    (onFake, _, _) = runPureEff $ runFake world $ runFilesFake program
+                real @?= onFake
+                real @?= (Right "x", Right PlainPath)
+        , testCase
+            ( "a path's kind: a plain file, an executable, a directory, a link (not followed; followed with a "
+                <> "trailing slash or a trailing /.), a named pipe, a socket, a missing path; the fake agrees"
+            )
+            $ withSystemTempDirectory "files"
+            $ \dir -> do
+                let plain = dir </> "plain.txt"
+                    executable = dir </> "run.sh"
+                    directory = dir </> "sub"
+                    link = dir </> "link"
+                    pipe = dir </> "pipe.sh"
+                    socketPath = dir </> "sock"
+                    none = dir </> "none"
+                    program :: (Files :> es) => Eff es [Either FileFailure PathKind]
+                    program =
+                        mapM pathKind [plain, executable, directory, link, link <> "/", link <> "/.", pipe, socketPath, none]
+                _ <- runEff $ runFilesIO $ writeBytes plain "x" >> writeBytes executable "#!/bin/sh\n"
+                setPermissions executable . setOwnerExecutable True =<< getPermissions executable
+                createDirectory directory
+                -- A link to the directory: the kind is the link's, not the directory's, unless a slash or a /.
+                -- follows the link's name, which makes the stat follow it.
+                createFileLink directory link
+                -- A named pipe with the execute bit, named like a script: another kind, never a file.
+                createNamedPipe pipe ownerModes
+                listening <- socket AF_UNIX Stream defaultProtocol
+                bind listening $ SockAddrUnix socketPath
+                real <- runEff $ runFilesIO program
+                close listening
+                let world =
+                        emptyWorld
+                            { disk = Map.fromList [(plain, "x"), (executable, "#!/bin/sh\n")]
+                            , executables = [executable]
+                            , links = Map.fromList [(link, directory)]
+                            , directories = [directory]
+                            , otherPaths = [pipe, socketPath]
+                            }
+                    (onFake, _, _) = runPureEff $ runFake world $ runFilesFake program
+                real @?= onFake
+                real
+                    @?= [ Right PlainPath
+                        , Right ExecutablePath
+                        , Right DirectoryPath
+                        , Right LinkPath
+                        , Right DirectoryPath
+                        , Right DirectoryPath
+                        , Right OtherPath
+                        , Right OtherPath
+                        , Left (FileFailure none Missing)
+                        ]
+        , testCase "a file's kind is a plain or an executable file's, by enumeration of PathKind; no other kind is" $
+            map isFileKind [minBound .. maxBound] @?= [False, False, True, True, False]
         , testCase "a link's target is read as the link spells it; the fake's links answer the same; a missing link is Missing" $
             withSystemTempDirectory "files" $ \dir -> do
                 let link = dir </> "cwd"

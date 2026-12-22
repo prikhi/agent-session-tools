@@ -31,6 +31,7 @@ module AgentSessionTools.Profile
     , gateKeys
     , checksKeys
     , transcriptKeys
+    , censusKeys
     , harnessCeiling
     , parseBound
     , TranscriptProfile (..)
@@ -41,12 +42,16 @@ module AgentSessionTools.Profile
     , Price (unPrice)
     , parsePrice
     , CensusProfile (..)
+    , NotesRoot (..)
+    , parseNotesRoot
     , ProcedureName (..)
     , Procedure (..)
     , Pattern
     , parsePattern
+    , literalPattern
     , patternSource
     , patternMatches
+    , patternMatchStart
     , EvalProfile (..)
     , DiagramProfile (..)
     , Puppeteer (..)
@@ -91,7 +96,8 @@ import AgentSessionTools.Exit (Exit (UsageError))
 import AgentSessionTools.Files (FileFailure (..), FileProblem (..), Files, describeFileProblem, listFiles, readBytes)
 import AgentSessionTools.GitHub.Types (Repository, parseRepository)
 import AgentSessionTools.Profile.Internal.Toml
-    ( checksKeys
+    ( censusKeys
+    , checksKeys
     , gateKeys
     , harnessCeiling
     , parseBound
@@ -109,6 +115,7 @@ import AgentSessionTools.Profile.Types
     , LogDir (..)
     , ModelName (..)
     , ModelPrices (..)
+    , NotesRoot (..)
     , Pattern
     , Price (unPrice)
     , PrivateProfile (..)
@@ -121,11 +128,14 @@ import AgentSessionTools.Profile.Types
     , RepositoryProfile (..)
     , TranscriptProfile (..)
     , WatchProfile (..)
+    , literalPattern
     , parseLogDir
+    , parseNotesRoot
     , parsePattern
     , parsePrice
     , parseProjectsDir
     , parseRecentRuns
+    , patternMatchStart
     , patternMatches
     , patternSource
     )

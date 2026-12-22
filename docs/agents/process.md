@@ -111,7 +111,7 @@ each line with its reason; the reasons are argued in the first entry of
 | --- | --- | --- |
 | pickup and claim | the next ticket by the project's rule in the tracker; move it to In Progress and leave a first comment naming the block it starts from and the run notes' path; a session that stops before Done leaves a handoff comment (what landed, the branch, what is next), adds the label `Handed off` and leaves the ticket In Progress; the pickup takes such a ticket first (the ticket with the earliest handoff comment, with the tickets that comment names as sharing its branch) and removes the label | sessions never meet, so the comment is the only thing that keeps a second session off the same ticket; In Progress says the work is started and the label says a session may take it, so neither the state nor the queue lies |
 | work | from the ticket's block and the design document's section (while the command is unshipped; the tree's record and the decisions log after); the review table filled in the pull request body; a ruling about the repository written in `docs/agents/decisions.md` in the same pull request, dated, as a reason | the next session has only the record; the body and the close comment are the receipts the milestone audit reads |
-| close | the close checklist below; the census when the command exists; findings become tickets or sweep lines (the filing rule in the close checklist), never fixes inside another ticket; a command's or a shape's design section, once its pull request merges, moves to the design's history page, one line at its place in the live design naming the pull request, so the live design holds the theorem, the laws, the process and the blocks not yet shipped, and the tree (the helps, `docs/agents/`, the decisions log) is a shipped command's record | a ticket that grew a second concern cannot be reviewed against its own text; a small fix as a line stays reviewable against that line without a session-sized ticket; a design section kept live after its command shipped is a second record that lags the first and is read by every session that does not need it |
+| close | the close checklist below, its Census item included (the census's candidates are judged there, never filed by their count alone); findings become tickets or sweep lines (the filing rule in the close checklist), never fixes inside another ticket; a command's or a shape's design section, once its pull request merges, moves to the design's history page, one line at its place in the live design naming the pull request, so the live design holds the theorem, the laws, the process and the blocks not yet shipped, and the tree (the helps, `docs/agents/`, the decisions log) is a shipped command's record | a ticket that grew a second concern cannot be reviewed against its own text; a small fix as a line stays reviewable against that line without a session-sized ticket; a design section kept live after its command shipped is a second record that lags the first and is read by every session that does not need it |
 | one run per session | a session runs one ticket's work (or one sweep ticket's: its lines as one pull request, reviewed at the sweep tier of the review table) from pickup to Done or to a handoff, then ends; the next pickup is a new session | the context a finished run leaves behind is sent again on every model call of the next one, and a run that resumes from the durable homes (the Words list) proves those homes are enough; a run started inside the previous run's context skips that proof |
 | change and revert | any practice, limit, row or line of `AGENTS.md` or of `docs/agents/` (this page included) may be changed by any session in its pull request, with its reason in the decisions log; no permission, no waiting; a revert is a change like any other and engages the reason it reverts; a disagreement between two entries becomes a ticket; the owner's read is the last resort | many sessions are not many eyes: the only independence is a different context reading recorded reasons, so the log accumulates the argument instead of the state flipping |
 | incident | a red master or a secret in a commit gives the session in it the authority to revert, rotate or stop first and write the entry after; master takes no red, by its required checks, which no session talks past | reality outranks the record |
@@ -169,8 +169,9 @@ sweep ticket as a line, the ticket marked a duplicate.
       against what it holds now. A
       module that accumulated unrelated code gets its boundary and
       submodules, as a ticket.
-- [ ] Debt: the census findings; any test marked expected to fail, and any
-      TODO older than one milestone, each with a ticket or a removal.
+- [ ] Debt: the census's candidates (the Census item below judges them);
+      any test marked expected to fail, and any TODO older than one
+      milestone, each with a ticket or a removal.
 - [ ] The design: when this close ships a command or a shape, its section
       in the design document moves to the design's history page, one line
       at its place naming this pull request; a section for a command not
@@ -187,10 +188,31 @@ sweep ticket as a line, the ticket marked a duplicate.
       and posted in the ticket's close comment; the milestone audit reads
       the body and the close comment. A close without the table is not a
       close.
-- [ ] Census: once `census commands` exists, run it and file one ticket per
-      procedure that two or more sessions typed and no command covers; until
-      it exists, the architecture conformance row says
-      `census: not available`.
+- [ ] Census: run `census commands` with no `SESSION` (every session the
+      harness recorded, in one call; a run's subagents count under the
+      run's one session, so a census of one run alone never shows the
+      two sessions a candidate needs) and `census scripts` with no `DIR`
+      (the notes root, the profile's: every run's notes; under a profile
+      with no `[census]` table, `census scripts DIR` with the run notes'
+      root as `DIR`); each command's verdict line goes in the close
+      comment. A candidate is a generic row (`GenericGitHub` or
+      `GenericShell`) two or more sessions typed that names no
+      covering command; a profile row is the project's own procedure,
+      never a candidate. The closing session reads the previous close
+      comment's candidate list first, then judges each candidate by the
+      theorem's three tests and against the tracker: a ticket that
+      already covers the procedure takes a comment with the row's
+      counts; a candidate that passes the three tests and has no ticket
+      becomes one, with the row's name and its counts as the receipt,
+      never a sample (a sample is a session's own text and may hold a
+      credential the credential filter's seven words miss); a candidate
+      that fails a test is named in the close comment with the test it
+      fails. The scripts rows are read beside the commands rows (a
+      script is the same procedure typed into a file) and file nothing;
+      the rest (the one-session rows, the rows the tool covers) is left
+      to the next close (the entry "The close checklist's census item
+      runs over every session and the whole notes root, and a ticket
+      carries a row's name and counts, never a sample").
 - [ ] The milestone: the closing ticket's milestone and its progress, read
       in the tracker at every ticket close; at 100% this close is the
       milestone's close and runs the theorem read and the audit below in

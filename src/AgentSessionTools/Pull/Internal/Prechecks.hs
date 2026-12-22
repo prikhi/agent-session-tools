@@ -53,6 +53,7 @@ import AgentSessionTools.Pull.Types
     , TextRefusedData (..)
     , bodyLimit
     )
+import AgentSessionTools.Text (textLines)
 
 
 -- | A body file's bytes once decoded: the text, or where the bytes stop
@@ -78,9 +79,10 @@ decodeBody bytes = case TE.decodeUtf8' bytes of
     Left _ -> NotUtf8At $ fst $ TE.validateUtf8Chunk bytes
 
 
--- | The body as it is sent and compared: a @\\r\\n@ and a lone @\\r@
--- each become @\\n@, the spaces and tabs ending each line are dropped,
--- and the blank lines at both ends go. Applying it twice changes
+-- | The body as it is sent and compared: its lines under the tree's one
+-- line-end rule ('textLines': a @\\r\\n@ and a lone @\\r@ each a line
+-- end) joined by @\\n@, the spaces and tabs ending each line dropped,
+-- and the blank lines at both ends gone. Applying it twice changes
 -- nothing. From @"\\r\\nA line. \\r\\n\\nB\\t\\n\\n"@ it is
 -- @"A line.\\n\\nB"@.
 normalizeBody :: Text -> Text
@@ -89,9 +91,7 @@ normalizeBody =
         . dropWhileEnd T.null
         . dropWhile T.null
         . map (T.dropWhileEnd (`elem` [' ', '\t']))
-        . T.splitOn "\n"
-        . T.replace "\r" "\n"
-        . T.replace "\r\n" "\n"
+        . textLines
 
 
 -- | Every way the text may not be posted ('TextRefusedData', each with

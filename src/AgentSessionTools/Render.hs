@@ -3,11 +3,13 @@ per-command renderers ("AgentSessionTools.Doctor.Render",
 "AgentSessionTools.Scan.Render", "AgentSessionTools.Gate.Render",
 "AgentSessionTools.Ps.Render", "AgentSessionTools.Threads.Render",
 "AgentSessionTools.Checks.Render", "AgentSessionTools.Watch.Render",
-"AgentSessionTools.Pull.Render", "AgentSessionTools.Transcript.Render"),
-the stop lines ("AgentSessionTools.Render.Stop" and, for the @checks@,
-@pr@ and @transcript@ commands, "AgentSessionTools.Render.Stop.Checks",
-"AgentSessionTools.Render.Stop.Pull" and
-"AgentSessionTools.Render.Stop.Transcript") and the JSON form of a report
+"AgentSessionTools.Pull.Render", "AgentSessionTools.Transcript.Render",
+"AgentSessionTools.Census.Render"), the stop lines
+("AgentSessionTools.Render.Stop" and, for the @checks@, @pr@,
+@transcript@ and @census@ commands, "AgentSessionTools.Render.Stop.Checks",
+"AgentSessionTools.Render.Stop.Pull",
+"AgentSessionTools.Render.Stop.Transcript" and
+"AgentSessionTools.Render.Stop.Census") and the JSON form of a report
 ('encodeReport', the typed report through aeson's generic encoding, so
 every echoed text stays exact), all re-exported here, so the wiring
 imports one module.
@@ -34,6 +36,8 @@ module AgentSessionTools.Render
     , renderPullFiles
     , renderUsage
     , renderTurns
+    , renderScripts
+    , renderCommands
     , encodeReport
 
       -- * Stop lines
@@ -61,6 +65,8 @@ module AgentSessionTools.Render
     , pullReadyRefusalStop
     , pullBodyRefusalStop
     , transcriptStop
+    , scriptsStop
+    , commandsStop
     ) where
 
 import Data.Aeson (ToJSON, encode)
@@ -69,6 +75,7 @@ import Data.Text (Text)
 import Data.ByteString.Lazy qualified as LBS
 import Data.Text.Encoding qualified as TE
 
+import AgentSessionTools.Census.Render (renderCommands, renderScripts)
 import AgentSessionTools.Checks.Render (renderChecksClassify, renderChecksRerun, renderChecksStatus)
 import AgentSessionTools.Doctor.Render (renderDoctor)
 import AgentSessionTools.Gate.Render (renderForgotten, renderGateLog, renderGateStatus, renderLaunched, renderWaited)
@@ -97,6 +104,7 @@ import AgentSessionTools.Render.Stop
     , usageStop
     , watchStop
     )
+import AgentSessionTools.Render.Stop.Census (commandsStop, scriptsStop)
 import AgentSessionTools.Render.Stop.Checks
     ( checksClassifyStop
     , checksRerunRefusalStop

@@ -4,15 +4,22 @@ one in use (@--profile NAME@, else the one matching the origin); for a
 command with state, that profile as a requirement with the state dir and
 every profile ('located', the one sequence every such command runs:
 'Located' carries the profiles, whose private terms a posting command
-scans with), for a gate command its @[gate]@ table, for @checks
-classify@ its @[checks]@ table, for @watch@ its @[watch]@ table and for
-a @transcript@ command its @[transcript]@ table ('tableRequired'), for
-@pr open@ its base ('baseRequired': @--base@,
-else the profile's @default-base@, else a usage stop); the repository
-the profile in use names ('repositoryInUse'); for a GitHub command, the
-token and the client built with it, and for one with state, the client
-and the state dir together ('GitHubSetting'). A local command never
-asks gh for anything here.
+scans with), the table the command requires ('tableRequired'):
+
+- a gate command, its @[gate]@ table;
+- @checks classify@, its @[checks]@ table;
+- @watch@, its @[watch]@ table;
+- a @transcript@ command and @census commands@, its @[transcript]@
+  table;
+- @census scripts@ without a @DIR@, its @[census]@ table.
+
+Then, for @pr open@, its base ('baseRequired': @--base@, else the
+profile's @default-base@, else a usage stop); the repository the
+profile in use names ('repositoryInUse'); the profile's file, which a
+stop names as the file to edit ('profileFile'); for a GitHub command,
+the token and the client built with it, and for one with state, the
+client and the state dir together ('GitHubSetting'). A local command
+never asks gh for anything here.
 -}
 module Console.AgentSessionTools.Setup
     ( Setting (..)
@@ -32,6 +39,8 @@ module Console.AgentSessionTools.Setup
     , checksTableRequired
     , watchTableRequired
     , transcriptTableRequired
+    , censusTableRequired
+    , profileFile
     , baseRequired
     ) where
 
@@ -52,7 +61,8 @@ import AgentSessionTools.GitHub.Client (Client, ClientSettings (..), githubApi, 
 import AgentSessionTools.GitHub.Types (Branch, Repository)
 import AgentSessionTools.Process (Process)
 import AgentSessionTools.Profile
-    ( ChecksProfile
+    ( CensusProfile
+    , ChecksProfile
     , GateProfile
     , OriginHasNoProfileData (..)
     , Profile (..)
@@ -64,6 +74,7 @@ import AgentSessionTools.Profile
     , RepositoryProfile (..)
     , TranscriptProfile
     , WatchProfile
+    , censusKeys
     , checksKeys
     , gateKeys
     , profileErrorExit
@@ -205,12 +216,14 @@ repositoryInUse here = here.entry.profile.repository.origin
 tableRequired :: Text -> [Text] -> (Profile -> Maybe table) -> Located -> Either ProfileError table
 tableRequired table keys tableOf here = maybe (Left $ ProfileTableAbsent absent) Right $ tableOf here.entry.profile
   where
-    absent =
-        ProfileTableAbsentData
-            { file = here.profilesDir </> T.unpack here.entry.name.unProfileName <> ".toml"
-            , table
-            , keys
-            }
+    absent = ProfileTableAbsentData {file = profileFile here, table, keys}
+
+
+-- | The file of the profile in use: its name under the profiles
+-- directory, with the extension. From the profile @example@ read under
+-- @/srv/example/profiles@ it is @/srv/example/profiles/example.toml@.
+profileFile :: Located -> FilePath
+profileFile here = here.profilesDir </> T.unpack here.entry.name.unProfileName <> ".toml"
 
 
 -- | What every gate command reads first.
@@ -286,3 +299,11 @@ watchTableRequired setting = tableRequired "watch" watchKeys (.watch) setting.he
 -- builds no client.
 transcriptTableRequired :: Located -> Either ProfileError TranscriptProfile
 transcriptTableRequired = tableRequired "transcript" transcriptKeys (.transcript)
+
+
+-- | The profile's @[census]@ table, which @census scripts@ reads when
+-- the call names no @DIR@: the table, or the error naming the file, the
+-- table and its keys. Takes only 'Located' (no client), like
+-- 'transcriptTableRequired'.
+censusTableRequired :: Located -> Either ProfileError CensusProfile
+censusTableRequired = tableRequired "census" censusKeys (.census)

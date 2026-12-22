@@ -9,8 +9,10 @@ The same three layers at every level:
    interpreters once, print, exit. No decisions.
 2. Commands over effects (`AgentSessionTools.<Command>`: `Doctor`, `Scan`,
    `Gate`, `Ps`, `Threads`, `Checks`, `Watch`, the `Pull` group
-   (`Pull.Open`, `Pull.Ready`, `Pull.Body`, `Pull.Files`) and `Transcript`
-   (its two commands, `usage` and `turns`, over `Files` alone) today; the
+   (`Pull.Open`, `Pull.Ready`, `Pull.Body`, `Pull.Files`), `Transcript`
+   (its two commands, `usage` and `turns`, over `Files` alone) and the
+   `Census` group (`Census.Scripts`, `Census.Commands`, over `Files`
+   alone, the second through `Transcript`'s `sessionCommands`) today; the
    design's remaining groups when their tickets land): gather facts
    through the effects, decide with a pure function over the typed facts
    (a plan or a verdict), carry the plan out through effects, return a
@@ -51,9 +53,26 @@ The same three layers at every level:
    left out and the part of the cache-write tokens at the one-hour tier
    summed, the sum of the session's files into one count per model and
    their price (`Transcript.Internal.Usage`), the transcript's record
-   decoders (`Transcript.Internal.Wire`), the exit code and the
-   rendering. No IO of its own; the properties and most unit tests live
-   here.
+   decoders and a second decoder that reads a line's Bash commands
+   (`Transcript.Internal.Wire`), the procedure table's generic
+   rows, each with the tool command that covers it when one does, and
+   the whole table with a profile's rows and its notes-root row, a
+   profile row named like a generic row or `notes-root` refused
+   (`Census.Internal.Table`), which rows match a text and a text's class
+   (the first match wins, in the order `Project`, `GenericGitHub`,
+   `GenericShell`, `OneOff`; `Census.Internal.Classify`), what a `DIR`'s
+   kind read makes of the root, what counts as a script file, its hint,
+   its run dir, which of a Markdown file's fenced blocks count (by the
+   code-fence rule, `Text`'s `fenceOf` and `closesFence`, over the lines
+   `Text`'s `textLines` answers: the one code-fence rule and the one
+   line-end rule `Pull.Internal.Wrap` reads by too), which directories
+   the walk passes over, by name or as a checkout, and the rows' counts
+   per class and per run dir (`Census.Internal.Scripts`), which commands
+   look like a credential, the matching of the kept commands to rows,
+   the rows' ranking and
+   which two samples each row shows (`Census.Internal.Commands`), the
+   exit code and the rendering. No IO of its own; the properties and
+   most unit tests live here.
 
 Why these layers and not a flat script: a decision inside IO cannot be tested
 without GitHub; the layers are what let the GitHub fake and the fixed clock

@@ -1,7 +1,8 @@
 {- | The profile file: the example parses to every key's typed value, the
 smallest profile parses, and each rule refuses what it should with the
-file otherwise valid (the positive control); the origin match in the
-three spellings; the profiles directory read through the fake disk.
+file otherwise valid (the positive control); the @[census]@ table's
+optional keys and its absolute root; the origin match in the three
+spellings; the profiles directory read through the fake disk.
 -}
 module AgentSessionTools.ProfileTest
     ( tests
@@ -38,6 +39,7 @@ import AgentSessionTools.Profile
     , LogDir (..)
     , ModelName (..)
     , ModelPrices (..)
+    , NotesRoot (..)
     , OriginHasNoProfileData (..)
     , Price (unPrice)
     , PrivateProfile (..)
@@ -59,11 +61,14 @@ import AgentSessionTools.Profile
     , TranscriptProfile (..)
     , WatchProfile (..)
     , describeProfileError
+    , literalPattern
     , originRepository
     , parseLogDir
+    , parseNotesRoot
     , parsePattern
     , parsePrice
     , parseProfile
+    , patternMatchStart
     , patternMatches
     , patternSource
     , profileErrorExit
@@ -95,11 +100,12 @@ tests =
             fmap (.projectsDir) profile.transcript @?= Just (ProjectsDir "/srv/example/.claude/projects")
             fmap (Map.toList . (.prices)) profile.transcript
                 @?= Just [(ModelName "claude-fable-5-1", ModelPrices zero zero zero zero)]
-            fmap (.notesRoot) profile.census @?= Just "~/notes"
+            fmap (.notesRoot) profile.census @?= Just (NotesRoot "/srv/example/notes")
             fmap
                 (map (\(key, row) -> (key, patternSource row.commandPattern, row.logic)) . Map.toList . (.procedures))
                 profile.census
                 @?= Just [(ProcedureName "make-check", "(^|[;&| ])make check", "Makefile")]
+            fmap (map patternSource . (.skipDirs)) profile.census @?= Just ["^node_modules$", "snapshot"]
             fmap (.marker) profile.eval @?= Just "-- $> hspec spec"
             fmap (.wait) profile.eval @?= Just (Argv "cabal" ["test"])
             fmap (.firstPath) profile.eval @?= Just "cabal test"
@@ -210,6 +216,52 @@ tests =
             refusedWith "prices" $ withTable "[transcript]\nprojects-dir = \"/p\"\n"
             empty <- assertRight $ parseProfile $ withTable "[transcript]\nprojects-dir = \"/p\"\n[transcript.prices]\n"
             fmap (Map.toList . (.prices)) empty.transcript @?= Just []
+        , testCase "notes-root is an absolute path, ~ not expanded: ~/notes, notes and the empty text are refused" $ do
+            refusedWith "notes-root" $ withTable "[census]\nnotes-root = \"~/notes\"\n"
+            refusedWith "notes-root" $ withTable "[census]\nnotes-root = \"notes\"\n"
+            refusedWith "notes-root" $ withTable "[census]\nnotes-root = \"\"\n"
+            parseNotesRoot "/n" @?= Right (NotesRoot "/n")
+            assertContains "absolute" =<< assertLeft (parseNotesRoot "~/n")
+        , testCase
+            ( "[census] requires only notes-root: no procedures is no row, no skip-dirs no pattern; a missing "
+                <> "notes-root, a bad skip-dirs or pattern, and a missing logic are refused by key"
+            )
+            $ do
+                bare <- assertRight $ parseProfile $ withTable "[census]\nnotes-root = \"/n\"\n"
+                fmap (Map.toList . (.procedures)) bare.census @?= Just []
+                fmap (.skipDirs) bare.census @?= Just []
+                refusedWith "notes-root" $ withTable "[census]\n[census.procedures]\n"
+                refusedWith "skip-dirs" $ withTable "[census]\nnotes-root = \"/n\"\nskip-dirs = [\"(\"]\n"
+                refusedWith "pattern" $
+                    withTable $
+                        "[census]\nnotes-root = \"/n\"\n[census.procedures]\n"
+                            <> "x = { pattern = \"(\", logic = \"f\" }\n"
+                refusedWith "logic" $
+                    withTable "[census]\nnotes-root = \"/n\"\n[census.procedures]\nx = { pattern = \"a\" }\n"
+        , testCase
+            "a literal pattern escapes every special character and matches its text alone; a pattern is case-sensitive"
+            $ do
+                patternSource (literalPattern "/srv/a.b+c") @?= "/srv/a\\.b\\+c"
+                patternSource (literalPattern "x[1]{2}(3)|^$*?\\") @?= "x\\[1\\]\\{2\\}\\(3\\)\\|\\^\\$\\*\\?\\\\"
+                let literal = literalPattern "/srv/a.b+c"
+                patternMatches literal "ls /srv/a.b+c/run" @?= True
+                patternMatches literal "ls /srv/aXb+c/run" @?= False
+                patternMatches literal "ls /srv/a.bc/run" @?= False
+                -- Every special character, each alone, compiles and matches itself.
+                mapM_
+                    ( \special ->
+                        let one = T.singleton special
+                         in assertEqual [special] True $ patternMatches (literalPattern one) one
+                    )
+                    ("\\^$.|?*+()[]{}" :: String)
+                exact <- assertRight $ parsePattern "token"
+                patternMatches exact "GH_TOKEN=x" @?= False
+                patternMatches exact "token" @?= True
+        , testCase "a pattern's first match starts at its character offset from 0; none when it matches nowhere" $ do
+            held <- assertRight $ parsePattern "b+"
+            patternMatchStart held "aabba" @?= Just 2
+            patternMatchStart held "bb" @?= Just 0
+            patternMatchStart held "aaa" @?= Nothing
         , testCase "a price may be whole or decimal; a pattern compiles once and matches; a term keeps its text" $ do
             profile <-
                 assertRight $

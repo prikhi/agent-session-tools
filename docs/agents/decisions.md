@@ -1029,6 +1029,15 @@ of its terms to named paths of the checkout it is in use for" holds the
 reason. The notes root and the eval marker still stay `Text` until their
 consumers land.
 
+Amended 2026-12-22 (the census commands): the census's notes root is
+`NotesRoot`, parsed beside its type in `Profile.Types` through
+`parseAbsoluteDir`, the rule the gate's `log-dir` and the transcript's
+`projects-dir` already had, since `census scripts` walks it and its
+path is a procedure row; the entry "`notes-root` is absolute,
+`procedures` and `skip-dirs` are optional, and `[census]` is required
+only by `census scripts` without a `DIR`" holds the reason. The eval
+marker alone stays `Text` until its consumer lands.
+
 ## 2026-12-16: Three budgets of the milestone audit wait for the first audit
 
 The close checklist's audit names budgets for the lines of `AGENTS.md`, the
@@ -5775,3 +5784,1074 @@ use, no entry is read and the report does not say so; a line naming
 the profile in use, or that none is, is a change of its own. No CI job
 scans the tool's own tree with an allow entry; only the test suite
 exercises allowing.
+
+## 2026-12-22: The census modules follow the pr and transcript forms
+
+The modules: `Census.Scripts` (the `scripts` command), `Census.Commands`
+(the `commands` command), `Census.Types` (the rows, the class sum, the
+two reports with their exit functions, the option records),
+`Census.Failure` (`ScriptsError`, `CommandsError`, their exits and
+descriptions), `Census.Render`, `Census.Internal.Table` (the generic
+rows and the whole table), `Census.Internal.Classify` (the multi-label
+match and the class rule), `Census.Internal.Scripts` (the script rules)
+and `Census.Internal.Commands` (the credential filter, the table over
+the commands, the samples); `Cli.Census`, `Render.Stop.Census` and
+`Console.AgentSessionTools.Command.Census`; the fence line for
+`Census.Internal` in `.hlint.yaml`; the tests `CensusTest` (the public
+surface on the fakes) and `Census.DecisionsTest` (the pure decisions,
+named under `Census.` so the Internal-module fence admits its imports).
+No bare `AgentSessionTools.Census` module: the ticket's block sketched
+one module, and the two subcommands, `scripts` and `commands`, are each
+a command over effects of their own with no read shared between them,
+so they take the pr form, one module per subcommand and no parent
+module (the entry "The pr modules follow the checks group; `WriteMode`
+moves to `GitHub.Write`; `Title` lives on `NewPull`"), where the
+transcript group took the checks form for its shared reads, one parent
+module holding them. `ProcedureName` is `Profile.Types`'s, which exists and is
+exported through `Profile`; it gains `ToJSON` there, since the commands
+report carries it (the `ModelName` precedent), and the second newtype
+of that name in the ticket's block is not minted (one source).
+`ProcedureClass`, `ScriptRow` and `ProcedureRow` land in `Census.Types`
+with the field names the ticket's block gives; the deviations from that
+block are each their own entry below (`runDir` a `Maybe`, a fenced
+block's opening line carried on `FencedBlock`, the error sums).
+`Render.Stop.Census` is its own module, since `Render.Stop` stands at
+498 of its 500-line limit. Reason: the architecture page's two forms
+for a group, and the record that a group's types module is
+`<Command>.Types`.
+
+Refused: one module for both commands (the sketch in the ticket's
+block: the two share no read, so a shared module would hold two
+unrelated commands); a second `ProcedureName`; the stop builders inside
+`Render.Stop` (past the limit).
+
+Doubts: four Internal modules for two commands is one more map line
+than the transcript group's; each holds one topic the other three do
+not, so none was merged, `Census.Internal.Classify`, the smallest at
+42 lines, included.
+
+## 2026-12-22: `notes-root` is absolute, `procedures` and `skip-dirs` are optional, and `[census]` is required only by `census scripts` without a `DIR`
+
+`[census] notes-root` is an absolute path, `~` not expanded, through
+`parseAbsoluteDir` beside the log dir's and the projects dir's parsers
+(its third instance, still not exported), into `NotesRoot`; the example
+profile writes an absolute path, and its comment no longer says the
+value is stored as written. `procedures` is optional (no rows when
+absent: the generic rows in code serve a profile with no project rows),
+and a new optional key `skip-dirs` holds regexes over a directory's own
+name, through `parsePattern` like the rows'; a `censusKeys` list joins
+the others in the decoder and `Setup`. `census scripts` with no `DIR`
+requires the `[census]` table through `tableRequired` (the profile error
+naming the file, the table and its three keys, exit 2); with a `DIR`,
+the table is read when present for its rows and its skip patterns, and
+its absence is no error. `census commands` requires `[transcript]`
+whole through `transcriptTableRequired`, prices included, as the entry
+"`projects-dir` is absolute, and `[transcript]` is required by both
+transcript commands" set one rule per table; it reads `[census]` when
+present for its rows. Reason: one rule for every directory key (the
+entry above), and the tree expands `~` nowhere; a table whose only
+required key is the root lets a profile hold a root and no rows. The
+entry "Profile values stay `Text` until each consumer lands" is amended
+under this one: `notes-root` no longer stays `Text`.
+
+Refused: a required `procedures` (the generic rows serve without it);
+the machine's skip names in code (`repo`, `tree`, `ws`, `extract` and
+`*snapshot*`, the names the walkers skipped: one owner's notes layout,
+so profile data under the theorem's generic test; the walkers are the
+two shell scripts outside this tree that took the census by hand
+before these commands, one over the run notes' scripts and one over
+the sessions' commands); a `~` expansion.
+
+Doubts: every machine writes its own absolute root; a `census scripts`
+run with a `DIR` under a profile that has no `[census]` table classes
+nothing as `Project` and skips nothing by name, so the report's verdict
+line opens `WARN` and says so (the entry "What review round one found
+in the census commands").
+
+## 2026-12-22: The scripts walk never follows a link, never enters `.git`, and passes over a checkout and the profile's skipped names
+
+`census scripts` walks the root one level at a time through
+`listEntries` and the new kind read (`pathKind`): a symbolic link is
+never followed nor listed, whatever it points at; `.git` is never
+entered; a directory below the root whose entries hold `.git` (a
+checkout inside the notes) is passed over whole; a directory whose own
+name matches a `[census] skip-dirs` pattern is passed over whole; the
+root itself is walked whatever it holds. A `DIR` the call names is
+checked to be a directory first (a link to one is refused too). Reason:
+a spike before the build showed `doesDirectoryExist` answering
+true for a link to a directory, so the tree's `listFiles` would walk
+into linked trees and loop on a cycle; a checkout inside the notes
+holds a project's files, never a session's scripts; the machine's
+names are profile data.
+
+Refused: `listFiles` with pruning (the entry "`Files` lists one level
+for the process table" refused a knob on it; the walk needs kinds it
+does not see); following a link named as `DIR` (one rule for links).
+
+Doubts: the root's own `.git` entry is skipped but the root is walked,
+so a checkout named as `DIR` is censused as notes; a `skip-dirs`
+pattern matches the name alone, so two directories of one name under
+different runs are both skipped.
+
+## 2026-12-22: What `census scripts` counts, and what a row carries
+
+A file is a script when its name ends in one of `.sh .bash .zsh .py
+.sql .awk .jq .mjs` or its kind is executable; never when its name ends
+in one of `.lhs .hs .purs .json .md .png .o .hi .sample`, whatever its
+bit; never when binary (a NUL in its first 8000 bytes); never a link;
+never a socket, a named pipe or a device (`OtherPath`; the entry "What
+review round one found in the census commands"); and a candidate whose
+read finds nothing at its path is left out without an error, as the
+scan leaves out a tracked file gone from the disk: a file gone between
+the listing and its read. The binary rule's `isBinary` and
+`binaryWindow` move from `Scan` to `AgentSessionTools.Text` at their
+second consumer. The walker (the shell script outside this tree that
+took the scripts census by hand before this command) skipped compiled
+executables alone; any NUL now marks a file binary. The first live run
+met a unix socket under the notes: the `directory` package's
+`doesFileExist` answered true for it
+("returns True if the argument file exists and is not a directory", its
+`System.Directory` page), its execute bit made it a script, and its
+open failed as nothing there; the walker's `find -type f` never saw it;
+the kind read now tells a socket apart, and the rule for a read that
+finds nothing stays as the guard for a file gone since the listing.
+A fenced block of a `.md` file follows the code-fence rule the tree
+already held in `Pull.Internal.Wrap`, shared at this second instance (the
+entry "What review round one found in the census commands"): it opens at a
+fence of three or more backticks or tildes after up to three spaces of
+indent, its tag the info string's first word, and closes at a fence of
+the same character at least as long (the CommonMark Spec 0.31.2,
+section 4.5 Fenced code blocks, which the GitHub Flavored Markdown
+Spec, 0.29-gfm, carries as its Fenced code blocks section; the entry
+"The wrapped-paragraph refusal is added, lifted from the client's rule"
+read the Markdown parsers on Hackage and refused them as a dependency);
+a block still open at the file's end is dropped; it counts when its
+tag is empty or one of `sh bash shell zsh console` and a row of the
+table matches its body. A file's hint is the first line that is not a
+shebang, a `#` comment, blank, `set -`, `import `, `from `, `"""` or
+`cd `, as the file spells it, cut to 90 characters; a block's hint is
+its first line that is not blank and does not open with `#` or `//`,
+cut the same. The row's `runDir` is the first path segment under the
+root, `Nothing` for a file directly under the root (a deviation from
+the `Text` of the ticket's block: the walker named such a file by its
+own name, a defect); its `kind` is `WholeFile` or `FencedBlock <line>`,
+the opening fence's line, a field the ticket's block lacked (a fenced
+block's `file` alone cannot be found again). The report carries the
+rows in walk order, the rows per class (every class, zero included) and
+per run dir, the verdict line first. Reason: the walker's rules, ported
+item by item from its classification, run-dir, hint and Markdown rules;
+the Types law for the two shapes the ticket's block left out.
+
+Refused: the walker's `markers=` and `lang=` columns (not in the
+ticket's block, no consumer named); a second root for a private bin dir
+(the ticket's block walks one root; a second run serves); the walker's
+EDIT set as a class (an owner's python-edit idioms, not a generic
+rule).
+
+Doubts: a `.md` file is read whole for its fences, so a large notes
+file costs its size; the tag list is the walker's and a block tagged
+`fish` or `ps1` is not counted; a fence inside a list item indented
+four or more spaces, or inside a block quote, is not read, since the
+code-fence rule reads lines, not container blocks, so such a block is
+not counted.
+
+## 2026-12-22: One procedure table serves both census commands, and a class is read Project, then GitHub, then shell, then one-off
+
+The table is the generic rows in code (each a name, a class
+`GenericShell` or `GenericGitHub`, a pattern through `parsePattern`,
+and, where one of the tool's commands covers the procedure, that
+command's path, printed in the text form and carried in the JSON; the
+entry "What review round one found in the census commands"), then the
+profile's rows as `Project`, then one derived `Project` row named
+`notes-root` whose pattern is the root's path escaped literally; a
+profile row named as a generic row or as `notes-root` is refused when
+the table is built, exit 2, the profile being what to fix (the same
+entry). The patterns compile case-sensitive with multiline on, so `^`
+fires at every line start of a multi-line command and a negated class
+stops at a newline (regex-tdfa's `Text.Regex.TDFA.Common` page:
+`defaultCompOpt` has `caseSensitive` and `multiline` true, and under
+multiline "a `^` anchor matches the null string after any newline" and
+"inverted bracket expressions `[^` and `.` never match newline"). A
+command's procedures are every row whose pattern matches it (the
+multi-label match: a chained command counts for every procedure it
+holds). A file's or a block's class is `Project` when any project or
+derived row matches its content, else `GenericGitHub` when any
+`GenericGitHub` row does, else `GenericShell` when any `GenericShell`
+row does, else `OneOff`: the order the walkers used (the two shell
+scripts outside this tree that took the census by hand before these
+commands: the scripts walker over the run notes, the commands walker
+over the sessions' transcripts). The 40 generic rows are the commands
+walker's table ported, 39 as ported and one more since review round two
+split one: the nine gh rows (`gh-bot-comment-poll`,
+`gh-review-threads`, `gh-ci-status-poll`, `gh-ci-failed-log`,
+`gh-ci-rerun`, `gh-pr-files-paginate`, `gh-pr-open-edit`,
+`gh-pr-review-merge`, `gh-pr-read`) and the thirty-one shell rows
+(`detached-gate-launch`, `exit-marker-wait`, `bounded-poll-loop`,
+`timestamp-read`, `git-merge-resolve`, `git-commit`, `git-push`,
+`git-stage-hunk`, `git-read`, `sandboxed-home-test`,
+`spike-scratch-dir`, `transcript-jsonl-mining`, `tool-results-read`,
+`python-inline`, `notify-send`, `mermaid-render`, `curl-external`,
+`process-inspect`, `heredoc-write`, `tmp-log-tail`, `code-search-read`,
+`memory-file-maintenance`, `claude-hooks`, `nix-shell-tool`,
+`hspec-eval-comment`, `nix-develop-wrapper`, `git-write-ops`,
+`git-fixup-autosquash`, `jq-json`, `shell-for-loop`, `tmux-send-keys`),
+with these edits: the five rows that held the walker's escaped-newline
+alternative `(^|[;&|] *|\n *)` take `(^ *|[;&|] *)` (`timestamp-read`'s
+is `(^ *|[;&|(] *)`, the `(` kept in its class), since a written `\n`
+is not a newline to regex-tdfa and `^` already fires after one (spiked
+under regex-tdfa 1.3.2.3: the pattern `a\nb` matches `anb` and not
+`a<newline>b`, and `^b` matches `a<newline>b`; the translation case in
+`Census.DecisionsTest` pins it);
+`gh-bot-comment-poll`'s bot login becomes `[a-z0-9-]+\[bot\]`;
+`exit-marker-wait` loses its ticket-named third alternative and
+`spike-scratch-dir` its `[Ss]pike` (one owner's vocabulary);
+`hspec-eval-comment` and `nix-develop-wrapper` ship as `GenericShell`
+(ghciwatch's eval comment and nix are public tools' features, however a
+sample spells them); the three rows naming the harness's own paths
+(`tool-results-read`, `memory-file-maintenance`, `claude-hooks`) ship as
+generic, since the harness is the tool's subject. Review round two split
+the walker's create-or-edit row by verb into `gh-pr-open-edit` (create,
+edit, ready: covered by `pr open`) and `gh-pr-review-merge` (comment,
+review, merge, close: no cover), took `pkill` out of `process-inspect`
+and the cover off `bounded-poll-loop` (the entry "What review round two
+found in the census commands"). The walker's
+twenty-four project rows (the org-named repository row, the lint
+server's endpoint, the owner's tools and law store, the run-notes dir
+now derived from `notes-root`, and the work repository's build, test,
+migration, golden, dependency, dev-shell and database rows) live in the
+machine's profile as `[census.procedures]` rows, each with its
+`pattern` and, as its `logic`, the file outside this repository that
+implements the procedure; its eight vendor and private-host rows and
+four one-off rows ship nowhere (a vendor row an owner wants is a
+profile row). Reason: the ticket's rule that a ported generic row holds
+no org, repository, owner-tool or private-path term, and the ticket's
+evidence that the walkers had classed a public tool's feature
+(ghciwatch's eval comment, nix) as the project's; one table for both
+commands keeps one match rule.
+
+Refused: two tables (a scripts class set apart from the commands
+table, as the walkers had); a `OneOff` row (it is the class of a text
+no row matches); the walker's list of the project's own words in code
+(every alternative names the project or a vendor).
+
+Doubts: `git-merge-resolve`'s `conflict` and `python-inline`'s
+`python3` match broadly; the generic rows are the ones the walkers knew
+on their day, and a command the sessions type later is a row to add.
+
+## 2026-12-22: The sessions' commands are a third read of the transcript, through a second decoder over the same lines
+
+`AgentSessionTools.Transcript` exports `sessionCommands`: the Bash
+commands of the sessions named (each located as `usage` locates one,
+its jsonl and every jsonl under its subagents dir, in file order, keyed
+by the top-level session's id, so a subagent's commands count under its
+parent), or, with none named, of every `.jsonl` directly under every
+directory beneath the projects dir, each keyed by its base name. That
+listing is two levels through `listEntries` and the kind read: an
+entry under the projects dir that is not a directory is passed over,
+and an entry named like a jsonl that is not a file too. Its errors:
+the projects dir itself that cannot be listed is `ProjectsDirUnlisted`;
+a directory beneath it that cannot be listed, or an entry at either
+level whose kind cannot be read, is `ProjectsPathUnread`, carrying the
+path as a `FilePath` and the problem, never a `ProjectsDir` built
+without its parser, its stop reading `a path under the profile's
+[transcript] projects-dir could not be read (<path>); <the disk's
+line>`, exit 6 (the entry "What review round one found in the census
+commands"). The decode is a second decoder in
+`Transcript.Internal.Wire` over the same line (`decodeLineCommands`:
+an assistant record's `message.content` array, each block of type
+`tool_use` named `Bash` yielding its `input.command`; a block that is
+not an object or has no `type`, and a `Bash` block whose `command` is
+absent or not a string, fail the line, as the entry "A transcript line
+is JSON or the file is unreadable; the record kinds are open" fails a
+known record type in a shape no real file showed), so `usage` and
+`turns` keep their decoder and its strictness; the line loop is shared
+(`decodeLines`). An undecodable line stops the command, exit 6, naming
+the file and the line. Reason: the record's rule, and the pr and
+transcript precedents that a read another command group needs is
+exported from the public parent, never reached through a fence. The
+entry "The transcript modules follow the checks group" foresaw a third
+transcript command moving the shared reads to
+`Transcript.Internal.Read`; this read is not a third command of that
+group, and the reads stay beside their three consumers in
+`Transcript`, at 389 of its 500 lines: that entry's size figure is a
+signal, not a target, and the move is the split the size limit forces
+when it comes.
+
+Refused: the Bash command on `AssistantData` (every usage read would
+pay for it and inherit its strictness); tolerating a bad line as the
+commands walker did (the shell script outside this tree that took the
+commands census by hand before this command logged the line aside and
+went on: a census that undercounts in silence).
+
+Doubts: a census over every transcript on a machine stops at the first
+line that does not decode, this session's own file included while the
+harness writes it; the stop names the line, and the close's census,
+which runs over every session, meets this exposure first.
+
+## 2026-12-22: A credential-looking command is dropped on its text alone, in any letter case; a command is matched whole
+
+A command any line of which holds one of seven terms, `token`,
+`secret`, `password`, `authorization`, `apikey`, `api_key` or
+`api-key`, in any letter case, through the tree's case-folded
+plain-term matcher (`AgentSessionTools.Private`'s, the scan's; no
+second regex compile: the entry "What review round one found in the
+census commands"), is dropped before analysis and counted on the report
+as `dropped`; the match is over the command's text alone, never the
+session's id or the file's path. A command is matched whole against
+every row: no cut before matching, `^` firing at every line start under
+the default options. Reason: the commands walker (the shell script
+outside this tree that took the commands census by hand before this
+command) ran its grep over its whole tab-separated line, the session,
+the path and the command, so a project directory holding one of the
+words would drop every command in it; and the ticket's miss: the
+walker cut a command to 400 characters before matching, so a detached
+launch inside a long heredoc counted for nothing (one session's four
+launches counted 0 for the detached-launch row). The case that catches
+this kind of miss is the fixture session's multi-line command past 400
+characters whose `setsid nohup` comes last, pinned in `CensusTest` and
+`Census.DecisionsTest` and seen red with the cut put back in the
+matcher.
+
+Refused: explicit character classes for the case rule (the matcher
+folds case once); the walker's cut; a drop by the session or the path.
+
+Doubts: a negated class now stops at a newline where the walker's
+escaped text crossed it (`exit-marker-wait`'s `[^;]*` no longer reaches
+an `EXIT=` on a later line); a command carrying `token` as a plain word
+is dropped with the rest; the seven words are the walker's heuristic
+with no vetted reference behind them, so a credential's bare value (a
+token inside a URL) passes them and can print in a sample, which is why
+the close checklist's census item never quotes a sample in a ticket.
+
+## 2026-12-22: A procedure row ranks by sessions, then commands, then name, with up to two samples, an early match first, the zero rows kept
+
+The commands report holds one `ProcedureRow` per table row, the rows no
+command matched included, ranked by `sessions` descending (the distinct
+top-level sessions with a match), then `commands` descending, then the
+name ascending; `samples` are up to two commands per row, whole, by
+the rule of the commands walker (the shell script outside this tree
+that took the commands census by hand before this command: a match
+starting within the first 80 characters preferred, then a session's
+jsonl before a subagent's, then the shorter, one per session); the
+text form prints each sample's first 200 characters on one line through
+`plainText`, the JSON form keeps them exact. The report also carries
+the sessions read (a session named twice, by id, by path, or one of
+each, is read once when the located paths are spelled alike, the
+located files deduplicated as texts before the read: the entry "What
+review round one found in the census commands"), the commands analysed,
+`dropped` and `unmatched` (the commands no row matched), the verdict
+line first.
+Reason: the walker's summary and samples, with a named tie-break where
+the walker's fell to `awk`'s map order; a zero row says a procedure the
+table names was never typed, which a reader of the close wants to see.
+
+Refused: the walker's main and subagent columns (not in the ticket's
+block); its `Write`-tool script extraction and its `/tmp` census (not
+in the ticket's block; `census scripts /tmp` serves the last).
+
+Doubts: a long sample's newlines fold to `?` in the text form, where
+`--json` keeps them.
+
+## 2026-12-22: The census errors: a `DIR` not found is the call's, a path the disk refused is a read, and `commands` wraps the transcript's error
+
+`ScriptsError` is `DirNotFound FilePath` (the `DIR` the call names has
+nothing at it, or is a file or a link: exit 2), `RootUnreadable`
+(where the root came from, `RootFromProfile` or `RootFromDir`, the root
+and the disk's failure: the root, a directory under it or a file under
+it could not be listed, read for its kind or read; exit 6, the stop
+naming the source, `the profile's [census] notes-root` or `DIR`, then
+the path and the disk's line, and saying `a path under` for one below
+the root) or `ScriptsTableProblem` (a profile row named like a generic
+row or `notes-root`: exit 2); `CommandsError` wraps `TranscriptError`
+(`TranscriptsUnread`: a session not found, exit 2; a dir unlisted, a
+file unread or a line undecodable, exit 6; `transcriptErrorExit` and
+`describeTranscriptError` reused, the stop through `transcriptStop`)
+or the same table problem, `CommandsTableProblem`, exit 2. The table
+problem is one type, `TableProblem`, wrapped by both sums, its exit and
+its description beside it; the refusal's reason is in the entry "What
+review round one found in the census commands". The one-constructor
+newtypes of the ticket's block are replaced: the facts the
+transcript's sum already carries are not minted twice, and the
+`GateError` precedent admits kinds beyond a ticket's block. Neither
+stop carries a next command: nothing of the tool's is there to remove
+or run again.
+
+Refused: a `~`-expanded or a current-directory default root; a
+scripts error naming the profile key for a `DIR` the call typed.
+
+Doubts: `RootUnreadable` carries any path under the root, the root
+included, and the stop's what says "a path under" for one below it;
+`DirNotFound` covers a `DIR` that is there as a file or a link, which
+its name does not say.
+
+## 2026-12-22: The census command line: `scripts [DIR]`, `commands [SESSION...]`, no flag, the session parse lifted
+
+The group `census` with the subcommands `scripts [DIR]` (a path, not
+empty, refused in the argument's own words; a first positional
+directory argument in the tree) and `commands [SESSION...]` (the rest
+of the line, each word through the shared session parse); no new flag
+(15 flags of the 16 allowed); the command words at 27 of the 31 allowed
+under the counter of the entry "The command-word counter counts each
+command path once"; `parseSessionRaw` lifts to `Cli.Internal.Spec` at
+its second instance (the `parseSince` precedent); the parse table gains
+the rows and the prefix row `ce` (`c` is ambiguous between `checks` and
+`census`, which the parse table's no-command case pins); the helps are
+written to the contract (what each prints, when to run it, the
+arguments' forms, the exits beyond 2 and 6, the request count 0, no
+state file, one line saying that a subagent's commands count under its
+session's id and one saying how a sample prints). The entry "A usage
+page for gate and ps shows one real session beside the help" refused
+more help text than the contract (the help is read whole on every
+call; a run belongs beside it, not in it), so the mechanism (the
+extension lists, the hint's skips, the byte window, the fence tags, the
+samples' rule, the class order's working) stays in the entries above
+and goes on the usage page when it comes, as the pr and transcript
+groups landed under that reason (the entries "No usage page in this
+change; the pr helps are written to the contract" and "No usage page in
+this change; the transcript helps are written to the contract"). No
+`docs/use/` page in this change (the same precedents; a page is a
+ticket if a reader routes an item there). The process page's close
+checklist census item is live, and its `census: not available` line
+retired; the item's duties have their reason in the entry "The close
+checklist's census item runs over every session and the whole notes
+root, and a ticket carries a row's name and counts, never a sample".
+
+Refused: a `--since` or a `--dir` flag (the arguments say it); a
+group-level flag.
+
+Doubts: the `scripts` help, cut to the contract, leaves the walk's
+rules to the entries above until the usage page exists; `c` was a
+unique prefix of `checks` before this group, as the Doubts of the entry
+"A shared flag typed before the command word is read by the group"
+foresaw (a command word that becomes a prefix of a later command
+changes what an abbreviation means), and the parse table's `ce` row is
+where it shows.
+
+## 2026-12-22: `Files` answers a path's kind without following a link
+
+`Files` gains the operation `pathKind`, answering the closed type
+`PathKind` for a path without following a symbolic link: `LinkPath`
+(wherever it points, at nothing included), `DirectoryPath`,
+`ExecutablePath` (a file the running user may execute), `PlainPath`
+(any other regular file) or `OtherPath` (a socket, a named pipe or a
+device: never a script, never entered); a path with nothing at it
+answers the failure `Missing`. The constructors are chosen apart from
+`TrackedKind`'s, git's kinds of an index entry (`RegularFile`,
+`ExecutableFile`, `SymbolicLink`, `Submodule`), since the two sums
+answer different questions and a shared name would read as one; the
+plain file's constructor is a name the pre-push scan accepts, and
+`OtherPath` is the kind the first build lacked (both in the entry "What
+review round one found in the census commands"). The real interpreter
+makes one stat through the `unix` package's `getSymbolicLinkStatus`
+(its `System.Posix.Files` page: "the FileStatus information of the
+symbolic link itself is returned instead of that of the file it points
+to"), and reads the link, the directory and the other kinds from it,
+then asks `access(2)` (`fileAccess`) whether the running user may
+execute a regular file; the fake answers from its links, its disk, a
+World field `executables` (the files carrying the bit), a field for
+the paths of the other kinds, and the directories it holds or that a
+held file's path implies, refuses the read where its `readRefused` says
+and the kind read where its `kindRefused` says (the two apart: the
+entry "What review round two found in the census commands"); the
+parity case in `FilesTest` runs both over a temporary directory holding
+one of each, a named pipe and a socket among them, the link named with
+a trailing slash or a trailing `/.`, and a read and a kind read through
+a linked directory. Reason: the census
+walk needs a link told from a directory before it lists, a script told
+by its bit, and a socket told from a file before it opens; nothing in
+`Files` answered any of these, and `listFiles` follows a directory link
+(the spike).
+
+Refused: a kind in the listing (`listEntries` with kinds: a second
+listing shape for one consumer); a stat answering more (size, times:
+no consumer).
+
+Doubts: the first build read the kind through the `directory` package,
+whose `doesFileExist` "returns True if the argument file exists and is
+not a directory" (its `System.Directory` page), so the first live run's
+socket read as a file and, by its bit, as a script (the entry "What
+`census scripts` counts, and what a row carries"); the parity case's
+named pipe and socket are the receipts that a kind the walk must never
+open answers `OtherPath`; no test makes a device.
+
+## 2026-12-22: The census fixture session is written from real files, and the ticket's miss is its first case
+
+`test/fixtures/transcript/census-session.jsonl` and one subagent file
+under `census-session/subagents/` are written as the entry "A fixture is
+written from real files where no page documents the shapes and a capture
+would hold private text" says: the keys and shapes read from real
+transcripts (an assistant record's content array; a `tool_use` block's
+`type`, `id`, `name` and `input`; a `Bash` input's `command` and
+`description`, with `timeout` and `run_in_background` on one; a `Write`
+input's `file_path` and `content`; a `Read` input's `file_path`; a tool
+result as a user record), every value neutral, the derivation in
+`CensusTest`'s header. The main file holds the ticket's miss (a
+multi-line Bash command past 400 characters whose `setsid nohup` comes
+last), a command carrying a token variable with a neutral value, a
+`Read` and a `Write` tool use (the latter's content holding `nohup`,
+never counted), a `for` loop and an `ls` under the notes root; the
+subagent file a `git status` and a `make check`. `example-session.jsonl`
+is untouched, so the usage and turns goldens stand. The two goldens
+(`census-scripts.json`, `census-commands.json`) were written by hand
+from the values the tests build. Reason: the fixture rule's fourth
+source (written from real files), and the miss-loop law (a miss gets a
+case that catches its class).
+
+Refused: a capture of the owner's session that showed the miss (its
+text is private); a fixture with `example-token` as the credential's
+value (a lower-case `token` in the value hid the case rule at the
+public surface, found when case folding was turned off in a red-first
+check).
+
+Doubts: a `caller` key seen on the newest files' blocks is not in the
+fixture, since its shape was not read and no decoder reads it: the
+fixture rule's "keys and shapes kept" is per record kind read, and the
+fixture keeps the keys the decoders read. The two
+goldens were written by hand from the values the tests build, so each
+is an echo of the build's own output with no provenance apart from the
+code; the entries above are their only outside check.
+
+## 2026-12-22: What review round one found in the census commands
+
+The census commands' first review round (twenty readers, six auditors)
+found shapes the entries above left open or got wrong; each fix below
+carries its reason, and where a fix makes a line of an entry above
+false, that entry is rewritten to say what the code now does (the
+first build's wording is in git). The entries amended that way: "What
+`census scripts` counts, and what a row carries", "One procedure table
+serves both census commands, and a class is read Project, then GitHub,
+then shell, then one-off", "The sessions' commands are a third read of
+the transcript, through a second decoder over the same lines", "A
+procedure row ranks by sessions, then commands, then name, with up to
+two samples, an early match first, the zero rows kept", "The census
+errors: a `DIR` not found is the call's, a path the disk refused is a
+read, and `commands` wraps the transcript's error", "The census command
+line: `scripts [DIR]`, `commands [SESSION...]`, no flag, the session
+parse lifted" and "`Files` answers a path's kind without following a
+link".
+
+A name the pre-push scan refuses cannot ship: `PathKind`'s constructor
+for a plain file is `PlainPath`, since the scan under the owner's
+profile refused the first name (a private term of the profile was a
+substring of it, matched in any letter case); the constructor's name is
+the only thing that changed, and the term itself is not written here.
+The test that spelled private words to check the generic rows against
+them is gone: a test cannot spell the words it guards, and the check
+is `scan` on the owner's machine and the review's law pass.
+
+One code-fence rule. The tree had two Markdown fence readers: the wrap
+check (`Pull.Internal.Wrap`, from the GFM spec) and `fencedBlocks`,
+which opened at three backticks after any indent and closed at the
+next such line. The CommonMark spec (0.31.2, section 4.5, Fenced code
+blocks) says a fence is "a sequence of at least three consecutive
+backtick characters (`` ` ``) or tildes (`~`)", "preceded by up to
+three spaces of indentation", that a block closes at "a closing code
+fence of the same type as the code block began with" and "with at
+least as many backticks or tildes as the opening code fence", which
+"may be followed only by spaces or tabs", and that a backtick fence's
+info string "may not contain any backtick characters". That rule now
+has one home, `AgentSessionTools.Text` (`CodeFence`, `fenceOf`,
+`closesFence`; "code fence" and not "fence", since a fence in this
+tree's words is an hlint rule), imported by both readers, at the
+abstraction's second instance; so a four-backtick block holding a
+three-backtick line stays open, a tilde block counts, and a tagged
+fence line inside a block is content. The entry "The wrapped-paragraph
+refusal is added, lifted from the client's rule" refused a Markdown
+parser as a dependency for a conservative six-kind classifier; that
+refusal stands (the shared rule is three functions over one line, no
+block parser), and the second reader is what the Design law's
+second-instance rule asked for; the counts entry states the rule.
+
+A directory under the projects dir that cannot be listed, or an entry
+under it (a project dir's jsonl included) whose kind cannot be read, is
+`ProjectsPathUnread` (a `FilePath` and the disk's problem), never a
+`ProjectsDir` built without its parser; its stop says "a path under the
+profile's [transcript] projects-dir could not be read", true of both
+the listing and the kind read, exit 6. The third-read entry states that
+shape.
+
+Each generic row names the command of this tool that covers it, when
+one does (`CoveringCommand` on the table row and on `ProcedureRow`, in
+the JSON and in the text form's last column), so the close checklist's
+"no command covers" reads from the report, which the theorem asks of a
+result an agent acts on in one step. The cover set: the detached launch
+is `gate launch`; the exit-marker wait is `gate wait`; the review
+threads row is `threads`; the CI status poll, failed log and rerun rows
+are `checks status`, `checks classify` and `checks rerun`; the pull
+request files row is `pr files`; the pull request open-or-edit row
+(`gh-pr-open-edit`) is `pr open` (with `pr ready` and `pr body` beside
+it; one command per row, the first alternative's); the process
+inspection row is `ps`; the jsonl mining row is `transcript usage`; the
+bounded poll loop, the pull request review-or-merge row
+(`gh-pr-review-merge`) and the pull request read row have none (a `pr
+show` is a ticket), as every other row has none; a profile's row and
+the notes-root row carry none. A test ties every
+covering command's words to a command path of the program's own help.
+
+A session named twice (two references located at the same path,
+compared as text) is read once, and the verdict counts each located
+session file once, its subagent files read under it.
+
+Without a `[census]` table in use (`scripts DIR` under a profile with
+none, `commands` under such a profile) the verdict opens `WARN` and one
+line says the plain fact: the profile's rows and the notes-root row are
+out of the table, so no row is Project, and for `scripts` no
+`skip-dirs` pattern passed a directory over (the entry "What review
+round two found in the census commands"); the reports carry
+`ProfileTable` so the renderer knows.
+
+The helps are cut to the contract the pr and transcript helps were
+written to (the entries "No usage page in this change; the pr helps
+are written to the contract" and its transcript twin, under the gate
+usage page's refusal of more help text than the contract): what each
+prints, when to run it, the arguments' forms (`DIR`; `SESSION` as
+`transcript` takes it, zero or more, the bare call every session, a
+subagent's commands under its session's id), the one line on a sample
+(every control but the tab shown as `?`), the class sentence that
+names which row gives which class, the checkout clause ("below the
+root"), the exits (2 a `DIR` that is not a directory or a profile row
+named like a generic row or `notes-root`, 6 the root, or a directory or
+a file under it, the disk would not read; for `commands`, 2 a session
+not found or such a row, 6 a dir unlistable or a path in it unread for
+its kind, a file unreadable, an empty file named as `SESSION` or a line
+undecodable), the request count 0 and no state file; the extension
+lists, the hint skips, the byte window, the fence tags, the sample rule
+and the "api key" sentence (which the filter never matched) leave the
+helps for the entries. The group help's typical-use line names the
+bare `census commands` and `census scripts` calls, since a run is one
+session with its subagents folded under it.
+
+The root error names its source: `RootUnreadable` carries where the
+root came from (`RootFromProfile` or `RootFromDir`), the root and the
+disk's failure, so the stop reads `the profile's [census] notes-root
+could not be read (<root>)`, `DIR could not be read (<root>)` or `a
+path under ...` for a path below; `DirNotFound` keeps its name, and
+covers a file or a link named as `DIR`, not found as a directory. A
+profile row named like a generic row or `notes-root` is refused when
+the table is built (`ProcedureNamesTaken`, wrapped by both error sums,
+exit 2: the profile is what to fix), since two rows of one name merged
+their counts (a reader's spike).
+
+The pure decisions the command module held move to
+`Census.Internal.Scripts` and are tested there: the counts per class
+and per run dir (the tie-break pinned with a tie: the rows directly
+under the root sort first, then by name), the root's kind-to-error
+mapping (`dirRoot`) and the checkout rule with its root exemption
+(`passesOverAsCheckout`). `ScriptsInput` holds the root once, as a sum
+of a named `DIR` with the profile's table beside it and the profile's
+notes root with its table. A table row's source is a sum (`BuiltIn`
+with its generic class and cover, or `FromProfile`), so no row can be
+`OneOff`; the samples' sort key is a record; the command-with-session
+record is `CommandWithSession`, apart from `SessionCommands`.
+
+The kind read is an `lstat` through the `unix` package's
+`getSymbolicLinkStatus` (a GHC boot package: `ghc-pkg list --global
+unix` under the dev shell's GHC 9.10.1 lists `unix-2.8.5.1`; the one
+dependency this round adds), which tells a socket, a named pipe or a
+device from a regular file where the `directory` package's three
+probes (a link, a directory, the permissions) could not, then for a
+regular file one `access(2)` check (`fileAccess`, whose
+`System.Posix.Files` page says it calls `access`): `PathKind` gains
+`OtherPath` (never a script, never entered), the execute bit is the
+running user's, and the parity case makes a named pipe and a socket.
+The `Files` entry states that shape; the counts entry's rule that a
+`Missing` read is left out stays, as the guard for a file gone between
+the listing and its read, and a kind read answering `Missing` is passed
+over for the same reason.
+A `DIR` is read for its kind without its trailing slash, so a link
+named with one is refused as the link is (a trailing slash makes the
+stat follow the link; the parity case shows it). An entry named like a
+jsonl under a project dir is read only when its kind is a file. A
+hint drops a carriage return ending its line, as a body's line does.
+The commands decoder names its content shapes: absent or a string is
+no command, an array is read, another shape fails the line; a block of
+another type or name is passed over, since the block types are open.
+
+The notes-root row's pattern is `literalPattern` beside `parsePattern`
+in `Profile.Types` (the text escaped, compiled once), never the generic
+rows' own compile (`builtIn`), whose haddock now holds. The credential
+filter runs the tree's plain-term matcher (`Private.within`,
+case-folded) over seven words (`token`, `secret`, `password`,
+`authorization`, `apikey`, `api_key`, `api-key`), so the second regex
+compile option and the pattern it served are gone: the entry
+"`TextRefusal` is one scan with four constructors; the size limit is a
+constant with an uncertain unit" refused a second matcher, and a
+case-insensitive regex compile beside `parsePattern` would have been
+one; the filter is a heuristic over seven words with no vetted
+reference, said so in its haddock. The
+`wait-gate` alternative of `exit-marker-wait` is dropped as the
+`[Ss]pike` alternative was: both were one owner's script names, which
+the table entry's rule bars from a generic row. The generic rows are
+pinned verbatim (name, class, cover, pattern source) in the decisions
+test, so a narrowed row or an added alternative fails there.
+
+The fake's kind read is refused where its own World field,
+`kindRefused`, says (the real stat is refused under a directory the
+account may not search, while a file the account may not read still
+answers its kind, so the field stands apart from `readRefused`); a
+`Missing` read refusal models a file gone between its stat and its
+read; the fake answers `OtherPath` from a World field and follows a
+link named with a trailing slash. The fixture's credential command is
+one the `gh-pr-read` row would match, so the drop's case binds. The
+goldens were rewritten by hand from the values the tests build. The
+word "walker" (the two shell scripts outside this tree that took the
+census by hand) leaves every haddock and test comment (git and the
+entries above record them), and "shape" for a kind of command is
+replaced in the tree's haddocks.
+
+Refused: a cover as free text on the row (a closed sum keeps the words
+tied to the program's command paths by a test); matching hits by the
+row's position instead of refusing a duplicate name (the merge was the
+profile's defect, and a refusal names it); stripping the trailing slash
+from the report's root alone (the walk's root is the unslashed path,
+so a row's path never holds a double slash); a `Missing` kind read as
+an error (a listing lags the disk as a read does); treating a null
+content as a refusal (aeson's `.:?` answers `Nothing` for a key not
+present or a `Null` value, its `Data.Aeson` page says, as the first
+decoder reads it); a reserved-name check in the profile
+parser (the table's builder is where the generic names are known).
+
+Doubts: a `DIR` named with a trailing slash prints without it in the
+report's root; a session named by two paths that resolve to one file
+through different spellings (a relative and an absolute one) is read
+twice, since the dedupe compares the located paths as texts; the
+cover's words are the tool's command paths, so a renamed command moves
+the test and this entry; the text form prints `(none)` under "covered
+by" for a row no command covers, which does not tell a row no command
+covers yet from one no command of this tool should cover (git, jq, a
+profile row), so the close judges which; the `byClass` order is the
+sum's, where the walkers sorted classes by count.
+
+## 2026-12-22: The close checklist's census item runs over every session and the whole notes root, and a ticket carries a row's name and counts, never a sample
+
+The close checklist's census item runs `census commands` with no
+`SESSION` and `census scripts` with no `DIR`, puts each command's
+verdict line in the close comment, judges each candidate row (a generic
+row two or more sessions typed that names no covering command) by
+the theorem's three tests and against the tracker, reads the scripts
+rows beside the commands rows, and leaves the rest to the next close.
+Reason, duty by duty: a run is one session, its lanes (its subagents)
+read under its id (the entry "The sessions' commands are a third read
+of the transcript, through a second decoder over the same lines"), so
+a census over the run's own sessions never shows two sessions and no
+row becomes a candidate; the recurrence the theorem tests is across
+runs, so the bare call, every session the harness recorded, is the
+read that can show it. The scripts census walks the notes root whole
+for the same reason: one run's notes never hold the recurrence, and a
+`DIR` turns the run-dir column into that run's subdirectories; under a
+profile with no `[census]` table the bare `census scripts` stops (the
+table is required, exit 2), so the item then names the run notes'
+root as `DIR`, which needs no table, and the profile gaining the table
+is the fix for the next close. The verdict lines carry the counts a
+reader of the close wants (sessions, commands, dropped, unmatched, the
+empty files passed over when any; files and blocks), so they are what
+the comment holds. A row that
+names a covering command is the theorem met, not a finding, so the
+rule reads the covering command from the report instead of asking the
+closing session to know the tool's commands. A row with no cover is a
+candidate, judged, never filed on its count alone: the generic rows
+for git, jq, the loops, the heredocs, the search commands and the
+harness's own paths carry no cover by design and recur in every
+session, so a clause that filed every such row would mint a ticket for
+each at the first close and again at every later one, since the bare
+call reads every session ever recorded; the theorem, not a count,
+decides what becomes a command. So the closing session reads the
+previous close comment's candidate list first, then judges each
+candidate: a ticket that already covers the procedure takes a comment
+with the row's counts; a candidate that passes the three tests and has
+no ticket becomes one; a candidate that fails a test is named in the
+close comment with the test it fails. A profile row is the project's
+own procedure, never a candidate, since the theorem's generic test
+keeps it out of the tool, and the notes-root row carries no cover for
+the same reason. A ticket's receipt is the row's name and its counts,
+never a sample: a sample is a session's own text, and the credential
+filter's seven words miss a bare value (a token inside a URL), so a
+sample pasted into a ticket could carry one. The scripts rows are read
+beside the commands rows, since a script in the notes is the same
+procedure typed into a file, and file nothing of their own. The
+one-session rows and the rows the tool covers are left to the next
+close: a census row is not a finding with a fix, so
+the filing rule has nothing to sort, and a procedure that reaches two
+sessions at a later close is judged then. The Debt item names the
+census's candidates, not its findings, for the same reason.
+
+Refused: a per-run census (the session and its subagents by id: a
+subagent's id is not found, exit 2, and its path counts as a second
+session); samples in tickets (a session's own text, and the filter's
+miss above); the one-session rows through the filing rule (no fix to
+sort); a clause that files every uncovered row past two sessions (the
+rows uncovered by design would each be a ticket at every close).
+
+Doubts: a review reader's bare `census commands --json` over one
+machine's 172 sessions found 27 generic rows (25 shell, 2 GitHub) past
+two sessions with no cover, `code-search-read`, `git-read`,
+`shell-for-loop`, `python-inline`, `git-commit`, `jq-json` and
+`git-push` the largest, and they stand as candidates until the first
+close judges them; the bare call reads every project's sessions on the
+machine, so its counts include other repositories' sessions, and a
+line any of them fails to decode stops it at exit 6 (an empty jsonl
+apart, passed over and counted), the close then posting the stop line
+in place of the verdict line; a cover is per row and names the row's
+first alternative, so a command the row's pattern also matches that
+the covering command does not do reads as covered until a close judges
+it and splits the row (the entry "What review round two found in the
+census commands" split one); the one-session rows accumulate across
+closes with no record reading them; the commands no row matched have a
+count and no field yet, so the next procedure the table should name is
+invisible until a ticket for an unmatched-commands field lands.
+
+## 2026-12-22: What review round two found in the census commands
+
+The census commands' second review round read the first round's fixes;
+each change below carries its reason. Where a change amends an entry
+above (the counts entry, the table entry, the third-read entry, the
+errors entry, the Files entry, the command-line entry and the round-one
+entry), that entry's own text says what the code does now, so no line
+is quoted here as superseded.
+
+A regression of the one code-fence rule: a Markdown file with CRLF line
+ends yielded no fenced block, since the lifted rule read each line with
+its carriage return (the opening fence's tag became `sh` plus the
+return, and the closing fence carried the return as its info string, so
+it never closed), where the first build's reader dropped it. The fenced
+blocks are now read from the lines the tree's one line-end splitter
+answers (`textLines` in `AgentSessionTools.Text`, shared with the hint,
+the script classification and the wrap check: the amendment of review
+round three below), as the CommonMark spec reads a line ending (0.31.2,
+section 2.1: a line feed, a carriage return, or both), and a block's
+body loses the returns too, so a row's pattern matches the body as it
+would match an LF file's. The case, a CRLF file's block found with its
+tag and its body without a return, was red first.
+
+The Markdown code fence is `CodeFence`, its mark a `FenceMark`
+(`Backtick` or `Tilde`, so no fence of another character is buildable)
+and neither its constructor nor its fields exported (`fenceOf` is its
+one builder, since a record update needs a field in scope; it is read
+through `fenceMark` and `fenceInfo`, its width observed through
+`closesFence`), and the rule is "the code-fence rule": the Words list
+already gives "fence" to the hlint rules, and one page used both
+senses. The direct cases pin the info string trimmed at both ends, each
+mark opening a fence and the width through `closesFence`.
+
+A profile row named like a generic row or `notes-root` is refused with
+every such name at once (`TableProblem`: `ProcedureNamesTaken` over a
+`NonEmpty`, in name order), the stop printing one line per name, as the
+command-line page asks of a command that refuses on several pre-checks;
+each line's what names the row, its site is the profile's file (the
+file to edit, which the wiring hands to the stop builders through
+`profileFile`) and its why says the generic rows' names and
+`notes-root` are taken. The type borrows the Errors law's
+`<Thing>Problem` form, which the law gives to "a problem below the
+effect (the transport, the paging, the file system)", "wrapped by the
+failure": here the problem is below two commands rather than below an
+effect, wrapped by both error sums as `ScriptsTableProblem` and
+`CommandsTableProblem`, with its own exit function, `tableProblemExit`,
+which both sums call, as the Exits rule asks; the suffix is a second
+use of the form, read with this reason. The table's builder is
+`wholeTable`, since `procedureTable` was also the profile parser's row
+function. The Errors law admitted to a command's error sum, beside the
+failures of its reads, "any fault that is known only after those
+reads", its example `ScanError`'s allow-entry fault, which the scan
+sees only once it has read the tracked files; this profile fault is
+known before any read, from the profile and the generic names alone,
+so that clause did not cover it as written. It stays in the command's
+sum all the same, and this entry widens the clause by one case, a
+fault only the command can see, known before its reads: the generic
+names are known where the table is built and nowhere the wiring reads
+(the round-one entry refused the profile parser as the place), and the
+two constructors name it as the command's own. The law's line now says
+so.
+
+The cover set rested on a false premise: `gh-pr-create-edit` matched
+`comment`, `review`, `merge` and `close`, which no command of this tool
+does, under the cover `pr open`; `bounded-poll-loop` named `gate wait`
+for any `while` or `until` loop; `process-inspect` named `ps` for
+`pkill`. The row splits into `gh-pr-open-edit` (`create`, `edit`,
+`ready`: covered by `pr open`, with `pr ready` and `pr body` beside it)
+and `gh-pr-review-merge` (`comment`, `review`, `merge`, `close`: no
+cover; the two names are review round three's, below);
+`bounded-poll-loop` carries no cover (a loop is a loop; the exit-marker
+wait keeps `gate wait`); `pkill` leaves `process-inspect`'s pattern (a
+kill is not an inspection). The generic rows are 40, nine GitHub and
+thirty-one shell, pinned verbatim. A cover names the row's first
+alternative, and a command the row's pattern also matches that the
+covering command does not do is judged at the close (the cover field's
+haddock says so). Reason: the theorem's "a result the agent can act on
+in one step": a cover that is wrong for the command typed is a wrong
+step.
+
+The bare `census commands` (no `SESSION`) passes over a session jsonl of
+no bytes and counts it on the report (`emptyFiles`, on the verdict line
+when not 0), since the harness makes a session's file before it writes
+its first record and the close's run over every session must not stop
+on one; a `SESSION` named on the command line that is empty still stops
+as `NoRecord`, exit 6, since a named transcript holds at least its
+first line. The transcript read answers `CommandsRead`, the commands by
+session (`bySession`) with the count. The help's exit-6 clause says so.
+
+The error for a path under the projects dir that could not be listed or
+read for its kind is `ProjectsPathUnread`, its stop reading `a path
+under the profile's [transcript] projects-dir could not be read
+(<path>); <the disk's line>`: the path may be a project dir, an entry
+under the projects dir, or a jsonl-named entry under a project dir, and
+the earlier name and words said a session's directory could not be
+listed where a file's kind read was refused. `dirRoot` takes `DIR` as
+typed and answers the walk's root with a trailing slash, a trailing
+`/.` or a doubled slash dropped (`rootPath`: `normalise`, then
+`dropTrailingPathSeparator`; the `filepath` package's `normalise` turns
+`/n/.` and `/n//` into `/n/`, a spike's receipt), so the kind read never
+follows a link named as `DIR`, the report's root never holds the
+ending, and a refused kind read of a slashed `DIR` names the root
+itself, not a path under it; `DirNotFound` keeps `DIR` as typed.
+`isFileKind` beside `PathKind` tells the two file kinds in one place,
+where the walk and the session listing each spelled the pair. The
+scripts and commands reports read the profile's part through one
+`profileTableOf`.
+
+The WARN line under a report without a `[census]` table says the plain
+fact (the profile's rows and the notes-root row are not in the table,
+so no row is Project; for `scripts`, no `skip-dirs` pattern passed a
+directory over, `.git` being passed over as always), in place of "the
+Project count is a floor", which the commands report never prints and
+the scripts report printed with a false clause ("no directory was
+passed over by name"). The helps now name `skip-dirs` and `.git`, give
+the notes-root row its class, end the class sentence "else OneOff, a
+file only", name the exit-6 cases a directory under the root and a
+refused kind read reach and the exit-2 refusal of a row named
+`notes-root`, say the sample is cut without the figure, print `(none)`
+for an empty hint (the text form does, since an empty cell could not be
+told from a skipped line), and say "Run it at a run's close" with no
+checklist named, since a general tool's help does not know this
+project's checklist; the hint's cut to 90 characters leaves the help as
+the other figures did, and "up to two sample commands" stays. The group
+help no longer says the census counts commands "where one of this
+tool's commands could have run", since most rows name no cover; it
+teaches "covering command" where it first uses the words.
+
+The fake disk tells a read refusal from a kind-read refusal
+(`kindRefused` beside `readRefused`): the real stat is refused under a
+directory the account may not search (its execute bit unset for the
+account), while a file the account may not read still answers its kind,
+so the script read's own refusal and a jsonl the account may not read
+are reached and pinned to the real disk's outcome. The fake's listing
+names every kind (a named pipe, a directory held empty) and follows a
+link among a path's directories or at its end, as the real listing and
+read do (`throughLinks`, `followed`), so a walk that followed a link
+would list and read the target, and the asserts that nothing lies under
+a link can fail. The test worlds gain the entries the kinds need: a link
+named like a Markdown file, an executable jsonl (read), a link and a
+named pipe named like a jsonl, an executable and a named pipe directly
+under the projects dir, an empty jsonl, and sessions typing one row, so
+a row's session count is pinned above one and the dedupe's key (the
+located file, not the id) is told from the row's key (the id).
+
+Refused: a profile fault moved to the profile parser (the round-one
+entry's reason stands); a kind-read refusal modelled by the parent
+directory's read refusal alone (on the fake, the parent's listing is
+refused first, so the walk's and the session listing's kind-read
+refusals could not be reached; a field apart keeps them reached); the
+content's indent stripped from a fenced block's body (CommonMark 4.5
+strips up to the fence's indent; the body is matched as the file spells
+it, and a row's pattern meets an indented command through its `^ *`);
+a second cover on a row (one command per row, the first alternative's);
+the sample's cut figure in the help (the contract keeps the figures
+out).
+
+Doubts: a fenced block's body keeps its indent, so a hint prints it;
+one session is counted twice in the verdict when one id sits under two
+project dirs, or an id is given beside a relative path to the same file
+(the dedupe compares located paths as text, and a row counts sessions
+by id, so the row says one); a directory named `*.jsonl` under a
+subagents dir still stops the census, since the subagents listing keeps
+every entry by name; the fake follows a looping link eight times and
+stops, where the disk fails the read; a path under the projects dir
+read for its kind and refused cannot be told from one that could not be
+listed in the stop's words, both being "could not be read".
+
+Amended 2026-12-22 at review round three: the split rows are
+`gh-pr-open-edit` (create, edit, ready: covered by `pr open`) and
+`gh-pr-review-merge` (comment, review, merge, close: no cover), named by
+their first verbs as the sibling rows are (`gh-ci-rerun`,
+`git-merge-resolve`), in place of `gh-pr-write` and `gh-pr-manage`:
+"write" is the Output law's word for a post to GitHub, which a comment,
+a review, a merge and a close are too, and "manage" said nothing of
+where the row splits; the verbatim pins and the golden follow, each seen
+red first.
+
+Amended 2026-12-22 at review round three: one line-end rule for the
+lines the tool reads for their content. `textLines` in
+`AgentSessionTools.Text` splits a text at a line feed, a carriage return
+followed by one, or a lone carriage return (the CommonMark spec, 0.31.2,
+section 2.1, the three line endings), and the wrap check
+(`Pull.Internal.Wrap`), the body normalization
+(`Pull.Internal.Prechecks.normalizeBody`), the census's classification
+of a script file, the hint and the fence scan all read lines through
+it. The census's own splitter, `lineEnds`, is gone: it split at the line
+feed alone and dropped a return before it, so a CR-only Markdown file
+gave no block while its haddock cited the spec's three endings, and a
+script file was classed on its raw text, so a row whose pattern ends in
+`$` never matched a CRLF script (a reader's probe: a CRLF script holding
+`gh api .../pulls/7` read as `OneOff`, its LF twin as `GenericGitHub`).
+The cases, red first: a CRLF script classed as its LF twin, a CR-only
+file's block found, and the splitter over the three endings; the name
+says what it answers (lines), where `lineEnds` said line ends. The fold
+that echoes a body's lines (`Render.Conversation`) keeps its own rule,
+the entry "A body's lines are split on the newline, a carriage return
+before it dropped", whose Refused line keeps a lone `\r` folded to `?`
+since the fold shows what was written: this rule is for what the tool
+reads, not for what it shows.
+
+Amended 2026-12-22 at review round three: `CodeFence` is exported
+without its fields, so a record update cannot build a fence no line
+opened (a reader's spike: with the fields exported and the constructor
+not, `opened {width = 1}` built one, so the "one builder" lines above
+were false); it is read through `fenceMark` and `fenceInfo` beside it,
+and its width is observed through `closesFence`. The table problem's
+constructor is `ProcedureNamesTaken`, plural, since it holds every
+taken name. `CommandsRead` holds the commands by session as
+`bySession`, so `sessions` in `commands` is the report's count alone
+(the read's list and the input's references were a third and a fourth
+sense of the word). The group help says a generic row two or more
+sessions typed that names no covering command "is a candidate for a
+command of this tool, judged at the run's close", in place of "is worth
+a ticket": the close checklist's census item judges a candidate and
+never files one on its count, and a profile row is never one (the
+entry "The close checklist's census item runs over every session and
+the whole notes root, and a ticket carries a row's name and counts,
+never a sample"); the help names no checklist, as the helps paragraph
+above says. The scripts help teaches "generic row" and "the notes-root
+row" where its class sentence first uses them, and the commands help
+says the verdict names the empty files passed over only when there are
+any.
+
+Amended 2026-12-22 at review round three: the fake's read of a path of
+another kind answers a failure that is not `Missing` (a stand-in: the
+real read of a named pipe with no writer blocks, so no parity case
+reads one), and the notes world holds a pipe named like a Markdown
+file, so a walk that read an other-kind entry would stop; the pipe
+named like a script was refused by `isScriptFile` on its kind before
+any read, so a walk reading other kinds survived the suite. Each of
+these has a case now: the bare run's kind read of an entry directly
+under the projects dir refused, the verdict's empty-file clause at one
+and at two files, the `SessionJsonl` guard of the empty-file pass-over
+(an empty subagent jsonl stops the run), the tab-in-indent and
+tab-ended-tag clauses of the code-fence rule, a hint's trailing blanks
+kept, and the fake's link following against the real disk (a read and
+a kind read through a linked directory, and a link named with a
+trailing `/.`). The three haddocks that named a generic row alone now
+name `notes-root` beside it, as the helps and the stop do.
+
+Refused: an empty subagent jsonl passed over inside `commandsOf` (the
+reason the session's own empty jsonl is passed over, the harness making
+a session's file before its first record, is the session's; a subagent
+file the harness made and never wrote is rarer, the session's own run
+would stop at it too, and the stop names the file, so the rule stands
+until a close meets one); a third read function for the width (observed
+through `closesFence` alone); the echoed-body fold under `textLines`
+(its entry's rule shows what was written).
+
+Doubts: an empty subagent jsonl stops the bare census at exit 6, naming
+the file, the session's own commands lost with it, until a close meets
+one; a text the tool both reads and echoes (a body) is split by one rule
+and shown by the other, so a lone carriage return in it counts as a line
+end to the one and shows as `?` to the other.

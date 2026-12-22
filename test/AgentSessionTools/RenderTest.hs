@@ -40,6 +40,7 @@ import AgentSessionTools.Build
     , launched
     , modifiedRow
     , port
+    , projectDir
     , projectsDir
     , rejectedWrite
     , renamedRow
@@ -201,6 +202,7 @@ import AgentSessionTools.Transcript.Failure
     ( LineNotUtf8Data (..)
     , LineUndecodableData (..)
     , ProjectsDirUnlistedData (..)
+    , ProjectsPathUnreadData (..)
     , SubagentsDirUnlistedData (..)
     , TranscriptError (..)
     , TranscriptFileKind (..)
@@ -557,6 +559,11 @@ stopTests =
         T.lines (renderStop $ transcriptStop "transcript usage" projectsDir $ ProjectsDirUnlisted projectsDirMissing)
             @?= [ "agent-session-tools: transcript usage: the profile's [transcript] projects-dir could not be listed"
                     <> " (/srv/example/.claude/projects); it does not exist; check the path."
+                ]
+        T.lines (renderStop $ transcriptStop "census commands" projectsDir $ ProjectsPathUnread projectsPathRefused)
+            @?= [ "agent-session-tools: census commands: a path under the profile's [transcript] projects-dir"
+                    <> " could not be read (/srv/example/.claude/projects/-srv-example-repo); permission denied;"
+                    <> " check its permissions."
                 ]
         T.lines
             (renderStop $ transcriptStop "transcript usage" projectsDir $ TranscriptUnreadable transcriptUndecodable)
@@ -1128,6 +1135,7 @@ stopTests =
         , transcriptCase (TranscriptNotFound $ ById $ SessionId "s") "no session s"
         , transcriptCase (TranscriptNotFound $ ByPath "/x/s.jsonl") "no transcript at the path"
         , transcriptCase (ProjectsDirUnlisted projectsDirMissing) "the profile's [transcript] projects-dir could not"
+        , transcriptCase (ProjectsPathUnread projectsPathRefused) "a path under the profile's [transcript]"
         , transcriptCase (TranscriptUnreadable transcriptUnread) "a subagent's meta file could not be read"
         , transcriptCase (SubagentsDirUnlisted subagentsDirRefused) "the subagents dir could not be listed"
         , transcriptCase (TranscriptUnreadable transcriptUndecodable) "the session's jsonl does not decode"
@@ -1195,6 +1203,7 @@ stopTests =
     scanCase failure = StopCase (NE.head $ scanStops failure) "scan"
     transcriptCase failure = StopCase (transcriptStop "transcript usage" projectsDir failure) "transcript usage"
     projectsDirMissing = ProjectsDirUnlistedData {dir = projectsDir, problem = Missing}
+    projectsPathRefused = ProjectsPathUnreadData {path = projectDir, problem = NoPermission}
     transcriptUnread = unreadOf SubagentMeta
     -- A file of the kind the disk refused, at a path of its kind.
     unreadOf kind = TranscriptUnreadableData {path = pathOf kind, kind, problem = FileUnreadable NoPermission}

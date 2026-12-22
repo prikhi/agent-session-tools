@@ -15,10 +15,21 @@ operation without content or without
 its operation, an attachment without an origin, without its object or
 without its type); the file's line numbering with a bad third line, a
 partial last line, an empty line, an empty file and a line that is not
-UTF-8; and the meta's description, a meta without one, one that is not
+UTF-8; the Bash-command decoder over the same lines (the census
+fixture session's Bash commands whole, the credential-looking one
+among them, since dropping credential-looking commands is the
+census's job, not the decoder's; hand-written lines for a Bash block,
+a Bash input carrying a description and a timeout, a tool-use block of
+another name, a Write block whose content holds a command, a text
+block, a user record (its content array holding a Bash block too), an
+assistant content that is a string, and the refusals: a content of
+another shape, a block not an object, a block without its type, a Bash
+block whose command is absent or not a string, a line that is not
+JSON); and the meta's description, a meta without one, one that is not
 JSON and one whose description is not a string. The old and new forms
 are the ones the header of "AgentSessionTools.TranscriptTest" names,
-with the fixtures' derivation.
+with the fixtures' derivation; the census fixture's is in the header of
+"AgentSessionTools.CensusTest".
 -}
 module AgentSessionTools.Transcript.WireTest
     ( tests
@@ -48,6 +59,8 @@ import AgentSessionTools.Transcript.Internal.Wire
     , QueueOperationData (..)
     , Record (..)
     , UserData (..)
+    , decodeCommands
+    , decodeLineCommands
     , decodeRecord
     , decodeSubagentMeta
     , decodeTranscript
@@ -63,6 +76,7 @@ tests =
         [ testGroup "the fixture session" fixtureTests
         , testGroup "one line" lineTests
         , testGroup "a whole file" fileTests
+        , testGroup "the commands of a line and of a file" commandTests
         , testGroup "a meta file" metaTests
         ]
 
@@ -267,6 +281,94 @@ fileTests =
         decodeTranscript "{\"type\":\"mode\"}\n{\"a\":\"\xff\"}\n"
             @?= Left (LineNotUtf8 LineNotUtf8Data {line = 2, offset = 6})
     ]
+
+
+-- | 'decodeLineCommands' and 'decodeCommands', the Bash-command decoder.
+commandTests :: [TestTree]
+commandTests =
+    [ testCase "the census fixture's main file holds five Bash commands in file order, the credential-looking too" $ do
+        commands <- assertRight . decodeCommands . LBS.toStrict =<< fixtureFile "transcript/census-session.jsonl"
+        length commands @?= 5
+        take 1 commands @?= ["git status --short"]
+        -- The second, the long launch, is pinned in CensusTest.
+        drop 2 commands
+            @?= [ "GH_TOKEN=example-value gh pr view 7"
+                , "for i in $(seq 1 3); do echo $i; done"
+                , "ls /srv/example/notes/run-a"
+                ]
+    , testCase "the census fixture's subagent file holds two Bash commands" $ do
+        commands <- assertRight . decodeCommands . LBS.toStrict =<< fixtureFile censusSubagent
+        commands @?= ["git status --short", "make check 2>&1 | tail -n 5"]
+    , testCase "the example fixture through the Bash-command decoder: its one Bash command; the same line rules" $ do
+        commands <- assertRight . decodeCommands . LBS.toStrict =<< fixtureFile "transcript/example-session.jsonl"
+        commands @?= ["true"]
+        -- A file with no record and a bad second line are refused as the record decoder refuses them.
+        decodeCommands "" @?= Left NoRecord
+        first lineOf (decodeCommands "{\"type\":\"mode\"}\nnope\n") @?= Left (Just 2)
+    , testCase "a Bash block yields its command; a description and a timeout beside it change nothing" $ do
+        decodeLineCommands
+            (assistantWith "{\"type\":\"tool_use\",\"id\":\"t\",\"name\":\"Bash\",\"input\":{\"command\":\"true\"}}")
+            @?= Right ["true"]
+        decodeLineCommands
+            ( assistantWith $
+                "{\"type\":\"tool_use\",\"id\":\"t\",\"name\":\"Bash\","
+                    <> "\"input\":{\"command\":\"git status\",\"description\":\"Show it\",\"timeout\":600000}}"
+            )
+            @?= Right ["git status"]
+    , testCase "two Bash blocks of one record yield both, in order" $
+        decodeLineCommands
+            ( assistantWith $
+                "{\"type\":\"tool_use\",\"id\":\"t1\",\"name\":\"Bash\",\"input\":{\"command\":\"a\"}},"
+                    <> "{\"type\":\"tool_use\",\"id\":\"t2\",\"name\":\"Bash\",\"input\":{\"command\":\"b\"}}"
+            )
+            @?= Right ["a", "b"]
+    , testCase "a tool-use block of another name, a Write block holding a command, and a text block yield none" $ do
+        decodeLineCommands
+            (assistantWith "{\"type\":\"tool_use\",\"id\":\"t\",\"name\":\"Read\",\"input\":{\"file_path\":\"/f\"}}")
+            @?= Right []
+        decodeLineCommands
+            ( assistantWith $
+                "{\"type\":\"tool_use\",\"id\":\"t\",\"name\":\"Write\","
+                    <> "\"input\":{\"file_path\":\"/tmp/x.sh\",\"content\":\"nohup sleep 1 &\\n\"}}"
+            )
+            @?= Right []
+        decodeLineCommands (assistantWith "{\"type\":\"text\",\"text\":\"nohup sleep 1 &\"}") @?= Right []
+        -- A block of another name carrying a command key is not a Bash call: the name decides, not the key.
+        decodeLineCommands (assistantWith "{\"type\":\"tool_use\",\"name\":\"Other\",\"input\":{\"command\":\"x\"}}")
+            @?= Right []
+    , testCase "a user record, an assistant without content, and one whose content is a string yield none" $ do
+        decodeLineCommands "{\"type\":\"user\",\"message\":{\"content\":\"nohup sleep 1 &\"}}" @?= Right []
+        -- The record's type decides: a user record whose content array holds a Bash block yields none.
+        decodeLineCommands
+            ( "{\"type\":\"user\",\"message\":{\"content\":"
+                <> "[{\"type\":\"tool_use\",\"name\":\"Bash\",\"input\":{\"command\":\"true\"}}]}}"
+            )
+            @?= Right []
+        decodeLineCommands "{\"type\":\"assistant\"}" @?= Right []
+        decodeLineCommands "{\"type\":\"assistant\",\"message\":{\"content\":\"nohup sleep 1 &\"}}" @?= Right []
+    , testCase
+        ( "a content of another shape, a block not an object or without its type, a Bash block without a "
+            <> "string command, a non-JSON line: refused"
+        )
+        $ do
+            assertContains "content"
+                =<< assertLeft (decodeLineCommands "{\"type\":\"assistant\",\"message\":{\"content\":{}}}")
+            _ <- assertLeft $ decodeLineCommands "{\"type\":\"assistant\",\"message\":{\"content\":3}}"
+            -- A null content is an absent one to aeson's optional key reader, as the record decoder reads it.
+            decodeLineCommands "{\"type\":\"assistant\",\"message\":{\"content\":null}}" @?= Right []
+            _ <- assertLeft $ decodeLineCommands "{\"type\":\"assistant\",\"message\":{\"content\":[\"a\"]}}"
+            _ <- assertLeft $ decodeLineCommands (assistantWith "{\"name\":\"Bash\",\"input\":{\"command\":\"a\"}}")
+            _ <- assertLeft $ decodeLineCommands $ bashWith "{\"command\":3}"
+            _ <- assertLeft $ decodeLineCommands $ bashWith "{}"
+            _ <- assertLeft $ decodeLineCommands (assistantWith "{\"type\":\"tool_use\",\"name\":\"Bash\"}")
+            assertContains "type" =<< assertLeft (decodeLineCommands "{\"a\":1}")
+            _ <- assertLeft $ decodeLineCommands "not json"
+            pure ()
+    ]
+  where
+    assistantWith blocks = "{\"type\":\"assistant\",\"message\":{\"content\":[" <> blocks <> "]}}"
+    bashWith input = assistantWith $ "{\"type\":\"tool_use\",\"name\":\"Bash\",\"input\":" <> input <> "}"
+    censusSubagent = "transcript/census-session/subagents/agent-0123456789abcdef2.jsonl"
 
 
 -- | 'decodeSubagentMeta'.

@@ -1,11 +1,12 @@
 {- | The @transcript@ group's specs: @usage@ and @turns@, each with its
 help, its exit list and its request count (none), and the one text each
 stop line names the command by ('usageCommand', 'turnsCommand'). The
-choices here: @SESSION@ goes through the session reference's parser
-(an id, or a path when it holds a @/@ or ends in @.jsonl@), refused in
-the parser's words; @--since TIME@ goes through the shared @--since@
-parse ('parseSince') and @--last N@ through the turn count's parser
-('parseLastFlag'), each refused in the parser's words.
+choices here: @SESSION@ goes through the shared session parse
+('parseSessionRaw': an id, or a path when it holds a @/@ or ends in
+@.jsonl@), refused in the parser's words; @--since TIME@ goes through
+the shared @--since@ parse ('parseSince') and @--last N@ through the
+turn count's parser ('parseLastFlag'), each refused in the parser's
+words.
 -}
 module AgentSessionTools.Cli.Transcript
     ( transcript
@@ -24,17 +25,20 @@ import System.Console.CmdArgs.Explicit (Arg (..))
 
 import Data.Text qualified as T
 
-import AgentSessionTools.Cli.Internal.Spec (Node, Parse, Spec (..), group, leaf, parseSince, sinceForms, valued)
+import AgentSessionTools.Cli.Internal.Spec
+    ( Node
+    , Parse
+    , Spec (..)
+    , group
+    , leaf
+    , parseSessionRaw
+    , parseSince
+    , sinceForms
+    , valued
+    )
 import AgentSessionTools.Cli.Types (Command (..))
 import AgentSessionTools.Exit (Exit (..))
-import AgentSessionTools.Transcript.Types
-    ( SessionRef
-    , TurnCount
-    , TurnsOptions (..)
-    , UsageOptions (..)
-    , parseSessionRef
-    , parseTurnCount
-    )
+import AgentSessionTools.Transcript.Types (SessionRef, TurnCount, TurnsOptions (..), UsageOptions (..), parseTurnCount)
 
 
 -- | @transcript@: the two commands.
@@ -163,8 +167,8 @@ turns =
             }
 
 
--- | @SESSION@, through the session reference's parser, set into the
--- command's line by the function given. Not required at cmdargs' level:
+-- | @SESSION@, through the shared session parse, set into the command's
+-- line by the function given. Not required at cmdargs' level:
 -- 'sessionOf' requires it at the line's end instead, so a refusal is
 -- reported in the parser's words alone (the entry "A bad positional
 -- argument is reported in the parser's words alone" in
@@ -176,12 +180,6 @@ sessionArgument set =
         , argType = "SESSION"
         , argRequire = False
         }
-
-
--- | A session reference from its raw command-line word, refused in the
--- parser's words, which name @SESSION@.
-parseSessionRaw :: Parse SessionRef
-parseSessionRaw raw = first T.unpack $ parseSessionRef $ T.pack raw
 
 
 -- | A @--last N@'s value from the command line, through the turn
