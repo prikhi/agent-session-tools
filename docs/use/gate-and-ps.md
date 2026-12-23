@@ -162,12 +162,30 @@ exit: 0
   `$XDG_STATE_HOME/agent-session-tools/<profile>/<checkout-key>/`
   (`~/.local/state` when the variable is unset; the checkout key is the
   checkout root's path with every `/` as `-`). Read it; do not edit it.
-- The log: `<log-dir>/<name>.log`, where `<log-dir>` is the profile's
-  `[gate] log-dir` plus `agent-session-tools/<profile>/<checkout-key>/`.
+- The log: `<log-dir>/<name>.log`, where `<log-dir>`, the gate log dir,
+  is the profile's `[gate] log-dir` plus
+  `agent-session-tools/<profile>/<checkout-key>/`.
 - `agent-session-tools doctor` prints the state dir on its `state dir
-  writable` line; `gate launch` prints the log's path, and `gate log NAME`
-  prints the log. `gate` needs a profile (`--profile NAME`, or doctor's
-  `profile matches origin` line reading `OK`) and doctor's `state dir
-  writable` and `git present` lines reading `OK`; `ps` needs `git present`
-  alone; the gh lines (`gh present`, `gh logged in`, `token readable`)
-  matter only to the commands that call GitHub.
+  writable` line and the gate log dir on its `gate log dir writable` line
+  (`SKIP` when the profile has no `[gate]` table, or, when the `state dir
+  writable` line skips, with that line's reason: git missing, the profile
+  line broken, or no profile for the origin; `FAIL` with the next command
+  when the dir cannot be made or written). doctor makes each dir when it
+  is missing (the probe file's write creates the dir and its parents): the
+  state dir under `$XDG_STATE_HOME`, the gate log dir under the profile's
+  `log-dir`. A sandbox that moves the XDG dirs still gets a dir made under
+  the profile's `log-dir`, outside the sandbox's root; the `gate log dir
+  writable` line prints it, so a session proving a sandbox sees where the
+  gate's writes will land before any launch. `gate launch` prints the
+  log's path, and `gate log NAME` prints the log. Every `gate` command
+  needs a profile (`--profile NAME`, or doctor's `profile matches origin`
+  line reading `OK`) with a `[gate]` table (without one, the command stops
+  naming the table and its keys), an origin that git can read in the checkout
+  (`--profile NAME` alone is not enough: the checkout is read whole, its
+  root and its origin), and doctor's `state dir writable` and `git
+  present` lines reading `OK`; the gate commands that write under the
+  gate log dir, `gate launch` and `gate forget`, also need the `gate log
+  dir writable` line reading `OK` (a launch writes its log there, a
+  forget removes it), so one `doctor` run checks every line they need;
+  `ps` needs `git present` alone; the gh lines (`gh present`, `gh logged
+  in`, `token readable`) matter only to the commands that call GitHub.

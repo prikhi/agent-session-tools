@@ -77,7 +77,10 @@ here, and each says where the repository checks it.
   by `renderStop`), in this form:
   `agent-session-tools: <command>: <what> (<where>); <why>.` When a next
   command exists, `next: <command>` follows on its own line; the command is
-  whole and runnable as is, with no placeholder. A command that refuses on
+  whole and runnable as is, with no placeholder. A next command keeps
+  every character of the path it carries, a control character included,
+  where an echoed line (the first bullet above) shows one as `?`: it runs
+  as it is, and a folded one would run on another path. A command that refuses on
   several pre-checks prints every refusal, then one next line, or, where
   each pre-check presupposes the one before, the first that fits (`checks
   rerun`). An error that names several paths prints one stop line per

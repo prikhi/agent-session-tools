@@ -5,7 +5,10 @@ keeps asking about a GitHub repository, its git checkout or its own session.
 Ten commands exist today:
 
 - `doctor`: can this machine run the tool here (a profile for the checkout,
-  gh's login, the token, the state dir, git and gh). The files it names:
+  gh's login, the token, the state dir, git and gh, and the gate log dir,
+  which is skipped when the profile has no `[gate]` table, or, when
+  doctor's `state dir writable` line skips, with that line's reason). The
+  files it names:
   [docs/use/gate-and-ps.md](docs/use/gate-and-ps.md#where-the-files-are).
 - `scan`: finds private terms (the names, hosts and paths the profiles list,
   plus the two AI-attribution terms built into the tool, the attribution

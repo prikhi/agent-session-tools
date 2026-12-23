@@ -1,25 +1,43 @@
-{- | @doctor@ on the fakes: every check's three outcomes, in the block's
+{- | @doctor@ on the fakes: every check's three outcomes, in the checks'
 order; the one request counted against the fake's program runs; the
 token read through the fake gh; the exits the reports produce tied to
-the one exit list; the golden of the @--json@ form; the timing helper on
-the fake clock.
+the one exit list; the goldens of the @--json@ form; the timing helper
+on the fake clock, and every timed line's cost on a clock that steps.
+
+Coverage gap: two lines of the wiring
+("Console.AgentSessionTools.Command.Doctor", @runDoctor@) are outside
+the suite's reach, as every wiring module is: @stateDir <- liftIO $
+stateDirectory entry.name checkout.root@, the state dir from the
+profile's name and the checkout root, and @root = checkout.root@, the
+checkout root handed in 'ProfileFound', from which @doctor@ resolves
+the gate log dir. A wiring that handed the working directory instead
+would pass the suite; a doctor run from a subdirectory @sub@ of the
+checkout would then print @\<checkout-key\>-sub@ where @gate launch@
+writes under @\<checkout-key\>@. The live run at the ticket's close
+checks both lines: from a subdirectory of a checkout, doctor's @state
+dir writable@ note is the dir that holds the @gates/@ dir of the record
+@gate launch@ keeps, and its @gate log dir writable@ note is the dir of
+the log path @gate launch@ prints.
 -}
 module AgentSessionTools.DoctorTest
     ( tests
     ) where
 
+import Control.Applicative ((<|>))
 import Data.List (nub, sortOn)
 import Data.Maybe (fromMaybe)
 import Data.Text (Text)
-import Data.Time (UTCTime (..), fromGregorian)
+import Data.Time (NominalDiffTime, UTCTime (..), fromGregorian)
 import Effectful (runPureEff)
+import System.FilePath (takeDirectory)
 import Test.Tasty (TestTree, testGroup)
-import Test.Tasty.HUnit (assertFailure, testCase, (@?=))
+import Test.Tasty.HUnit (assertEqual, assertFailure, testCase, (@?=))
 
 import Data.Map.Strict qualified as Map
 import Data.Text qualified as T
 
 import AgentSessionTools.Assert (assertPlainAscii, assertRight)
+import AgentSessionTools.Build (root)
 import AgentSessionTools.Cli.Doctor (doctorExitHelp, doctorRequests)
 import AgentSessionTools.Clock (wait)
 import AgentSessionTools.Doctor
@@ -50,6 +68,7 @@ import AgentSessionTools.Fake
     , emptyWorld
     , exitedWith
     , runClockFake
+    , runClockFakeStepping
     , runFake
     , runFilesFake
     , runProcessFake
@@ -70,18 +89,58 @@ tests :: TestTree
 tests =
     testGroup
         "Doctor"
-        [ testCase "everything answers: six OK lines in the block's order, versions and profile noted, exit 0" $ do
-            input <- healthyInput
-            (report, calls) <- runDoctor healthy input
-            map (.check) report.lines @?= [minBound .. maxBound]
-            map (.result) report.lines @?= replicate 6 Ok
-            map (.ran) report.lines @?= [Local, AtGitHub, Local, Local, Local, Local]
-            map (.note) report.lines
-                @?= [Just "profile example", Nothing, Nothing, Just stateDir, Just gitVersion, Just ghVersion]
-            map (.spent) report.lines @?= Milliseconds 6 : replicate 5 (Milliseconds 0)
-            exitCode (doctorExit report) @?= exitCode Done
-            length [() | RanProgram argv <- calls, argv == ghStatusArgv] @?= doctorRequests
-            length [() | RanProgram argv <- calls, argv == ghTokenArgv ghProgram] @?= 1
+        [ testCase
+            ( "everything answers: seven OK lines in the checks' order, versions, profile and dirs noted,"
+                <> " exit 0"
+            )
+            $ do
+                input <- healthyInput
+                (report, calls) <- runDoctor healthy input
+                map (.check) report.lines @?= [minBound .. maxBound]
+                map (.result) report.lines @?= replicate 7 Ok
+                map (.ran) report.lines @?= [Local, AtGitHub, Local, Local, Local, Local, Local]
+                map (.note) report.lines
+                    @?= [ Just "profile example"
+                        , Nothing
+                        , Nothing
+                        , Just stateDir
+                        , Just gitVersion
+                        , Just ghVersion
+                        , Just exampleGateLogDir
+                        ]
+                map (.spent) report.lines @?= Milliseconds 6 : replicate 6 (Milliseconds 0)
+                exitCode (doctorExit report) @?= exitCode Done
+                length [() | RanProgram argv <- calls, argv == ghStatusArgv] @?= doctorRequests
+                length [() | RanProgram argv <- calls, argv == ghTokenArgv ghProgram] @?= 1
+        , testCase
+            ( "every line doctor times costs its clock reading: on a clock stepping 5 ms per read each such line"
+                <> " costs 5 ms, both dir lines refused too, beside the origin's 6 ms from the input; without a"
+                <> " [gate] table the skipped gate log dir line costs 0"
+            )
+            $ do
+                -- The origin's 6 ms comes from the input, timed by the wiring. The fake clock never moves on
+                -- its own, so a line that reports 0 in place of its reading would pass; this clock steps on
+                -- every read.
+                withTable <- healthyInput >>= runDoctorStepping 0.005 healthy
+                map (.spent) withTable.lines @?= Milliseconds 6 : replicate 6 (Milliseconds 5)
+                -- Both dirs refuse, so both broken lines are on the stepping clock; each dir's seeded file
+                -- makes its agent-session-tools dir the nearest existing ancestor.
+                let bothRefused path =
+                        refusedIn (T.unpack stateDir) NoPermission path <|> gateRefusedWith NoPermission path
+                    bothRefusedWorld =
+                        healthy
+                            { disk = Map.insert "/state/agent-session-tools/other/x" "" gateAncestorSeeded.disk
+                            , writeRefused = bothRefused
+                            }
+                refused <- healthyInput >>= runDoctorStepping 0.005 bothRefusedWorld
+                resultOf StateDirWritable refused
+                    @?= Broken
+                        (DoctorFailure stateDirUnwritable $ NextCommand "chmod u+wx '/state/agent-session-tools'")
+                resultOf GateLogDirWritable refused
+                    @?= Broken (DoctorFailure gateLogDirUnwritable $ NextCommand $ "chmod u+wx " <> quotedAncestor)
+                map (.spent) refused.lines @?= Milliseconds 6 : replicate 6 (Milliseconds 5)
+                withoutTable <- inputWithoutGateTable >>= runDoctorStepping 0.005 healthy
+                map (.spent) withoutTable.lines @?= Milliseconds 6 : replicate 5 (Milliseconds 5) <> [Milliseconds 0]
         , testCase "gh missing: the login and token checks skipped at 0 cost, gh never asked, gh present broken" $ do
             input <- healthyInput
             (report, calls) <- runDoctor healthy {programs = Map.delete ghVersionArgv healthy.programs} input
@@ -139,7 +198,9 @@ tests =
             resultOf TokenReadable report
                 @?= Broken (DoctorFailure (ProgramNotStartable notStarted) (NextCommand "gh --version"))
         , testCase
-            "no profile matches the origin: the first line is broken, with a command that writes the smallest profile"
+            ( "no profile matches the origin: the first line is broken, with a command that writes the smallest"
+                <> " profile; the state and gate log dir checks skip with the reason `no profile for this origin`"
+            )
             $ do
                 input <- healthyInput
                 (report, _) <- runDoctor healthy $ withoutProfile input
@@ -154,17 +215,36 @@ tests =
                                     <> "/example-repo.toml'"
                         )
                 resultOf StateDirWritable report @?= Skip NoProfileForOrigin
+                resultOf GateLogDirWritable report @?= Skip NoProfileForOrigin
                 exitCode (doctorExit report) @?= exitCode SubjectFailed
-        , testCase "a named profile for another repository: the first line is broken; its state dir still checked" $ do
-            input <- healthyInput
-            let otherOrigin = "git@github.com:example-org/other-repo.git"
-            (report, _) <- runDoctor healthy input {origin = Timed (Right otherOrigin) (Milliseconds 3)}
-            case resultOf ProfileMatchesOrigin report of
-                Broken failure -> failure.reason @?= OriginMatchesNoProfile otherOrigin
-                other -> assertFailure $ "expected a broken line, got " <> show other
-            resultOf StateDirWritable report @?= Ok
         , testCase
-            "outside a checkout, or in one with no origin: the profile line is broken, git's own read as the next command; the state check skips as the profile line broken"
+            ( "a named profile for another repository: the first line is broken; its dirs still checked, the gate"
+                <> " log dir under that profile's own name"
+            )
+            $ do
+                input <- healthyInput
+                let otherOrigin = "git@github.com:example-org/other-repo.git"
+                    -- The profile is named `Other`, not `example`, so a gate log dir built from a fixed name,
+                    -- or from the name lowercased, fails the note's pin.
+                    named found =
+                        ProfileFound
+                            { entry = ProfileEntry (ProfileName "Other") found.entry.profile
+                            , stateDir = found.stateDir
+                            , root = found.root
+                            }
+                    otherInput =
+                        input {origin = Timed (Right otherOrigin) (Milliseconds 3), profile = named <$> input.profile}
+                (report, _) <- runDoctor healthy otherInput
+                case resultOf ProfileMatchesOrigin report of
+                    Broken failure -> failure.reason @?= OriginMatchesNoProfile otherOrigin
+                    other -> assertFailure $ "expected a broken line, got " <> show other
+                resultOf StateDirWritable report @?= Ok
+                resultOf GateLogDirWritable report @?= Ok
+                noteOf GateLogDirWritable report @?= Just "/tmp/agent-session-tools/Other/-srv-example-repo"
+        , testCase
+            ( "outside a checkout, or in one with no origin: the profile line is broken, git's own read as the"
+                <> " next command; the state and gate log dir checks skip with the reason `the profile line is broken`"
+            )
             $ do
                 input <- healthyInput
                 let notRepo = gitExited ReadRoot 128 "fatal: not a git repository"
@@ -173,69 +253,219 @@ tests =
                 (outside, _) <- runDoctor healthy noRepo {origin = Timed (Left notRepo) (Milliseconds 0)}
                 resultOf ProfileMatchesOrigin outside @?= brokenOrigin notRepo "git rev-parse --show-toplevel"
                 resultOf StateDirWritable outside @?= Skip ProfileLineBroken
+                resultOf GateLogDirWritable outside @?= Skip ProfileLineBroken
                 exitCode (doctorExit outside) @?= exitCode SubjectFailed
                 (remoteless, _) <- runDoctor healthy noRepo {origin = Timed (Left noOrigin) (Milliseconds 0)}
                 resultOf ProfileMatchesOrigin remoteless @?= brokenOrigin noOrigin "git remote get-url origin"
                 resultOf StateDirWritable remoteless @?= Skip ProfileLineBroken
-        , testCase "git missing: the profile and state checks are skipped, git present broken with the install command" $ do
-            input <- healthyInput
-            let noGitAtAll = GitUnavailable $ ProgramNotFound "git"
-            (noGit, _) <-
-                runDoctor
-                    healthy {programs = Map.delete gitVersionArgv healthy.programs}
-                    (withoutProfile input) {origin = Timed (Left noGitAtAll) (Milliseconds 0)}
-            resultOf ProfileMatchesOrigin noGit @?= Skip GitMissing
-            resultOf StateDirWritable noGit @?= Skip GitMissing
-            resultOf GitPresent noGit
-                @?= Broken (DoctorFailure (ProgramMissing "git") (NextCommand "nix profile install 'nixpkgs#git'"))
-        , testCase "a git that cannot start, or prints what the tool cannot read, is a broken profile line naming why" $ do
-            input <- healthyInput
-            let notStarted = GitUnavailable $ ProgramNotStarted ProgramNotStartedData {program = "git", why = "a fault"}
-                garbled = GitOutputUnexpected GitOutputUnexpectedData {read = ReadOrigin, why = "nope"}
-            (crashed, _) <- runDoctor healthy (withoutProfile input) {origin = Timed (Left notStarted) (Milliseconds 0)}
-            resultOf ProfileMatchesOrigin crashed @?= brokenOrigin notStarted "git --version"
-            resultOf StateDirWritable crashed @?= Skip ProfileLineBroken
-            (unread, _) <- runDoctor healthy (withoutProfile input) {origin = Timed (Left garbled) (Milliseconds 0)}
-            resultOf ProfileMatchesOrigin unread @?= brokenOrigin garbled "git remote get-url origin"
-            resultOf StateDirWritable unread @?= Skip ProfileLineBroken
+                resultOf GateLogDirWritable remoteless @?= Skip ProfileLineBroken
         , testCase
-            "the state dir refuses the probe: broken; on the nearest existing ancestor, chmod for a permission problem, df for a full disk, ls -ld for a wrong kind or another IO failure"
-            $ do
-                input <- healthyInput
-                let existing = healthy {disk = Map.fromList [("/state/agent-session-tools/other/x", "")]}
-                (denied, _) <- runDoctor existing {writeRefused = const $ Just NoPermission} input
-                resultOf StateDirWritable denied
-                    @?= Broken (DoctorFailure unwritable (NextCommand "chmod u+w '/state/agent-session-tools'"))
-                (full, world) <- runDoctorWorld existing {writeRefused = const $ Just DiskFull} input
-                resultOf StateDirWritable full
-                    @?= Broken (DoctorFailure unwritable (NextCommand "df -h '/state/agent-session-tools'"))
-                Map.keys world.disk @?= ["/state/agent-session-tools/other/x"]
-                (wrongKind, _) <- runDoctor existing {writeRefused = const $ Just WrongKind} input
-                resultOf StateDirWritable wrongKind
-                    @?= Broken (DoctorFailure unwritable (NextCommand "ls -ld '/state/agent-session-tools'"))
-                (otherIO, _) <- runDoctor existing {writeRefused = const $ Just $ OtherIO "nope"} input
-                resultOf StateDirWritable otherIO
-                    @?= Broken (DoctorFailure unwritable (NextCommand "ls -ld '/state/agent-session-tools'"))
-        , testCase
-            ( "a state dir with a quote in its path: the next command's quoting survives the shell (the quote"
-                <> " closed, escaped, opened)"
+            ( "git missing: the profile, state and gate log dir checks are skipped, git present broken with the"
+                <> " install command"
             )
             $ do
-                input <- inputWithStateDir quotedDir
+                input <- healthyInput
+                let noGitAtAll = GitUnavailable $ ProgramNotFound "git"
+                (noGit, _) <-
+                    runDoctor
+                        healthy {programs = Map.delete gitVersionArgv healthy.programs}
+                        (withoutProfile input) {origin = Timed (Left noGitAtAll) (Milliseconds 0)}
+                resultOf ProfileMatchesOrigin noGit @?= Skip GitMissing
+                resultOf StateDirWritable noGit @?= Skip GitMissing
+                resultOf GateLogDirWritable noGit @?= Skip GitMissing
+                resultOf GitPresent noGit
+                    @?= Broken (DoctorFailure (ProgramMissing "git") (NextCommand "nix profile install 'nixpkgs#git'"))
+        , testCase
+            ( "a git that cannot start, or prints what the tool cannot read, is a broken profile line naming why;"
+                <> " the state and gate log dir checks skip with the reason `the profile line is broken`"
+            )
+            $ do
+                input <- healthyInput
+                let notStarted =
+                        GitUnavailable $ ProgramNotStarted ProgramNotStartedData {program = "git", why = "a fault"}
+                    garbled = GitOutputUnexpected GitOutputUnexpectedData {read = ReadOrigin, why = "nope"}
+                    noRepo = withoutProfile input
+                (crashed, _) <- runDoctor healthy noRepo {origin = Timed (Left notStarted) (Milliseconds 0)}
+                resultOf ProfileMatchesOrigin crashed @?= brokenOrigin notStarted "git --version"
+                resultOf StateDirWritable crashed @?= Skip ProfileLineBroken
+                resultOf GateLogDirWritable crashed @?= Skip ProfileLineBroken
+                (unread, _) <- runDoctor healthy noRepo {origin = Timed (Left garbled) (Milliseconds 0)}
+                resultOf ProfileMatchesOrigin unread @?= brokenOrigin garbled "git remote get-url origin"
+                resultOf StateDirWritable unread @?= Skip ProfileLineBroken
+                resultOf GateLogDirWritable unread @?= Skip ProfileLineBroken
+        , testCase
+            ( "the state dir refuses the probe: broken; on the nearest existing ancestor, chmod u+wx for a"
+                <> " permission problem, df for a full disk, ls -ld for a wrong kind or another IO failure"
+            )
+            $ do
+                -- No [gate] table, so only the state probe writes; the disk assertion below sees its writes alone.
+                input <- inputWithoutGateTable
+                -- The seeded file makes /state/agent-session-tools the nearest existing ancestor of the state
+                -- dir, which the next commands name.
+                let existing = healthy {disk = Map.fromList [("/state/agent-session-tools/other/x", "")]}
+                    refusedWith = refusedIn $ T.unpack stateDir
+                (denied, _) <- runDoctor existing {writeRefused = refusedWith NoPermission} input
+                resultOf StateDirWritable denied
+                    @?= Broken
+                        (DoctorFailure stateDirUnwritable (NextCommand "chmod u+wx '/state/agent-session-tools'"))
+                (full, world) <- runDoctorWorld existing {writeRefused = refusedWith DiskFull} input
+                resultOf StateDirWritable full
+                    @?= Broken (DoctorFailure stateDirUnwritable (NextCommand "df -h '/state/agent-session-tools'"))
+                -- A refused probe leaves no file behind: the disk holds the seeded file alone.
+                Map.keys world.disk @?= ["/state/agent-session-tools/other/x"]
+                (wrongKind, _) <- runDoctor existing {writeRefused = refusedWith WrongKind} input
+                resultOf StateDirWritable wrongKind
+                    @?= Broken (DoctorFailure stateDirUnwritable (NextCommand "ls -ld '/state/agent-session-tools'"))
+                (otherIO, _) <- runDoctor existing {writeRefused = refusedWith $ OtherIO "nope"} input
+                resultOf StateDirWritable otherIO
+                    @?= Broken (DoctorFailure stateDirUnwritable (NextCommand "ls -ld '/state/agent-session-tools'"))
+        , testCase
+            ( "a state dir with a quote in its path: every next command quotes it so the shell reads it whole"
+                <> " (the quote closed, escaped, opened), by enumeration of the file problems; the gate log dir"
+                <> " line, not refused, still runs and is OK"
+            )
+            $ do
+                input <- inputWithGateTable quotedDir
+                -- The seeded file makes the quoted root's agent-session-tools dir the nearest existing
+                -- ancestor of the state dir, which the ancestor commands name.
                 let other = T.unpack quotedDir <> "/agent-session-tools/other/x"
                     own = T.unpack quotedDir <> "/agent-session-tools/example/-srv-example-repo"
                     existing = healthy {disk = Map.fromList [(other, "")]}
-                (denied, _) <- runDoctor existing {writeRefused = const $ Just NoPermission} input
-                resultOf StateDirWritable denied
+                    refusedWith = refusedIn own
+                    onAncestor command = command <> " '/state/it'\\''s/agent-session-tools'"
+                    onDir command = command <> " '/state/it'\\''s/agent-session-tools/example/-srv-example-repo'"
+                    table =
+                        [ (NoPermission, onAncestor "chmod u+wx")
+                        , (DiskFull, onAncestor "df -h")
+                        , (WrongKind, onAncestor "ls -ld")
+                        , (OtherIO "nope", onAncestor "ls -ld")
+                        , (Missing, onDir "mkdir -p")
+                        , (AlreadyThere, onDir "mkdir -p")
+                        ]
+                mapM_
+                    ( \(problem, next) -> do
+                        (report, _) <- runDoctor existing {writeRefused = refusedWith problem} input
+                        assertEqual (show problem) (Broken $ DoctorFailure (DirNotWritable own) $ NextCommand next) $
+                            resultOf StateDirWritable report
+                        assertEqual (show problem <> ", the gate log dir line") Ok $ resultOf GateLogDirWritable report
+                    )
+                    table
+        , testCase
+            ( "the probe file is removed after a passing state dir check, with or without a [gate] table, so"
+                <> " the state dir holds only state"
+            )
+            $ do
+                -- Without a [gate] table the state probe alone writes, so the whole disk is read.
+                input <- inputWithoutGateTable
+                (_, world) <- runDoctorWorld healthy input
+                Map.keys world.disk @?= []
+                -- With one, both probes write; the state dir's files are read alone.
+                (_, gated) <- healthyInput >>= runDoctorWorld healthy
+                filter ((== T.unpack stateDir) . takeDirectory) (Map.keys gated.disk) @?= []
+        , testCase
+            ( "no [gate] table: the gate log dir line is present and skipped at 0 cost, the other six OK, the"
+                <> " verdict counts the skip, exit 0"
+            )
+            $ do
+                input <- inputWithoutGateTable
+                (report, _) <- runDoctor healthy input
+                map (.check) report.lines @?= [minBound .. maxBound]
+                resultOf GateLogDirWritable report @?= Skip NoGateTable
+                map (.spent) (filter ((== GateLogDirWritable) . (.check)) report.lines) @?= [Milliseconds 0]
+                map (.result) (filter ((/= GateLogDirWritable) . (.check)) report.lines) @?= replicate 6 Ok
+                T.takeWhile (/= '\n') (renderDoctor report) @?= "OK: 6 checks passed, 1 check skipped"
+                exitCode (doctorExit report) @?= exitCode Done
+                assertGolden "doctor-no-gate-table.json" report
+        , testCase
+            ( "only the gate log dir refuses the probe: broken with the next command for the cause (chmod u+wx"
+                <> " on the nearest existing ancestor, df on it, mkdir -p on the dir), the state dir still OK"
+            )
+            $ do
+                input <- healthyInput
+                (denied, _) <- runDoctor gateAncestorSeeded {writeRefused = gateRefusedWith NoPermission} input
+                resultOf GateLogDirWritable denied
+                    @?= Broken (DoctorFailure gateLogDirUnwritable $ NextCommand $ "chmod u+wx " <> quotedAncestor)
+                resultOf StateDirWritable denied @?= Ok
+                exitCode (doctorExit denied) @?= exitCode SubjectFailed
+                assertGolden "doctor-gate-refused.json" denied
+                (full, _) <- runDoctor gateAncestorSeeded {writeRefused = gateRefusedWith DiskFull} input
+                resultOf GateLogDirWritable full
+                    @?= Broken (DoctorFailure gateLogDirUnwritable $ NextCommand $ "df -h " <> quotedAncestor)
+                resultOf StateDirWritable full @?= Ok
+                (missing, _) <- runDoctor gateAncestorSeeded {writeRefused = gateRefusedWith Missing} input
+                resultOf GateLogDirWritable missing
+                    @?= Broken (DoctorFailure gateLogDirUnwritable $ NextCommand $ "mkdir -p " <> quotedGateLogDir)
+                resultOf StateDirWritable missing @?= Ok
+        , testCase
+            ( "every file problem through the gate log dir's next command, by enumeration: chmod u+wx, df -h"
+                <> " and ls -ld on the nearest existing ancestor, mkdir -p on the dir for missing and already there"
+            )
+            $ do
+                input <- healthyInput
+                let onAncestor command = command <> " " <> quotedAncestor
+                    onDir command = command <> " " <> quotedGateLogDir
+                    table =
+                        [ (NoPermission, onAncestor "chmod u+wx")
+                        , (DiskFull, onAncestor "df -h")
+                        , (WrongKind, onAncestor "ls -ld")
+                        , (OtherIO "nope", onAncestor "ls -ld")
+                        , (Missing, onDir "mkdir -p")
+                        , -- The disk's already-exists error on the write: mkdir -p passes on a dir, fails on a file.
+                          (AlreadyThere, onDir "mkdir -p")
+                        ]
+                mapM_
+                    ( \(problem, next) -> do
+                        (report, _) <- runDoctor gateAncestorSeeded {writeRefused = gateRefusedWith problem} input
+                        assertEqual (show problem) (Broken $ DoctorFailure gateLogDirUnwritable $ NextCommand next) $
+                            resultOf GateLogDirWritable report
+                    )
+                    table
+        , testCase "a gate log dir that exists and refuses the probe is its own nearest existing ancestor" $ do
+            input <- healthyInput
+            let build = T.unpack exampleGateLogDir <> "/build.log"
+                existing = healthy {disk = Map.fromList [(build, "EXIT=0\n")]}
+            (denied, _) <- runDoctor existing {writeRefused = gateRefusedWith NoPermission} input
+            resultOf GateLogDirWritable denied
+                @?= Broken (DoctorFailure gateLogDirUnwritable $ NextCommand $ "chmod u+wx " <> quotedGateLogDir)
+        , testCase
+            ( "a gate log dir with a carriage return in its path: the report keeps it exact in the note, in the"
+                <> " reason's dir and in the next command, so the --json form carries the dir as it is"
+            )
+            $ do
+                -- The TOML escape `\r` puts a carriage return in the profile's log-dir.
+                input <- inputWith "/state" $ profileWithGateAt "/tmp/a\\rb"
+                let controlDir = "/tmp/a\rb/agent-session-tools/example/-srv-example-repo"
+                    -- The seeded file makes /tmp/a<CR>b/agent-session-tools the nearest existing ancestor.
+                    seeded = healthy {disk = Map.fromList [("/tmp/a\rb/agent-session-tools/other/x", "")]}
+                    refusedWith = refusedIn controlDir
+                -- runDoctorWorld, since runDoctor asserts the text form ASCII and the next command keeps the
+                -- carriage return (the text form's fold is RenderTest's claim).
+                (passing, _) <- runDoctorWorld seeded input
+                noteOf GateLogDirWritable passing @?= Just (T.pack controlDir)
+                (denied, _) <- runDoctorWorld seeded {writeRefused = refusedWith NoPermission} input
+                resultOf GateLogDirWritable denied
                     @?= Broken
                         ( DoctorFailure
-                            (StateDirNotWritable own)
-                            (NextCommand "chmod u+w '/state/it'\\''s/agent-session-tools'")
+                            (DirNotWritable controlDir)
+                            (NextCommand "chmod u+wx '/tmp/a\rb/agent-session-tools'")
                         )
-        , testCase "the probe file is removed after a passing check, so the state dir holds only state" $ do
-            input <- healthyInput
-            (_, world) <- runDoctorWorld healthy input
-            Map.keys world.disk @?= []
+                (missing, _) <- runDoctorWorld seeded {writeRefused = refusedWith Missing} input
+                resultOf GateLogDirWritable missing
+                    @?= Broken
+                        ( DoctorFailure
+                            (DirNotWritable controlDir)
+                            (NextCommand $ "mkdir -p '" <> T.pack controlDir <> "'")
+                        )
+        , testCase
+            ( "the gate log dir's probe file is removed after a passing check, so the dir holds only logs (the"
+                <> " assertion reads the gate log dir's files alone; the state probe's removal is the state case's"
+                <> " claim)"
+            )
+            $ do
+                input <- healthyInput
+                let build = T.unpack exampleGateLogDir <> "/build.log"
+                (_, world) <- runDoctorWorld healthy {disk = Map.fromList [(build, "EXIT=0\n")]} input
+                filter ((== T.unpack exampleGateLogDir) . takeDirectory) (Map.keys world.disk) @?= [build]
         , testCase "the exits the reports of this file produce are exactly the help's list, both ways" $ do
             input <- healthyInput
             (passing, _) <- runDoctor healthy input
@@ -249,7 +479,17 @@ tests =
         ]
   where
     login = NextCommand "gh auth login --hostname github.com"
-    unwritable = StateDirNotWritable $ T.unpack stateDir
+    stateDirUnwritable = DirNotWritable $ T.unpack stateDir
+    gateLogDirUnwritable = DirNotWritable $ T.unpack exampleGateLogDir
+    -- The seeded file makes /tmp/agent-session-tools the nearest existing ancestor of the gate log dir,
+    -- which the next commands name; the state dir's probe is not refused, so its line stays OK.
+    gateAncestorSeeded = healthy {disk = Map.fromList [("/tmp/agent-session-tools/other/x", "")]}
+    -- A disk that refuses, with the problem, every write directly under the dir: the probe file's.
+    refusedIn dir problem path = if takeDirectory path == dir then Just problem else Nothing
+    gateRefusedWith = refusedIn $ T.unpack exampleGateLogDir
+    -- The next commands' paths, single-quoted for the shell.
+    quotedAncestor = "'/tmp/agent-session-tools'"
+    quotedGateLogDir = "'" <> exampleGateLogDir <> "'"
     gitVersion = "git version 2.49.0"
     ghVersion = "gh version 2.74.2"
     gitExited which code line = GitExited GitExitedData {read = which, code = nonZero code, line}
@@ -286,10 +526,40 @@ stateDir :: Text
 stateDir = "/state/agent-session-tools/example/-srv-example-repo"
 
 
--- | An input whose every fact is in order: the example profile matched
--- the origin.
+-- | The gate log dir of the example profile for the fake checkout: its
+-- @[gate] log-dir@ with the profile's name and the checkout key, the
+-- worked example of 'AgentSessionTools.Gate.logDirectory'.
+exampleGateLogDir :: Text
+exampleGateLogDir = "/tmp/agent-session-tools/example/-srv-example-repo"
+
+
+-- | An input whose every fact is in order: the example profile, with its
+-- @[gate]@ table, matched the origin; its state dir under @/state@.
 healthyInput :: IO DoctorInput
-healthyInput = inputWithStateDir "/state"
+healthyInput = inputWithGateTable "/state"
+
+
+-- | 'healthyInput' with a profile that has no @[gate]@ table.
+inputWithoutGateTable :: IO DoctorInput
+inputWithoutGateTable = inputWith "/state" repositoryTable
+
+
+-- | The example profile's @[repository]@ table, which matches the origin.
+repositoryTable :: Text
+repositoryTable = "[repository]\norigin = \"example-org/example-repo\"\n"
+
+
+-- | 'repositoryTable' with a @[gate]@ table whose log dir is @/tmp@.
+profileWithGate :: Text
+profileWithGate = profileWithGateAt "/tmp"
+
+
+-- | 'repositoryTable' with a @[gate]@ table whose log dir is the TOML
+-- string given, its escapes read as TOML reads them (@\\r@ is a
+-- carriage return).
+profileWithGateAt :: Text -> Text
+profileWithGateAt logDir =
+    repositoryTable <> "[gate]\nlog-dir = \"" <> logDir <> "\"\npoll-seconds = 15\nbound-seconds = 540\n"
 
 
 -- | A state root whose path holds a single quote.
@@ -297,11 +567,18 @@ quotedDir :: Text
 quotedDir = "/state/it's"
 
 
--- | 'healthyInput' with the state dir of the example profile for the
--- fake checkout under the state root given.
-inputWithStateDir :: Text -> IO DoctorInput
-inputWithStateDir stateRoot = do
-    profile <- assertRight $ parseProfile "[repository]\norigin = \"example-org/example-repo\"\n"
+-- | An input whose example profile has a @[gate]@ table and was found
+-- for the fake checkout; the input's state dir is under the state root
+-- given.
+inputWithGateTable :: Text -> IO DoctorInput
+inputWithGateTable stateRoot = inputWith stateRoot profileWithGate
+
+
+-- | An input with the example profile parsed from the text given, found
+-- for the fake checkout, its state dir under the state root given.
+inputWith :: Text -> Text -> IO DoctorInput
+inputWith stateRoot profileText = do
+    profile <- assertRight $ parseProfile profileText
     pure
         DoctorInput
             { origin = Timed (Right origin) (Milliseconds 6)
@@ -310,6 +587,7 @@ inputWithStateDir stateRoot = do
                     ProfileFound
                         { entry = ProfileEntry (ProfileName "example") profile
                         , stateDir = StateDir $ T.unpack $ stateRoot <> "/agent-session-tools/example/-srv-example-repo"
+                        , root
                         }
             , profilesDir
             }
@@ -335,6 +613,15 @@ runDoctorWorld world input = do
     pure (report, world')
 
 
+-- | Run @doctor@ on the fakes with a clock that moves on by the step
+-- on every read, so a timed line's cost is the step.
+runDoctorStepping :: NominalDiffTime -> World -> DoctorInput -> IO DoctorReport
+runDoctorStepping step world input = do
+    let ((report, _), _, _) = runPureEff $ runFake world $ onFakes $ doctor input
+        onFakes = runProcessFake . runFilesFake . runClockFakeStepping step start
+    pure report
+
+
 -- | The report, the world after, and the calls.
 run :: World -> DoctorInput -> (DoctorReport, World, [FakeCall])
 run world input =
@@ -351,6 +638,20 @@ withoutProfile input = DoctorInput {origin = input.origin, profile = Nothing, pr
 
 -- | The named check's result.
 resultOf :: DoctorCheck -> DoctorReport -> Result
-resultOf check report = case filter ((== check) . (.check)) report.lines of
-    found : _ -> found.result
+resultOf check report = found.result
+  where
+    found = lineOf check report
+
+
+-- | The named check's note.
+noteOf :: DoctorCheck -> DoctorReport -> Maybe Text
+noteOf check report = found.note
+  where
+    found = lineOf check report
+
+
+-- | The named check's line.
+lineOf :: DoctorCheck -> DoctorReport -> DoctorLine
+lineOf check report = case filter ((== check) . (.check)) report.lines of
+    found : _ -> found
     [] -> error $ "no line for " <> show check

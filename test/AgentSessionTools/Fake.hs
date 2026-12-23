@@ -36,12 +36,13 @@ module AgentSessionTools.Fake
     , runProcessFake
     , runGitFake
     , runClockFake
+    , runClockFakeStepping
     , runLogCollect
     , groupTimeout
     ) where
 
 import Control.Monad (unless)
-import Data.Bifunctor (bimap)
+import Data.Bifunctor (bimap, first)
 import Data.ByteString (ByteString)
 import Data.List (isPrefixOf, isSuffixOf, nub, sort, sortOn, stripPrefix)
 import Data.Map.Strict (Map)
@@ -706,15 +707,26 @@ runGitFake = interpret_ $ \case
     code128 = fromMaybe (error "128 is nonzero") $ parseNonZeroExit 128
 
 
--- | A clock that never waits: it starts at the time given, a wait moves it
--- on, and every wait is returned in order with the result.
+-- | 'runClockFakeStepping' at a step of 0: a clock that never waits,
+-- whose reads of the time do not move it.
 runClockFake :: UTCTime -> Eff (Clock : es) a -> Eff es (a, [NominalDiffTime])
-runClockFake start =
+runClockFake = runClockFakeStepping 0
+
+
+-- | A clock that never waits and moves on by the step after every read
+-- of the time: it starts at the time given, a wait moves it on, and
+-- every wait is returned in order with the result. An action timed
+-- between two reads costs the step.
+runClockFakeStepping :: NominalDiffTime -> UTCTime -> Eff (Clock : es) a -> Eff es (a, [NominalDiffTime])
+runClockFakeStepping step start =
     fmap (\(result, (_, waits)) -> (result, reverse waits))
         . reinterpret_
             (runState (start, [] :: [NominalDiffTime]))
             ( \case
-                Now -> gets (fst :: FakeClock -> UTCTime)
+                Now -> do
+                    time <- gets (fst :: FakeClock -> UTCTime)
+                    modify (first (addUTCTime step) :: FakeClock -> FakeClock)
+                    pure time
                 Wait duration -> modify (bimap (addUTCTime duration) (duration :) :: FakeClock -> FakeClock)
             )
 

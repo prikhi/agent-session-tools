@@ -7,7 +7,8 @@ The same three layers at every level:
 1. Wiring (`Console.*`, the library's wiring modules; `app/Main.hs` calls
    them): call the parser, load the profile and the token, wire the
    interpreters once, print, exit. No decisions.
-2. Commands over effects (`AgentSessionTools.<Command>`: `Doctor`, `Scan`,
+2. Commands over effects (`AgentSessionTools.<Command>`: `Doctor` (the
+   gate log dir built by `Gate`'s `logDirectory`), `Scan`,
    `Gate`, `Ps`, `Threads`, `Checks`, `Watch`, the `Pull` group
    (`Pull.Open`, `Pull.Ready`, `Pull.Body`, `Pull.Files`), `Transcript`
    (its two commands, `usage` and `turns`, over `Files` alone) and the

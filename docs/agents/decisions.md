@@ -957,6 +957,14 @@ the user may not list from one that is not there; the next command then
 names a directory one level too high, which a `chmod` on the parent still
 mends.
 
+Amended 2026-12-23 (the gate log dir line): a permission failure names
+`chmod u+wx` on the nearest existing ancestor, since a dir is made in a
+parent only with the parent's write bit and search bit both set; the
+entry "Doctor's seventh line is the gate log dir, skipped without a
+`[gate]` table" holds the reason. This entry's rule, the next command
+per cause, now serves the state dir and the gate log dir through one
+helper, `dirFailure`.
+
 ## 2026-12-16: A shared flag typed before the command word is read by the group
 
 `--profile NAME` and `--json` typed before the command word
@@ -6855,3 +6863,254 @@ the file, the session's own commands lost with it, until a close meets
 one; a text the tool both reads and echoes (a body) is split by one rule
 and shown by the other, so a lone carriage return in it counts as a line
 end to the one and shows as `?` to the other.
+
+## 2026-12-23: Doctor's seventh line is the gate log dir, skipped without a `[gate]` table
+
+`doctor` gains a seventh line, `gate log dir writable`: the dir the gate
+commands write logs under, the profile's `[gate] log-dir` plus
+`agent-session-tools/<profile>/<checkout-key>/` (the `<log-dir>` of
+`docs/use/gate-and-ps.md`). The dir is resolved for this checkout through
+the gate commands' own path function, `logDirectory` in
+`Gate.Internal.Read`, re-exported by `Gate`; `logPath` now builds on
+`logDirectory`. The line probes the dir as the state dir line probes the
+state dir: it writes a probe file, whose write makes the dir and its
+parents, then removes the file. The note on OK is the dir. The line is
+present on every machine. Without a `[gate]` table in the profile it is
+`SKIP` with its own reason, `NoGateTable`, worded `the profile has no
+[gate] table`. Where the state dir line does not run (git missing, the
+profile line broken, no profile for the origin) the gate log dir line
+skips with the state dir line's reason. Each dir line's plan is computed
+once, in `doctor`, as `Either SkipReason FilePath` (`stateDirPlan` and
+`gateLogDirPlan`, both over `foundProfile`, which answers the profile or
+the one skip reason both lines share). The probe runs on the dir the
+plan names. The line function `dirLine` takes the plan with the probe's
+timed result, as the login and token lines take theirs, so every clause
+of a line function is reachable. A refused probe is broken with one
+reason for both dir lines, `DirNotWritable`, worded
+`not writable: <dir>`; the state dir line's `--json` tag changes with
+it, from `StateDirNotWritable` to `DirNotWritable`. The line's check tells the two
+dir lines apart, the text's check column and the `--json` form's `check`
+field alike. The next command is the one the state dir line names for
+the same cause: `chmod u+wx` on the nearest existing ancestor for a
+permission problem, `df -h` on it for a full disk, `ls -ld` on it for a
+wrong kind or another IO failure, `mkdir -p` on the dir when it is
+missing, or when the probe's write fails with the system's
+already-exists error (`mkdir -p` then succeeds on a dir and fails naming
+a file). The mapping is one helper over a dir path, `dirFailure`
+(`stateFailure` before this change), made at the second real instance
+of the state dir line's rule from cause to next command, the gate log
+dir line; the entries "Doctor's lines and next commands when the
+machine is off the happy path" and "Doctor tells a program that does
+not answer from one that is missing" hold its `chmod`, `df` and
+`ls -ld` clauses, and its two `mkdir -p` clauses (a missing dir; the
+already-exists error) are stated in this entry first. The wiring
+hands `doctor` the checkout root in `ProfileFound`, and `doctor`
+resolves the dir itself. In the text form the note and the reason are
+folded through `plainText`, as every echoed line is; the next command
+keeps every character, a control character in its dir included, since
+it runs as it is (the Refused below holds what a folded one does, and
+the Doubts what the raw one costs); the `--json` form keeps all three
+exact. The help opens with
+when to run doctor, as the sibling helps open, and names the skip rule;
+it does not say that each dir is made when missing, which the usage page
+says (the entry "A usage page for gate and ps shows one real session
+beside the help" refused more help text, and the entry "The review reads
+the decisions log by heading, and a help's reader reads its usage page
+with it" keeps a help to its contract). `AGENTS.md`'s Words list teaches
+"the gate log dir" in its gate bullet (the dir a checkout's gate logs
+live in, built by `logDirectory`), since the bare "log dir" meant both
+that dir and the profile's `log-dir` value.
+
+Reason: the ticket's block asked for the line skipped, not failed,
+without the table. Before this line, a session learned where the gate's
+logs land only from `gate launch`, the first command to touch the gate
+log dir, after doctor's state dir line had passed: two commands and a
+hand-typed path. Doctor is the one command that shows where the gate's
+writes will land, and showing it makes the dir (the Doubts below
+discuss that write). A line present on every machine is found by name.
+Its presence keeps the report at one line per check the help lists,
+seven on every machine, and keeps the enumeration the suite pins
+(`[minBound .. maxBound]`). Its SKIP shows in
+the verdict's counts (`OK: 6 checks passed, 1 check skipped`) that the
+gate commands will stop here, since every gate command needs the table;
+the dir line's own consumers are the two commands that write under the
+gate log dir, `gate launch` (its log) and `gate forget` (the log's
+removal). The dir comes from the gate commands' own path function, so
+one path has one spelling (`docs/use/gate-and-ps.md`, Where the files
+are, is the contract). `Doctor` imports that function from `Gate`, the
+public parent of `Gate.Internal.Read`, as `Census.Commands` imports
+`sessionCommands` from `Transcript` (the entry "The sessions' commands
+are a third read of the transcript, through a second decoder over the
+same lines"). The function is pure, and the tool's types it takes,
+`LogDir` (`Profile.Types`) and `ProfileName` (`Profile`), are the
+profile's, so no type of `Gate`'s crosses: the entry
+"The pr modules follow the checks group; `WriteMode` moves to
+`GitHub.Write`; `Title` lives on `NewPull`" refused a command importing
+another command's types, which this is not. The next command follows
+the cause, engaging the entry "Doctor's lines and next commands when the
+machine is off the happy path", which refused "one catch-all per check
+(a next command that does not match the cause)". That entry's `chmod
+u+w` becomes `chmod u+wx`: a dir is made in a parent only with the
+parent's write bit and search bit both set (`man 2 mkdir`, EACCES), so
+after `u+w` on a parent that lacked both, doctor printed the same FAIL
+and the same next command again (a probe on this change's review: under
+a parent at mode `0400`, `chmod u+w` left `mkdir -p` under it at
+`Permission denied`, and `chmod u+wx` mended it). The wiring passes the
+checkout root in the input, and `doctor` reads the `[gate]` table from
+the profile, so the table's presence has one source. Both dir lines
+share one reason, `DirNotWritable`, because the check is already the
+line's own field. A reason that named the check again would be a second
+source, which a hand-built report could contradict.
+
+The pickup step this change adds to `docs/agents/process.md` has its
+own entry, "The pickup reads the decisions log by heading for the
+ticket's command before the first build", since the log is read by
+heading.
+
+Refused: a line absent without a `[gate]` table (a reader cannot tell a
+check that passed from one that does not exist); the ticket's single
+`mkdir -p '<dir>'` as the next command (it does not match a permission or
+a disk cause: the entry "Doctor's lines and next commands when the
+machine is off the happy path" refused one catch-all per check); a
+resolved `Maybe` dir passed by the wiring (two sources for the `[gate]`
+table's presence); a skip reason naming any missing profile table before
+a second table check exists (an abstraction at the second real instance,
+not the first); a second failure reason naming the gate log dir
+(`GateLogDirNotWritable` beside `StateDirNotWritable`: the tag named the
+check twice, and both rendered the same words); "each dir is made when
+missing" in the help (the help carries a flag, an argument's form, an
+exit, the next command, the request count, a state file and the line
+that says when to run the command, the list of the entry "The review
+reads the decisions log by heading, and a help's reader reads its usage
+page with it", and a dir made is none of those; the entry "A usage page
+for gate and ps shows one real session beside the help" refused more
+help text; the page carries it); folding the next command in the text
+form as the note and the reason are folded (a folded
+`mkdir -p '/tmp/x/a?b'`, pasted, exits 0 and makes a dir named with a
+literal `?`, so the next run prints the same FAIL, against the Output
+law's "runnable as is" and the convergence the entry "Doctor's lines
+and next commands when the machine is off the happy path" rests on; a
+reader of this change's review probed it; every other command's next
+line prints raw, so the tree keeps one rule).
+
+Doubts: the probe creates the dir as a side effect of a command that
+reads, as the state probe does, and the gate log dir lies under the
+profile's `log-dir`, which the XDG variables do not move, so a sandbox
+that moves them still gets a dir made outside the sandbox's root; the
+line is not itself the isolation receipt of AGENTS.md's Git and gates
+law, since its probe writes first, but the dir it prints is where that
+write went, so a session proving a sandbox sees it before any launch;
+`/tmp` as
+the profile's `log-dir` passes on nearly every machine, so the line's
+value is the dir it prints more than its verdict; `chmod u+wx` on an
+ancestor another account owns (a `/tmp/agent-session-tools` another
+user made under `/tmp`'s `root 1777`) fails with EPERM (`man 2 chmod`:
+the caller is not the owner), and `ls -ld` on it would show the owner,
+so an ownership-aware next command is a follow-up; on a read-only mount,
+often a sandbox's, the system reports a permission problem too, so
+doctor prints `chmod u+wx`, which fails with `Read-only file system`,
+and the next run prints the same line again, since the `Files` effect's
+problem sum has no read-only case: telling the two apart is a follow-up;
+a next command whose dir holds a control character breaks the printed
+line's shape (a carriage return or a newline in the path cuts or hides
+the line's tail), the cost the Output law's fold spares every other
+echoed line, and the `--json` form keeps it exact in any case;
+`DoctorInput` admits a found profile beside an
+origin git could not read, which the wiring never builds, since it finds
+a profile only for a checkout it read, and no test builds it either;
+`foundProfile` answers the origin's reason first, so such an input would
+skip both dir lines with the profile in hand, and only the no-profile
+cases pin that order; `dirLine`'s check parameter admits the five
+checks that are not dir checks, as the base's `presentLine` does, so a
+closed dir-check sum is a follow-up, to go with the line functions' move
+(the last doubt below);
+`writeBytes` writes every probe through the fixed temporary name
+`<path>.new`, so two `doctor` runs at once in one checkout can report a
+false FAIL on a dir line, a follow-up; the line decisions (`dirLine` and
+the plans) live in the command module, as the base's line functions
+(`profileLine`, `loginLine`, `tokenLine`, `presentLine`) and
+`ghSkipReason` do, whereas the architecture page puts a pure decision
+under `Doctor.Internal.*`: a follow-up for every line function at once,
+not for the new ones alone.
+
+## 2026-12-23: The pickup reads the decisions log by heading for the ticket's command before the first build
+
+The pickup row of `docs/agents/process.md` gains a step: before the
+first build, the session reads the Refused and Doubts lines of every
+entry of the decisions log (`docs/agents/decisions.md`) whose title
+holds a word of the ticket's command or the name of the command's
+module, as a whole word in any case (`grep -n '^## '
+docs/agents/decisions.md | grep -iw <word>`, once per word: for
+`pr files` the words `pr`, `files` and `pull`), and every Refused line
+holding one of the block's next commands; for a sweep ticket, whose
+lines name a file each, the entries whose titles name a line's file or
+the command its file serves, and the Refused lines holding a line's
+fix. A hit is engaged: the change's entry says why it does what the
+refusal refused, or the ticket's block, or for a sweep ticket its
+lines, is re-scoped.
+
+Reason: the block of the ticket that added doctor's gate log dir line
+(the entry "Doctor's seventh line is the gate log dir, skipped without a
+`[gate]` table") declared a single `mkdir -p` next command, which the
+entry "Doctor's lines and next commands when the machine is off the
+happy path" had refused as "one catch-all per check (a next command that
+does not match the cause)". The review of the block before the build
+caught it, by reading the two doctor entries by heading; no step of the
+pickup asked for that read, and no check would have found it. The
+review table's miss-loop row asks a loop of a miss, a defect that
+reached reality (the Words list); this defect did not reach it, since
+the review of the block caught it. The row's other clause, "or the row
+says no miss was fixed", is what this change fills: the step makes that
+review's read a step of the pickup, so the next block of its kind is
+caught before the build. The step was drafted in this change's first
+review round as a grep of the log's Refused lines for the block's
+command words and next commands, and re-cut in its second. That grep
+does not fire on the case it was written for: over the log as it stood
+before the change, no Refused paragraph holds `mkdir` (the grep lists
+nothing), and `doctor` hits three unrelated entries, since the refusal
+reads "one catch-all per check" and names neither word (two readers of
+that second round ran the grep and saw it miss). The title grep does
+fire: `grep -n '^## ' docs/agents/decisions.md | grep -iw doctor` over
+that log lists the two 2026-12-16 doctor entries, "Doctor's lines and
+next commands when the machine is off the happy path" (line 934 of the
+log as it stood) and "Doctor tells a program that does not answer from
+one that is missing" (line 1084), and nothing else; the first holds the
+refusal. The Doubts of the entry "The review reads the decisions log by
+heading, and a help's reader reads its usage page with it" named the
+gap: a Refused line names a thing in the words of its day, and a grep
+for the thing's current name may miss a refusal that used its old name;
+its loop, the coinage rule, "keeps Refused lines in the names a grep
+finds". This case refutes that loop: the refusal names its class, "one
+catch-all per check", under no taught name, so neither a grep for the
+next command nor the coinage rule finds it, and a title does. A title
+names the command or its subject in that day's words (the `pr` entries
+say "pull"; two `gate launch` entries say "launch" alone), so the step
+greps the titles for each word of the command and for its module's
+name, as whole words (`pr` matches 47 of the log's 192 titles with
+`grep -i` and 8 with `grep -iw`). The step lives in its own entry,
+since the log is read by heading, as the row's handoff change has one
+(the entry "A handoff is a label on an In Progress ticket, not a move
+back to Ready").
+
+Refused: the grep of the Refused lines alone (it names neither the
+command nor the next command in the case that made the step); a reader
+per entry (the entry "The review reads the decisions log by heading,
+and a help's reader reads its usage page with it" refused "a reader per
+decisions entry (one reader over the log's Refused and Doubts lines is
+the proportional form)" for the review, and one read of the entries the
+title greps list is the same proportion at the pickup).
+
+Doubts: a title grep misses an entry that decides the command under a
+title with none of the command's words (in the log before this change,
+15 entries name doctor in their bodies alone, among them "No profile
+for the origin, and no `[gate]` table, are profile errors naming what
+to add"), and a renamed command's older entries keep the old name; the
+law pass's decisions reader, which reads the log by heading against
+the diff at the review, is the loop for both. A ticket whose block
+names no command (a shape, a page, a split, a process change) has no
+title to grep, and the step then reads nothing beyond the Refused lines
+holding its next commands; the same reader holds the change against
+every entry at the review. A sweep ticket's line names a file, a fix, a
+law and a ticket (the close checklist's filing rule) and no command, so
+a line whose file serves no command is read by its file's name in the
+titles and by its fix in the Refused lines alone.

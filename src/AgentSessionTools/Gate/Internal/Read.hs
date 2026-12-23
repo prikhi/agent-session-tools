@@ -9,6 +9,7 @@ module AgentSessionTools.Gate.Internal.Read
     ( -- * Where the files are
       gatesDirectory
     , recordPath
+    , logDirectory
     , logPath
 
       -- * The reads
@@ -62,20 +63,24 @@ recordPath :: StateDir -> GateName -> FilePath
 recordPath stateDir name = gatesDirectory stateDir </> T.unpack name.unGateName <> recordExtension
 
 
--- | A gate's log:
--- @\<log-dir\>/agent-session-tools/\<profile\>/\<checkout-key\>/\<name\>.log@;
--- the checkout key is 'checkoutKey' of the root, the same key the state
--- dir uses. From log dir @/tmp@, profile @example@,
--- root @/srv/example-repo@ and gate @build@ it is
+-- | Where a checkout's gate logs live: the profile's @[gate] log-dir@
+-- plus @agent-session-tools/\<profile\>/\<checkout-key\>/@; the
+-- checkout key is 'checkoutKey' of the root, the same key the state dir
+-- uses. From a @[gate] log-dir@ of @/tmp@, the profile @example@ and
+-- the root @/srv/example-repo@ it is
+-- @/tmp/agent-session-tools/example/-srv-example-repo@.
+logDirectory :: LogDir -> ProfileName -> FilePath -> FilePath
+logDirectory logDir profile root =
+    logDir.unLogDir </> "agent-session-tools" </> T.unpack profile.unProfileName </> checkoutKey root
+
+
+-- | A gate's log: @\<name\>.log@ under 'logDirectory'. From a @[gate]
+-- log-dir@ of @/tmp@, the profile @example@, the root
+-- @/srv/example-repo@ and the gate @build@ it is
 -- @/tmp/agent-session-tools/example/-srv-example-repo/build.log@.
 logPath :: LogDir -> ProfileName -> FilePath -> GateName -> FilePath
 logPath logDir profile root name =
-    logDir.unLogDir
-        </> "agent-session-tools"
-        </> T.unpack profile.unProfileName
-        </> checkoutKey root
-        </> T.unpack name.unGateName
-            <> ".log"
+    logDirectory logDir profile root </> T.unpack name.unGateName <> ".log"
 
 
 -- | What a read of a gate's log found.

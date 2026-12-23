@@ -137,6 +137,7 @@ import AgentSessionTools.Gate
     , launchRefusalExit
     , launchedCodec
     , launchedExit
+    , logDirectory
     , logPath
     , namedGateRefusalExit
     , recordPath
@@ -208,6 +209,17 @@ recordTests =
             gatesDirectory stateDir
         assertEqual "the record" "/state/agent-session-tools/example/-srv-example-repo/gates/demo.json" recordFile
         assertEqual "the log" "/tmp/agent-session-tools/example/-srv-example-repo/demo.log" logFile
+    , testCase
+        ( "the gate log dir: log-dir, agent-session-tools, the profile's name as written, the checkout key;"
+            <> " the log is <name>.log in it"
+        )
+        $ do
+            let dir = logDirectory (LogDir "/tmp") (ProfileName "example") root
+                otherDir = "/tmp/agent-session-tools/Other/-srv-example-repo"
+            assertEqual "the gate log dir" "/tmp/agent-session-tools/example/-srv-example-repo" dir
+            assertEqual "the log in it" (dir </> "demo.log") logFile
+            assertEqual "another profile's gate log dir, its capital kept" otherDir $
+                logDirectory (LogDir "/tmp") (ProfileName "Other") root
     , testCase
         "the help's state file is the path rule's: gates/<name>.json under the state dir"
         $ do

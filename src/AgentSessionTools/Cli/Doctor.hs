@@ -16,16 +16,18 @@ import AgentSessionTools.Cli.Types (Command (..))
 import AgentSessionTools.Exit (Exit (..))
 
 
--- | @doctor@: the six checks.
+-- | @doctor@: the seven checks.
 doctor :: Node
 doctor =
     leaf
         Spec
             { name = "doctor"
             , help =
-                "Check that this machine can run the tool here: a profile matches the checkout's origin, "
-                    <> "gh is logged in, the token is readable, the state dir is writable, git and gh are present; "
-                    <> "one line per check, with where it ran and what it cost."
+                "Run it first in a checkout, and when another command's error line names it. Check that this "
+                    <> "machine can run the tool here: a profile matches the checkout's origin, gh is logged in, the "
+                    <> "token is readable, the state dir is writable, git and gh are present, and the gate log dir "
+                    <> "is writable (skipped when the profile has no [gate] table, or, when the state dir line "
+                    <> "skips, with that line's reason). One line per check, with where it ran and what it cost."
             , exits = doctorExitHelp
             , requests = doctorRequests
             , stateFiles = "none"
@@ -77,7 +79,10 @@ scanRequests = 0
 -- what each means here: the one list, which
 -- 'AgentSessionTools.Doctor.doctorExit' ranges over.
 doctorExitHelp :: [(Exit, String)]
-doctorExitHelp = [(Done, "every check passed"), (SubjectFailed, "a check is broken")]
+doctorExitHelp =
+    [ (Done, "no check is broken (a check may be skipped)")
+    , (SubjectFailed, "a check is broken")
+    ]
 
 
 -- | @scan@'s exits beyond 2 and 6 (which every command shares) with what
