@@ -27,7 +27,7 @@ import AgentSessionTools.GitHub.Types (NextCommand, NonZeroExit)
 import AgentSessionTools.Process (ProgramNotStartedData)
 
 
--- | The six lines, in check order.
+-- | The seven lines, in check order.
 newtype DoctorReport = DoctorReport
     { lines :: [DoctorLine]
     -- ^ One per check, in the checks' order.
@@ -50,7 +50,8 @@ data DoctorLine = DoctorLine
     -- ^ What it found.
     , note :: Maybe Text
     -- ^ What the check found when there is something to show: a
-    -- program's version, the profile's name, the state dir.
+    -- program's version, the profile's name, the state dir, the gate log
+    -- dir.
     }
     deriving stock (Eq, Show, Generic)
 
@@ -58,7 +59,8 @@ data DoctorLine = DoctorLine
 instance ToJSON DoctorLine
 
 
--- | The checks, in order.
+-- | The checks, in order; the gate log dir check runs only when the
+-- state dir check runs and the profile has a @[gate]@ table.
 data DoctorCheck
     = -- | A profile matches the checkout's origin.
       ProfileMatchesOrigin
@@ -72,6 +74,10 @@ data DoctorCheck
       GitPresent
     | -- | gh answers @--version@.
       GhPresent
+    | -- | The gate log dir, the profile's @[gate] log-dir@ plus
+      -- @agent-session-tools/\<profile\>/\<checkout-key\>/@, can be
+      -- created and takes a file.
+      GateLogDirWritable
     deriving stock (Eq, Show, Bounded, Enum, Generic)
 
 
@@ -112,7 +118,7 @@ instance ToJSON Result
 
 -- | Why a check did not run.
 data SkipReason
-    = -- | The state check needs a profile.
+    = -- | The state dir and gate log dir checks need a profile.
       NoProfileForOrigin
     | -- | The login and token checks need gh.
       GhMissing
@@ -120,11 +126,13 @@ data SkipReason
       -- not answer @--version@: it could not be started, or it exited
       -- nonzero; the gh present line says which.
       GhCouldNotStart
-    | -- | The profile and state checks need git.
+    | -- | The profile, state dir and gate log dir checks need git.
       GitMissing
-    | -- | The state check needs the profile line, and that line is broken:
-      -- the origin could not be read.
+    | -- | The state dir and gate log dir checks need the profile line,
+      -- and that line is broken: the origin could not be read.
       ProfileLineBroken
+    | -- | The gate log dir check needs a @[gate]@ table in the profile.
+      NoGateTable
     deriving stock (Eq, Show, Bounded, Enum, Generic)
 
 
@@ -157,8 +165,9 @@ data DoctorFailureReason
       NotLoggedIn
     | -- | gh printed no token.
       TokenUnreadable
-    | -- | The state dir refused a probe file: the dir.
-      StateDirNotWritable FilePath
+    | -- | A dir refused a probe file: the dir; the line's check says
+      -- which dir.
+      DirNotWritable FilePath
     | -- | git or gh is not installed: which.
       ProgramMissing Text
     | -- | git or gh is installed but exited nonzero on @--version@: which,

@@ -44,7 +44,7 @@ runDoctor shared = do
         profile <- case (setting.checkout.value, profileInUse setting) of
             (Right checkout, Just entry) -> do
                 stateDir <- liftIO $ stateDirectory entry.name checkout.root
-                pure $ Just ProfileFound {entry, stateDir}
+                pure $ Just ProfileFound {entry, stateDir, root = checkout.root}
             _ -> pure Nothing
         report <-
             doctor

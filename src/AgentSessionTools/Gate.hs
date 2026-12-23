@@ -86,6 +86,7 @@ module AgentSessionTools.Gate
       -- * Where the files are, and the supervisor's argv
     , gatesDirectory
     , recordPath
+    , logDirectory
     , logPath
     , supervisorArgv
     ) where
@@ -140,6 +141,7 @@ import AgentSessionTools.Gate.Internal.Launch
 import AgentSessionTools.Gate.Internal.Read
     ( GateReading (..)
     , gatesDirectory
+    , logDirectory
     , logPath
     , readGate
     , readRecord

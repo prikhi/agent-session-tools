@@ -33,7 +33,9 @@ Words these docs use, each defined once:
   shape is the JSON's.
 - A gate: a build or test command a session starts and waits on; detached:
   started as a child in its own process session, so it outlives the
-  harness's 600 s foreground command.
+  harness's 600 s foreground command. The gate log dir: the directory a
+  checkout's gate logs live in, the profile's `[gate] log-dir` plus
+  `agent-session-tools/<profile>/<checkout-key>/`, built by `logDirectory`.
 - The supervisor: the detached `gate run` process that `gate launch` starts;
   it runs the gate's command, writes the record and ends the log with the
   `EXIT=<code>` line. The record: a gate's launch record, the state file

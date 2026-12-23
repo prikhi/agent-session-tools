@@ -86,9 +86,12 @@
   (`otherPaths`: a socket, a named pipe; a read of one fails, a stand-in
   for the real disk, where a named pipe's read blocks), the paths whose
   kind read is refused (`kindRefused`, apart from `readRefused`), and a
-  clock that never waits. The world lives in a state effect, so what a
-  program writes it reads back; every GitHub call and every program run
-  is logged as a typed `FakeCall`, which the request-count tests read.
+  clock that never waits (`runClockFake`; `runClockFakeStepping` is the
+  same clock moved on by a step at every read of the time, so a timed
+  line's cost is the step: `DoctorTest`'s cost case). The world lives in
+  a state effect, so what a program writes it reads back; every GitHub
+  call and every program run is logged as a typed `FakeCall`, which the
+  request-count tests read.
   The kind read (`PathKind`) answers from the links, the disk, the
   execute-bit and other-kind fields and the directories the disk holds
   or that a held file's path implies, and refuses only where
@@ -548,6 +551,22 @@
   profile whose `[census.procedures]` holds a row named `git-push`, each
   command stops with one line naming `<profiles dir>/<profile>.toml` as
   the file to edit.
+
+  Two more feed `doctor`, the same way, in
+  `Console.AgentSessionTools.Command.Doctor`'s `runDoctor`: the state dir
+  from the profile's name and the checkout root (`stateDir <- liftIO $
+  stateDirectory entry.name checkout.root`; `stateDirectory` is tested in
+  `StateTest`), and the checkout root handed in `ProfileFound` (`root =
+  checkout.root`), from which `doctor` resolves the gate log dir
+  (`logDirectory` is tested in `GateTest`, the resolution in
+  `DoctorTest`). A wiring that handed the working directory instead would
+  pass the suite; a doctor run from a subdirectory `sub` of the checkout
+  would then print `<checkout-key>-sub` where `gate launch` writes under
+  `<checkout-key>`. Their live run at the close, as `DoctorTest`'s
+  coverage-gap note lists it: from a subdirectory of a checkout, doctor's
+  `state dir writable` note is the dir that holds the `gates/` dir of the
+  record `gate launch` keeps, and its `gate log dir writable` note is the
+  dir of the log path `gate launch` prints.
 - `ModuleRulesTest`: the module rules over the real tree, and over decoys
   that break each one (a Main too long or importing a command; a suite Main
   importing a wiring module; an Internal module with no fence; a module

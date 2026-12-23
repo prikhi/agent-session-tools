@@ -1,0 +1,62 @@
+{
+  "lines": [
+    {
+      "check": "ProfileMatchesOrigin",
+      "note": "profile example",
+      "ran": "Local",
+      "result": {"tag": "Ok"},
+      "spent": 6
+    },
+    {
+      "check": "GhLoggedIn",
+      "note": null,
+      "ran": "AtGitHub",
+      "result": {"tag": "Ok"},
+      "spent": 0
+    },
+    {
+      "check": "TokenReadable",
+      "note": null,
+      "ran": "Local",
+      "result": {"tag": "Ok"},
+      "spent": 0
+    },
+    {
+      "check": "StateDirWritable",
+      "note": "/state/agent-session-tools/example/-srv-example-repo",
+      "ran": "Local",
+      "result": {"tag": "Ok"},
+      "spent": 0
+    },
+    {
+      "check": "GitPresent",
+      "note": "git version 2.49.0",
+      "ran": "Local",
+      "result": {"tag": "Ok"},
+      "spent": 0
+    },
+    {
+      "check": "GhPresent",
+      "note": "gh version 2.74.2",
+      "ran": "Local",
+      "result": {"tag": "Ok"},
+      "spent": 0
+    },
+    {
+      "check": "GateLogDirWritable",
+      "note": null,
+      "ran": "Local",
+      "result": {
+        "contents": {
+          "next": "chmod u+wx '/tmp/agent-session-tools'",
+          "reason": {
+            "contents": "/tmp/agent-session-tools/example/-srv-example-repo",
+            "tag": "DirNotWritable"
+          }
+        },
+        "tag": "Broken"
+      },
+      "spent": 0
+    }
+  ]
+}

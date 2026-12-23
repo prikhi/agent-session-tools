@@ -1,14 +1,19 @@
 {- | @agent-session-tools doctor@: whether this machine can run the tool
 here, one line per check, in order: a profile matches the checkout's
 origin, gh is logged in, the token is readable, the state dir is
-writable, git and gh are present. Every line says where the check ran
-and what it cost; a broken line names what to do next; a check that did
-not run costs 0. The checks run through the effects, so the fakes answer
-them in tests; the clock is read through 'Clock' only. The checkout's
-origin comes in the input, timed by the wiring through 'timed'. The
-token is read through 'Token' and never kept: doctor runs without one.
-The report and its exit function are "AgentSessionTools.Doctor.Types",
-exported from here as well.
+writable, git and gh are present, and the gate log dir is writable
+(skipped when the profile has no @[gate]@ table, or, when the state dir
+line skips, with that line's reason). Every line says where the check ran
+and what it cost; a broken line names what to do next; a check skipped
+before it started costs 0. The checks run through the effects, so the
+fakes answer them in tests; the clock is read through 'Clock' only. The
+checkout's origin comes in the input, timed by the wiring through
+'timed'. The token is read through 'Token' and never kept: doctor runs
+without one. The gate log dir comes from the gate commands' own path
+function, 'logDirectory', which names the directory every gate log of
+this checkout lives in. So the dir doctor prints is the one the gate
+commands write to. The report and its exit function are
+"AgentSessionTools.Doctor.Types", exported from here as well.
 -}
 module AgentSessionTools.Doctor
     ( -- * The report
@@ -59,6 +64,7 @@ import AgentSessionTools.Doctor.Types
     , doctorExit
     )
 import AgentSessionTools.Files (FileFailure (..), FileProblem (..), Files, pathExists, removeFile, writeBytes)
+import AgentSessionTools.Gate (logDirectory)
 import AgentSessionTools.Git (GitExitedData (..), GitFailure (..), GitOutputUnexpectedData (..), GitRead (..))
 import AgentSessionTools.GitHub.Types (NextCommand (..), renderRepository)
 import AgentSessionTools.Process
@@ -73,13 +79,14 @@ import AgentSessionTools.Process
     , runProgramWithout
     )
 import AgentSessionTools.Profile
-    ( Profile (..)
+    ( GateProfile (..)
+    , Profile (..)
     , ProfileEntry (..)
     , ProfileName (..)
     , RepositoryProfile (..)
     , originRepository
     )
-import AgentSessionTools.State (StateDir (..), stateFilePath)
+import AgentSessionTools.State (StateDir (..))
 import AgentSessionTools.Text (decodeLenient, firstLine, quoted)
 import AgentSessionTools.Token (TokenError (..), ghHost, ghProgram, ghTokenVariables, readGhToken)
 
@@ -91,21 +98,36 @@ data DoctorInput = DoctorInput
     -- could not say, timed by the wiring.
     , profile :: Maybe ProfileFound
     -- ^ The profile the run uses, by @--profile NAME@ or by the origin,
-    -- with its state dir; 'Nothing' when there is none, or no checkout.
+    -- with its state dir and the checkout's root; 'Nothing' when there
+    -- is none, or no checkout.
     , profilesDir :: FilePath
     -- ^ Where profiles live; the next command for a missing one writes
     -- there.
     }
 
 
--- | The profile a run uses, and the state dir that goes with it.
+-- | The profile a run uses, the state dir that goes with it, and the
+-- checkout it was found for.
 data ProfileFound = ProfileFound
     { entry :: ProfileEntry
     -- ^ The profile, by name.
     , stateDir :: StateDir
     -- ^ Its state dir for this checkout.
+    , root :: FilePath
+    -- ^ The root of the checkout the profile was found for.
     }
     deriving stock (Eq, Show)
+
+
+-- | The found profile's gate log dir: 'logDirectory' of the profile's
+-- @[gate] log-dir@, its name and the checkout's root; 'Nothing'
+-- without a @[gate]@ table. For the example profile with
+-- @[gate] log-dir = "/tmp"@ and the root @/srv/example-repo@ it is
+-- @Just "/tmp/agent-session-tools/example/-srv-example-repo"@.
+gateLogDir :: ProfileFound -> Maybe FilePath
+gateLogDir found = directoryOf <$> found.entry.profile.gate
+  where
+    directoryOf table = logDirectory table.logDir found.entry.name found.root
 
 
 -- | A value and what reading it cost.
@@ -128,8 +150,9 @@ timed action = do
 
 
 -- | Run the checks: the two versions first; the login and the token read
--- when gh answered; the state dir probe when there is a profile; then
--- the lines in order.
+-- when gh answered; the state dir probe and the gate log dir probe,
+-- each on the dir 'stateDirPlan' or 'gateLogDirPlan' names, or skipped
+-- for the reason the plan gives; then the lines in order.
 doctor :: (Process :> es, Files :> es, Clock :> es) => DoctorInput -> Eff es DoctorReport
 doctor input = do
     gh <- timed $ runProgram ghVersionArgv
@@ -137,29 +160,32 @@ doctor input = do
     let ghSkip = ghSkipReason gh.value
     login <- whenAnswered ghSkip $ timed $ runProgramWithout ghTokenVariables ghStatusArgv
     token <- whenAnswered ghSkip $ timed $ void <$> readGhToken ghProgram
-    state <- case (input.origin.value, input.profile) of
-        (Right _, Just found) -> Just <$> timed (probe found.stateDir)
-        _ -> pure Nothing
+    stateProbe <- traverse (timed . probe) $ stateDirPlan input
+    gateProbe <- traverse (timed . probe) $ gateLogDirPlan input
     pure
         DoctorReport
             { lines =
                 [ profileLine input
                 , loginLine login
                 , tokenLine token
-                , stateLine input state
+                , dirLine StateDirWritable stateProbe
                 , presentLine GitPresent "git" git
                 , presentLine GhPresent "gh" gh
+                , dirLine GateLogDirWritable gateProbe
                 ]
             }
   where
     whenAnswered skip action = maybe (Right <$> action) (pure . Left) skip
+    -- A probe file written under the dir (the write makes the dir and
+    -- its parents) and removed: the dir when the write landed, else the
+    -- dir's failure, built from the write's problem.
     probe directory = do
-        let file = stateFilePath directory ".doctor-probe"
+        let file = directory </> ".doctor-probe"
         written <- writeBytes file ""
         removeFile file
         case written of
-            Right () -> pure $ Right ()
-            Left failure -> Left <$> stateFailure directory failure.problem
+            Right () -> pure $ Right directory
+            Left failure -> Left <$> dirFailure directory failure.problem
 
 
 -- | @gh auth status --hostname github.com@: the one request (gh checks
@@ -188,6 +214,34 @@ ghSkipReason = \case
         | otherwise -> Just GhCouldNotStart
     Left (ProgramNotFound _) -> Just GhMissing
     Left _ -> Just GhCouldNotStart
+
+
+-- | Whether the state dir probe runs: the state dir when the origin
+-- was read and a profile was found, else why not.
+stateDirPlan :: DoctorInput -> Either SkipReason FilePath
+stateDirPlan input = (.stateDir.unStateDir) <$> foundProfile input
+
+
+-- | Whether the gate log dir probe runs: the gate log dir when the
+-- state dir probe runs and the profile has a @[gate]@ table, else why
+-- not. The state dir plan's skip reason comes first: without a profile
+-- the gate log dir line says so, not that a table is missing.
+gateLogDirPlan :: DoctorInput -> Either SkipReason FilePath
+gateLogDirPlan input = do
+    found <- foundProfile input
+    maybe (Left NoGateTable) Right $ gateLogDir found
+
+
+-- | The profile both dir probes use, when the origin was read and a
+-- profile was found; else the reason neither probe runs, the first
+-- clause that fits winning: git missing; any other failure of the
+-- origin read (the profile line broken); no profile for the origin.
+foundProfile :: DoctorInput -> Either SkipReason ProfileFound
+foundProfile input = case (input.origin.value, input.profile) of
+    (Left (GitUnavailable (ProgramNotFound _)), _) -> Left GitMissing
+    (Left _, _) -> Left ProfileLineBroken
+    (Right _, Nothing) -> Left NoProfileForOrigin
+    (Right _, Just found) -> Right found
 
 
 -- | A profile matches the origin: the profile in use names the
@@ -261,20 +315,17 @@ tokenLine = \case
         Left (GhNoToken _) -> line TokenReadable Local token.spent (broken TokenUnreadable ghLogin) Nothing
 
 
--- | The state dir is writable: a probe file landed in it and was removed.
--- Not run with git missing, with the profile line broken, or with no
--- profile for the origin; the skip says which.
-stateLine :: DoctorInput -> Maybe (Timed (Either DoctorFailure ())) -> DoctorLine
-stateLine input = \case
-    Nothing -> case input.origin.value of
-        Left (GitUnavailable (ProgramNotFound _)) -> skipped StateDirWritable (Milliseconds 0) GitMissing
-        Left _ -> skipped StateDirWritable (Milliseconds 0) ProfileLineBroken
-        Right _ -> skipped StateDirWritable (Milliseconds 0) NoProfileForOrigin
-    Just probe -> case (input.profile, probe.value) of
-        (Just found, Right ()) ->
-            line StateDirWritable Local probe.spent Ok $ Just $ T.pack found.stateDir.unStateDir
-        (Just _, Left failure) -> line StateDirWritable Local probe.spent (Broken failure) Nothing
-        (Nothing, _) -> skipped StateDirWritable probe.spent NoProfileForOrigin
+-- | A dir is writable: a probe file landed in it and was removed, and
+-- the note is the dir. Skipped at no cost when its plan ('stateDirPlan'
+-- or 'gateLogDirPlan') gave a skip reason in place of a dir; the skip
+-- says why. Broken with the probe's failure, which names the command
+-- that mends or diagnoses the dir.
+dirLine :: DoctorCheck -> Either SkipReason (Timed (Either DoctorFailure FilePath)) -> DoctorLine
+dirLine check = \case
+    Left reason -> skipped check (Milliseconds 0) reason
+    Right probe -> case probe.value of
+        Right directory -> line check Local probe.spent Ok $ Just $ T.pack directory
+        Left failure -> line check Local probe.spent (Broken failure) Nothing
 
 
 -- | A program is present: @--version@ exited zero, and its first line is
@@ -331,23 +382,26 @@ install :: Text -> NextCommand
 install program = NextCommand $ "nix profile install 'nixpkgs#" <> program <> "'"
 
 
--- | The state dir's failure, with the command that mends or diagnoses
--- it, each on the nearest ancestor that exists (the dir itself may not
--- yet): for a permission problem, @chmod@; for a full disk, @df@; for a
--- path of the wrong kind or any other IO failure, @ls -ld@, which shows
--- the kind and the permissions behind it; for a missing dir, or one
--- reported as already there, @mkdir -p@ on the dir.
-stateFailure :: (Files :> es) => StateDir -> FileProblem -> Eff es DoctorFailure
-stateFailure directory problem = do
-    ancestor <- nearestExisting directory.unStateDir
+-- | A dir's refusal of the probe file: the reason names the dir. The
+-- next command mends or diagnoses the cause on the nearest existing
+-- ancestor, which is the dir itself when the dir exists; @mkdir -p@
+-- alone takes the dir. For a permission problem, @chmod u+wx@: a dir
+-- is made in a parent only with the parent's write bit and search bit
+-- both set, so @u+w@ alone leaves the same failure. For a full disk,
+-- @df@. For a path of the wrong kind or any other IO failure, @ls -ld@,
+-- which shows the kind and the permissions behind it. For a missing
+-- dir, or one reported as already there, @mkdir -p@ on the dir.
+dirFailure :: (Files :> es) => FilePath -> FileProblem -> Eff es DoctorFailure
+dirFailure directory problem = do
+    ancestor <- nearestExisting directory
     let next = NextCommand $ case problem of
-            NoPermission -> "chmod u+w " <> quoted (T.pack ancestor)
+            NoPermission -> "chmod u+wx " <> quoted (T.pack ancestor)
             DiskFull -> "df -h " <> quoted (T.pack ancestor)
             WrongKind -> "ls -ld " <> quoted (T.pack ancestor)
             OtherIO _ -> "ls -ld " <> quoted (T.pack ancestor)
-            Missing -> "mkdir -p " <> quoted (T.pack directory.unStateDir)
-            AlreadyThere -> "mkdir -p " <> quoted (T.pack directory.unStateDir)
-    pure DoctorFailure {reason = StateDirNotWritable directory.unStateDir, next}
+            Missing -> "mkdir -p " <> quoted (T.pack directory)
+            AlreadyThere -> "mkdir -p " <> quoted (T.pack directory)
+    pure DoctorFailure {reason = DirNotWritable directory, next}
 
 
 -- | The path itself when it exists, else its nearest ancestor that does;

@@ -231,39 +231,100 @@ reportTests =
         let text = renderDoctor mixed
             lines' = T.lines text
         assertPlainAscii text
-        take 1 lines' @?= ["FAIL: 1 check broken, 3 checks passed, 2 checks skipped"]
-        length lines' @?= 7
-        map (T.take 4) (drop 1 lines') @?= ["OK  ", "SKIP", "FAIL", "SKIP", "OK  ", "OK  "]
+        take 1 lines' @?= ["FAIL: 1 check broken, 3 checks passed, 3 checks skipped"]
+        length lines' @?= 8
+        map (T.take 4) (drop 1 lines') @?= ["OK  ", "SKIP", "FAIL", "SKIP", "OK  ", "OK  ", "SKIP"]
         length (List.nub $ map (T.length . fst . T.breakOn " ms  ") (drop 1 lines')) @?= 1
         assertContains "profile matches origin" text
         assertContains "github" text
         assertContains "gh is not logged in; next: gh auth login --hostname github.com" text
         assertContains "skipped: no profile for this origin" text
         assertContains "git version 2.49.0" text
+        assertContains "gate log dir writable   local        0 ms  skipped: no profile for this origin" text
         T.takeWhile (/= '\n') (renderDoctor DoctorReport {lines = take 1 mixed.lines}) @?= "OK: 1 check passed"
-    , testCase "doctor: every skip reason and every failure reason renders as its own words, in ASCII" $ do
-        let skipLine reason = DoctorLine StateDirWritable Local (Milliseconds 0) (Skip reason) Nothing
-            brokenLine reason =
-                DoctorLine StateDirWritable Local (Milliseconds 0) (Broken $ DoctorFailure reason next) Nothing
+    , testCase "doctor: every check renders as its own words in the check column, by enumeration" $ do
+        let report = DoctorReport [DoctorLine check Local (Milliseconds 0) Ok Nothing | check <- [minBound .. maxBound]]
+        -- The check column follows the 6-wide mark and is 24 wide (the renderer's widths).
+        map (T.strip . T.take 24 . T.drop 6) (drop 1 $ T.lines $ renderDoctor report)
+            @?= [ "profile matches origin"
+                , "gh logged in"
+                , "token readable"
+                , "state dir writable"
+                , "git present"
+                , "gh present"
+                , "gate log dir writable"
+                ]
+    , testCase "doctor: every skip reason and every failure reason renders as its own words, by enumeration" $ do
+        -- The check is a carrier: every reason rides a state dir line, so one report shows each reason's
+        -- words; the words are pinned whole, so a dropped word fails.
+        let carrier result = DoctorLine StateDirWritable Local (Milliseconds 0) result Nothing
             next = NextCommand "agent-session-tools doctor"
-            text = renderDoctor $ DoctorReport $ map skipLine [minBound .. maxBound] <> map brokenLine everyReason
+            report = DoctorReport $ map (carrier . Skip) [minBound .. maxBound] <> map (carrier . broken) everyReason
+            broken reason = Broken $ DoctorFailure reason next
+            text = renderDoctor report
+            skips =
+                map
+                    ("skipped: " <>)
+                    [ "no profile for this origin"
+                    , "gh is missing"
+                    , "gh could not start"
+                    , "git is missing"
+                    , "the profile line is broken"
+                    , "the profile has no [gate] table"
+                    ]
+            failures =
+                map
+                    (<> "; next: agent-session-tools doctor")
+                    [ "no profile matches origin git@github.com:example-org/example-repo.git"
+                    , "the origin could not be read: git exited 128 finding the checkout root: fatal: not a repository"
+                    , "gh is not logged in"
+                    , "gh printed no token"
+                    , "not writable: /state/x"
+                    , "git is not installed or not on the PATH"
+                    , "gh --version exited 3: boom"
+                    , "gh could not be started: a fault"
+                    ]
         assertPlainAscii text
-        mapM_
-            (`assertContains` text)
-            [ "no profile for this origin"
-            , "gh is missing"
-            , "gh could not start"
-            , "git is missing"
-            , "the profile line is broken"
-            , "no profile matches origin git@github.com:example-org/example-repo.git"
-            , "the origin could not be read: git exited 128 finding the checkout root: fatal: not a repository"
-            , "gh is not logged in"
-            , "gh printed no token"
-            , "gh could not be started: a fault"
-            , "not writable: /state/x"
-            , "git is not installed or not on the PATH"
-            , "gh --version exited 3: boom"
-            ]
+        map detailOf (drop 1 $ T.lines text) @?= skips <> failures
+    , testCase
+        ( "doctor: a control character in a note, or in a reason's dir, origin or program line, becomes ?;"
+            <> " the next command keeps every character, so it runs as it is"
+        )
+        $ do
+            let noted = DoctorLine StateDirWritable Local (Milliseconds 0) Ok (Just "/state/a\rb")
+                refused =
+                    DoctorLine
+                        GateLogDirWritable
+                        Local
+                        (Milliseconds 0)
+                        (Broken $ DoctorFailure (DirNotWritable "/tmp/a\rb") (NextCommand "chmod u+wx '/tmp/a\rb'"))
+                        Nothing
+                unmatched =
+                    DoctorLine
+                        ProfileMatchesOrigin
+                        Local
+                        (Milliseconds 0)
+                        (Broken $ DoctorFailure (OriginMatchesNoProfile "git@example.com:a\rb.git") next)
+                        Nothing
+                -- A --version that writes a colour escape to stderr: the escape's ESC folds, its letters stay.
+                exited =
+                    DoctorLine
+                        GhPresent
+                        Local
+                        (Milliseconds 0)
+                        (Broken $ DoctorFailure (ProgramExited exitedData) next)
+                        Nothing
+                exitedData = ProgramExitedData {program = "gh", code = code3, line = "\ESC[31mboom"}
+                next = NextCommand "agent-session-tools doctor"
+                text = renderDoctor $ DoctorReport [noted, refused, unmatched, exited]
+            -- The next command keeps its carriage return, so the verdict line alone is asserted ASCII.
+            assertVerdictAscii text
+            map detailOf (drop 1 $ T.lines text)
+                @?= [ "/state/a?b"
+                    , "not writable: /tmp/a?b; next: chmod u+wx '/tmp/a\rb'"
+                    , "no profile matches origin git@example.com:a?b.git; next: agent-session-tools doctor"
+                    , "gh --version exited 3: ?[31mboom; next: agent-session-tools doctor"
+                    ]
     , testCase "scan: the verdict first, then one line per hit: its kind, its site and the term as configured" $ do
         let text = renderScan hits
         assertPlainAscii text
@@ -380,12 +441,15 @@ reportTests =
         assertContains "\"filesScanned\":3" text
     ]
   where
+    -- What a doctor line found: the text after its cost column.
+    detailOf = T.drop (T.length costMark) . snd . T.breakOn costMark
+    costMark = " ms  "
     everyReason =
         [ OriginMatchesNoProfile "git@github.com:example-org/example-repo.git"
         , OriginUnreadable notARepository
         , NotLoggedIn
         , TokenUnreadable
-        , StateDirNotWritable "/state/x"
+        , DirNotWritable "/state/x"
         , ProgramMissing "git"
         , ProgramExited ProgramExitedData {program = "gh", code = code3, line = "boom"}
         , ProgramNotStartable ProgramNotStartedData {program = "gh", why = "a fault"}
@@ -1297,7 +1361,10 @@ everyLiveness :: [Liveness]
 everyLiveness = [Running, Passed, Failed code3, Vanished]
 
 
--- | A report with every result kind.
+-- | A report with every result kind, for the renderer alone: its lines
+-- are hand-built, so it pairs results doctor never pairs (an OK profile
+-- line beside the two dir lines skipped for the same reason, no profile
+-- for the origin).
 mixed :: DoctorReport
 mixed =
     DoctorReport
@@ -1312,6 +1379,7 @@ mixed =
         , DoctorLine StateDirWritable Local (Milliseconds 0) (Skip NoProfileForOrigin) Nothing
         , DoctorLine GitPresent Local (Milliseconds 1200) Ok (Just "git version 2.49.0")
         , DoctorLine GhPresent Local (Milliseconds 3) Ok (Just "gh version 2.74.2")
+        , DoctorLine GateLogDirWritable Local (Milliseconds 0) (Skip NoProfileForOrigin) Nothing
         ]
 
 

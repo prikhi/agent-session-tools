@@ -1,7 +1,10 @@
 {- | The text of the @doctor@ report: the verdict with the counts, then
 one aligned line per check: the mark, the check, where it ran, what it
-cost, and what it found or why it did not run. ASCII only; the first
-line answers.
+cost, and what it found or why it did not run. The tool's own words are
+ASCII. A note and a reason are echoed text, folded through 'plainText'.
+A next command keeps every character, a control character in its dir
+included, since it runs as it is and a folded one would run on another
+path. The first line answers.
 -}
 module AgentSessionTools.Doctor.Render
     ( renderDoctor
@@ -27,12 +30,17 @@ import AgentSessionTools.Doctor
 import AgentSessionTools.Git (describeGitFailure)
 import AgentSessionTools.GitHub.Types (NextCommand (..), NonZeroExit (unNonZeroExit))
 import AgentSessionTools.Process (ProgramNotStartedData (..))
-import AgentSessionTools.Text (count, showText)
+import AgentSessionTools.Text (count, plainText, showText)
 
 
 -- | The verdict, then one line per check: the mark, the check, where it
--- ran, what it cost, and what it found or why it did not run. From a
--- report with one passing line the text is @OK: 1 check passed@, then
+-- ran, what it cost, and what it found or why it did not run. A note and
+-- a reason carry echoed text (a dir, an origin, a program's line), so
+-- each is folded through 'plainText'. A next command is printed as it
+-- is, a control character in its dir included: it runs as it is, and a
+-- folded @mkdir -p@ would make a dir named with a literal @?@. The
+-- @--json@ form keeps all three exact. From a report with one passing
+-- line the text is @OK: 1 check passed@, then
 -- @OK    profile matches origin  local        6 ms  profile example@.
 renderDoctor :: DoctorReport -> Text
 renderDoctor report = T.unlines $ verdict : map checkLine report.lines
@@ -65,9 +73,10 @@ renderDoctor report = T.unlines $ verdict : map checkLine report.lines
         Skip _ -> "SKIP"
         Broken _ -> "FAIL"
     detail entry = case entry.result of
-        Ok -> fromMaybe "" entry.note
+        Ok -> plainText $ fromMaybe "" entry.note
         Skip reason -> "skipped: " <> skipWords reason
-        Broken failure -> reasonWords failure.reason <> "; next: " <> failure.next.unNextCommand
+        Broken failure ->
+            plainText (reasonWords failure.reason) <> "; next: " <> failure.next.unNextCommand
 
 
 -- | A check as words.
@@ -79,6 +88,7 @@ checkWords = \case
     StateDirWritable -> "state dir writable"
     GitPresent -> "git present"
     GhPresent -> "gh present"
+    GateLogDirWritable -> "gate log dir writable"
 
 
 -- | Where a check ran, as a word.
@@ -96,6 +106,7 @@ skipWords = \case
     GhCouldNotStart -> "gh could not start"
     GitMissing -> "git is missing"
     ProfileLineBroken -> "the profile line is broken"
+    NoGateTable -> "the profile has no [gate] table"
 
 
 -- | Why a check is broken, as words.
@@ -105,7 +116,7 @@ reasonWords = \case
     OriginUnreadable failure -> "the origin could not be read: " <> describeGitFailure failure
     NotLoggedIn -> "gh is not logged in"
     TokenUnreadable -> "gh printed no token"
-    StateDirNotWritable directory -> "not writable: " <> T.pack directory
+    DirNotWritable directory -> "not writable: " <> T.pack directory
     ProgramMissing program -> program <> " is not installed or not on the PATH"
     ProgramExited exited ->
         exited.program <> " --version exited " <> showText exited.code.unNonZeroExit <> stderrLine exited.line

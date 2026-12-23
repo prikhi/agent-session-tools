@@ -47,6 +47,13 @@
         "tag": "Broken"
       },
       "spent": 0
+    },
+    {
+      "check": "GateLogDirWritable",
+      "note": "/tmp/agent-session-tools/example/-srv-example-repo",
+      "ran": "Local",
+      "result": {"tag": "Ok"},
+      "spent": 0
     }
   ]
 }
