@@ -1,9 +1,14 @@
 # Writing: haddocks, names, control flow and prose (read AGENTS.md first)
 
 The "bindings and docs" laws of `AGENTS.md`, each with the check that
-enforces it and, where one helps, an accepted and a rejected example. An
-example marked "in the tree" is quoted from it; the others are written for
-this file.
+enforces it and, where one helps, an accepted and a rejected example:
+haddocks, names, control flow and prose (a comment, a doc); a pull request
+body's shape is the process page's (`docs/agents/process.md`, its review
+table and close checklist). An example block marked "in the tree" is
+quoted from it, named by its file and declaration; the other blocks are
+written for this file; a fragment quoted inside a sentence (a name, a
+one-line haddock, a one-line declaration) carries no mark, and it changes
+with the code it quotes, as the Prose list says.
 
 ## Exports, imports and order
 
@@ -50,7 +55,8 @@ this file.
   transition, a page step) carries a worked example: an input and its
   output.
 
-Accepted, in the tree (`src/AgentSessionTools/Exit.hs`):
+Accepted, in the tree (`src/AgentSessionTools/Exit.hs`, `Exit`'s haddock
+and its first two constructors):
 
 ```haskell
 -- | How a run ended.
@@ -66,7 +72,8 @@ data Exit
       SubjectFailed
 ```
 
-Accepted, in the tree (`test/ModuleRulesTest.hs`), the fields of a record:
+Accepted, in the tree (`test/ModuleRulesTest.hs`, `Module`'s fields), each
+with its `-- ^` haddock after it:
 
 ```haskell
 -- | A source module.
@@ -78,7 +85,7 @@ data Module = Module
     }
 ```
 
-Rejected:
+Rejected, the same `Exit` written wrong:
 
 ```haskell
 data Exit
@@ -187,5 +194,14 @@ sortReply status retryAfter =
   of what the entry already dates, and it goes stale where the entry does
   not; a date inside an example value (the timestamp `transcript turns`
   prints, quoted in `docs/agents/cli.md`) is an example, not a record.
+- A block quoted from the tree, in any doc, is marked as a quote ("in the
+  tree", named by its file and declaration, as this page's two accepted
+  examples are) and changes in the same commit as the declaration it
+  quotes: the rule under the heading "Read first, by kind of change" of
+  `AGENTS.md`, "A doc changes in the same commit as the code it
+  describes". A fragment quoted inside a sentence (a name, a one-line
+  haddock, a one-line declaration) carries no mark, and the same rule
+  binds it: it changes in the same commit as the name, the haddock or the
+  declaration it quotes.
 - Nothing internal in a doc or an example: `example-org/example-repo`,
   `example-bot[bot]`, `example.com`.

@@ -15,22 +15,32 @@ rules every change obeys, the layout and the checks; the review table, the
 session process and the close checklist are `docs/agents/process.md`, read
 at pickup and at close, and the pickup rule itself is the tracker's project
 description, for the tickets; a session whose work is an issue takes its
-issue as `docs/agents/process.md` says (The two queues). `README.md` is for
-people and holds no rules.
+issue as `docs/agents/process.md` says (The two queues); a change with
+neither ticket nor issue takes the owner's kickoff instruction as its
+pickup rule (the Words list, A run). `README.md` is for people and holds
+no rules.
 
 Words these docs use, each defined once:
 
 - A session: one agent's time in a checkout, from its first message to
-  its last. A run: a session's work on one ticket, or on one issue, or
-  one bundled pull request (several tickets' work in one pull request),
-  from pickup to Done (for an issue, to the merge) or to a handoff; a
-  ticket run fills the whole review table, a sweep run (one sweep
-  ticket's or sweep issue's lines as one pull request) fills its sweep
-  tier, and a bundled pull request is a ticket run unless every ticket in
-  it is a sweep ticket. The harness: the agent runtime that runs the
-  session's commands, with a 600 s timeout on one foreground command (the
-  harness's Bash tool documents its `timeout` parameter as at most 600000
-  ms for a foreground command).
+  its last. A run: a session's work on one ticket, on one issue, on one
+  bundled pull request (several tickets' work in one pull request), or on
+  a change with neither ticket nor issue (for example a process change;
+  its pickup rule is the owner's kickoff instruction, the owner's text
+  that starts the session, in the place of the tracker's project
+  description, and that instruction is also its block), from pickup to
+  Done (for an issue or a change with neither, to the merge), to a
+  handoff, or to a hold's stop (a stop under an owner's hold on the push
+  or the merge, where the work stays claimed: the owner's line of
+  `docs/agents/process.md`); a ticket run fills the whole review table, a
+  sweep run (one sweep ticket's or sweep issue's lines as one pull
+  request) fills its sweep tier, a bundled pull request is a ticket run
+  unless every ticket in it is a sweep ticket, and a change with neither
+  fills the whole review table as a ticket run does, with no ticket
+  duties. The harness: the agent runtime that runs the session's
+  commands, with a 600 s timeout on one foreground command (the harness's
+  Bash tool documents its `timeout` parameter as at most 600000 ms for a
+  foreground command).
 - Wire: the JSON that GitHub or the harness writes, and the decoders that
   read it. A shape: a value's structure, its fields and their types; a wire
   shape is the JSON's.
@@ -73,19 +83,44 @@ Words these docs use, each defined once:
 - The two queues: the tracker's tickets and this repository's issues. The
   project's sessions, whose harness reaches the tracker, work from the
   tickets; the owner's own sessions, run outside the project with no
-  tracker, work from the issues. A session works from one queue, and the
-  claim rule (`docs/agents/process.md`, The two queues) keeps the two off
-  one piece of work.
+  tracker, work from the issues. A session works from one queue, or from
+  the owner's kickoff instruction for a change with neither ticket nor
+  issue, and the claim rule (`docs/agents/process.md`, The two queues)
+  keeps the two queues off one piece of work.
 - A ticket's block: the code block in the ticket that declares what the
   ticket adds.
 - The transcript: the log the harness keeps of a session, outside the tree.
   The run notes: the session's own record of a run, kept outside the tree
-  (its log with time stamps, the readers' reports, the gate logs), in a
-  directory under a notes root (the profile's `[census] notes-root`, where
-  the profile has one; else a directory of the session's own); the session
-  names them in the ticket's first comment, or, when its work is an issue,
-  by that directory's name (`<run>-run-notes`, never a path) in the pull
-  request body and in a handoff's last commit message.
+  (its log with time stamps, the briefs, the readers' reports, the gate
+  logs, the friction list), in a directory `<run>-run-notes` under a
+  notes root (the profile's `[census] notes-root`, where the profile has
+  one; else a directory of the session's own). `<run>` is the ticket's id
+  (for a bundled pull request, the lowest ticket id of the bundle), the
+  branch `issue-<N>` for an issue, or the branch's name for a change with
+  neither, each `/` in a branch's name read as `-`; a second session on
+  one machine that finds `<run>-run-notes` already there, left by an
+  earlier session, takes the next free number, `<run>-run-notes-2`, then
+  `-3`; a session that takes a handoff is such a session, since the
+  stopped session's notes are its own: on the same machine it reads that
+  directory, and it writes its own under the next free number. The
+  session names them by that directory's name, never a path: in its first
+  comment on the ticket (for a bundled pull request, on the ticket whose
+  id names them), or, when its work is an issue or a change with neither,
+  in the pull request body and in a handoff's last commit message; a
+  session that takes a handoff names its own `-2` directory the same way,
+  beside the earlier name.
+- The friction list: the run's lines on where a page failed it (left the
+  session unsure, wrong or improvising), `friction.md` under the run
+  notes, written as it happens; the close checklist's time table item in
+  `docs/agents/process.md` says what a line holds and where the list is
+  posted.
+- A scratch file: a session's own draft (a commit message, a patch, a
+  review's diff) that a branch must not add; a scratch pattern: a shell
+  glob over a file's own name (its base name, the last path component), in
+  the profile's `[scratch]` table, that names such files. "Scratch file"
+  and "scratch pattern" are the profile's terms; "scratch" before any
+  other noun (a scratch repository, a scratch config) keeps its plain
+  sense, a throwaway, whoever's it is.
 - A transcript record: one line of the transcript's jsonl, a JSON object
   with a `type` (never the gate's record above). The user: the person
   typing to the session, whose records the harness marks `human`. A turn:
@@ -98,9 +133,11 @@ Words these docs use, each defined once:
   where a ruling lands and a run resumes from; for a session whose work
   is an issue, this repository, a commit message and the pull request
   body, the issue itself carrying its body, the assignment, the fixed
-  comments and the labels alone; the run notes named in the ticket or in
-  the pull
-  request body hold the rest, on the machine that wrote them.
+  comments and the labels alone; for a change with neither ticket nor
+  issue, this repository, a commit message and the pull request body; the
+  run notes named in the ticket, in the pull request body or in a
+  handoff's last commit message hold the rest, on the machine that wrote
+  them.
 - A receipt: the evidence for a claim, a file and line or a command and its
   output.
 - A miss: a defect that reached reality (a red check, a revert, a reopened
@@ -385,7 +422,12 @@ Checked by: the suite; review.
 - Pushed history is never rewritten: no amend, rebase or reset of anything
   pushed; a flawed pushed commit gets a follow-up commit.
 - A commit names its files (an explicit pathspec), never the whole index; a
-  rename commit names both paths.
+  rename commit names both paths. The one exception is the commit that
+  ends a merge, which takes no pathspec, since git refuses a partial
+  commit during a merge (one reader's spike: `git commit -m Merge -- a.txt`
+  during a merge printed `fatal: cannot do a partial commit during a
+  merge.`), so `git status --short` is read before it and only the merge's
+  own files are staged.
 - A commit subject is Title Case with no ticket id.
 - Destructive git is never chained: commit, verify, merge, verify, then
   remove the branch or worktree, each a separate call.
@@ -402,6 +444,29 @@ Checked by: the suite; review.
   edit.
 - A diff stat is read after a structural edit; an unexpected deletion is
   investigated.
+- A merge from the base is read both ways: what of theirs breaks ours, and
+  what our branch added that their new code should now use; a change
+  needed either way goes in the merge commit, named in its message.
+  Conflict markers are counted by grep, never eyeballed, in this order:
+  1. the merge is committed (the one commit that takes no pathspec,
+     above);
+  2. each file the merge commit touched and still holds is listed:
+     `git diff --name-only --diff-filter=d HEAD^1 HEAD` lists them once
+     the merge commit exists, the files it deleted left out, since grep on
+     a missing file exits 2 with no count;
+  3. each listed file is counted,
+     `grep -c -E '^(<<<<<<< |=======$|>>>>>>> )' <file>`, the count read,
+     never the exit (grep exits 1 at a count of zero); a Markdown
+     underline of exactly seven `=` is a known false hit;
+  4. a count above zero is read in place (the same pattern with `-n`);
+  5. a marker found is mended by an amend of that unpushed merge:
+     `git add -- <the mended files>`, then `git commit --amend --no-edit`
+     (a merge's commit, which takes no pathspec); then the list of step 2
+     is run again on the amended merge and every file it lists is counted
+     again;
+  6. the merge is pushed only after every count reads zero or is the known
+     false hit, read in place (pushed history is never rewritten, so the
+     amend comes before the push).
 - A sandbox proves its isolation, with a receipt it produced itself, before
   any command that writes runs in it.
 
@@ -483,12 +548,18 @@ Checked by: the render tests; one test case per output law; `scan`.
   change that does a thing an entry refused.
 - At pickup the open, unassigned repository issue a ticket overlaps is
   claimed, then the ticket; a session whose work is an issue claims it
-  the same way; a ticket's handoff is written at a stop before Done (the
-  tracker's states: Ready, In Progress, Done, and the duplicate and
-  cancelled states a pickup or a close marks), and an issue's handoff is
-  written by
-  the session whose work is the issue, at a stop before the merge, each
-  as `docs/agents/process.md` says (The two queues).
+  the same way, and a change with neither ticket nor issue claims the
+  open, unassigned issue it overlaps the same way; at a stop before Done
+  or the merge the session hands off, or, under an owner's hold on the
+  push or the merge, makes the hold's stop in the handoff's place, where
+  the work stays claimed (the owner's line of `docs/agents/process.md`):
+  a ticket's handoff is written at a stop before Done (the tracker's
+  states: Ready, In Progress, Done, and the duplicate and cancelled states
+  a pickup or a close marks), an issue's handoff is written by the session
+  whose work is the issue, at a stop before the merge, and a change with
+  neither ticket nor issue hands off, at a stop before the merge, by its
+  branch pushed with a last commit saying what is next, each as
+  `docs/agents/process.md` says (The two queues).
 - Master takes no red: a red required check never merges.
 
 Checked by: the review table's miss-loop row; the milestone audit; the
@@ -603,14 +674,20 @@ leaves are under `Pull`).
 - `nix fmt` runs fourmolu and nixfmt in place.
 - The dev loop: `nix develop` (its hook points `core.hooksPath` at
   `.githooks` inside this checkout only, and only when the value differs),
-  then `cabal build all --enable-tests`, then `cabal test`; `hpack` after a
-  change to `package.yaml` or a new file under its globs; `hlint app src
-  test`; `markdownlint-cli2` for the docs.
+  then `cabal build all --enable-tests`, then `cabal test`; the session
+  runs `hpack` before `nix fmt` and before the gate whenever it changed
+  `package.yaml` or added, removed or renamed a file under its globs, or a
+  merge brought such a change (the `.cabal` file lists each module by
+  name, so a removed or renamed one leaves a stale line; fourmolu reads a
+  module's extensions from its component, so `nix fmt` refuses a module
+  `hpack` has not seen); `hlint app src test`; `markdownlint-cli2` for
+  the docs.
 - The pre-push hook (`.githooks/pre-push`) runs `scan` (the private-terms
-  scan over the tracked files and the commits about to leave: their messages
-  and their added lines) and refuses the push when it exits nonzero: through
-  `cabal run` inside the dev shell, else through
-  `nix run .#agent-session-tools`.
+  scan over the tracked files and the commits about to leave, their messages
+  and their added lines, and, when the profile in use has a scratch
+  pattern, the scratch-file check over the files the branch adds) and
+  refuses the push when it exits nonzero: through `cabal run` inside the
+  dev shell, else through `nix run .#agent-session-tools`.
 - CI (`.github/workflows/ci.yml`) runs on a push to master and on a pull
   request: `nix flake check -L`, then `scan --profile example` with
   `profiles/example.toml` copied to the profiles directory. Master takes no red
