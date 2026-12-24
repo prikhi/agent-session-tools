@@ -8557,4 +8557,12 @@ a conflicting base (`src/AgentSessionTools/Checks/Render.hs:118`) is
 another git next command that carries a value and does not go through
 `gitNextCommand`, and `doctor`'s `git rev-parse --show-toplevel` and
 `git remote get-url origin` lines carry none; both are outside this
-change.
+change. After a failed fetch, a remote that lists branches but not the
+base is read as a wrong `default-base`, though a base never pushed to a
+remote that holds other branches reads the same way; the session tells
+the two apart by the name it meant, since no read of the remote can. The
+shallow clone's way out fetches the history whole from the remote the
+clone's history came from (`git fetch --unshallow <remote>`), which the
+session names from `git remote -v`; the tool names no remote there,
+since in a clone of a fork the remote that holds the shallow boundary is
+not `origin` (the last pass's spike).
