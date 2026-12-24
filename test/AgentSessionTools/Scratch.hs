@@ -2,13 +2,16 @@
 under a temporary directory that is removed after, with a bare @origin@
 beside the checkout, one commit on @main@ pushed to it. The commands run
 through the tool's own 'Process' effect, so the suite needs no second
-way to start a program; the identity and the hooks come from the
-arguments, never from the machine's git config: every call points
-@core.hooksPath@ at an empty directory of its own.
+way to start a program; the identity, the hooks and the ignore file
+come from the arguments, never from the machine's git config: every
+call points @core.hooksPath@ at an empty directory of its own and
+@core.excludesFile@ at an empty file in it, so a machine whose own
+ignore file names @*.patch@ cannot keep such a file out of a commit.
 -}
 module AgentSessionTools.Scratch
     ( withScratchRepo
     , gitIn
+    , excludesFileName
     , writeIn
     , commitIn
     ) where
@@ -45,11 +48,15 @@ withScratchRepo action = withSystemTempDirectory "scratch" $ \temp -> do
     action repo
 
 
--- | Run git in the directory with a fixed identity, no signing and no
--- hooks (an empty hooks directory made for the call); the test fails on
--- a nonzero exit, with git's stderr.
+-- | Run git in the directory with a fixed identity, no signing, no hooks
+-- (an empty hooks directory made for the call) and no ignore file of the
+-- machine's (@core.excludesFile@ set to an empty file made for the
+-- call, 'excludesFileName'); the test fails on a nonzero exit, with git's
+-- stderr.
 gitIn :: FilePath -> [Text] -> IO Text
 gitIn directory arguments = withSystemTempDirectory "no-hooks" $ \hooks -> do
+    let excludes = hooks </> excludesFileName
+    T.writeFile excludes ""
     finished <-
         runEff $
             runProcessIO $
@@ -57,7 +64,11 @@ gitIn directory arguments = withSystemTempDirectory "no-hooks" $ \hooks -> do
                     Argv
                         { program = "git"
                         , arguments =
-                            ["-C", T.pack directory] <> identity <> ["-c", "core.hooksPath=" <> T.pack hooks] <> arguments
+                            ["-C", T.pack directory]
+                                <> identity
+                                <> ["-c", "core.hooksPath=" <> T.pack hooks]
+                                <> ["-c", "core.excludesFile=" <> T.pack excludes]
+                                <> arguments
                         }
     case finished of
         Right ran | ExitedZero <- ran.exit -> pure $ TE.decodeUtf8 ran.stdout
@@ -66,6 +77,12 @@ gitIn directory arguments = withSystemTempDirectory "no-hooks" $ \hooks -> do
   where
     identity = ["-c", "user.name=Tester", "-c", "user.email=tester@example.com", "-c", "commit.gpgsign=false"]
     stderrOf ran = T.unpack $ TE.decodeUtf8 ran.stderr
+
+
+-- | The name of the empty file each call's @core.excludesFile@ names,
+-- in the call's own hooks directory.
+excludesFileName :: FilePath
+excludesFileName = "empty-excludes"
 
 
 -- | Write a file under the directory, its directories made as needed.

@@ -44,6 +44,7 @@ module AgentSessionTools.Profile.Types
     , Puppeteer (..)
     , PrivateProfile (..)
     , AllowEntry (..)
+    , ScratchProfile (..)
     ) where
 
 import Data.Aeson (ToJSON)
@@ -59,6 +60,7 @@ import Text.Regex.TDFA.Text qualified as Regex
 import AgentSessionTools.GitHub.Types (Branch, Login, Repository, Seconds)
 import AgentSessionTools.Private (Term)
 import AgentSessionTools.Process (Argv)
+import AgentSessionTools.ScratchFiles (ScratchPattern)
 
 
 -- | The whole file: the repository, and the tables each command group
@@ -82,6 +84,8 @@ data Profile = Profile
     -- ^ @[diagram]@, when present.
     , private :: Maybe PrivateProfile
     -- ^ @[private]@, when present.
+    , scratch :: Maybe ScratchProfile
+    -- ^ @[scratch]@, when present.
     }
     deriving stock (Eq, Show)
 
@@ -91,9 +95,9 @@ data RepositoryProfile = RepositoryProfile
     { origin :: Repository
     -- ^ Matched against the checkout's origin URL (@origin@).
     , defaultBase :: Maybe Branch
-    -- ^ The default base for @pr open@, and the branch the merge base is
-    -- taken against (@default-base@); without it, @pr open@ needs
-    -- @--base@, and the merge base alone falls back to @origin/HEAD@.
+    -- ^ The default base for @pr open@, and the branch @scan@'s merge base
+    -- is taken against (@default-base@); without it, @pr open@ needs
+    -- @--base@, and @scan@'s merge base falls back to @origin/HEAD@.
     }
     deriving stock (Eq, Show)
 
@@ -429,5 +433,17 @@ data AllowEntry = AllowEntry
     -- alone, since the scan does not read a link's content on disk. A
     -- path that is not such a file passes the parser and stops the scan
     -- with exit 2.
+    }
+    deriving stock (Eq, Show)
+
+
+-- | @[scratch]@: the names of the files a session writes for its own
+-- use, which no branch may add.
+newtype ScratchProfile = ScratchProfile
+    { patterns :: [ScratchPattern]
+    -- ^ Shell globs over a file's own name (@patterns@); @scan@ fails,
+    -- and @pr open@ refuses, when a file the branch adds against the
+    -- base has a name one matches, while this profile is the one in
+    -- use. An empty list checks nothing.
     }
     deriving stock (Eq, Show)

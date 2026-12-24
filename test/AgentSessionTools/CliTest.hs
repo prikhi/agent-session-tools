@@ -344,7 +344,7 @@ lawTests =
         prHelp <- flatHelp ["pr"]
         assertContains "pr open --title T --body FILE after the push; pr ready N when a draft is ready" prHelp
         assertContains "no private term of any profile and no attribution trailer in the text" prHelp
-        assertContains "the body's size, its paragraphs one line each, the branch pushed" prHelp
+        assertContains "the body's size, its paragraphs one line each; for open, also the branch pushed" prHelp
         openHelp <- flatHelp ["pr", "open"]
         assertContains "Run it after the push, with the body in a file" openHelp
         assertContains "--title and --body are required" openHelp

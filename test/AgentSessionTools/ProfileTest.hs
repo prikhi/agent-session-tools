@@ -58,6 +58,7 @@ import AgentSessionTools.Profile
     , Puppeteer (..)
     , RecentRuns (..)
     , RepositoryProfile (..)
+    , ScratchProfile (..)
     , TranscriptProfile (..)
     , WatchProfile (..)
     , describeProfileError
@@ -76,6 +77,7 @@ import AgentSessionTools.Profile
     , profileNamed
     , readProfiles
     )
+import AgentSessionTools.ScratchFiles (parseScratchPattern, renderScratchPattern)
 
 
 -- | The checks.
@@ -119,11 +121,29 @@ tests =
                         }
             fmap (map renderTerm . (.terms)) profile.private @?= Just []
             fmap (length . (.allow)) profile.private @?= Just 0
+            fmap (map renderScratchPattern . (.patterns)) profile.scratch
+                @?= Just ["msg*.txt", "*.patch", "review.diff"]
         , testCase "the smallest profile is [repository] with origin; every other table is absent, the default base too" $ do
             profile <- assertRight $ parseProfile minimal
             profile.repository @?= RepositoryProfile {origin = repository, defaultBase = Nothing}
             (profile.watch, profile.checks, profile.gate, profile.transcript) @?= (Nothing, Nothing, Nothing, Nothing)
             (profile.census, profile.eval, profile.diagram, profile.private) @?= (Nothing, Nothing, Nothing, Nothing)
+            profile.scratch @?= Nothing
+        , testCase
+            ( "[scratch] requires patterns, a list that may be empty; an empty pattern, one holding /, and an"
+                <> " unclosed bracket are refused by key, and the pattern parser names each fault, the unclosed"
+                <> " bracket in the glob library's words"
+            )
+            $ do
+                empty <- assertRight $ parseProfile $ withTable "[scratch]\npatterns = []\n"
+                fmap (.patterns) empty.scratch @?= Just []
+                refusedWith "patterns" $ withTable "[scratch]\n"
+                refusedWith "patterns" $ withTable "[scratch]\npatterns = [\"\"]\n"
+                refusedWith "patterns" $ withTable "[scratch]\npatterns = [\"docs/msg.txt\"]\n"
+                refusedWith "patterns" $ withTable "[scratch]\npatterns = [\"msg[0-9.txt\"]\n"
+                assertContains "unclosed [] in pattern" =<< assertLeft (parseScratchPattern "[")
+                assertContains "holds no /" =<< assertLeft (parseScratchPattern "a/b")
+                assertContains "not an empty one" =<< assertLeft (parseScratchPattern "")
         , testCase "a wrong type, an unknown key, an unknown table and a missing required key are refused by name" $ do
             refusedWith "poll-seconds" $ withTable "[watch]\nbots = []\npoll-seconds = \"60\"\nbound-seconds = 540\n"
             refusedWith "typo" $ minimal <> "typo = 1\n"

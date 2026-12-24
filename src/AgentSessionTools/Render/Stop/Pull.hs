@@ -8,7 +8,13 @@ was read here, else @pr body N --current@; after a body never read, or
 one that moved since it was read, @pr body N --current@. A text
 refusal names its site (the body file, with the line for a private
 term, or @--title@); a detached @HEAD@ or a branch not pushed names no
-next command, since the push is not a command of this tool.
+next command, since the push is not a command of this tool. A scratch
+file the branch adds names its path; the run's next command is then
+the one @git rm --cached@ of every such file, in place of the
+already-open refusal's. No merge base with @origin/\<base\>@ names
+the base, and the run's next command is then the fetch of that base
+into @origin/\<base\>@, deepening a shallow clone, in place of the
+already-open refusal's.
 -}
 module AgentSessionTools.Render.Stop.Pull
     ( pullStop
@@ -17,6 +23,7 @@ module AgentSessionTools.Render.Stop.Pull
     , pullBodyRefusalStop
     ) where
 
+import Control.Applicative ((<|>))
 import Data.List.NonEmpty (NonEmpty (..))
 import Data.Maybe (listToMaybe, mapMaybe)
 import Data.Text (Text)
@@ -37,7 +44,7 @@ import AgentSessionTools.GitHub.Failure
     , rejectedWords
     , writeFailureClass
     )
-import AgentSessionTools.GitHub.Types (Branch (unBranch), NextCommand, PullNumber, Sha (unSha), numberText)
+import AgentSessionTools.GitHub.Types (Branch (unBranch), NextCommand (..), PullNumber, Sha (unSha), numberText)
 import AgentSessionTools.Private (Hit (..), renderTerm)
 import AgentSessionTools.Profile (ProfileName)
 import AgentSessionTools.Pull.Failure (PullError (..), pullBodyCurrentNext, pullBodyNext)
@@ -55,7 +62,8 @@ import AgentSessionTools.Pull.Types
     , readBackFieldName
     )
 import AgentSessionTools.Render.Stop (Stop (..), doctorNext, gitHubStop, stateStop)
-import AgentSessionTools.Text (count, showText)
+import AgentSessionTools.ScratchFiles (ScratchFile (..), renderScratchPattern)
+import AgentSessionTools.Text (count, quoted, showText)
 
 
 -- | A @pr@ command could not read GitHub, write to it, read its write
@@ -123,18 +131,67 @@ pullStop command profile = \case
 
 
 -- | @open@ refused, one line per refusal in the order found, for the
--- command (as the stop prints it: @pr open@). The next command follows
--- the already-open refusal's saved-body standing: @pr body N FILE@
--- (the body file the call gave) for a body read here, else @pr body N
--- --current@, under the profile; none without that refusal. The text
--- refusals as 'textStop' names them; a detached @HEAD@ names its commit
--- and asks for a branch; a branch not pushed names it and, when origin
--- has the branch at another commit, both commits, else that origin has
--- no such branch here (never pushed, or not fetched since).
-pullOpenRefusalStop :: Text -> Maybe ProfileName -> FilePath -> NonEmpty OpenRefusal -> NonEmpty Stop
-pullOpenRefusalStop command profile file refusals = withNext next $ fmap stopOf refusals
+-- command (as the stop prints it: @pr open@), the body file the call
+-- gave and the checkout root. The next command is the first that fits.
+-- When a scratch file is among the refusals it is
+-- @git -C '<root>' --literal-pathspecs rm --cached --ignore-unmatch -f -- '<path>' ...@,
+-- naming every scratch file in order. @--literal-pathspecs@ takes each
+-- path as itself, no glob and no pathspec magic (@git(1)@).
+-- @--ignore-unmatch@ passes over a path already out of the index
+-- (@git-rm(1)@). @-f@ removes a path whose staged content differs from
+-- both HEAD's and the file's on disk, and @--cached@ keeps the file on
+-- disk (@git-rm(1)@). The file leaves the branch first whether or not a
+-- pull request is open, so this command takes the place of the
+-- already-open refusal's. When there is no merge base with
+-- @origin/\<base\>@ it is
+-- @git -C '<root>' fetch --deepen=2147483647 origin '+refs/heads/<base>:refs/remotes/origin/<base>'@.
+-- The explicit refspec writes @origin/\<base\>@ whatever fetch refspec
+-- the clone has, a single-branch clone's included (@git-fetch(1)@,
+-- "CONFIGURED REMOTE-TRACKING BRANCHES"). The base reaches git only
+-- inside that refspec, which begins with @+@, so a base beginning with
+-- @-@ is never read as an option. @--deepen@ deepens a shallow clone by
+-- that many commits (@git-fetch(1)@), the depth git's own
+-- @--unshallow@ asks for (git 2.56.1, @builtin/fetch.c@); a complete
+-- clone took it in the spikes of this change, where git refuses
+-- @--unshallow@ there. The fetch mends a base not fetched here and a
+-- shallow clone; a mistyped base needs @--base@ or @default-base@ fixed,
+-- and unrelated histories have no merge base to find. With neither a
+-- scratch file nor a missing merge base, the next command is the
+-- already-open refusal's, by its saved-body standing: @pr body N FILE@ (the body file) for a body read here, else
+-- @pr body N --current@, under the profile; none without any of these
+-- refusals. The text refusals as 'textStop' names them; a detached
+-- @HEAD@ names its commit and asks for a branch; a branch not pushed
+-- names it and, when origin has the branch at another commit, both
+-- commits, else that origin has no such branch here (never pushed, or
+-- not fetched since); no merge base names the base; a scratch file
+-- names its path and the pattern its name matched.
+pullOpenRefusalStop :: Text -> Maybe ProfileName -> FilePath -> FilePath -> NonEmpty OpenRefusal -> NonEmpty Stop
+pullOpenRefusalStop command profile file root refusals = withNext next $ fmap stopOf refusals
   where
-    next = listToMaybe $ mapMaybe alreadyOpenNext $ NE.toList refusals
+    next = scratchNext <|> fetchNext <|> listToMaybe (mapMaybe alreadyOpenNext $ NE.toList refusals)
+    scratchNext = case [found.path | ScratchFileAdded found <- NE.toList refusals] of
+        [] -> Nothing
+        paths ->
+            Just $
+                gitNext ["--literal-pathspecs", "rm", "--cached", "--ignore-unmatch", "-f", "--"] $
+                    map T.pack paths
+    fetchNext =
+        listToMaybe
+            [ gitNext
+                ["fetch", "--deepen=" <> showText deepestFetch, "origin"]
+                ["+refs/heads/" <> base.unBranch <> ":refs/remotes/origin/" <> base.unBranch]
+            | NoMergeBase base <- NE.toList refusals
+            ]
+    -- The depth git's own --unshallow asks for: INFINITE_DEPTH, 0x7fffffff
+    -- (git 2.56.1, commit.h:260; builtin/fetch.c:2720 passes it for
+    -- --unshallow), so the fetch deepens a shallow clone whole, and a
+    -- complete clone accepts it, where --unshallow is refused.
+    deepestFetch = 2147483647 :: Int
+    -- A git command run in the checkout root: its own words as they are,
+    -- then the values it carries, each quoted, so a path or a branch runs
+    -- as is whatever it holds.
+    gitNext gitWords values =
+        NextCommand $ T.unwords $ ["git", "-C", quoted $ T.pack root] <> gitWords <> map quoted values
     alreadyOpenNext = \case
         PullAlreadyOpen open -> Just $ case open.savedBodyStanding of
             BodySaved -> pullBodyNext profile open.number file
@@ -142,7 +199,31 @@ pullOpenRefusalStop command profile file refusals = withNext next $ fmap stopOf 
         OpenTextRefused _ -> Nothing
         HeadDetached _ -> Nothing
         BranchNotPushed _ -> Nothing
+        NoMergeBase _ -> Nothing
+        ScratchFileAdded _ -> Nothing
     stopOf = \case
+        ScratchFileAdded found ->
+            Stop
+                { command
+                , what = "the branch adds a scratch file"
+                , site = T.pack found.path
+                , why =
+                    "its name matches the profile's scratch pattern "
+                        <> renderScratchPattern found.matchedBy
+                        <> "; take it out of the branch (the next command keeps it on disk), commit and push"
+                , next = Nothing
+                }
+        NoMergeBase base ->
+            Stop
+                { command
+                , what = "no merge base with origin/" <> base.unBranch <> " here"
+                , site = "the checkout"
+                , why =
+                    "the files the branch adds cannot be told from the base's: the base not fetched here, the clone"
+                        <> " shallow, or a mistyped base; the next command fetches the base and deepens the history,"
+                        <> " which mends the first two, and a mistyped base needs --base or default-base fixed"
+                , next = Nothing
+                }
         OpenTextRefused refused -> textStop command file refused
         HeadDetached sha ->
             Stop

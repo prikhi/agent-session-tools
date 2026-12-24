@@ -32,7 +32,17 @@ Ten commands exist today:
   entry naming a path that is not a tracked file the scan reads (a
   submodule's path included) stops the scan with exit 2 before any file
   is read. The `pr open` and `pr body` pre-checks
-  still refuse an allowed term: a posted text has no path.
+  still refuse an allowed term: a posted text has no path. With a
+  `[scratch]` table in the profile in use (its `patterns = [...]` list of
+  shell globs over a file's own name, such as `msg*.txt` for the drafts
+  of commit messages a session writes, as `profiles/example.toml`
+  shows), the scan also fails on each file the branch adds since the
+  merge base whose name a pattern matches, naming the file and the
+  pattern. A file counts when `HEAD` holds it and the merge base does
+  not, so a staged draft, or one a later commit removed, does not; with
+  no merge base (a base never fetched, or no shared history) every file
+  of `HEAD` counts. A commit that takes the file out of the branch
+  clears the failure (`git rm --cached` keeps the draft on disk).
 - `gate`: a build or test command started detached from the session and
   waited on by its log (`gate launch NAME -- CMD ARGS...`,
   `gate wait NAME [--bound SECS]`, `gate status`, `gate log NAME`,
@@ -86,8 +96,16 @@ Ten commands exist today:
   after. `pr open --title T --body FILE [--base B] [--draft] [--dry-run]`
   opens a pull request from the current branch once the title and the
   body hold no private term or attribution line, the body is within the
-  size limit with one line per paragraph, the branch is pushed at `HEAD`
-  and nothing is open from it; it answers the number, draft or ready, the
+  size limit with one line per paragraph, the branch is pushed at `HEAD`,
+  nothing is open from it, and the branch adds no file the profile's
+  `[scratch]` patterns name (the refusal's next command takes each such
+  file out of the index, keeping it on disk, and the removal is then
+  committed and pushed; with no merge base with `origin/<base>` it
+  refuses on that, its next command fetching the base into
+  `origin/<base>` and deepening a shallow clone, which mends a base not
+  fetched here or a shallow clone, not a mistyped base); it answers the
+  number,
+  draft or ready, the
   head's commit, the base and the url. `pr ready N [--dry-run]` marks a
   draft of yours ready for review. `pr body N --current` prints the body
   GitHub holds and saves it; `pr body N FILE [--dry-run]` then replaces

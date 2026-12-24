@@ -9,6 +9,7 @@
     {"hitsAllowed": 0, "paths": ["a.txt", "blob.bin"], "term": "Private/"},
     {"hitsAllowed": 0, "paths": ["blob.bin"], "term": "secret-host"}
   ],
+  "scratchFiles": [],
   "hits": [
     {
       "site": {"contents": {"file": "a.txt", "lineNumber": 3}, "tag": "InFile"},

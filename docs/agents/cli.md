@@ -140,7 +140,7 @@ codes; the parse-table test reads every command's `--help`.
 | exit | meaning | what the agent does |
 | --- | --- | --- |
 | 0 | done: the report printed, the gate passed, the write landed as planned | continue |
-| 1 | the subject failed: a red required check, a gate that exited nonzero or vanished, a broken doctor line, a private term found that no `[[private.allow]]` entry of the profile in use allows (see Writes, below) | read the report and fix the subject |
+| 1 | the subject failed: a red required check, a gate that exited nonzero or vanished, a broken doctor line, a private term found that no `[[private.allow]]` entry of the profile in use allows (see Writes, below), a file the branch adds whose name a `[scratch]` pattern of the profile in use matches (`scan`) | read the report and fix the subject |
 | 2 | the call or the profile is what to fix: a usage or profile error, an allow entry naming a path that is not a tracked file the scan reads (a regular or executable file git tracks, or a symbolic link), a call naming a pull request GitHub does not have (`pr ready` refuses first with 3: its one search cannot tell a missing number from another's), or a file the call names that is not there; a read may have run, nothing was written | fix the call or the profile, or what the stop line names |
 | 3 | refused before any write, by a pre-check or by GitHub's own refusal of the write (a 401 or 403 on a write, a 409 or a 422, or a mutation answered with `errors`); the message names the next command when one exists | run the next command, or fix what the refusal names |
 | 4 | not finished: the subject is still running (a wait's bound elapsed, or a status read found it pending); state saved where the command keeps state | call again, or wait |
@@ -236,7 +236,11 @@ What a poll of `gate wait` sees, the first row that fits winning:
   in ...` when every hit was allowed, `FAIL: 1 private term hit, plus 3
   allowed, in ...` when some were not; at 0 it reads `OK: no private
   term in ...`, or counts the hits alone (`FAIL: 1 private term hit in
-  ...`). The entry "A profile's allow entries scope one of its terms to
+  ...`). These are the verdicts with no scratch file found; with one,
+  the verdict opens `FAIL: <n> scratch file(s) added by the branch; `
+  and the terms clause follows as above without its marker, whichever
+  of them it is (see the scratch-file bullet below). The entry "A
+  profile's allow entries scope one of its terms to
   named paths of the checkout it is in use for" in
   `docs/agents/decisions.md` holds the reason. A hit in a commit
   message, or in a line a commit added to a file whose name git quotes
@@ -251,6 +255,24 @@ What a poll of `gate wait` sees, the first row that fits winning:
   Checked by the scan tests over the terms built into the tool and the
   allow entries, and by the pre-check tests of `pr open` and `pr body`,
   the writers that post text.
+- A branch adds no scratch file: a profile's `[scratch] patterns` are
+  shell globs over a file's own name (a session's drafts, such as
+  `msg*.txt`), read from the profile in use alone, never the union of
+  every profile's. A file counts as added when `HEAD` holds it and the
+  merge base does not, so a staged draft, or one a later commit
+  removed, does not. `scan` fails (exit 1) on each file the branch
+  adds since the merge base whose name one matches, one `scratch
+  <path> <pattern>` line each after the hit lines, and its verdict
+  opens `FAIL: <n> scratch file(s) added by the branch; ` before the
+  terms clause; with no merge base (a base never fetched, or no shared
+  history) every file of `HEAD` counts, as every commit does for the
+  terms. A commit that takes the file out of the branch clears the
+  line (`git rm --cached` keeps it on disk); `scan` prints no next
+  command. `pr open` refuses the same, and refuses on a missing merge
+  base instead of counting every file (the pre-checks below). No
+  allow entry touches a scratch file. Without a `[scratch]` table no
+  added file is checked. Checked by `ScanTest`, `PullTest`,
+  `Pull.DecisionsTest`, `ScratchFilesTest` and the render tests.
 - The `pr` writes (`pr open`, `pr ready`, `pr body N FILE`) run every
   pre-check first and print every refusal at once, then one next line. A
   body is sent normalized (line ends to `\n`, trailing spaces and tabs
@@ -303,8 +325,39 @@ What a poll of `gate wait` sees, the first row that fits winning:
   - `pr open`: `HEAD` on a branch that `origin` has at `HEAD`'s commit
     (read from git, no network; when the remote-tracking ref is missing
     the refusal says `origin has no <branch> here (never pushed, or not
-    fetched since)`), and no pull request open from it into the base
-    (one listing).
+    fetched since)`), no pull request open from it into the base
+    (one listing), and, under a profile in use with a `[scratch]`
+    table, no file `HEAD` adds against its merge base with
+    `origin/<base>` whose own name a pattern matches (read from git, no
+    network; the patterns are shell globs over the name,
+    `AgentSessionTools.ScratchFiles`): one refusal per such file, naming
+    it and the pattern, after every other refusal; the one next line is
+    then `git -C '<root>' --literal-pathspecs rm --cached
+    --ignore-unmatch -f -- '<path>' ...` over every such file, in place
+    of the already-open refusal's: each path taken as itself, no glob
+    and no pathspec magic (`git(1)`, `--literal-pathspecs`), a path
+    already out of the index passed over (`git-rm(1)`,
+    `--ignore-unmatch`), and one whose staged content differs from
+    both HEAD's and the file's on disk removed too (`git-rm(1)`, `-f`),
+    the files kept on disk (`--cached`). With scratch patterns and no
+    merge base with `origin/<base>` here (the base not fetched here,
+    the clone shallow, or a mistyped base), the one refusal
+    `NoMergeBase`, naming the base, in the scratch refusals' place,
+    and no file listed; its next line, in place of the already-open
+    refusal's, is `git -C '<root>' fetch --deepen=2147483647
+    origin '+refs/heads/<base>:refs/remotes/origin/<base>'`:
+    the explicit refspec writes `origin/<base>` whatever fetch refspec
+    the clone has, a single-branch clone's included (`git-fetch(1)`,
+    "CONFIGURED REMOTE-TRACKING BRANCHES"), and the base reaches git
+    only inside it, after its `+`, so a base beginning with `-` is
+    never read as an option; `--deepen` deepens a shallow clone by that
+    many commits (`git-fetch(1)`), the depth git's own `--unshallow`
+    asks for (`INFINITE_DEPTH`, git's `commit.h`), and git refuses
+    `--unshallow` in a complete clone (`builtin/fetch.c`) where it
+    takes `--deepen` (the entry's spike). It mends a base not fetched here and a
+    shallow clone; a mistyped base needs `--base` or `default-base`
+    fixed, and unrelated histories have no merge base to find, so the
+    refusal repeats until the base is right.
   - `pr ready N`: the number among the logged-in user's open pull
     requests, and a draft (one search).
   - `pr body N FILE`: a body read before (`pr body N --current`),

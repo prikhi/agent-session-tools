@@ -36,6 +36,7 @@ module AgentSessionTools.Build
     , summary
     , summaryWith
     , term
+    , scratchPattern
     , bodyOnDisk
     , longBody
     , prCheckout
@@ -223,6 +224,7 @@ import AgentSessionTools.Profile
     , parsePrice
     )
 import AgentSessionTools.Ps (Port, parsePort)
+import AgentSessionTools.ScratchFiles (ScratchPattern, parseScratchPattern)
 import AgentSessionTools.Transcript.Types (Channel, Cost (..), SessionId (..), Tokens (..), Turn (..))
 
 
@@ -307,6 +309,11 @@ pullFile path status additions deletions = PullFile {path = Path path, status, a
 -- | A private term from its spelling.
 term :: Text -> Term
 term = either (error . T.unpack) id . parseTerm
+
+
+-- | A scratch pattern from its source.
+scratchPattern :: Text -> ScratchPattern
+scratchPattern = either (error . T.unpack) id . parseScratchPattern
 
 
 -- | A body file's bytes, as UTF-8.

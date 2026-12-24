@@ -2,7 +2,10 @@
 current branch into a base only after the pre-checks, and read back
 after. The facts are read in order: the body file; @HEAD@ and its
 branch; on a branch, where it stands on the remote, what is open from
-it, and whether a body of that was saved here. The plan is
+it, and whether a body of that was saved here; with scratch patterns,
+the merge base of @HEAD@ with
+@origin/\<base\>@ and, when there is one, the files @HEAD@ adds
+against it. The plan is
 'AgentSessionTools.Pull.Internal.Prechecks.openPlan', every refusal at
 once; the base is decided by 'openBase'. The types are
 "AgentSessionTools.Pull.Types", the errors "AgentSessionTools.Pull.Failure".
@@ -19,7 +22,7 @@ import Data.List.NonEmpty (NonEmpty)
 import Effectful (Eff, (:>))
 
 import AgentSessionTools.Files (Files)
-import AgentSessionTools.Git (Git, branchStanding, currentBranch, headSha)
+import AgentSessionTools.Git (Git, addedFilesSince, branchStanding, currentBranch, defaultBaseRef, headSha, mergeBase)
 import AgentSessionTools.GitHub.Effect.PullWrites (PullWrites, createPull)
 import AgentSessionTools.GitHub.Effect.Pulls (Pulls, listOpenPullsFromHead)
 import AgentSessionTools.GitHub.Pull (NewPull (..), PullHead (..), PullRequest (..), PullState (..), Title (unTitle))
@@ -28,7 +31,13 @@ import AgentSessionTools.GitHub.Write (WriteAnswer (..))
 import AgentSessionTools.Log (Log)
 import AgentSessionTools.Private (Term)
 import AgentSessionTools.Pull.Failure (PullError (..))
-import AgentSessionTools.Pull.Internal.Prechecks (BranchFacts (..), OpenFacts (..), OpenFromHead (..), openPlan)
+import AgentSessionTools.Pull.Internal.Prechecks
+    ( BranchAdds (..)
+    , BranchFacts (..)
+    , OpenFacts (..)
+    , OpenFromHead (..)
+    , openPlan
+    )
 import AgentSessionTools.Pull.Internal.Read
     ( orFail
     , readBackAgainst
@@ -40,6 +49,7 @@ import AgentSessionTools.Pull.Internal.Read
 import AgentSessionTools.Pull.Internal.ReadBack (Expected (..))
 import AgentSessionTools.Pull.State (pullStateFile)
 import AgentSessionTools.Pull.Types (OpenRefusal, PullOpenReport (..))
+import AgentSessionTools.ScratchFiles (ScratchPattern)
 import AgentSessionTools.State (StateDir)
 
 
@@ -63,6 +73,9 @@ data OpenInput = OpenInput
     , stateDir :: StateDir
     -- ^ The state dir, where the read-back's body is saved as
     -- @pulls/\<pr\>.json@ under the number GitHub gave.
+    , scratch :: [ScratchPattern]
+    -- ^ The scratch patterns of the profile in use; empty when it has no
+    -- @[scratch]@ table, and then the files the branch adds are not read.
     }
     deriving stock (Eq, Show)
 
@@ -81,6 +94,7 @@ openPull input = runExceptT $ do
     -- Nothing when HEAD is detached.
     branch <- orFail PullGitFailed $ currentBranch input.root
     onBranch <- traverse (branchFacts commit) branch
+    branchAdds <- if null input.scratch then pure (AddedSince []) else readBranchAdds
     let facts =
             OpenFacts
                 { title = input.title
@@ -89,8 +103,9 @@ openPull input = runExceptT $ do
                 , readiness = input.readiness
                 , headSha = commit
                 , branch = onBranch
+                , branchAdds
                 }
-    case openPlan input.terms facts of
+    case openPlan input.terms input.scratch facts of
         Left refusals -> pure $ Left refusals
         Right new ->
             orFail PullWriteFailed (createPull input.repository new) >>= \case
@@ -100,6 +115,13 @@ openPull input = runExceptT $ do
                     saveBody (pullStateFile input.stateDir created.number) pull
                     pure $ Right $ Opened $ writtenPull pull
   where
+    -- The files HEAD adds against its merge base with the base the open
+    -- targets, origin/<base>; with no merge base nothing is listed, since
+    -- the branch's files cannot be told from the base's.
+    readBranchAdds =
+        orFail PullGitFailed (mergeBase input.root $ defaultBaseRef $ Just input.base) >>= \case
+            Nothing -> pure NoMergeBaseFound
+            Just baseSha -> AddedSince <$> orFail PullGitFailed (addedFilesSince input.root $ Just baseSha)
     branchFacts commit name = do
         standing <- orFail PullGitFailed $ branchStanding input.root name commit
         listed <- orFail PullReadFailed $ listOpenPullsFromHead input.repository name input.base

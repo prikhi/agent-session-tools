@@ -85,7 +85,8 @@ data Command
     = -- | Whether this machine can run the tool here, one line per check.
       Doctor
     | -- | The private-terms scan over the tracked files and the commits
-      -- since the merge base.
+      -- since the merge base, and the scratch-file check over the files
+      -- the branch adds against the merge base.
       Scan
     | -- | @gate launch NAME -- CMD ARGS...@: start a gate detached.
       GateLaunch GateCommandOptions

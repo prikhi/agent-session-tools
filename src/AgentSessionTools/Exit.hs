@@ -17,8 +17,10 @@ data Exit
       -- planned.
       Done
     | -- | The subject failed: a red required check, a gate that exited nonzero
-      -- or vanished, a broken doctor line, or a private term that no allow
-      -- entry (a profile's [[private.allow]] table) allows.
+      -- or vanished, a broken doctor line, a private term that no allow
+      -- entry (a profile's [[private.allow]] table) allows, or a file the
+      -- branch adds whose name a scratch pattern of the profile in use
+      -- matches.
       SubjectFailed
     | -- | The call or the profile is what to fix: a usage or profile error,
       -- an allow entry naming a path that is not a tracked file the scan

@@ -2,7 +2,8 @@
 the body file read as UTF-8 ('decodeBody'), the body as it is sent
 ('normalizeBody'), the text checks ('checkText': the private terms in a
 title or a body; for a body, the size and the wrap), and each writing
-command's plan over the facts it read ('openPlan', 'readyPlan',
+command's plan over the facts it read ('openPlan', with the scratch
+files the branch adds among its refusals; 'readyPlan',
 'bodyPlan'). The open and body plans return every refusal of a run at
 once. Pure; the shared reads are in
 "AgentSessionTools.Pull.Internal.Read".
@@ -16,6 +17,7 @@ module AgentSessionTools.Pull.Internal.Prechecks
 
       -- * The plans
     , OpenFacts (..)
+    , BranchAdds (..)
     , BranchFacts (..)
     , OpenFromHead (..)
     , openPlan
@@ -53,6 +55,7 @@ import AgentSessionTools.Pull.Types
     , TextRefusedData (..)
     , bodyLimit
     )
+import AgentSessionTools.ScratchFiles (ScratchPattern, scratchFilesAmong)
 import AgentSessionTools.Text (textLines)
 
 
@@ -130,7 +133,23 @@ data OpenFacts = OpenFacts
     , branch :: Maybe BranchFacts
     -- ^ The current branch and what was read about it; 'Nothing' when
     -- @HEAD@ is detached.
+    , branchAdds :: BranchAdds
+    -- ^ What the branch adds against its merge base with
+    -- @origin/\<base\>@, or that there is no such merge base.
     }
+    deriving stock (Eq, Show)
+
+
+-- | What the branch adds against the base, as far as the scratch check
+-- needs it.
+data BranchAdds
+    = -- | The files @HEAD@ adds against its merge base with
+      -- @origin/\<base\>@, in git's order; empty when there is no scratch
+      -- pattern, since then nothing is read.
+      AddedSince [FilePath]
+    | -- | There are scratch patterns, and @HEAD@ has no merge base with
+      -- @origin/\<base\>@, the open's base ('OpenFacts' holds it).
+      NoMergeBaseFound
     deriving stock (Eq, Show)
 
 
@@ -164,16 +183,27 @@ data OpenFromHead = OpenFromHead
 -- once, in this order: the title's text refusals; the body's (a file
 -- that is not UTF-8 is the body's only refusal); a detached @HEAD@ is a
 -- refusal on its own; on a branch, the branch not pushed at @HEAD@ and
--- a pull request already open from it are each one. From a one-line
--- title, a UTF-8 body of one paragraph, a branch pushed at @HEAD@ and
--- nothing open from it, the pull request from that branch into the
--- base with the body normalized.
-openPlan :: [Term] -> OpenFacts -> Either (NonEmpty OpenRefusal) NewPull
-openPlan terms facts = do
-    ((), (body, branch)) <- both titleChecked $ both bodyChecked branchChecked
+-- a pull request already open from it are each one; last, when scratch
+-- patterns are given, the one 'NoMergeBase' refusal naming the open's
+-- base if @HEAD@ has no merge base with @origin/\<base\>@, else one
+-- refusal per added file whose own name a scratch pattern matches
+-- ('scratchFilesAmong' over the patterns given, in the files' order). With no scratch pattern nothing
+-- the branch adds refuses, whatever the facts hold. From a one-line
+-- title, a UTF-8 body of one paragraph, a branch pushed at @HEAD@,
+-- nothing open from it and no scratch file added, the pull request from
+-- that branch into the base with the body normalized.
+openPlan :: [Term] -> [ScratchPattern] -> OpenFacts -> Either (NonEmpty OpenRefusal) NewPull
+openPlan terms scratch facts = do
+    (body, branch) <- textAndBranchChecked `alsoChecking` addsChecked
     Right
         NewPull {head = branch, base = facts.base, title = facts.title, body, readiness = facts.readiness}
   where
+    textAndBranchChecked = snd <$> both titleChecked (both bodyChecked branchChecked)
+    addsChecked
+        | null scratch = Right ()
+        | otherwise = case facts.branchAdds of
+            AddedSince files -> refusing $ map ScratchFileAdded $ scratchFilesAmong scratch files
+            NoMergeBaseFound -> Left $ NoMergeBase facts.base :| []
     titleChecked = refusing $ map OpenTextRefused $ checkText terms InTitle facts.title.unTitle
     bodyChecked = case facts.decoded of
         NotUtf8At offset -> Left $ OpenTextRefused (notUtf8 offset) :| []
@@ -280,3 +310,11 @@ both (Left leftRefusals) (Left rightRefusals) = Left $ leftRefusals <> rightRefu
 both (Left leftRefusals) (Right _) = Left leftRefusals
 both (Right _) (Left rightRefusals) = Left rightRefusals
 both (Right leftValue) (Right rightValue) = Right (leftValue, rightValue)
+
+
+-- | Both checks run and their refusals accumulate, the first's before
+-- the second's ('both'); when neither refuses, the first's value. From
+-- @Right 1@ and @Right ()@ it is @Right 1@; from @Left (a :| [])@ and
+-- @Left (b :| [])@, @Left (a :| [b])@.
+alsoChecking :: Either (NonEmpty refusal) a -> Either (NonEmpty refusal) () -> Either (NonEmpty refusal) a
+alsoChecking checked more = fst <$> both checked more

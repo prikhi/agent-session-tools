@@ -5,6 +5,7 @@
   "submodulesSkipped": 0,
   "symlinksSkipped": 0,
   "allowed": [],
+  "scratchFiles": [{"matchedBy": "msg*.txt", "path": "msg2.txt"}],
   "hits": [
     {
       "site": {"contents": {"file": "a.txt", "lineNumber": 2}, "tag": "InFile"},

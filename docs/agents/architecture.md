@@ -39,11 +39,15 @@ The same three layers at every level:
    a poll leaves (`Watch.Internal.Window`), what a pull request write
    refuses before it posts and what it plans (`Pull.Internal.Prechecks`:
    the private terms, the body's size, the wrapped paragraphs
-   (`Pull.Internal.Wrap`), the branch's standing and the open listing
-   folded into every refusal at once), what a read-back compares
+   (`Pull.Internal.Wrap`), the branch's standing, the open listing and
+   the scratch files the branch adds folded into every refusal at once),
+   what a read-back compares
    (`Pull.Internal.ReadBack`), which private-term hits an allow entry of
    the profile in use allows, and which such entries name a path that is
-   not a tracked file the scan reads (`Scan.Internal.Allow`), which
+   not a tracked file the scan reads (`Scan.Internal.Allow`), which of
+   the files a branch adds a scratch pattern names, by the file's own
+   name, and what a scratch pattern is (`ScratchFiles`, public, since
+   `scan` and `pr open` both decide by it), which
    records are the user's turns and how the records of a queued message
    join into one turn (its enqueue and its delivery as an attachment
    within 2 s in either order, or as the next user turn, a user record
