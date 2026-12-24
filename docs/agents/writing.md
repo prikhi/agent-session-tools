@@ -179,5 +179,11 @@ sortReply status retryAfter =
 - `.markdownlint.jsonc` is tuned for readers of the raw text: one heading
   style, `-` bullets, blank lines around headings, lists and code, no line
   length limit. Checked by `markdownlint-cli2`, in `nix flake check`.
+- `AGENTS.md` and the topic files of `docs/agents/` other than
+  `decisions.md` carry no date: when a thing happened or was decided
+  belongs in a decisions entry, since a dated law page is a second record
+  of what the entry already dates, and it goes stale where the entry does
+  not; a date inside an example value (the timestamp `transcript turns`
+  prints, quoted in `docs/agents/cli.md`) is an example, not a record.
 - Nothing internal in a doc or an example: `example-org/example-repo`,
   `example-bot[bot]`, `example.com`.

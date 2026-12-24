@@ -57,6 +57,7 @@ extra-source-files:
 extra-doc-files:
     AGENTS.md
     docs/agents/architecture.md
+    docs/agents/briefs.md
     docs/agents/cli.md
     docs/agents/decisions.md
     docs/agents/process.md
