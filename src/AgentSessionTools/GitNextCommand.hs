@@ -1,9 +1,8 @@
-{- | The git next commands of @scan@ and @pr open@: a git command run in
-the checkout root, git's own words as they are and each value it
-carries quoted, so a path or a branch runs as is whatever it holds
-('gitNextCommand'); and the fetch of a base branch into
-@origin/\<base\>@, deepening a shallow clone whole ('fetchBaseNext'),
-which @scan@ prints only when its base is a branch.
+{- | Git next commands: a git command run in the checkout root, git's own
+words as they are and each value it carries quoted, so a path or a
+branch runs as is whatever it holds ('gitNextCommand'); and the fetch of
+a base branch into @origin/\<base\>@, deepening a shallow clone whole
+('fetchBaseNext'), which needs a branch to name.
 -}
 module AgentSessionTools.GitNextCommand
     ( gitNextCommand
@@ -42,10 +41,11 @@ gitNextCommand root gitWords values =
 -- own @--unshallow@ asks for, and a complete clone takes it where git
 -- refuses @--unshallow@ (the receipts beside the constant). The fetch
 -- gives a merge base to a clone whose base was not fetched here or whose
--- history is shallow; a mistyped base fails it with @couldn't find
--- remote ref@, and a branch with no history shared with its base gets a
--- merge base from @git merge --allow-unrelated-histories@ once it has
--- run.
+-- history is shallow; a clone whose boundary commit @origin@ does not
+-- hold (a clone of a fork whose @origin@ names the base) stays shallow
+-- after it; a mistyped base fails it with @couldn't find remote ref@,
+-- and a branch with no history shared with its base gets a merge base
+-- from @git merge --allow-unrelated-histories@ once it has run.
 fetchBaseNext :: FilePath -> Branch -> NextCommand
 fetchBaseNext root base =
     gitNextCommand

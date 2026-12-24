@@ -199,22 +199,25 @@
 - Scratch repositories (`test/AgentSessionTools/Scratch.hs`): a real git
   checkout under a temporary directory with a bare `origin` beside it and one
   commit pushed, made through the tool's own `Process` effect; every git call
-  the helpers make carries a fixed identity, a `core.hooksPath` pointing at
-  an empty directory made for the call and a `core.excludesFile` pointing
-  at an empty file in it, so the machine's git config, hooks and ignore
+  the helpers make carries a fixed identity, no signing, a `core.hooksPath`
+  pointing at an empty directory made for the call and a `core.excludesFile`
+  pointing at an empty file in it (one list, `isolationSettings`), so the
+  machine's git config, hooks and ignore
   file never reach the helpers' own calls (a machine whose own ignore file
   names `*.patch` cannot keep such a file out of a scratch commit). The
   tool's own reads under test (`runGitProcess`) take no such settings, so
   they still read the machine's git config and ignore file. A case that
   needs a clone with no merge base makes one beside the checkout with
   the same helpers (`ScanTest`: `git clone --origin origin --depth 1
-  --branch feature` over `file://` from the bare `origin`, which fetches
+  --branch feature` over `file://` from the bare `origin`, into a
+  directory whose name holds a space and a single quote, which fetches
   that branch alone, so `origin/main` is never fetched; the remote named
   on the clone, whatever the machine's `clone.defaultRemoteName` says).
-  The printed fetch is run as printed, through `sh -c`, with the same
-  settings in the environment as git's command-line configuration
-  (`GIT_CONFIG_COUNT`, `git-config(1)`), so the line's quoting is
-  exercised, and it gives the clone its merge base.
+  The printed fetch is run as printed, through `sh -c`, with the
+  `isolationSettings` list in the environment as git's command-line
+  configuration (`GIT_CONFIG_COUNT`, `git-config(1)`), so it runs only
+  with the root quoted and its quote escaped, and it gives the clone its
+  merge base.
 - Builders and assertions: `test/AgentSessionTools/Build.hs` makes the
   values tests put in worlds (a repository, a login, a pull request) from
   what the test varies; `test/AgentSessionTools/Assert.hs` holds the

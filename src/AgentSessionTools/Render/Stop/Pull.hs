@@ -64,7 +64,7 @@ import AgentSessionTools.Pull.Types
     )
 import AgentSessionTools.Render.Stop (Stop (..), doctorNext, gitHubStop, stateStop)
 import AgentSessionTools.ScratchFiles (ScratchFile (..), renderScratchPattern)
-import AgentSessionTools.Text (count, showText)
+import AgentSessionTools.Text (count, quoted, showText)
 
 
 -- | A @pr@ command could not read GitHub, write to it, read its write
@@ -148,10 +148,12 @@ pullStop command profile = \case
 -- @git -C '<root>' fetch --deepen=2147483647 origin '+refs/heads/<base>:refs/remotes/origin/<base>'@,
 -- the fetch of the base 'fetchBaseNext' builds, its reasons there. The
 -- fetch mends a base not fetched here and a shallow clone; a mistyped
--- base needs @--base@ or @default-base@ fixed, and a branch with no
--- history shared with its base gets one from
--- @git merge --allow-unrelated-histories@ once the fetch has run; the
--- stop's why says so in that order. With neither a
+-- base needs @--base@ or @default-base@ fixed; a clone still shallow
+-- after it needs its history fetched whole from the remote @HEAD@ came
+-- from; and a branch with no history shared with its base, the clone no
+-- longer shallow, gets one from @git merge --allow-unrelated-histories@
+-- (the ref quoted), then a push; the stop's why says so in that order.
+-- With neither a
 -- scratch file nor a missing merge base, the next command is the
 -- already-open refusal's, by its saved-body standing: @pr body N FILE@ (the body file) for a body read here, else
 -- @pr body N --current@, under the profile; none without any of these
@@ -202,10 +204,13 @@ pullOpenRefusalStop command profile file root refusals = withNext next $ fmap st
                     "the files the branch adds cannot be told from the base's: the base not fetched here, the clone"
                         <> " shallow, a mistyped base, or a branch with no history shared with the base; the next"
                         <> " command fetches the base and deepens the history, which mends the first two; when it"
-                        <> " fails with couldn't find remote ref, fix --base or default-base; when it runs and this"
-                        <> " refusal remains, git merge --allow-unrelated-histories origin/"
-                        <> base.unBranch
-                        <> " gives the branch a merge base"
+                        <> " fails with couldn't find remote ref, fix --base or default-base, or push the base first;"
+                        <> " when it runs and the clone is still shallow (git rev-parse --is-shallow-repository prints"
+                        <> " true), fetch the history whole from the remote HEAD came from (git fetch --unshallow"
+                        <> " <that remote>); when it is not shallow and this refusal remains, git merge"
+                        <> " --allow-unrelated-histories "
+                        <> quoted ("origin/" <> base.unBranch)
+                        <> " gives the branch a merge base: push it, then open again"
                 , next = Nothing
                 }
         OpenTextRefused refused -> textStop command file refused

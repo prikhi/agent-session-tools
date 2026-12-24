@@ -45,6 +45,7 @@ module AgentSessionTools.Scan
     , AllowedHits (..)
     , MergeBaseLookup (..)
     , MergeBaseMissingData (..)
+    , ScratchCheck (..)
     , scanExit
 
       -- * Running the scan
@@ -100,6 +101,7 @@ import AgentSessionTools.Scan.Types
     , MergeBaseMissingData (..)
     , PrivateTermHit (..)
     , ScanReport (..)
+    , ScratchCheck (..)
     , scanExit
     )
 import AgentSessionTools.ScratchFiles (ScratchPattern, scratchFilesAmong)
@@ -204,7 +206,9 @@ scan input = runExceptT $ do
     lookedUp = \case
         Just sha -> MergeBaseFound sha
         Nothing ->
-            MergeBaseMissing MergeBaseMissingData {ref = baseRef, fetch = fetchBaseNext input.root <$> input.base}
+            MergeBaseMissing
+                MergeBaseMissingData {ref = baseRef, scratchCheck, fetch = fetchBaseNext input.root <$> input.base}
+    scratchCheck = if null input.scratch then NoScratchPattern else ScratchCheckRan
     git :: (Monad m) => m (Either GitFailure a) -> ExceptT ScanError m a
     git reading = lift reading >>= except . first ScanGitFailed
     scanFiles = foldlM' (scanFile input) noneScanned

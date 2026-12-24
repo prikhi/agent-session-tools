@@ -209,24 +209,34 @@ lawTests =
         | path <- programCommands
         ]
     , testCase
-        ( "scan's and pr open's helps say the missing merge base's clause holds with or without a [scratch] table,"
-            <> " what to do with no default-base, and the order: the fetch, then the merge"
+        ( "scan's help says the missing-merge-base clause holds with or without a [scratch] table, the fetch"
+            <> " then a second scan, what to do with no default-base, the act rule and where the other cases are"
         )
         $ do
             scanHelp <- flatHelp ["scan"]
-            openHelp <- flatHelp ["pr", "open"]
             assertContains "with a [scratch] table or without, the verdict line ends with" scanHelp
+            assertContains "a fetch of that base: run it, then scan again" scanHelp
             assertContains
                 "the ref is origin/HEAD and no next line prints: set default-base and run scan again"
                 scanHelp
             assertContains
-                ( "run the printed fetch and scan again; when it fails with couldn't find remote ref, the base is"
-                    <> " not on the remote"
-                )
+                "Act on a `scratch`, `commit` or `added` line only when the verdict names no missing merge base"
                 scanHelp
-            assertContains "then scan again, never before the fetch" scanHelp
-            assertContains "the fetch fails with couldn't find remote ref; check B's name" openHelp
-            assertContains "the fetch runs and the refusal remains; git merge --allow-unrelated-histories" openHelp
+            assertContains "lists no branch at all (a repository's first push)" scanHelp
+            assertContains "when it lists branches but not the base, fix default-base, then scan again" scanHelp
+            assertContains "are in the README's scan section" scanHelp
+    , testCase
+        ( "pr open's help says it refuses before anything is sent, what a failed fetch means, and that the"
+            <> " orphan's way out ends in a push and a second open"
+        )
+        $ do
+            openHelp <- flatHelp ["pr", "open"]
+            assertContains "it refuses before anything is sent" openHelp
+            assertContains
+                "the fetch fails with couldn't find remote ref, origin has no branch B: check B's name"
+                openHelp
+            assertContains "a merge, a push, then the open again" openHelp
+            assertContains "except a base with no merge base here under scratch patterns, refused before" openHelp
     , testCase "help without exit codes is found; codes pass (positive control)" $ do
         exitProblems "Check the config. Reports a challenge." @?= noCodes
         exitProblems "Do it. Exits: 0 done, 1 broken." @?= []

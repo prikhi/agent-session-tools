@@ -21,7 +21,8 @@ verdict opens with their count (@FAIL: 1 scratch file added by the
 branch; @), whatever the terms clause after it reads. With no merge
 base with the base ref the verdict ends, after the counts, with
 @; no merge base with \<ref\> here, so the commits HEAD reaches in this clone were scanned@,
-the marker decided as with a merge base, and when the base is a branch the report's last
+with @ and every file of HEAD counted as added@ after it when the
+scratch check ran, the marker decided as with a merge base, and when the base is a branch the report's last
 line is the fetch of it (@next: git -C ...@). The tool's own
 words are ASCII, and the first line says whether the scan found a
 private term that no allow entry allows. A path and a term come from
@@ -51,6 +52,7 @@ import AgentSessionTools.Scan
     , MergeBaseMissingData (..)
     , PrivateTermHit (..)
     , ScanReport (..)
+    , ScratchCheck (..)
     )
 import AgentSessionTools.ScratchFiles (ScratchFile (..), renderScratchPattern)
 import AgentSessionTools.Text (count, plainText, showText)
@@ -91,7 +93,8 @@ renderScan report =
         [] -> marker <> ": " <> termsClause
         found -> "FAIL: " <> count (length found) "scratch file" <> " added by the branch; " <> termsClause
     -- With no merge base the commits counted are every one HEAD reaches
-    -- in this clone, so the verdict says so after the counts, under OK
+    -- in this clone, and, when the scratch check ran, every file of HEAD
+    -- counted as added; the verdict says so after the counts, under OK
     -- and FAIL alike, and the fetch of a branch base is the report's last
     -- line.
     (mergeBaseClause, fetchLine) = case report.mergeBase of
@@ -100,8 +103,12 @@ renderScan report =
             ( "; no merge base with "
                 <> plainText missing.ref.unBaseRef
                 <> " here, so the commits HEAD reaches in this clone were scanned"
+                <> filesCounted missing.scratchCheck
             , ["next: " <> fetch.unNextCommand | Just fetch <- [missing.fetch]]
             )
+    filesCounted = \case
+        ScratchCheckRan -> " and every file of HEAD counted as added"
+        NoScratchPattern -> ""
     marker = if null report.hits then "OK" else "FAIL"
     -- The allowed hits go on the verdict line when their total is not 0,
     -- so the first line alone shows that allowed terms are still in the

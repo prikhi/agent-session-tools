@@ -202,6 +202,7 @@ import AgentSessionTools.Scan
     , PrivateTermHit (..)
     , ScanError (..)
     , ScanReport (..)
+    , ScratchCheck (..)
     )
 import AgentSessionTools.ScratchFiles (ScratchFile (..))
 import AgentSessionTools.State (StateFailure (..), StateProblem (..))
@@ -470,9 +471,11 @@ reportTests =
         $ do
             let clause ref =
                     "; no merge base with " <> ref <> " here, so the commits HEAD reaches in this clone were scanned"
-                missing fetch ref = MergeBaseMissing MergeBaseMissingData {ref = BaseRef ref, fetch}
-                onBranch = missing (Just $ fetchBaseNext "/w/my repo" $ branch "main") "origin/main"
-                onHead = missing Nothing "origin/HEAD"
+                missing scratchCheck fetch ref =
+                    MergeBaseMissing MergeBaseMissingData {ref = BaseRef ref, scratchCheck, fetch}
+                -- The scratch check ran on the branch base's report and not on origin/HEAD's.
+                onBranch = missing ScratchCheckRan (Just $ fetchBaseNext "/w/my repo" $ branch "main") "origin/main"
+                onHead = missing NoScratchPattern Nothing "origin/HEAD"
                 entry = AllowedHits {term = term "Private/", paths = "a.txt" :| [], hitsAllowed = 1}
                 found = [ScratchFile {path = "msg2.txt", matchedBy = scratchPattern "msg*.txt"}]
                 verdictOf report = T.takeWhile (/= '\n') $ renderScan report
@@ -481,6 +484,7 @@ reportTests =
                 @?= [ "FAIL: 1 scratch file added by the branch; 1 private term hit, plus 1 allowed, in 3 files and 2"
                         <> " commits (1 binary file skipped)"
                         <> clause "origin/main"
+                        <> " and every file of HEAD counted as added"
                     , "file    src/a.hs:12  secret-host"
                     , "scratch msg2.txt  msg*.txt"
                     , "allowed a.txt  Private/  1 hit"
@@ -494,14 +498,15 @@ reportTests =
             -- origin/HEAD names no branch to fetch, so the clause stands alone.
             assertNotContains "next:" $ renderScan hits {mergeBase = onHead}
             -- A control in the ref, which the profile gives, is shown as ?; the verdict stays ASCII.
-            let folded = renderScan hits {hits = [], mergeBase = missing Nothing "origin/a\rb"}
+            let folded = renderScan hits {hits = [], mergeBase = missing NoScratchPattern Nothing "origin/a\rb"}
             assertVerdictAscii folded
             assertContains (clause "origin/a?b") folded
     , testCase "scan: the fetch line is pr open's, from one builder, the root and the base quoted alike" $ do
         let root = "/w/it's here"
             base = branch "it's"
             fetch = Just $ fetchBaseNext root base
-            scanText = renderScan hits {mergeBase = MergeBaseMissing MergeBaseMissingData {ref = BaseRef "x", fetch}}
+            missing = MergeBaseMissingData {ref = BaseRef "x", scratchCheck = NoScratchPattern, fetch}
+            scanText = renderScan hits {mergeBase = MergeBaseMissing missing}
             openText = renderStops $ pullOpenRefusalStop "pr open" Nothing "/b.md" root $ NoMergeBase base :| []
             expected =
                 "next: git -C '/w/it'\\''s here' fetch --deepen=2147483647 origin"
@@ -1386,9 +1391,12 @@ stopTests =
             ( "no merge base with origin/main here (the checkout); the files the branch adds cannot be told from"
                 <> " the base's: the base not fetched here, the clone shallow, a mistyped base, or a branch with no"
                 <> " history shared with the base; the next command fetches the base and deepens the history, which"
-                <> " mends the first two; when it fails with couldn't find remote ref, fix --base or default-base;"
-                <> " when it runs and this refusal remains, git merge --allow-unrelated-histories origin/main gives"
-                <> " the branch a merge base"
+                <> " mends the first two; when it fails with couldn't find remote ref, fix --base or default-base,"
+                <> " or push the base first; when it runs and the clone is still shallow (git rev-parse"
+                <> " --is-shallow-repository prints true), fetch the history whole from the remote HEAD came from"
+                <> " (git fetch --unshallow <that remote>); when it is not shallow and this refusal remains, git"
+                <> " merge --allow-unrelated-histories 'origin/main' gives the branch a merge base: push it, then"
+                <> " open again"
             )
         , StopCase
             (pullReadyRefusalStop "pr ready" (PullNumber 7) NotOurs)

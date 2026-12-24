@@ -149,12 +149,13 @@ import AgentSessionTools.Scan
     , ScanError (..)
     , ScanInput (..)
     , ScanReport (..)
+    , ScratchCheck (..)
     , scan
     , scanErrorExit
     , scanExit
     , scanTerms
     )
-import AgentSessionTools.Scratch (commitIn, excludesFileName, gitIn, withScratchRepo, writeIn)
+import AgentSessionTools.Scratch (commitIn, excludesFileName, gitIn, isolationSettings, withScratchRepo, writeIn)
 import AgentSessionTools.ScratchFiles (ScratchFile (..))
 import AgentSessionTools.Text (binaryWindow, isBinary, showText)
 
@@ -244,7 +245,10 @@ tests =
                 okBare <- verdictOf clean []
                 assertEqual "OK, no scratch pattern" ("OK: no private term in 1 file and 1 commit" <> clause) okBare
                 okPatterns <- verdictOf clean scratchPatterns
-                assertEqual "OK, scratch patterns" ("OK: no private term in 1 file and 1 commit" <> clause) okPatterns
+                assertEqual
+                    "OK, scratch patterns: every file counted"
+                    ("OK: no private term in 1 file and 1 commit" <> clause <> everyFileCounted)
+                    okPatterns
                 failBare <- verdictOf dirty []
                 assertEqual
                     "FAIL by the hits, no scratch pattern"
@@ -252,10 +256,11 @@ tests =
                     failBare
                 failPatterns <- verdictOf dirty scratchPatterns
                 assertEqual
-                    "FAIL by a scratch file and the hits"
+                    "FAIL by a scratch file and the hits: every file counted"
                     ( "FAIL: 1 scratch file added by the branch; 2 private term hits in 1 file and 2 commits"
                         <> " (1 binary file skipped)"
                         <> clause
+                        <> everyFileCounted
                     )
                     failPatterns
         , testCase
@@ -286,25 +291,39 @@ tests =
                     developRef = BaseRef "origin/develop"
                 assertEqual
                     "the report names the ref and carries the branch's fetch"
-                    (MergeBaseMissing MergeBaseMissingData {ref = developRef, fetch = Just $ NextCommand fetch})
+                    ( MergeBaseMissing
+                        MergeBaseMissingData
+                            { ref = developRef
+                            , scratchCheck = ScratchCheckRan
+                            , fetch = Just $ NextCommand fetch
+                            }
+                    )
                     onBranch.mergeBase
                 assertGolden "scan-no-merge-base.json" onBranch
                 let text = renderScan onBranch
-                assertContains (noMergeBaseWith "origin/develop") (T.takeWhile (/= '\n') text)
+                assertContains (noMergeBaseWith "origin/develop" <> everyFileCounted <> "\n") text
                 map (T.takeWhile (/= ' ')) (drop 1 $ T.lines text) @?= ["commit", "scratch", "allowed", "next:"]
                 assertEqual "with scratch patterns: the fetch is the last line" ["next: " <> fetch] $ lastLine text
                 -- With no scratch pattern the fact and its fetch are the same.
                 bare <- assertRight $ runScan world $ inputWith [] developBase
+                -- With no scratch pattern no file was counted, so the clause says the commits alone.
+                assertContains (noMergeBaseWith "origin/develop" <> "\n") $ renderScan bare
                 assertEqual "with no scratch pattern: the fetch is the last line" ["next: " <> fetch] $
                     lastLine $
                         renderScan bare
                 onHead <- assertRight $ runScan world $ input headBase
                 assertEqual
                     "origin/HEAD names no branch to fetch"
-                    (MergeBaseMissing MergeBaseMissingData {ref = BaseRef "origin/HEAD", fetch = Nothing})
+                    ( MergeBaseMissing
+                        MergeBaseMissingData
+                            { ref = BaseRef "origin/HEAD"
+                            , scratchCheck = ScratchCheckRan
+                            , fetch = Nothing
+                            }
+                    )
                     onHead.mergeBase
                 assertGolden "scan-no-merge-base-head.json" onHead
-                assertContains (noMergeBaseWithHead <> "\n") $ renderScan onHead
+                assertContains (noMergeBaseWithHead <> everyFileCounted <> "\n") $ renderScan onHead
                 assertNotContains "next:" $ renderScan onHead
         , testCase
             ( "on a --depth 1 clone of a branch, no merge base with origin/main: the base's own keep.patch is a"
@@ -320,8 +339,10 @@ tests =
                 writeIn repo "f.txt" "the branch's own\n"
                 _ <- commitIn repo "Add the branch's file"
                 _ <- gitIn repo ["push", "-q", "origin", "feature"]
+                -- The clone's directory holds a space and a single quote, so the printed line runs in sh only
+                -- with its root quoted and the quote escaped.
                 let temp = takeDirectory repo
-                    shallow = temp </> "shallow"
+                    shallow = temp </> "shallow it's"
                     originUrl = "file://" <> T.pack (temp </> "origin.git")
                 -- A --depth 1 clone of one branch fetches that branch alone, so origin/main is never fetched; the
                 -- remote is named origin on the clone, whatever the machine's clone.defaultRemoteName says.
@@ -345,11 +366,12 @@ tests =
                 before <- scanShallow
                 let text = renderScan before
                 take 1 (drop 1 $ T.lines text) @?= ["scratch keep.patch  *.patch"]
-                assertContains (noMergeBaseWith "origin/main") (T.takeWhile (/= '\n') text)
+                assertContains (noMergeBaseWith "origin/main" <> everyFileCounted <> "\n") text
                 assertLastLine
                     ( "next: git -C '"
-                        <> T.pack shallow
-                        <> "' fetch --deepen=2147483647 origin '+refs/heads/main:refs/remotes/origin/main'"
+                        <> T.pack temp
+                        <> "/shallow it'\\''s' fetch --deepen=2147483647 origin"
+                        <> " '+refs/heads/main:refs/remotes/origin/main'"
                     )
                     text
                 -- The printed fetch, run as printed through sh -c with the suite's isolation settings, gives the
@@ -855,19 +877,16 @@ tests =
     noMergeBaseWith ref =
         "; no merge base with " <> ref <> " here, so the commits HEAD reaches in this clone were scanned"
     noMergeBaseWithHead = noMergeBaseWith "origin/HEAD"
+    -- The clause's tail when the scratch check ran (the profile in use has scratch patterns).
+    everyFileCounted = " and every file of HEAD counted as added"
     -- The text's last line, or none for an empty text.
     lastLine = take 1 . reverse . T.lines
-    -- Run a printed next line through sh -c as it is printed, with the suite's isolation settings in the
-    -- environment, as git's command-line configuration (GIT_CONFIG_COUNT, git-config(1)): a fixed identity,
-    -- an empty hooks directory and an empty excludes file made for the run. The case fails on a nonzero exit.
+    -- Run a printed next line through sh -c as it is printed, with the suite's isolation settings
+    -- ('isolationSettings', the list gitIn passes as -c) in the environment, as git's command-line
+    -- configuration (GIT_CONFIG_COUNT, git-config(1)), for a hooks directory and an empty excludes file made
+    -- for the run. The case fails on a nonzero exit.
     runPrinted line = withSystemTempDirectory "no-hooks" $ \hooks -> do
-        let excludes = hooks </> excludesFileName
-            settings =
-                [ ("user.name", "Tester")
-                , ("user.email", "tester@example.com")
-                , ("core.hooksPath", T.pack hooks)
-                , ("core.excludesFile", T.pack excludes)
-                ]
+        let settings = isolationSettings hooks
             numbered = zip [0 :: Int ..] settings
             isolated =
                 EnvironmentEdit
@@ -879,7 +898,7 @@ tests =
                                 | (n, (key, value)) <- numbered
                                 ]
                     }
-        T.writeFile excludes ""
+        T.writeFile (hooks </> excludesFileName) ""
         finished <- runEff $ runProcessIO $ runProgramIn isolated Argv {program = "sh", arguments = ["-c", line]}
         case finished of
             Right ran | ExitedZero <- ran.exit -> pure ()

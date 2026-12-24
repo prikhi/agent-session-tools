@@ -169,14 +169,16 @@ terms = []
 # origin/<default-base> (origin/HEAD without one) whose name matches one;
 # with no merge base (a base never fetched, a shallow clone, a mistyped
 # default-base, or no shared history) every file of HEAD counts, the
-# verdict says so, and with default-base set the last line is the fetch
-# of the base: run it, then scan again (docs/agents/cli.md says what a
-# failed fetch, or a clause still there after it, means). `pr open`
-# refuses each file the branch adds against the merge base with
-# origin/<base> whose name matches one; with no merge base there it
-# refuses on that, its next command fetching the base into origin/<base>
-# and deepening a shallow clone (a mistyped base needs fixing instead; a
-# branch with no history shared with the base needs git merge
-# --allow-unrelated-histories origin/<base> once the fetch has run). An
-# empty list checks nothing.
+# verdict says so, and no listed file is taken out of the branch while it
+# names a missing merge base (bar the first-push case `scan --help`
+# describes); with default-base set the last line is the fetch of the
+# base: run it, then scan again; without default-base, set it (`scan
+# --help` says what a failed fetch, or a clause still there after it,
+# means). `pr open` refuses each file the branch adds against the merge
+# base with origin/<base> whose name matches one; with no merge base
+# there it refuses on that, its next command fetching the base into
+# origin/<base> and deepening a shallow clone (a mistyped base needs
+# fixing instead; a clone still shallow after the fetch, or a branch with
+# no history shared with the base, takes the way out `scan --help`
+# points to). An empty list checks nothing.
 patterns = ["msg*.txt", "*.patch", "review.diff"]

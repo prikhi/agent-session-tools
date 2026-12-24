@@ -7,7 +7,7 @@
   "allowed": [{"hitsAllowed": 1, "paths": ["a.txt"], "term": "secret-host"}],
   "scratchFiles": [{"matchedBy": "*.patch", "path": "x.patch"}],
   "mergeBase": {
-    "contents": {"ref": "origin/HEAD", "fetch": null},
+    "contents": {"ref": "origin/HEAD", "scratchCheck": "ScratchCheckRan", "fetch": null},
     "tag": "MergeBaseMissing"
   },
   "hits": [

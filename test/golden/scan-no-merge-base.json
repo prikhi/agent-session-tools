@@ -9,6 +9,7 @@
   "mergeBase": {
     "contents": {
       "ref": "origin/develop",
+      "scratchCheck": "ScratchCheckRan",
       "fetch": "git -C '/srv/example-repo' fetch --deepen=2147483647 origin '+refs/heads/develop:refs/remotes/origin/develop'"
     },
     "tag": "MergeBaseMissing"

@@ -45,20 +45,35 @@ Ten commands exist today:
   never fetched, a shallow clone, a mistyped `default-base`, or no shared
   history), with a `[scratch]` table or without, every commit `HEAD`
   reaches in this clone is scanned, and the verdict line ends by saying
-  so, naming the base ref; the scratch check, under patterns, counts
-  every file of `HEAD` as added. A shallow clone holds no commit past its
-  depth, so older commits stay unread until fetched. When the profile
-  sets `default-base` (the base is then a branch), the report's last
-  line is the next command, the fetch `pr open` prints; without it, set
-  `default-base` and scan again. Run the fetch, then `scan` again. When
-  the fetch fails with `couldn't find remote ref`, the base is not on
-  the remote: check its name, and only when it is right (a first push)
-  are the scratch lines true. When the fetch runs and the clause
-  remains, the branch shares no history with its base: `git merge
-  --allow-unrelated-histories origin/<base>` gives it a merge base, then
-  `scan` again, never before the fetch. A scratch line is acted on when
-  the verdict names no missing merge base, or when the fetch found the
-  base absent.
+  so, naming the base ref; under scratch patterns it adds that every
+  file of `HEAD` was counted as added. A `scratch`, `commit` or `added`
+  line may then be the base's own history, and a shallow clone holds no
+  commit past its depth, so older commits stay unread until fetched.
+  When the profile sets `default-base` (the base is then a branch), the
+  report's last line is the next command, the fetch `pr open` prints.
+  Without it, set `default-base` in the profile's `[repository]` table
+  (`git ls-remote --symref origin HEAD` names the remote's default
+  branch), then scan again. The way out, in order:
+  1. Run the printed fetch, then `scan` again.
+  2. When the fetch fails with `couldn't find remote ref`, read `git
+     ls-remote --heads origin`. When it lists no branch at all, the
+     remote is empty (a repository's first push), and the lines are the
+     branch's own. When it lists branches but not the base, the base's
+     name is wrong: fix `default-base`, then `scan` again.
+  3. When the fetch runs and the clause remains, read `git rev-parse
+     --is-shallow-repository`. While it prints `true`, `origin` lacks the
+     history the clone's boundary needs (a clone of a fork whose `origin`
+     names the base): fetch it whole from the remote the clone's history
+     came from (`git fetch --unshallow <that remote>`), then `scan` again,
+     and never merge. Once it prints `false` and the clause remains, the
+     branch shares no history with its base: `git merge
+     --allow-unrelated-histories 'origin/<base>'` gives it a merge base,
+     the merge never before the fetch, then `scan` again (for `pr open`:
+     push, then open again).
+
+  Act on a `scratch`, `commit` or `added` line only when the verdict
+  names no missing merge base, or when step 2 found the remote with no
+  branch at all.
 - `gate`: a build or test command started detached from the session and
   waited on by its log (`gate launch NAME -- CMD ARGS...`,
   `gate wait NAME [--bound SECS]`, `gate status`, `gate log NAME`,
@@ -119,10 +134,10 @@ Ten commands exist today:
   committed and pushed; with no merge base with `origin/<base>` it
   refuses on that, its next command fetching the base into
   `origin/<base>` and deepening a shallow clone, which mends a base not
-  fetched here or a shallow clone, not a mistyped base). A branch with
-  no history shared with its base gets a merge base from `git merge
-  --allow-unrelated-histories origin/<base>` once that fetch has run.
-  It answers the number, draft or ready, the head's commit, the base and
+  fetched here or a shallow clone, not a mistyped base). The other cases
+  (a failed fetch, a clone still shallow after it, a branch with no
+  history shared with its base) take the way out the `scan` entry above
+  lists, a push before the second `pr open`. It answers the number, draft or ready, the head's commit, the base and
   the url. `pr ready N [--dry-run]` marks a
   draft of yours ready for review. `pr body N --current` prints the body
   GitHub holds and saves it; `pr body N FILE [--dry-run]` then replaces
