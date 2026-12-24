@@ -93,9 +93,10 @@
   call and every program run is logged as a typed `FakeCall`, which the
   request-count tests read.
   The checkout's added files (`addedFiles`) are held per base asked
-  about, and a base the map lacks fails the read as git fails on a
-  revision it does not know, so a case sees both the base the read
-  asked about and whether it was made (`ScanTest`, `PullTest`).
+  about, and a base the map lacks fails the read, with a line naming
+  that base, so a case sees both the base the read asked about and
+  whether it was made (`ScanTest`, `PullTest`); real git with no base
+  lists the tree and does not fail so.
   The kind read (`PathKind`) answers from the links, the disk, the
   execute-bit and other-kind fields and the directories the disk holds
   or that a held file's path implies, and refuses only where
@@ -192,9 +193,11 @@
 - Scratch repositories (`test/AgentSessionTools/Scratch.hs`): a real git
   checkout under a temporary directory with a bare `origin` beside it and one
   commit pushed, made through the tool's own `Process` effect; every git call
-  carries a fixed identity and a `core.hooksPath` pointing at an empty
-  directory made for the call, so the machine's git config and hooks never
-  reach a test.
+  carries a fixed identity, a `core.hooksPath` pointing at an empty
+  directory made for the call and a `core.excludesFile` pointing at an
+  empty file in it, so the machine's git config, hooks and ignore file
+  never reach a test (a machine whose own ignore file names `*.patch`
+  cannot keep such a file out of a scratch commit).
 - Builders and assertions: `test/AgentSessionTools/Build.hs` makes the
   values tests put in worlds (a repository, a login, a pull request) from
   what the test varies; `test/AgentSessionTools/Assert.hs` holds the
@@ -475,15 +478,20 @@
 - The wiring (`Console.*`) is outside the suite's reach: `test/Main.hs`
   imports no wiring module (`ModuleRulesTest` checks it, since the hlint
   fence admits any module named `Main`), so a line the wiring alone holds
-  is a coverage gap no test closes. Five such lines feed the pr writes,
-  each the wiring's call of a library function the suite does test: the
-  terms the pre-checks scan with (`terms = scanTerms setting.profiles`
-  in `located` in `Console.AgentSessionTools.Setup`, carried by
-  `Located`; `scanTerms` itself is tested in `ScanTest`); the scratch
-  patterns `pr open` checks the branch's added files against, the
-  profile in use's alone (`scratch = scratchPatterns entry` in
-  `located`, carried by `Located`; the check is `PullTest`'s and
-  `Pull.DecisionsTest`'s); the write mode's choice
+  is a coverage gap no test closes. Six such lines feed the pr writes,
+  each the wiring's call of a function the suite tests unless it says
+  otherwise: the terms the pre-checks scan with (`terms = scanTerms
+  setting.profiles` in `located` in `Console.AgentSessionTools.Setup`,
+  carried by `Located`; `scanTerms` itself is tested in `ScanTest`);
+  the scratch patterns `pr open` checks the branch's added files
+  against, the profile in use's alone (`scratch = scratchPatterns
+  entry` in `located`, carried by `Located`; `scratchPatterns` is
+  itself wiring, with no test, its receipt the live run below, while
+  the check over a ready list of patterns is `PullTest`'s and
+  `Pull.DecisionsTest`'s); the checkout root handed to the open's stop
+  builder for its next lines (`setting.here.root` in
+  `Console.AgentSessionTools.Command.Pull`; `RenderTest` passes its
+  own root); the write mode's choice
   of interpreter (`runPullWritesFor mode client` and `runRunWritesFor
   mode client` in `Console.AgentSessionTools.Stack`, a library function
   per write effect, each with a parity case); `pr open`'s base default
@@ -500,7 +508,9 @@
   --dry-run` from a branch adding a file the profile in use's
   `[scratch]` table names stops with the scratch line and the `git -C
   ... rm --cached` next line, while a pattern only another profile
-  lists stops nothing. Two more feed the
+  lists stops nothing; and the same refusing dry run started from a
+  subdirectory of the checkout prints a next line whose `-C` names the
+  checkout root, not the subdirectory. Two more feed the
   transcript commands, the same way: the `[transcript]` table's
   requirement (`transcriptTableRequired` in
   `Console.AgentSessionTools.Setup`, `tableRequired` over
@@ -528,19 +538,18 @@
     cases are `ScanTest`'s;
   - the scratch patterns of the profile in use alone: `scratch = maybe
     [] scratchPatterns $ profileInUse setting`; none when no profile is
-    in use or it has no `[scratch]` table; its scratch cases are
-    `ScanTest`'s, and its run at the close is the one `ScanTest`'s
-    coverage-gap note names (a scratch checkout adding `msg2.txt` fails
-    under the profile in use naming `msg*.txt`, and passes when only
-    another profile names it);
+    in use or it has no `[scratch]` table; `scratchPatterns` is itself
+    wiring, and the scan's cases over a ready list of patterns are
+    `ScanTest`'s;
   - the stops' printing: `orStops` calling `scanStops`, whose lines are
     `RenderTest`'s.
 
-  Five runs by hand against real checkouts check them, as `ScanTest`'s
+  Six runs by hand against real checkouts check them, as `ScanTest`'s
   coverage-gap note lists them. The first checks that the tree itself
   is clean; the second and third check the terms and the allow entries,
   since each needs the term found; the fourth checks the stops'
-  printing; the fifth checks the base:
+  printing; the fifth checks the base; the sixth checks the scratch
+  patterns' line:
   - `scan` over the tool's own tree with the profile in use: a verdict
     beginning `OK: no private term`, exit 0;
   - a scratch checkout under a profile whose `[[private.allow]]` entry (a
@@ -556,7 +565,11 @@
     stop lines and exit 2;
   - a scratch checkout under a profile whose `default-base` names a
     branch other than origin's `HEAD`: the verdict's commit count is the
-    commits since that branch.
+    commits since that branch;
+  - a scratch checkout whose branch adds `msg2.txt`: under a profile in
+    use whose `[scratch]` table names `msg*.txt` the scan fails with
+    one `scratch` line, and it passes when only another profile on the
+    machine names the pattern.
 
   Four more feed the census commands, the same way, in
   `Console.AgentSessionTools.Command.Census`: the `[census]` table's

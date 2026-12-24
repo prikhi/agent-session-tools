@@ -22,7 +22,7 @@ tests :: TestTree
 tests =
     testGroup
         "Scratch files"
-        [ testCase "the miss: msg*.txt names msg2.txt and msg.txt; the regex reading of it would not" $
+        [ testCase "msg*.txt names msg.txt and msg2.txt, not message.txt" $
             map (.path) (scratchFilesAmong [scratchPattern "msg*.txt"] ["msg.txt", "msg2.txt", "message.txt"])
                 @?= ["msg.txt", "msg2.txt"]
         , testCase "a pattern matches a file's own name at any depth, never a directory's name in its path" $ do
@@ -32,8 +32,11 @@ tests =
         , testCase "* and ? take a leading dot, as git's ignore rules do; the match is case-sensitive" $ do
             map (.path) (scratchFilesAmong [scratchPattern "*.patch"] [".x.patch", "y.PATCH"]) @?= [".x.patch"]
             map (.path) (scratchFilesAmong [scratchPattern "?review.diff"] [".review.diff"]) @?= [".review.diff"]
-        , testCase "each file by the first pattern, in the profile's order, its name matches; the files' order kept" $
-            scratchFilesAmong
+        , testCase
+            ( "each file is reported with the first pattern, in the profile's order, that matches its name; the files"
+                <> " keep their order"
+            )
+            $ scratchFilesAmong
                 [scratchPattern "msg*.txt", scratchPattern "*.txt"]
                 ["src/a.hs", "notes.txt", "msg2.txt"]
                 @?= [ ScratchFile {path = "notes.txt", matchedBy = scratchPattern "*.txt"}

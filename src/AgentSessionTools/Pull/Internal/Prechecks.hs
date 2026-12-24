@@ -17,6 +17,7 @@ module AgentSessionTools.Pull.Internal.Prechecks
 
       -- * The plans
     , OpenFacts (..)
+    , BranchAdds (..)
     , BranchFacts (..)
     , OpenFromHead (..)
     , openPlan
@@ -132,12 +133,23 @@ data OpenFacts = OpenFacts
     , branch :: Maybe BranchFacts
     -- ^ The current branch and what was read about it; 'Nothing' when
     -- @HEAD@ is detached.
-    , addedFiles :: [FilePath]
-    -- ^ The files @HEAD@ adds against its merge base with
-    -- @origin/\<base\>@ (every file of @HEAD@ with no merge base), in
-    -- git's order; empty when there is no scratch pattern, since then
-    -- they are not read.
+    , branchAdds :: BranchAdds
+    -- ^ What the branch adds against its merge base with
+    -- @origin/\<base\>@, or that there is no such merge base.
     }
+    deriving stock (Eq, Show)
+
+
+-- | What the branch adds against the base, as far as the scratch check
+-- needs it.
+data BranchAdds
+    = -- | The files @HEAD@ adds against its merge base with
+      -- @origin/\<base\>@, in git's order; empty when there is no scratch
+      -- pattern, since then nothing is read.
+      AddedSince [FilePath]
+    | -- | There are scratch patterns, and @HEAD@ has no merge base with
+      -- @origin/\<base\>@: the base branch.
+      NoMergeBaseWith Branch
     deriving stock (Eq, Show)
 
 
@@ -171,19 +183,23 @@ data OpenFromHead = OpenFromHead
 -- once, in this order: the title's text refusals; the body's (a file
 -- that is not UTF-8 is the body's only refusal); a detached @HEAD@ is a
 -- refusal on its own; on a branch, the branch not pushed at @HEAD@ and
--- a pull request already open from it are each one; last, one per added
--- file whose own name a scratch pattern matches ('scratchFilesAmong'
--- over the patterns given, in the files' order). From a one-line
+-- a pull request already open from it are each one; last, with no
+-- merge base with @origin/\<base\>@ the one 'NoMergeBase' refusal, else
+-- one per added file whose own name a scratch pattern matches
+-- ('scratchFilesAmong' over the patterns given, in the files' order).
+-- From a one-line
 -- title, a UTF-8 body of one paragraph, a branch pushed at @HEAD@,
 -- nothing open from it and no scratch file added, the pull request from
 -- that branch into the base with the body normalized.
 openPlan :: [Term] -> [ScratchPattern] -> OpenFacts -> Either (NonEmpty OpenRefusal) NewPull
 openPlan terms scratch facts = do
-    (((), (body, branch)), ()) <- both (both titleChecked $ both bodyChecked branchChecked) scratchChecked
+    (body, branch) <- (snd <$> both titleChecked (both bodyChecked branchChecked)) `thenRefusing` addsChecked
     Right
         NewPull {head = branch, base = facts.base, title = facts.title, body, readiness = facts.readiness}
   where
-    scratchChecked = refusing $ map ScratchFileAdded $ scratchFilesAmong scratch facts.addedFiles
+    addsChecked = case facts.branchAdds of
+        AddedSince files -> refusing $ map ScratchFileAdded $ scratchFilesAmong scratch files
+        NoMergeBaseWith base -> Left $ NoMergeBase base :| []
     titleChecked = refusing $ map OpenTextRefused $ checkText terms InTitle facts.title.unTitle
     bodyChecked = case facts.decoded of
         NotUtf8At offset -> Left $ OpenTextRefused (notUtf8 offset) :| []
@@ -290,3 +306,11 @@ both (Left leftRefusals) (Left rightRefusals) = Left $ leftRefusals <> rightRefu
 both (Left leftRefusals) (Right _) = Left leftRefusals
 both (Right _) (Left rightRefusals) = Left rightRefusals
 both (Right leftValue) (Right rightValue) = Right (leftValue, rightValue)
+
+
+-- | The first check's value once neither refuses; the refusals of both
+-- otherwise, the first's before the second's ('both'). From @Right 1@
+-- and @Right ()@ it is @Right 1@; from @Left (a :| [])@ and
+-- @Left (b :| [])@, @Left (a :| [b])@.
+thenRefusing :: Either (NonEmpty refusal) a -> Either (NonEmpty refusal) () -> Either (NonEmpty refusal) a
+thenRefusing checked more = fst <$> both checked more

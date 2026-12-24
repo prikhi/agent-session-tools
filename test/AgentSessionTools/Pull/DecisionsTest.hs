@@ -43,6 +43,7 @@ import AgentSessionTools.Private (Hit (..), Term)
 import AgentSessionTools.Pull.Internal.Prechecks
     ( BodyFacts (..)
     , BodyPlan (..)
+    , BranchAdds (..)
     , BranchFacts (..)
     , DecodedBody (..)
     , OpenFacts (..)
@@ -376,25 +377,37 @@ openPlanTests =
         openPlan terms [] (facts "Add" (Decoded "Body.") (Just pushed {openFrom = [open6 Nothing, open7]}))
             @?= Left (alreadyOpen6 NoBodySaved :| [alreadyOpen7])
     , testCase "an added file whose name a scratch pattern matches is refused, with its path and pattern" $ do
-        let adding = (facts "Add" (Decoded "Body.") (Just pushed)) {addedFiles = ["src/a.hs", "msg2.txt"]}
+        let adding = adds ["src/a.hs", "msg2.txt"]
+            opened = openPlan terms [] (facts "Add" (Decoded "Body.") (Just pushed))
         openPlan terms scratch adding @?= Left (scratchAdded "msg2.txt" "msg*.txt" :| [])
-        -- The control: the same added files with no pattern, and with patterns no added file matches.
-        openPlan terms [] adding @?= openPlan terms [] (facts "Add" (Decoded "Body.") (Just pushed))
-        openPlan terms scratch adding {addedFiles = ["src/a.hs"]}
-            @?= openPlan terms [] (facts "Add" (Decoded "Body.") (Just pushed))
+        -- The controls: the same added files with no pattern; then patterns over added files none of them matches.
+        assertEqual "the same added files with no pattern open" opened (openPlan terms [] adding)
+        assertEqual "patterns no added file matches open" opened (openPlan terms scratch $ adds ["src/a.hs"])
     , testCase "every scratch file is refused, in the added files' order, each by the first pattern it matches" $ do
-        let adding = (facts "Add" (Decoded "Body.") (Just pushed)) {addedFiles = ["x.patch", "docs/msg.txt", "a.hs"]}
+        let adding = adds ["x.patch", "docs/msg.txt", "a.hs"]
         openPlan terms (scratch <> [scratchPattern "*.txt"]) adding
             @?= Left (scratchAdded "x.patch" "*.patch" :| [scratchAdded "docs/msg.txt" "msg*.txt"])
     , testCase "the order: the scratch files come last, after the branch's refusals and the open one's" $ do
         let refusedAll =
                 (facts "secret-host" (Decoded "Body.") (Just pushed {standing = NotPushed, openFrom = [open6 Nothing]}))
-                    { addedFiles = ["msg.txt"]
+                    { branchAdds = AddedSince ["msg.txt"]
                     }
         fmap (map constructorWord . toList') (either Right Left $ openPlan terms scratch refusedAll)
             @?= Right ["OpenTextRefused InTitle", "BranchNotPushed", "PullAlreadyOpen", "ScratchFileAdded"]
+    , testCase "no merge base with origin/<base>: the one NoMergeBase refusal, naming the base, no scratch refusal" $
+        openPlan terms scratch (facts "Add" (Decoded "Body.") (Just pushed)) {branchAdds = NoMergeBaseWith mainBranch}
+            @?= Left (NoMergeBase mainBranch :| [])
+    , testCase "the order: no merge base comes last too, after the branch's refusals and the open one's" $ do
+        let refusedAll =
+                (facts "secret-host" (Decoded "Body.") (Just pushed {standing = NotPushed, openFrom = [open6 Nothing]}))
+                    { branchAdds = NoMergeBaseWith $ branch "main"
+                    }
+        fmap (map constructorWord . toList') (either Right Left $ openPlan terms scratch refusedAll)
+            @?= Right ["OpenTextRefused InTitle", "BranchNotPushed", "PullAlreadyOpen", "NoMergeBase"]
     ]
   where
+    adds files = (facts "Add" (Decoded "Body.") (Just pushed)) {branchAdds = AddedSince files}
+    mainBranch = branch "main"
     scratch = [scratchPattern "msg*.txt", scratchPattern "*.patch"]
     scratchAdded path source = ScratchFileAdded ScratchFile {path, matchedBy = scratchPattern source}
     facts titleText decoded branchFacts =
@@ -405,7 +418,7 @@ openPlanTests =
             , readiness = Draft
             , headSha = headA
             , branch = branchFacts
-            , addedFiles = []
+            , branchAdds = AddedSince []
             }
     pushed = BranchFacts {name = topic, standing = PushedAtCommit, openFrom = []}
     notPushed remoteHead = BranchNotPushed BranchNotPushedData {branch = topic, localHead = headA, remoteHead}
@@ -421,6 +434,7 @@ openPlanTests =
         HeadDetached _ -> "HeadDetached"
         BranchNotPushed _ -> "BranchNotPushed"
         PullAlreadyOpen _ -> "PullAlreadyOpen"
+        NoMergeBase _ -> "NoMergeBase"
         ScratchFileAdded _ -> "ScratchFileAdded"
 
 

@@ -9,14 +9,16 @@ matched; then one aligned line per allow
 entry: its files, its term and how many hits it allowed, 0 included. An
 entry's count covers the files on disk and the lines commits added to
 them, so one occurrence can count twice, and the verdict's allowed
-count is those counts summed. When the entries' total is not 0 the
-verdict counts the allowed hits before the files and commits: on OK
-every hit was allowed (@all allowed@); on FAIL the allowed hits are
-counted apart from the hits listed (@plus N allowed@). At 0, OK reads
-@no private term@ and FAIL counts the listed hits only. When the
-branch adds one or more scratch files, the verdict is FAIL and opens
-with their count (@FAIL: 1 scratch file added by the branch; @), the
-terms clause following as it would read after its marker. The tool's own
+count is those counts summed. The verdict's terms clause reads by
+whether a hit is left: when the entries' total is not 0 it counts the
+allowed hits before the files and commits, with no hit left every hit
+was allowed (@all allowed@), and with hits left the allowed hits are
+counted apart from the hits listed (@plus N allowed@); at 0, with no
+hit left it reads @no private term@, and with hits left it counts them
+alone. The marker is OK when no hit is left and no scratch file is
+found, else FAIL; when the branch adds one or more scratch files the
+verdict opens with their count (@FAIL: 1 scratch file added by the
+branch; @), whatever the terms clause after it reads. The tool's own
 words are ASCII, and the first line says whether the scan found a
 private term that no allow entry allows. A path and a term come from
 git or the profile, not the tool: a character in them that would break

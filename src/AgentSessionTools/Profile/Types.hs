@@ -95,9 +95,9 @@ data RepositoryProfile = RepositoryProfile
     { origin :: Repository
     -- ^ Matched against the checkout's origin URL (@origin@).
     , defaultBase :: Maybe Branch
-    -- ^ The default base for @pr open@, and the branch the merge base is
-    -- taken against (@default-base@); without it, @pr open@ needs
-    -- @--base@, and the merge base alone falls back to @origin/HEAD@.
+    -- ^ The default base for @pr open@, and the branch @scan@'s merge base
+    -- is taken against (@default-base@); without it, @pr open@ needs
+    -- @--base@, and @scan@'s merge base falls back to @origin/HEAD@.
     }
     deriving stock (Eq, Show)
 

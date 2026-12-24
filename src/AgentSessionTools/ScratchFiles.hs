@@ -4,12 +4,14 @@ files a branch adds they name ('scratchFilesAmong', each found file a
 'ScratchFile'). A scratch file is a file a session writes for its own
 use (a draft of a commit message, a patch, a review's diff), never meant
 for the branch. The glob is the @Glob@ library's
-("System.FilePath.Glob"): @*@, @?@ and @[...]@, compiled with
-'compPosix' and its error recovery off, so an unclosed @[@ is refused;
-@**@ reads as @*@; there is no number range and no escape character
-(@\\@ matches itself, @[*]@ a literal star). A @*@ or a @?@ takes a
-leading dot, as git's ignore rules do, and the match is case-sensitive.
-Pure.
+("System.FilePath.Glob", Glob 0.10.2:
+<https://hackage.haskell.org/package/Glob-0.10.2/docs/System-FilePath-Glob.html>):
+@*@, @?@ and @[...]@, compiled with 'compPosix' and its error recovery
+off, so an unclosed @[@ is refused; @**@ reads as @*@; there is no
+number range and no escape character (@\\@ matches itself, @[*]@ a
+literal star). A @*@ or a @?@ takes a leading dot, as git's ignore
+rules do (@gitignore(5)@: "An asterisk "*" matches anything except a
+slash"), and the match is case-sensitive. Pure.
 -}
 module AgentSessionTools.ScratchFiles
     ( ScratchPattern
@@ -48,12 +50,12 @@ instance Eq ScratchPattern where
 
 -- | The source, as a constructor call.
 instance Show ScratchPattern where
-    show held = "ScratchPattern " <> show held.source
+    show glob = "ScratchPattern " <> show glob.source
 
 
 -- | The pattern as written, a string.
 instance ToJSON ScratchPattern where
-    toJSON held = toJSON held.source
+    toJSON glob = toJSON glob.source
 
 
 -- | A scratch pattern from its source: not empty, holding no @/@ (it
@@ -61,7 +63,7 @@ instance ToJSON ScratchPattern where
 -- one Glob compiles under 'compPosix' with its error recovery off; the
 -- error says which, in Glob's own words for the last. From @msg*.txt@
 -- it is that pattern; @docs/msg.txt@ and @[@ are refused, the second as
--- @compile :: unclosed [] in pattern@.
+-- @compile :: unclosed [] in pattern: [@.
 parseScratchPattern :: Text -> Either Text ScratchPattern
 parseScratchPattern source
     | T.null source = Left "give a pattern, not an empty one"
@@ -74,7 +76,7 @@ parseScratchPattern source
 
 -- | The pattern as written.
 renderScratchPattern :: ScratchPattern -> Text
-renderScratchPattern held = held.source
+renderScratchPattern glob = glob.source
 
 
 -- | A file a branch adds whose name a scratch pattern matches.
@@ -102,4 +104,4 @@ scratchFilesAmong patterns paths =
     , Just matchedBy <- [find (`matchesName` path) patterns]
     ]
   where
-    matchesName held path = matchWith matchDefault {matchDotsImplicitly = True} held.compiled $ takeFileName path
+    matchesName glob path = matchWith matchDefault {matchDotsImplicitly = True} glob.compiled $ takeFileName path

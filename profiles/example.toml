@@ -161,12 +161,15 @@ terms = []
 # message, a patch, a review's diff), which no branch may add. Each
 # pattern is a shell glob over a file's own name (the last part of its
 # path, never the path, so a pattern holds no /): `*` and `?` (each also
-# takes a leading dot) and `[...]`; no `**`, and no escape character
-# (`[*]` matches a literal star); case-sensitive; an unclosed `[` is
-# refused. Only the profile in use counts (the one --profile names, else
-# the one matching the checkout's origin). `scan` fails on, and
-# `pr open` refuses, each file the branch adds against the base (the
-# merge base with origin/<default-base> for scan, with origin/<base> for
-# pr open; every file of HEAD with no merge base) whose name matches
-# one. An empty list checks nothing.
+# takes a leading dot) and `[...]`; `**` reads as `*`; no escape
+# character (`[*]` matches a literal star); case-sensitive; an unclosed
+# `[` is refused. Only the profile in use counts (the one --profile
+# names, else the one matching the checkout's origin). `scan` fails on
+# each file the branch adds against the merge base with
+# origin/<default-base> (origin/HEAD without one) whose name matches one;
+# with no merge base (a base never fetched, or no shared history) every
+# file of HEAD counts. `pr open` refuses each file the branch adds
+# against the merge base with origin/<base> whose name matches one; with
+# no merge base there it refuses on that, naming the fetch. An empty
+# list checks nothing.
 patterns = ["msg*.txt", "*.patch", "review.diff"]

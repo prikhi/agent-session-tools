@@ -1,11 +1,10 @@
 {- | What one invocation reads before its command: the checkout root and
 origin of the current directory, every profile on the machine, and the
 one in use (@--profile NAME@, else the one matching the origin); for a
-command with state, that profile as a requirement with the state dir and
-every profile ('located', the one sequence every such command runs:
-'Located' carries every profile's private terms, which a posting command
-scans with, and the scratch patterns of the profile in use, which @pr
-open@ checks the branch's added files against), the table the command
+command with state, that profile as a requirement with the state dir
+('located', the one sequence every such command runs: 'Located' carries
+every profile's private terms, which a posting command scans with, and
+the scratch patterns of the profile in use), the table the command
 requires ('tableRequired'):
 
 - a gate command, its @[gate]@ table;
@@ -183,8 +182,7 @@ data Located = Located
     -- profile is in use: every profile's on the machine, plus the ones
     -- built into the tool ('scanTerms').
     , scratch :: [ScratchPattern]
-    -- ^ The scratch patterns of the profile in use ('scratchPatterns'),
-    -- which @pr open@ checks the files the branch adds against.
+    -- ^ The scratch patterns of the profile in use ('scratchPatterns').
     }
 
 
@@ -232,8 +230,7 @@ repositoryInUse here = here.entry.profile.repository.origin
 
 
 -- | The scratch patterns of a profile: its @[scratch] patterns@, none
--- without the table; the profile in use's are what @scan@ and @pr open@
--- check the files the branch adds against.
+-- without the table.
 scratchPatterns :: ProfileEntry -> [ScratchPattern]
 scratchPatterns entry = maybe [] (.patterns) entry.profile.scratch
 
@@ -292,7 +289,8 @@ data GitHubSetting = GitHubSetting
     -- ^ Where the command runs, as 'located' read it: the checkout's
     -- root, the profile in use (whose repository the commands read),
     -- the state dir, where @checks/\<pr\>.json@, @watch/\<pr\>.json@ and
-    -- @pulls/\<pr\>.json@ live, and every profile on the machine.
+    -- @pulls/\<pr\>.json@ live, the private terms of every profile and
+    -- the scratch patterns of the one in use.
     , client :: Client
     -- ^ The client with gh's token.
     }

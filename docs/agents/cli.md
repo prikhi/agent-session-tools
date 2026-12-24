@@ -236,7 +236,11 @@ What a poll of `gate wait` sees, the first row that fits winning:
   in ...` when every hit was allowed, `FAIL: 1 private term hit, plus 3
   allowed, in ...` when some were not; at 0 it reads `OK: no private
   term in ...`, or counts the hits alone (`FAIL: 1 private term hit in
-  ...`). The entry "A profile's allow entries scope one of its terms to
+  ...`). These are the verdicts with no scratch file found; with one,
+  the verdict opens `FAIL: <n> scratch file(s) added by the branch; `
+  and the terms clause follows as above without its marker, whichever
+  of them it is (see the scratch-file bullet below). The entry "A
+  profile's allow entries scope one of its terms to
   named paths of the checkout it is in use for" in
   `docs/agents/decisions.md` holds the reason. A hit in a commit
   message, or in a line a commit added to a file whose name git quotes
@@ -253,15 +257,22 @@ What a poll of `gate wait` sees, the first row that fits winning:
   the writers that post text.
 - A branch adds no scratch file: a profile's `[scratch] patterns` are
   shell globs over a file's own name (a session's drafts, such as
-  `msg*.txt`), read from the profile in use alone, never the union.
-  `scan` fails (exit 1) on each file the branch adds since the merge
-  base whose name one matches, one `scratch <path> <pattern>` line
-  each after the hit lines, and its verdict opens `FAIL: <n> scratch
-  file(s) added by the branch; ` before the terms clause; `pr open`
-  refuses the same (the pre-checks below). No allow entry touches a
-  scratch file. Without a `[scratch]` table the added files are not
-  read. Checked by `ScanTest`, `PullTest`, `Pull.DecisionsTest`,
-  `ScratchFilesTest` and the render tests.
+  `msg*.txt`), read from the profile in use alone, never the union of
+  every profile's. A file counts as added when `HEAD` holds it and the
+  merge base does not, so a staged draft, or one a later commit
+  removed, does not. `scan` fails (exit 1) on each file the branch
+  adds since the merge base whose name one matches, one `scratch
+  <path> <pattern>` line each after the hit lines, and its verdict
+  opens `FAIL: <n> scratch file(s) added by the branch; ` before the
+  terms clause; with no merge base (a base never fetched, or no shared
+  history) every file of `HEAD` counts, as every commit does for the
+  terms. A commit that takes the file out of the branch clears the
+  line (`git rm --cached` keeps it on disk); `scan` prints no next
+  command. `pr open` refuses the same, and refuses on a missing merge
+  base instead of counting every file (the pre-checks below). No
+  allow entry touches a scratch file. Without a `[scratch]` table the
+  added files are not listed. Checked by `ScanTest`, `PullTest`,
+  `Pull.DecisionsTest`, `ScratchFilesTest` and the render tests.
 - The `pr` writes (`pr open`, `pr ready`, `pr body N FILE`) run every
   pre-check first and print every refusal at once, then one next line. A
   body is sent normalized (line ends to `\n`, trailing spaces and tabs
@@ -317,13 +328,22 @@ What a poll of `gate wait` sees, the first row that fits winning:
     fetched since)`), no pull request open from it into the base
     (one listing), and, under a profile in use with a `[scratch]`
     table, no file `HEAD` adds against its merge base with
-    `origin/<base>` (every file of `HEAD` with no merge base) whose own
-    name a pattern matches (read from git, no network; the patterns are
-    shell globs over the name, `AgentSessionTools.ScratchFiles`): one
-    refusal per such file, naming it and the pattern, after every other
-    refusal; the one next line is then `git -C '<root>' rm --cached --
-    '<path>' ...` over every such file (it keeps the files on disk),
-    ahead of the already-open refusal's.
+    `origin/<base>` whose own name a pattern matches (read from git, no
+    network; the patterns are shell globs over the name,
+    `AgentSessionTools.ScratchFiles`): one refusal per such file, naming
+    it and the pattern, after every other refusal; the one next line is
+    then `git -C '<root>' --literal-pathspecs rm --cached
+    --ignore-unmatch -f -- '<path>' ...` over every such file, in place
+    of the already-open refusal's: each path taken as itself, no glob
+    and no pathspec magic (`git(1)`, `--literal-pathspecs`), a path
+    already out of the index passed over (`git-rm(1)`,
+    `--ignore-unmatch`), and one whose staged content differs removed
+    too (`git-rm(1)`, `-f`), the files kept on disk (`--cached`). With
+    scratch patterns and no merge base with `origin/<base>` here (the
+    base never fetched, mistyped, or the clone shallow), the one
+    refusal `NoMergeBase`, naming the base, in the scratch refusals'
+    place, and no file listed; its next line, in place of the
+    already-open refusal's, is `git -C '<root>' fetch origin '<base>'`.
   - `pr ready N`: the number among the logged-in user's open pull
     requests, and a draft (one search).
   - `pr body N FILE`: a body read before (`pr body N --current`),

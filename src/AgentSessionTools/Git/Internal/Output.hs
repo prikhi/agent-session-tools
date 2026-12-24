@@ -1,7 +1,7 @@
 {- | What git prints, parsed: the rows of @git status@, the entries of
-@git ls-files --stage@, the records of @git log@, the added lines of
-@git log -p@ and a NUL-ended listing of paths, each with the type it
-reads into beside it. Beside the
+@git ls-files --stage@, the records of @git log@ and the added lines of
+@git log -p@, each with the type it reads into beside it, and a
+NUL-ended listing of paths, read into plain paths. Beside the
 types: 'isFile', which tracked kinds are files the scan reads;
 'allowEntryMayName', which kinds an allow entry may name; and
 'quotedByGit', whether git quoted a path it printed. Pure.
@@ -358,14 +358,6 @@ patchLines sha = outside Nothing
     addedIn file lineNumber text = maybe [] (\found -> [AddedLine {commit = sha, file = found, lineNumber, text}]) file
 
 
--- | The paths of a listing whose names git ends each with NUL and prints
--- raw (@-z@, as @git diff --name-only -z@ and @git ls-tree --name-only
--- -z@ print them), an empty field dropped. From @a.txt\\0docs/tab\\tq.patch\\0@
--- the paths are @a.txt@ and @docs/tab\\tq.patch@, the tab kept.
-parseNulPaths :: Text -> [FilePath]
-parseNulPaths = map T.unpack . filter (not . T.null) . T.splitOn "\0"
-
-
 -- | A hunk header's counts: where its lines start on the new side, and
 -- how many lines each side holds.
 data HunkHeader = HunkHeader
@@ -394,3 +386,11 @@ hunkHeader line = maybe (Left $ "not a hunk header: " <> line) Right $ do
         [start, count] -> (,) <$> number start <*> number count
         _ -> Nothing
     number = readMaybe . T.unpack
+
+
+-- | The paths of a listing whose names git ends each with NUL and prints
+-- raw (@-z@, as @git diff --name-only -z@ and @git ls-tree --name-only
+-- -z@ print them), an empty field dropped. From @a.txt\\0docs/tab\\tq.patch\\0@
+-- the paths are @a.txt@ and @docs/tab\\tq.patch@, the tab kept.
+parseNulPaths :: Text -> [FilePath]
+parseNulPaths = map T.unpack . filter (not . T.null) . T.splitOn "\0"

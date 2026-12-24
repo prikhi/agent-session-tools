@@ -235,7 +235,6 @@ knownLongLines =
     , "test/AgentSessionTools/PrivateTest.hs"
     , "test/AgentSessionTools/ProfileTest.hs"
     , "test/AgentSessionTools/ScanTest.hs"
-    , "test/AgentSessionTools/Scratch.hs"
     , "test/AgentSessionTools/StateTest.hs"
     , "test/AgentSessionTools/TokenTest.hs"
     , "test/ModuleRulesTest.hs"

@@ -3,8 +3,9 @@ current branch into a base only after the pre-checks, and read back
 after. The facts are read in order: the body file; @HEAD@ and its
 branch; on a branch, where it stands on the remote, what is open from
 it, and whether a body of that was saved here; with scratch patterns,
-the merge base of @HEAD@ with @origin/\<base\>@ and the files @HEAD@
-adds against it. The plan is
+the merge base of @HEAD@ with
+@origin/\<base\>@ and, when there is one, the files @HEAD@ adds
+against it. The plan is
 'AgentSessionTools.Pull.Internal.Prechecks.openPlan', every refusal at
 once; the base is decided by 'openBase'. The types are
 "AgentSessionTools.Pull.Types", the errors "AgentSessionTools.Pull.Failure".
@@ -30,7 +31,13 @@ import AgentSessionTools.GitHub.Write (WriteAnswer (..))
 import AgentSessionTools.Log (Log)
 import AgentSessionTools.Private (Term)
 import AgentSessionTools.Pull.Failure (PullError (..))
-import AgentSessionTools.Pull.Internal.Prechecks (BranchFacts (..), OpenFacts (..), OpenFromHead (..), openPlan)
+import AgentSessionTools.Pull.Internal.Prechecks
+    ( BranchAdds (..)
+    , BranchFacts (..)
+    , OpenFacts (..)
+    , OpenFromHead (..)
+    , openPlan
+    )
 import AgentSessionTools.Pull.Internal.Read
     ( orFail
     , readBackAgainst
@@ -87,7 +94,7 @@ openPull input = runExceptT $ do
     -- Nothing when HEAD is detached.
     branch <- orFail PullGitFailed $ currentBranch input.root
     onBranch <- traverse (branchFacts commit) branch
-    addedFiles <- if null input.scratch then pure [] else branchAdds
+    branchAdds <- if null input.scratch then pure (AddedSince []) else readBranchAdds
     let facts =
             OpenFacts
                 { title = input.title
@@ -96,7 +103,7 @@ openPull input = runExceptT $ do
                 , readiness = input.readiness
                 , headSha = commit
                 , branch = onBranch
-                , addedFiles
+                , branchAdds
                 }
     case openPlan input.terms input.scratch facts of
         Left refusals -> pure $ Left refusals
@@ -109,10 +116,12 @@ openPull input = runExceptT $ do
                     pure $ Right $ Opened $ writtenPull pull
   where
     -- The files HEAD adds against its merge base with the base the open
-    -- targets, origin/<base>; every file of HEAD with no merge base.
-    branchAdds = do
-        mergeBase' <- orFail PullGitFailed $ mergeBase input.root $ defaultBaseRef $ Just input.base
-        orFail PullGitFailed $ addedFilesSince input.root mergeBase'
+    -- targets, origin/<base>; with no merge base nothing is listed, since
+    -- the branch's files cannot be told from the base's.
+    readBranchAdds =
+        orFail PullGitFailed (mergeBase input.root $ defaultBaseRef $ Just input.base) >>= \case
+            Nothing -> pure $ NoMergeBaseWith input.base
+            Just forkPoint -> AddedSince <$> orFail PullGitFailed (addedFilesSince input.root $ Just forkPoint)
     branchFacts commit name = do
         standing <- orFail PullGitFailed $ branchStanding input.root name commit
         listed <- orFail PullReadFailed $ listOpenPullsFromHead input.repository name input.base

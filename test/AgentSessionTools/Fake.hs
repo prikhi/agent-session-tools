@@ -276,9 +276,9 @@ data FakeCheckout = FakeCheckout
     -- ^ The lines the commits of the history added, newest commit first.
     , addedFiles :: Map (Maybe Sha) [FilePath]
     -- ^ The files @HEAD@ adds against each base asked about ('Nothing':
-    -- no base, every file of @HEAD@). A base not here fails the read, as
-    -- git fails a diff from a revision it does not know, so a test sees
-    -- both which base the read asked about and whether it was made.
+    -- no base, every file of @HEAD@). A base not here fails the read, so
+    -- a test sees both which base the read asked about and whether it
+    -- was made; real git with no base lists the tree and does not fail.
     }
 
 
@@ -704,12 +704,16 @@ runGitFake = interpret_ $ \case
         answered <- inCheckout root ReadAddedFiles $ \held -> Map.lookup base held.addedFiles
         pure $ answered >>= maybe (Left $ unknown base) Right
   where
-    -- The read of a base the checkout's map lacks, failed as git fails
-    -- on a revision it does not know.
+    -- The read of a base the checkout's map lacks, failed with a line
+    -- naming the base asked about, so a red says which read was made.
     unknown base =
         GitExited
-            GitExitedData {read = ReadAddedFiles, code = code128, line = "fatal: bad revision " <> revision base}
-    revision = maybe "HEAD" (.unSha)
+            GitExitedData
+                { read = ReadAddedFiles
+                , code = code128
+                , line = "fatal: the fake holds no added files " <> asked base
+                }
+    asked = maybe "for no base" (("against " <>) . (.unSha))
     since base held = maybe held.history (\sha -> takeWhile ((/= sha) . (.sha)) held.history) base
     inCheckout :: (FakeState es) => FilePath -> GitRead -> (FakeCheckout -> a) -> Eff es (Either GitFailure a)
     inCheckout directory which reply = do

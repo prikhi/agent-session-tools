@@ -10,8 +10,10 @@ refusal names its site (the body file, with the line for a private
 term, or @--title@); a detached @HEAD@ or a branch not pushed names no
 next command, since the push is not a command of this tool. A scratch
 file the branch adds names its path; the run's next command is then
-the @git rm --cached@ of every such file, ahead of the already-open
-refusal's.
+the one @git rm --cached@ of every such file, in place of the
+already-open refusal's. No merge base with @origin/\<base\>@ names
+the base, and the run's next command is then the fetch of that base,
+in place of the already-open refusal's.
 -}
 module AgentSessionTools.Render.Stop.Pull
     ( pullStop
@@ -129,29 +131,41 @@ pullStop command profile = \case
 
 -- | @open@ refused, one line per refusal in the order found, for the
 -- command (as the stop prints it: @pr open@), the body file the call
--- gave and the checkout root. The next command: when a scratch file is
--- among the refusals, @git -C '<root>' rm --cached -- '<path>' ...@
--- naming every scratch file in order (the file stays on disk; the
--- branch loses it first, whether or not a pull request is open);
--- else the already-open refusal's, by its saved-body standing: @pr body
--- N FILE@ (the body file) for a body read here, else @pr body N
--- --current@, under the profile; none without either refusal. The text
--- refusals as 'textStop' names them; a detached @HEAD@ names its commit
--- and asks for a branch; a branch not pushed names it and, when origin
--- has the branch at another commit, both commits, else that origin has
--- no such branch here (never pushed, or not fetched since); a scratch
--- file names its path and the pattern its name matched.
+-- gave and the checkout root. The next command, the first that fits:
+-- when a scratch file is among the refusals,
+-- @git -C '<root>' --literal-pathspecs rm --cached --ignore-unmatch -f -- '<path>' ...@
+-- naming every scratch file in order: each path is taken as itself, no
+-- glob and no pathspec magic (@git(1)@, @--literal-pathspecs@); a path
+-- already out of the index is passed over (@git-rm(1)@,
+-- @--ignore-unmatch@); and @-f@ removes a path whose staged content
+-- differs, while @--cached@ keeps the file on disk (@git-rm(1)@), the
+-- branch losing it first, whether or not a pull request is open; when
+-- there is no merge base with @origin/\<base\>@, @git -C '<root>' fetch
+-- origin '<base>'@; else the already-open refusal's, by its saved-body
+-- standing: @pr body N FILE@ (the body file) for a body read here, else
+-- @pr body N --current@, under the profile; none without any of these
+-- refusals. The text refusals as 'textStop' names them; a detached
+-- @HEAD@ names its commit and asks for a branch; a branch not pushed
+-- names it and, when origin has the branch at another commit, both
+-- commits, else that origin has no such branch here (never pushed, or
+-- not fetched since); no merge base names the base; a scratch file
+-- names its path and the pattern its name matched.
 pullOpenRefusalStop :: Text -> Maybe ProfileName -> FilePath -> FilePath -> NonEmpty OpenRefusal -> NonEmpty Stop
 pullOpenRefusalStop command profile file root refusals = withNext next $ fmap stopOf refusals
   where
-    next = scratchNext <|> listToMaybe (mapMaybe alreadyOpenNext $ NE.toList refusals)
+    next = scratchNext <|> fetchNext <|> listToMaybe (mapMaybe alreadyOpenNext $ NE.toList refusals)
     scratchNext = case [found.path | ScratchFileAdded found <- NE.toList refusals] of
         [] -> Nothing
         paths ->
             Just $
-                NextCommand $
-                    T.unwords $
-                        ["git", "-C", quoted $ T.pack root, "rm", "--cached", "--"] <> map (quoted . T.pack) paths
+                gitNext ["--literal-pathspecs", "rm", "--cached", "--ignore-unmatch", "-f", "--"] $
+                    map T.pack paths
+    fetchNext = listToMaybe [gitNext ["fetch", "origin"] [base.unBranch] | NoMergeBase base <- NE.toList refusals]
+    -- A git command run in the checkout root: its own words as they are,
+    -- then the values it carries, each quoted, so a path or a branch runs
+    -- as is whatever it holds.
+    gitNext gitWords values =
+        NextCommand $ T.unwords $ ["git", "-C", quoted $ T.pack root] <> gitWords <> map quoted values
     alreadyOpenNext = \case
         PullAlreadyOpen open -> Just $ case open.savedBodyStanding of
             BodySaved -> pullBodyNext profile open.number file
@@ -159,6 +173,7 @@ pullOpenRefusalStop command profile file root refusals = withNext next $ fmap st
         OpenTextRefused _ -> Nothing
         HeadDetached _ -> Nothing
         BranchNotPushed _ -> Nothing
+        NoMergeBase _ -> Nothing
         ScratchFileAdded _ -> Nothing
     stopOf = \case
         ScratchFileAdded found ->
@@ -169,7 +184,17 @@ pullOpenRefusalStop command profile file root refusals = withNext next $ fmap st
                 , why =
                     "its name matches the profile's scratch pattern "
                         <> renderScratchPattern found.matchedBy
-                        <> "; remove it from the branch, commit, push, then open"
+                        <> "; take it out of the branch (the next command keeps it on disk), commit and push"
+                , next = Nothing
+                }
+        NoMergeBase base ->
+            Stop
+                { command
+                , what = "no merge base with origin/" <> base.unBranch <> " here"
+                , site = "the checkout"
+                , why =
+                    "the files the branch adds cannot be told from the base's (the base never fetched, mistyped,"
+                        <> " or the clone shallow); fetch it, then open"
                 , next = Nothing
                 }
         OpenTextRefused refused -> textStop command file refused

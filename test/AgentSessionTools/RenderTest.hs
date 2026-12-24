@@ -3,8 +3,9 @@ are ASCII (a line it echoes keeps its characters; a control that would
 break it is shown as @?@), the columns align, every skip reason and failure
 reason renders through the doctor renderer, every liveness through the
 gate renderers, the process listing's counts and columns through the ps
-renderer, the scan report's hit lines and allow lines through the scan
-renderer, each kind padded apart, and a stop line has the one form
+renderer, the scan report's verdict, hit lines, scratch lines and
+allow lines through the scan renderer, each kind padded apart, and a
+stop line has the one form
 every command uses, with its next command on its own line and an
 expected fragment per constructor.
 -}
@@ -417,8 +418,8 @@ reportTests =
                 , "allowed pkg/caf\x00e9\tb.cabal  me\tcaf\x00e9@example.org  1 hit"
                 ]
     , testCase
-        ( "scan: a scratch file makes the verdict FAIL with their count before the terms clause, one aligned"
-            <> " scratch line each after the hits and before the allowed lines"
+        ( "scan: a scratch file makes the verdict FAIL with the count of scratch files before the terms clause,"
+            <> " one aligned scratch line each after the hits and before the allowed lines"
         )
         $ do
             let scratchFile path source = ScratchFile {path, matchedBy = scratchPattern source}
@@ -440,10 +441,13 @@ reportTests =
             verdictOf hits {hits = [], binariesSkipped = 0, allowed = [entry], scratchFiles = take 1 found}
                 @?= "FAIL: 1 scratch file added by the branch; 1 private term hit, all allowed, in 3 files and 2"
                     <> " commits"
-            -- A control character in a scratch path is shown as ?; the verdict stays ASCII.
+            -- A control character in a scratch path or in a pattern is shown as ?; the verdict stays ASCII.
             let folded = renderScan hits {hits = [], scratchFiles = [scratchFile "msg\r2.txt" "msg*.txt"]}
             assertPlainAscii folded
             T.lines folded !! 1 @?= "scratch msg?2.txt  msg*.txt"
+            let foldedPattern = renderScan hits {hits = [], scratchFiles = [scratchFile "msg.txt" "msg\ESC*.txt"]}
+            assertPlainAscii foldedPattern
+            assertEqual "the pattern's control shown as ?" "scratch msg.txt  msg?*.txt" (T.lines foldedPattern !! 1)
     , testCase "scan: a hit line's padding depends on the hit sites alone, however long an allow entry's path list" $ do
         let long = "pkg/a.cabal" :| ["pkg/b.cabal", "docs/a-long-file-name.md"]
             entry = AllowedHits {term = term "me@example.org", paths = long, hitsAllowed = 1}
@@ -1026,69 +1030,92 @@ stopTests =
                     ExecutableFile -> toolsFaultWhy
                     SymbolicLink -> toolsFaultWhy
                     Submodule -> submoduleWhy
-    , testCase "pr: several refusals print one line each, the next command on the last alone, under the profile" $ do
-        let refusals =
-                textRefused InTitle (PrivateTermFound hit7)
-                    :| [BranchNotPushed notPushed, PullAlreadyOpen $ alreadyOpen6 BodySaved]
-            stopLines =
-                NE.toList $ renderStop <$> pullOpenRefusalStop "pr open" exampleProfile "/b.md" "/w/repo" refusals
-        length stopLines @?= 3
-        map (length . T.lines) stopLines @?= [1, 1, 2]
-        assertEqual "the next line" (Just "next: agent-session-tools --profile 'example' pr body 6 '/b.md'") $
-            List.find (T.isPrefixOf "next:") $
-                T.lines $
-                    last stopLines
-        assertNotContains "next:" $ T.concat $ take 2 stopLines
-        -- No body of the open pull request saved here: --current is the next command, not FILE.
-        assertLastLine "next: agent-session-tools --profile 'example' pr body 6 --current" $
-            renderStops $
-                pullOpenRefusalStop "pr open" exampleProfile "/b.md" "/w/repo" $
-                    PullAlreadyOpen (alreadyOpen6 NoBodySaved) :| []
-        -- A scratch file among the refusals: the next line removes every scratch file from the index, in
-        -- order, each path and the root quoted, and it wins over the already-open refusal's next command.
-        let scratchAdded path = ScratchFileAdded ScratchFile {path, matchedBy = scratchPattern "*.txt"}
-            scratchStops =
-                pullOpenRefusalStop "pr open" exampleProfile "/b.md" "/w/my repo" $
-                    scratchAdded "msg.txt" :| [PullAlreadyOpen $ alreadyOpen6 BodySaved, scratchAdded "it's.txt"]
-        assertLastLine "next: git -C '/w/my repo' rm --cached -- 'msg.txt' 'it'\\''s.txt'" $ renderStops scratchStops
-        assertEqual "one next line, on the last stop" 1 $
-            length $
-                filter (T.isPrefixOf "next:") $
+    , testCase
+        ( "pr: several refusals print one line each, the next command on the last alone, under the profile;"
+            <> " with a scratch file it is one git rm of every scratch file, with no merge base the fetch of the"
+            <> " base, in place of the others"
+        )
+        $ do
+            let refusals =
+                    textRefused InTitle (PrivateTermFound hit7)
+                        :| [BranchNotPushed notPushed, PullAlreadyOpen $ alreadyOpen6 BodySaved]
+                stopLines =
+                    NE.toList $ renderStop <$> pullOpenRefusalStop "pr open" exampleProfile "/b.md" "/w/repo" refusals
+            length stopLines @?= 3
+            map (length . T.lines) stopLines @?= [1, 1, 2]
+            assertEqual "the next line" (Just "next: agent-session-tools --profile 'example' pr body 6 '/b.md'") $
+                List.find (T.isPrefixOf "next:") $
                     T.lines $
-                        renderStops scratchStops
-        -- No pull request open from the branch: no next line at all.
-        assertNotContains "next:" $
-            renderStops $
-                pullOpenRefusalStop "pr open" Nothing "/b.md" "/w/repo" $
-                    HeadDetached aSha :| []
-        -- The body's state refusals name --current next, each alone; a text refusal alone names none.
-        assertLastLine "next: agent-session-tools pr body 7 --current" $
-            renderStops $
-                pullBodyRefusalStop "pr body" Nothing (PullNumber 7) "/b.md" $
-                    BodyTextRefused (textRefusedData InBody $ NotUtf8 0) :| [BodyNeverRead]
-        assertLastLine "next: agent-session-tools pr body 7 --current" $
-            renderStops $
-                pullBodyRefusalStop "pr body" Nothing (PullNumber 7) "/b.md" $
-                    BodyMovedSinceRead :| []
-        assertNotContains "next:" $
-            renderStops $
-                pullBodyRefusalStop "pr body" Nothing (PullNumber 7) "/b.md" $
-                    BodyTextRefused (textRefusedData InBody $ NotUtf8 0) :| [BodyEmpty]
-        -- git's failure names doctor under the run's profile, as the GitHub failures do.
-        assertContains "next: agent-session-tools --profile 'example' doctor\n" $
-            renderStop $
-                pullStop "pr files" exampleProfile $
-                    PullGitFailed notARepository
-        assertContains "next: agent-session-tools doctor\n" $
-            renderStop $
-                pullStop "pr files" Nothing $
-                    PullGitFailed notARepository
-        assertContains "next: rm -f '/s/pulls/7.json'\n" $
-            renderStop $
-                pullStop "pr body" Nothing $
-                    PullStateUnusable $
-                        StateFailure "/s/pulls/7.json" $
-                            StateUndecodable "x"
+                        last stopLines
+            assertNotContains "next:" $ T.concat $ take 2 stopLines
+            -- No body of the open pull request saved here: --current is the next command, not FILE.
+            assertLastLine "next: agent-session-tools --profile 'example' pr body 6 --current" $
+                renderStops $
+                    pullOpenRefusalStop "pr open" exampleProfile "/b.md" "/w/repo" $
+                        PullAlreadyOpen (alreadyOpen6 NoBodySaved) :| []
+            -- A scratch file among the refusals: the next line removes every scratch file from the index, in
+            -- order, each path and the root quoted, each path read literally (a name holding * or [ names no
+            -- other file), and it wins over the already-open refusal's next command.
+            let scratchAdded path = ScratchFileAdded ScratchFile {path, matchedBy = scratchPattern "*.txt"}
+                scratchStops =
+                    pullOpenRefusalStop "pr open" exampleProfile "/b.md" "/w/my repo" $
+                        scratchAdded "msg.txt"
+                            :| [PullAlreadyOpen $ alreadyOpen6 BodySaved, scratchAdded "it's.txt"]
+                            <> [scratchAdded "*.patch", scratchAdded "a[1].patch"]
+            assertLastLine
+                ( "next: git -C '/w/my repo' --literal-pathspecs rm --cached --ignore-unmatch -f --"
+                    <> " 'msg.txt' 'it'\\''s.txt' '*.patch' 'a[1].patch'"
+                )
+                $ renderStops scratchStops
+            assertEqual "one next line, on the last stop" 1 $
+                length $
+                    filter (T.isPrefixOf "next:") $
+                        T.lines $
+                            renderStops scratchStops
+            -- No merge base with origin/<base>: the next line fetches the base, in the root, both quoted, and it
+            -- wins over the already-open refusal's next command.
+            let fetchStops =
+                    pullOpenRefusalStop "pr open" exampleProfile "/b.md" "/w/my repo" $
+                        PullAlreadyOpen (alreadyOpen6 BodySaved) :| [NoMergeBase $ branch "release/v2"]
+            assertLastLine "next: git -C '/w/my repo' fetch origin 'release/v2'" $ renderStops fetchStops
+            assertEqual "one next line, on the last stop, for the fetch" 1 $
+                length $
+                    filter (T.isPrefixOf "next:") $
+                        T.lines $
+                            renderStops fetchStops
+            -- A detached HEAD alone names no next line.
+            assertNotContains "next:" $
+                renderStops $
+                    pullOpenRefusalStop "pr open" Nothing "/b.md" "/w/repo" $
+                        HeadDetached aSha :| []
+            -- The body's state refusals name --current next, each alone; a text refusal alone names none.
+            assertLastLine "next: agent-session-tools pr body 7 --current" $
+                renderStops $
+                    pullBodyRefusalStop "pr body" Nothing (PullNumber 7) "/b.md" $
+                        BodyTextRefused (textRefusedData InBody $ NotUtf8 0) :| [BodyNeverRead]
+            assertLastLine "next: agent-session-tools pr body 7 --current" $
+                renderStops $
+                    pullBodyRefusalStop "pr body" Nothing (PullNumber 7) "/b.md" $
+                        BodyMovedSinceRead :| []
+            assertNotContains "next:" $
+                renderStops $
+                    pullBodyRefusalStop "pr body" Nothing (PullNumber 7) "/b.md" $
+                        BodyTextRefused (textRefusedData InBody $ NotUtf8 0) :| [BodyEmpty]
+            -- git's failure names doctor under the run's profile, as the GitHub failures do.
+            assertContains "next: agent-session-tools --profile 'example' doctor\n" $
+                renderStop $
+                    pullStop "pr files" exampleProfile $
+                        PullGitFailed notARepository
+            assertContains "next: agent-session-tools doctor\n" $
+                renderStop $
+                    pullStop "pr files" Nothing $
+                        PullGitFailed notARepository
+            assertContains "next: rm -f '/s/pulls/7.json'\n" $
+                renderStop $
+                    pullStop "pr body" Nothing $
+                        PullStateUnusable $
+                            StateFailure "/s/pulls/7.json" $
+                                StateUndecodable "x"
     , testCase "pr: renderStops over three stops is each stop's line in order, the next line last and once" $ do
         let stops =
                 pullOpenRefusalStop "pr open" exampleProfile "/b.md" "/w/repo" $
@@ -1294,7 +1321,12 @@ stopTests =
         , openCase
             (ScratchFileAdded ScratchFile {path = "msg2.txt", matchedBy = scratchPattern "msg*.txt"})
             ( "the branch adds a scratch file (msg2.txt); its name matches the profile's scratch pattern msg*.txt;"
-                <> " remove it from the branch, commit, push, then open"
+                <> " take it out of the branch (the next command keeps it on disk), commit and push"
+            )
+        , openCase
+            (NoMergeBase $ branch "main")
+            ( "no merge base with origin/main here (the checkout); the files the branch adds cannot be told from"
+                <> " the base's (the base never fetched, mistyped, or the clone shallow); fetch it, then open"
             )
         , StopCase
             (pullReadyRefusalStop "pr ready" (PullNumber 7) NotOurs)

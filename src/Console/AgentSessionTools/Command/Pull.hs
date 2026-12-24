@@ -1,7 +1,7 @@
 {- | The wiring for the @pr@ commands: the checkout, the profile its
-origin URL selects, the client with gh's token and the state dir, the
-private terms of every profile, then the command under the GitHub
-stack, print, exit; @open@'s base is 'baseRequired'. Each chain reads
+origin URL selects, the client with gh's token and the state dir, every
+profile's private terms and the in-use profile's scratch patterns, the
+command under the GitHub stack, print, exit; @open@'s base is 'baseRequired'. Each chain reads
 the command's answer (an @Either@ error of an @Either@ refusals of the
 report) in order, the error through 'orStop', the refusals through
 'orStops'; the stop builders take the command's words

@@ -1,4 +1,5 @@
-{- | @agent-session-tools scan@: the private-terms scan over the tracked
+{- | @agent-session-tools scan@: private terms and scratch files.
+The private-terms scan reads the tracked
 files as they are on disk, the commit messages since the merge base with
 the input's base ref (the caller passes the profile's @default-base@,
 else @origin/HEAD@), and the lines those commits added. The terms are
@@ -22,7 +23,7 @@ matching only at a word's end (@matchesAlike@ in
 "AgentSessionTools.Private"). The input also carries the scratch
 patterns of the profile in use (none when no profile is in use or it has
 no @[scratch]@ table); when it has one or more, the files the branch adds
-since the same merge base (every file of @HEAD@ with none) are read, and
+since the same merge base (every file of @HEAD@ with none) are listed, and
 each whose own name a pattern matches is a scratch file of the report
 ('scratchFilesAmong' in "AgentSessionTools.ScratchFiles"), which fails
 the scan as a hit does. Why the scan could not run is 'ScanError',
@@ -120,7 +121,7 @@ data ScanInput = ScanInput
     , scratch :: [ScratchPattern]
     -- ^ The scratch patterns of the profile in use alone; empty when no
     -- profile is in use or it has no @[scratch]@ table, and then the
-    -- files the branch adds are not read.
+    -- files the branch adds are not listed.
     }
     deriving stock (Eq, Show)
 
@@ -155,7 +156,7 @@ scanErrorExit = \case
 -- | Scan the tracked files, then the commits since the merge base: each
 -- commit's message and the lines it added; the hits the allow entries
 -- allowed are counted apart. With scratch patterns, the files the branch
--- adds since that base are read and matched too. Answers a 'ScanError' when git gave no
+-- adds since that base are listed and matched too. Answers a 'ScanError' when git gave no
 -- answer, a tracked file could not be read, or an allow entry names a
 -- path git does not track as a file or a symbolic link
 -- ('allowEntryMayName'), spelled as git lists it: an untracked path (a

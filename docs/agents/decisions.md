@@ -7403,70 +7403,122 @@ component), an empty list checking nothing. Only the profile in use
 contributes (the one `--profile` names, else the one whose `[repository]
 origin` matches the checkout's origin), never every profile's. The glob is
 the `Glob` library's (`System.FilePath.Glob`, 0.10.2 in the flake's
-nixpkgs pin), compiled with `compPosix` and its error recovery off, and
-matched with `matchDefault` and `matchDotsImplicitly` on: `*`, `?` and
-`[...]` (ranges, `!` or `^` negation, POSIX classes); `**` reads as `*`;
-no number range and no escape character (`\` matches itself, `[*]` a
-literal star); a `*` or a `?` takes a leading dot, as git's ignore rules
-do; case-sensitive. The parser refuses an empty pattern, a pattern holding
+nixpkgs pin; its page,
+https://hackage.haskell.org/package/Glob-0.10.2/docs/System-FilePath-Glob.html,
+lists `compPosix` with recursive wildcards and number ranges off),
+compiled with `compPosix` and its error recovery off, and matched with
+`matchDefault` and `matchDotsImplicitly` on: `*`, `?` and `[...]`
+(ranges, `!` or `^` negation, POSIX classes, as spiked on the pin); `**`
+reads as `*`; no number range and no escape character (`\` matches
+itself, `[*]` a literal star); a `*` or a `?` takes a leading dot, as
+git's ignore rules do (`gitignore(5)`: "An asterisk "*" matches anything
+except a slash"; a reader's `git check-ignore -v .x.patch` under a
+`.gitignore` of `*.patch` answered `.gitignore:1:*.patch`);
+case-sensitive. The parser refuses an empty pattern, a pattern holding
 `/`, and what Glob refuses, in Glob's words (`compile :: unclosed [] in
 pattern`). The pattern type, its parser and the match
 (`scratchFilesAmong`: each file by the first pattern in order its name
 matches, in git's order) are a new public pure module,
 `AgentSessionTools.ScratchFiles`, beside the profile as `Term` is: `scan`
 and `pr open` both decide by it, so it cannot be either command's
-Internal module. A new `Git` read, `addedFilesSince`, lists the files
-`HEAD` adds against a base: `git diff -z --name-only --no-renames
---diff-filter=A <base> HEAD` (`git-diff(1)`), and with no base `git
-ls-tree -r -z --name-only --full-tree HEAD` (`git-ls-tree(1)`), every
-file of `HEAD`, as the scan with no base reads every commit. `scan` reads
-it, when the profile in use has a pattern, against the merge base it
-already takes, and reports each match in a new field, `scratchFiles`;
-a scratch file fails the scan (exit 1) as a hit does, its verdict opening
-`FAIL: <n> scratch file(s) added by the branch; ` before the terms clause,
-and one `scratch <path> <pattern>` line each between the hit lines and
-the `allowed` lines; no allow entry touches one. `pr open` reads it, when
-the profile in use has a pattern, against the merge base of `HEAD` with
-`origin/<base>`, the base the open targets, and refuses each match
-(`ScratchFileAdded`, after every other refusal): `the branch adds a
-scratch file (<path>); its name matches the profile's scratch pattern
-<pattern>; remove it from the branch, commit, push, then open`. The run's
-one next line is then `git -C '<root>' rm --cached -- '<path>' ...` over
-every scratch file, ahead of the already-open refusal's, since the file
-leaves the branch first whether or not a pull request is open; `--cached`
-keeps the draft on disk.
+Internal module. A new `Git` read, `addedFilesSince`, lists the paths
+`HEAD` adds against a base (files, symbolic links and submodules alike):
+`git diff -z --name-only --no-renames --diff-filter=A
+--ignore-submodules=none <base> HEAD` (`git-diff(1)`; `none` "can be
+used to override any settings of the ignore option in git-config(1) or
+gitmodules(5)", so an added submodule is listed whatever
+`diff.ignoreSubmodules` says, as a spike and a `GitTest` case show), and
+with no base `git ls-tree -r -z --name-only --full-tree HEAD`
+(`git-ls-tree(1)`), every path of `HEAD`. `scan` reads it, when the
+profile in use has a pattern, against the merge base it already takes,
+and reports each match in a new field, `scratchFiles`; a scratch file
+fails the scan (exit 1) as a hit does, its verdict opening `FAIL: <n>
+scratch file(s) added by the branch; ` before the terms clause, and one
+`scratch <path> <pattern>` line each between the hit lines and the
+`allowed` lines; no allow entry touches one; with no merge base every
+path of `HEAD` counts, as every commit does for the terms. `pr open`
+reads it, when the profile in use has a pattern, against the merge base
+of `HEAD` with `origin/<base>`, the base the open targets, and refuses
+each match (`ScratchFileAdded`, after every other refusal): `the branch
+adds a scratch file (<path>); its name matches the profile's scratch
+pattern <pattern>; take it out of the branch (the next command keeps it
+on disk), commit and push`. The run's one next line is then `git -C
+'<root>' --literal-pathspecs rm --cached --ignore-unmatch -f --
+'<path>' ...` over every scratch file, in place of the already-open
+refusal's, since the file leaves the branch first whether or not a pull
+request is open: `--literal-pathspecs` takes each path as itself, "no
+globbing, no pathspec magic" (`git(1)`), since quoting keeps a path whole
+for the shell only and git would read `*.patch` or `a[1].patch` as a
+pattern naming the base's own files too (two readers' spikes);
+`--ignore-unmatch` passes over a path already out of the index, `-f`
+removes one whose staged content differs, and `--cached` keeps the draft
+on disk (`git-rm(1)`). With a pattern and no merge base with
+`origin/<base>` here (the base never fetched, mistyped, or the clone
+shallow), `pr open` lists no file and refuses on that fact alone
+(`NoMergeBase`, which carries the base branch, from which the ref
+`origin/<base>` is built: one source), in the scratch refusals' place:
+`no merge base with origin/<base> here (the checkout); the files the
+branch adds cannot be told from the base's (the base never fetched,
+mistyped, or the clone shallow); fetch it, then open`, its next line
+`git -C '<root>' fetch origin '<base>'`, in place of the already-open
+refusal's.
 
 The wiring module of the `pr` group stood at the wiring limit (150 of
-150), and the new field and stop argument would pass it; the limit is not
-raised and no line is squeezed, since its reason is that a wiring module
-past it holds a decision belonging elsewhere. Two such decisions moved
-out of it: `pr body`'s state-file path, which the wiring built and `pr
-open` builds inside its command, is now built inside `Pull.Body` from
-the state dir as `pr open`'s is; and the posting terms (every profile's
-plus the two built into the tool, `scanTerms`), which the wiring
-computed twice, are computed once in `located` and carried by `Located`
-as `terms`, in the place of the profile list whose one reader they were,
-beside the profile in use's scratch patterns (`scratchPatterns`, shared
-with `runScan`).
+150), and the new field and stop argument would pass it. The limit is
+not raised and no line is squeezed; its reason, as `ModuleRulesTest`
+writes it, is "A wiring module past this holds a decision that belongs
+in a command module". One decision moved into a command module: `pr
+body`'s state-file path, which the wiring built and `pr open` builds
+inside its command, is now built inside `Pull.Body` from the state dir
+as `pr open`'s is. The rest moved no decision: the posting terms (every
+profile's plus the two built into the tool, `scanTerms`, a decision
+already in `Scan`), which the wiring computed twice, are a value
+computed once in `located` in `Console.AgentSessionTools.Setup`, which
+the wiring limit does not bind (it binds the
+`Console.AgentSessionTools.Command.*` modules), and carried by `Located`
+as `terms`, in the place of the profile list whose one reader they
+were, beside the profile in use's scratch patterns (`scratch`, through
+`scratchPatterns`, shared with `runScan`).
+
+Supersedes, in part: "`scan` runs with every profile's terms;
+`--profile` picks the base only", with the allow-entries entry that
+already superseded it in part ("`--profile` now picks the base and the
+allow entries"): `--profile` now picks the base, the allow entries and
+the scratch patterns; the terms stay the union. "The already-open
+refusal's next command follows the saved body" and "The title parses at
+the command line; the remaining refusals accumulate" (the already-open
+refusal's next line is the stop's one next line): the scratch next line
+and the no-merge-base next line now come before it.
 
 Reason: a session drafted its commit messages in files in the worktree
 (`msg.txt`, `msg2.txt`); a repository's `.gitignore` named `msg.txt`
 alone, a follow-up commit's `git add -A` took `msg2.txt` into a pull
 request, and it squash-merged unseen; no check read the file list (the
 issue the change closes). The null was the ignore file alone, or a global
-excludes file: it is the hand-kept rule that broke (it named one draft,
-not the pattern), it does not stop `git add -f`, a commit made on another
-machine or before the rule, and nothing at the pull request's boundary or
-before a push reads it. The issue's own example patterns are globs
-(`msg*.txt`, `*.patch`, `review.diff`); read as a regex under the
-profile's existing `Pattern` (regex-tdfa), `msg*.txt` does not match
-`msg2.txt`, the miss's draft, while as a Glob pattern it does (a spike on
-the pin), so a pattern copied from the issue would silently miss the very
-file it is for. The git read's receipts (a spike on git 2.56.1): with
+excludes file: the repository's ignore file is the hand-kept rule that
+broke (it named one draft, not the pattern), and neither stops `git add
+-f`, a commit made on another machine or before the rule, while nothing
+at the pull request's boundary or before a push reads them. The issue's
+own example patterns are globs (`msg*.txt`, `*.patch`, `review.diff`);
+read as a regex under the profile's existing `Pattern` (regex-tdfa),
+`msg*.txt` matches `msg.txt` and not `msg2.txt`, the second draft, while
+as a Glob pattern it matches both (a spike on the pin), so a pattern
+copied from the issue would silently miss the very file it is for. The
+patterns are the profile in use's alone, where the terms are every
+profile's: the entry "`scan` runs with every profile's terms;
+`--profile` picks the base only" refused the named profile's terms alone
+because "the flag became a way to narrow the scan by accident", and a
+scratch pattern differs from a term there: a term names a secret
+wherever it appears, so another profile's term guards this checkout too,
+while a scratch pattern names one repository's own drafts, and another
+repository's patterns (its `*.patch`, say) would refuse files this one
+tracks on purpose. The git read's receipts (a spike on git 2.56.1): with
 `--no-renames --diff-filter=A` the listing holds a name renamed into the
 range, leaves out a file the base had (even modified) and one added and
 removed inside the range, and keeps a tab and a non-ASCII letter raw;
-without `--no-renames` the renamed-in name is missed. Glob's receipts:
+without `--no-renames` the renamed-in name is missed; under
+`diff.ignoreSubmodules all` an added gitlink is missed without
+`--ignore-submodules=none`. Glob's receipts:
 `compPosix`'s own default recovers from an unclosed `[`, reading it as a
 literal; with recovery off it is refused; the empty pattern and `a/b`
 compile, so those two refusals are the tool's own; `matchDefault` alone
@@ -7479,18 +7531,41 @@ repository lists its own); the ignore file alone (the null above); git
 doing the match (`:(glob)` pathspecs or `ls-files --exclude`: the
 decision would live in IO, and the fake git could not decide it
 faithfully); the index or the working tree as the subject (the push and
-the pull request carry commits); a next command per file (one next line
-per run); a `scratchKeys` list beside the other tables' (a key list
-serves a required table's missing-table error, and no command requires
+the pull request carry commits); a per-commit read of the added files,
+as "`scan` reads the lines every commit since the merge base added" reads
+the added lines (that entry refused the tree diff because "a term added
+and removed within the range nets to nothing": a term's text leaves with
+the push whatever the tree holds, while this check's subject is the pull
+request's file list, which a file added and removed inside the range is
+not in, and the next command's `git rm --cached` could never clear a
+per-commit finding short of rewriting pushed history); a next command per
+file (one next line per run); `pr open` counting every file of `HEAD`
+with no merge base, as `scan` does (its stop would say the branch adds
+the base's own files, and its next line would take them out of the
+index); a `scratchKeys` list beside the other tables' (a key list serves
+a required table's missing-table error, and no command requires
 `[scratch]`); raising the wiring limit (above).
 
-Doubts: a pattern cannot scope to a directory; with no merge base every
-file of `HEAD` counts as added, so a repository that tracks a file the
-patterns name, with its base never fetched, is refused; a name that is not
-UTF-8 is decoded leniently before the match; after `git rm --cached` and a
-commit the file stays in the branch's earlier commits (a squash merge
-drops it, a merge commit keeps it in history); this tool's own profile on
-the owner's machine has no `[scratch]` table, so the pre-push hook checks
-nothing until one is added; the example profile lists the issue's three
-patterns, so CI's `scan --profile example` fails a pull request of this
-tree that adds such a file, which none tracks today.
+Doubts: a pattern cannot scope to a directory; `--profile` naming another
+profile drops this checkout's scratch check, or applies that profile's
+patterns, a second way the flag narrows the scan beside the allow
+entries', accepted for the reason above; `scan` with no merge base counts
+every file of `HEAD`, so a repository that tracks a file the patterns
+name, with its base never fetched, fails the scan on it, while `pr open`
+refuses on the missing base instead, since `scan`'s report names no
+command and `pr open`'s next line would act on the files; a scratch file
+added and removed inside the range is in no tree and passes, while a merge
+commit keeps it in the history the push carries; after `git rm --cached`
+and a commit the file stays in the branch's earlier commits (a squash
+merge drops it, a merge commit keeps it in history); a name that is not
+UTF-8 is decoded leniently before the match, so the next line names it
+with U+FFFD and git finds no such path, and with `--ignore-unmatch` the
+other paths are still removed; after a criss-cross merge (two merge
+bases) `git merge-base` answers one, so a file the base branch added and
+the branch merely merged can be reported as added; `pullOpenRefusalStop`
+takes the body file and the checkout root as two `FilePath`s in a row, so
+no type stops a swap (`RenderTest` pins the root's place); this tool's own
+profile on the owner's machine has no `[scratch]` table, so the pre-push
+hook checks no scratch file until one is added; the example profile lists
+the issue's three patterns, so CI's `scan --profile example` fails a pull
+request of this tree that adds such a file, which none tracks today.

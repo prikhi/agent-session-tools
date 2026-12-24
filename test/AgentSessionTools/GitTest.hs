@@ -24,7 +24,7 @@ import Data.Maybe (fromMaybe)
 import Data.Text (Text)
 import Effectful (runEff)
 import System.Directory (createFileLink, getPermissions, setOwnerExecutable, setPermissions)
-import System.FilePath (takeDirectory, (</>))
+import System.FilePath (takeDirectory, takeFileName, (</>))
 import Test.Tasty (TestTree, testGroup)
 import Test.Tasty.HUnit (assertEqual, assertFailure, testCase, (@?=))
 
@@ -75,7 +75,7 @@ import AgentSessionTools.Git
 import AgentSessionTools.GitHub.Types (NonZeroExit (unNonZeroExit), Sha (..), parseNonZeroExit)
 import AgentSessionTools.Process (ProcessFailure (..), ProgramNotStartedData (..), runProcessIO)
 import AgentSessionTools.Profile (originRepository)
-import AgentSessionTools.Scratch (commitIn, gitIn, withScratchRepo, writeIn)
+import AgentSessionTools.Scratch (commitIn, gitIn, noExcludes, withScratchRepo, writeIn)
 
 
 -- | The checks.
@@ -177,8 +177,8 @@ tests =
                 run (mergeBase repo $ defaultBaseRef Nothing) >>= (@?= Right Nothing)
                 run (mergeBase repo $ BaseRef "origin/nothing") >>= (@?= Right Nothing)
         , testCase
-            ( "the files the branch adds since the base: a renamed-in name counts, the base's own file does not even"
-                <> " edited, nor one added and removed in the range; a tab and a non-ASCII name kept raw"
+            ( "the files the branch adds since the base: a renamed-in name counts, the base's own file does not"
+                <> " count, even edited, nor one added and removed in the range; a tab and a non-ASCII name kept raw"
             )
             $ withScratchRepo
             $ \repo -> do
@@ -198,6 +198,19 @@ tests =
                 _ <- commitIn repo "Remove it"
                 added <- assertRight =<< run (addedFilesSince repo $ Just base)
                 sort added @?= sort ["msg2.txt", "docs/tab\tq.patch", "caf\x00e9.diff", "renamed.patch"]
+        , testCase "a submodule the branch adds is listed under its path even with diff.ignoreSubmodules all" $
+            withScratchRepo $ \repo -> do
+                base <- assertRight =<< run (headSha repo)
+                -- A gitlink entry needs no network: the index records a commit id at the path.
+                _ <- gitIn repo ["update-index", "--add", "--cacheinfo", "160000," <> base.unSha <> ",sub.patch"]
+                _ <- gitIn repo ["commit", "-q", "-m", "Add a submodule"]
+                _ <- gitIn repo ["config", "diff.ignoreSubmodules", "all"]
+                added <- assertRight =<< run (addedFilesSince repo $ Just base)
+                assertEqual "the gitlink is one of the paths the branch adds" ["sub.patch"] added
+        , testCase "the scratch helpers point core.excludesFile at their own empty file, never the machine's" $
+            withScratchRepo $ \repo -> do
+                named <- T.strip <$> gitIn repo ["config", "--get", "core.excludesFile"]
+                assertEqual "the ignore file is the helper's empty one" noExcludes (takeFileName $ T.unpack named)
         , testCase "with no base, the files the branch adds are every file HEAD's tree holds, one in a directory too" $
             withScratchRepo $ \repo -> do
                 writeIn repo "src/a.hs" "module A where\n"

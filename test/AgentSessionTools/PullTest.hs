@@ -8,8 +8,9 @@ request 7 as a draft or with a body. Cases: @open@ opened and read back
 as a dry run (its golden with the request, nothing posted, no state);
 each refusal beside the case that passes, and several at once; a
 scratch file the branch adds against the merge base of
-@origin/\<base\>@ refused with nothing posted, and no added-files read
-with no scratch pattern; GitHub
+@origin/\<base\>@ refused with nothing posted, no merge base there
+refused as such with no file listed, and no added-files read with no
+scratch pattern; GitHub
 rejecting the post and failing it; a read-back that differs in each
 field; @ready@ marked ready (its golden), not ours or not open, not a
 draft, as a dry run, the mutation still answering a draft and a
@@ -23,15 +24,19 @@ help's state file tied to the path rule, and the text forms.
 Coverage gaps: the live half of each write (a real 201, mutation payload
 and 200) has no case here; the parity case in
 "AgentSessionTools.GitHub.EffectsTest" is the request layer's receipt,
-and the first real open's read-back is the integration's. The wiring's
-choice of the scratch patterns (the profile in use's alone, through
-@scratchPatterns@ in "Console.AgentSessionTools.Setup", carried by
-@Located@) is outside the suite's reach, as every wiring line is; its
-live run at the close: under a profile in use with a @[scratch]@ table,
-@pr open --dry-run@ from a branch adding a file the table names stops
-with the scratch line and the @git -C ... rm --cached@ next line, while
-another profile on the machine listing the pattern, with the profile in
-use listing none, opens as a dry run.
+and the first real open's read-back is the integration's. Two wiring
+lines are outside the suite's reach, as every wiring line is. The first
+is the choice of the scratch patterns (the profile in use's alone,
+through @scratchPatterns@ in "Console.AgentSessionTools.Setup", carried
+by @Located@); its live run at the close: under a profile in use with a
+@[scratch]@ table, @pr open --dry-run@ from a branch adding a file the
+table names stops with the scratch line and the @git -C ... rm
+--cached@ next line, and the dry run passes when only another profile
+on the machine lists the pattern. The second is the checkout root
+handed to the stop builder (@setting.here.root@ in
+"Console.AgentSessionTools.Command.Pull"); its live run: the same
+refusing dry run started from a subdirectory of the checkout, whose
+next line's @-C@ names the checkout root, not the subdirectory.
 -}
 module AgentSessionTools.PullTest
     ( tests
@@ -337,17 +342,33 @@ refusalTests =
             exitCode (pullOpenRefusalExit refusals) @?= exitCode Refused
             assertEqual "nothing posted when a scratch file is refused" [listedFromTopic] calls
             passes scratchWorld anOpen
-    , testCase "the added files are read against the merge base of origin/<base>, the base the open targets" $ do
-        -- The world knows the added files against main's merge base alone, so a read against release's fails.
-        let (result, _, _) = openOn scratchWorld $ scratchOpenInto $ branch "release"
-        result @?= Left (PullGitFailed $ badRevision "HEAD")
+    , testCase "the merge base is the one with origin/<base>, the base the open targets" $ do
+        -- The world holds a merge base for origin/main alone, so an open into release finds none.
+        refusals <- refusalsOf scratchWorld $ scratchOpenInto $ branch "release"
+        assertEqual
+            "an open into release, with no merge base here, is refused as such"
+            [NoMergeBase $ branch "release"]
+            refusals
     , testCase "with no scratch pattern the added files are not read: a world that would fail the read opens" $ do
-        let failing = checkoutWith $ \held -> held {addedFiles = Map.empty}
+        let failing = checkoutWith $ \held -> held {bases = scratchBases, addedFiles = Map.empty}
         passes failing anOpen
         -- The control: with patterns, the same world fails the read.
         let (result, _, _) = openOn failing scratchOpen
         failure <- assertLeft result
-        assertEqual "the read is made when there are patterns" (PullGitFailed $ badRevision "HEAD") failure
+        assertEqual "the read is made when there are patterns" (PullGitFailed $ noAddedFiles headB) failure
+    , testCase
+        ( "with scratch patterns and no merge base with origin/<base>: the one NoMergeBase refusal, no file of"
+            <> " HEAD called a scratch file, nothing listed or posted; with no pattern it opens (control)"
+        )
+        $ do
+            -- HEAD's tree holds the base's own keep.patch; with no merge base it cannot be told from the base's.
+            let unfetched = checkoutWith $ \held -> held {addedFiles = Map.fromList [(Nothing, ["keep.patch"])]}
+                (result, _, calls) = openOn unfetched scratchOpen
+            refusals <- assertRight result >>= assertLeft
+            assertEqual "the one refusal names the base" [NoMergeBase $ branch "main"] (NE.toList refusals)
+            exitCode (pullOpenRefusalExit refusals) @?= exitCode Refused
+            assertEqual "nothing posted" [listedFromTopic] calls
+            passes unfetched anOpen
     , testCase "a body file that is not there is the call's error, exit 2; one the disk refuses, 6" $ do
         let (missing, _, _) = openOn world $ openWith (title "Add the thing") "/work/none.md" Ready
         missing @?= Left (PullFileUnread $ FileFailure "/work/none.md" Missing)
@@ -361,21 +382,20 @@ refusalTests =
         let (result, _, _) = openOn held input
         _ <- assertRight result >>= assertRight
         pure ()
-    -- The fake git's failure for a base its map lacks (no merge base: HEAD).
-    badRevision revision =
+    -- The fake git's failure for a merge base its map lacks.
+    noAddedFiles forkPoint =
         GitExited
             GitExitedData
                 { read = ReadAddedFiles
                 , code = fromMaybe (error "128 is nonzero") $ parseNonZeroExit 128
-                , line = "fatal: bad revision " <> revision
+                , line = "fatal: the fake holds no added files against " <> forkPoint.unSha
                 }
-    -- The main world whose branch adds msg2.txt and src/a.hs against main's merge base, the miss's case.
+    -- The merge base of HEAD with origin/main: commit b.
+    scratchBases = Map.fromList [(defaultBaseRef $ Just $ branch "main", headB)]
+    -- The main world whose branch adds a second draft, msg2.txt, and src/a.hs against main's merge base.
     scratchWorld =
         checkoutWith $ \held ->
-            held
-                { bases = Map.fromList [(defaultBaseRef $ Just $ branch "main", headB)]
-                , addedFiles = Map.fromList [(Just headB, ["src/a.hs", "msg2.txt"])]
-                }
+            held {bases = scratchBases, addedFiles = Map.fromList [(Just headB, ["src/a.hs", "msg2.txt"])]}
     scratchOpen = scratchOpenInto $ branch "main"
     -- The main open into the base, with two scratch patterns; built whole, since the fields are shared.
     scratchOpenInto into =

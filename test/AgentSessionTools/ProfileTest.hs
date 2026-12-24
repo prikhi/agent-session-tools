@@ -131,7 +131,8 @@ tests =
             profile.scratch @?= Nothing
         , testCase
             ( "[scratch] requires patterns, a list that may be empty; an empty pattern, one holding /, and an"
-                <> " unclosed bracket are refused by key, the last in Glob's words"
+                <> " unclosed bracket are refused by key, and the pattern parser names each fault, the unclosed"
+                <> " bracket in the glob library's words"
             )
             $ do
                 empty <- assertRight $ parseProfile $ withTable "[scratch]\npatterns = []\n"

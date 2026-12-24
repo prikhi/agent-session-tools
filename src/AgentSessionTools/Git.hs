@@ -126,7 +126,7 @@ data Git :: Effect where
     CommitsSince :: FilePath -> Maybe Sha -> Git m (Either GitFailure [Commit])
     -- | The lines the commits after a base added.
     AddedLinesSince :: FilePath -> Maybe Sha -> Git m (Either GitFailure [AddedLine])
-    -- | The files @HEAD@ adds against a base.
+    -- | The paths @HEAD@ adds against a base.
     AddedFilesSince :: FilePath -> Maybe Sha -> Git m (Either GitFailure [FilePath])
 
 
@@ -208,11 +208,13 @@ addedLinesSince :: (Git :> es) => FilePath -> Maybe Sha -> Eff es (Either GitFai
 addedLinesSince root base = send $ AddedLinesSince root base
 
 
--- | The files @HEAD@'s tree holds that the base's did not, each relative
--- to the root as git names it, raw (unquoted): a file renamed into the
--- range counts as added, one the base had counts not, even modified, and
--- one added and removed inside the range is in neither tree. With no
--- base, every file @HEAD@'s tree holds.
+-- | The paths @HEAD@'s tree holds that the base's did not (files,
+-- symbolic links and submodules alike), each relative to the root as git
+-- names it, raw (unquoted): a file the range renamed counts as added
+-- under its new name; a file the base had does not count, even when
+-- modified; one added and removed inside the range is in neither tree.
+-- A submodule counts whatever the checkout's @diff.ignoreSubmodules@
+-- says. With no base, every path @HEAD@'s tree holds.
 addedFilesSince :: (Git :> es) => FilePath -> Maybe Sha -> Eff es (Either GitFailure [FilePath])
 addedFilesSince root base = send $ AddedFilesSince root base
 
@@ -228,14 +230,16 @@ data RemoteStanding
     deriving stock (Eq, Show)
 
 
--- | The ref the merge base is taken against: @origin/<branch>@ for a
--- profile's default base, @origin/HEAD@ without one.
+-- | The ref the merge base is taken against: @origin/<branch>@ for the
+-- branch the caller compares with (the profile's default base for
+-- @scan@, the open's base for @pr open@), @origin/HEAD@ without one.
 newtype BaseRef = BaseRef {unBaseRef :: Text}
     deriving stock (Eq, Ord, Show)
 
 
--- | The base ref for a profile's default base, or @origin/HEAD@ without
--- one (the tool's own checkout, say).
+-- | The base ref for a branch to compare with (a profile's default base,
+-- or the open's base), or @origin/HEAD@ without one (the tool's own
+-- checkout, say).
 defaultBaseRef :: Maybe Branch -> BaseRef
 defaultBaseRef = \case
     Just branch -> BaseRef $ "origin/" <> branch.unBranch
@@ -416,12 +420,23 @@ runGitProcess = interpret_ $ \case
     -- With a base: the names the diff from it to HEAD adds (git-diff(1):
     -- -z prints each name raw and NUL-ended, --no-renames lists a name
     -- renamed into the range as added, --diff-filter=A keeps the added
-    -- ones). With none: every name HEAD's tree holds (git-ls-tree(1)).
+    -- ones; --ignore-submodules=none lists an added submodule over a
+    -- checkout's diff.ignoreSubmodules or a .gitmodules ignore setting).
+    -- With none: every name HEAD's tree holds (git-ls-tree(1)).
     AddedFilesSince root base ->
         fmap parseNulPaths <$> git ReadAddedFiles root (addedFilesArguments base)
   where
     addedFilesArguments = \case
-        Just sha -> ["diff", "-z", "--name-only", "--no-renames", "--diff-filter=A", sha.unSha, "HEAD"]
+        Just sha ->
+            [ "diff"
+            , "-z"
+            , "--name-only"
+            , "--no-renames"
+            , "--diff-filter=A"
+            , "--ignore-submodules=none"
+            , sha.unSha
+            , "HEAD"
+            ]
         Nothing -> ["ls-tree", "-r", "-z", "--name-only", "--full-tree", "HEAD"]
     -- The commits after the base, or every commit HEAD reaches.
     range = maybe "HEAD" (\sha -> sha.unSha <> "..HEAD")
