@@ -16,9 +16,9 @@ session process and the close checklist are `docs/agents/process.md`, read
 at pickup and at close, and the pickup rule itself is the tracker's project
 description, for the tickets; a session whose work is an issue takes its
 issue as `docs/agents/process.md` says (The two queues); a change with
-neither ticket nor issue takes the owner's kickoff instruction as its
-pickup rule (the Words list, A run). `README.md` is for people and holds
-no rules.
+neither ticket nor issue takes the owner's word (a kickoff instruction
+or a later turn of the owner's: the Words list, A run) as its pickup
+rule. `README.md` is for people and holds no rules.
 
 Words these docs use, each defined once:
 
@@ -26,13 +26,16 @@ Words these docs use, each defined once:
   its last. A run: a session's work on one ticket, on one issue, on one
   bundled pull request (several tickets' work in one pull request), or on
   a change with neither ticket nor issue (for example a process change;
-  its pickup rule is the owner's kickoff instruction, the owner's text
-  that starts the session, in the place of the tracker's project
-  description, and that instruction is also its block), from pickup to
+  its pickup rule is the owner's word (a kickoff instruction, the
+  owner's text that starts the session; or a later turn of the owner's),
+  in the place of the tracker's project description, and that word is
+  also its block), from pickup to
   Done (for an issue or a change with neither, to the merge), to a
   handoff, or to a hold's stop (a stop under an owner's hold on the push
   or the merge, where the work stays claimed: the owner's line of
-  `docs/agents/process.md`); a ticket run fills the whole review table, a
+  `docs/agents/process.md`), at which the run ends unless the owner's
+  later turn to that session lifts the hold, when the same run goes on
+  to its close; a ticket run fills the whole review table, a
   sweep run (one sweep ticket's or sweep issue's lines as one pull
   request) fills its sweep tier, a bundled pull request is a ticket run
   unless every ticket in it is a sweep ticket, and a change with neither
@@ -84,9 +87,13 @@ Words these docs use, each defined once:
   project's sessions, whose harness reaches the tracker, work from the
   tickets; the owner's own sessions, run outside the project with no
   tracker, work from the issues. A session works from one queue, or from
-  the owner's kickoff instruction for a change with neither ticket nor
-  issue, and the claim rule (`docs/agents/process.md`, The two queues)
-  keeps the two queues off one piece of work.
+  the owner's word (the Words list, A run) for a change with neither
+  ticket nor issue; and the owner's word may give any session a second
+  run, which takes the work it names, else the next work of the
+  session's own queue (the row one run per session of
+  `docs/agents/process.md`); the
+  claim rule (`docs/agents/process.md`, The two queues) keeps the two
+  queues off one piece of work.
 - A ticket's block: the code block in the ticket that declares what the
   ticket adds.
 - The transcript: the log the harness keeps of a session, outside the tree.
@@ -106,7 +113,8 @@ Words these docs use, each defined once:
   session names them by that directory's name, never a path: in its first
   comment on the ticket (for a bundled pull request, on the ticket whose
   id names them), or, when its work is an issue or a change with neither,
-  in the pull request body and in a handoff's last commit message; a
+  in the pull request body and in the last commit message of a handoff
+  or of a hold's stop; a
   session that takes a handoff names its own `-2` directory the same way,
   beside the earlier name.
 - The friction list: the run's lines on where a page failed it (left the
@@ -135,9 +143,9 @@ Words these docs use, each defined once:
   body, the issue itself carrying its body, the assignment, the fixed
   comments and the labels alone; for a change with neither ticket nor
   issue, this repository, a commit message and the pull request body; the
-  run notes named in the ticket, in the pull request body or in a
-  handoff's last commit message hold the rest, on the machine that wrote
-  them.
+  run notes named in the ticket, in the pull request body or in the
+  last commit message of a handoff or of a hold's stop hold the rest, on
+  the machine that wrote them.
 - A receipt: the evidence for a claim, a file and line or a command and its
   output.
 - A miss: a defect that reached reality (a red check, a revert, a reopened
@@ -439,7 +447,9 @@ Checked by: the suite; review.
   that alone can catch it.
 - A regeneration is verified by a diff of the artifact; one such check is
   hpack freshness (Checks, below).
-- Files are edited with the harness's edit tools, never sed or a script.
+- Files of the tree are edited with the harness's edit tools, never sed
+  or a script; a file under the run notes (a brief) may be generated, as
+  the opening of `docs/agents/briefs.md` says.
 - A formatter invalidates a read: re-read a file it touched before the next
   edit.
 - A diff stat is read after a structural edit; an unexpected deletion is

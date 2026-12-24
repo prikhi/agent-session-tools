@@ -8566,3 +8566,525 @@ clone's history came from (`git fetch --unshallow <remote>`), which the
 session names from `git remote -v`; the tool names no remote there,
 since in a clone of a fork the remote that holds the shallow boundary is
 not `origin` (the last pass's spike).
+
+## 2026-12-24: A second run on the owner's word, a hold on the owner's word, a session with no context figure, a lane's red on its own line, a row per disposition, generated briefs, the edit rule bound to the tree, the adversarial fallbacks in the template, the body's coherence read, the sweep line's number, a census verdict kept and the decisions reader's bound land on the pages, from the second issue run
+
+`AGENTS.md`: the Words' run bullet gives a change with neither ticket nor
+issue the owner's word as its pickup rule, a kickoff instruction or a
+later turn of the owner's, and the two lines that gave that rule as the
+kickoff instruction alone (the opening's pickup sentence, the two
+queues' bullet) say the owner's word with it, the two queues' bullet
+adding that the owner's word may give any session a second run, which
+takes the work it names, else the next work of its own queue; the
+Words' run bullet ends a run at a hold's stop unless the owner's later
+turn to that session lifts the hold, when the same run goes on; the
+run notes and durable homes bullets name the last commit message of a
+handoff or of a hold's stop; the Git and gates law's edit rule says it
+binds the files of the tree.
+`docs/agents/process.md`: the one-run-per-session row gains the owner's
+exception (the owner's word, never the session's own choice, may give
+the session a second run, which starts once the first run has ended, at
+Done or the merge, a handoff or a hold's stop; the second run reads the
+remaining-context figure, where one prints, first, before the pickup's
+status read, starts no run at the floor, its last message saying so,
+and starts with no figure; it starts as a pickup, its branch as the
+pickup row and the claim rule give it, its run notes its own, or the
+first run's where it takes the first run's handoff, its rounds then
+continuing the first run's count and its build lane `build-2`, named in
+its first comment for a ticket or its body for an issue or a change
+with neither, takes the work the owner names, its own first run's
+handoff among it (its held work is no second run's: the lift continues
+the first run), else the next work of its own queue, and, for a project
+session,
+counts as the next run of the Debt cadence; a hold given at kickoff or
+in a later turn before it holds it; its lanes are fresh agents, never
+forks; its first comment, or its pull request body, and at a handoff or
+a hold's stop its last commit's message, say the run is the session's
+second); the owner's line takes a hold from the owner's word, a kickoff
+instruction or a later turn, a hold at kickoff holding every run of the
+session and a hold in a later turn holding from that turn, each until a
+later turn lifts it, gives held work two successors (the holding
+session, whose paused run goes on to its close when the later turn
+lifts the hold; a new session the owner's word points at the held work,
+which takes it as its own run, reading the stopped session's notes on
+their machine and the branch with the last commit's message on
+another) and no pickup, and makes the owner's own push, open or merge
+the owner's close, after which the owner's word says what remains, runs
+under a hold on the push the close's items that need no pull request
+before the stop, the time table without its check-to-green row, the
+body and, for a ticket, the close comment kept under the run notes,
+read against the pages there and named in the last commit's message and
+in the last message to the owner, and numbers the sweep lines after the
+open under a hold on the merge, for an issue or a change with neither,
+a ticket's lines taking no number; the pickup row's dirty-tree escape
+and the two queues' paragraph on a change with neither read the owner's
+word where they read the kickoff instruction; the context floor row
+says what a session with no remaining-context figure, or none yet, does
+(it commits what landed after each builder lane and each text pass, the
+message carrying what a stop's last commit carries, what is next, the
+run notes, the hold and the second-run note, the handoff's empty commit
+after a lane that committed its own work, and pushes once no lane is
+running, unless a hold on the push or on the merge is in force; a
+compaction nobody announced may then lose the lane under way, which the
+session after the compaction, its transcript read first, reads from the
+harness's list of agents and the lane's report path: finished and read,
+waited out where live, or, for a builder lane gone, restarted after the
+restart subsection's gate, discard and orphan steps from its brief
+copied to the `-2` name, a consolidated brief only where its decision
+text changed, a fix lane gone with its list and no final report going
+straight into its second phase, a reader gone started again alone the
+same way; a close under way at the floor under a hold on the push keeps
+its body and, for a ticket, its close comment under the run notes and
+makes the hold's stop); the restart subsection's second step starts the
+restarted lane after those steps; the readers paragraph and the
+coherence row give the fresh reader the pages and the session the
+body's read, and a ticket's close comment's, after the close
+checklist's items they carry before the open are filled and before
+`pr open`, the check-to-green row read after green and, under a hold on
+the push, before the hold's stop, the cell recording it; the sweep
+column's coherence cell names the row's two halves, and the re-pass
+paragraph's "coherence, always" names the reader's half; the law-pass
+row bounds the decisions reader's read of the extract at about a
+thousand lines, by the places the change touches past it, the report
+saying which lines it read; the re-pass paragraph's "one row per
+finding" takes a row per disposition naming its findings, or one rule
+for the rest of a round's LOWs where no row or other Fix line
+contradicts them, the file saying which, and teaches "disposition"; the
+adversarial row teaches "a read", names the four fallbacks and, for a
+GitHub read, the forge's two, read in the suite's fakes and never run,
+the table the profile's `[scratch]` table, says "a read the diff
+touches" and "run once per read the diff touches by each adversarial
+reader", the reads named in the brief by the session from the diff's
+paths under the command modules and the helpers they call, gives a diff
+that touches no read none, and names the reader template's Scope arm as
+the path of its fallback duty and the entry that added the duty; the `a
+lane` row has the session read a generated brief before the dispatch,
+for an unfilled slot, for a misfilled one and, by a grep kept beside
+the script, for a value the earlier rounds' brief files hold, a number,
+a count, a hash, a path or a time, over every slot but the agent's own,
+a hit on the BASE hash or on the previous round's hash and the earlier
+rounds' paths in the Re-pass slot expected, any other fixed and the
+file read again, its why cell naming the line count one round's briefs
+carried; the
+sweep issue's row says a line filed before its pull request exists
+names the issue, or the branch for a change with neither, the close
+putting the pull request's number in its place right after the open, a
+post a close at the floor finishes and an edit no sweep issue's state
+refuses, and a handoff or any hold's stop before the open leaving the
+number or the branch's name to the close of the session that opens the
+pull request, or to the owner's; the Census item keeps an earlier
+close's verdict for a candidate while its covering ticket or issue is
+open or, for one named as failing a theorem test, while no new fact
+bears on that test, the line restating the verdict with the counts, and
+keeps a closure the owner made with its command unshipped as the
+verdict, its line saying so with the closure's reason, filed again on
+the owner's word alone, where a closure a session made is judged
+afresh, the two told apart by the closing comment's words, a cancel at
+the theorem read or a duplicate mark being a session's.
+`docs/agents/briefs.md`: the opening says a round's brief files may be
+generated from one filled template per review row, the pair's second
+reader its own, a builder's too, the second reader's after the first's
+report exists, names the slots the script writes, each file still
+holding every slot and read before the dispatch for an unfilled or
+misfilled slot and, by a grep kept beside the script, for a value the
+earlier rounds' brief files hold, over every slot but the agent's own,
+the md5 list read, a hit on the BASE hash, which changes only when the
+base is merged in, or on the previous round's hash and the earlier
+rounds' paths the Re-pass slot names by design expected and said so,
+any other fixed with the edit tools, that the Git and
+gates law's edit rule is the tree's, and that a fix lane's brief is its
+own file; the fork sentence, the builder template's fork arm and the
+fork's reason bullet bar a fork from a session's second run; the report
+core's step names take `-mend` for a mend's run and `-resumed` for the
+run of a lane the session resumes after a stop, `-resumed-2` on a
+second resume, a fix lane's second phase being no such lane; the
+builder template's Gate line lets a lane mend, once per lane dispatch,
+a red whose failing checks name nothing but lines, tests and files the
+lane wrote or changed since its dispatch, the first log copied to
+`receipts/<gate>-red.log`, the gate forgotten, the whole loop run again
+to `-mend` logs, the gate launched again under its name, the mend in
+the ledger, a red of any step of the mend's loop or on its gate, a red
+elsewhere or one that names a line of the lane's beside one not the
+lane's staying a stop, the gate's log copied where a
+gate ran, and the resumed-lane clause reads the same, a resumed lane a
+new dispatch with a mend of its own and every log of its own carrying
+`-resumed`; the reader template's Law line bounds the decisions extract
+to the places the change touches when it passes about a thousand lines,
+the report saying which lines it read and the words it picked, the
+extraction text the template's own outside the slot; its Scope arm for
+adversarial carries the reads the diff touches, named by the session
+from the diff's paths under the command modules and the helpers they
+call, each with the fallback kinds the review table's row names, the
+slot holding them or `no trigger: no read in the diff` and nothing
+else, and the template's own text after it has each kind run once per
+read, in a probe repository of its own for the kinds that need one,
+each by its recipe (no merge base: a bare origin holding two unrelated
+branches, the probe cloned with `--branch` naming the other, checked by
+`git rev-parse --verify` exiting 0 and `git merge-base` exiting 1; a
+shallow clone over `file://` with `--depth 1`; no profile: a clone of
+the copy, whose origin no profile names, `doctor`'s profile line FAIL
+its check), the check quoted, a failed shape remade once, the
+`[scratch]` table taken out of the reader's profile copy and put back,
+the no-profile kind one run of the diff's read with no `--profile`,
+before any placeholder login is written, after a `doctor` whose profile
+line FAIL and dir lines SKIP are its expected reading, a read that
+requires a profile refusing with 2 and `scan` running on with
+`origin/HEAD` as its base, the forge's kinds read in the suite's fakes
+and never run, the no-token kind once per diff and the not-found kind
+once per read, a read with no such case a written coverage gap, and
+each kind's expected reading, what the diff's text, or the reviewed
+tree's help or page where the diff is silent, or the code's branch
+where neither describes it, says the read prints in that state, in the
+report's methods line beside the reading got, a reading that
+contradicts it the finding; the sandbox paragraph makes a fallback
+probe repository by its kind's recipe; the preface says the empty file
+is a file, not a slot; its coherence arm gives the reader the pages;
+its stop line and its findings form allow the fallback probes beside
+the one spike per finding and read a fallback run's expected exit, of
+every kind, the shape check's `merge-base` exit of 1 among them, as a
+reading, not a tool failure; each line's reason under its template says
+why, and the two process rows' why cells say theirs.
+
+Reason: the second run of a session from the pages alone (the owner's
+own session, issue #42, pull request 57) kept a friction file of eight
+lines; its review after the merge (seven readers and an audit of its
+close against the pages; the first run's audit beside it) bore all eight
+out and found twelve improvisations the file did not list. Six of the
+eight were page gaps: one the run closed itself (the adversarial row's
+fallback duty, added in its own pull request), and five are one clause
+each here: the owner told the session, in a later turn, to take a second
+run in the session that closed its first, and the one-run row had no
+word for it (the reviewing session did the same on the same word; a
+kickoff instruction is the text that starts the session, so the row's
+word is the owner's word, a kickoff instruction or a later turn of the
+owner's: both observed second runs, the owner's own session's and the
+reviewing project session's, were given in a later turn of the
+owner's); the remaining-context figure printed only
+late in the run, and
+the floor row named no fallback; the build lane's first gate went red on
+a warning in a line the lane had just written, which the Gate line's
+words made a stop and its reason did not; the run ruled its findings by
+disposition over several findings and by one rule for the rest, where
+the re-pass paragraph said one row each; it generated fifteen brief
+files from one filled template, which the opening neither asked for nor
+forbade. The third round of this change's review set the mend's count
+per lane dispatch, a resumed lane a new dispatch, since the stopped
+self's mend gate was never read as a verdict on the finished work, and
+gave a resumed lane's logs `-resumed`, since a copy under the stopped
+self's path would write over it; it took the forge's two fallback kinds
+out of the live probes, since a read of the forge sends a request,
+which a read-only reader may not, and the detached-HEAD receipt is
+`pr open`'s alone; had the no-profile kind run the diff's own read,
+since `scan` runs on with no profile where a command that picks its
+profile through the located read refuses with 2, so a run of `scan`
+fires nothing of that read's path; made the shape check part of the
+kind's probe, remade once, since the first shapes tried kept their
+merge base and a reader with no second try either stops or improvises;
+and had the session name the reads in the brief, since a reader given
+the kinds alone cannot tell which commands read through a changed
+helper. One more came from the readers of the pages: the run had added
+the fallback duty to the adversarial row with no path from the row to a
+reader's brief (a brief is filled from the template, which gave
+adversarial "the whole diff"). Three came from the audit: the run's
+sweep lines named the issue because the pull request did not exist when
+they were filed (a branch's name on a sweep line engages the refusal of
+the entry "A session of either queue claims an issue the same way, the
+close checklist reads without the tracker, and the briefs have a page"
+of a free branch name in the handoff comment: that comment's form is
+fixed because the recheck matches its text and nothing checks a comment
+posted through `gh`, where a sweep line is matched by nothing and is the
+session's own text, bound by the Output law's list, which the session
+reads against before it posts, as that entry's Doubts say of every text
+posted to an issue, and the line holds the name only until the close
+puts the pull request's number in its place); its census inherited the
+previous close's verdicts, which the Census item neither allowed nor
+forbade; and no reader could
+read a body written at the close, after the last round (both of the
+run's coherence briefs said no pull request body existed yet), so the
+coherence row gives the body's read to the session. One more of the
+audit's came through this change's own review: the decisions readers
+of both review rounds of the second issue run filtered an extract of
+about eighteen hundred lines as too large to read whole and said so in
+their reports alone (the first run's reader made its own awk extract
+of about 127 KB), so the reader
+template's Law line bounds that read (the audit's finding 13, the
+pages' call, taken here). That bound engages the Doubts of the entry
+"The pickup reads the decisions log by heading for the ticket's command
+before the first build", which made the law pass's decisions reader the
+loop for the title grep's two misses (an entry deciding a command under
+a title with none of its words; a renamed command's older entries under
+the old name): under about a thousand extracted lines the reader reads
+whole and is that loop; past the bound it reads by the places the
+change touches and says in its report which lines it read, so a miss
+the bound lets through is one the audit can see, where an extract
+filtered in silence showed nothing. The rest of the review's findings
+are the
+repository's (two issues: the way out of a missing merge base, written
+in the README for people where a usage page is the place; the suite's
+scratch helpers letting the machine's git config reach a clone; and
+sweep lines on the two sweep issues), but for three more of the audit's
+that are the pages' call and are left for a later pass, named in the
+Doubts. The second run's exception engages the entry "A close has a
+time table, a reader files its own report, a parse names its library,
+and a run gets its own session", which refused a session that carries
+several tickets while its context holds, for the proof that the durable
+homes suffice: the owner's word waives that proof for the one run it
+names, the session's own steps of the second run (its pickup, its
+rulings, its close) carrying the first run's context as the cost that
+word accepts, while its lanes, fresh agents, carry none of it; so the
+row's reason stands for a second run on the session's own choice, which
+stays refused. A hold rides the same word: the owner's line took a hold
+from a kickoff instruction alone, so a hold given in the later turn that
+gives a second run, or given mid-run, had no words on the page, and a
+hold given at kickoff read as ended with the first run; now a hold is
+given by the owner's word in either form, a hold at kickoff holds every
+run of the session until a later turn lifts it, and a hold in a later
+turn holds from that turn, the pushes already made standing, since
+pushed history is never rewritten; a hold is lifted by a later turn of
+the owner's alone, after which the session that holds the work finishes
+the close in the same run (the push, the pull request, the check to
+green and its row, the sweep lines' number, the close comment and the
+merge), the hold's stop having paused the run, which the Words' run
+definition now says; a new session takes held work only on the owner's
+word that points at it, as its own run, since no pickup reaches it (a
+held ticket has no `Handed off` label and a held issue stays assigned,
+so the pickup's lists pass over both, and the claim stays the
+account's); and the owner's own push, open or merge of the held branch
+is the owner's close, not a lift, since a push the owner made is a
+close the owner took in the session's place, after which the owner's
+word to a session says what remains (a push from the owner's account
+cannot be told from the session's own, every session running as that
+account, so no session reads a push as a signal); the hold's
+stop stands for a second run as for a first, which engages the refusal
+of the entry "The re-pass's rows and cap, the readability grain, one
+brief file per lane, the session's lane duties and the context floor
+land on the pages, from the first issue run" of a handoff under an
+owner's hold: a second run under a hold stops as the first does, with
+no handoff, since the hold's reason, a pickup the hold does not name,
+is the same for either run, and a kickoff hold over every run of the
+session engages that entry's Doubt of a held run the owner forgets: a
+forgotten session now leaves every held work claimed, with no handoff
+for any of them, which the owner's hold accepted; and under a hold on
+the push the close's items that need no pull request run before the
+stop, the body and, for a ticket, the close comment kept under the run
+notes and named in the last commit's message and in the last message,
+the time table written without its check-to-green row, which the lift
+adds, since a close is built from the session's own transcript, which
+nothing rebuilds later, as that entry said of the close under a hold on
+the merge. The body's read by the
+session engages the entry "A
+review's readers run on a model other than the builder's" and the fork
+refusal of the entry "The re-pass's rows and cap, the readability grain,
+one brief file per lane, the session's lane duties and the context floor
+land on the pages, from the first issue run" (a fork is never the reader
+with no context of the change): the session's read of its own body
+against the pages is a decided-scope-shaped read, the session's own as
+that row's is, not a review row's reader: the body lands after the
+stopping round, so a fresh reader over the posted body would be a round
+the cap does not give (a reader can read a body once it exists, as the
+audit of pull request 57's posted body did), and the session's own read
+is accepted at that cost; the read comes after the close's items the
+body carries before the open are filled and before `pr open`, the
+body's first post, since under no figure every push is a per-lane push
+and no one push is the close's, and the time table's check-to-green
+row, written after green, is read by the session itself then, since
+the push before `pr open` moves the body's last row past the read, as
+does every step after it (a red check's mend pushed, a merge from the
+base pushed); a ticket's close comment is read the same way, since it
+carries the time table and the census lines the body carries for an
+issue. The
+per-lane push under no figure is the handoff's push made early, outside
+the owner's line's gate for the ready pull request (the entry "The
+push, the pull request and the merge are the session's on green" holds
+that gate at the close), and under a hold on the push or on the merge
+the commit alone is made, so the hold the owner's line names is never
+pushed against, a merge hold's branch reaching the remote at the close
+alone, as the owner's line has it; after a lane that committed its own
+work the session's commit is the handoff's empty one, so the branch tip
+says what is next, which the row's own reason needs; the per-lane
+message carries what a stop's last commit carries (what is next, the
+run notes, the hold, the second-run note), since without a figure no
+commit is known to be the last; and the push waits for a running lane,
+since the pre-push scan reads every tracked file as it is on disk, a
+running lane's edits among them, and a hit there refuses the push of
+what landed. The census's kept
+verdict rests on the facts a verdict rests on, not on counts: a census
+over every session the harness recorded moves every count at nearly
+every close (the second run's close read forty-nine sessions where the
+first run's had read thirty-eight, and kept the first run's verdicts
+with the session total moved, which a rule on counts would have
+re-opened;
+this change's own census judged every candidate afresh, every count
+having moved and no rule yet keeping a verdict), so a rule on counts
+would keep no verdict, and a verdict on the law's or the generic test
+rests on no count at all; the facts a verdict rests on are its covering
+ticket or issue, while open, and, for a candidate named as failing a
+theorem test, the absence of a new fact on that test (a command now
+covering it; a rule it now breaks), so the counts are reported beside
+the kept verdict and never re-judged alone, and a covering ticket or
+issue the owner closed with its command unshipped keeps that closure as
+the verdict, since a close that filed it again would file what the
+owner closed, where one a session closed (a cancel at the theorem read,
+a duplicate mark) is a session's reading, which the next close judges
+afresh, the two told apart by the closing comment's words, since every
+session closes as the owner's account and gh's issue fields name no
+closer (one reader's spike: `gh issue view --json` with no field list
+printed the field list, no closer among them); the kept line restates
+the verdict, since the body that first
+judged it falls out of the fifty merged pull requests the readings
+table's read covers. The Git and gates law's edit rule (the edit tools,
+never sed or
+a script) is the tree's: a brief under the run notes is no tracked
+file, and the session's read of every generated file before the
+dispatch is the check the edit tools would have been, said on the
+briefs page, where the sentence states the session's duty by the
+brief's nature (a generated file is checked where its generation is
+taught, beside the template it is checked against), and in the process
+page's `a lane` row as the session's duty, since the session's duties
+around a lane live on the process page; the first-issue-run entry's
+refusal of those duties on the briefs page yields for this one sentence
+for that reason. The two friction lists side by side (sixteen lines
+from the first run, eight from the second: fifteen of the first closed
+by the previous process change and the one left the kickoff prompt's;
+of the second, six page gaps, five closed here and one by the run
+itself, and two the session's own; no friction line from the owner's
+own rule store, which steered one act of the second run the file did
+not list, a checkpoint file written at the context floor under a folder
+of the owner's, personal-side and no page's, as the audit's
+improvisation list has it and this change dispositions it) ground the
+session's recommendation on this change's ticket's last question, which
+is the owner's call (the owner's line of `docs/agents/process.md` keeps
+the owner's own rule store and skills): no thin skill for the owner's
+own sessions, since nothing in twenty-four friction lines needed one,
+the one act the store steered is the owner's own outside the pages'
+reach, and a skill would hold what the pages hold, in a second place
+that lags the first; what the owner adds at a run's start is a kickoff
+instruction, which the Words list defines.
+
+Supersedes, in part: the entry "A close has a time table, a reader
+files its own report, a parse names its library, and a run gets its own
+session" (its refusal of a session that carries several tickets while
+its context holds: the exception is the owner's word, with fresh lanes);
+the entry "The re-pass's rows and cap, the readability grain, one brief
+file per lane, the session's lane duties and the context floor land on
+the pages, from the first issue run" (the page line its pull request set
+for the re-pass's findings file, one row per finding, and its
+one-file-per-lane line, both widened here; and its Refused line's "an
+owner's kickoff instruction that holds the push or the merge for one run
+is the owner's word for that run", now the owner's word in either form,
+a kickoff hold holding every run of the session, and its page line for
+the lift, by the owner's push, merge or handoff in the session's place,
+now a later turn of the owner's alone, the owner's push, open or merge
+being the owner's close, and its Refused line's
+"the owner's kickoff instruction can say otherwise" of a file found
+modified at pickup, now the owner's word in either form); the entry "A
+session of
+either queue claims an issue the same way, the close checklist reads
+without the tracker, and the briefs have a page" (the page line its pull
+request set for a sweep line, which names the pull request whose close
+found it: now the issue, or the branch, until the pull request exists);
+the entry "The close checklist's census item runs over every session
+and the whole notes root, and a ticket carries a row's name and counts,
+never a sample" (its "then judges each candidate": now each candidate
+not kept). Narrows the Doubts of "The re-pass's rows and cap, the
+readability grain, one brief file per lane, the session's lane duties
+and the context floor land on the pages, from the first issue run"
+("whether it is enough without a figure is untested": a rule no run has
+used yet, the per-lane commit and push, the handoff standing at any
+stop, and the Doubts below keep it untested) and of "A session of
+either queue claims an issue the same way, the close checklist reads
+without the tracker, and the briefs have a page" ("whether the pages
+alone carry a session with no skill of its own is unproven until the
+first issue is built from them and reviewed": two runs were built from
+the pages, their friction lists read above, the owner's own rule store
+steering one act of the second that no page names, so the question
+stays open for the acts a store covers).
+
+Refused: a second run in one session with no owner's word (the row's
+reason stands: a run inside the previous run's context skips the proof
+that the durable homes suffice, and the owner's word alone accepts that
+cost); forked lanes for a second run (they would carry the first run's
+context, the thing the row guards against); one fresh reader over the
+body at the close (a reader can read a posted body, as this change's
+audit did; a round after the stopping round is what the cap refuses, so
+the session's own read stands at that cost); a lane mending any red
+within one dispatch (a red elsewhere is a defect the lane was not
+briefed for; a second red on its own line, or a red its mend causes, is
+a lane that cannot see its own defect; a resumed lane is a new
+dispatch, whose one mend is its own); a second copy of a red gate's log
+under `receipts/<gate>.log`
+(two `>` writes to one path keep the second, the briefs page's spike); a
+per-lane push under a hold on the push (the hold is the owner's word for
+the run); a fallback probe counted as a finding's spike (a probe runs
+before any finding and most find none); a live probe of the forge's
+fallback kinds (a read of the forge sends a request, which a read-only
+reader may not; the suite's fakes hold the two kinds); `scan` standing
+for every read's no-profile path (it runs on where a command with state
+refuses); a script as the record of a
+round's briefs (the files are what each reader was told; the script is
+how they were made); a census that keeps a verdict whose covering ticket
+or issue closed with its command shipped or on whose failed test a new
+fact bears, one that files again a candidate whose covering ticket or
+issue the owner closed unshipped (the closure is the owner's verdict),
+one that keeps a closure a session made (a cancel or a duplicate mark
+is a session's reading, judged afresh), and one that re-judges a
+verdict on counts alone (every count moves, and a candidate under two
+sessions is no candidate).
+
+Doubts: whether "once the first run has ended" is the right bound for a
+second run (a run given while the first is open would share its branch
+and its notes, so the second waits for that end); the per-lane commit
+cadence under no floor figure pushes unreviewed work to the branch
+between lanes, which the pull request's review reads later anyway, and
+a session with no figure has no floor to stop at, so its stops are the
+handoff's and the hold's alone; a lane's one mend may hide a red that
+needed two, and a resumed lane's mend after its stopped self's is a
+second mend on one name, accepted since the stopped self's gate was
+never read; the reviewing session's own briefs carried two stale labels
+(a hash and a time from an earlier round's template) in one round of
+this pass and the previous round's diff line count in the next, which
+its readers worked past and reported, so the read of every generated
+file before the dispatch looks for any figure of an earlier round, and
+it has run in no run yet; the fallback kinds' probe shapes are each
+reader's own, checked before the run (the template's first shapes, a
+`--single-branch` clone of the one-branch copy and its `--depth 1`
+twin, kept their merge base in three readers' checks) and remade once,
+and no reader has run the kinds yet; the forge's two kinds are read in
+the suite's fakes, so a defect of a live read under no token or against
+a missing repository that the fakes do not model reaches no reader; the
+kept verdict's facts are the two named (the covering
+ticket's or issue's state; a new fact on the failed theorem test), and
+a verdict resting on a fact not named is kept or re-judged by the
+session's read; the per-lane commit and push under no figure, and the
+empty commit after a lane's own, have run in no run yet; a lane lost to
+a compaction is told from one that finished by its report file alone,
+which a lane that crashed after its write would mimic; the close's
+items run under a hold on the push leave a body and, for a ticket, a
+close comment under the run notes that the lift carries forward (the
+session's own close after the later turn that lifts the hold; a new
+session's that the owner's word points at the held work, which on
+another machine has the branch and the last commit's message alone and
+writes the body again from them; the owner's own close by a push, an
+open or a merge), and no run has stopped so; a kickoff
+hold over two runs leaves two works claimed for the owner to free, with
+no handoff for either, where the first-issue-run entry weighed one;
+the one act the owner's own rules steered in the second run, a
+checkpoint file at the floor, is personal-side and no page's, and
+whether other such acts went unlisted is unknown, since a gap the store
+covered leaves no friction line; the decisions reader's bound of about
+a thousand lines is one figure from two rounds' reports, never a target,
+and a refusal whose words the change's places do not carry goes unread
+past it; five of the audit's twelve improvisations are named here and
+left for a later pass, not engaged: the merge's method and the head
+branch's deletion, repeated from the first run; the re-pass law-reader
+list derived with no receipt; the law-process Law slot's extra inputs;
+a disposition over a report not yet in the run notes; and the probe
+directories named in reports; three of the audit's findings are the
+pages' call and are left for a later pass, not taken here: whether a
+fix lane may be the build
+lane carried on, its context holding its own build, and what its brief
+then holds (the audit's 14, its first half; the briefs page's Law slot
+has no arm for it); the pull request body's "landed" column, which the
+page does not name (its 15); and a decision text rewritten in place
+after a brief pinned it, the lane ended (its 16; the restart
+subsection's `decision-text-2.md` is written for a live lane).
