@@ -305,7 +305,7 @@
   every clause of the text checks, the wrap rule's thirteen cases, the
   read-back comparison by enumeration of `ReadBackField`, and the open,
   ready and body plans clause by clause and in order (the open plan's
-  scratch or no-merge-base refusals last, the latter naming the open's
+  scratch-file or no-merge-base refusals last, the latter naming the open's
   base, and neither with no scratch pattern).
   `AgentSessionTools.ScratchFilesTest` covers the
   scratch patterns' match: a file's own name at any depth and never a
@@ -512,7 +512,7 @@
   neither the usage error names `--base`; a body refused on two
   pre-checks prints both stops, then one next line; and `pr open
   --dry-run` from a branch adding a file the profile in use's
-  `[scratch]` table names stops with the scratch line and the `git -C
+  `[scratch]` table names stops with the scratch-file line and the `git -C
   ... rm --cached` next line, while a pattern only another profile
   lists stops nothing; and the same refusing dry run started from a
   subdirectory of the checkout prints a next line whose `-C` names the

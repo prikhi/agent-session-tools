@@ -4,20 +4,34 @@ A brief is the text a session hands an agent it delegates to; the agent
 with its work is a lane. A builder lane gets a build (one ticket's, or
 one round's fixes) and edits the tree; a reader gets one row of the
 review table and edits nothing. The session that wrote the brief keeps
-the decisions, the run notes, the push and the pull request; a lane
-commits only as its brief says; the agent returns a report. A brief is
-filled from the templates below, never written fresh, so a lane runs the
-same way whichever machine and whichever session starts it; a line a
-brief leaves out is the line the agent improvises. The cores, the lines
-a brief draws from, are the next section; each template takes those that
-apply to its kind, in its own order (the Where core's branch, tree state
-and `ps` and `gate status` reads are the builder's; a reader has the
-snapshot in their place; both have the run notes, where a reader writes
-only its report and a lane only its report, its list of fixes and its
-logs). Readers run on a model
-other than the builder's where the harness offers one (the session
-process in `docs/agents/process.md`); the model is set at dispatch, not
-written in the brief.
+the decisions, the run notes, the push and the pull request; a builder
+lane commits only as its brief says; the agent returns a report. A brief
+is filled from the templates below, never written fresh, so a lane runs
+the same way whichever machine and whichever session starts it; a line a
+brief leaves out is the line the agent improvises. A brief is one file,
+holding every slot, under the run notes, `briefs/<round>-<lane>.md`; the
+dispatch message names the file and nothing more, so the record shows
+what each agent was told, which a brief split between a shared file and
+a message cannot. The names: `<round>` is `rr` followed by the review
+round's number, `rr1`, `rr2`; a build lane's brief, before any round, is
+`briefs/<lane>.md`; a lane started again from one consolidated brief
+(one brief holding every change to the lane's decision text so far)
+carries `-2` on every name of its own, its brief
+`briefs/<round>-<lane>-2.md`, a build lane's `briefs/<lane>-2.md`, the
+stopped lane's brief kept beside it, and `-3` for a third start. How the
+session runs a lane
+(the launch receipt, the restart from one consolidated brief after a
+second change of its decision text, the agents a stopped lane leaves)
+is the session process in `docs/agents/process.md`, not this
+page. The cores, the lines a brief draws from, are the next section;
+each template takes those that apply to its kind, in its own order (the
+Where core's branch, tree state and `ps` and `gate status` reads are the
+builder's; a reader has the snapshot in their place; both have the run
+notes, where a reader writes only its report and a builder lane only its
+report, its list of fixes and its logs). Readers run on a model other
+than the builder's where the harness offers one (the session process in
+`docs/agents/process.md`); the model is set at dispatch, not written in
+the brief.
 
 ## Every brief
 
@@ -27,25 +41,41 @@ written in the brief.
   or its rows), what already runs there (`agent-session-tools ps` for the
   processes under the checkout, `gate status` for the gates, both read
   from inside the checkout at dispatch), and the run notes' directory,
-  which exists with `reports/` and `receipts/` before the launch.
+  which exists with `briefs/`, `reports/` and `receipts/` before the
+  launch.
 - The law: the files to read whole (a builder: the `ls AGENTS.md
   docs/agents/*.md` list at dispatch; a reader: the document its row
   names, the others as the brief names), never a summary of them, except
   `docs/agents/decisions.md`, read by heading: the entries the brief
   names (the session reads the log for the places the change touches
   before it writes the brief; the pickup row and the grep-the-log
-  paragraph of the review table in `docs/agents/process.md` say how).
+  paragraph of the review table in `docs/agents/process.md` say how). A
+  builder lane may be a fork of the session (the harness's agent started
+  with the session's own context, so it holds what the session read in
+  this session); a fork's brief says so in its Law slot and names the
+  commit the session's reads of the list were at: the fork holds those
+  reads and re-reads whole each file of the list that `git diff
+  --name-only <commit>..HEAD -- AGENTS.md docs/agents/` names (the
+  commits since) and each that `git status --short` lists under
+  `AGENTS.md` or `docs/agents/` (the session's uncommitted edits). A reader
+  is never a fork, since the law-pass row wants a reader with no context
+  of the change, on a model other than the builder's.
 - The decision text (the review table's decided-scope row's word: the
   texts an implementation is checked against; for a lane, the ticket's
   block, with the design document's section while the command is
-  unshipped, quoted into the brief, since the design document itself is
-  off-limits to a lane, or the issue's text, and the session's decisions
-  on it), quoted verbatim; a reader gets it as a file the session writes
-  under the run notes before the dispatch. The decision text wins over
-  the brief. Where it is silent, the agent's choice is a default; the
-  report lists it in its ledger (one entry per divergence: the claim, the
-  receipt, the law cited) and floats it, marked as a question for the
-  session, when the build depends on it; a default is never a mandate.
+  unshipped, or the issue's text, and the session's decisions on it),
+  quoted verbatim into the brief when the design document is among its
+  sources, since a lane never opens the design document; a decision text
+  with no such source (an issue's text, a shipped command's block, with
+  the session's decisions on it) may be a file under the run notes, the
+  brief naming its path and its md5, which keeps one text for every lane
+  and reader of a round and the brief short; a reader gets it as a file
+  the session writes under the run notes before the dispatch. The
+  decision text wins over the brief. Where it is silent, the agent's
+  choice is a default; the report lists it in its ledger (one entry per
+  divergence: the claim, the receipt, the law cited) and floats it, marked
+  as a question for the session, when the build depends on it; a default
+  is never a mandate.
 - Editing: the harness's file-editing tools, never sed, a heredoc or a
   script, whatever the harness's own banner prefers (the Git and gates
   law; a script hides the diff and reports success for an edit that does
@@ -54,27 +84,43 @@ written in the brief.
   spikes the brief asks for (a spike, the Design law's word: a small
   experiment that proves a mechanism works), end the work with a report;
   the experiment is not run, and the report names it.
-- A context-window line: a hook may print a line after a tool call saying
-  how much of a context window is left (a CONTEXT FLOOR line); it speaks
-  of the asking session's window, not the agent's, and the agent ignores
-  it.
+- A CONTEXT FLOOR line: the harness, or a hook of the owner's, may print a
+  line after a tool call saying how much of the context the harness gives
+  a session is left; it speaks of the asking session's context, not the
+  agent's, and the agent ignores it.
 - The report: the whole report to one file of the agent's own under the
-  run notes, `reports/<round>-<lane>.md` (`<round>` is the review round's
-  number, `rr1`, `rr2`, first in the name so a re-pass keeps the previous
-  round's reports; `<lane>` is the lane's name: a reader's names its row,
-  its file and, in a pair, its reader, `law-process`,
-  `readability-briefs-a`, `readability-briefs-b`, a file's part being its
-  base name in lower case; a builder's names its work, `build`, or
-  `build-<n>` for a second build lane of the run, or `fix`; a build lane,
-  before any round, writes `reports/<lane>.md` and its step logs
-  `receipts/<lane>-<step>.log`, and a fix lane writes its fixes list to
-  `reports/<round>-<lane>-fixes.md`; `<step>` is the command's word:
-  `build`, `test`, `hpack`, `hlint`, `markdownlint`, `fmt`), and a return
-  of at most twenty lines (the counts, the top items, the file's path),
-  since every returned line stays in the asking session's context for the
-  rest of the run (the report paragraph of the review table in
-  `docs/agents/process.md`). The report ends with one PROTOCOL NOTE line
-  when the brief was ambiguous or wrong; silence means it served.
+  run notes, `reports/<round>-<lane>.md` (`<round>` as above, first in the
+  name so a re-pass keeps the previous round's reports; `<lane>` is the
+  lane's name: a reader's names its row, its file or its file group (the
+  readability row's, when the change touches more than ten files) and, in
+  a pair, its reader, `law-process`, `readability-briefs-a`,
+  `readability-briefs-b`, `readability-pages-a`, a file's part being its
+  base name without its extension, in lower case, and a group's the name
+  the session gives the group in its brief, repeated in the pull request
+  body's readability cell at the close; a builder's names its work,
+  `build`, or `build-b` for a second build lane of the run, or `fix`; a
+  lane started again from one consolidated brief has `<lane>-2` as its
+  lane name in every name and path of its own, the brief, the report, a
+  fix lane's list, the step logs and the gate, `<lane>-3` for a third
+  start, so `build-2` is a restarted build lane; a build lane, before any
+  round, writes `reports/<lane>.md` and its step logs
+  `receipts/<lane>-<step>.log`, and a fix lane writes its list of fixes
+  to `reports/<round>-<lane>-fixes.md`, its fixes followed by its `Not
+  fixed` section and its `Questions` section (the fixes whose substance
+  the round's dispositions leave open, each a question for the session);
+  `<step>` is the command's word: `build`, `test`, `hpack`, `hlint`,
+  `markdownlint`, `fmt`), and a return of at most twenty lines (the
+  counts, the top items, the file's path), since every returned line
+  stays in the asking session's context for the rest of the run (the
+  report paragraph of the review table in `docs/agents/process.md`). When
+  the harness refuses the write of the report or the list, the agent
+  hands the whole text back inline in its return, under a line `=====
+  FULL REPORT =====`, in place of the twenty lines, and the session saves
+  that text at once to the path the agent was told to write: the list to
+  `reports/<round>-<lane>-fixes.md`, the report to
+  `reports/<round>-<lane>.md`. The report ends with one
+  PROTOCOL NOTE line when the brief was ambiguous or wrong; silence means
+  it served.
 - Nothing internal in a report, as in the tree: no internal hostname,
   company name, repository `owner/name`, check name, bot login, ticket id
   or person, no private path other than the run notes' own, and no line
@@ -82,7 +128,24 @@ written in the brief.
   lines are quoted into pull request bodies and decisions entries.
 - Backgrounded commands: when a command the agent backgrounded has written
   its output file, the agent reads it and reports; it never waits on a
-  harness notification for work it spawned.
+  harness notification for work it spawned, and a notice the harness
+  prints against polling concerns that notification, never the agent's
+  read of its own output file, which this bullet allows. A wait the
+  harness moves to the background on its own is read the same way: the
+  wait prints once, at its end (`gate wait` prints its report after the
+  wait), so the file holds nothing of it until then; then the wait's own
+  verdict is the file's FIRST line (the log's tail and a `next:` line
+  follow it; an exit of 2, 3 or 6 prints a stop line in its place), and
+  the file's LAST line, once the wait has ended, is the harness's own
+  `[exited with code N]`, which gives the exit outright (0, 1 or 4; 2, 3
+  or 6 with the stop line first): one run's observation of this harness,
+  of a command backgrounded on purpose, not yet of a wait the harness
+  moved; the agent polls the file for that last line under the wait's
+  bound plus a minute (the builder template's gate line) and reads the
+  exit there and the verdict on the first line; at the bound with the
+  first line alone, the first line is the verdict; with neither line, the
+  agent stops with a report; a tail line of the wait's own (`EXIT=`,
+  `next:`) is never read as the verdict.
 
 ## The builder brief
 
@@ -97,25 +160,40 @@ dirty tree at dispatch is the session's to explain, and the lane edits
 nothing it did not make; what already runs there: <the
 `agent-session-tools ps` and `agent-session-tools gate status` reads, both
 from inside the checkout at dispatch>); the run notes <run notes> exist,
-with `reports/` and `receipts/`; the gate is `nix flake check -L` through
-the gate commands; the dev loop is `nix develop -c cabal build all
---enable-tests`, then `nix develop -c cabal test`; once before the gate,
-each to its own log: `nix develop -c hpack` after a change to package.yaml
-or a new file under its globs, the `.cabal` diff read; `nix develop -c
-hlint app src test`; `nix develop -c markdownlint-cli2` for the docs; `nix
-fmt` in place, the files it touched re-read.
+with `briefs/`, `reports/` and `receipts/`; the gate is `nix flake check
+-L` through the gate commands; the dev loop is `nix develop -c cabal build
+all --enable-tests`, then `nix develop -c cabal test`; before the gate,
+each to its own log: you run `nix develop -c hpack` before `nix fmt` and
+before the gate whenever you changed `package.yaml` or added, removed or
+renamed a file under its globs (fourmolu reads a
+module's extensions from its component, so `nix fmt` refuses a module
+hpack has not seen, and a removed or renamed module leaves its line in
+the `.cabal` file stale), the `.cabal` diff read each time; `nix
+develop -c hlint app src test`; `nix develop -c markdownlint-cli2` for
+the docs; `nix fmt` in place, the files it touched re-read.
 Task: <one paragraph>. Phases: <one | two: draft the list of fixes you will
 make from the round's findings file <path> (the readers' findings with the
 session's dispositions, under the run notes), each with its site and its
-text, to <run notes>/reports/<round>-<lane>-fixes.md, report it and stop
-(the list is phase one's report; the session resumes this lane with its
-check); then apply what the session passes back, in this same lane>. The
-decision text, verbatim (the ticket's block, with the design document's
-section while the command is unshipped, quoted here since the design
-document is off-limits to you, or the issue's text, and the session's
-decisions on it; it wins over this brief; where it is silent, your choice
-is a default you list in your ledger, floated as a question for the
-session when the build depends on it, never a mandate): <the text>.
+text, then a `Not fixed` section (one line per finding you leave, with
+why) and a `Questions` section (each fix whose substance the dispositions
+leave open), to <run notes>/reports/<round>-<lane>-fixes.md (or, when
+the harness refuses that write, inline under the Report line's `=====
+FULL REPORT =====`), report it and stop (the list is phase one's report;
+the session resumes this lane with its check); then apply what the
+session passes back, in this same lane, re-reading each file of your
+write set before its first edit, since the hand-back between phases
+resets the harness's record of which files this lane has read, which its
+edit tool checks>.
+The decision text (the ticket's block, with the design document's section
+while the command is unshipped, quoted here since the design document is
+off-limits to you, and the session's decisions on it; or, when the design
+document is not among its sources, the path and md5 of its file under the
+run notes, the session's decisions in that file with the text, never
+split; it wins over this brief; where it is silent, your choice is a
+default you list in your ledger, floated as a question for the session
+when the build depends on it, never a mandate): <the text, verbatim | the
+path and md5 of the file under the run notes that holds the text and the
+session's decisions on it>.
 Write set (exact; plus ripples, flagged: a file the compiler forces, or one
 a regeneration or the formatter rewrites, the `.cabal` file by hpack and
 the files `nix fmt` touches): <files>. `git add` each new file when you
@@ -125,12 +203,17 @@ your list of fixes and your logs under `receipts/`, named in this brief;
 the tracker and the design document are off-limits; RETURN your ledger,
 your floats and your protocol notes in the report; never push.
 Law (read whole, never a summary): <the `ls AGENTS.md docs/agents/*.md` list,
-except `decisions.md`>; docs/agents/decisions.md by heading: <the entries>.
+except `decisions.md` | this lane is a fork of the session, whose reads of
+that list whole at <commit> it holds; it re-reads whole each file of the
+list the commits since <commit> changed and each one `git status --short`
+lists under `AGENTS.md` or `docs/agents/`>;
+docs/agents/decisions.md by heading: <the entries>.
 Edit with the file-editing tools only, whatever the harness's banner prefers.
 Stop at two consecutive tool failures, or at any experiment beyond the
 spikes this brief asks for (a spike: a small experiment that proves a
-mechanism works), and report. A CONTEXT FLOOR line a hook prints after a
-tool call is the asking session's window: ignore it.
+mechanism works), and report. A CONTEXT FLOOR line the harness or a hook
+prints after a tool call speaks of the asking session's context: ignore
+it.
 BLOCKED if: `agent-session-tools doctor` in this checkout does not read OK
 on its `state dir writable`, `git present` and `gate log dir writable`
 lines (the lines `gate launch` and `gate forget` need; the gh lines are
@@ -145,14 +228,30 @@ timeout at its ceiling; the tests after the build's EXIT=0); the gate
 detached through the tool: `agent-session-tools gate status` first (a name
 in use is refused), then `agent-session-tools gate launch <gate> -- nix
 flake check -L` (`<gate>` is `<round>-<lane>`, or the build lane's own name
-(`build`, `build-<n>`), a name `gate status` does not list as in use; a
-launch that does not exit 0 is a stop with a report: exit 3 names a gate
-of that name still running or starting, exit 2 a call or profile error, a
-profile without a `[gate]` table among them, exit 6 a record that never
-came with the supervisor live, `agent-session-tools ps` first), then
-`agent-session-tools gate wait <gate> --bound 540`, each call one
-foreground command with the harness's timeout at its ceiling (600000 ms),
-called again while it exits 4 (no tool failure for the two-failure stop);
+(`build`, `build-b`), a restarted lane's with its `-2`, a name `gate
+status` does not list as in use; a launch that does not exit 0 is a stop
+with a report: exit 3 names a gate of that name still running or
+starting, exit 2 a call or profile error, a profile without a `[gate]`
+table among them, exit 6 a record that never came with the supervisor
+live, `agent-session-tools ps` first), then `agent-session-tools gate wait
+<gate> --bound 540`, each call one foreground command with the harness's
+timeout at its ceiling (600000 ms), called again while it exits 4 (no
+tool failure for the two-failure stop; when the harness moves the wait to
+the background anyway, the wait's verdict is its output file's FIRST
+line, the log's tail and a `next:` line after it, a stop line in its
+place on an exit of 2, 3 or 6, and the file's LAST line, once the wait
+has ended, is the harness's own `[exited with code N]`, one run's
+observation of this harness: poll the file for that last line every
+`[gate] poll-seconds` of the profile in use (the tool's own interval
+between its reads of the record, 15 s in the example profile; the wait
+prints once, at its end, so the poll reads the harness's exit line, and a
+shorter poll buys only tool calls in your context), from the wait's start
+up to the wait's bound plus a minute, read N as the exit you would have
+read (0, 1 or 4; 2, 3 or 6 with the stop line first) and the first line
+as the verdict, never a tail line of the wait's own (`EXIT=`, `next:`);
+at the bound with the first line alone, read it as the verdict; call
+`gate wait` again the same way on a 4, and stop with a report when the
+wait's bound plus a minute passes with neither line);
 the pass is the wait exiting 0 (the tool's verdict: the log then ends
 `EXIT=0`, or the record decided when the supervisor stopped first); copy
 the log either way, `agent-session-tools gate log <gate> > <run
@@ -187,7 +286,17 @@ report it, with the native alternative beside it.
 Commits: <gate, then commit: one commit by explicit pathspec, the subject
 in Title Case with no ticket id, no attribution line; verify it landed;
 never push (the default for a build) | none: the session commits the
-lane's diff itself, as for a fix lane whose diff it reads first>.
+lane's diff itself, as for a fix lane whose diff it reads first>; a
+builder lane the session resumes after it stopped mid-work (the harness's
+cap, a crash) reads `gate status` first and finds there the gate its
+stopped self launched, waits it out in bounded waits, copies its log to
+`receipts/<gate>-stopped.log` (its own gate's log goes to
+`receipts/<gate>.log`, so neither copy writes over the other), then
+forgets it (`gate forget`), before its own gate, and never reads it as a
+verdict on the finished work; then it finishes the work its brief gave
+it, and gates and commits once, the one commit of this line, where this
+line lets it commit at all; a red on the resumed lane's own gate is the
+Gate line's stop.
 Nothing internal in your report: no internal hostname, company name,
 repository `owner/name`, check name, bot login, ticket id or person, no
 private path other than the run notes' own, and no line of a transcript.
@@ -196,9 +305,11 @@ every text you minted (a help, a haddock, a page line) quoted; one closing
 paragraph on what the decision text under-specified; `git diff --stat
 <hash>` (the HEAD above); a command you backgrounded is read from its
 output file, never waited on; the whole report to <run
-notes>/reports/<round>-<lane>.md (`reports/<lane>.md` for a build lane);
-return at most twenty lines. Append a PROTOCOL NOTE line if this brief was
-ambiguous or wrong.
+notes>/reports/<round>-<lane>.md (`reports/<lane>.md` for a build lane),
+or, when the harness refuses that write, the whole text inline in your
+return under a line `===== FULL REPORT =====`, in place of the twenty
+lines; else return at most twenty lines. Append a PROTOCOL NOTE line if
+this brief was ambiguous or wrong.
 ```
 
 Each line, with its reason:
@@ -221,12 +332,62 @@ Each line, with its reason:
   keeps; the lane's own report, its list of fixes and its logs under
   `receipts/`, named in the brief, are the one exception, and its ledger,
   its floats and its protocol notes reach the run notes through the
-  report. The round, or the build lane's own name, rides every path, so a
-  later lane writes over nothing of an earlier one's.
+  report. The round, or the build lane's own name, rides every path, and
+  a restarted lane's `-2` rides every name of its own, its gate's
+  included, so a later lane writes over nothing of an earlier one's; a
+  restart under the stopped lane's own names would write over its record,
+  and its gate name may still be in use (A lane the session restarts, in
+  `docs/agents/process.md`).
+- The inline hand-back of a report the harness refuses to write: in one
+  run of this repository's own review the harness's permission classifier
+  refused two writes under `reports/`, and the report's text must reach
+  the run notes, since a text that lives in the session's context alone
+  ends with the run; so the agent hands the whole text back under `=====
+  FULL REPORT =====` in place of the twenty lines, the whole text then
+  entering the session's context once, and the session saves it at once
+  to the path the agent was told to write, the list's own (`-fixes.md`)
+  or the report's (the Every brief core).
+- The lane runs `hpack` before `nix fmt` and before the gate whenever it
+  changed `package.yaml` or added, removed or renamed a file under its
+  globs, since fourmolu reads a module's
+  extensions from its component, so `nix fmt` refuses a module `hpack`
+  has not listed in the `.cabal` file, and the gate's hpack check fails
+  on a stale one, a module removed or renamed leaving its own line stale
+  (one lane's spike: a module removed and `hpack` run changed the
+  `.cabal` file by that one line); the `.cabal` diff is read each time,
+  since a regeneration is verified by a diff of the artifact (the Git
+  and gates law).
 - The two phases of a fix lane: the session's check of the list of fixes
   sits between the phases, and the lane that drafted the texts keeps them
   in its context, so no second agent re-types them (the text-finding
-  paragraph of the review table in `docs/agents/process.md`).
+  paragraph of the review table in `docs/agents/process.md`); the list
+  holds the findings the lane leaves, each with why, since the close
+  files what no lane fixed and reads that section for it, and the fixes
+  whose substance the dispositions leave open as questions, so the
+  session rules on them in its check and the lane applies no guess; the
+  resumed lane re-reads each file of its write set before its first edit,
+  since the hand-back between phases resets the harness's record of which
+  files the lane has read, which its edit tool checks (observed in a fix
+  lane of this repository's own review: its first edits after the
+  hand-back were refused as edits of unread files; its report under that
+  run's notes).
+- The decision text's two arms: a text from the design document is quoted
+  into the brief, since a lane never opens the design document and the
+  brief is then the lane's one text; any other text (an issue's, a shipped
+  command's block, with the session's decisions on it) may be a file under
+  the run notes, named by its path and its md5, so every lane and reader
+  of a round reads one text and the brief stays short, and the session's
+  decisions sit in the file with the text, since a text split between a
+  file and a brief is two texts to check against; a reader always gets a
+  file, since the session writes it before the dispatch.
+- A fork's Law arm names the commit the session's reads were at, since a
+  fork holds those reads and must re-read what moved since; `git diff
+  --name-only` over the list from that commit names the files the commits
+  since moved, and `git status --short` under `AGENTS.md` and
+  `docs/agents/` names the ones the session's own uncommitted edits
+  moved, which no commit range shows (a text pass applied by hand and not
+  yet committed); each is re-read whole, since the slot's own rule is
+  whole, never a summary.
 - BLOCKED lines name the machine facts the lane needs: the three `doctor`
   lines `gate launch` and `gate forget` need (the state dir, git, the
   gate log dir, which needs the profile's `[gate]` table and reads SKIP
@@ -260,6 +421,26 @@ Each line, with its reason:
   dev loop's commands fit the ceiling and run in the foreground, each to
   a file under `receipts/` with its raw exit under `set -o pipefail`,
   never cut with `head` while they run (the Git and gates law).
+- A wait the harness backgrounds anyway: the wait prints its verdict
+  first, as every command does (`docs/agents/cli.md`, Output and
+  messages), and once, at its end, so the file holds nothing of the wait
+  until then; the harness closes the output file with its own
+  `[exited with code N]` line (one lane's spike under this harness, of a
+  command it backgrounded on purpose: a stop line, its `next:` line, a
+  blank line, then `[exited with code 3]`; a wait the harness moved on
+  its own has not shown the line yet, which is why the first line alone
+  is read as the verdict at the bound and the lane stops only with
+  neither line), so the lane polls the file for that last line, from the
+  wait's start to the wait's bound plus a minute, since the exit is read
+  there outright, where the words of a stop line cannot tell 2 from 3
+  from 6, and the first line is the verdict; the poll is the profile's
+  `[gate] poll-seconds`, the tool's own interval between its reads of the
+  record, since the wait prints once and the poll reads the harness's
+  exit line, so a shorter poll buys only tool calls in the lane's
+  context; the minute covers a wait that ends at its bound and writes
+  late; the poll is a read of the lane's own output file, which the
+  Backgrounded commands core allows, and the harness's notice against
+  polling concerns its notification, which a lane never waits on.
 - Red first: a test that never failed proves nothing, so a bug fix shows
   its red (the Tests law) and, as this page's own duty, every decision
   clause is flipped once, the same reason applied to each decision clause
@@ -285,6 +466,28 @@ Each line, with its reason:
   ticket id, no attribution line: the Git and gates law and the Output
   law; the lane never pushes, since the push, the pull request and the
   merge are the session's (`docs/agents/process.md`).
+- A resumed builder lane finishes its work before it gates and commits
+  once, since the gate reads every tracked file as it is on disk (the
+  flake's source), so a gate over a half-done tree reads the unfinished
+  edits as its own red, and the Commits line gives a lane one commit,
+  which the session's record reads as the lane's one diff. The rule's
+  cost, accepted: a resumed lane that goes on without committing the work
+  it finished loses that work when the session restarts it, since the
+  restart's discard (after the decision text's second change: A lane the
+  session restarts, in `docs/agents/process.md`) reads the tree, not the
+  lane's memory, and the session audits none of a stopped lane's
+  uncommitted diff; that cost is the one conduct item 10 of the entry
+  "The re-pass's rows and cap, the readability grain, one brief file per
+  lane, the session's lane duties and the context floor land on the
+  pages, from the first issue run" names for committing finished work by
+  pathspec before going on, which this page does not take. The stopped
+  lane's gate is found by `gate status`, waited out and forgotten first,
+  since `gate launch` refuses a name in use, its supervisor goes on
+  reading the tree, and its verdict is the half-done tree's, never the
+  finished work's; its log goes to a path of its own,
+  `receipts/<gate>-stopped.log`, since the resumed lane keeps its name
+  and its own gate's copy would write over the stopped one's (one
+  reader's spike: two `>` writes to one path keep the second).
 - The ledger: a divergence the report does not name is found by a reader
   or never; the closing paragraph on what the decision text
   under-specified is the next brief's amendment.
@@ -292,41 +495,52 @@ Each line, with its reason:
 ## The reader brief
 
 The template; one reader per row or per file, as the review table says;
-the slots are the session's at dispatch, except `<your dir>` and
-`<file>`, which the reader fills.
+the slots are the session's at dispatch, except `<file>` and the Counts
+line's `<n>`, `<h>`, `<m>` and `<l>`, which the reader fills, and the
+empty file `<your dir>/empty`, which the reader makes first.
 
 ```
-READER BRIEF - <lane> (a reader's lane names its row, its file and, in a
-pair, its reader: `law-process`, `readability-briefs-a`); REVIEWED <hash>,
-BASE <hash> (`git -C <checkout> merge-base <base branch> <hash>`); read the
-snapshot <snapshot>, made by the session under /tmp, never under the run
-notes (`mkdir -p <snapshot> && git -C <checkout> archive <hash> | tar -x -C
-<snapshot>`; not a checkout; read-only for every reader, so no tree state;
+READER BRIEF - <lane> (a reader's lane names its row, its file or its file
+group and, in a pair, its reader: `law-process`, `readability-briefs-a`);
+REVIEWED <hash>, BASE <hash> (`git -C <checkout> merge-base <base branch>
+<hash>`); read the snapshot <snapshot>, made by the session under /tmp,
+never under the run notes (`mkdir -p <snapshot> && git -C <checkout>
+archive <hash> | tar -x -C <snapshot>`; not a checkout; read-only for
+every reader, so no tree state;
 a plain archive under the run notes would be walked by `census scripts`),
 never the installed tool and never the checkout, except the read-only
 `git -C <checkout>` reads this brief names; the diff is <path>, beside the
 snapshot, never inside it (`git diff <base>..<hash>`). Re-pass: <none | for
 a round after a fix: the delta <path> (`git diff <the previous round's
-hash>..<hash>`) read first, and the previous rounds' dispositions <paths>;
-a finding a fix closed is not re-made; one the fix made worse, or new, is
-the round's point>. Pin the hash at start and re-verify every citation
-before reporting; a run-notes artifact not in git (<the body draft, a
-brief, or none>) is pinned by its hash (`md5sum`) at start, and the
-session holds edits to it until you return.
+hash>..<hash>`) read first, the previous rounds' dispositions <paths> and
+the previous rounds' reports of your document or file <paths>, whatever
+their lane names; a finding a fix closed
+is not re-made; one the fix made worse, one closed on a false premise
+(the premise named), or a new one, is the round's point>. Pin the hash at
+start and re-verify every citation before reporting; every run-notes
+artifact this brief names that is not in git (<each one's path and the
+md5 the session read at dispatch: the decision text's file, the previous
+rounds' dispositions files, the body draft, another lane's brief or
+report; or none>) is checked against that md5 (`md5sum`) at your start,
+a mismatch a stop with a report, and the session holds edits to it until
+you return.
 READ-ONLY: edit nothing; a probe that would write outside your own dir is
 flagged, not run; read-only `gh` reads (`gh api` GETs, `gh issue view`,
-`gh issue list`) are in scope beside local git reads; RETURN findings,
-never push. Your own dir, <your dir>, is under /tmp, never under the run
-notes (`census scripts` walks them, your probe scripts included) and never
-inside the snapshot; first,
-`mkdir -p <your dir>/config/agent-session-tools/profiles`. A build or a run
-for a probe happens in your own copy under it: `cp -r <snapshot> <your
-dir>/tree`, then inside the copy `git init -q && git add -A && git -c
-user.name=reader -c user.email=reader@example.com commit -qm snapshot` (the
-flake reads tracked files) and `git remote add origin
-https://github.com/example-org/example-repo` (the origin the example
-profile names); your scratch files beside the copy, never inside it. The
-binary is built from inside the copy, `nix build -o <your dir>/result`,
+`gh issue list`, `gh pr list`) are in scope beside local git reads;
+RETURN findings, never push. Your own dir, <your dir>, is under /tmp,
+never under the run notes (`census scripts` walks them, your probe
+scripts included) and never inside the snapshot; first,
+`mkdir -p <your dir>/config/agent-session-tools/profiles` and the empty
+file `: > <your dir>/empty`. A build or a run for a probe happens in your
+own copy under it: `cp -r <snapshot> <your dir>/tree`, then inside the
+copy, with `GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null` set
+and `-c core.excludesFile=<your dir>/empty -c user.name=reader -c
+user.email=reader@example.com` on each call, `git init -q`, `git add -A`
+and `git commit -qm snapshot` (the flake reads tracked files, and the
+machine's excludes file could keep a file out of the add) and `git remote
+add origin https://github.com/example-org/example-repo` (the origin the
+example profile names); your own files beside the copy, never inside it.
+The binary is built from inside the copy, `nix build -o <your dir>/result`,
 never the installed tool; a reader that needs a help text alone builds it
 and reads the help there; the profile and `doctor` below are for a run
 that writes. Before any run that writes: copy `profiles/example.toml` from
@@ -348,7 +562,47 @@ isolation, with a receipt it produced itself, before any command that
 writes runs in it); doctor exits 1 there, for its `gh logged in` and
 `token readable` lines alone, which read FAIL under the scratch config
 and are not the receipt; that exit, like a wait's 4, is not a tool
-failure for the two-failure stop.
+failure for the two-failure stop. A probe that needs git repositories of
+its own makes them under <your dir>, with the same settings on every git
+call in them: the inline identity (`-c user.name=reader -c
+user.email=reader@example.com`), `-c core.excludesFile=<your dir>/empty`
+and `GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null`, so the
+machine's git config and its excludes file never reach them (the two
+variables alone leave git's default excludes file,
+`$XDG_CONFIG_HOME/git/ignore`, in force; the override keeps it out, as
+the suite does); such a repository is that finding's one spike, beside
+the probe copy (a spike is one command, or one probe repository under
+your dir with every git call run in it; one spike per finding either
+way), and it needs no `doctor` while it runs no command of the tool. A
+`pr open` probe reads a token before any pre-check, and the tool runs gh
+without the token variables, so the stored login is the one read: a
+reader whose probe needs `pr open` writes a placeholder stored login to
+`<your dir>/config/gh/hosts.yml`, these seven lines verbatim (one
+reader's receipt, not a documented gh form; no real credential in them),
+read by gh under `XDG_CONFIG_HOME=<your dir>/config` while
+`GH_CONFIG_DIR` is unset (unset it for the probe), and writes them only
+AFTER `doctor` has printed its receipt, since doctor's `gh auth status`
+checks a stored login against the API and would send the placeholder:
+github.com:
+    oauth_token: placeholder-not-a-token
+    user: reader
+    git_protocol: https
+    users:
+        reader:
+            oauth_token: placeholder-not-a-token
+Then, after the copy's commit, detach the copy's HEAD (`git checkout
+--detach`, git-checkout(1), with the isolation settings above on the
+call) and run every such probe there: that reader "ran every `pr open`
+on a detached HEAD, where the listing call is not made, so nothing
+reached GitHub" (its report), since every pre-check that does not need a
+branch still reports and nothing is sent (one reader's receipt). A
+printed next line that names the tool is run through the built binary,
+never as printed (the installed tool is on PATH); one that begins with
+`git` runs only inside a repository under <your dir> (the probe copy, or
+a probe repository), with the isolation settings above added and
+otherwise as printed, in the directory its `-C` names, or from the
+copy's root when it has no `-C`; one that would write outside <your
+dir>, or push, is flagged, not run.
 Seed (the texts you start from), for a law, coherence or adversarial read:
 the decision text's FILE <path> (the ticket's block, with the design
 document's section while the command is unshipped, or the issue's text,
@@ -360,24 +614,39 @@ the decision text, and no settled list; for a law or coherence read,
 settled decisions you do not re-litigate: <the decisions the session has
 taken, and the Refused line of the decisions entry the change adds>; a
 finding that one of them rests on a false premise is still yours to make,
-with the premise named. For a readability read: the file and the ONE
-instruction alone, no Law list and no decision text: <one sentence: read
-the file as <who>; report every line where <what>: the line and what you
-expected instead; nothing else>, the Counts line the one addition to its
-report; for its audit: the first reader's report <path>, with the
-instruction: per finding, agree, widen or disagree in one sentence with
-the reason; then the stops the first reader missed, under its
-instruction; nothing else.
+with the premise named. For a reader given a row the table gives no
+reader of its own (the paragraph on readers in the review table section
+of `docs/agents/process.md`): the row's text, verbatim, and the decision
+text's FILE <path>, whole. For a readability read: the file, or the file
+group (the readability row's, when the change touches more than ten
+files), and the ONE instruction alone, no Law list and no decision text:
+<one sentence: read the file as <who>; report every line where <what>:
+the line and what you expected instead; nothing else>, the Counts line
+the one addition to its report, each line it reports a stop, the
+readability read's word for a finding; for the second reader of a
+readability pair: the first reader's report <path>, the first reader's one
+instruction, verbatim: <that sentence>, and this instruction: per
+finding, agree, widen or disagree in one sentence with the reason; then
+the stops the first reader missed, under the first reader's instruction;
+nothing else.
 Law (read whole, never a summary; a readability read has none): <the
 document your row names, whole; the others of the `ls AGENTS.md
-docs/agents/*.md` list as named, `decisions.md` by heading>;
+docs/agents/*.md` list as named, `decisions.md` by heading; for the
+reader of a row the table gives no reader of its own, the row's
+documents>;
 docs/agents/decisions.md by heading: <the entries, or, for the law pass's
-decisions reader, every entry's Refused and Doubts lines and the entries
-whose titles name the places the change touches>.
+decisions reader, every entry's Refused and Doubts lines (extracted once
+by you from the snapshot's root, since a heading grep does not yield them,
+the labels open mid-line in the older entries and the log spells them
+six ways; the command on its one line, pasted whole:
+`awk '/^## /{t=$0} /Refused:/{p=1} /Refused again:/{p=1} /Doubts?:/{p=1} /Doubts, corrected:/{p=1} /Left out on purpose:/{p=1} /^$/{p=0} p{print t ": " $0}' docs/agents/decisions.md`)
+and the entries whose titles name the places the change touches>.
 Scope: <the whole diff, for the law pass and adversarial | each changed
-file, for readability | the written record, for coherence | the row's own
-scope, for a row that states one>; a row the review table does not name
-starts no reader; the line numbers you cite are the snapshot's.
+file, or each file group when the change touches more than ten files (the
+review table's readability row), for readability | the written record,
+for coherence | the row's own scope, for a row that states one>; a row
+the review table does not name starts no reader; the line numbers you
+cite are the snapshot's.
 Findings: numbered, severity-ranked (HIGH: a defect that reaches reality
 or blocks the pull request; MED: a defect the next reader would stop on;
 LOW: a wording stop); one sentence per defect, with its location and its
@@ -387,8 +656,9 @@ the text-finding paragraph of the review table in docs/agents/process.md;
 a readability instruction that states its own form keeps it); no praise,
 no summaries; a clean pass says so with the methods used; every finding
 premise-verified; a finding that would rest on a capability claim from
-memory runs a one-command spike first and quotes it (one spike per
-finding that needs it); sorted FIX-NOW (inside the change's scope, to fix
+memory runs one spike first and quotes it (a spike: one command, or one
+probe repository under your dir; one spike per finding that needs it);
+sorted FIX-NOW (inside the change's scope, to fix
 before the pull request opens) / JUDGMENT (outside it, or a call for the
 session: the close checklist's filing rule), with provenance (`git -C
 <checkout> show <base>:<file> | grep -F` for text older than the change).
@@ -399,13 +669,17 @@ Edit nothing with scripts; a probe script, if any, is written with the
 file-editing tools, whatever the harness's banner prefers. Stop at two
 consecutive tool failures, or at any experiment beyond the one spike per
 finding and the probe copy this brief allows, and report. A CONTEXT FLOOR
-line a hook prints after a tool call is the asking session's window: ignore
-it.
-Report: the whole report to <run notes>/reports/<round>-<lane>.md, opening
-with `Counts: <n> findings: <h> HIGH <m> MED <l> LOW`; a command you
-backgrounded is read from its output file, never waited on; return at most
-twenty lines. Append a PROTOCOL NOTE line if this brief was ambiguous or
-wrong.
+line the harness or a hook prints after a tool call speaks of the asking
+session's context: ignore it.
+Report: the whole report to <run notes>/reports/<round>-<lane>.md (or,
+when the harness refuses that write, the whole text inline in your return
+under a line `===== FULL REPORT =====`, in place of the twenty lines),
+opening with `Counts: <n> findings: <h> HIGH <m> MED <l> LOW`; a command
+you backgrounded is read from its output file, never waited on (a wait
+the harness backgrounds: its verdict on the file's first line, the exit
+on the harness's last line, never a tail line; the Backgrounded commands
+core); else return at most twenty lines. Append a PROTOCOL NOTE line if
+this brief was ambiguous or wrong.
 ```
 
 Each line, with its reason:
@@ -421,13 +695,19 @@ Each line, with its reason:
   help is the last release's, and a help read needs no profile and no
   receipt, since it writes nothing.
 - A re-pass reads the fix's delta first, so the round's point is what the
-  fix did, and every earlier round's dispositions, so a finding a fix
-  closed is not made again in a later round.
-- Scratch beside the copy, never inside it: a file written into a shared
-  copy is a false receipt for every reader that shares it and a noisy
-  diff for a mutant run. The copy needs four things, each for its reason:
+  fix did, every earlier round's dispositions, so a finding a fix closed
+  is not made again in a later round, and its own lane's earlier reports,
+  so a finding is re-made only where the fix made it worse or closed it
+  on a false premise, which the reader names.
+- Your own files beside the copy, never inside it: a file written into a
+  shared copy is a false receipt for every reader that shares it and a
+  noisy diff for a mutant run. The copy needs four things, each for its
+  reason:
   - a commit, since the flake reads tracked files, with an inline git
-    identity on it, since the scratch has none;
+    identity on it, since the copy has no git identity of its own, and
+    the isolation settings on its git calls, since the machine's excludes
+    file could keep a file of the snapshot out of `git add -A` (the spike
+    in the next bullet) and the flake would then build without it;
   - an origin, since `doctor` reads the checkout's origin even under
     `--profile` and skips both dir lines when it cannot; the example
     profile's own origin, so its profile line reads OK too;
@@ -456,10 +736,59 @@ Each line, with its reason:
   /tmp, outside the run notes, since `census scripts` walks every run's
   notes: it passes over a checkout, but a plain archive (the snapshot)
   and a reader's probe scripts there would be counted as the run's own.
+- Git's own config: a probe repository under the reader's dir still reads
+  the machine's global and system git config unless each git call in it
+  says otherwise, and the two variables leave git's default excludes file
+  in force (a reader's spike on git 2.49: a `*.patch` line in
+  `$XDG_CONFIG_HOME/git/ignore` kept `a.patch` out of `git add -A` under
+  both variables), so the two variables, the excludes override and the
+  inline identity ride every call, in a probe repository and in the probe
+  copy, as the suite's own throwaway repositories do (Scratch
+  repositories in `docs/agents/testing.md`); such a repository is the
+  finding's one spike, since a spike proves one mechanism and the
+  repository is that mechanism's stage, not a second experiment, which is
+  why the findings form counts a spike as one command or one such
+  repository; a probe that runs no command of the tool writes nothing the
+  receipt covers, so it needs no `doctor`. The token: `pr open` reads a
+  token before its pre-checks, and the tool runs gh without the token
+  variables (`AgentSessionTools.Token` removes them, as gh resolves a
+  token from the environment before its stored login), so the probe
+  needs a stored login, which gh reads under `$XDG_CONFIG_HOME/gh` while
+  `GH_CONFIG_DIR` is unset (`gh help environment`, its `GH_CONFIG_DIR`
+  line), which is why the probe unsets it; the placeholder is written
+  after `doctor` has printed its receipt, since doctor's `gh auth status`
+  checks a stored login against the API and would send the placeholder
+  (`AgentSessionTools.Doctor`), and the copy's HEAD is detached after its
+  commit, with the isolation settings on the call, since the probe runs
+  there; the placeholder's seven lines are one reader's practice, not a
+  documented gh form, its receipt that reader's report: a `pr open
+  --dry-run` under a made-up token, with nothing sent. The probe runs on
+  a detached HEAD, since the open's pre-checks that need no branch
+  accumulate and report there and the branch refusal comes before any
+  request (one reader's receipt); a next line that names the tool runs
+  through the built binary, since the installed tool is the last release,
+  not the change; a printed `git` line runs only inside a repository
+  under the reader's dir, with the isolation settings added, since a next
+  line may write or push, which READ-ONLY forbids outside the reader's
+  dir, and in the directory its `-C` names, since the line was built for
+  that directory, or from the copy's root when it has no `-C`, since such
+  a line runs where it is typed and the copy's root stands in for the
+  checkout's.
+- The extraction command: a heading grep yields the titles alone, the
+  older entries open `Refused:` and `Doubts:` mid-line, one entry spells
+  `Doubt:`, two spell `Refused again:` and `Doubts, corrected:`, and the
+  first entry spells its refusal `Left out on purpose:`, so the decisions
+  reader runs the one command over the snapshot's log and reads its
+  output whole; it is identical on the process page and here, pipe-free
+  since a table cell cannot hold `|`, and on one line, since a wrapped
+  copy pasted as wrapped runs awk with no file.
 - The hash pin: the tree moves under a reader (a fix lane lands, the
   session's hand applies a text finding), so a citation is re-verified
   against the pinned hash before it is reported, and a run-notes artifact,
-  which has no commit, is pinned by its own hash.
+  which has no commit, is pinned by its own hash: the session reads each
+  one's md5 at dispatch and writes it in the brief, the reader checks it
+  at its start, and a mismatch is a stop, since a text that moved under a
+  reader is a second text.
 - The seed is the decision text's file, never a hand-rolled checklist: a
   checklist is the session's reading of the decision text, and the reader
   is there to read the decision text itself; the session writes the file
@@ -467,7 +796,7 @@ Each line, with its reason:
   adversarial reader gets the diff and the decision text and no settled
   list, since its job is to doubt every premise, the settled ones
   included. A readability reader's seed is its file and its one
-  instruction alone, since its stops are a cold reader's, which the law
+  instruction alone, since its stops are a fresh reader's, which the law
   and the decisions would warm; its Counts line is the one addition, so
   the session counts every report the same way. The settled list: a
   round that re-litigates a decision spends the round; the false-premise
@@ -475,14 +804,21 @@ Each line, with its reason:
   facts a reader can check.
 - The scope follows the review table's row, since a row reads what it can
   break: a law reader its document whole with the diff, coherence the
-  written record, readability each changed file, adversarial the whole
-  diff; the rows the table gives no reader of their own (the shape check,
-  decided scope, compile the samples, test honesty, the coinage report,
-  architecture conformance, the miss loop) are the session's own reads,
-  and coherence,
-  whose row names its record and not its reader, starts one as the law
-  pass does, since a contradiction between two pages is what a cold read
-  finds.
+  written record, readability each changed file, or each file group when
+  the change touches more than ten files, adversarial the whole diff; the
+  rows the table gives no
+  reader of their own (the shape check, decided scope, compile the
+  samples, test honesty, the coinage report, architecture conformance,
+  the miss loop) are the session's own reads, or one reader's when the
+  diff is more than the session can read whole (the paragraph on readers
+  in the review table section of `docs/agents/process.md` says so, and
+  what that reader's brief holds); and coherence's row names a fresh
+  reader, as the law pass's does, since a contradiction between two pages
+  is what a fresh read finds; the reader of a row the table gives no
+  reader of its own, when the diff is larger than the session can read
+  whole, takes the row's text and the decision text
+  as its Seed, since the row's text is the instruction the session would
+  have read by.
 - The findings form: one sentence per defect, each with its authority
   (a law, an entry, a page line) and its fix on its own line, so the
   session dispositions each finding as one row of the round's notes;
@@ -490,12 +826,27 @@ Each line, with its reason:
   older than the change goes to the close checklist's filing rule, not to
   the fix lane; the grades are named, so two readers' counts mean one
   thing.
-- The readability pair, in a ticket run: the first reader gets the file
-  and ONE instruction (its Seed slot); the second reads the first's report
-  (its Seed slot) with the file and says agree, widen or disagree per
-  finding, then adds the stops the first missed; then each stops, the
-  first after its stops, the second after its verdicts and the stops the
-  first missed, each under its own report name. A sweep run has no second
-  reader (the review table's sweep column).
+- The inline hand-back of a report the harness refuses to write: in one
+  run of this repository's own review the harness's permission classifier
+  refused two writes under `reports/`, and the report's text must reach
+  the run notes, since a text that lives in the session's context alone
+  ends with the run; so the reader hands the whole text back under `=====
+  FULL REPORT =====` in place of the twenty lines, the whole text then
+  entering the session's context once, and the session saves it at once
+  to the report's path (the Every brief core).
+- The readability pair, in a ticket run: the first reader gets the file,
+  or the file group, and ONE instruction (its Seed slot), and reports its
+  stops (the lines it stopped on, the readability read's word for its
+  findings); the second is dispatched by the session once the first's
+  report is in the run notes, the session's duty, so no reader polls for
+  another's report, and it reads that report (its Seed slot) with the
+  file and the first's instruction verbatim, since the stops the first
+  missed are found under that instruction and the first's report does not
+  quote it, and says agree, widen or disagree per finding, then adds the
+  stops the first missed; then each ends its work: the first after its
+  stops, the second after its verdicts and the stops the first missed,
+  each under its own report name. A sweep run has no second reader, in
+  its round or in its re-pass (the review table's sweep column and its
+  re-pass paragraph); a ticket run's re-pass keeps the pair.
 - A reader never edits: its findings are reasons handed to the session,
   which decides what to do with each (the review table's law-pass row).
