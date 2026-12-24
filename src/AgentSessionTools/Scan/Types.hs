@@ -1,5 +1,8 @@
 {- | The @scan@ types: the report ('ScanReport', with 'scanExit'; its
-scratch files are "AgentSessionTools.ScratchFiles"' 'ScratchFile'), a hit
+scratch files are "AgentSessionTools.ScratchFiles"' 'ScratchFile'),
+whether a merge base with the base ref was found ('MergeBaseLookup'; the
+ref, whether the scratch check ran ('ScratchCheck') and the fetch when
+none was, 'MergeBaseMissingData'), a hit
 ('PrivateTermHit'), where it sits ('HitSite'; 'InFileData',
 'InCommitData' and 'InAddedLineData', the record each constructor
 carries; 'matchableFile', the file an allow entry can name for it), how
@@ -10,6 +13,9 @@ entry names that is not a tracked file the scan reads
 module AgentSessionTools.Scan.Types
     ( ScanReport (..)
     , scanExit
+    , MergeBaseLookup (..)
+    , MergeBaseMissingData (..)
+    , ScratchCheck (..)
     , PrivateTermHit (..)
     , HitSite (..)
     , InFileData (..)
@@ -25,8 +31,8 @@ import Data.List.NonEmpty (NonEmpty)
 import GHC.Generics (Generic)
 
 import AgentSessionTools.Exit (Exit (..))
-import AgentSessionTools.Git (TrackedKind, quotedByGit)
-import AgentSessionTools.GitHub.Types (Sha)
+import AgentSessionTools.Git (BaseRef, TrackedKind, quotedByGit)
+import AgentSessionTools.GitHub.Types (NextCommand, Sha)
 import AgentSessionTools.Private (Term)
 import AgentSessionTools.ScratchFiles (ScratchFile)
 
@@ -57,11 +63,68 @@ data ScanReport = ScanReport
     -- @HEAD@ with none) whose names a scratch pattern of the profile in
     -- use matches, in git's order; empty when the profile in use has no
     -- pattern. No allow entry touches them.
+    , mergeBase :: MergeBaseLookup
+    -- ^ Whether a merge base with the base ref was found, so whether the
+    -- commits and the added files were taken since it or without one;
+    -- held with scratch patterns or without.
     }
     deriving stock (Eq, Show, Generic)
 
 
 instance ToJSON ScanReport
+
+
+-- | Whether the scan found a merge base of @HEAD@ with the base ref.
+data MergeBaseLookup
+    = -- | Found: the commits after it were read, and, with scratch
+      -- patterns, the files @HEAD@ adds against it.
+      MergeBaseFound Sha
+    | -- | None found (the base never fetched here, the clone shallow, a
+      -- mistyped @default-base@, or no history shared with the base): the
+      -- commits @HEAD@ reaches in this clone were read (a shallow clone
+      -- holds none past its depth), and, with scratch patterns, every file
+      -- of @HEAD@ counted as added.
+      MergeBaseMissing MergeBaseMissingData
+    deriving stock (Eq, Show, Generic)
+
+
+instance ToJSON MergeBaseLookup
+
+
+-- | The base ref no merge base was found with, whether every file of
+-- @HEAD@ was counted as added, and the command that fetches the base.
+data MergeBaseMissingData = MergeBaseMissingData
+    { ref :: BaseRef
+    -- ^ The ref the merge base was sought with: @origin/\<branch\>@ for
+    -- the profile's @default-base@, else @origin/HEAD@.
+    , scratchCheck :: ScratchCheck
+    -- ^ Whether the scratch check ran, so whether every file of @HEAD@
+    -- was counted as added.
+    , fetch :: Maybe NextCommand
+    -- ^ The fetch of the base branch into @origin/\<branch\>@, deepening
+    -- a shallow clone ('fetchBaseNext' in
+    -- "AgentSessionTools.GitNextCommand"), when the base is a branch;
+    -- Nothing for @origin/HEAD@, which names no branch to fetch.
+    }
+    deriving stock (Eq, Show, Generic)
+
+
+instance ToJSON MergeBaseMissingData
+
+
+-- | Whether the scratch check ran over the files the branch adds. Its
+-- JSON form is the constructor's name as a string.
+data ScratchCheck
+    = -- | The profile in use has scratch patterns, so the files were
+      -- listed: with no merge base, every file of @HEAD@.
+      ScratchCheckRan
+    | -- | The profile in use has no scratch pattern, so no file was listed
+      -- or counted.
+      NoScratchPattern
+    deriving stock (Eq, Show, Generic)
+
+
+instance ToJSON ScratchCheck
 
 
 -- | 'Done' when no hit is left after the allow entries and no scratch

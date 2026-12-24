@@ -208,6 +208,35 @@ lawTests =
             assertContains "State files: " flat
         | path <- programCommands
         ]
+    , testCase
+        ( "scan's help says the missing-merge-base clause holds with or without a [scratch] table, the fetch"
+            <> " then a second scan, what to do with no default-base, the act rule and where the other cases are"
+        )
+        $ do
+            scanHelp <- flatHelp ["scan"]
+            assertContains "with a [scratch] table or without, the verdict line ends with" scanHelp
+            assertContains "a fetch of that base: run it, then scan again" scanHelp
+            assertContains
+                "the ref is origin/HEAD and no next line prints: set default-base and run scan again"
+                scanHelp
+            assertContains
+                "Act on a `scratch`, `commit` or `added` line only when the verdict names no missing merge base"
+                scanHelp
+            assertContains "lists no branch at all (a repository's first push)" scanHelp
+            assertContains "when it lists branches but not the base, fix default-base, then scan again" scanHelp
+            assertContains "are in the README's scan section" scanHelp
+    , testCase
+        ( "pr open's help says it refuses before anything is sent, what a failed fetch means, and that the"
+            <> " orphan's way out ends in a push and a second open"
+        )
+        $ do
+            openHelp <- flatHelp ["pr", "open"]
+            assertContains "it refuses before anything is sent" openHelp
+            assertContains
+                "the fetch fails with couldn't find remote ref, origin has no branch B: check B's name"
+                openHelp
+            assertContains "a merge, a push, then the open again" openHelp
+            assertContains "except a base with no merge base here under scratch patterns, refused before" openHelp
     , testCase "help without exit codes is found; codes pass (positive control)" $ do
         exitProblems "Check the config. Reports a challenge." @?= noCodes
         exitProblems "Do it. Exits: 0 done, 1 broken." @?= []

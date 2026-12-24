@@ -47,7 +47,10 @@ The same three layers at every level:
    not a tracked file the scan reads (`Scan.Internal.Allow`), which of
    the files a branch adds a scratch pattern names, by the file's own
    name, and what a scratch pattern is (`ScratchFiles`, public, since
-   `scan` and `pr open` both decide by it), which
+   `scan` and `pr open` both decide by it), the git next command run in
+   the checkout root with its values quoted and the fetch of a base
+   branch (`GitNextCommand`, public, since `scan`'s report and `pr
+   open`'s stop both print the fetch), which
    records are the user's turns and how the records of a queued message
    join into one turn (its enqueue and its delivery as an attachment
    within 2 s in either order, or as the next user turn, a user record

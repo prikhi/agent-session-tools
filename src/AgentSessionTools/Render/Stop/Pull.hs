@@ -44,7 +44,8 @@ import AgentSessionTools.GitHub.Failure
     , rejectedWords
     , writeFailureClass
     )
-import AgentSessionTools.GitHub.Types (Branch (unBranch), NextCommand (..), PullNumber, Sha (unSha), numberText)
+import AgentSessionTools.GitHub.Types (Branch (unBranch), NextCommand, PullNumber, Sha (unSha), numberText)
+import AgentSessionTools.GitNextCommand (fetchBaseNext, gitNextCommand)
 import AgentSessionTools.Private (Hit (..), renderTerm)
 import AgentSessionTools.Profile (ProfileName)
 import AgentSessionTools.Pull.Failure (PullError (..), pullBodyCurrentNext, pullBodyNext)
@@ -144,18 +145,15 @@ pullStop command profile = \case
 -- pull request is open, so this command takes the place of the
 -- already-open refusal's. When there is no merge base with
 -- @origin/\<base\>@ it is
--- @git -C '<root>' fetch --deepen=2147483647 origin '+refs/heads/<base>:refs/remotes/origin/<base>'@.
--- The explicit refspec writes @origin/\<base\>@ whatever fetch refspec
--- the clone has, a single-branch clone's included (@git-fetch(1)@,
--- "CONFIGURED REMOTE-TRACKING BRANCHES"). The base reaches git only
--- inside that refspec, which begins with @+@, so a base beginning with
--- @-@ is never read as an option. @--deepen@ deepens a shallow clone by
--- that many commits (@git-fetch(1)@), the depth git's own
--- @--unshallow@ asks for (git 2.56.1, @builtin/fetch.c@); a complete
--- clone took it in the spikes of this change, where git refuses
--- @--unshallow@ there. The fetch mends a base not fetched here and a
--- shallow clone; a mistyped base needs @--base@ or @default-base@ fixed,
--- and unrelated histories have no merge base to find. With neither a
+-- @git -C '<root>' fetch --deepen=2147483647 origin '+refs/heads/<base>:refs/remotes/origin/<base>'@,
+-- the fetch of the base 'fetchBaseNext' builds, its reasons there. The
+-- fetch mends a base not fetched here and a shallow clone; a mistyped
+-- base needs @--base@ or @default-base@ fixed; a clone still shallow
+-- after it needs its history fetched whole from the remote @HEAD@ came
+-- from; and a branch with no history shared with its base, the clone no
+-- longer shallow, gets one from @git merge --allow-unrelated-histories@
+-- (the ref quoted), then a push; the stop's why says so in that order.
+-- With neither a
 -- scratch file nor a missing merge base, the next command is the
 -- already-open refusal's, by its saved-body standing: @pr body N FILE@ (the body file) for a body read here, else
 -- @pr body N --current@, under the profile; none without any of these
@@ -173,25 +171,9 @@ pullOpenRefusalStop command profile file root refusals = withNext next $ fmap st
         [] -> Nothing
         paths ->
             Just $
-                gitNext ["--literal-pathspecs", "rm", "--cached", "--ignore-unmatch", "-f", "--"] $
+                gitNextCommand root ["--literal-pathspecs", "rm", "--cached", "--ignore-unmatch", "-f", "--"] $
                     map T.pack paths
-    fetchNext =
-        listToMaybe
-            [ gitNext
-                ["fetch", "--deepen=" <> showText deepestFetch, "origin"]
-                ["+refs/heads/" <> base.unBranch <> ":refs/remotes/origin/" <> base.unBranch]
-            | NoMergeBase base <- NE.toList refusals
-            ]
-    -- The depth git's own --unshallow asks for: INFINITE_DEPTH, 0x7fffffff
-    -- (git 2.56.1, commit.h:260; builtin/fetch.c:2720 passes it for
-    -- --unshallow), so the fetch deepens a shallow clone whole, and a
-    -- complete clone accepts it, where --unshallow is refused.
-    deepestFetch = 2147483647 :: Int
-    -- A git command run in the checkout root: its own words as they are,
-    -- then the values it carries, each quoted, so a path or a branch runs
-    -- as is whatever it holds.
-    gitNext gitWords values =
-        NextCommand $ T.unwords $ ["git", "-C", quoted $ T.pack root] <> gitWords <> map quoted values
+    fetchNext = listToMaybe [fetchBaseNext root base | NoMergeBase base <- NE.toList refusals]
     alreadyOpenNext = \case
         PullAlreadyOpen open -> Just $ case open.savedBodyStanding of
             BodySaved -> pullBodyNext profile open.number file
@@ -220,8 +202,15 @@ pullOpenRefusalStop command profile file root refusals = withNext next $ fmap st
                 , site = "the checkout"
                 , why =
                     "the files the branch adds cannot be told from the base's: the base not fetched here, the clone"
-                        <> " shallow, or a mistyped base; the next command fetches the base and deepens the history,"
-                        <> " which mends the first two, and a mistyped base needs --base or default-base fixed"
+                        <> " shallow, a mistyped base, or a branch with no history shared with the base; the next"
+                        <> " command fetches the base and deepens the history, which mends the first two; when it"
+                        <> " fails with couldn't find remote ref, fix --base or default-base, or push the base first;"
+                        <> " when it runs and the clone is still shallow (git rev-parse --is-shallow-repository prints"
+                        <> " true), fetch the history whole from the remote HEAD came from (git fetch --unshallow"
+                        <> " <that remote>); when it is not shallow and this refusal remains, git merge"
+                        <> " --allow-unrelated-histories "
+                        <> quoted ("origin/" <> base.unBranch)
+                        <> " gives the branch a merge base: push it, then open again"
                 , next = Nothing
                 }
         OpenTextRefused refused -> textStop command file refused

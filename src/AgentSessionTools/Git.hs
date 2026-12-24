@@ -232,9 +232,11 @@ data RemoteStanding
 
 -- | The ref the merge base is taken against: @origin/<branch>@ for the
 -- branch the caller compares with (the profile's default base for
--- @scan@, the open's base for @pr open@), @origin/HEAD@ without one.
+-- @scan@, the open's base for @pr open@), @origin/HEAD@ without one. Its
+-- JSON form is the ref's text.
 newtype BaseRef = BaseRef {unBaseRef :: Text}
     deriving stock (Eq, Ord, Show)
+    deriving newtype (ToJSON)
 
 
 -- | The base ref for a branch to compare with (a profile's default base,

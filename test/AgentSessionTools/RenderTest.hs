@@ -4,7 +4,9 @@ break it is shown as @?@), the columns align, every skip reason and failure
 reason renders through the doctor renderer, every liveness through the
 gate renderers, the process listing's counts and columns through the ps
 renderer, the scan report's verdict, hit lines, scratch lines and
-allow lines through the scan renderer, each kind padded apart, and a
+allow lines through the scan renderer, each kind padded apart, with the
+missing-merge-base clause and the fetch line, the latter @pr open@'s
+own, and a
 stop line has the one form
 every command uses, with its next command on its own line and an
 expected fragment per constructor.
@@ -98,7 +100,8 @@ import AgentSessionTools.Gate
     , Waited (..)
     )
 import AgentSessionTools.Git
-    ( GitExitedData (..)
+    ( BaseRef (..)
+    , GitExitedData (..)
     , GitFailure (..)
     , GitOutputUnexpectedData (..)
     , GitRead (..)
@@ -116,6 +119,7 @@ import AgentSessionTools.GitHub.Failure
     , TransportProblem (..)
     )
 import AgentSessionTools.GitHub.Types (NextCommand (..), PullNumber (..), Seconds (..), Sha (..), parseNonZeroExit)
+import AgentSessionTools.GitNextCommand (fetchBaseNext)
 import AgentSessionTools.Private (Hit (..))
 import AgentSessionTools.Process
     ( Argv (..)
@@ -193,9 +197,12 @@ import AgentSessionTools.Scan
     , InAddedLineData (..)
     , InCommitData (..)
     , InFileData (..)
+    , MergeBaseLookup (..)
+    , MergeBaseMissingData (..)
     , PrivateTermHit (..)
     , ScanError (..)
     , ScanReport (..)
+    , ScratchCheck (..)
     )
 import AgentSessionTools.ScratchFiles (ScratchFile (..))
 import AgentSessionTools.State (StateFailure (..), StateProblem (..))
@@ -456,6 +463,57 @@ reportTests =
                 , "file    src/a.hs:12  secret-host"
                 , "allowed pkg/a.cabal, pkg/b.cabal, docs/a-long-file-name.md  me@example.org  1 hit"
                 ]
+    , testCase
+        ( "scan: with no merge base the verdict ends with the clause naming the ref, under OK and FAIL and with a"
+            <> " scratch file, the marker decided by the hits and the scratch files as with a merge base; a branch"
+            <> " base's fetch is the last line, after the allowed lines"
+        )
+        $ do
+            let clause ref =
+                    "; no merge base with " <> ref <> " here, so the commits HEAD reaches in this clone were scanned"
+                missing scratchCheck fetch ref =
+                    MergeBaseMissing MergeBaseMissingData {ref = BaseRef ref, scratchCheck, fetch}
+                -- The scratch check ran on the branch base's report and not on origin/HEAD's.
+                onBranch = missing ScratchCheckRan (Just $ fetchBaseNext "/w/my repo" $ branch "main") "origin/main"
+                onHead = missing NoScratchPattern Nothing "origin/HEAD"
+                entry = AllowedHits {term = term "Private/", paths = "a.txt" :| [], hitsAllowed = 1}
+                found = [ScratchFile {path = "msg2.txt", matchedBy = scratchPattern "msg*.txt"}]
+                verdictOf report = T.takeWhile (/= '\n') $ renderScan report
+                full = hits {hits = take 1 hits.hits, allowed = [entry], scratchFiles = found, mergeBase = onBranch}
+            T.lines (renderScan full)
+                @?= [ "FAIL: 1 scratch file added by the branch; 1 private term hit, plus 1 allowed, in 3 files and 2"
+                        <> " commits (1 binary file skipped)"
+                        <> clause "origin/main"
+                        <> " and every file of HEAD counted as added"
+                    , "file    src/a.hs:12  secret-host"
+                    , "scratch msg2.txt  msg*.txt"
+                    , "allowed a.txt  Private/  1 hit"
+                    , "next: git -C '/w/my repo' fetch --deepen=2147483647 origin"
+                        <> " '+refs/heads/main:refs/remotes/origin/main'"
+                    ]
+            verdictOf hits {hits = [], binariesSkipped = 0, mergeBase = onHead}
+                @?= "OK: no private term in 3 files and 2 commits" <> clause "origin/HEAD"
+            verdictOf hits {binariesSkipped = 0, mergeBase = onHead}
+                @?= "FAIL: 3 private term hits in 3 files and 2 commits" <> clause "origin/HEAD"
+            -- origin/HEAD names no branch to fetch, so the clause stands alone.
+            assertNotContains "next:" $ renderScan hits {mergeBase = onHead}
+            -- A control in the ref, which the profile gives, is shown as ?; the verdict stays ASCII.
+            let folded = renderScan hits {hits = [], mergeBase = missing NoScratchPattern Nothing "origin/a\rb"}
+            assertVerdictAscii folded
+            assertContains (clause "origin/a?b") folded
+    , testCase "scan: the fetch line is pr open's, from one builder, the root and the base quoted alike" $ do
+        let root = "/w/it's here"
+            base = branch "it's"
+            fetch = Just $ fetchBaseNext root base
+            missing = MergeBaseMissingData {ref = BaseRef "x", scratchCheck = NoScratchPattern, fetch}
+            scanText = renderScan hits {mergeBase = MergeBaseMissing missing}
+            openText = renderStops $ pullOpenRefusalStop "pr open" Nothing "/b.md" root $ NoMergeBase base :| []
+            expected =
+                "next: git -C '/w/it'\\''s here' fetch --deepen=2147483647 origin"
+                    <> " '+refs/heads/it'\\''s:refs/remotes/origin/it'\\''s'"
+            lastLine = take 1 . reverse . T.lines
+        assertEqual "scan's fetch line" [expected] $ lastLine scanText
+        assertEqual "pr open's fetch line" [expected] $ lastLine openText
     , testCase "ps: the verdict with the counts, then one aligned line per process: pid, the ports or -, the argv" $ do
         let text = renderPs listing
         assertVerdictAscii text
@@ -1331,9 +1389,14 @@ stopTests =
         , openCase
             (NoMergeBase $ branch "main")
             ( "no merge base with origin/main here (the checkout); the files the branch adds cannot be told from"
-                <> " the base's: the base not fetched here, the clone shallow, or a mistyped base; the next command"
-                <> " fetches the base and deepens the history, which mends the first two, and a mistyped base needs"
-                <> " --base or default-base fixed"
+                <> " the base's: the base not fetched here, the clone shallow, a mistyped base, or a branch with no"
+                <> " history shared with the base; the next command fetches the base and deepens the history, which"
+                <> " mends the first two; when it fails with couldn't find remote ref, fix --base or default-base,"
+                <> " or push the base first; when it runs and the clone is still shallow (git rev-parse"
+                <> " --is-shallow-repository prints true), fetch the history whole from the remote HEAD came from"
+                <> " (git fetch --unshallow <that remote>); when it is not shallow and this refusal remains, git"
+                <> " merge --allow-unrelated-histories 'origin/main' gives the branch a merge base: push it, then"
+                <> " open again"
             )
         , StopCase
             (pullReadyRefusalStop "pr ready" (PullNumber 7) NotOurs)
@@ -1491,6 +1554,7 @@ hits =
             ]
         , allowed = []
         , scratchFiles = []
+        , mergeBase = MergeBaseFound aSha
         }
 
 

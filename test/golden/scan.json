@@ -6,6 +6,7 @@
   "symlinksSkipped": 0,
   "allowed": [],
   "scratchFiles": [{"matchedBy": "msg*.txt", "path": "msg2.txt"}],
+  "mergeBase": {"contents": "1000000000000000000000000000000000000001", "tag": "MergeBaseFound"},
   "hits": [
     {
       "site": {"contents": {"file": "a.txt", "lineNumber": 2}, "tag": "InFile"},

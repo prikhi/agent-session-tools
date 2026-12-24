@@ -7,10 +7,13 @@ come from the arguments, never from the machine's git config: every
 call points @core.hooksPath@ at an empty directory of its own and
 @core.excludesFile@ at an empty file in it, so a machine whose own
 ignore file names @*.patch@ cannot keep such a file out of a commit.
+The settings are one list ('isolationSettings'), which a test that runs
+git another way (through @sh -c@) takes too.
 -}
 module AgentSessionTools.Scratch
     ( withScratchRepo
     , gitIn
+    , isolationSettings
     , excludesFileName
     , writeIn
     , commitIn
@@ -65,9 +68,7 @@ gitIn directory arguments = withSystemTempDirectory "no-hooks" $ \hooks -> do
                         { program = "git"
                         , arguments =
                             ["-C", T.pack directory]
-                                <> identity
-                                <> ["-c", "core.hooksPath=" <> T.pack hooks]
-                                <> ["-c", "core.excludesFile=" <> T.pack excludes]
+                                <> concat [["-c", key <> "=" <> value] | (key, value) <- isolationSettings hooks]
                                 <> arguments
                         }
     case finished of
@@ -75,8 +76,22 @@ gitIn directory arguments = withSystemTempDirectory "no-hooks" $ \hooks -> do
         Right ran -> assertFailure $ "git " <> unwords (map T.unpack arguments) <> " failed: " <> stderrOf ran
         Left failure -> assertFailure $ "git could not run: " <> show failure
   where
-    identity = ["-c", "user.name=Tester", "-c", "user.email=tester@example.com", "-c", "commit.gpgsign=false"]
     stderrOf ran = T.unpack $ TE.decodeUtf8 ran.stderr
+
+
+-- | The git settings every helper call carries, as key and value, for the
+-- hooks directory made for the call (the first argument): a fixed
+-- identity, no signing, that directory as @core.hooksPath@ and the empty
+-- file 'excludesFileName' in it as @core.excludesFile@. For the directory
+-- @\/t@ the last is @(\"core.excludesFile\", \"\/t\/empty-excludes\")@.
+isolationSettings :: FilePath -> [(Text, Text)]
+isolationSettings hooks =
+    [ ("user.name", "Tester")
+    , ("user.email", "tester@example.com")
+    , ("commit.gpgsign", "false")
+    , ("core.hooksPath", T.pack hooks)
+    , ("core.excludesFile", T.pack $ hooks </> excludesFileName)
+    ]
 
 
 -- | The name of the empty file each call's @core.excludesFile@ names,

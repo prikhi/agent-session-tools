@@ -1,15 +1,17 @@
 {- | @agent-session-tools scan@: private terms and scratch files.
 The private-terms scan reads the tracked
 files as they are on disk, the commit messages since the merge base with
-the input's base ref (the caller passes the profile's @default-base@,
-else @origin/HEAD@), and the lines those commits added. The terms are
+the base ref (@origin/\<branch\>@ for the input's base branch, the
+profile's @default-base@; @origin/HEAD@ without one), and the lines
+those commits added. The terms are
 the union of every profile's plus the terms built into the tool
 ("AgentSessionTools.Private"). A binary file ('isBinary' in
 "AgentSessionTools.Text"), a symbolic link and a submodule are skipped
 and counted ('isFile' in "AgentSessionTools.Git" says which kinds are
 read); a tracked file gone from the disk is not
-scanned. With no merge base (a ref never fetched, as the tool's own
-checkout before its first push), every commit @HEAD@ reaches is scanned.
+scanned. With no merge base (the causes are 'MergeBaseLookup''s),
+every commit @HEAD@ reaches in this clone is scanned, and the report
+says so, with the fetch of the base when it is a branch.
 The input ('ScanInput') carries the allow entries of the profile in use
 (the one @--profile@ names, else the one whose @[repository] origin@
 matches the checkout's origin), none when no profile is in use. An allow
@@ -41,6 +43,9 @@ module AgentSessionTools.Scan
     , InCommitData (..)
     , InAddedLineData (..)
     , AllowedHits (..)
+    , MergeBaseLookup (..)
+    , MergeBaseMissingData (..)
+    , ScratchCheck (..)
     , scanExit
 
       -- * Running the scan
@@ -67,7 +72,6 @@ import AgentSessionTools.Exit (Exit (..))
 import AgentSessionTools.Files (FileFailure (..), FileProblem (..), Files, readBytes)
 import AgentSessionTools.Git
     ( AddedLine (..)
-    , BaseRef
     , Commit (..)
     , Git
     , GitFailure
@@ -76,10 +80,13 @@ import AgentSessionTools.Git
     , addedFilesSince
     , addedLinesSince
     , commitsSince
+    , defaultBaseRef
     , isFile
     , mergeBase
     , trackedFiles
     )
+import AgentSessionTools.GitHub.Types (Branch)
+import AgentSessionTools.GitNextCommand (fetchBaseNext)
 import AgentSessionTools.Private (Hit (..), Term, everyHit, everyTerm, within)
 import AgentSessionTools.Profile (AllowEntry, PrivateProfile (..), Profile (..), ProfileEntry (..))
 import AgentSessionTools.Scan.Internal.Allow (allowHits, allowPathsNotFiles)
@@ -90,8 +97,11 @@ import AgentSessionTools.Scan.Types
     , InAddedLineData (..)
     , InCommitData (..)
     , InFileData (..)
+    , MergeBaseLookup (..)
+    , MergeBaseMissingData (..)
     , PrivateTermHit (..)
     , ScanReport (..)
+    , ScratchCheck (..)
     , scanExit
     )
 import AgentSessionTools.ScratchFiles (ScratchPattern, scratchFilesAmong)
@@ -108,10 +118,12 @@ scanTerms entries = everyTerm $ map (.terms) $ mapMaybe (.profile.private) entri
 data ScanInput = ScanInput
     { root :: FilePath
     -- ^ The checkout root.
-    , base :: BaseRef
-    -- ^ The ref whose merge base with @HEAD@ starts the commits scanned:
-    -- every commit after it up to @HEAD@, or every commit @HEAD@ reaches
-    -- when there is none.
+    , base :: Maybe Branch
+    -- ^ The branch the merge base is taken against, as
+    -- @origin/\<branch\>@ (the profile's @default-base@), or Nothing for
+    -- @origin/HEAD@ ('defaultBaseRef'). The commits scanned are those
+    -- after the merge base up to @HEAD@; with no merge base found, every
+    -- commit @HEAD@ reaches.
     , terms :: [Term]
     -- ^ Every term to find: every profile's private terms and the terms
     -- built into the tool, each spelling once ('scanTerms' builds it).
@@ -156,7 +168,9 @@ scanErrorExit = \case
 -- | Scan the tracked files, then the commits since the merge base: each
 -- commit's message and the lines it added; the hits the allow entries
 -- allowed are counted apart. With scratch patterns, the files the branch
--- adds since that base are listed and matched too. Answers a 'ScanError' when git gave no
+-- adds since that base are listed and matched too. The report says
+-- whether the merge base was found, and, when none was with a branch
+-- base, carries that branch's fetch. Answers a 'ScanError' when git gave no
 -- answer, a tracked file could not be read, or an allow entry names a
 -- path git does not track as a file or a symbolic link
 -- ('allowEntryMayName'), spelled as git lists it: an untracked path (a
@@ -167,7 +181,7 @@ scan input = runExceptT $ do
     files <- git $ trackedFiles input.root
     except $ first AllowPathsNotFiles $ allowPathsNotFiles input.allow files
     scanned <- scanFiles files
-    base <- git $ mergeBase input.root input.base
+    base <- git $ mergeBase input.root baseRef
     commits <- git $ commitsSince input.root base
     added <- git $ addedLinesSince input.root base
     addedFiles <- if null input.scratch then pure [] else git $ addedFilesSince input.root base
@@ -183,8 +197,18 @@ scan input = runExceptT $ do
             , hits
             , allowed
             , scratchFiles = scratchFilesAmong input.scratch addedFiles
+            , mergeBase = lookedUp base
             }
   where
+    baseRef = defaultBaseRef input.base
+    -- With no merge base the report names the ref, and the fetch of the
+    -- base when it is a branch: origin/HEAD names none to fetch.
+    lookedUp = \case
+        Just sha -> MergeBaseFound sha
+        Nothing ->
+            MergeBaseMissing
+                MergeBaseMissingData {ref = baseRef, scratchCheck, fetch = fetchBaseNext input.root <$> input.base}
+    scratchCheck = if null input.scratch then NoScratchPattern else ScratchCheckRan
     git :: (Monad m) => m (Either GitFailure a) -> ExceptT ScanError m a
     git reading = lift reading >>= except . first ScanGitFailed
     scanFiles = foldlM' (scanFile input) noneScanned

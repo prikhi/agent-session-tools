@@ -1,0 +1,26 @@
+{
+  "binariesSkipped": 1,
+  "commitsScanned": 2,
+  "filesScanned": 1,
+  "submodulesSkipped": 0,
+  "symlinksSkipped": 0,
+  "allowed": [{"hitsAllowed": 1, "paths": ["a.txt"], "term": "secret-host"}],
+  "scratchFiles": [{"matchedBy": "*.patch", "path": "x.patch"}],
+  "mergeBase": {
+    "contents": {
+      "ref": "origin/develop",
+      "scratchCheck": "ScratchCheckRan",
+      "fetch": "git -C '/srv/example-repo' fetch --deepen=2147483647 origin '+refs/heads/develop:refs/remotes/origin/develop'"
+    },
+    "tag": "MergeBaseMissing"
+  },
+  "hits": [
+    {
+      "site": {
+        "contents": {"commit": "2000000000000000000000000000000000000001", "lineNumber": 3},
+        "tag": "InCommit"
+      },
+      "term": "secret-host"
+    }
+  ]
+}
