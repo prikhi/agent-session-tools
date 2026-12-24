@@ -1,9 +1,9 @@
-{- | The git commands the tool prints as a next command: a git command
-run in the checkout root, its own words as they are and each value it
+{- | The git next commands of @scan@ and @pr open@: a git command run in
+the checkout root, git's own words as they are and each value it
 carries quoted, so a path or a branch runs as is whatever it holds
 ('gitNextCommand'); and the fetch of a base branch into
 @origin/\<base\>@, deepening a shallow clone whole ('fetchBaseNext'),
-the one fetch line every command that finds no merge base prints.
+which @scan@ prints only when its base is a branch.
 -}
 module AgentSessionTools.GitNextCommand
     ( gitNextCommand
@@ -37,12 +37,15 @@ gitNextCommand root gitWords values =
 -- the clone has, a single-branch clone's included (@git-fetch(1)@,
 -- "CONFIGURED REMOTE-TRACKING BRANCHES"). The base reaches git only
 -- inside that refspec, which begins with @+@, so a base beginning with
--- @-@ is never read as an option. @--deepen@ deepens a shallow clone by
--- that many commits (@git-fetch(1)@), the depth git's own
--- @--unshallow@ asks for, and a complete clone takes it, where git
--- refuses @--unshallow@. The fetch gives a merge base to a clone whose
--- base was not fetched here or whose history is shallow; a mistyped base
--- and a branch with no history shared with its base have none to find.
+-- @-@ is never read as an option. @--deepen=2147483647@ deepens a
+-- shallow clone by 2147483647 commits (@git-fetch(1)@), the depth git's
+-- own @--unshallow@ asks for, and a complete clone takes it where git
+-- refuses @--unshallow@ (the receipts beside the constant). The fetch
+-- gives a merge base to a clone whose base was not fetched here or whose
+-- history is shallow; a mistyped base fails it with @couldn't find
+-- remote ref@, and a branch with no history shared with its base gets a
+-- merge base from @git merge --allow-unrelated-histories@ once it has
+-- run.
 fetchBaseNext :: FilePath -> Branch -> NextCommand
 fetchBaseNext root base =
     gitNextCommand
@@ -50,8 +53,6 @@ fetchBaseNext root base =
         ["fetch", "--deepen=" <> showText deepestFetch, "origin"]
         ["+refs/heads/" <> base.unBranch <> ":refs/remotes/origin/" <> base.unBranch]
   where
-    -- The depth git's own --unshallow asks for: INFINITE_DEPTH, 0x7fffffff
-    -- (git 2.56.1, commit.h:260; builtin/fetch.c:2720 passes it for
-    -- --unshallow), so the fetch deepens a shallow clone whole, and a
-    -- complete clone accepts it, where --unshallow is refused.
+    -- INFINITE_DEPTH, 0x7fffffff: git 2.56.1, commit.h:260;
+    -- builtin/fetch.c:2720 passes it for --unshallow.
     deepestFetch = 2147483647 :: Int

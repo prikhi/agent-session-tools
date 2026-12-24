@@ -101,7 +101,8 @@
   a ref never fetched does: `ScanTest`'s no-merge-base cases ask with
   `origin/HEAD` and with `origin/develop`, which the fake checkout
   lacks, for the verdict's clause under OK and FAIL, with scratch
-  patterns and without, and the fetch line last for the branch alone.
+  patterns and without, and the fetch line last only when the base is
+  a branch.
   The kind read (`PathKind`) answers from the links, the disk, the
   execute-bit and other-kind fields and the directories the disk holds
   or that a held file's path implies, and refuses only where
@@ -206,10 +207,14 @@
   tool's own reads under test (`runGitProcess`) take no such settings, so
   they still read the machine's git config and ignore file. A case that
   needs a clone with no merge base makes one beside the checkout with
-  the same helpers (`ScanTest`: `git clone --depth 1 --branch feature`
-  over `file://` from the bare `origin`, which fetches that branch
-  alone, so `origin/main` is never fetched; the printed fetch, run
-  through the helpers, gives it the merge base).
+  the same helpers (`ScanTest`: `git clone --origin origin --depth 1
+  --branch feature` over `file://` from the bare `origin`, which fetches
+  that branch alone, so `origin/main` is never fetched; the remote named
+  on the clone, whatever the machine's `clone.defaultRemoteName` says).
+  The printed fetch is run as printed, through `sh -c`, with the same
+  settings in the environment as git's command-line configuration
+  (`GIT_CONFIG_COUNT`, `git-config(1)`), so the line's quoting is
+  exercised, and it gives the clone its merge base.
 - Builders and assertions: `test/AgentSessionTools/Build.hs` makes the
   values tests put in worlds (a repository, a login, a pull request) from
   what the test varies; `test/AgentSessionTools/Assert.hs` holds the
@@ -541,8 +546,10 @@
   profile with no `[transcript]` table, each command stops naming
   `projects-dir, prices`; an id no directory beneath the projects dir
   holds stops naming the dir searched; and a projects dir that is not
-  there stops with exit 6. Five more feed `scan`, the same way, in
+  there stops with exit 6. Six more feed `scan`, the same way, in
   `Console.AgentSessionTools.Command.Doctor`'s `runScan`:
+  - the checkout root: `root = checkout.root`, which the fetch next
+    line's `-C` names; `ScanTest` passes its own root;
   - the base: the `default-base` of the profile in use (the one
     `--profile` names, else the one whose `[repository] origin`
     matches the checkout's origin), handed to `scan`, which builds the
@@ -563,12 +570,12 @@
   - the stops' printing: `orStops` calling `scanStops`, whose lines are
     `RenderTest`'s.
 
-  Six runs by hand against real checkouts check them, as `ScanTest`'s
+  Seven runs by hand against real checkouts check them, as `ScanTest`'s
   coverage-gap note lists them. The first checks that the tree itself
   is clean; the second and third check the terms and the allow entries,
   since each needs the term found; the fourth checks the stops'
   printing; the fifth checks the base; the sixth checks the scratch
-  patterns' line:
+  patterns' line; the seventh checks the root:
   - `scan` over the tool's own tree with the profile in use: a verdict
     beginning `OK: no private term`, exit 0;
   - a scratch checkout under a profile whose `[[private.allow]]` entry (a
@@ -588,7 +595,10 @@
   - a scratch checkout whose branch adds `msg2.txt`: under a profile in
     use whose `[scratch]` table names `msg*.txt` the scan fails with
     one `scratch` line, and it passes when only another profile on the
-    machine names the pattern.
+    machine names the pattern;
+  - from a subdirectory of a clone with no merge base, under a profile
+    with a `default-base`: the next line's `-C` names the checkout root,
+    not the subdirectory.
 
   Four more feed the census commands, the same way, in
   `Console.AgentSessionTools.Command.Census`: the `[census]` table's

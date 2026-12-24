@@ -208,6 +208,25 @@ lawTests =
             assertContains "State files: " flat
         | path <- programCommands
         ]
+    , testCase
+        ( "scan's and pr open's helps say the missing merge base's clause holds with or without a [scratch] table,"
+            <> " what to do with no default-base, and the order: the fetch, then the merge"
+        )
+        $ do
+            scanHelp <- flatHelp ["scan"]
+            openHelp <- flatHelp ["pr", "open"]
+            assertContains "with a [scratch] table or without, the verdict line ends with" scanHelp
+            assertContains
+                "the ref is origin/HEAD and no next line prints: set default-base and run scan again"
+                scanHelp
+            assertContains
+                ( "run the printed fetch and scan again; when it fails with couldn't find remote ref, the base is"
+                    <> " not on the remote"
+                )
+                scanHelp
+            assertContains "then scan again, never before the fetch" scanHelp
+            assertContains "the fetch fails with couldn't find remote ref; check B's name" openHelp
+            assertContains "the fetch runs and the refusal remains; git merge --allow-unrelated-histories" openHelp
     , testCase "help without exit codes is found; codes pass (positive control)" $ do
         exitProblems "Check the config. Reports a challenge." @?= noCodes
         exitProblems "Do it. Exits: 0 done, 1 broken." @?= []

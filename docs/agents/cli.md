@@ -264,35 +264,53 @@ What a poll of `gate wait` sees, the first row that fits winning:
   adds since the merge base whose name one matches, one `scratch
   <path> <pattern>` line each after the hit lines, and its verdict
   opens `FAIL: <n> scratch file(s) added by the branch; ` before the
-  terms clause; with no merge base (a base never fetched, a shallow
-  clone, or no shared history) every file of `HEAD` counts, as every
-  commit does for the terms, and the report says so whether or not the
-  profile has patterns (its `mergeBase` field, `MergeBaseFound` with
-  the merge base or `MergeBaseMissing` with the ref and the fetch): the
-  verdict line ends, after its counts, with `; no merge base with <ref>
-  here, so every commit and every file of HEAD were read` (`<ref>` as
-  `origin/master` or `origin/HEAD`), under OK and FAIL alike, the
-  marker unchanged; when the base is a branch (the profile's
-  `default-base`) the report's last line is the next command
+  terms clause. A commit that takes the file out of the branch clears
+  the line (`git rm --cached` keeps it on disk). No allow entry touches
+  a scratch file.
+
+  With no merge base (a base never fetched here, a shallow clone, a
+  mistyped `default-base`, or no shared history), every commit `HEAD`
+  reaches in this clone is scanned (a shallow clone holds none past its
+  depth, so older commits are unread until fetched), and, under scratch
+  patterns, every file of `HEAD` counts as added. The report says so
+  whether or not the profile has patterns: its `mergeBase` field holds
+  `MergeBaseFound` with the merge base, or `MergeBaseMissing` with the
+  ref and the fetch. The verdict line ends, after its counts, with `;
+  no merge base with <ref> here, so the commits HEAD reaches in this
+  clone were scanned` (`<ref>` as `origin/master` or `origin/HEAD`),
+  under OK and FAIL alike, the marker decided by the hits and the
+  scratch files as with a merge base. When the base is a branch (the
+  profile's `default-base`), the report's last line is the next command
   `next: git -C '<root>' fetch --deepen=2147483647 origin '+refs/heads/<base>:refs/remotes/origin/<base>'`,
   exactly as `pr open` prints it (one builder, `fetchBaseNext` in
   `AgentSessionTools.GitNextCommand`), which gives a shallow or
-  single-branch clone its merge base; with `origin/HEAD` (no
-  `default-base`) the clause stands alone: set `default-base` or fetch
-  the base. A scratch line is acted on only when the verdict names no
-  missing merge base. With a merge base the text is unchanged. A
-  commit that takes the file out of the branch clears the line (`git
-  rm --cached` keeps it on disk); `scan` prints no other next command.
-  `pr open` refuses the same, and refuses on a missing merge base
-  instead of counting every file (the pre-checks below). A branch with
-  no history shared with its base (an orphan) has no merge base a fetch
-  can give: `git merge --allow-unrelated-histories origin/<base>`
-  gives it one (`git-merge(1)`, `--allow-unrelated-histories`), after
-  which the check runs; on a repository's first push (no base on the
-  remote yet) every file is the branch's, so `scan`'s scratch lines
-  are true. No
-  allow entry touches a scratch file. Without a `[scratch]` table no
-  added file is checked. Checked by `ScanTest`, `PullTest`,
+  single-branch clone its merge base. With `origin/HEAD` (no
+  `default-base`) the clause stands alone: set `default-base` and run
+  `scan` again, which then prints the fetch; or fetch the remote's
+  default branch with the line's form and then run `git remote set-head
+  origin --auto`, which creates `origin/HEAD` only once that branch is
+  fetched (a spike: alone, before the fetch, it fails with `Not a valid
+  ref`). With a merge base the verdict has no such clause and no fetch
+  line follows; `scan` prints no other next command.
+
+  With that line printed: (1) run it, then `scan` again; (2) when the
+  fetch fails with git's `couldn't find remote ref`, the base is not on
+  the remote: check its name (`git ls-remote --heads origin` lists the
+  remote's branches), since a mistyped `default-base` fails the same
+  way, and only when the name is right (a repository's first push, the
+  base not pushed yet) are the scratch lines true; (3) when the fetch
+  runs and the clause remains, the branch shares no history with its
+  base (an orphan), and `git merge --allow-unrelated-histories
+  origin/<base>` gives it a merge base (`git-merge(1)`,
+  `--allow-unrelated-histories`), after which `scan` runs again. The
+  merge comes after the fetch, never before it: in a shallow clone it
+  makes a merge commit over history the clone does not hold and
+  silences the clause. A scratch line is acted on when the verdict names
+  no missing merge base, or when step 2 found the base absent from the
+  remote. `pr open` refuses the same scratch files, and refuses on a
+  missing merge base instead of counting every file (the pre-checks
+  below). Without a `[scratch]` table no added file is checked.
+  Checked by `ScanTest`, `PullTest`,
   `Pull.DecisionsTest`, `ScratchFilesTest` and the render tests.
 - The `pr` writes (`pr open`, `pr ready`, `pr body N FILE`) run every
   pre-check first and print every refusal at once, then one next line. A
@@ -361,7 +379,8 @@ What a poll of `gate wait` sees, the first row that fits winning:
     differs from both HEAD's and the file's on disk removed too
     (`git-rm(1)`, `-f`), the files kept on disk (`--cached`). With
     scratch patterns and no merge base with `origin/<base>` here (the
-    base not fetched here, the clone shallow, or a mistyped base), the
+    base not fetched here, the clone shallow, a mistyped base, or no
+    history shared with the base), the
     one refusal `NoMergeBase`, naming the base, in the scratch-file
     refusals' place, and no file listed; its next line, in place of the
     already-open refusal's, is `git -C '<root>' fetch --deepen=2147483647
@@ -376,10 +395,11 @@ What a poll of `gate wait` sees, the first row that fits winning:
     `--unshallow` in a complete clone (`builtin/fetch.c`) where it
     takes `--deepen` (the entry's spike). It mends a base not fetched here and a
     shallow clone; a mistyped base needs `--base` or `default-base`
-    fixed, and unrelated histories have no merge base a fetch can give:
-    `git merge --allow-unrelated-histories origin/<base>` gives the
-    branch one, after which the check runs (the scratch-file bullet
-    above).
+    fixed (the fetch then fails with `couldn't find remote ref`), and a
+    branch with no history shared with its base has no merge base a
+    fetch can give: once the fetch has run and the refusal remains, `git
+    merge --allow-unrelated-histories origin/<base>` gives it one, after
+    which the check runs. The stop's why says the same, in that order.
   - `pr ready N`: the number among the logged-in user's open pull
     requests, and a draft (one search).
   - `pr body N FILE`: a body read before (`pr body N --current`),

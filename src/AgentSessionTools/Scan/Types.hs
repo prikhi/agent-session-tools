@@ -77,10 +77,11 @@ data MergeBaseLookup
     = -- | Found: the commits after it were read, and, with scratch
       -- patterns, the files @HEAD@ adds against it.
       MergeBaseFound Sha
-    | -- | None found (the base never fetched here, the clone shallow, or
-      -- no history shared with the base): every commit @HEAD@ reaches was
-      -- read, and, with scratch patterns, every file of @HEAD@ counted as
-      -- added.
+    | -- | None found (the base never fetched here, the clone shallow, a
+      -- mistyped @default-base@, or no history shared with the base): the
+      -- commits @HEAD@ reaches in this clone were read (a shallow clone
+      -- holds none past its depth), and, with scratch patterns, every file
+      -- of @HEAD@ counted as added.
       MergeBaseMissing MergeBaseMissingData
     deriving stock (Eq, Show, Generic)
 
@@ -91,7 +92,7 @@ instance ToJSON MergeBaseLookup
 -- | The base ref no merge base was found with, and the command that
 -- fetches it.
 data MergeBaseMissingData = MergeBaseMissingData
-    { base :: BaseRef
+    { ref :: BaseRef
     -- ^ The ref the merge base was sought with: @origin/\<branch\>@ for
     -- the profile's @default-base@, else @origin/HEAD@.
     , fetch :: Maybe NextCommand

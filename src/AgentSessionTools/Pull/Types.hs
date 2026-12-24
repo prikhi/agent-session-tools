@@ -245,7 +245,8 @@ data OpenRefusal
       PullAlreadyOpen PullAlreadyOpenData
     | -- | The profile in use has scratch patterns, and @HEAD@ has no
       -- merge base with @origin/\<base\>@ here (the base never fetched,
-      -- mistyped, or the clone shallow), so the files the branch adds
+      -- mistyped, the clone shallow, or no history shared with the
+      -- base), so the files the branch adds
       -- cannot be told from the base's. Carries the base branch, from
       -- which the ref @origin/\<base\>@ is built.
       NoMergeBase Branch

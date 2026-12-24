@@ -148,8 +148,10 @@ pullStop command profile = \case
 -- @git -C '<root>' fetch --deepen=2147483647 origin '+refs/heads/<base>:refs/remotes/origin/<base>'@,
 -- the fetch of the base 'fetchBaseNext' builds, its reasons there. The
 -- fetch mends a base not fetched here and a shallow clone; a mistyped
--- base needs @--base@ or @default-base@ fixed, and unrelated histories
--- have no merge base to find. With neither a
+-- base needs @--base@ or @default-base@ fixed, and a branch with no
+-- history shared with its base gets one from
+-- @git merge --allow-unrelated-histories@ once the fetch has run; the
+-- stop's why says so in that order. With neither a
 -- scratch file nor a missing merge base, the next command is the
 -- already-open refusal's, by its saved-body standing: @pr body N FILE@ (the body file) for a body read here, else
 -- @pr body N --current@, under the profile; none without any of these
@@ -198,8 +200,12 @@ pullOpenRefusalStop command profile file root refusals = withNext next $ fmap st
                 , site = "the checkout"
                 , why =
                     "the files the branch adds cannot be told from the base's: the base not fetched here, the clone"
-                        <> " shallow, or a mistyped base; the next command fetches the base and deepens the history,"
-                        <> " which mends the first two, and a mistyped base needs --base or default-base fixed"
+                        <> " shallow, a mistyped base, or a branch with no history shared with the base; the next"
+                        <> " command fetches the base and deepens the history, which mends the first two; when it"
+                        <> " fails with couldn't find remote ref, fix --base or default-base; when it runs and this"
+                        <> " refusal remains, git merge --allow-unrelated-histories origin/"
+                        <> base.unBranch
+                        <> " gives the branch a merge base"
                 , next = Nothing
                 }
         OpenTextRefused refused -> textStop command file refused

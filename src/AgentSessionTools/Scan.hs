@@ -2,17 +2,16 @@
 The private-terms scan reads the tracked
 files as they are on disk, the commit messages since the merge base with
 the base ref (@origin/\<branch\>@ for the input's base branch, the
-profile's @default-base@, else @origin/HEAD@), and the lines those
-commits added. The terms are
+profile's @default-base@; @origin/HEAD@ without one), and the lines
+those commits added. The terms are
 the union of every profile's plus the terms built into the tool
 ("AgentSessionTools.Private"). A binary file ('isBinary' in
 "AgentSessionTools.Text"), a symbolic link and a submodule are skipped
 and counted ('isFile' in "AgentSessionTools.Git" says which kinds are
 read); a tracked file gone from the disk is not
-scanned. With no merge base (a ref never fetched, as the tool's own
-checkout before its first push), every commit @HEAD@ reaches is scanned,
-and the report says so ('MergeBaseLookup'), with the fetch of the base
-when it is a branch.
+scanned. With no merge base (the causes are 'MergeBaseLookup''s),
+every commit @HEAD@ reaches in this clone is scanned, and the report
+says so, with the fetch of the base when it is a branch.
 The input ('ScanInput') carries the allow entries of the profile in use
 (the one @--profile@ names, else the one whose @[repository] origin@
 matches the checkout's origin), none when no profile is in use. An allow
@@ -118,10 +117,11 @@ data ScanInput = ScanInput
     { root :: FilePath
     -- ^ The checkout root.
     , base :: Maybe Branch
-    -- ^ The branch whose @origin/\<branch\>@ merge base with @HEAD@ starts
-    -- the commits scanned (the profile's @default-base@), or Nothing for
-    -- @origin/HEAD@ ('defaultBaseRef'): every commit after the merge base
-    -- up to @HEAD@, or every commit @HEAD@ reaches when there is none.
+    -- ^ The branch the merge base is taken against, as
+    -- @origin/\<branch\>@ (the profile's @default-base@), or Nothing for
+    -- @origin/HEAD@ ('defaultBaseRef'). The commits scanned are those
+    -- after the merge base up to @HEAD@; with no merge base found, every
+    -- commit @HEAD@ reaches.
     , terms :: [Term]
     -- ^ Every term to find: every profile's private terms and the terms
     -- built into the tool, each spelling once ('scanTerms' builds it).
@@ -204,7 +204,7 @@ scan input = runExceptT $ do
     lookedUp = \case
         Just sha -> MergeBaseFound sha
         Nothing ->
-            MergeBaseMissing MergeBaseMissingData {base = baseRef, fetch = fetchBaseNext input.root <$> input.base}
+            MergeBaseMissing MergeBaseMissingData {ref = baseRef, fetch = fetchBaseNext input.root <$> input.base}
     git :: (Monad m) => m (Either GitFailure a) -> ExceptT ScanError m a
     git reading = lift reading >>= except . first ScanGitFailed
     scanFiles = foldlM' (scanFile input) noneScanned

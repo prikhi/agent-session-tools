@@ -167,10 +167,16 @@ terms = []
 # names, else the one matching the checkout's origin). `scan` fails on
 # each file the branch adds against the merge base with
 # origin/<default-base> (origin/HEAD without one) whose name matches one;
-# with no merge base (a base never fetched, or no shared history) every
-# file of HEAD counts. `pr open` refuses each file the branch adds
-# against the merge base with origin/<base> whose name matches one; with
-# no merge base there it refuses on that, its next command fetching the
-# base into origin/<base> and deepening a shallow clone (a mistyped base
-# needs fixing instead). An empty list checks nothing.
+# with no merge base (a base never fetched, a shallow clone, a mistyped
+# default-base, or no shared history) every file of HEAD counts, the
+# verdict says so, and with default-base set the last line is the fetch
+# of the base: run it, then scan again (docs/agents/cli.md says what a
+# failed fetch, or a clause still there after it, means). `pr open`
+# refuses each file the branch adds against the merge base with
+# origin/<base> whose name matches one; with no merge base there it
+# refuses on that, its next command fetching the base into origin/<base>
+# and deepening a shallow clone (a mistyped base needs fixing instead; a
+# branch with no history shared with the base needs git merge
+# --allow-unrelated-histories origin/<base> once the fetch has run). An
+# empty list checks nothing.
 patterns = ["msg*.txt", "*.patch", "review.diff"]

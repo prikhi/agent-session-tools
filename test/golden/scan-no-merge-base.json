@@ -8,7 +8,7 @@
   "scratchFiles": [{"matchedBy": "*.patch", "path": "x.patch"}],
   "mergeBase": {
     "contents": {
-      "base": "origin/develop",
+      "ref": "origin/develop",
       "fetch": "git -C '/srv/example-repo' fetch --deepen=2147483647 origin '+refs/heads/develop:refs/remotes/origin/develop'"
     },
     "tag": "MergeBaseMissing"

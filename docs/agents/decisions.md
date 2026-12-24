@@ -8350,33 +8350,48 @@ here.
 
 With no merge base of `HEAD` with the base ref, `scan` keeps reading as
 the entry "The merge base is a `Maybe`: with none, every commit is
-scanned" has it (every commit `HEAD` reaches; under scratch patterns,
-every file of `HEAD` counted as added) and now says so. The report gains
+scanned" has it (every commit `HEAD` reaches in this clone; under scratch
+patterns, every file of `HEAD` counted as added) and now says so. The report gains
 one field, `mergeBase`, a named sum (`MergeBaseLookup` in
 `AgentSessionTools.Scan.Types`): `MergeBaseFound` with the merge base,
 or `MergeBaseMissing` with a record holding the ref the merge base was
 sought with and, when the base is a branch (the profile's
 `default-base`), the fetch next command, none for `origin/HEAD`. The
 field is there with scratch patterns or without, since the commits'
-fallback is the same fact. The text: the verdict line ends, after its
-counts, with `; no merge base with <ref> here, so every commit and every
-file of HEAD were read`, under OK and FAIL alike, the marker unchanged;
-with a branch base the report's last line is `next: git -C '<root>'
+fallback is the same fact. The record's fields are `ref` and `fetch`. The
+text: the verdict line ends, after its counts, with `; no merge base with
+<ref> here, so the commits HEAD reaches in this clone were scanned`,
+under OK and FAIL alike, the marker decided by the hits and the scratch
+files as with a merge base; with a branch base the report's last line is `next: git -C '<root>'
 fetch --deepen=2147483647 origin
 '+refs/heads/<base>:refs/remotes/origin/<base>'`, the line `pr open`
 prints for its `NoMergeBase` refusal, built once by `fetchBaseNext` in a
 new public module, `AgentSessionTools.GitNextCommand`, beside
 `gitNextCommand`, the git command run in the root with each value
 quoted, which `pr open`'s scratch next line now takes too. With a merge
-base the text is unchanged byte for byte. The helps of `scan` and `pr
-open`, the README and `docs/agents/cli.md` say that a scratch line is
-acted on only when the verdict names no missing merge base, and name the
-way out for a branch with no history shared with its base (an orphan),
-which no fetch mends: `git merge --allow-unrelated-histories
-origin/<base>` gives it a merge base (`git-merge(1)`,
-`--allow-unrelated-histories`), after which the check runs; on a
-repository's first push (no base on the remote yet) every file is the
-branch's, and the scratch lines are true.
+base the text is unchanged byte for byte. `scan --help`, the README and
+`docs/agents/cli.md` give one ordered way with the clause: run the
+printed fetch, then `scan` again; when the fetch fails with git's
+`couldn't find remote ref`, the base is not on the remote, so check its
+name (`git ls-remote --heads origin`), a mistyped `default-base` failing
+the same way, and only with the name right (a repository's first push)
+are the scratch lines true; when the fetch runs and the clause remains,
+the branch shares no history with its base (an orphan), and `git merge
+--allow-unrelated-histories origin/<base>` gives it a merge base
+(`git-merge(1)`, `--allow-unrelated-histories`), after which `scan` runs
+again, the merge never before the fetch; a scratch line is acted on when
+the verdict names no missing merge base, or when the fetch found the
+base absent. `pr open --help`, its `NoMergeBase` stop and the cli page's
+pre-check give `pr open` the same order: the fetch; on `couldn't find
+remote ref`, the base's name checked and `--base` or `default-base`
+fixed (a pull request needs its base on the remote, so there the
+failure means a base absent or mistyped); the merge when the refusal
+remains after the fetch. With no `default-base` the ref is
+`origin/HEAD` and no next line prints: the help and the README say to
+set `default-base`; the cli page adds the second way, the remote's
+default branch fetched first, then `git remote set-head origin --auto`
+(the round's spike: alone it fails with `Not a valid ref`, after the
+fetch it creates `origin/HEAD`).
 
 Three shapes came with it. `ScanInput`'s `base` is the base branch
 (`Maybe Branch`, the profile's `default-base`), no longer the ref: the
@@ -8414,8 +8429,11 @@ of "The merge base is a `Maybe`: with none, every commit is scanned"
 line is that fetch.
 
 Reason: in a clone with no merge base with the base (a `--depth 1` or
-single-branch clone, a hosted runner's default checkout; a base never
-fetched; an orphan branch) `scan` under scratch patterns listed every
+single-branch clone, as a hosted runner's default checkout is:
+actions/checkout fetches one commit by default, its README's "Default:
+1", which the entry "CI fetches the whole history and sets
+`origin/HEAD`" cites; a base never fetched; an orphan branch) `scan`
+under scratch patterns listed every
 file of `HEAD` as the branch's, a base's own file among them, and its
 verdict and `--json` report said nowhere that the fallback ran, while its
 help said to take such a file out of the index, which on a base's own
@@ -8424,8 +8442,8 @@ by the review of the scratch change after its merge: a single-branch
 clone and a depth-1 clone each printed `scratch keep.patch *.patch` for
 a file of the base commit). The null, nothing but the help's words: a
 session reads the verdict and the lines, not the help, at the moment it
-acts, so the fact belongs on the line it reads. The second arm the issue
-offered, a refusal as `pr open` refuses, is refused for the reasons the
+acts, so the fact belongs on the line it reads. The other option the
+issue offered, a refusal as `pr open` refuses, is refused for the reasons the
 merge-base entry gave: on a repository's first push, or on a branch with
 no history shared with its base, every file of `HEAD` is the branch's,
 so its scratch hits are true, and a refusal would make the pre-push hook
@@ -8438,14 +8456,26 @@ file://...`, which fetches that branch alone) has no `origin/main`, and
 the printed fetch made `origin/main` and gave the clone its merge base,
 so the base's own file left the list (the build's spike on git 2.56.1
 with the suite's isolation settings, and `ScanTest`'s case on a scratch
-repository, seen red first without the clause).
+repository, seen red first without the clause, which now runs the
+printed line through `sh -c`). The miss's class: a report that reads
+under a fallback and says nothing of it. Its loop: the verdict's clause
+with its tests, seen red first, and the adversarial row's probe of a
+shallow clone, which in this change's first review round found that the
+clause's first words overclaimed (a private term in an older commit of
+a depth-1 clone's source printed `OK`, exit 0, under "every commit").
 
-Refused: a refusal on no merge base (above); a flag that turns the
+Refused: a refusal on no merge base (above); the clause's first words,
+"so every commit and every file of HEAD were read" (a shallow clone
+holds no commit past its depth, and the tracked files are read on disk,
+binaries skipped, whatever the merge base); a flag that turns the
 scratch check off for a run (the Output law allows one new flag, but the
 check would then be off for the case it exists for, a branch whose every
 file is its own, and the merge above is the way out the orphan needs); a
 next line with `origin/HEAD` (it names no branch to fetch; the help and
-the cli page say to set `default-base` or fetch the base); the report
+the README say to set `default-base`, and the cli page adds the fetch
+then `git remote set-head origin --auto`); "fetch the base" alone as
+the `origin/HEAD` way out (fetching a branch creates no `origin/HEAD`
+in a single-branch clone, four readers' spikes); the report
 carrying the root and the branch for the renderer to build the line (the
 `--json` form would hold a root and no command); a second spelling of
 the fetch in `Scan.Render` (the two lines would drift, as two hand-kept
@@ -8458,14 +8488,20 @@ unrelated histories rests on a community capture alone (a GitHub
 discussion showing its "entirely different commit histories" message;
 no documentation page found), UNCERTAIN, so no page states it as fact,
 and the merge's way out is named for the scratch check, not for the pull
-request; the clause says every file of `HEAD` was read with no scratch
-patterns too, where the tracked files are read for the terms and no
-added-files list is made, since the commits' fallback is the same fact
-and one clause reads the same in both; after the fetch in a
+request; in a shallow clone the commits past its depth stay unread until
+the fetch runs, so an `OK` under the clause there covers the clone's
+commits alone; on a repository's first push the printed fetch fails
+with `couldn't find remote ref`, as it does for a mistyped
+`default-base`, and the session tells the two apart by the name alone
+(`git ls-remote --heads origin`); the `set-head` way out was spiked
+once, in a depth-1 and a single-branch clone of a bare origin; after the fetch in a
 single-branch clone, a later plain `git fetch` does not update the
 `origin/<base>` it made (the scratch entry's Doubts), which this change
 leaves as it was; the clause's ref comes from the profile and passes
 through the same fold as a term, while the next line keeps every
-character, as every next command does; the third git next command the
-tree spells by hand, `checks`'s `git merge` line for a conflicting base,
-does not go through `gitNextCommand`, which is outside this change.
+character, as every next command does; `checks`'s `git merge` line for
+a conflicting base (`src/AgentSessionTools/Checks/Render.hs:118`) is
+another git next command that carries a value and does not go through
+`gitNextCommand`, and `doctor`'s `git rev-parse --show-toplevel` and
+`git remote get-url origin` lines carry none; both are outside this
+change.
