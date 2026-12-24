@@ -270,8 +270,8 @@ What a poll of `gate wait` sees, the first row that fits winning:
   line (`git rm --cached` keeps it on disk); `scan` prints no next
   command. `pr open` refuses the same, and refuses on a missing merge
   base instead of counting every file (the pre-checks below). No
-  allow entry touches a scratch file. Without a `[scratch]` table the
-  added files are not listed. Checked by `ScanTest`, `PullTest`,
+  allow entry touches a scratch file. Without a `[scratch]` table no
+  added file is checked. Checked by `ScanTest`, `PullTest`,
   `Pull.DecisionsTest`, `ScratchFilesTest` and the render tests.
 - The `pr` writes (`pr open`, `pr ready`, `pr body N FILE`) run every
   pre-check first and print every refusal at once, then one next line. A
@@ -337,13 +337,26 @@ What a poll of `gate wait` sees, the first row that fits winning:
     of the already-open refusal's: each path taken as itself, no glob
     and no pathspec magic (`git(1)`, `--literal-pathspecs`), a path
     already out of the index passed over (`git-rm(1)`,
-    `--ignore-unmatch`), and one whose staged content differs removed
-    too (`git-rm(1)`, `-f`), the files kept on disk (`--cached`). With
-    scratch patterns and no merge base with `origin/<base>` here (the
-    base never fetched, mistyped, or the clone shallow), the one
-    refusal `NoMergeBase`, naming the base, in the scratch refusals'
-    place, and no file listed; its next line, in place of the
-    already-open refusal's, is `git -C '<root>' fetch origin '<base>'`.
+    `--ignore-unmatch`), and one whose staged content differs from
+    both HEAD's and the file's on disk removed too (`git-rm(1)`, `-f`),
+    the files kept on disk (`--cached`). With scratch patterns and no
+    merge base with `origin/<base>` here (the base not fetched here,
+    the clone shallow, or a mistyped base), the one refusal
+    `NoMergeBase`, naming the base, in the scratch refusals' place,
+    and no file listed; its next line, in place of the already-open
+    refusal's, is `git -C '<root>' fetch --deepen=2147483647
+    --end-of-options origin '+refs/heads/<base>:refs/remotes/origin/<base>'`:
+    the explicit refspec writes `origin/<base>` whatever fetch refspec
+    the clone has, a single-branch clone's included (`git-fetch(1)`,
+    "CONFIGURED REMOTE-TRACKING BRANCHES"); `--deepen` deepens a shallow
+    clone by that many commits, the depth git's own `--unshallow` asks
+    for (`INFINITE_DEPTH`, git's `commit.h`), and a complete clone
+    accepts it where it refuses `--unshallow` (`git-fetch(1)`);
+    `--end-of-options` keeps a base beginning with `-` from being read
+    as an option (`gitcli(7)`). It mends a base not fetched here and a
+    shallow clone; a mistyped base needs `--base` or `default-base`
+    fixed, and unrelated histories have no merge base to find, so the
+    refusal repeats until the base is right.
   - `pr ready N`: the number among the logged-in user's open pull
     requests, and a draft (one search).
   - `pr body N FILE`: a body read before (`pr body N --current`),

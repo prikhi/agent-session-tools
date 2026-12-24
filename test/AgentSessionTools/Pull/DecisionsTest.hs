@@ -395,12 +395,19 @@ openPlanTests =
         fmap (map constructorWord . toList') (either Right Left $ openPlan terms scratch refusedAll)
             @?= Right ["OpenTextRefused InTitle", "BranchNotPushed", "PullAlreadyOpen", "ScratchFileAdded"]
     , testCase "no merge base with origin/<base>: the one NoMergeBase refusal, naming the base, no scratch refusal" $
-        openPlan terms scratch (facts "Add" (Decoded "Body.") (Just pushed)) {branchAdds = NoMergeBaseWith mainBranch}
-            @?= Left (NoMergeBase mainBranch :| [])
+        openPlan terms scratch noMergeBase @?= Left (NoMergeBase mainBranch :| [])
+    , testCase "the no-merge-base refusal names the open's base (main), not the current branch (topic)" $
+        assertEqual "the refusal's base is the facts' base" (Left $ NoMergeBase mainBranch :| []) $
+            openPlan terms scratch noMergeBase
+    , testCase "with no scratch pattern no refusal comes of what the branch adds, a missing merge base included" $
+        assertEqual
+            "no pattern: the plan opens whatever the branch adds holds"
+            (openPlan terms [] (facts "Add" (Decoded "Body.") (Just pushed)))
+            (openPlan terms [] noMergeBase)
     , testCase "the order: no merge base comes last too, after the branch's refusals and the open one's" $ do
         let refusedAll =
                 (facts "secret-host" (Decoded "Body.") (Just pushed {standing = NotPushed, openFrom = [open6 Nothing]}))
-                    { branchAdds = NoMergeBaseWith $ branch "main"
+                    { branchAdds = NoMergeBaseFound
                     }
         fmap (map constructorWord . toList') (either Right Left $ openPlan terms scratch refusedAll)
             @?= Right ["OpenTextRefused InTitle", "BranchNotPushed", "PullAlreadyOpen", "NoMergeBase"]
@@ -408,6 +415,8 @@ openPlanTests =
   where
     adds files = (facts "Add" (Decoded "Body.") (Just pushed)) {branchAdds = AddedSince files}
     mainBranch = branch "main"
+    -- The facts of an open from topic into main with no merge base with origin/main.
+    noMergeBase = (facts "Add" (Decoded "Body.") (Just pushed)) {branchAdds = NoMergeBaseFound}
     scratch = [scratchPattern "msg*.txt", scratchPattern "*.patch"]
     scratchAdded path source = ScratchFileAdded ScratchFile {path, matchedBy = scratchPattern source}
     facts titleText decoded branchFacts =

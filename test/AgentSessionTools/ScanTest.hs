@@ -174,12 +174,15 @@ tests =
             case runScan fakeWorld $ input scratchPatterns of
                 Left (ScanGitFailed (GitExited exited)) ->
                     assertEqual "the read is made when there are patterns" ReadAddedFiles exited.read
-                other -> assertFailure $ "the read is made when there are patterns: expected it to fail, got " <> show other
+                other ->
+                    assertFailure $ "the read is made when there are patterns: expected it to fail, got " <> show other
         , testCase "with no merge base the added files are every file of HEAD, read with no base" $ do
             let noBase =
                     scratchWorld
                         { checkout =
-                            fmap (\held -> held {addedFiles = Map.fromList [(Nothing, ["x.patch"])]}) scratchWorld.checkout
+                            fmap
+                                (\held -> held {addedFiles = Map.fromList [(Nothing, ["x.patch"])]})
+                                scratchWorld.checkout
                         }
             report <-
                 assertRight $
@@ -227,7 +230,8 @@ tests =
             let body = "Add\n\n" <> T.replace "_" " " "Generated_with_Cl" <> "aude Code"
                 world = fakeWorld {checkout = fmap (\held -> held {history = [Commit newest body]}) fakeWorld.checkout}
             report <-
-                assertRight $ runScan world ScanInput {root, base = headBase, terms = scanTerms [], allow = [], scratch = []}
+                assertRight $
+                    runScan world ScanInput {root, base = headBase, terms = scanTerms [], allow = [], scratch = []}
             report.hits @?= [PrivateTermHit (InCommit $ InCommitData newest 3) attributionLine]
         , testCase "with no base (a ref never fetched), every commit HEAD reaches is scanned" $ do
             terms <- unionTerms
@@ -249,7 +253,8 @@ tests =
                         , checkout = fmap (\held -> held {history = [Commit newest "Clean"]}) fakeWorld.checkout
                         }
             report <-
-                assertRight $ runScan clean ScanInput {root, base = headBase, terms = scanTerms [], allow = [], scratch = []}
+                assertRight $
+                    runScan clean ScanInput {root, base = headBase, terms = scanTerms [], allow = [], scratch = []}
             report.hits @?= []
             exitCode (scanExit report) @?= exitCode Done
             T.takeWhile (/= '\n') (renderScan report)

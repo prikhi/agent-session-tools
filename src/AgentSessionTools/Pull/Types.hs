@@ -246,8 +246,8 @@ data OpenRefusal
     | -- | The profile in use has scratch patterns, and @HEAD@ has no
       -- merge base with @origin/\<base\>@ here (the base never fetched,
       -- mistyped, or the clone shallow), so the files the branch adds
-      -- cannot be told from the base's: the base branch, from which the
-      -- ref @origin/\<base\>@ is built.
+      -- cannot be told from the base's. Carries the base branch, from
+      -- which the ref @origin/\<base\>@ is built.
       NoMergeBase Branch
     | -- | The branch adds a file against the base whose own name a
       -- scratch pattern of the profile in use matches: the file and the

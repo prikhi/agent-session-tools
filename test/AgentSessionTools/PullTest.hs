@@ -24,9 +24,10 @@ help's state file tied to the path rule, and the text forms.
 Coverage gaps: the live half of each write (a real 201, mutation payload
 and 200) has no case here; the parity case in
 "AgentSessionTools.GitHub.EffectsTest" is the request layer's receipt,
-and the first real open's read-back is the integration's. Two wiring
-lines are outside the suite's reach, as every wiring line is. The first
-is the choice of the scratch patterns (the profile in use's alone,
+and the first real open's read-back is the integration's. The scratch
+check's two wiring lines are outside the suite's reach; the testing
+page lists the pr group's other wiring lines. The first is the choice
+of the scratch patterns (the profile in use's alone,
 through @scratchPatterns@ in "Console.AgentSessionTools.Setup", carried
 by @Located@); its live run at the close: under a profile in use with a
 @[scratch]@ table, @pr open --dry-run@ from a branch adding a file the
@@ -383,12 +384,12 @@ refusalTests =
         _ <- assertRight result >>= assertRight
         pure ()
     -- The fake git's failure for a merge base its map lacks.
-    noAddedFiles forkPoint =
+    noAddedFiles baseSha =
         GitExited
             GitExitedData
                 { read = ReadAddedFiles
                 , code = fromMaybe (error "128 is nonzero") $ parseNonZeroExit 128
-                , line = "fatal: the fake holds no added files against " <> forkPoint.unSha
+                , line = "fatal: the fake holds no added files against " <> baseSha.unSha
                 }
     -- The merge base of HEAD with origin/main: commit b.
     scratchBases = Map.fromList [(defaultBaseRef $ Just $ branch "main", headB)]

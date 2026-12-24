@@ -47,7 +47,8 @@ scan =
             , help =
                 "Scan for private terms: the tracked files on disk, the commit messages since the merge base "
                     <> "with the default branch, and the lines those commits added. Run it before a push. It "
-                    <> "prints the verdict line, then one line per hit, then one `scratch` line per scratch file, "
+                    <> "prints the verdict line, then one line per hit, then one `scratch` line per scratch file "
+                    <> "(a session's own draft, named by the profile's [scratch] patterns), "
                     <> "then one `allowed` line per entry with how "
                     <> "many hits that entry allowed. The profile in use (--profile, else the one matching the "
                     <> "checkout's origin) can "
@@ -55,10 +56,11 @@ scan =
                     <> "allowed: a hit in a commit message, a hit of an attribution term built into the tool, "
                     <> "or a hit in a line a commit added to a file whose name holds a double quote, a backslash "
                     <> "or an ASCII control character. With a [scratch] table in the profile in use (shell globs "
-                    <> "over a file's own name, such as msg*.txt), it also fails on each file the branch's commits "
-                    <> "add since the merge base whose name matches one, one `scratch` line each with its pattern; "
-                    <> "with no merge base (the base never fetched, or no shared history) every file of HEAD "
-                    <> "counts. No allow entry applies to a scratch file; a commit that takes it out of the branch "
+                    <> "over a file's own name, such as msg*.txt), it also fails on each file the branch adds (HEAD "
+                    <> "holds it and the merge base does not) whose name matches one, one `scratch` line each with "
+                    <> "its pattern; with no merge base (the base never fetched, or no shared history) every file "
+                    <> "of HEAD counts as added. No allow entry applies to a scratch file; a commit that takes it "
+                    <> "out of the branch "
                     <> "clears it (git rm --cached keeps it on disk)."
             , exits = scanExitHelp
             , requests = scanRequests

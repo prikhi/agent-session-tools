@@ -86,7 +86,7 @@ data Command
       Doctor
     | -- | The private-terms scan over the tracked files and the commits
       -- since the merge base, and the scratch-file check over the files
-      -- those commits add.
+      -- the branch adds against the merge base.
       Scan
     | -- | @gate launch NAME -- CMD ARGS...@: start a gate detached.
       GateLaunch GateCommandOptions

@@ -120,8 +120,8 @@ openPull input = runExceptT $ do
     -- the branch's files cannot be told from the base's.
     readBranchAdds =
         orFail PullGitFailed (mergeBase input.root $ defaultBaseRef $ Just input.base) >>= \case
-            Nothing -> pure $ NoMergeBaseWith input.base
-            Just forkPoint -> AddedSince <$> orFail PullGitFailed (addedFilesSince input.root $ Just forkPoint)
+            Nothing -> pure NoMergeBaseFound
+            Just baseSha -> AddedSince <$> orFail PullGitFailed (addedFilesSince input.root $ Just baseSha)
     branchFacts commit name = do
         standing <- orFail PullGitFailed $ branchStanding input.root name commit
         listed <- orFail PullReadFailed $ listOpenPullsFromHead input.repository name input.base

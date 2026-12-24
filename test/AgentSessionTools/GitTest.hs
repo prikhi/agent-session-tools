@@ -13,7 +13,9 @@ core.quotePath off (a tab in the name) keeps its quotes and escapes, and
 'quotedByGit' is True for it; its accented letter prints raw inside the
 quotes, which only the read's own core.quotePath off does. Also covered:
 the read with no base when the base ref was never fetched, a directory
-that is no repository, and every failure through its one line.
+that is no repository, every failure through its one line, and the
+scratch helpers' own ignore file (their @core.excludesFile@, which
+keeps the machine's ignore file out of their calls).
 -}
 module AgentSessionTools.GitTest
     ( tests
@@ -75,7 +77,7 @@ import AgentSessionTools.Git
 import AgentSessionTools.GitHub.Types (NonZeroExit (unNonZeroExit), Sha (..), parseNonZeroExit)
 import AgentSessionTools.Process (ProcessFailure (..), ProgramNotStartedData (..), runProcessIO)
 import AgentSessionTools.Profile (originRepository)
-import AgentSessionTools.Scratch (commitIn, gitIn, noExcludes, withScratchRepo, writeIn)
+import AgentSessionTools.Scratch (commitIn, excludesFileName, gitIn, withScratchRepo, writeIn)
 
 
 -- | The checks.
@@ -210,7 +212,7 @@ tests =
         , testCase "the scratch helpers point core.excludesFile at their own empty file, never the machine's" $
             withScratchRepo $ \repo -> do
                 named <- T.strip <$> gitIn repo ["config", "--get", "core.excludesFile"]
-                assertEqual "the ignore file is the helper's empty one" noExcludes (takeFileName $ T.unpack named)
+                assertEqual "the ignore file is the helper's empty one" excludesFileName (takeFileName $ T.unpack named)
         , testCase "with no base, the files the branch adds are every file HEAD's tree holds, one in a directory too" $
             withScratchRepo $ \repo -> do
                 writeIn repo "src/a.hs" "module A where\n"

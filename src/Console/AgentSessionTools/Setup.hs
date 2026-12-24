@@ -287,10 +287,10 @@ gitHubClient command =
 data GitHubSetting = GitHubSetting
     { here :: Located
     -- ^ Where the command runs, as 'located' read it: the checkout's
-    -- root, the profile in use (whose repository the commands read),
-    -- the state dir, where @checks/\<pr\>.json@, @watch/\<pr\>.json@ and
-    -- @pulls/\<pr\>.json@ live, the private terms of every profile and
-    -- the scratch patterns of the one in use.
+    -- root, the profile in use (whose repository the commands read), the
+    -- private terms of every profile and the scratch patterns of the one
+    -- in use. Last, the state dir, where @checks/\<pr\>.json@,
+    -- @watch/\<pr\>.json@ and @pulls/\<pr\>.json@ live.
     , client :: Client
     -- ^ The client with gh's token.
     }

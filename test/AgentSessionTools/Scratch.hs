@@ -11,7 +11,7 @@ ignore file names @*.patch@ cannot keep such a file out of a commit.
 module AgentSessionTools.Scratch
     ( withScratchRepo
     , gitIn
-    , noExcludes
+    , excludesFileName
     , writeIn
     , commitIn
     ) where
@@ -51,11 +51,11 @@ withScratchRepo action = withSystemTempDirectory "scratch" $ \temp -> do
 -- | Run git in the directory with a fixed identity, no signing, no hooks
 -- (an empty hooks directory made for the call) and no ignore file of the
 -- machine's (@core.excludesFile@ set to an empty file made for the
--- call, 'noExcludes'); the test fails on a nonzero exit, with git's
+-- call, 'excludesFileName'); the test fails on a nonzero exit, with git's
 -- stderr.
 gitIn :: FilePath -> [Text] -> IO Text
 gitIn directory arguments = withSystemTempDirectory "no-hooks" $ \hooks -> do
-    let excludes = hooks </> noExcludes
+    let excludes = hooks </> excludesFileName
     T.writeFile excludes ""
     finished <-
         runEff $
@@ -81,8 +81,8 @@ gitIn directory arguments = withSystemTempDirectory "no-hooks" $ \hooks -> do
 
 -- | The name of the empty file each call's @core.excludesFile@ names,
 -- in the call's own hooks directory.
-noExcludes :: FilePath
-noExcludes = "empty-excludes"
+excludesFileName :: FilePath
+excludesFileName = "empty-excludes"
 
 
 -- | Write a file under the directory, its directories made as needed.

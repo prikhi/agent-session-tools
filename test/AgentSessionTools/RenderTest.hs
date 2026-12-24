@@ -1072,12 +1072,17 @@ stopTests =
                     filter (T.isPrefixOf "next:") $
                         T.lines $
                             renderStops scratchStops
-            -- No merge base with origin/<base>: the next line fetches the base, in the root, both quoted, and it
-            -- wins over the already-open refusal's next command.
+            -- No merge base with origin/<base>: the next line fetches the base into origin/<base> and deepens a
+            -- shallow clone, in the root, the base after --end-of-options and inside the quoted refspec, so one
+            -- beginning with - is no option; and it wins over the already-open refusal's next command.
             let fetchStops =
                     pullOpenRefusalStop "pr open" exampleProfile "/b.md" "/w/my repo" $
-                        PullAlreadyOpen (alreadyOpen6 BodySaved) :| [NoMergeBase $ branch "release/v2"]
-            assertLastLine "next: git -C '/w/my repo' fetch origin 'release/v2'" $ renderStops fetchStops
+                        PullAlreadyOpen (alreadyOpen6 BodySaved) :| [NoMergeBase $ branch "-x"]
+            assertLastLine
+                ( "next: git -C '/w/my repo' fetch --deepen=2147483647 --end-of-options origin"
+                    <> " '+refs/heads/-x:refs/remotes/origin/-x'"
+                )
+                $ renderStops fetchStops
             assertEqual "one next line, on the last stop, for the fetch" 1 $
                 length $
                     filter (T.isPrefixOf "next:") $
@@ -1326,7 +1331,9 @@ stopTests =
         , openCase
             (NoMergeBase $ branch "main")
             ( "no merge base with origin/main here (the checkout); the files the branch adds cannot be told from"
-                <> " the base's (the base never fetched, mistyped, or the clone shallow); fetch it, then open"
+                <> " the base's: the base not fetched here, the clone shallow, or a mistyped base; the next command"
+                <> " fetches the base and deepens the history, which mends the first two, and a mistyped base needs"
+                <> " --base or default-base fixed"
             )
         , StopCase
             (pullReadyRefusalStop "pr ready" (PullNumber 7) NotOurs)

@@ -7451,17 +7451,41 @@ globbing, no pathspec magic" (`git(1)`), since quoting keeps a path whole
 for the shell only and git would read `*.patch` or `a[1].patch` as a
 pattern naming the base's own files too (two readers' spikes);
 `--ignore-unmatch` passes over a path already out of the index, `-f`
-removes one whose staged content differs, and `--cached` keeps the draft
-on disk (`git-rm(1)`). With a pattern and no merge base with
-`origin/<base>` here (the base never fetched, mistyped, or the clone
-shallow), `pr open` lists no file and refuses on that fact alone
-(`NoMergeBase`, which carries the base branch, from which the ref
-`origin/<base>` is built: one source), in the scratch refusals' place:
-`no merge base with origin/<base> here (the checkout); the files the
-branch adds cannot be told from the base's (the base never fetched,
-mistyped, or the clone shallow); fetch it, then open`, its next line
-`git -C '<root>' fetch origin '<base>'`, in place of the already-open
-refusal's.
+removes one whose staged content differs from both HEAD's and the
+file's on disk (`git-rm(1)`: with `--cached`, "the staged content has to
+match either the tip of the branch or the file on disk"), and `--cached`
+keeps the draft on disk. With a pattern and no merge base with
+`origin/<base>` here (the base not fetched here, the clone shallow, or
+a mistyped base), `pr open` lists no file and refuses on that fact
+alone (`NoMergeBase`, which carries the base branch, from which the ref
+`origin/<base>` is built; the facts the plan reads say only that no
+merge base was found, `NoMergeBaseFound`, and the plan takes the base
+from the open's own, so one source), in the scratch refusals' place,
+and only when the profile in use has a pattern, a precondition the plan
+owns: `no merge base with origin/<base> here (the checkout); the files
+the branch adds cannot be told from the base's: the base not fetched
+here, the clone shallow, or a mistyped base; the next command fetches
+the base and deepens the history, which mends the first two, and a
+mistyped base needs --base or default-base fixed`, its next line `git
+-C '<root>' fetch --deepen=2147483647 --end-of-options origin
+'+refs/heads/<base>:refs/remotes/origin/<base>'`, in place of the
+already-open refusal's. The explicit refspec writes `origin/<base>`
+whatever fetch refspec the clone has, a single-branch clone's included
+(`git-fetch(1)`, "CONFIGURED REMOTE-TRACKING BRANCHES"); `--deepen`
+deepens a shallow clone by that many commits, and a complete clone
+accepts it where `--unshallow` is refused ("--unshallow on a complete
+repository does not make sense", `builtin/fetch.c`); the count is the
+depth git's own `--unshallow` asks for, `depth = xstrfmt("%d",
+INFINITE_DEPTH);` (git 2.56.1, `builtin/fetch.c:2720`) with `#define
+INFINITE_DEPTH 0x7fffffff` (`commit.h:260`); `--end-of-options` keeps a
+base beginning with `-` from being read as an option (`gitcli(7)`).
+The session's spike on git 2.56.1: in a complete clone the fetch exits 0
+and changes no merge base; in a `--depth 1` single-branch clone it
+creates `origin/<base>` and restores the merge base; in a `--depth 1
+--no-single-branch` clone it restores the merge base. The first next
+line the change printed, `git fetch origin '<base>'`, mended neither of
+those two causes (four readers' spikes): a single-branch clone gets no
+`origin/<base>` from it, and a shallow one no merge base.
 
 The wiring module of the `pr` group stood at the wiring limit (150 of
 150), and the new field and stop argument would pass it. The limit is
@@ -7481,10 +7505,18 @@ were, beside the profile in use's scratch patterns (`scratch`, through
 `scratchPatterns`, shared with `runScan`).
 
 Supersedes, in part: "`scan` runs with every profile's terms;
-`--profile` picks the base only", with the allow-entries entry that
-already superseded it in part ("`--profile` now picks the base and the
-allow entries"): `--profile` now picks the base, the allow entries and
-the scratch patterns; the terms stay the union. "The already-open
+`--profile` picks the base only", with "A profile's allow entries scope
+one of its terms to named paths of the checkout it is in use for",
+which already superseded it in part ("`--profile` now picks the base
+and the allow entries"): `--profile` now picks the base, the allow
+entries and the scratch patterns; the terms stay the union. Of that
+allow-entries entry, also: "`scan` reads three things" (it now reads a
+fourth, the paths the branch adds, under a `[scratch]` table); "a scan
+whose every hit is allowed exits 0" (a scratch file now makes it exit
+1); and its verdict openings, "`OK: 3 private term hits, all allowed,
+...`" and "At 0 the verdict reads `OK: no private term in ...`" (a
+scratch file now opens the verdict `FAIL: <n> scratch file(s) added by
+the branch; `, the terms clause after it). "The already-open
 refusal's next command follows the saved body" and "The title parses at
 the command line; the remaining refusals accumulate" (the already-open
 refusal's next line is the stop's one next line): the scratch next line
@@ -7512,7 +7544,13 @@ scratch pattern differs from a term there: a term names a secret
 wherever it appears, so another profile's term guards this checkout too,
 while a scratch pattern names one repository's own drafts, and another
 repository's patterns (its `*.patch`, say) would refuse files this one
-tracks on purpose. The git read's receipts (a spike on git 2.56.1): with
+adds on purpose. `pr open` refusing with no merge base engages "The
+merge base is a `Maybe`: with none, every commit is scanned", which
+refused "a failure on no base (the first push could never pass its own
+hook)": `pr open` is not the push hook, its refusal names a next
+command that mends two of the three causes, and listing the base's own
+files as the branch's was the worse answer; `scan`, the push hook's
+command, keeps that entry's rule. The git read's receipts (a spike on git 2.56.1): with
 `--no-renames --diff-filter=A` the listing holds a name renamed into the
 range, leaves out a file the base had (even modified) and one added and
 removed inside the range, and keeps a tab and a non-ASCII letter raw;
@@ -7538,7 +7576,8 @@ and removed within the range nets to nothing": a term's text leaves with
 the push whatever the tree holds, while this check's subject is the pull
 request's file list, which a file added and removed inside the range is
 not in, and the next command's `git rm --cached` could never clear a
-per-commit finding short of rewriting pushed history); a next command per
+per-commit finding short of rewriting history, which the check does not
+ask of a session); a next command per
 file (one next line per run); `pr open` counting every file of `HEAD`
 with no merge base, as `scan` does (its stop would say the branch adds
 the base's own files, and its next line would take them out of the
@@ -7561,8 +7600,17 @@ merge drops it, a merge commit keeps it in history); a name that is not
 UTF-8 is decoded leniently before the match, so the next line names it
 with U+FFFD and git finds no such path, and with `--ignore-unmatch` the
 other paths are still removed; after a criss-cross merge (two merge
-bases) `git merge-base` answers one, so a file the base branch added and
-the branch merely merged can be reported as added; `pullOpenRefusalStop`
+bases) `git merge-base` answers one ("When the --all option is not given,
+it is unspecified which best one is output", `git-merge-base(1)`), so a
+file the base branch added and the branch merely merged can be reported
+as added; the no-merge-base next line mends a base not fetched here and
+a shallow clone, not a mistyped base or unrelated histories, which no
+fetch gives a merge base, so for those the refusal repeats until the
+base is right; in a sparse checkout the scratch next line passes over a
+scratch file outside the sparse-checkout patterns and leaves it in the
+index (`git-rm(1)`: "git rm will only remove paths within the
+sparse-checkout patterns"; an adversarial reader's spike), and whether
+`--sparse` mends it is unspiked; `pullOpenRefusalStop`
 takes the body file and the checkout root as two `FilePath`s in a row, so
 no type stops a swap (`RenderTest` pins the root's place); this tool's own
 profile on the owner's machine has no `[scratch]` table, so the pre-push

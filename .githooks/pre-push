@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # The pre-push hook: run `scan` (the private-terms scan over the tracked files
 # and the commits about to leave: their messages and their added lines; and,
-# under a profile with a [scratch] table, the files those commits add whose
-# names a scratch pattern matches) and refuse the push when it exits nonzero.
+# under a profile with a [scratch] table, the files HEAD holds that the merge
+# base with the default branch does not, whose names a scratch pattern
+# matches) and refuse the push when it exits nonzero.
 # The dev
 # shell points core.hooksPath here on entry. Through cabal inside THIS tool's
 # dev shell (its hook exports AGENT_SESSION_TOOLS_DEV_SHELL; any other nix

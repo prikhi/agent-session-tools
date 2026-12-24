@@ -170,6 +170,7 @@ terms = []
 # with no merge base (a base never fetched, or no shared history) every
 # file of HEAD counts. `pr open` refuses each file the branch adds
 # against the merge base with origin/<base> whose name matches one; with
-# no merge base there it refuses on that, naming the fetch. An empty
-# list checks nothing.
+# no merge base there it refuses on that, its next command fetching the
+# base into origin/<base> and deepening a shallow clone (a mistyped base
+# needs fixing instead). An empty list checks nothing.
 patterns = ["msg*.txt", "*.patch", "review.diff"]

@@ -42,7 +42,7 @@ Ten commands exist today:
   not, so a staged draft, or one a later commit removed, does not; with
   no merge base (a base never fetched, or no shared history) every file
   of `HEAD` counts. A commit that takes the file out of the branch
-  clears the line (`git rm --cached` keeps the draft on disk).
+  clears the failure (`git rm --cached` keeps the draft on disk).
 - `gate`: a build or test command started detached from the session and
   waited on by its log (`gate launch NAME -- CMD ARGS...`,
   `gate wait NAME [--bound SECS]`, `gate status`, `gate log NAME`,
@@ -101,7 +101,10 @@ Ten commands exist today:
   `[scratch]` patterns name (the refusal's next command takes each such
   file out of the index, keeping it on disk, and the removal is then
   committed and pushed; with no merge base with `origin/<base>` it
-  refuses on that, naming the fetch); it answers the number,
+  refuses on that, its next command fetching the base into
+  `origin/<base>` and deepening a shallow clone, which mends a base not
+  fetched here or a shallow clone, not a mistyped base); it answers the
+  number,
   draft or ready, the
   head's commit, the base and the url. `pr ready N [--dry-run]` marks a
   draft of yours ready for review. `pr body N --current` prints the body

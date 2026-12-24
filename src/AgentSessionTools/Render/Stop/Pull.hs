@@ -12,8 +12,9 @@ next command, since the push is not a command of this tool. A scratch
 file the branch adds names its path; the run's next command is then
 the one @git rm --cached@ of every such file, in place of the
 already-open refusal's. No merge base with @origin/\<base\>@ names
-the base, and the run's next command is then the fetch of that base,
-in place of the already-open refusal's.
+the base, and the run's next command is then the fetch of that base
+into @origin/\<base\>@, deepening a shallow clone, in place of the
+already-open refusal's.
 -}
 module AgentSessionTools.Render.Stop.Pull
     ( pullStop
@@ -131,17 +132,28 @@ pullStop command profile = \case
 
 -- | @open@ refused, one line per refusal in the order found, for the
 -- command (as the stop prints it: @pr open@), the body file the call
--- gave and the checkout root. The next command, the first that fits:
--- when a scratch file is among the refusals,
--- @git -C '<root>' --literal-pathspecs rm --cached --ignore-unmatch -f -- '<path>' ...@
--- naming every scratch file in order: each path is taken as itself, no
--- glob and no pathspec magic (@git(1)@, @--literal-pathspecs@); a path
--- already out of the index is passed over (@git-rm(1)@,
--- @--ignore-unmatch@); and @-f@ removes a path whose staged content
--- differs, while @--cached@ keeps the file on disk (@git-rm(1)@), the
--- branch losing it first, whether or not a pull request is open; when
--- there is no merge base with @origin/\<base\>@, @git -C '<root>' fetch
--- origin '<base>'@; else the already-open refusal's, by its saved-body
+-- gave and the checkout root. The next command is the first that fits.
+-- When a scratch file is among the refusals it is
+-- @git -C '<root>' --literal-pathspecs rm --cached --ignore-unmatch -f -- '<path>' ...@,
+-- naming every scratch file in order. @--literal-pathspecs@ takes each
+-- path as itself, no glob and no pathspec magic (@git(1)@).
+-- @--ignore-unmatch@ passes over a path already out of the index
+-- (@git-rm(1)@). @-f@ removes a path whose staged content differs from
+-- both HEAD's and the file's on disk, and @--cached@ keeps the file on
+-- disk (@git-rm(1)@). The file leaves the branch first whether or not a
+-- pull request is open, so this command takes the place of the fetch and
+-- of the already-open refusal's. When there is no merge base with
+-- @origin/\<base\>@ it is
+-- @git -C '<root>' fetch --deepen=2147483647 --end-of-options origin '+refs/heads/<base>:refs/remotes/origin/<base>'@.
+-- The explicit refspec writes @origin/\<base\>@ whatever fetch refspec
+-- the clone has, a single-branch clone's included (@git-fetch(1)@,
+-- "CONFIGURED REMOTE-TRACKING BRANCHES"). @--deepen@ deepens a shallow
+-- clone by that many commits, the depth git's own @--unshallow@ asks
+-- for, and a complete clone accepts it where it refuses @--unshallow@
+-- (@git-fetch(1)@). @--end-of-options@ keeps a base beginning with @-@
+-- from being read as an option (@gitcli(7)@). It mends a base not
+-- fetched here and a shallow clone, not a mistyped base or unrelated
+-- histories. Else it is the already-open refusal's, by its saved-body
 -- standing: @pr body N FILE@ (the body file) for a body read here, else
 -- @pr body N --current@, under the profile; none without any of these
 -- refusals. The text refusals as 'textStop' names them; a detached
@@ -160,7 +172,18 @@ pullOpenRefusalStop command profile file root refusals = withNext next $ fmap st
             Just $
                 gitNext ["--literal-pathspecs", "rm", "--cached", "--ignore-unmatch", "-f", "--"] $
                     map T.pack paths
-    fetchNext = listToMaybe [gitNext ["fetch", "origin"] [base.unBranch] | NoMergeBase base <- NE.toList refusals]
+    fetchNext =
+        listToMaybe
+            [ gitNext
+                ["fetch", "--deepen=" <> showText deepestFetch, "--end-of-options", "origin"]
+                ["+refs/heads/" <> base.unBranch <> ":refs/remotes/origin/" <> base.unBranch]
+            | NoMergeBase base <- NE.toList refusals
+            ]
+    -- The depth git's own --unshallow asks for: INFINITE_DEPTH, 0x7fffffff
+    -- (git 2.56.1, commit.h:260; builtin/fetch.c:2720 passes it for
+    -- --unshallow), so the fetch deepens a shallow clone whole, and a
+    -- complete clone accepts it, where --unshallow is refused.
+    deepestFetch = 2147483647 :: Int
     -- A git command run in the checkout root: its own words as they are,
     -- then the values it carries, each quoted, so a path or a branch runs
     -- as is whatever it holds.
@@ -193,8 +216,9 @@ pullOpenRefusalStop command profile file root refusals = withNext next $ fmap st
                 , what = "no merge base with origin/" <> base.unBranch <> " here"
                 , site = "the checkout"
                 , why =
-                    "the files the branch adds cannot be told from the base's (the base never fetched, mistyped,"
-                        <> " or the clone shallow); fetch it, then open"
+                    "the files the branch adds cannot be told from the base's: the base not fetched here, the clone"
+                        <> " shallow, or a mistyped base; the next command fetches the base and deepens the history,"
+                        <> " which mends the first two, and a mistyped base needs --base or default-base fixed"
                 , next = Nothing
                 }
         OpenTextRefused refused -> textStop command file refused

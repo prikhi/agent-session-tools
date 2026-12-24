@@ -193,11 +193,13 @@
 - Scratch repositories (`test/AgentSessionTools/Scratch.hs`): a real git
   checkout under a temporary directory with a bare `origin` beside it and one
   commit pushed, made through the tool's own `Process` effect; every git call
-  carries a fixed identity, a `core.hooksPath` pointing at an empty
-  directory made for the call and a `core.excludesFile` pointing at an
-  empty file in it, so the machine's git config, hooks and ignore file
-  never reach a test (a machine whose own ignore file names `*.patch`
-  cannot keep such a file out of a scratch commit).
+  the helpers make carries a fixed identity, a `core.hooksPath` pointing at
+  an empty directory made for the call and a `core.excludesFile` pointing
+  at an empty file in it, so the machine's git config, hooks and ignore
+  file never reach the helpers' own calls (a machine whose own ignore file
+  names `*.patch` cannot keep such a file out of a scratch commit). The
+  tool's own reads under test (`runGitProcess`) take no such settings, so
+  they still read the machine's git config and ignore file.
 - Builders and assertions: `test/AgentSessionTools/Build.hs` makes the
   values tests put in worlds (a repository, a login, a pull request) from
   what the test varies; `test/AgentSessionTools/Assert.hs` holds the
@@ -278,7 +280,9 @@
   each refusal beside the case that passes and several at once, a
   scratch file the branch adds against the merge base of
   `origin/<base>` refused with nothing posted and no added-files read
-  with no scratch pattern, GitHub
+  with no scratch pattern, no merge base there with scratch patterns
+  the one `NoMergeBase` refusal with nothing listed or posted (and
+  opening with no pattern), GitHub
   refusing or failing the post, a read-back that differs; `ready`
   (`pr-ready.json`, `pr-ready-dry-run.json`) with its refusals and a
   read-back still a draft; `body` never read, moved, unchanged with
@@ -301,7 +305,9 @@
   every clause of the text checks, the wrap rule's thirteen cases, the
   read-back comparison by enumeration of `ReadBackField`, and the open,
   ready and body plans clause by clause and in order (the open plan's
-  scratch refusals last). `AgentSessionTools.ScratchFilesTest` covers the
+  scratch or no-merge-base refusals last, the latter naming the open's
+  base, and neither with no scratch pattern).
+  `AgentSessionTools.ScratchFilesTest` covers the
   scratch patterns' match: a file's own name at any depth and never a
   directory's, a leading dot taken by `*` and `?`, case, the first
   pattern in order, a bracket class and a literal star, the JSON form;
