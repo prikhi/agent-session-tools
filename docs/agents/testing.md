@@ -281,7 +281,7 @@
   scratch file the branch adds against the merge base of
   `origin/<base>` refused with nothing posted and no added-files read
   with no scratch pattern, no merge base there with scratch patterns
-  the one `NoMergeBase` refusal with nothing listed or posted (and
+  the one `NoMergeBase` refusal with no file listed and nothing posted (and
   opening with no pattern), GitHub
   refusing or failing the post, a read-back that differs; `ready`
   (`pr-ready.json`, `pr-ready-dry-run.json`) with its refusals and a

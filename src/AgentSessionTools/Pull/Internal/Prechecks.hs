@@ -183,11 +183,11 @@ data OpenFromHead = OpenFromHead
 -- once, in this order: the title's text refusals; the body's (a file
 -- that is not UTF-8 is the body's only refusal); a detached @HEAD@ is a
 -- refusal on its own; on a branch, the branch not pushed at @HEAD@ and
--- a pull request already open from it are each one; last, with scratch
--- patterns given, with no merge base with @origin/\<base\>@ the one
--- 'NoMergeBase' refusal naming the open's base, else one per added file
--- whose own name a scratch pattern matches ('scratchFilesAmong' over the
--- patterns given, in the files' order). With no scratch pattern nothing
+-- a pull request already open from it are each one; last, when scratch
+-- patterns are given, the one 'NoMergeBase' refusal naming the open's
+-- base if @HEAD@ has no merge base with @origin/\<base\>@, else one
+-- refusal per added file whose own name a scratch pattern matches
+-- ('scratchFilesAmong' over the patterns given, in the files' order). With no scratch pattern nothing
 -- the branch adds refuses, whatever the facts hold. From a one-line
 -- title, a UTF-8 body of one paragraph, a branch pushed at @HEAD@,
 -- nothing open from it and no scratch file added, the pull request from

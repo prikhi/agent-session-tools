@@ -7467,25 +7467,31 @@ the branch adds cannot be told from the base's: the base not fetched
 here, the clone shallow, or a mistyped base; the next command fetches
 the base and deepens the history, which mends the first two, and a
 mistyped base needs --base or default-base fixed`, its next line `git
--C '<root>' fetch --deepen=2147483647 --end-of-options origin
+-C '<root>' fetch --deepen=2147483647 origin
 '+refs/heads/<base>:refs/remotes/origin/<base>'`, in place of the
 already-open refusal's. The explicit refspec writes `origin/<base>`
 whatever fetch refspec the clone has, a single-branch clone's included
-(`git-fetch(1)`, "CONFIGURED REMOTE-TRACKING BRANCHES"); `--deepen`
+(`git-fetch(1)`, "CONFIGURED REMOTE-TRACKING BRANCHES"), and the base
+reaches git only inside it, after its `+`, so a base beginning with `-`
+is never read as an option (a reader's spike: the fetch of the base
+`-x` exits 0 and makes the ref; an `--end-of-options` this line carried
+for that reason in one commit of this change guarded nothing and went);
+`--deepen`
 deepens a shallow clone by that many commits, and a complete clone
 accepts it where `--unshallow` is refused ("--unshallow on a complete
 repository does not make sense", `builtin/fetch.c`); the count is the
 depth git's own `--unshallow` asks for, `depth = xstrfmt("%d",
 INFINITE_DEPTH);` (git 2.56.1, `builtin/fetch.c:2720`) with `#define
-INFINITE_DEPTH 0x7fffffff` (`commit.h:260`); `--end-of-options` keeps a
-base beginning with `-` from being read as an option (`gitcli(7)`).
+INFINITE_DEPTH 0x7fffffff` (`commit.h:260`).
 The session's spike on git 2.56.1: in a complete clone the fetch exits 0
 and changes no merge base; in a `--depth 1` single-branch clone it
 creates `origin/<base>` and restores the merge base; in a `--depth 1
 --no-single-branch` clone it restores the merge base. The first next
-line the change printed, `git fetch origin '<base>'`, mended neither of
-those two causes (four readers' spikes): a single-branch clone gets no
-`origin/<base>` from it, and a shallow one no merge base.
+line the change printed, `git fetch origin '<base>'`, mended those two
+causes in no clone of these kinds (four readers' spikes): a
+single-branch clone gets no `origin/<base>` from it, and a shallow one
+no merge base; in a complete clone that had not fetched the base it
+does make `origin/<base>` (a reader's spike).
 
 The wiring module of the `pr` group stood at the wiring limit (150 of
 150), and the new field and stop argument would pass it. The limit is
@@ -7516,7 +7522,8 @@ whose every hit is allowed exits 0" (a scratch file now makes it exit
 1); and its verdict openings, "`OK: 3 private term hits, all allowed,
 ...`" and "At 0 the verdict reads `OK: no private term in ...`" (a
 scratch file now opens the verdict `FAIL: <n> scratch file(s) added by
-the branch; `, the terms clause after it). "The already-open
+the branch; `, the terms clause after it); and its Doubts' "`scan
+--help` runs to ten lines" (the help now adds the scratch sentences). "The already-open
 refusal's next command follows the saved body" and "The title parses at
 the command line; the remaining refusals accumulate" (the already-open
 refusal's next line is the stop's one next line): the scratch next line
@@ -7606,7 +7613,13 @@ file the base branch added and the branch merely merged can be reported
 as added; the no-merge-base next line mends a base not fetched here and
 a shallow clone, not a mistyped base or unrelated histories, which no
 fetch gives a merge base, so for those the refusal repeats until the
-base is right; in a sparse checkout the scratch next line passes over a
+base is right; in a single-branch clone the fetch's explicit refspec
+makes an `origin/<base>` that a later plain `git fetch` or `git pull`
+does not update, since the clone's own fetch refspec names one branch
+alone, so after the base moves on and the branch merges the newer base,
+a file the base added since counts as added by the branch and the
+scratch next line would take it out of the index (an adversarial
+reader's spike); in a sparse checkout the scratch next line passes over a
 scratch file outside the sparse-checkout patterns and leaves it in the
 index (`git-rm(1)`: "git rm will only remove paths within the
 sparse-checkout patterns"; an adversarial reader's spike), and whether

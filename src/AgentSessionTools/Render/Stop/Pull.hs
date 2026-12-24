@@ -141,20 +141,23 @@ pullStop command profile = \case
 -- (@git-rm(1)@). @-f@ removes a path whose staged content differs from
 -- both HEAD's and the file's on disk, and @--cached@ keeps the file on
 -- disk (@git-rm(1)@). The file leaves the branch first whether or not a
--- pull request is open, so this command takes the place of the fetch and
--- of the already-open refusal's. When there is no merge base with
+-- pull request is open, so this command takes the place of the
+-- already-open refusal's. When there is no merge base with
 -- @origin/\<base\>@ it is
--- @git -C '<root>' fetch --deepen=2147483647 --end-of-options origin '+refs/heads/<base>:refs/remotes/origin/<base>'@.
+-- @git -C '<root>' fetch --deepen=2147483647 origin '+refs/heads/<base>:refs/remotes/origin/<base>'@.
 -- The explicit refspec writes @origin/\<base\>@ whatever fetch refspec
 -- the clone has, a single-branch clone's included (@git-fetch(1)@,
--- "CONFIGURED REMOTE-TRACKING BRANCHES"). @--deepen@ deepens a shallow
--- clone by that many commits, the depth git's own @--unshallow@ asks
--- for, and a complete clone accepts it where it refuses @--unshallow@
--- (@git-fetch(1)@). @--end-of-options@ keeps a base beginning with @-@
--- from being read as an option (@gitcli(7)@). It mends a base not
--- fetched here and a shallow clone, not a mistyped base or unrelated
--- histories. Else it is the already-open refusal's, by its saved-body
--- standing: @pr body N FILE@ (the body file) for a body read here, else
+-- "CONFIGURED REMOTE-TRACKING BRANCHES"). The base reaches git only
+-- inside that refspec, which begins with @+@, so a base beginning with
+-- @-@ is never read as an option. @--deepen@ deepens a shallow clone by
+-- that many commits (@git-fetch(1)@), the depth git's own
+-- @--unshallow@ asks for (git 2.56.1, @builtin/fetch.c@); a complete
+-- clone took it in the spikes of this change, where git refuses
+-- @--unshallow@ there. The fetch mends a base not fetched here and a
+-- shallow clone; a mistyped base needs @--base@ or @default-base@ fixed,
+-- and unrelated histories have no merge base to find. With neither a
+-- scratch file nor a missing merge base, the next command is the
+-- already-open refusal's, by its saved-body standing: @pr body N FILE@ (the body file) for a body read here, else
 -- @pr body N --current@, under the profile; none without any of these
 -- refusals. The text refusals as 'textStop' names them; a detached
 -- @HEAD@ names its commit and asks for a branch; a branch not pushed
@@ -175,7 +178,7 @@ pullOpenRefusalStop command profile file root refusals = withNext next $ fmap st
     fetchNext =
         listToMaybe
             [ gitNext
-                ["fetch", "--deepen=" <> showText deepestFetch, "--end-of-options", "origin"]
+                ["fetch", "--deepen=" <> showText deepestFetch, "origin"]
                 ["+refs/heads/" <> base.unBranch <> ":refs/remotes/origin/" <> base.unBranch]
             | NoMergeBase base <- NE.toList refusals
             ]

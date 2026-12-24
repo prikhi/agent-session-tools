@@ -24,9 +24,9 @@ help's state file tied to the path rule, and the text forms.
 Coverage gaps: the live half of each write (a real 201, mutation payload
 and 200) has no case here; the parity case in
 "AgentSessionTools.GitHub.EffectsTest" is the request layer's receipt,
-and the first real open's read-back is the integration's. The scratch
-check's two wiring lines are outside the suite's reach; the testing
-page lists the pr group's other wiring lines. The first is the choice
+and the first real open's read-back is the integration's. The testing
+page lists the pr group's wiring lines, which are outside the suite's
+reach; the scratch check adds two of them. The first of the two is the choice
 of the scratch patterns (the profile in use's alone,
 through @scratchPatterns@ in "Console.AgentSessionTools.Setup", carried
 by @Located@); its live run at the close: under a profile in use with a
@@ -359,7 +359,7 @@ refusalTests =
         assertEqual "the read is made when there are patterns" (PullGitFailed $ noAddedFiles headB) failure
     , testCase
         ( "with scratch patterns and no merge base with origin/<base>: the one NoMergeBase refusal, no file of"
-            <> " HEAD called a scratch file, nothing listed or posted; with no pattern it opens (control)"
+            <> " HEAD called a scratch file, no file listed and nothing posted; with no pattern it opens (control)"
         )
         $ do
             -- HEAD's tree holds the base's own keep.patch; with no merge base it cannot be told from the base's.

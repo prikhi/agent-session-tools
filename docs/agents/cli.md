@@ -345,15 +345,16 @@ What a poll of `gate wait` sees, the first row that fits winning:
     `NoMergeBase`, naming the base, in the scratch refusals' place,
     and no file listed; its next line, in place of the already-open
     refusal's, is `git -C '<root>' fetch --deepen=2147483647
-    --end-of-options origin '+refs/heads/<base>:refs/remotes/origin/<base>'`:
+    origin '+refs/heads/<base>:refs/remotes/origin/<base>'`:
     the explicit refspec writes `origin/<base>` whatever fetch refspec
     the clone has, a single-branch clone's included (`git-fetch(1)`,
-    "CONFIGURED REMOTE-TRACKING BRANCHES"); `--deepen` deepens a shallow
-    clone by that many commits, the depth git's own `--unshallow` asks
-    for (`INFINITE_DEPTH`, git's `commit.h`), and a complete clone
-    accepts it where it refuses `--unshallow` (`git-fetch(1)`);
-    `--end-of-options` keeps a base beginning with `-` from being read
-    as an option (`gitcli(7)`). It mends a base not fetched here and a
+    "CONFIGURED REMOTE-TRACKING BRANCHES"), and the base reaches git
+    only inside it, after its `+`, so a base beginning with `-` is
+    never read as an option; `--deepen` deepens a shallow clone by that
+    many commits (`git-fetch(1)`), the depth git's own `--unshallow`
+    asks for (`INFINITE_DEPTH`, git's `commit.h`), and git refuses
+    `--unshallow` in a complete clone (`builtin/fetch.c`) where it
+    takes `--deepen` (the entry's spike). It mends a base not fetched here and a
     shallow clone; a mistyped base needs `--base` or `default-base`
     fixed, and unrelated histories have no merge base to find, so the
     refusal repeats until the base is right.

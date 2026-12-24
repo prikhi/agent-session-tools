@@ -394,11 +394,12 @@ openPlanTests =
                     }
         fmap (map constructorWord . toList') (either Right Left $ openPlan terms scratch refusedAll)
             @?= Right ["OpenTextRefused InTitle", "BranchNotPushed", "PullAlreadyOpen", "ScratchFileAdded"]
-    , testCase "no merge base with origin/<base>: the one NoMergeBase refusal, naming the base, no scratch refusal" $
-        openPlan terms scratch noMergeBase @?= Left (NoMergeBase mainBranch :| [])
-    , testCase "the no-merge-base refusal names the open's base (main), not the current branch (topic)" $
-        assertEqual "the refusal's base is the facts' base" (Left $ NoMergeBase mainBranch :| []) $
-            openPlan terms scratch noMergeBase
+    , testCase
+        ( "no merge base with origin/<base>: the one NoMergeBase refusal, no scratch refusal, naming the open's"
+            <> " base (main), not the current branch (topic)"
+        )
+        $ assertEqual "the refusal's base is the facts' base" (Left $ NoMergeBase mainBranch :| [])
+        $ openPlan terms scratch noMergeBase
     , testCase "with no scratch pattern no refusal comes of what the branch adds, a missing merge base included" $
         assertEqual
             "no pattern: the plan opens whatever the branch adds holds"

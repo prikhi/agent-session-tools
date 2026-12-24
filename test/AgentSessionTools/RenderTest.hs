@@ -1073,13 +1073,13 @@ stopTests =
                         T.lines $
                             renderStops scratchStops
             -- No merge base with origin/<base>: the next line fetches the base into origin/<base> and deepens a
-            -- shallow clone, in the root, the base after --end-of-options and inside the quoted refspec, so one
+            -- shallow clone, in the root, the base only inside the quoted refspec, which begins with +, so one
             -- beginning with - is no option; and it wins over the already-open refusal's next command.
             let fetchStops =
                     pullOpenRefusalStop "pr open" exampleProfile "/b.md" "/w/my repo" $
                         PullAlreadyOpen (alreadyOpen6 BodySaved) :| [NoMergeBase $ branch "-x"]
             assertLastLine
-                ( "next: git -C '/w/my repo' fetch --deepen=2147483647 --end-of-options origin"
+                ( "next: git -C '/w/my repo' fetch --deepen=2147483647 origin"
                     <> " '+refs/heads/-x:refs/remotes/origin/-x'"
                 )
                 $ renderStops fetchStops
