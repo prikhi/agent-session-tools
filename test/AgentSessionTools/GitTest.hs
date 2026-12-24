@@ -12,11 +12,12 @@ are read with log.showRoot off. A path git quotes even with
 core.quotePath off (a tab in the name) keeps its quotes and escapes, and
 'quotedByGit' is True for it; its accented letter prints raw inside the
 quotes, which only the read's own core.quotePath off does. Also covered:
-the read with no base when the base ref was never fetched, a tracked
-file named @HEAD@ at the root, which the reads that name the revision
-pass by ending with @--@, every read by enumeration of 'GitRead' beside
-files named like @HEAD@ and the base ref, a directory that is no
-repository, every failure through its one line, and the
+the read with no base when the base ref was never fetched, a file named
+@HEAD@ at the root, beside which the added files, the commits and the
+added lines are read because each of those reads ends its arguments with
+@--@, every read by enumeration of 'GitRead' answering without a failure
+beside files named @HEAD@, @origin/main@ (the base ref) and the base's
+sha, a directory that is no repository, every failure through its one line, and the
 scratch helpers' own ignore file (their @core.excludesFile@, which
 keeps the machine's ignore file out of their calls).
 -}
@@ -214,37 +215,44 @@ tests =
                 added <- assertRight =<< run (addedFilesSince repo $ Just base)
                 assertEqual "the gitlink is one of the paths the branch adds" ["sub.patch"] added
         , testCase
-            ( "a tracked file named HEAD at the root: the files the branch adds list it, and with no base"
+            ( "a file named HEAD at the root: the files the branch adds list it, and with no base"
                 <> " the commits and the added lines are read"
             )
             $ withScratchRepo
             $ \repo -> do
                 -- gitcli(7): an argument git can read as a revision or as a path is ambiguous until a --
-                -- separates the two, and git exits 128 on it; the three reads checked here end with one.
+                -- separates the two, and git exits 128 on it, the file tracked or not; git log and git diff
+                -- take paths after their revisions, so these three reads end with one. The log reads are
+                -- checked with no base alone: with one they name the range <base>..HEAD, which git never
+                -- reads as a path (a spike, git 2.56.1, beside a file of that name).
                 base <- assertRight =<< run (headSha repo)
                 writeIn repo "HEAD" "a file named like the revision\n"
-                added <- commitIn repo "Add a file named HEAD"
+                headFileCommit <- commitIn repo "Add a file named HEAD"
                 files <- assertRight =<< run (addedFilesSince repo $ Just base)
                 assertEqual "the diff from the base lists the file named HEAD" ["HEAD"] files
                 commits <- assertRight =<< run (commitsSince repo Nothing)
-                assertEqual "with no base, every commit HEAD reaches is read" [added, base] (map (.sha) commits)
+                assertEqual "with no base, every commit HEAD reaches is read" [headFileCommit, base] (map (.sha) commits)
                 everything <- assertRight =<< run (addedLinesSince repo Nothing)
                 assertEqual
                     "with no base, the line the HEAD file adds is read"
-                    [AddedLine added "HEAD" 1 "a file named like the revision"]
-                    (filter ((== added) . (.commit)) everything)
+                    [AddedLine headFileCommit "HEAD" 1 "a file named like the revision"]
+                    (filter ((== headFileCommit) . (.commit)) everything)
         , testCase
-            ( "every read, by enumeration of GitRead, answers in a checkout that tracks a file named HEAD and"
-                <> " one named origin/main, the base ref"
+            ( "every read, by enumeration of GitRead, answers without a failure in a checkout that tracks"
+                <> " files named HEAD, origin/main (the base ref) and the base's sha"
             )
             $ withScratchRepo
             $ \repo -> do
-                -- The loop for a revision argument with no --: a read added to GitRead joins the match in
-                -- readsOf, which -Wall keeps total, so it meets files named like the revisions it names.
+                -- The check for the class of a revision argument with no --: a read added with a GitRead
+                -- constructor of its own joins the match in readsOf, which -Wall keeps total, and meets
+                -- these three files; a read that reuses a constructor, or names another revision, does not.
                 base <- assertRight =<< run (headSha repo)
                 writeIn repo "HEAD" "a file named like the revision\n"
                 writeIn repo "origin/main" "a file named like the base ref\n"
-                _ <- commitIn repo "Add files named like HEAD and the base ref"
+                writeIn repo (T.unpack base.unSha) "a file named like the base's sha\n"
+                _ <- commitIn repo "Add files named like HEAD, the base ref and the base"
+                found <- run (mergeBase repo $ defaultBaseRef $ Just $ branch "main")
+                assertEqual "the base ref origin/main is there beside the file of its name" (Right (Just base)) found
                 mapM_ (answersOn repo base) [minBound .. maxBound]
         , testCase "the scratch helpers point core.excludesFile at their own empty file, never the machine's" $
             withScratchRepo $ \repo -> do
@@ -456,10 +464,12 @@ tests =
         ]
   where
     run = runEff . runProcessIO . runGitProcess
-    -- Every read the constructor names answers, once for each base form it takes; a failure names the read.
+    -- The read a GitRead constructor names answers without a failure, with a base and with none where it takes
+    -- one; a failure names the read.
     answersOn repo base which = readsOf repo base which >>= mapM_ (either (failedOn which) pure)
     failedOn which failure =
-        assertFailure $ show which <> " failed beside files named HEAD and origin/main: " <> show failure
+        assertFailure $
+            show which <> " failed beside files named HEAD, origin/main and the base's sha: " <> show failure
     readsOf :: FilePath -> Sha -> GitRead -> IO [Either GitFailure ()]
     readsOf repo base = \case
         ReadRoot -> once $ checkoutRoot repo
@@ -473,7 +483,7 @@ tests =
         ReadCommits -> withEachBase base $ commitsSince repo
         ReadAddedLines -> withEachBase base $ addedLinesSince repo
         ReadAddedFiles -> withEachBase base $ addedFilesSince repo
-    -- One read's answer, its value dropped.
+    -- One read's answer as a one-element list, its value dropped.
     once action = pure . void <$> run action
     -- A read that takes a base, with the base and with none.
     withEachBase base action = mapM (fmap void . run . action) [Just base, Nothing]

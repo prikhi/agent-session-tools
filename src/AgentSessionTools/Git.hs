@@ -381,13 +381,18 @@ runGitProcess = interpret_ $ \case
             Left failure -> pure $ Left failure
             Right Nothing -> pure $ Right Nothing
             Right (Just _) -> (>>= zeroOrOne ReadMergeBase parseSha) <$> run root ["merge-base", "HEAD", base.unBaseRef]
-    -- The two log reads below and the added files' diff end with -- after
-    -- the revision: without it a tracked file named like the revision (a
-    -- file HEAD at the root) makes the argument ambiguous and git exits 128
-    -- (gitcli(7): "When an argument can be misunderstood as either a
-    -- revision or a path, they can be disambiguated by placing -- between
-    -- them"). The added files' ls-tree takes its tree-ish first and paths
-    -- after it (git-ls-tree(1)), so it reads HEAD as the tree-ish.
+    -- A read whose command takes paths after its revisions ends with --:
+    -- the two log reads below and the added files' diff (git-log(1),
+    -- git-diff(1): "[--] [<path>...]" after the revisions). Without it, a
+    -- file in the work tree, tracked or not, named like a revision there (a
+    -- file named HEAD at the root; one named like the base's sha) makes the
+    -- argument ambiguous and git exits 128 (gitcli(7): "When an argument can
+    -- be misunderstood as either a revision or a path, they can be
+    -- disambiguated by placing -- between them"). A read added here that
+    -- names a revision ends with -- the same way, unless a spike beside such
+    -- a file shows it passes: the reads above (rev-parse, symbolic-ref,
+    -- merge-base) did, and so did the added files' ls-tree, which takes its
+    -- tree-ish first and paths after it (git-ls-tree(1)).
     CommitsSince root base ->
         (>>= parsed ReadCommits parseCommits)
             <$> git ReadCommits root ["log", "-z", "--format=%H%n%B", range base, "--"]
@@ -431,7 +436,8 @@ runGitProcess = interpret_ $ \case
     -- -z prints each name raw and NUL-ended, --no-renames lists a name
     -- renamed into the range as added, --diff-filter=A keeps the added
     -- ones; --ignore-submodules=none lists an added submodule over a
-    -- checkout's diff.ignoreSubmodules or a .gitmodules ignore setting).
+    -- checkout's diff.ignoreSubmodules or a .gitmodules ignore setting; the
+    -- closing -- as the comment above CommitsSince says).
     -- With none: every name HEAD's tree holds (git-ls-tree(1)).
     AddedFilesSince root base ->
         fmap parseNulPaths <$> git ReadAddedFiles root (addedFilesArguments base)
@@ -449,7 +455,8 @@ runGitProcess = interpret_ $ \case
             , "--"
             ]
         Nothing -> ["ls-tree", "-r", "-z", "--name-only", "--full-tree", "HEAD"]
-    -- The commits after the base, or every commit HEAD reaches.
+    -- The commits after the base, or every commit HEAD reaches; a read that
+    -- names it ends with --, as the comment above CommitsSince says.
     range = maybe "HEAD" (\sha -> sha.unSha <> "..HEAD")
     -- A read that must exit zero: its stdout.
     git which root arguments =
