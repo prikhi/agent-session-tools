@@ -12,8 +12,11 @@ are read with log.showRoot off. A path git quotes even with
 core.quotePath off (a tab in the name) keeps its quotes and escapes, and
 'quotedByGit' is True for it; its accented letter prints raw inside the
 quotes, which only the read's own core.quotePath off does. Also covered:
-the read with no base when the base ref was never fetched, a directory
-that is no repository, every failure through its one line, and the
+the read with no base when the base ref was never fetched, a tracked
+file named @HEAD@ at the root, which the reads that name the revision
+pass by ending with @--@, every read by enumeration of 'GitRead' beside
+files named like @HEAD@ and the base ref, a directory that is no
+repository, every failure through its one line, and the
 scratch helpers' own ignore file (their @core.excludesFile@, which
 keeps the machine's ignore file out of their calls).
 -}
@@ -21,6 +24,7 @@ module AgentSessionTools.GitTest
     ( tests
     ) where
 
+import Data.Functor (void)
 import Data.List (sort, sortOn)
 import Data.Maybe (fromMaybe)
 import Data.Text (Text)
@@ -209,6 +213,39 @@ tests =
                 _ <- gitIn repo ["config", "diff.ignoreSubmodules", "all"]
                 added <- assertRight =<< run (addedFilesSince repo $ Just base)
                 assertEqual "the gitlink is one of the paths the branch adds" ["sub.patch"] added
+        , testCase
+            ( "a tracked file named HEAD at the root: the files the branch adds list it, and with no base"
+                <> " the commits and the added lines are read"
+            )
+            $ withScratchRepo
+            $ \repo -> do
+                -- gitcli(7): an argument git can read as a revision or as a path is ambiguous until a --
+                -- separates the two, and git exits 128 on it; the three reads checked here end with one.
+                base <- assertRight =<< run (headSha repo)
+                writeIn repo "HEAD" "a file named like the revision\n"
+                added <- commitIn repo "Add a file named HEAD"
+                files <- assertRight =<< run (addedFilesSince repo $ Just base)
+                assertEqual "the diff from the base lists the file named HEAD" ["HEAD"] files
+                commits <- assertRight =<< run (commitsSince repo Nothing)
+                assertEqual "with no base, every commit HEAD reaches is read" [added, base] (map (.sha) commits)
+                everything <- assertRight =<< run (addedLinesSince repo Nothing)
+                assertEqual
+                    "with no base, the line the HEAD file adds is read"
+                    [AddedLine added "HEAD" 1 "a file named like the revision"]
+                    (filter ((== added) . (.commit)) everything)
+        , testCase
+            ( "every read, by enumeration of GitRead, answers in a checkout that tracks a file named HEAD and"
+                <> " one named origin/main, the base ref"
+            )
+            $ withScratchRepo
+            $ \repo -> do
+                -- The loop for a revision argument with no --: a read added to GitRead joins the match in
+                -- readsOf, which -Wall keeps total, so it meets files named like the revisions it names.
+                base <- assertRight =<< run (headSha repo)
+                writeIn repo "HEAD" "a file named like the revision\n"
+                writeIn repo "origin/main" "a file named like the base ref\n"
+                _ <- commitIn repo "Add files named like HEAD and the base ref"
+                mapM_ (answersOn repo base) [minBound .. maxBound]
         , testCase "the scratch helpers point core.excludesFile at their own empty file, never the machine's" $
             withScratchRepo $ \repo -> do
                 named <- T.strip <$> gitIn repo ["config", "--get", "core.excludesFile"]
@@ -419,6 +456,27 @@ tests =
         ]
   where
     run = runEff . runProcessIO . runGitProcess
+    -- Every read the constructor names answers, once for each base form it takes; a failure names the read.
+    answersOn repo base which = readsOf repo base which >>= mapM_ (either (failedOn which) pure)
+    failedOn which failure =
+        assertFailure $ show which <> " failed beside files named HEAD and origin/main: " <> show failure
+    readsOf :: FilePath -> Sha -> GitRead -> IO [Either GitFailure ()]
+    readsOf repo base = \case
+        ReadRoot -> once $ checkoutRoot repo
+        ReadOrigin -> once $ originUrl repo
+        ReadHead -> once $ headSha repo
+        ReadBranch -> once $ currentBranch repo
+        ReadStanding -> once $ branchStanding repo (branch "main") base
+        ReadStatus -> once $ statusRows repo
+        ReadTracked -> once $ trackedFiles repo
+        ReadMergeBase -> once $ mergeBase repo $ defaultBaseRef $ Just $ branch "main"
+        ReadCommits -> withEachBase base $ commitsSince repo
+        ReadAddedLines -> withEachBase base $ addedLinesSince repo
+        ReadAddedFiles -> withEachBase base $ addedFilesSince repo
+    -- One read's answer, its value dropped.
+    once action = pure . void <$> run action
+    -- A read that takes a base, with the base and with none.
+    withEachBase base action = mapM (fmap void . run . action) [Just base, Nothing]
     code128 = fromMaybe (error "nonzero") $ parseNonZeroExit 128
     exitedOn which = GitExited GitExitedData {read = which, code = code128, line = "fatal: no"}
     unexpectedOn which = GitOutputUnexpected GitOutputUnexpectedData {read = which, why = "nope"}

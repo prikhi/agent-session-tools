@@ -9088,3 +9088,52 @@ has no arm for it); the pull request body's "landed" column, which the
 page does not name (its 15); and a decision text rewritten in place
 after a brief pinned it, the lane ended (its 16; the restart
 subsection's `decision-text-2.md` is written for a live lane).
+
+## 2026-12-24: A git read that names a revision ends its arguments with `--`
+
+In a checkout that tracks a file named `HEAD` at its root, three reads
+of `AgentSessionTools.Git` made git exit 128 with `fatal: ambiguous
+argument 'HEAD': both revision and filename`, so `scan` and `pr open`
+exited 6: the added files' diff (`git diff -z --name-only --no-renames
+--diff-filter=A --ignore-submodules=none <base> HEAD`), found by an
+adversarial reader's probe after the scratch check merged, and the two
+`log` reads with no base (the commits' `git log -z --format=%H%n%B HEAD`
+and the added lines' `git log -p ... HEAD`). Each now ends its arguments
+with `--`, which gitcli(7) gives for this case: "When an argument can be
+misunderstood as either a revision or a path, they can be disambiguated
+by placing -- between them", its example a file called HEAD in the work
+tree. The issue named the diff alone and said the older reads pass; that
+holds only with a base, since a range `<base>..HEAD` names no file, and
+a spike (git 2.56.1, a scratch repository tracking `HEAD`) showed both
+`log` reads exit 128 with no base and 0 with `--`, so the change takes
+the three reads one cause breaks, not the one the issue named. One
+`GitTest` case holds the three, each by its own assertion: red on the
+code before the fix (the diff's exit 128), then each `--` taken out
+alone and the case failing on that read's own assertion. The loop for
+the class (the miss reached master) is a second `GitTest` case: every
+read, by enumeration of `GitRead` through a match `-Wall` keeps total,
+runs once per base form it takes in a checkout that tracks a file named
+`HEAD` and one named `origin/main`, the base ref, so a read added to
+the effect later meets both files; it failed with the three `--` taken
+out together (`ReadCommits`, exit 128) and passes with them. Kept as they
+were, each spiked passing on the same file: `rev-parse HEAD`,
+`symbolic-ref --short --quiet HEAD`, `merge-base HEAD <ref>`,
+`rev-parse --verify --quiet <ref>`, and the added files' `ls-tree -r -z
+--name-only --full-tree HEAD` with no base, which takes its tree-ish
+first and paths after it (`git-ls-tree(1)`).
+
+Refused: a `--` on every git call of the module (`rev-parse`,
+`symbolic-ref`, `merge-base` and `ls-tree` passed the spike without one,
+and what each does with a `--` no spike has run); a fix of the diff alone, with the `log`
+reads filed as a new issue (one cause, one file, one test, and `scan`
+with no merge base, the `log` reads' case, is a fallback the review
+table's adversarial row runs).
+
+Doubts: the spike and the test cover a file named `HEAD`; a file named
+like the range `<base>..HEAD` is passed by the same `--`, by
+gitcli(7)'s rule, with no test holding it; the base ref reaches
+`rev-parse --verify` and `merge-base`, which take no `--` here, and a
+tracked file `origin/main` beside the ref passed both, in a second spike
+and in the loop's case; the loop holds a read to answering, not to its
+value, which the first case checks for the three reads alone; the reads
+kept were spiked on one git version, 2.56.1.

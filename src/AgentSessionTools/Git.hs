@@ -381,9 +381,16 @@ runGitProcess = interpret_ $ \case
             Left failure -> pure $ Left failure
             Right Nothing -> pure $ Right Nothing
             Right (Just _) -> (>>= zeroOrOne ReadMergeBase parseSha) <$> run root ["merge-base", "HEAD", base.unBaseRef]
+    -- The two log reads below and the added files' diff end with -- after
+    -- the revision: without it a tracked file named like the revision (a
+    -- file HEAD at the root) makes the argument ambiguous and git exits 128
+    -- (gitcli(7): "When an argument can be misunderstood as either a
+    -- revision or a path, they can be disambiguated by placing -- between
+    -- them"). The added files' ls-tree takes its tree-ish first and paths
+    -- after it (git-ls-tree(1)), so it reads HEAD as the tree-ish.
     CommitsSince root base ->
         (>>= parsed ReadCommits parseCommits)
-            <$> git ReadCommits root ["log", "-z", "--format=%H%n%B", range base]
+            <$> git ReadCommits root ["log", "-z", "--format=%H%n%B", range base, "--"]
     AddedLinesSince root base ->
         (>>= parsed ReadAddedLines parseAddedLines)
             <$> git
@@ -418,6 +425,7 @@ runGitProcess = interpret_ $ \case
                 , "--no-ext-diff"
                 , "--format=%x00%H"
                 , range base
+                , "--"
                 ]
     -- With a base: the names the diff from it to HEAD adds (git-diff(1):
     -- -z prints each name raw and NUL-ended, --no-renames lists a name
@@ -438,6 +446,7 @@ runGitProcess = interpret_ $ \case
             , "--ignore-submodules=none"
             , sha.unSha
             , "HEAD"
+            , "--"
             ]
         Nothing -> ["ls-tree", "-r", "-z", "--name-only", "--full-tree", "HEAD"]
     -- The commits after the base, or every commit HEAD reaches.
