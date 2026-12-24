@@ -7392,3 +7392,105 @@ reads as an earlier claim, and the first reopened issue decides the form
 close); the threshold's reason is the session's context alone, and a round
 above twenty measures it; the no-date law reads an example value (a
 timestamp in `docs/agents/cli.md`) as no date, which a reader may dispute.
+
+## 2026-12-23: A branch that adds a file whose name matches the profile's scratch patterns fails `scan` and is refused by `pr open`
+
+A scratch file is a file a session writes for its own use (a draft of a
+commit message, a patch, a review's diff), never meant for the branch. A
+new optional profile table, `[scratch]`, has one required key,
+`patterns`: a list of shell globs over a file's own name (its last path
+component), an empty list checking nothing. Only the profile in use
+contributes (the one `--profile` names, else the one whose `[repository]
+origin` matches the checkout's origin), never every profile's. The glob is
+the `Glob` library's (`System.FilePath.Glob`, 0.10.2 in the flake's
+nixpkgs pin), compiled with `compPosix` and its error recovery off, and
+matched with `matchDefault` and `matchDotsImplicitly` on: `*`, `?` and
+`[...]` (ranges, `!` or `^` negation, POSIX classes); `**` reads as `*`;
+no number range and no escape character (`\` matches itself, `[*]` a
+literal star); a `*` or a `?` takes a leading dot, as git's ignore rules
+do; case-sensitive. The parser refuses an empty pattern, a pattern holding
+`/`, and what Glob refuses, in Glob's words (`compile :: unclosed [] in
+pattern`). The pattern type, its parser and the match
+(`scratchFilesAmong`: each file by the first pattern in order its name
+matches, in git's order) are a new public pure module,
+`AgentSessionTools.ScratchFiles`, beside the profile as `Term` is: `scan`
+and `pr open` both decide by it, so it cannot be either command's
+Internal module. A new `Git` read, `addedFilesSince`, lists the files
+`HEAD` adds against a base: `git diff -z --name-only --no-renames
+--diff-filter=A <base> HEAD` (`git-diff(1)`), and with no base `git
+ls-tree -r -z --name-only --full-tree HEAD` (`git-ls-tree(1)`), every
+file of `HEAD`, as the scan with no base reads every commit. `scan` reads
+it, when the profile in use has a pattern, against the merge base it
+already takes, and reports each match in a new field, `scratchFiles`;
+a scratch file fails the scan (exit 1) as a hit does, its verdict opening
+`FAIL: <n> scratch file(s) added by the branch; ` before the terms clause,
+and one `scratch <path> <pattern>` line each between the hit lines and
+the `allowed` lines; no allow entry touches one. `pr open` reads it, when
+the profile in use has a pattern, against the merge base of `HEAD` with
+`origin/<base>`, the base the open targets, and refuses each match
+(`ScratchFileAdded`, after every other refusal): `the branch adds a
+scratch file (<path>); its name matches the profile's scratch pattern
+<pattern>; remove it from the branch, commit, push, then open`. The run's
+one next line is then `git -C '<root>' rm --cached -- '<path>' ...` over
+every scratch file, ahead of the already-open refusal's, since the file
+leaves the branch first whether or not a pull request is open; `--cached`
+keeps the draft on disk.
+
+The wiring module of the `pr` group stood at the wiring limit (150 of
+150), and the new field and stop argument would pass it; the limit is not
+raised and no line is squeezed, since its reason is that a wiring module
+past it holds a decision belonging elsewhere. Two such decisions moved
+out of it: `pr body`'s state-file path, which the wiring built and `pr
+open` builds inside its command, is now built inside `Pull.Body` from
+the state dir as `pr open`'s is; and the posting terms (every profile's
+plus the two built into the tool, `scanTerms`), which the wiring
+computed twice, are computed once in `located` and carried by `Located`
+as `terms`, in the place of the profile list whose one reader they were,
+beside the profile in use's scratch patterns (`scratchPatterns`, shared
+with `runScan`).
+
+Reason: a session drafted its commit messages in files in the worktree
+(`msg.txt`, `msg2.txt`); a repository's `.gitignore` named `msg.txt`
+alone, a follow-up commit's `git add -A` took `msg2.txt` into a pull
+request, and it squash-merged unseen; no check read the file list (the
+issue the change closes). The null was the ignore file alone, or a global
+excludes file: it is the hand-kept rule that broke (it named one draft,
+not the pattern), it does not stop `git add -f`, a commit made on another
+machine or before the rule, and nothing at the pull request's boundary or
+before a push reads it. The issue's own example patterns are globs
+(`msg*.txt`, `*.patch`, `review.diff`); read as a regex under the
+profile's existing `Pattern` (regex-tdfa), `msg*.txt` does not match
+`msg2.txt`, the miss's draft, while as a Glob pattern it does (a spike on
+the pin), so a pattern copied from the issue would silently miss the very
+file it is for. The git read's receipts (a spike on git 2.56.1): with
+`--no-renames --diff-filter=A` the listing holds a name renamed into the
+range, leaves out a file the base had (even modified) and one added and
+removed inside the range, and keeps a tab and a non-ASCII letter raw;
+without `--no-renames` the renamed-in name is missed. Glob's receipts:
+`compPosix`'s own default recovers from an unclosed `[`, reading it as a
+literal; with recovery off it is refused; the empty pattern and `a/b`
+compile, so those two refusals are the tool's own; `matchDefault` alone
+leaves `.x.patch` unmatched by `*.patch`.
+
+Refused: the regex `Pattern` for this key (the receipt above); a pattern
+over the path (a scratch file is known by its name, and `/` is refused so
+no pattern silently never matches); every profile's patterns (each
+repository lists its own); the ignore file alone (the null above); git
+doing the match (`:(glob)` pathspecs or `ls-files --exclude`: the
+decision would live in IO, and the fake git could not decide it
+faithfully); the index or the working tree as the subject (the push and
+the pull request carry commits); a next command per file (one next line
+per run); a `scratchKeys` list beside the other tables' (a key list
+serves a required table's missing-table error, and no command requires
+`[scratch]`); raising the wiring limit (above).
+
+Doubts: a pattern cannot scope to a directory; with no merge base every
+file of `HEAD` counts as added, so a repository that tracks a file the
+patterns name, with its base never fetched, is refused; a name that is not
+UTF-8 is decoded leniently before the match; after `git rm --cached` and a
+commit the file stays in the branch's earlier commits (a squash merge
+drops it, a merge commit keeps it in history); this tool's own profile on
+the owner's machine has no `[scratch]` table, so the pre-push hook checks
+nothing until one is added; the example profile lists the issue's three
+patterns, so CI's `scan --profile example` fails a pull request of this
+tree that adds such a file, which none tracks today.

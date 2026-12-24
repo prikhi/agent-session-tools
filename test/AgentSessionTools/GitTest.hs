@@ -1,6 +1,6 @@
 {- | The real git interpreter on a scratch repository: every read of the
-effect, the status rows, the index entries, the commit records and the
-added lines parsed from git's own output. The added-lines read passes
+effect, the status rows, the index entries, the commit records, the
+added lines and the added files parsed from git's own output. The added-lines read passes
 its own @-c@ value for three keys, and one case per key sets the
 opposite value in the scratch checkout to show that the read's value
 wins: with core.quotePath on in the checkout, a non-ASCII path is
@@ -19,7 +19,7 @@ module AgentSessionTools.GitTest
     ( tests
     ) where
 
-import Data.List (sortOn)
+import Data.List (sort, sortOn)
 import Data.Maybe (fromMaybe)
 import Data.Text (Text)
 import Effectful (runEff)
@@ -46,6 +46,7 @@ import AgentSessionTools.Git
     , StatusRow (..)
     , TrackedFile (..)
     , TrackedKind (..)
+    , addedFilesSince
     , addedLinesSince
     , branchStanding
     , checkoutRoot
@@ -59,6 +60,7 @@ import AgentSessionTools.Git
     , originUrl
     , parseAddedLines
     , parseCommits
+    , parseNulPaths
     , parseStatusRows
     , parseTrackedFiles
     , parseTrackedKind
@@ -174,6 +176,37 @@ tests =
                 run (mergeBase repo $ defaultBaseRef $ Just $ branch "main") >>= (@?= Right (Just pushed))
                 run (mergeBase repo $ defaultBaseRef Nothing) >>= (@?= Right Nothing)
                 run (mergeBase repo $ BaseRef "origin/nothing") >>= (@?= Right Nothing)
+        , testCase
+            ( "the files the branch adds since the base: a renamed-in name counts, the base's own file does not even"
+                <> " edited, nor one added and removed in the range; a tab and a non-ASCII name kept raw"
+            )
+            $ withScratchRepo
+            $ \repo -> do
+                writeIn repo "old.txt" "renamed later\n"
+                writeIn repo "keep.patch" "the base's own\n"
+                _ <- commitIn repo "Add the base's files"
+                base <- assertRight =<< run (headSha repo)
+                writeIn repo "msg2.txt" "a draft\n"
+                writeIn repo "docs/tab\tq.patch" "q\n"
+                writeIn repo "caf\x00e9.diff" "u\n"
+                writeIn repo "keep.patch" "the base's own, edited\n"
+                _ <- gitIn repo ["mv", "old.txt", "renamed.patch"]
+                _ <- commitIn repo "Add the branch's files"
+                writeIn repo "temp.patch" "t\n"
+                _ <- commitIn repo "Add a temporary file"
+                _ <- gitIn repo ["rm", "-q", "temp.patch"]
+                _ <- commitIn repo "Remove it"
+                added <- assertRight =<< run (addedFilesSince repo $ Just base)
+                sort added @?= sort ["msg2.txt", "docs/tab\tq.patch", "caf\x00e9.diff", "renamed.patch"]
+        , testCase "with no base, the files the branch adds are every file HEAD's tree holds, one in a directory too" $
+            withScratchRepo $ \repo -> do
+                writeIn repo "src/a.hs" "module A where\n"
+                _ <- commitIn repo "Add a"
+                added <- assertRight =<< run (addedFilesSince repo Nothing)
+                sort added @?= ["README.md", "src/a.hs"]
+        , testCase "a NUL-ended listing: each name raw, a tab kept, an empty field dropped" $ do
+            parseNulPaths "a.txt\0docs/tab\tq.patch\0" @?= ["a.txt", "docs/tab\tq.patch"]
+            parseNulPaths "" @?= []
         , testCase "the commits since the base, newest first, subject and body kept; with no base, every commit" $
             withScratchRepo $ \repo -> do
                 base <- assertRight =<< run (headSha repo)
@@ -353,6 +386,7 @@ tests =
                     , (ReadMergeBase, "merge base")
                     , (ReadCommits, "commit messages")
                     , (ReadAddedLines, "added lines")
+                    , (ReadAddedFiles, "files the branch adds")
                     ]
             map fst naming @?= [minBound .. maxBound]
             mapM_

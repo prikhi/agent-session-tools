@@ -3,8 +3,10 @@ origin of the current directory, every profile on the machine, and the
 one in use (@--profile NAME@, else the one matching the origin); for a
 command with state, that profile as a requirement with the state dir and
 every profile ('located', the one sequence every such command runs:
-'Located' carries the profiles, whose private terms a posting command
-scans with), the table the command requires ('tableRequired'):
+'Located' carries every profile's private terms, which a posting command
+scans with, and the scratch patterns of the profile in use, which @pr
+open@ checks the branch's added files against), the table the command
+requires ('tableRequired'):
 
 - a gate command, its @[gate]@ table;
 - @checks classify@, its @[checks]@ table;
@@ -15,7 +17,8 @@ scans with), the table the command requires ('tableRequired'):
 
 Then, for @pr open@, its base ('baseRequired': @--base@, else the
 profile's @default-base@, else a usage stop); the repository the
-profile in use names ('repositoryInUse'); the profile's file, which a
+profile in use names ('repositoryInUse'); a profile's scratch patterns
+('scratchPatterns'); the profile's file, which a
 stop names as the file to edit ('profileFile'); for a GitHub command,
 the token and the client built with it, and for one with state, the
 client and the state dir together ('GitHubSetting'). A local command
@@ -30,6 +33,7 @@ module Console.AgentSessionTools.Setup
     , Located (..)
     , located
     , repositoryInUse
+    , scratchPatterns
     , tableRequired
     , GateSetting (..)
     , gateSetting
@@ -59,6 +63,7 @@ import AgentSessionTools.Files (Files)
 import AgentSessionTools.Git (Git, GitFailure, checkoutRoot, gitFailureExit, originUrl)
 import AgentSessionTools.GitHub.Client (Client, ClientSettings (..), githubApi, newClient, toolUserAgent)
 import AgentSessionTools.GitHub.Types (Branch, Repository)
+import AgentSessionTools.Private (Term)
 import AgentSessionTools.Process (Process)
 import AgentSessionTools.Profile
     ( CensusProfile
@@ -72,6 +77,7 @@ import AgentSessionTools.Profile
     , ProfileNotFoundData (..)
     , ProfileTableAbsentData (..)
     , RepositoryProfile (..)
+    , ScratchProfile (..)
     , TranscriptProfile
     , WatchProfile
     , censusKeys
@@ -87,6 +93,8 @@ import AgentSessionTools.Profile
     )
 import AgentSessionTools.Pull.Open (openBase)
 import AgentSessionTools.Render (checkoutStop, profileStop, tokenStop)
+import AgentSessionTools.Scan (scanTerms)
+import AgentSessionTools.ScratchFiles (ScratchPattern)
 import AgentSessionTools.State (StateDir, stateDirectory)
 import AgentSessionTools.Token (ghProgram, readGhToken, tokenErrorExit)
 import Console.AgentSessionTools.Finish (orStop, stop, stopUsage)
@@ -157,8 +165,9 @@ profileRequired setting checkout =
 
 
 -- | What every command with state reads first: the checkout, the profile
--- in use, the state dir under it, the profiles directory and every
--- profile on the machine.
+-- in use, the state dir under it, the profiles directory, the private
+-- terms of every profile on the machine and the scratch patterns of the
+-- profile in use.
 data Located = Located
     { entry :: ProfileEntry
     -- ^ The profile in use.
@@ -169,9 +178,13 @@ data Located = Located
     , profilesDir :: FilePath
     -- ^ Where the profiles were read from, which a missing table's error
     -- names.
-    , profiles :: [ProfileEntry]
-    -- ^ Every profile on the machine, whose private terms a posting
-    -- command's pre-checks run with, whichever profile is in use.
+    , terms :: [Term]
+    -- ^ The terms a posting command's pre-checks run with, whichever
+    -- profile is in use: every profile's on the machine, plus the ones
+    -- built into the tool ('scanTerms').
+    , scratch :: [ScratchPattern]
+    -- ^ The scratch patterns of the profile in use ('scratchPatterns'),
+    -- which @pr open@ checks the files the branch adds against.
     }
 
 
@@ -186,7 +199,15 @@ located command shared = do
     checkout <- orStop (checkoutStop command cwd) gitFailureExit setting.checkout.value
     entry <- orStop (profileStop command) profileErrorExit $ profileRequired setting checkout
     stateDir <- liftIO $ stateDirectory entry.name checkout.root
-    pure Located {entry, root = checkout.root, stateDir, profilesDir, profiles = setting.profiles}
+    pure
+        Located
+            { entry
+            , root = checkout.root
+            , stateDir
+            , profilesDir
+            , terms = scanTerms setting.profiles
+            , scratch = scratchPatterns entry
+            }
 
 
 -- | The base branch @pr open@ merges into, decided by
@@ -208,6 +229,13 @@ baseRequired given here =
 -- which every GitHub command reads.
 repositoryInUse :: Located -> Repository
 repositoryInUse here = here.entry.profile.repository.origin
+
+
+-- | The scratch patterns of a profile: its @[scratch] patterns@, none
+-- without the table; the profile in use's are what @scan@ and @pr open@
+-- check the files the branch adds against.
+scratchPatterns :: ProfileEntry -> [ScratchPattern]
+scratchPatterns entry = maybe [] (.patterns) entry.profile.scratch
 
 
 -- | A table of the profile in use that the command needs, read by the

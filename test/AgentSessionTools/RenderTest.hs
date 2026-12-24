@@ -45,6 +45,7 @@ import AgentSessionTools.Build
     , rejectedWrite
     , renamedRow
     , repository
+    , scratchPattern
     , supervisorIdentity
     , term
     , utc
@@ -195,6 +196,7 @@ import AgentSessionTools.Scan
     , ScanError (..)
     , ScanReport (..)
     )
+import AgentSessionTools.ScratchFiles (ScratchFile (..))
 import AgentSessionTools.State (StateFailure (..), StateProblem (..))
 import AgentSessionTools.Threads (ThreadsError (..))
 import AgentSessionTools.Token (TokenError (..))
@@ -414,6 +416,34 @@ reportTests =
             @?= [ "OK: 1 private term hit, all allowed, in 3 files and 2 commits (1 binary file skipped)"
                 , "allowed pkg/caf\x00e9\tb.cabal  me\tcaf\x00e9@example.org  1 hit"
                 ]
+    , testCase
+        ( "scan: a scratch file makes the verdict FAIL with their count before the terms clause, one aligned"
+            <> " scratch line each after the hits and before the allowed lines"
+        )
+        $ do
+            let scratchFile path source = ScratchFile {path, matchedBy = scratchPattern source}
+                found = [scratchFile "msg2.txt" "msg*.txt", scratchFile "docs/review.diff" "review.diff"]
+                entry = AllowedHits {term = term "Private/", paths = "a.txt" :| [], hitsAllowed = 1}
+                verdictOf report = T.takeWhile (/= '\n') $ renderScan report
+                column path = T.justifyLeft (T.length "docs/review.diff") ' ' path <> "  "
+            T.lines (renderScan hits {hits = take 1 hits.hits, allowed = [entry], scratchFiles = found})
+                @?= [ "FAIL: 2 scratch files added by the branch; 1 private term hit, plus 1 allowed, in 3 files"
+                        <> " and 2 commits (1 binary file skipped)"
+                    , "file    src/a.hs:12  secret-host"
+                    , "scratch " <> column "msg2.txt" <> "msg*.txt"
+                    , "scratch " <> column "docs/review.diff" <> "review.diff"
+                    , "allowed a.txt  Private/  1 hit"
+                    ]
+            -- With no hit the scratch file alone fails the verdict, the terms clause as it reads on OK.
+            verdictOf hits {hits = [], binariesSkipped = 0, scratchFiles = take 1 found}
+                @?= "FAIL: 1 scratch file added by the branch; no private term in 3 files and 2 commits"
+            verdictOf hits {hits = [], binariesSkipped = 0, allowed = [entry], scratchFiles = take 1 found}
+                @?= "FAIL: 1 scratch file added by the branch; 1 private term hit, all allowed, in 3 files and 2"
+                    <> " commits"
+            -- A control character in a scratch path is shown as ?; the verdict stays ASCII.
+            let folded = renderScan hits {hits = [], scratchFiles = [scratchFile "msg\r2.txt" "msg*.txt"]}
+            assertPlainAscii folded
+            T.lines folded !! 1 @?= "scratch msg?2.txt  msg*.txt"
     , testCase "scan: a hit line's padding depends on the hit sites alone, however long an allow entry's path list" $ do
         let long = "pkg/a.cabal" :| ["pkg/b.cabal", "docs/a-long-file-name.md"]
             entry = AllowedHits {term = term "me@example.org", paths = long, hitsAllowed = 1}
@@ -1000,7 +1030,8 @@ stopTests =
         let refusals =
                 textRefused InTitle (PrivateTermFound hit7)
                     :| [BranchNotPushed notPushed, PullAlreadyOpen $ alreadyOpen6 BodySaved]
-            stopLines = NE.toList $ renderStop <$> pullOpenRefusalStop "pr open" exampleProfile "/b.md" refusals
+            stopLines =
+                NE.toList $ renderStop <$> pullOpenRefusalStop "pr open" exampleProfile "/b.md" "/w/repo" refusals
         length stopLines @?= 3
         map (length . T.lines) stopLines @?= [1, 1, 2]
         assertEqual "the next line" (Just "next: agent-session-tools --profile 'example' pr body 6 '/b.md'") $
@@ -1011,12 +1042,24 @@ stopTests =
         -- No body of the open pull request saved here: --current is the next command, not FILE.
         assertLastLine "next: agent-session-tools --profile 'example' pr body 6 --current" $
             renderStops $
-                pullOpenRefusalStop "pr open" exampleProfile "/b.md" $
+                pullOpenRefusalStop "pr open" exampleProfile "/b.md" "/w/repo" $
                     PullAlreadyOpen (alreadyOpen6 NoBodySaved) :| []
+        -- A scratch file among the refusals: the next line removes every scratch file from the index, in
+        -- order, each path and the root quoted, and it wins over the already-open refusal's next command.
+        let scratchAdded path = ScratchFileAdded ScratchFile {path, matchedBy = scratchPattern "*.txt"}
+            scratchStops =
+                pullOpenRefusalStop "pr open" exampleProfile "/b.md" "/w/my repo" $
+                    scratchAdded "msg.txt" :| [PullAlreadyOpen $ alreadyOpen6 BodySaved, scratchAdded "it's.txt"]
+        assertLastLine "next: git -C '/w/my repo' rm --cached -- 'msg.txt' 'it'\\''s.txt'" $ renderStops scratchStops
+        assertEqual "one next line, on the last stop" 1 $
+            length $
+                filter (T.isPrefixOf "next:") $
+                    T.lines $
+                        renderStops scratchStops
         -- No pull request open from the branch: no next line at all.
         assertNotContains "next:" $
             renderStops $
-                pullOpenRefusalStop "pr open" Nothing "/b.md" $
+                pullOpenRefusalStop "pr open" Nothing "/b.md" "/w/repo" $
                     HeadDetached aSha :| []
         -- The body's state refusals name --current next, each alone; a text refusal alone names none.
         assertLastLine "next: agent-session-tools pr body 7 --current" $
@@ -1048,7 +1091,7 @@ stopTests =
                             StateUndecodable "x"
     , testCase "pr: renderStops over three stops is each stop's line in order, the next line last and once" $ do
         let stops =
-                pullOpenRefusalStop "pr open" exampleProfile "/b.md" $
+                pullOpenRefusalStop "pr open" exampleProfile "/b.md" "/w/repo" $
                     textRefused InTitle (PrivateTermFound hit7)
                         :| [BranchNotPushed notPushed, PullAlreadyOpen $ alreadyOpen6 BodySaved]
             text = renderStops stops
@@ -1248,6 +1291,11 @@ stopTests =
             (PullAlreadyOpen $ alreadyOpen6 BodySaved)
             "a pull request is open from the branch already (GitHub); #6; its body was read here, so replace it"
         , openCase (PullAlreadyOpen $ alreadyOpen6 NoBodySaved) "#6; read its body, then replace it instead"
+        , openCase
+            (ScratchFileAdded ScratchFile {path = "msg2.txt", matchedBy = scratchPattern "msg*.txt"})
+            ( "the branch adds a scratch file (msg2.txt); its name matches the profile's scratch pattern msg*.txt;"
+                <> " remove it from the branch, commit, push, then open"
+            )
         , StopCase
             (pullReadyRefusalStop "pr ready" (PullNumber 7) NotOurs)
             "pr ready"
@@ -1295,7 +1343,7 @@ stopTests =
     transcriptEmpty = TranscriptUnreadableData {path = "/x/s.jsonl", kind = SessionJsonl, problem = NoRecord}
     openCase refusal = StopCase (firstOpenStop refusal) "pr open"
     bodyCase refusal = StopCase (firstBodyStop refusal) "pr body"
-    firstOpenStop refusal = NE.head $ pullOpenRefusalStop "pr open" Nothing "/b.md" $ refusal :| []
+    firstOpenStop refusal = NE.head $ pullOpenRefusalStop "pr open" Nothing "/b.md" "/w/repo" $ refusal :| []
     firstBodyStop refusal = NE.head $ pullBodyRefusalStop "pr body" Nothing (PullNumber 7) "/b.md" $ refusal :| []
     textRefused location refusal = OpenTextRefused $ textRefusedData location refusal
     textRefusedData location refusal = TextRefusedData {location, refusal}
@@ -1403,6 +1451,7 @@ hits =
             , PrivateTermHit (InAddedLine $ InAddedLineData aSha "src/b.hs" 7) (term "secret-host")
             ]
         , allowed = []
+        , scratchFiles = []
         }
 
 

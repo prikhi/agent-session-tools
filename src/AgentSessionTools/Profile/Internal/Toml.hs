@@ -59,6 +59,7 @@ import AgentSessionTools.Profile.Types
     , Profile (..)
     , Puppeteer (..)
     , RepositoryProfile (..)
+    , ScratchProfile (..)
     , TranscriptProfile (..)
     , WatchProfile (..)
     , parseLogDir
@@ -68,6 +69,7 @@ import AgentSessionTools.Profile.Types
     , parseProjectsDir
     , parseRecentRuns
     )
+import AgentSessionTools.ScratchFiles (parseScratchPattern)
 import AgentSessionTools.Text (showText)
 
 
@@ -103,7 +105,8 @@ profileTable = do
     eval <- optKeyOf "eval" $ parseTableFromValue evalTable
     diagram <- optKeyOf "diagram" $ parseTableFromValue diagramTable
     private <- optKeyOf "private" $ parseTableFromValue privateTable
-    pure Profile {repository, watch, checks, gate, transcript, census, eval, diagram, private}
+    scratch <- optKeyOf "scratch" $ parseTableFromValue scratchTable
+    pure Profile {repository, watch, checks, gate, transcript, census, eval, diagram, private, scratch}
 
 
 -- | @[repository]@: @origin@ as @owner/name@, @default-base@ a branch
@@ -331,6 +334,14 @@ allowTable terms = do
         | term `elem` terms = Right term
         | otherwise = Left $ "not one of [private] terms as spelled there: " <> spelling
     atLeastOne = maybe (Left "give one path or more, not an empty list") Right . NE.nonEmpty
+
+
+-- | @[scratch]@: @patterns@, a list of scratch patterns, each a shell
+-- glob over a file's own name ('parseScratchPattern'); an empty list is
+-- allowed. With @patterns = ["msg*.txt"]@ the one pattern is
+-- @msg*.txt@; @patterns = ["docs/msg.txt"]@ is refused, naming the key.
+scratchTable :: ParseTable l ScratchProfile
+scratchTable = ScratchProfile <$> reqKeyOf "patterns" (validatedList "patterns" parseScratchPattern)
 
 
 -- | A text value through a validating parser; the error names the key.

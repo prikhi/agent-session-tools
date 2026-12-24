@@ -140,7 +140,7 @@ codes; the parse-table test reads every command's `--help`.
 | exit | meaning | what the agent does |
 | --- | --- | --- |
 | 0 | done: the report printed, the gate passed, the write landed as planned | continue |
-| 1 | the subject failed: a red required check, a gate that exited nonzero or vanished, a broken doctor line, a private term found that no `[[private.allow]]` entry of the profile in use allows (see Writes, below) | read the report and fix the subject |
+| 1 | the subject failed: a red required check, a gate that exited nonzero or vanished, a broken doctor line, a private term found that no `[[private.allow]]` entry of the profile in use allows (see Writes, below), a file the branch adds whose name a `[scratch]` pattern of the profile in use matches (`scan`) | read the report and fix the subject |
 | 2 | the call or the profile is what to fix: a usage or profile error, an allow entry naming a path that is not a tracked file the scan reads (a regular or executable file git tracks, or a symbolic link), a call naming a pull request GitHub does not have (`pr ready` refuses first with 3: its one search cannot tell a missing number from another's), or a file the call names that is not there; a read may have run, nothing was written | fix the call or the profile, or what the stop line names |
 | 3 | refused before any write, by a pre-check or by GitHub's own refusal of the write (a 401 or 403 on a write, a 409 or a 422, or a mutation answered with `errors`); the message names the next command when one exists | run the next command, or fix what the refusal names |
 | 4 | not finished: the subject is still running (a wait's bound elapsed, or a status read found it pending); state saved where the command keeps state | call again, or wait |
@@ -251,6 +251,17 @@ What a poll of `gate wait` sees, the first row that fits winning:
   Checked by the scan tests over the terms built into the tool and the
   allow entries, and by the pre-check tests of `pr open` and `pr body`,
   the writers that post text.
+- A branch adds no scratch file: a profile's `[scratch] patterns` are
+  shell globs over a file's own name (a session's drafts, such as
+  `msg*.txt`), read from the profile in use alone, never the union.
+  `scan` fails (exit 1) on each file the branch adds since the merge
+  base whose name one matches, one `scratch <path> <pattern>` line
+  each after the hit lines, and its verdict opens `FAIL: <n> scratch
+  file(s) added by the branch; ` before the terms clause; `pr open`
+  refuses the same (the pre-checks below). No allow entry touches a
+  scratch file. Without a `[scratch]` table the added files are not
+  read. Checked by `ScanTest`, `PullTest`, `Pull.DecisionsTest`,
+  `ScratchFilesTest` and the render tests.
 - The `pr` writes (`pr open`, `pr ready`, `pr body N FILE`) run every
   pre-check first and print every refusal at once, then one next line. A
   body is sent normalized (line ends to `\n`, trailing spaces and tabs
@@ -303,8 +314,16 @@ What a poll of `gate wait` sees, the first row that fits winning:
   - `pr open`: `HEAD` on a branch that `origin` has at `HEAD`'s commit
     (read from git, no network; when the remote-tracking ref is missing
     the refusal says `origin has no <branch> here (never pushed, or not
-    fetched since)`), and no pull request open from it into the base
-    (one listing).
+    fetched since)`), no pull request open from it into the base
+    (one listing), and, under a profile in use with a `[scratch]`
+    table, no file `HEAD` adds against its merge base with
+    `origin/<base>` (every file of `HEAD` with no merge base) whose own
+    name a pattern matches (read from git, no network; the patterns are
+    shell globs over the name, `AgentSessionTools.ScratchFiles`): one
+    refusal per such file, naming it and the pattern, after every other
+    refusal; the one next line is then `git -C '<root>' rm --cached --
+    '<path>' ...` over every such file (it keeps the files on disk),
+    ahead of the already-open refusal's.
   - `pr ready N`: the number among the logged-in user's open pull
     requests, and a draft (one search).
   - `pr body N FILE`: a body read before (`pr body N --current`),

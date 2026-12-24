@@ -67,6 +67,10 @@ library:
         - directory < 2
         - effectful-core >= 2.6 && < 3
         - filepath < 2
+        # A profile's scratch patterns are shell globs over a file's name
+        # (System.FilePath.Glob): the patterns the profile writer copies
+        # read as globs (msg*.txt), which regex-tdfa would read otherwise.
+        - Glob >= 0.10 && < 0.11
         - http-client >= 0.7.17 && < 0.8
         - http-link-header >= 1.2 && < 2
         - http-types < 1

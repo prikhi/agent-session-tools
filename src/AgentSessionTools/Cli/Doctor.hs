@@ -53,7 +53,10 @@ scan =
                     <> "allow its terms in named tracked files, one term per [[private.allow]] entry. Never "
                     <> "allowed: a hit in a commit message, a hit of an attribution term built into the tool, "
                     <> "or a hit in a line a commit added to a file whose name holds a double quote, a backslash "
-                    <> "or an ASCII control character."
+                    <> "or an ASCII control character. With a [scratch] table in the profile in use, it also "
+                    <> "lists the files the branch adds since the merge base and fails on each whose own name "
+                    <> "matches one of its patterns (a shell glob, such as msg*.txt), one `scratch` line each "
+                    <> "with the pattern."
             , exits = scanExitHelp
             , requests = scanRequests
             , stateFiles = "none"
@@ -90,6 +93,6 @@ doctorExitHelp =
 -- ranges over.
 scanExitHelp :: [(Exit, String)]
 scanExitHelp =
-    [ (Done, "no hit or every hit allowed")
-    , (SubjectFailed, "a hit no entry allows")
+    [ (Done, "no hit or every hit allowed, and no scratch file added")
+    , (SubjectFailed, "a hit no entry allows, or a file the branch adds whose name matches a scratch pattern")
     ]

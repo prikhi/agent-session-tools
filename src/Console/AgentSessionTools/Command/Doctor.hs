@@ -29,7 +29,7 @@ import AgentSessionTools.Scan (ScanInput (..), scan, scanErrorExit, scanExit, sc
 import AgentSessionTools.State (stateDirectory)
 import Console.AgentSessionTools.Finish (finish, orStop, orStops)
 import Console.AgentSessionTools.Print (printReport)
-import Console.AgentSessionTools.Setup (Checkout (..), Setting (..), locate, profileInUse)
+import Console.AgentSessionTools.Setup (Checkout (..), Setting (..), locate, profileInUse, scratchPatterns)
 import Console.AgentSessionTools.Stack (runLocal)
 
 
@@ -59,10 +59,11 @@ runDoctor shared = do
 
 -- | Run @scan@: the checkout; the terms of every profile on the machine;
 -- from the profile in use (the one @--profile@ names, else the one
--- matching the checkout's origin) the base and the @[[private.allow]]@
--- entries. The base is @origin/HEAD@ when no profile is in use or it
--- sets no @default-base@; there are no entries when none is in use. Exit
--- 1 when a hit no entry allows is found; exit 2 when an entry names a
+-- matching the checkout's origin) the base, the @[[private.allow]]@
+-- entries and the @[scratch]@ patterns. The base is @origin/HEAD@ when no
+-- profile is in use or it sets no @default-base@; there are no entries
+-- and no patterns when none is in use. Exit
+-- 1 when a hit no entry allows, or a scratch file, is found; exit 2 when an entry names a
 -- path that is not a tracked file the scan reads; exit 6 when git or a
 -- tracked file cannot be read.
 runScan :: Shared -> IO ()
@@ -79,6 +80,7 @@ runScan shared = do
                     , base = defaultBaseRef $ (.profile.repository.defaultBase) =<< profileInUse setting
                     , terms = scanTerms setting.profiles
                     , allow = maybe [] (.allow) $ (.profile.private) =<< profileInUse setting
+                    , scratch = maybe [] scratchPatterns $ profileInUse setting
                     }
                 >>= orStops scanStops scanErrorExit
         liftIO $ printReport shared renderScan report

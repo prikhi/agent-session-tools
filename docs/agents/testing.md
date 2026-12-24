@@ -92,6 +92,10 @@
   a state effect, so what a program writes it reads back; every GitHub
   call and every program run is logged as a typed `FakeCall`, which the
   request-count tests read.
+  The checkout's added files (`addedFiles`) are held per base asked
+  about, and a base the map lacks fails the read as git fails on a
+  revision it does not know, so a case sees both the base the read
+  asked about and whether it was made (`ScanTest`, `PullTest`).
   The kind read (`PathKind`) answers from the links, the disk, the
   execute-bit and other-kind fields and the directories the disk holds
   or that a held file's path implies, and refuses only where
@@ -268,7 +272,10 @@
   a body file on the fake disk and the held pull requests: `open` opened
   and read back (the goldens `pr-open.json`, `pr-open-dry-run.json`; the
   state file holding the read-back's body), as a draft and as a dry run,
-  each refusal beside the case that passes and several at once, GitHub
+  each refusal beside the case that passes and several at once, a
+  scratch file the branch adds against the merge base of
+  `origin/<base>` refused with nothing posted and no added-files read
+  with no scratch pattern, GitHub
   refusing or failing the post, a read-back that differs; `ready`
   (`pr-ready.json`, `pr-ready-dry-run.json`) with its refusals and a
   read-back still a draft; `body` never read, moved, unchanged with
@@ -290,7 +297,12 @@
   UTF-8 decode and the normalization (with its idempotence property),
   every clause of the text checks, the wrap rule's thirteen cases, the
   read-back comparison by enumeration of `ReadBackField`, and the open,
-  ready and body plans clause by clause and in order.
+  ready and body plans clause by clause and in order (the open plan's
+  scratch refusals last). `AgentSessionTools.ScratchFilesTest` covers the
+  scratch patterns' match: a file's own name at any depth and never a
+  directory's, a leading dot taken by `*` and `?`, case, the first
+  pattern in order, a bracket class and a literal star, the JSON form;
+  the patterns' parse rules are `ProfileTest`'s.
 - The transcript group: `AgentSessionTools.TranscriptTest` runs the two
   commands on the fakes through their public surface over a disk seeded
   from the files under `test/fixtures/transcript/` (a synthetic session
@@ -463,11 +475,15 @@
 - The wiring (`Console.*`) is outside the suite's reach: `test/Main.hs`
   imports no wiring module (`ModuleRulesTest` checks it, since the hlint
   fence admits any module named `Main`), so a line the wiring alone holds
-  is a coverage gap no test closes. Four such lines feed the pr writes,
+  is a coverage gap no test closes. Five such lines feed the pr writes,
   each the wiring's call of a library function the suite does test: the
-  terms the pre-checks scan with (`terms = scanTerms
-  setting.here.profiles` in `Console.AgentSessionTools.Command.Pull`;
-  `scanTerms` itself is tested in `ScanTest`); the write mode's choice
+  terms the pre-checks scan with (`terms = scanTerms setting.profiles`
+  in `located` in `Console.AgentSessionTools.Setup`, carried by
+  `Located`; `scanTerms` itself is tested in `ScanTest`); the scratch
+  patterns `pr open` checks the branch's added files against, the
+  profile in use's alone (`scratch = scratchPatterns entry` in
+  `located`, carried by `Located`; the check is `PullTest`'s and
+  `Pull.DecisionsTest`'s); the write mode's choice
   of interpreter (`runPullWritesFor mode client` and `runRunWritesFor
   mode client` in `Console.AgentSessionTools.Stack`, a library function
   per write effect, each with a parity case); `pr open`'s base default
@@ -479,8 +495,12 @@
   holds a term, a body carrying it is refused; a `--dry-run` posts
   nothing; `pr open --dry-run --json` with no `--base` under a profile
   with `default-base` carries that base in the request's body, and with
-  neither the usage error names `--base`; and a body refused on two
-  pre-checks prints both stops, then one next line. Two more feed the
+  neither the usage error names `--base`; a body refused on two
+  pre-checks prints both stops, then one next line; and `pr open
+  --dry-run` from a branch adding a file the profile in use's
+  `[scratch]` table names stops with the scratch line and the `git -C
+  ... rm --cached` next line, while a pattern only another profile
+  lists stops nothing. Two more feed the
   transcript commands, the same way: the `[transcript]` table's
   requirement (`transcriptTableRequired` in
   `Console.AgentSessionTools.Setup`, `tableRequired` over
@@ -493,7 +513,7 @@
   profile with no `[transcript]` table, each command stops naming
   `projects-dir, prices`; an id no directory beneath the projects dir
   holds stops naming the dir searched; and a projects dir that is not
-  there stops with exit 6. Four more feed `scan`, the same way, in
+  there stops with exit 6. Five more feed `scan`, the same way, in
   `Console.AgentSessionTools.Command.Doctor`'s `runScan`:
   - the base: `defaultBaseRef` over the `default-base` of the profile
     in use (the one `--profile` names, else the one whose
@@ -506,6 +526,13 @@
     =<< profileInUse setting`, handed to `scan`; there are none when no
     profile is in use, or when it has no `[private]` table; its allow
     cases are `ScanTest`'s;
+  - the scratch patterns of the profile in use alone: `scratch = maybe
+    [] scratchPatterns $ profileInUse setting`; none when no profile is
+    in use or it has no `[scratch]` table; its scratch cases are
+    `ScanTest`'s, and its run at the close is the one `ScanTest`'s
+    coverage-gap note names (a scratch checkout adding `msg2.txt` fails
+    under the profile in use naming `msg*.txt`, and passes when only
+    another profile names it);
   - the stops' printing: `orStops` calling `scanStops`, whose lines are
     `RenderTest`'s.
 

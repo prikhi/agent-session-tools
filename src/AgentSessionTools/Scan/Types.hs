@@ -1,4 +1,5 @@
-{- | The @scan@ types: the report ('ScanReport', with 'scanExit'), a hit
+{- | The @scan@ types: the report ('ScanReport', with 'scanExit'; its
+scratch files are "AgentSessionTools.ScratchFiles"' 'ScratchFile'), a hit
 ('PrivateTermHit'), where it sits ('HitSite'; 'InFileData',
 'InCommitData' and 'InAddedLineData', the record each constructor
 carries; 'matchableFile', the file an allow entry can name for it), how
@@ -27,6 +28,7 @@ import AgentSessionTools.Exit (Exit (..))
 import AgentSessionTools.Git (TrackedKind, quotedByGit)
 import AgentSessionTools.GitHub.Types (Sha)
 import AgentSessionTools.Private (Term)
+import AgentSessionTools.ScratchFiles (ScratchFile)
 
 
 -- | What the scan read, the hits no allow entry allowed, and how many
@@ -50,6 +52,11 @@ data ScanReport = ScanReport
     , allowed :: [AllowedHits]
     -- ^ One per allow entry of the profile in use, in the profile's
     -- order; empty when no profile is in use or it has no allow entry.
+    , scratchFiles :: [ScratchFile]
+    -- ^ The files the branch adds since the merge base (every file of
+    -- @HEAD@ with none) whose names a scratch pattern of the profile in
+    -- use matches, in git's order; empty when the profile in use has no
+    -- pattern. No allow entry touches them.
     }
     deriving stock (Eq, Show, Generic)
 
@@ -57,11 +64,11 @@ data ScanReport = ScanReport
 instance ToJSON ScanReport
 
 
--- | 'Done' when no hit is left after the allow entries; 'SubjectFailed'
--- when one or more is.
+-- | 'Done' when no hit is left after the allow entries and no scratch
+-- file is found; 'SubjectFailed' when either is.
 scanExit :: ScanReport -> Exit
 scanExit report
-    | null report.hits = Done
+    | null report.hits && null report.scratchFiles = Done
     | otherwise = SubjectFailed
 
 

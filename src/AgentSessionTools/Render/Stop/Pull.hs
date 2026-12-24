@@ -8,7 +8,10 @@ was read here, else @pr body N --current@; after a body never read, or
 one that moved since it was read, @pr body N --current@. A text
 refusal names its site (the body file, with the line for a private
 term, or @--title@); a detached @HEAD@ or a branch not pushed names no
-next command, since the push is not a command of this tool.
+next command, since the push is not a command of this tool. A scratch
+file the branch adds names its path; the run's next command is then
+the @git rm --cached@ of every such file, ahead of the already-open
+refusal's.
 -}
 module AgentSessionTools.Render.Stop.Pull
     ( pullStop
@@ -17,6 +20,7 @@ module AgentSessionTools.Render.Stop.Pull
     , pullBodyRefusalStop
     ) where
 
+import Control.Applicative ((<|>))
 import Data.List.NonEmpty (NonEmpty (..))
 import Data.Maybe (listToMaybe, mapMaybe)
 import Data.Text (Text)
@@ -37,7 +41,7 @@ import AgentSessionTools.GitHub.Failure
     , rejectedWords
     , writeFailureClass
     )
-import AgentSessionTools.GitHub.Types (Branch (unBranch), NextCommand, PullNumber, Sha (unSha), numberText)
+import AgentSessionTools.GitHub.Types (Branch (unBranch), NextCommand (..), PullNumber, Sha (unSha), numberText)
 import AgentSessionTools.Private (Hit (..), renderTerm)
 import AgentSessionTools.Profile (ProfileName)
 import AgentSessionTools.Pull.Failure (PullError (..), pullBodyCurrentNext, pullBodyNext)
@@ -55,7 +59,8 @@ import AgentSessionTools.Pull.Types
     , readBackFieldName
     )
 import AgentSessionTools.Render.Stop (Stop (..), doctorNext, gitHubStop, stateStop)
-import AgentSessionTools.Text (count, showText)
+import AgentSessionTools.ScratchFiles (ScratchFile (..), renderScratchPattern)
+import AgentSessionTools.Text (count, quoted, showText)
 
 
 -- | A @pr@ command could not read GitHub, write to it, read its write
@@ -123,18 +128,30 @@ pullStop command profile = \case
 
 
 -- | @open@ refused, one line per refusal in the order found, for the
--- command (as the stop prints it: @pr open@). The next command follows
--- the already-open refusal's saved-body standing: @pr body N FILE@
--- (the body file the call gave) for a body read here, else @pr body N
--- --current@, under the profile; none without that refusal. The text
+-- command (as the stop prints it: @pr open@), the body file the call
+-- gave and the checkout root. The next command: when a scratch file is
+-- among the refusals, @git -C '<root>' rm --cached -- '<path>' ...@
+-- naming every scratch file in order (the file stays on disk; the
+-- branch loses it first, whether or not a pull request is open);
+-- else the already-open refusal's, by its saved-body standing: @pr body
+-- N FILE@ (the body file) for a body read here, else @pr body N
+-- --current@, under the profile; none without either refusal. The text
 -- refusals as 'textStop' names them; a detached @HEAD@ names its commit
 -- and asks for a branch; a branch not pushed names it and, when origin
 -- has the branch at another commit, both commits, else that origin has
--- no such branch here (never pushed, or not fetched since).
-pullOpenRefusalStop :: Text -> Maybe ProfileName -> FilePath -> NonEmpty OpenRefusal -> NonEmpty Stop
-pullOpenRefusalStop command profile file refusals = withNext next $ fmap stopOf refusals
+-- no such branch here (never pushed, or not fetched since); a scratch
+-- file names its path and the pattern its name matched.
+pullOpenRefusalStop :: Text -> Maybe ProfileName -> FilePath -> FilePath -> NonEmpty OpenRefusal -> NonEmpty Stop
+pullOpenRefusalStop command profile file root refusals = withNext next $ fmap stopOf refusals
   where
-    next = listToMaybe $ mapMaybe alreadyOpenNext $ NE.toList refusals
+    next = scratchNext <|> listToMaybe (mapMaybe alreadyOpenNext $ NE.toList refusals)
+    scratchNext = case [found.path | ScratchFileAdded found <- NE.toList refusals] of
+        [] -> Nothing
+        paths ->
+            Just $
+                NextCommand $
+                    T.unwords $
+                        ["git", "-C", quoted $ T.pack root, "rm", "--cached", "--"] <> map (quoted . T.pack) paths
     alreadyOpenNext = \case
         PullAlreadyOpen open -> Just $ case open.savedBodyStanding of
             BodySaved -> pullBodyNext profile open.number file
@@ -142,7 +159,19 @@ pullOpenRefusalStop command profile file refusals = withNext next $ fmap stopOf 
         OpenTextRefused _ -> Nothing
         HeadDetached _ -> Nothing
         BranchNotPushed _ -> Nothing
+        ScratchFileAdded _ -> Nothing
     stopOf = \case
+        ScratchFileAdded found ->
+            Stop
+                { command
+                , what = "the branch adds a scratch file"
+                , site = T.pack found.path
+                , why =
+                    "its name matches the profile's scratch pattern "
+                        <> renderScratchPattern found.matchedBy
+                        <> "; remove it from the branch, commit, push, then open"
+                , next = Nothing
+                }
         OpenTextRefused refused -> textStop command file refused
         HeadDetached sha ->
             Stop

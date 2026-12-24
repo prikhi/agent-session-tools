@@ -26,7 +26,7 @@ import Data.Text qualified as T
 import Hedgehog.Gen qualified as Gen
 import Hedgehog.Range qualified as Range
 
-import AgentSessionTools.Build (branch, fullSha, login, pullFrom, summaryWith, term, title, utc)
+import AgentSessionTools.Build (branch, fullSha, login, pullFrom, scratchPattern, summaryWith, term, title, utc)
 import AgentSessionTools.Git (RemoteStanding (..))
 import AgentSessionTools.GitHub.Pull (NewPull (..), PullHead (..), PullRequest (..), PullState (..))
 import AgentSessionTools.GitHub.Types
@@ -70,6 +70,7 @@ import AgentSessionTools.Pull.Types
     , TextRefusedData (..)
     , bodyLimit
     )
+import AgentSessionTools.ScratchFiles (ScratchFile (..))
 
 
 -- | The checks.
@@ -347,35 +348,55 @@ readBackTests =
 openPlanTests :: [TestTree]
 openPlanTests =
     [ testCase "nothing refused: the pull request from the branch into the base, the body normalized, as asked" $
-        openPlan terms (facts "Add" (Decoded "Body. \n") (Just pushed))
+        openPlan terms [] (facts "Add" (Decoded "Body. \n") (Just pushed))
             @?= Right
                 NewPull {head = topic, base = branch "main", title = title "Add", body = "Body.", readiness = Draft}
     , testCase "each refusal alone, by constructor: the title's text, the body's, no branch, not pushed, open" $ do
-        openPlan terms (facts "secret-host" (Decoded "Body.") (Just pushed))
+        openPlan terms [] (facts "secret-host" (Decoded "Body.") (Just pushed))
             @?= Left (inTitle (PrivateTermFound Hit {line = 1, text = "secret-host", term = term "secret-host"}) :| [])
-        openPlan terms (facts "Add" (NotUtf8At 3) (Just pushed)) @?= Left (inBody (NotUtf8 3) :| [])
-        openPlan terms (facts "Add" (Decoded "Body.") Nothing) @?= Left (HeadDetached headA :| [])
-        openPlan terms (facts "Add" (Decoded "Body.") (Just pushed {standing = NotPushed}))
+        openPlan terms [] (facts "Add" (NotUtf8At 3) (Just pushed)) @?= Left (inBody (NotUtf8 3) :| [])
+        openPlan terms [] (facts "Add" (Decoded "Body.") Nothing) @?= Left (HeadDetached headA :| [])
+        openPlan terms [] (facts "Add" (Decoded "Body.") (Just pushed {standing = NotPushed}))
             @?= Left (notPushed Nothing :| [])
-        openPlan terms (facts "Add" (Decoded "Body.") (Just pushed {standing = PushedElsewhere headB}))
+        openPlan terms [] (facts "Add" (Decoded "Body.") (Just pushed {standing = PushedElsewhere headB}))
             @?= Left (notPushed (Just headB) :| [])
-        openPlan terms (facts "Add" (Decoded "Body.") (Just pushed {openFrom = [open6 Nothing]}))
+        openPlan terms [] (facts "Add" (Decoded "Body.") (Just pushed {openFrom = [open6 Nothing]}))
             @?= Left (alreadyOpen6 NoBodySaved :| [])
         -- A body of the open one saved here: the refusal says so.
-        openPlan terms (facts "Add" (Decoded "Body.") (Just pushed {openFrom = [open6 $ Just $ SavedBody "Other."]}))
+        openPlan terms [] (facts "Add" (Decoded "Body.") (Just pushed {openFrom = [open6 $ Just $ SavedBody "Other."]}))
             @?= Left (alreadyOpen6 BodySaved :| [])
     , testCase "the order: the title's refusals, then the body's, then the branch's, not pushed before open" $ do
         let unpushedOpen = pushed {standing = NotPushed, openFrom = [open6 Nothing]}
-            every = openPlan terms (facts "secret-host" (Decoded "a\nb") (Just unpushedOpen))
+            every = openPlan terms [] (facts "secret-host" (Decoded "a\nb") (Just unpushedOpen))
         fmap (map constructorWord . toList') (either Right Left every)
             @?= Right ["OpenTextRefused InTitle", "OpenTextRefused InBody", "BranchNotPushed", "PullAlreadyOpen"]
     , testCase "a detached HEAD lists nothing else of the branch: its one refusal beside the text's" $
-        openPlan terms (facts "Add" (NotUtf8At 0) Nothing) @?= Left (inBody (NotUtf8 0) :| [HeadDetached headA])
+        openPlan terms [] (facts "Add" (NotUtf8At 0) Nothing) @?= Left (inBody (NotUtf8 0) :| [HeadDetached headA])
     , testCase "every open pull request from the branch is refused, one line each, with the branch pushed at HEAD" $
-        openPlan terms (facts "Add" (Decoded "Body.") (Just pushed {openFrom = [open6 Nothing, open7]}))
+        openPlan terms [] (facts "Add" (Decoded "Body.") (Just pushed {openFrom = [open6 Nothing, open7]}))
             @?= Left (alreadyOpen6 NoBodySaved :| [alreadyOpen7])
+    , testCase "an added file whose name a scratch pattern matches is refused, with its path and pattern" $ do
+        let adding = (facts "Add" (Decoded "Body.") (Just pushed)) {addedFiles = ["src/a.hs", "msg2.txt"]}
+        openPlan terms scratch adding @?= Left (scratchAdded "msg2.txt" "msg*.txt" :| [])
+        -- The control: the same added files with no pattern, and with patterns no added file matches.
+        openPlan terms [] adding @?= openPlan terms [] (facts "Add" (Decoded "Body.") (Just pushed))
+        openPlan terms scratch adding {addedFiles = ["src/a.hs"]}
+            @?= openPlan terms [] (facts "Add" (Decoded "Body.") (Just pushed))
+    , testCase "every scratch file is refused, in the added files' order, each by the first pattern it matches" $ do
+        let adding = (facts "Add" (Decoded "Body.") (Just pushed)) {addedFiles = ["x.patch", "docs/msg.txt", "a.hs"]}
+        openPlan terms (scratch <> [scratchPattern "*.txt"]) adding
+            @?= Left (scratchAdded "x.patch" "*.patch" :| [scratchAdded "docs/msg.txt" "msg*.txt"])
+    , testCase "the order: the scratch files come last, after the branch's refusals and the open one's" $ do
+        let refusedAll =
+                (facts "secret-host" (Decoded "Body.") (Just pushed {standing = NotPushed, openFrom = [open6 Nothing]}))
+                    { addedFiles = ["msg.txt"]
+                    }
+        fmap (map constructorWord . toList') (either Right Left $ openPlan terms scratch refusedAll)
+            @?= Right ["OpenTextRefused InTitle", "BranchNotPushed", "PullAlreadyOpen", "ScratchFileAdded"]
     ]
   where
+    scratch = [scratchPattern "msg*.txt", scratchPattern "*.patch"]
+    scratchAdded path source = ScratchFileAdded ScratchFile {path, matchedBy = scratchPattern source}
     facts titleText decoded branchFacts =
         OpenFacts
             { title = title titleText
@@ -384,6 +405,7 @@ openPlanTests =
             , readiness = Draft
             , headSha = headA
             , branch = branchFacts
+            , addedFiles = []
             }
     pushed = BranchFacts {name = topic, standing = PushedAtCommit, openFrom = []}
     notPushed remoteHead = BranchNotPushed BranchNotPushedData {branch = topic, localHead = headA, remoteHead}
@@ -399,6 +421,7 @@ openPlanTests =
         HeadDetached _ -> "HeadDetached"
         BranchNotPushed _ -> "BranchNotPushed"
         PullAlreadyOpen _ -> "PullAlreadyOpen"
+        ScratchFileAdded _ -> "ScratchFileAdded"
 
 
 -- | 'readyPlan': the node id, and each refusal in order.

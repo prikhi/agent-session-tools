@@ -82,7 +82,7 @@ import AgentSessionTools.GitHub.Types
     , PullNumber
     , Readiness (..)
     , Repository
-    , Sha
+    , Sha (..)
     , ghostLogin
     , parseNonZeroExit
     )
@@ -274,6 +274,11 @@ data FakeCheckout = FakeCheckout
     -- ^ Every commit @HEAD@ reaches, newest first.
     , added :: [AddedLine]
     -- ^ The lines the commits of the history added, newest commit first.
+    , addedFiles :: Map (Maybe Sha) [FilePath]
+    -- ^ The files @HEAD@ adds against each base asked about ('Nothing':
+    -- no base, every file of @HEAD@). A base not here fails the read, as
+    -- git fails a diff from a revision it does not know, so a test sees
+    -- both which base the read asked about and whether it was made.
     }
 
 
@@ -291,6 +296,7 @@ fakeCheckout root origin headSha =
         , bases = Map.empty
         , history = []
         , added = []
+        , addedFiles = Map.empty
         }
 
 
@@ -694,7 +700,16 @@ runGitFake = interpret_ $ \case
     CommitsSince root base -> inCheckout root ReadCommits $ \held -> since base held
     AddedLinesSince root base -> inCheckout root ReadAddedLines $ \held ->
         [line | line <- held.added, line.commit `elem` map (.sha) (since base held)]
+    AddedFilesSince root base -> do
+        answered <- inCheckout root ReadAddedFiles $ \held -> Map.lookup base held.addedFiles
+        pure $ answered >>= maybe (Left $ unknown base) Right
   where
+    -- The read of a base the checkout's map lacks, failed as git fails
+    -- on a revision it does not know.
+    unknown base =
+        GitExited
+            GitExitedData {read = ReadAddedFiles, code = code128, line = "fatal: bad revision " <> revision base}
+    revision = maybe "HEAD" (.unSha)
     since base held = maybe held.history (\sha -> takeWhile ((/= sha) . (.sha)) held.history) base
     inCheckout :: (FakeState es) => FilePath -> GitRead -> (FakeCheckout -> a) -> Eff es (Either GitFailure a)
     inCheckout directory which reply = do

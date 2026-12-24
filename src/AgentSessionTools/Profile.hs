@@ -57,6 +57,7 @@ module AgentSessionTools.Profile
     , Puppeteer (..)
     , PrivateProfile (..)
     , AllowEntry (..)
+    , ScratchProfile (..)
     , parseProfile
 
       -- * The profiles on the machine
@@ -126,6 +127,7 @@ import AgentSessionTools.Profile.Types
     , Puppeteer (..)
     , RecentRuns (..)
     , RepositoryProfile (..)
+    , ScratchProfile (..)
     , TranscriptProfile (..)
     , WatchProfile (..)
     , literalPattern

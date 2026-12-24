@@ -2,7 +2,8 @@
 the body file read as UTF-8 ('decodeBody'), the body as it is sent
 ('normalizeBody'), the text checks ('checkText': the private terms in a
 title or a body; for a body, the size and the wrap), and each writing
-command's plan over the facts it read ('openPlan', 'readyPlan',
+command's plan over the facts it read ('openPlan', with the scratch
+files the branch adds among its refusals; 'readyPlan',
 'bodyPlan'). The open and body plans return every refusal of a run at
 once. Pure; the shared reads are in
 "AgentSessionTools.Pull.Internal.Read".
@@ -53,6 +54,7 @@ import AgentSessionTools.Pull.Types
     , TextRefusedData (..)
     , bodyLimit
     )
+import AgentSessionTools.ScratchFiles (ScratchPattern, scratchFilesAmong)
 import AgentSessionTools.Text (textLines)
 
 
@@ -130,6 +132,11 @@ data OpenFacts = OpenFacts
     , branch :: Maybe BranchFacts
     -- ^ The current branch and what was read about it; 'Nothing' when
     -- @HEAD@ is detached.
+    , addedFiles :: [FilePath]
+    -- ^ The files @HEAD@ adds against its merge base with
+    -- @origin/\<base\>@ (every file of @HEAD@ with no merge base), in
+    -- git's order; empty when there is no scratch pattern, since then
+    -- they are not read.
     }
     deriving stock (Eq, Show)
 
@@ -164,16 +171,19 @@ data OpenFromHead = OpenFromHead
 -- once, in this order: the title's text refusals; the body's (a file
 -- that is not UTF-8 is the body's only refusal); a detached @HEAD@ is a
 -- refusal on its own; on a branch, the branch not pushed at @HEAD@ and
--- a pull request already open from it are each one. From a one-line
--- title, a UTF-8 body of one paragraph, a branch pushed at @HEAD@ and
--- nothing open from it, the pull request from that branch into the
--- base with the body normalized.
-openPlan :: [Term] -> OpenFacts -> Either (NonEmpty OpenRefusal) NewPull
-openPlan terms facts = do
-    ((), (body, branch)) <- both titleChecked $ both bodyChecked branchChecked
+-- a pull request already open from it are each one; last, one per added
+-- file whose own name a scratch pattern matches ('scratchFilesAmong'
+-- over the patterns given, in the files' order). From a one-line
+-- title, a UTF-8 body of one paragraph, a branch pushed at @HEAD@,
+-- nothing open from it and no scratch file added, the pull request from
+-- that branch into the base with the body normalized.
+openPlan :: [Term] -> [ScratchPattern] -> OpenFacts -> Either (NonEmpty OpenRefusal) NewPull
+openPlan terms scratch facts = do
+    (((), (body, branch)), ()) <- both (both titleChecked $ both bodyChecked branchChecked) scratchChecked
     Right
         NewPull {head = branch, base = facts.base, title = facts.title, body, readiness = facts.readiness}
   where
+    scratchChecked = refusing $ map ScratchFileAdded $ scratchFilesAmong scratch facts.addedFiles
     titleChecked = refusing $ map OpenTextRefused $ checkText terms InTitle facts.title.unTitle
     bodyChecked = case facts.decoded of
         NotUtf8At offset -> Left $ OpenTextRefused (notUtf8 offset) :| []

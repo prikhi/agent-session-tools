@@ -39,7 +39,9 @@ import AgentSessionTools.Pull.Internal.Read
     , writtenPull
     )
 import AgentSessionTools.Pull.Internal.ReadBack (Expected (..))
+import AgentSessionTools.Pull.State (pullStateFile)
 import AgentSessionTools.Pull.Types (BodyRefusal, PullBodyCurrentReport (..), PullBodyReport (..))
+import AgentSessionTools.State (StateDir)
 
 
 -- | What @body N FILE@ reads, checks and posts.
@@ -53,9 +55,9 @@ data BodyInput = BodyInput
     , terms :: [Term]
     -- ^ Every private term: every profile's, and the ones built into the
     -- tool ('AgentSessionTools.Private.heldTerms').
-    , stateFile :: FilePath
-    -- ^ The state file @pulls/\<pr\>.json@: the body last read, and
-    -- where the read-back's body is saved.
+    , stateDir :: StateDir
+    -- ^ The state dir, whose @pulls/\<pr\>.json@ holds the body last
+    -- read and is where the read-back's body is saved.
     }
     deriving stock (Eq, Show)
 
@@ -73,7 +75,7 @@ replacePullBody
     => BodyInput -> Eff es (Either PullError (Either (NonEmpty BodyRefusal) PullBodyReport))
 replacePullBody input = runExceptT $ do
     decoded <- readBodyFile input.bodyFile
-    saved <- readSavedBody input.stateFile
+    saved <- readSavedBody stateFile
     current <- readPull input.repository input.number
     case bodyPlan input.terms BodyFacts {decoded, saved, current} of
         Left refusals -> pure $ Left refusals
@@ -84,9 +86,10 @@ replacePullBody input = runExceptT $ do
                 -- The reply's pull request is not used: the read-back is read instead.
                 Posted _ -> do
                     pull <- readBackAgainst input.repository input.number (expected current body) Nothing
-                    saveBody input.stateFile pull
+                    saveBody stateFile pull
                     pure $ Right $ BodyReplaced $ writtenPull pull
   where
+    stateFile = pullStateFile input.stateDir input.number
     -- What the read-back must show: the pull request as read before
     -- the write (its open state among the fields), with the body
     -- replaced; the write's own reply is not compared (the Nothing above).
@@ -107,8 +110,8 @@ data CurrentInput = CurrentInput
     -- ^ The repository the command's profile names.
     , number :: PullNumber
     -- ^ The pull request's number.
-    , stateFile :: FilePath
-    -- ^ The state file @pulls/\<pr\>.json@ the body is saved to.
+    , stateDir :: StateDir
+    -- ^ The state dir, whose @pulls/\<pr\>.json@ the body is saved to.
     }
     deriving stock (Eq, Show)
 
@@ -122,5 +125,5 @@ currentBody
     => CurrentInput -> Eff es (Either PullError PullBodyCurrentReport)
 currentBody input = runExceptT $ do
     pull <- readPull input.repository input.number
-    saveBody input.stateFile pull
+    saveBody (pullStateFile input.stateDir input.number) pull
     pure PullBodyCurrentReport {number = input.number, body = pull.body}

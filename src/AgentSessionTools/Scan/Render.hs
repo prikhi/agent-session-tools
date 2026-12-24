@@ -3,7 +3,9 @@
 files it may appear in. The hits it allows are left out of the report's
 hits: they neither fail the verdict nor print a hit line. The text is
 the verdict with the counts, then one aligned line per hit: its kind,
-its site and the term as configured; then one aligned line per allow
+its site and the term as configured; then one aligned line per scratch
+file the branch adds: @scratch@, its path and the pattern its name
+matched; then one aligned line per allow
 entry: its files, its term and how many hits it allowed, 0 included. An
 entry's count covers the files on disk and the lines commits added to
 them, so one occurrence can count twice, and the verdict's allowed
@@ -11,7 +13,10 @@ count is those counts summed. When the entries' total is not 0 the
 verdict counts the allowed hits before the files and commits: on OK
 every hit was allowed (@all allowed@); on FAIL the allowed hits are
 counted apart from the hits listed (@plus N allowed@). At 0, OK reads
-@no private term@ and FAIL counts the listed hits only. The tool's own
+@no private term@ and FAIL counts the listed hits only. When the
+branch adds one or more scratch files, the verdict is FAIL and opens
+with their count (@FAIL: 1 scratch file added by the branch; @), the
+terms clause following as it would read after its marker. The tool's own
 words are ASCII, and the first line says whether the scan found a
 private term that no allow entry allows. A path and a term come from
 git or the profile, not the tool: a character in them that would break
@@ -38,12 +43,18 @@ import AgentSessionTools.Scan
     , PrivateTermHit (..)
     , ScanReport (..)
     )
+import AgentSessionTools.ScratchFiles (ScratchFile (..), renderScratchPattern)
 import AgentSessionTools.Text (count, plainText, showText)
 
 
 -- | The verdict, then one line per hit: where, and the term; then one
+-- line per scratch file: its path and the pattern; then one
 -- line per allow entry: its files, its term, and how many hits it
--- allowed (not counted as hits, so they do not fail the scan). From a
+-- allowed (not counted as hits, so they do not fail the scan). With
+-- @msg2.txt@ found by @msg*.txt@ and no hit over one file and one
+-- commit, the text is
+-- @FAIL: 1 scratch file added by the branch; no private term in 1 file and 1 commit@,
+-- then @scratch msg2.txt  msg*.txt@. From a
 -- report of one hit of @secret-host@ in @src/a.hs@ line 12 over three
 -- files and two commits, with an entry for the term @me@ in @a.cabal@
 -- that allowed two hits, the text is
@@ -52,19 +63,29 @@ import AgentSessionTools.Text (count, plainText, showText)
 -- @allowed a.cabal  me  2 hits@.
 renderScan :: ScanReport -> Text
 renderScan report =
-    T.unlines $ [verdict] <> map hitLine report.hits <> map allowedLine report.allowed
+    T.unlines $
+        [verdict]
+            <> map hitLine report.hits
+            <> map scratchLine report.scratchFiles
+            <> map allowedLine report.allowed
   where
+    -- A scratch file fails the scan, so when one is found the verdict
+    -- opens FAIL with their count before the terms clause, whatever the
+    -- terms found.
+    verdict = case report.scratchFiles of
+        [] -> marker <> ": " <> termsClause
+        found -> "FAIL: " <> count (length found) "scratch file" <> " added by the branch; " <> termsClause
+    marker = if null report.hits then "OK" else "FAIL"
     -- The allowed hits go on the verdict line when their total is not 0,
     -- so the first line alone shows that allowed terms are still in the
     -- files, even on OK; the line says "no private term" only when none
     -- was found.
-    verdict = case (length report.hits, sum $ map (.hitsAllowed) report.allowed) of
-        (0, 0) -> "OK: no private term in " <> scanned
-        (0, total) -> "OK: " <> count total "private term hit" <> ", all allowed, in " <> scanned
-        (found, 0) -> "FAIL: " <> count found "private term hit" <> " in " <> scanned
+    termsClause = case (length report.hits, sum $ map (.hitsAllowed) report.allowed) of
+        (0, 0) -> "no private term in " <> scanned
+        (0, total) -> count total "private term hit" <> ", all allowed, in " <> scanned
+        (found, 0) -> count found "private term hit" <> " in " <> scanned
         (found, total) ->
-            "FAIL: "
-                <> count found "private term hit"
+            count found "private term hit"
                 <> ", plus "
                 <> showText total
                 <> " allowed, in "
@@ -91,6 +112,12 @@ renderScan report =
             <> T.justifyLeft siteWidth ' ' (site hit.site)
             <> "  "
             <> termText hit.term
+    scratchLine found =
+        T.justifyLeft 8 ' ' "scratch"
+            <> T.justifyLeft scratchWidth ' ' (plainText $ T.pack found.path)
+            <> "  "
+            <> plainText (renderScratchPattern found.matchedBy)
+    scratchWidth = maximum $ 1 : map (T.length . plainText . T.pack . (.path)) report.scratchFiles
     allowedLine entry =
         T.justifyLeft 8 ' ' "allowed"
             <> T.justifyLeft filesWidth ' ' (files entry)

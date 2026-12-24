@@ -19,7 +19,13 @@ skipped. A hit an entry allows is left out of the report's hits and
 counted under the first entry that allows it. An entry allows a hit
 whose term equals its own up to letter case, with both or neither
 matching only at a word's end (@matchesAlike@ in
-"AgentSessionTools.Private"). Why the scan could not run is 'ScanError',
+"AgentSessionTools.Private"). The input also carries the scratch
+patterns of the profile in use (none when no profile is in use or it has
+no @[scratch]@ table); when it has one or more, the files the branch adds
+since the same merge base (every file of @HEAD@ with none) are read, and
+each whose own name a pattern matches is a scratch file of the report
+('scratchFilesAmong' in "AgentSessionTools.ScratchFiles"), which fails
+the scan as a hit does. Why the scan could not run is 'ScanError',
 with its exit function 'scanErrorExit'. The report, with 'scanExit', and
 the hit and allow types are "AgentSessionTools.Scan.Types", re-exported
 here; what the allow entries decide, and what is never allowed, is
@@ -66,6 +72,7 @@ import AgentSessionTools.Git
     , GitFailure
     , TrackedFile (..)
     , TrackedKind (..)
+    , addedFilesSince
     , addedLinesSince
     , commitsSince
     , isFile
@@ -86,6 +93,7 @@ import AgentSessionTools.Scan.Types
     , ScanReport (..)
     , scanExit
     )
+import AgentSessionTools.ScratchFiles (ScratchPattern, scratchFilesAmong)
 import AgentSessionTools.Text (decodeLenient, isBinary)
 
 
@@ -109,6 +117,10 @@ data ScanInput = ScanInput
     , allow :: [AllowEntry]
     -- ^ The allow entries of the profile in use alone; empty when no
     -- profile is in use or it has none.
+    , scratch :: [ScratchPattern]
+    -- ^ The scratch patterns of the profile in use alone; empty when no
+    -- profile is in use or it has no @[scratch]@ table, and then the
+    -- files the branch adds are not read.
     }
     deriving stock (Eq, Show)
 
@@ -142,7 +154,8 @@ scanErrorExit = \case
 
 -- | Scan the tracked files, then the commits since the merge base: each
 -- commit's message and the lines it added; the hits the allow entries
--- allowed are counted apart. Answers a 'ScanError' when git gave no
+-- allowed are counted apart. With scratch patterns, the files the branch
+-- adds since that base are read and matched too. Answers a 'ScanError' when git gave no
 -- answer, a tracked file could not be read, or an allow entry names a
 -- path git does not track as a file or a symbolic link
 -- ('allowEntryMayName'), spelled as git lists it: an untracked path (a
@@ -156,6 +169,7 @@ scan input = runExceptT $ do
     base <- git $ mergeBase input.root input.base
     commits <- git $ commitsSince input.root base
     added <- git $ addedLinesSince input.root base
+    addedFiles <- if null input.scratch then pure [] else git $ addedFilesSince input.root base
     let (hits, allowed) =
             allowHits input.allow $ scanned.hits <> concatMap (commitHits added) commits
     pure
@@ -167,6 +181,7 @@ scan input = runExceptT $ do
             , commitsScanned = length commits
             , hits
             , allowed
+            , scratchFiles = scratchFilesAmong input.scratch addedFiles
             }
   where
     git :: (Monad m) => m (Either GitFailure a) -> ExceptT ScanError m a
