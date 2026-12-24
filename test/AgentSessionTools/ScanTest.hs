@@ -3,7 +3,11 @@ added, on the fake checkout and on scratch repositories; a binary file,
 a symbolic link and a submodule skipped and counted; a tracked file gone
 from the disk left out; the two terms built into the tool always among
 the terms, pinned by independent spellings; the union of every profile's
-terms; the scan with no merge base; the allow entries (a term allowed at
+terms; the scan with no merge base (every commit read, the verdict's
+clause naming the ref under OK and FAIL, with scratch patterns and
+without, the report's last line the fetch of a branch base and none for
+@origin/HEAD@; on a @--depth 1@ clone of a branch, the base's own file a
+scratch line until that fetch runs); the allow entries (a term allowed at
 the named paths and a hit everywhere else; the counts; terms equal up to
 letter case; a term ending in @\\b@ kept apart from the same term without
 it; an allow path git does not track as a file or a symbolic link (an
@@ -21,7 +25,7 @@ the @--json@ form.
 Coverage gaps: the wiring's five lines in
 "Console.AgentSessionTools.Command.Doctor" (@runScan@) are outside the
 suite's reach, as every wiring module is. They are: the base from the
-profile in use (@defaultBaseRef@); the terms ('scanTerms'); the allow
+profile in use (its @default-base@); the terms ('scanTerms'); the allow
 entries of the profile in use alone (@profileInUse@); the scratch
 patterns of the profile in use alone (@scratchPatterns@ over
 @profileInUse@); the stops'
@@ -69,7 +73,14 @@ import Data.Map.Strict qualified as Map
 import Data.Text qualified as T
 import Data.Text.Encoding qualified as TE
 
-import AgentSessionTools.Assert (assertPlainAscii, assertRight)
+import AgentSessionTools.Assert
+    ( assertContains
+    , assertLastLine
+    , assertNotContains
+    , assertPlainAscii
+    , assertRight
+    , assertVerdictAscii
+    )
 import AgentSessionTools.Build (branch, fullSha, scratchPattern)
 import AgentSessionTools.Cli.Doctor (scanExitHelp, scanRequests)
 import AgentSessionTools.Exit (Exit (..), exitCode)
@@ -97,6 +108,7 @@ import AgentSessionTools.Git
     , runGitProcess
     )
 import AgentSessionTools.GitHub.Fake (runActivityFake, runPullsFake)
+import AgentSessionTools.GitHub.Types (NextCommand (..))
 import AgentSessionTools.Golden (assertGolden)
 import AgentSessionTools.Private (Term, attributionLine, attributionTrailer, heldTerms, parseTerm, renderTerm)
 import AgentSessionTools.Process (runProcessIO)
@@ -116,6 +128,8 @@ import AgentSessionTools.Scan
     , InAddedLineData (..)
     , InCommitData (..)
     , InFileData (..)
+    , MergeBaseLookup (..)
+    , MergeBaseMissingData (..)
     , PrivateTermHit (..)
     , ScanError (..)
     , ScanInput (..)
@@ -146,6 +160,7 @@ tests =
                         runScan scratchWorld $
                             ScanInput {root, base = mainBase, terms, allow = [], scratch = scratchPatterns}
                 report.scratchFiles @?= [ScratchFile {path = "msg2.txt", matchedBy = scratchPattern "msg*.txt"}]
+                assertEqual "the merge base found with origin/main" (MergeBaseFound oldest) report.mergeBase
                 report.filesScanned @?= 1
                 report.binariesSkipped @?= 1
                 report.commitsScanned @?= 1
@@ -189,6 +204,139 @@ tests =
                     runScan noBase ScanInput {root, base = headBase, terms = [], allow = [], scratch = scratchPatterns}
             report.scratchFiles @?= [ScratchFile {path = "x.patch", matchedBy = scratchPattern "*.patch"}]
         , testCase
+            ( "with no merge base the verdict ends with the clause naming the ref, under OK and under FAIL, with"
+                <> " scratch patterns and without; the marker is the hits' and the scratch files' as with one"
+            )
+            $ do
+                let clause = "; no merge base with origin/HEAD here, so every commit and every file of HEAD were read"
+                    addingAll paths held = held {addedFiles = Map.fromList [(Nothing, paths)]}
+                    clean =
+                        fakeWorld
+                            { disk = Map.fromList [(root <> "/a.txt", "fine\n")]
+                            , checkout =
+                                fmap
+                                    (\held -> (addingAll ["src/new.hs"] held) {history = [Commit newest "Clean"]})
+                                    fakeWorld.checkout
+                            }
+                    dirty = fakeWorld {checkout = fmap (addingAll ["x.patch"]) fakeWorld.checkout}
+                    verdictOf world patterns = do
+                        let input =
+                                ScanInput {root, base = headBase, terms = [secretHost], allow = [], scratch = patterns}
+                        report <- assertRight $ runScan world input
+                        assertVerdictAscii $ renderScan report
+                        pure $ T.takeWhile (/= '\n') $ renderScan report
+                okBare <- verdictOf clean []
+                okBare @?= "OK: no private term in 1 file and 1 commit" <> clause
+                okPatterns <- verdictOf clean scratchPatterns
+                okPatterns @?= "OK: no private term in 1 file and 1 commit" <> clause
+                failBare <- verdictOf dirty []
+                failBare @?= "FAIL: 2 private term hits in 1 file and 2 commits (1 binary file skipped)" <> clause
+                failPatterns <- verdictOf dirty scratchPatterns
+                failPatterns
+                    @?= "FAIL: 1 scratch file added by the branch; 2 private term hits in 1 file and 2 commits"
+                        <> " (1 binary file skipped)"
+                        <> clause
+        , testCase
+            ( "with no merge base with a branch base, the report's last line is the fetch next line, after the"
+                <> " hit, scratch and allowed lines; with origin/HEAD there is no next line"
+            )
+            $ do
+                let world =
+                        fakeWorld
+                            { checkout =
+                                fmap
+                                    (\held -> held {addedFiles = Map.fromList [(Nothing, ["x.patch"])]})
+                                    fakeWorld.checkout
+                            }
+                    inputWith patterns base =
+                        ScanInput
+                            { root
+                            , base
+                            , terms = [secretHost]
+                            , allow = [AllowEntry {term = secretHost, paths = "a.txt" :| []}]
+                            , scratch = patterns
+                            }
+                    input = inputWith scratchPatterns
+                onBranch <- assertRight $ runScan world $ input developBase
+                let fetch =
+                        "git -C '/srv/example-repo' fetch --deepen=2147483647 origin"
+                            <> " '+refs/heads/develop:refs/remotes/origin/develop'"
+                    developRef = BaseRef "origin/develop"
+                assertEqual
+                    "the report names the ref and carries the branch's fetch"
+                    (MergeBaseMissing MergeBaseMissingData {base = developRef, fetch = Just $ NextCommand fetch})
+                    onBranch.mergeBase
+                assertGolden "scan-no-merge-base.json" onBranch
+                let text = renderScan onBranch
+                assertContains
+                    "; no merge base with origin/develop here, so every commit and every file of HEAD were read"
+                    (T.takeWhile (/= '\n') text)
+                map (T.takeWhile (/= ' ')) (drop 1 $ T.lines text) @?= ["commit", "scratch", "allowed", "next:"]
+                assertLastLine ("next: " <> fetch) text
+                -- With no scratch pattern the fact and its fetch are the same.
+                bare <- assertRight $ runScan world $ inputWith [] developBase
+                assertLastLine ("next: " <> fetch) $ renderScan bare
+                onHead <- assertRight $ runScan world $ input headBase
+                assertEqual
+                    "origin/HEAD names no branch to fetch"
+                    (MergeBaseMissing MergeBaseMissingData {base = BaseRef "origin/HEAD", fetch = Nothing})
+                    onHead.mergeBase
+                assertContains "; no merge base with origin/HEAD here" $ renderScan onHead
+                assertNotContains "next:" $ renderScan onHead
+        , testCase
+            ( "on a --depth 1 clone of a branch, no merge base with origin/main: the base's own keep.patch is a"
+                <> " scratch line, the verdict names the missing base and the fetch is the last line; once that"
+                <> " fetch runs, no scratch file, no clause and no next line"
+            )
+            $ withScratchRepo
+            $ \repo -> do
+                writeIn repo "keep.patch" "the base's own\n"
+                _ <- commitIn repo "Add the base's own patch"
+                _ <- gitIn repo ["push", "-q", "origin", "main"]
+                _ <- gitIn repo ["checkout", "-q", "-b", "feature"]
+                writeIn repo "f.txt" "the branch's own\n"
+                _ <- commitIn repo "Add the branch's file"
+                _ <- gitIn repo ["push", "-q", "origin", "feature"]
+                let temp = takeDirectory repo
+                    shallow = temp </> "shallow"
+                    originUrl = "file://" <> T.pack (temp </> "origin.git")
+                -- A --depth 1 clone of one branch fetches that branch alone, so origin/main is never fetched.
+                _ <- gitIn temp ["clone", "-q", "--depth", "1", "--branch", "feature", originUrl, T.pack shallow]
+                let fetchWords = ["fetch", "--deepen=2147483647", "origin", "+refs/heads/main:refs/remotes/origin/main"]
+                    scanShallow =
+                        assertRight
+                            =<< runEff
+                                ( runFilesIO $
+                                    runProcessIO $
+                                        runGitProcess $
+                                            scan
+                                                ScanInput
+                                                    { root = shallow
+                                                    , base = mainBase
+                                                    , terms = []
+                                                    , allow = []
+                                                    , scratch = [scratchPattern "*.patch"]
+                                                    }
+                                )
+                before <- scanShallow
+                let text = renderScan before
+                T.lines text !! 1 @?= "scratch keep.patch  *.patch"
+                assertContains
+                    "; no merge base with origin/main here, so every commit and every file of HEAD were read"
+                    (T.takeWhile (/= '\n') text)
+                assertLastLine
+                    ( "next: git -C '"
+                        <> T.pack shallow
+                        <> "' fetch --deepen=2147483647 origin '+refs/heads/main:refs/remotes/origin/main'"
+                    )
+                    text
+                -- The printed fetch, run with the suite's isolation settings, gives the clone its merge base.
+                _ <- gitIn shallow fetchWords
+                after <- scanShallow
+                after.scratchFiles @?= []
+                assertNotContains "no merge base" $ renderScan after
+                assertNotContains "next:" $ renderScan after
+        , testCase
             ( "on a scratch repository, a .gitignore naming msg.txt leaves msg2.txt to git add -A, and the scan"
                 <> " names msg2.txt by msg*.txt; the base's own *.patch is not the branch's"
             )
@@ -223,7 +371,7 @@ tests =
                 assertPlainAscii $ renderScan report
                 T.lines (renderScan report) !! 1 @?= "scratch msg2.txt  msg*.txt"
         , testCase "the attribution trailer, spelled independently in a commit body, is found by the built-in term" $ do
-            report <- assertRight $ scanWith (BaseRef "origin/HEAD") (scanTerms [])
+            report <- assertRight $ scanWith headBase (scanTerms [])
             report.commitsScanned @?= 2
             report.hits @?= [PrivateTermHit (InCommit $ InCommitData oldest 3) attributionTrailer]
         , testCase "the attribution line, spelled independently in a commit body, is found by the built-in term" $ do
@@ -257,8 +405,9 @@ tests =
                     runScan clean ScanInput {root, base = headBase, terms = scanTerms [], allow = [], scratch = []}
             report.hits @?= []
             exitCode (scanExit report) @?= exitCode Done
+            -- origin/HEAD is not in the fake checkout, so the verdict names the missing merge base after the counts.
             T.takeWhile (/= '\n') (renderScan report)
-                @?= "OK: no private term in 1 file and 1 commit (1 binary file skipped)"
+                @?= "OK: no private term in 1 file and 1 commit (1 binary file skipped)" <> noMergeBaseWithHead
         , testCase "a scan makes no GitHub call: the fake's GitHub log is empty, as scanRequests says" $ do
             terms <- unionTerms
             let (_, _, calls) =
@@ -625,7 +774,8 @@ tests =
                         report.hits @?= [PrivateTermHit (InFile $ InFileData "a.txt" 1) hitTerm | hitTerm <- found]
                         report.allowed @?= [AllowedHits {term = spelled, paths = "a.txt" :| [], hitsAllowed = 0}]
                         exitCode (scanExit report) @?= exitCode SubjectFailed
-                        T.takeWhile (/= '\n') (renderScan report) @?= "FAIL: " <> counted <> " in 1 file and 1 commit"
+                        T.takeWhile (/= '\n') (renderScan report)
+                            @?= "FAIL: " <> counted <> " in 1 file and 1 commit" <> noMergeBaseWithHead
         , testCase
             ( "an added line whose file git quoted in the +++ header stays a hit, even under an entry naming"
                 <> " the quoted text; a hit in the tracked file whose name is that quoted text is allowed"
@@ -668,8 +818,13 @@ tests =
     root = "/srv/example-repo"
     newest = fullSha "2"
     oldest = fullSha "1"
-    mainBase = defaultBaseRef $ Just $ branch "main"
-    headBase = BaseRef "origin/HEAD"
+    mainBase = Just $ branch "main"
+    -- No base branch: the merge base is sought with origin/HEAD, which the fake checkout lacks.
+    headBase = Nothing
+    -- A branch the fake checkout has no merge base with.
+    developBase = Just $ branch "develop"
+    -- The verdict's clause after the counts when origin/HEAD gives no merge base.
+    noMergeBaseWithHead = "; no merge base with origin/HEAD here, so every commit and every file of HEAD were read"
     scanWith base terms = runScan fakeWorld ScanInput {root, base, terms, allow = [], scratch = []}
     unionTerms = scanTerms <$> unionEntries
     -- Three parsed profiles: two listing terms, one spelling shared, and one with no [private] table.

@@ -96,7 +96,12 @@
   about, and a base the map lacks fails the read, with a line naming
   that base, so a case sees both the base the read asked about and
   whether it was made (`ScanTest`, `PullTest`); real git with no base
-  lists the tree and does not fail so.
+  lists the tree and does not fail so. The merge bases (`bases`) are
+  held per base ref, and a ref the map lacks answers no merge base, as
+  a ref never fetched does: `ScanTest`'s no-merge-base cases ask with
+  `origin/HEAD` and with `origin/develop`, which the fake checkout
+  lacks, for the verdict's clause under OK and FAIL, with scratch
+  patterns and without, and the fetch line last for the branch alone.
   The kind read (`PathKind`) answers from the links, the disk, the
   execute-bit and other-kind fields and the directories the disk holds
   or that a held file's path implies, and refuses only where
@@ -199,7 +204,12 @@
   file never reach the helpers' own calls (a machine whose own ignore file
   names `*.patch` cannot keep such a file out of a scratch commit). The
   tool's own reads under test (`runGitProcess`) take no such settings, so
-  they still read the machine's git config and ignore file.
+  they still read the machine's git config and ignore file. A case that
+  needs a clone with no merge base makes one beside the checkout with
+  the same helpers (`ScanTest`: `git clone --depth 1 --branch feature`
+  over `file://` from the bare `origin`, which fetches that branch
+  alone, so `origin/main` is never fetched; the printed fetch, run
+  through the helpers, gives it the merge base).
 - Builders and assertions: `test/AgentSessionTools/Build.hs` makes the
   values tests put in worlds (a repository, a login, a pull request) from
   what the test varies; `test/AgentSessionTools/Assert.hs` holds the
@@ -299,7 +309,9 @@
   trip through the page's spelling are
   `AgentSessionTools.GitHub.FailureTest`'s; `renderStops` over three
   stops, each stop's line in order and the next line last and once, is
-  `AgentSessionTools.RenderTest`'s. `AgentSessionTools.Pull.DecisionsTest`,
+  `AgentSessionTools.RenderTest`'s, as is the fetch line `pr open` and
+  `scan` print alike (`fetchBaseNext`, a quote in the root and in the
+  base kept whole in both). `AgentSessionTools.Pull.DecisionsTest`,
   named under the tree for the fence, covers the pure decisions: the
   UTF-8 decode and the normalization (with its idempotence property),
   every clause of the text checks, the wrap rule's thirteen cases, the
@@ -531,10 +543,11 @@
   holds stops naming the dir searched; and a projects dir that is not
   there stops with exit 6. Five more feed `scan`, the same way, in
   `Console.AgentSessionTools.Command.Doctor`'s `runScan`:
-  - the base: `defaultBaseRef` over the `default-base` of the profile
-    in use (the one `--profile` names, else the one whose
-    `[repository] origin` matches the checkout's origin);
-    `defaultBaseRef` is tested in `GitTest`;
+  - the base: the `default-base` of the profile in use (the one
+    `--profile` names, else the one whose `[repository] origin`
+    matches the checkout's origin), handed to `scan`, which builds the
+    ref with `defaultBaseRef` (tested in `GitTest`) and, with no merge
+    base, the fetch from the branch (`ScanTest`);
   - the terms: `scanTerms setting.profiles`; `scanTerms` is tested in
     `ScanTest`;
   - the allow entries of the profile in use alone, though the terms are

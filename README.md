@@ -40,8 +40,17 @@ Ten commands exist today:
   merge base whose name a pattern matches, naming the file and the
   pattern. A file counts when `HEAD` holds it and the merge base does
   not, so a staged draft, or one a later commit removed, does not; with
-  no merge base (a base never fetched, or no shared history) every file
-  of `HEAD` counts. A commit that takes the file out of the branch
+  no merge base (a base never fetched, a shallow clone, or no shared
+  history) every commit and every file of `HEAD` are read, every file
+  counting as added, and the verdict line says so, naming the base ref;
+  when the base is a branch, the report's last line is the next
+  command, the fetch `pr open` prints, which gives a shallow or
+  single-branch clone its merge base. A scratch line is acted on only
+  when the verdict names no missing merge base. A branch with no history
+  shared with its base gets one from `git merge
+  --allow-unrelated-histories origin/<base>`, after which the check
+  runs; on a repository's first push every file is the branch's, so its
+  scratch lines are true. A commit that takes the file out of the branch
   clears the failure (`git rm --cached` keeps the draft on disk).
 - `gate`: a build or test command started detached from the session and
   waited on by its log (`gate launch NAME -- CMD ARGS...`,
@@ -103,7 +112,9 @@ Ten commands exist today:
   committed and pushed; with no merge base with `origin/<base>` it
   refuses on that, its next command fetching the base into
   `origin/<base>` and deepening a shallow clone, which mends a base not
-  fetched here or a shallow clone, not a mistyped base); it answers the
+  fetched here or a shallow clone, not a mistyped base, and a branch
+  with no history shared with its base gets a merge base from `git merge
+  --allow-unrelated-histories origin/<base>`); it answers the
   number,
   draft or ready, the
   head's commit, the base and the url. `pr ready N [--dry-run]` marks a

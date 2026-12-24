@@ -10,6 +10,7 @@
     {"hitsAllowed": 0, "paths": ["blob.bin"], "term": "secret-host"}
   ],
   "scratchFiles": [],
+  "mergeBase": {"contents": "1000000000000000000000000000000000000001", "tag": "MergeBaseFound"},
   "hits": [
     {
       "site": {"contents": {"file": "a.txt", "lineNumber": 3}, "tag": "InFile"},

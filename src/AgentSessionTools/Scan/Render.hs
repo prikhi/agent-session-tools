@@ -18,7 +18,11 @@ hit left it reads @no private term@, and with hits left it counts them
 alone. The marker is OK when no hit is left and no scratch file is
 found, else FAIL; when the branch adds one or more scratch files the
 verdict opens with their count (@FAIL: 1 scratch file added by the
-branch; @), whatever the terms clause after it reads. The tool's own
+branch; @), whatever the terms clause after it reads. With no merge
+base with the base ref the verdict ends, after the counts, with
+@; no merge base with \<ref\> here, so every commit and every file of HEAD were read@,
+the marker unchanged, and when the base is a branch the report's last
+line is the fetch of it (@next: git -C ...@). The tool's own
 words are ASCII, and the first line says whether the scan found a
 private term that no allow entry allows. A path and a term come from
 git or the profile, not the tool: a character in them that would break
@@ -34,7 +38,8 @@ import Data.Text (Text)
 import Data.List.NonEmpty qualified as NE
 import Data.Text qualified as T
 
-import AgentSessionTools.GitHub.Types (Sha (..))
+import AgentSessionTools.Git (BaseRef (..))
+import AgentSessionTools.GitHub.Types (NextCommand (..), Sha (..))
 import AgentSessionTools.Private (renderTerm)
 import AgentSessionTools.Scan
     ( AllowedHits (..)
@@ -42,6 +47,8 @@ import AgentSessionTools.Scan
     , InAddedLineData (..)
     , InCommitData (..)
     , InFileData (..)
+    , MergeBaseLookup (..)
+    , MergeBaseMissingData (..)
     , PrivateTermHit (..)
     , ScanReport (..)
     )
@@ -62,14 +69,20 @@ import AgentSessionTools.Text (count, plainText, showText)
 -- that allowed two hits, the text is
 -- @FAIL: 1 private term hit, plus 2 allowed, in 3 files and 2 commits@,
 -- then @file    src/a.hs:12  secret-host@, then
--- @allowed a.cabal  me  2 hits@.
+-- @allowed a.cabal  me  2 hits@. With no merge base with
+-- @origin/main@ over one file and one commit in @\/w\/repo@, the text is
+-- @OK: no private term in 1 file and 1 commit@ with
+-- @; no merge base with origin/main here, so every commit and every file of HEAD were read@
+-- after it on the one line, then
+-- @next: git -C \'\/w\/repo\' fetch --deepen=2147483647 origin \'+refs\/heads\/main:refs\/remotes\/origin\/main\'@.
 renderScan :: ScanReport -> Text
 renderScan report =
     T.unlines $
-        [verdict]
+        [verdict <> mergeBaseClause]
             <> map hitLine report.hits
             <> map scratchLine report.scratchFiles
             <> map allowedLine report.allowed
+            <> fetchLine
   where
     -- A scratch file fails the scan, so when one is found the verdict
     -- opens FAIL with their count before the terms clause, whatever the
@@ -77,6 +90,17 @@ renderScan report =
     verdict = case report.scratchFiles of
         [] -> marker <> ": " <> termsClause
         found -> "FAIL: " <> count (length found) "scratch file" <> " added by the branch; " <> termsClause
+    -- With no merge base the counts are over the whole of HEAD, so the
+    -- verdict says so after them, under OK and FAIL alike, and the fetch
+    -- of a branch base is the report's last line.
+    (mergeBaseClause, fetchLine) = case report.mergeBase of
+        MergeBaseFound _ -> ("", [])
+        MergeBaseMissing missing ->
+            ( "; no merge base with "
+                <> plainText missing.base.unBaseRef
+                <> " here, so every commit and every file of HEAD were read"
+            , ["next: " <> fetch.unNextCommand | Just fetch <- [missing.fetch]]
+            )
     marker = if null report.hits then "OK" else "FAIL"
     -- The allowed hits go on the verdict line when their total is not 0,
     -- so the first line alone shows that allowed terms are still in the

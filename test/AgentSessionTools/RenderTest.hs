@@ -98,7 +98,8 @@ import AgentSessionTools.Gate
     , Waited (..)
     )
 import AgentSessionTools.Git
-    ( GitExitedData (..)
+    ( BaseRef (..)
+    , GitExitedData (..)
     , GitFailure (..)
     , GitOutputUnexpectedData (..)
     , GitRead (..)
@@ -116,6 +117,7 @@ import AgentSessionTools.GitHub.Failure
     , TransportProblem (..)
     )
 import AgentSessionTools.GitHub.Types (NextCommand (..), PullNumber (..), Seconds (..), Sha (..), parseNonZeroExit)
+import AgentSessionTools.GitNextCommand (fetchBaseNext)
 import AgentSessionTools.Private (Hit (..))
 import AgentSessionTools.Process
     ( Argv (..)
@@ -193,6 +195,8 @@ import AgentSessionTools.Scan
     , InAddedLineData (..)
     , InCommitData (..)
     , InFileData (..)
+    , MergeBaseLookup (..)
+    , MergeBaseMissingData (..)
     , PrivateTermHit (..)
     , ScanError (..)
     , ScanReport (..)
@@ -456,6 +460,50 @@ reportTests =
                 , "file    src/a.hs:12  secret-host"
                 , "allowed pkg/a.cabal, pkg/b.cabal, docs/a-long-file-name.md  me@example.org  1 hit"
                 ]
+    , testCase
+        ( "scan: with no merge base the verdict ends with the clause naming the ref, under OK and FAIL and with a"
+            <> " scratch file, the marker unchanged; a branch base's fetch is the last line, after the allowed lines"
+        )
+        $ do
+            let clause ref = "; no merge base with " <> ref <> " here, so every commit and every file of HEAD were read"
+                missing fetch ref = MergeBaseMissing MergeBaseMissingData {base = BaseRef ref, fetch}
+                onBranch = missing (Just $ fetchBaseNext "/w/my repo" $ branch "main") "origin/main"
+                onHead = missing Nothing "origin/HEAD"
+                entry = AllowedHits {term = term "Private/", paths = "a.txt" :| [], hitsAllowed = 1}
+                found = [ScratchFile {path = "msg2.txt", matchedBy = scratchPattern "msg*.txt"}]
+                verdictOf report = T.takeWhile (/= '\n') $ renderScan report
+                full = hits {hits = take 1 hits.hits, allowed = [entry], scratchFiles = found, mergeBase = onBranch}
+            T.lines (renderScan full)
+                @?= [ "FAIL: 1 scratch file added by the branch; 1 private term hit, plus 1 allowed, in 3 files and 2"
+                        <> " commits (1 binary file skipped)"
+                        <> clause "origin/main"
+                    , "file    src/a.hs:12  secret-host"
+                    , "scratch msg2.txt  msg*.txt"
+                    , "allowed a.txt  Private/  1 hit"
+                    , "next: git -C '/w/my repo' fetch --deepen=2147483647 origin"
+                        <> " '+refs/heads/main:refs/remotes/origin/main'"
+                    ]
+            verdictOf hits {hits = [], binariesSkipped = 0, mergeBase = onHead}
+                @?= "OK: no private term in 3 files and 2 commits" <> clause "origin/HEAD"
+            verdictOf hits {binariesSkipped = 0, mergeBase = onHead}
+                @?= "FAIL: 3 private term hits in 3 files and 2 commits" <> clause "origin/HEAD"
+            -- origin/HEAD names no branch to fetch, so the clause stands alone.
+            assertNotContains "next:" $ renderScan hits {mergeBase = onHead}
+            -- A control in the ref, which the profile gives, is shown as ?; the verdict stays ASCII.
+            let folded = renderScan hits {hits = [], mergeBase = missing Nothing "origin/a\rb"}
+            assertVerdictAscii folded
+            assertContains (clause "origin/a?b") folded
+    , testCase "scan: the fetch line is pr open's, from one builder, the root and the base quoted alike" $ do
+        let root = "/w/it's here"
+            base = branch "it's"
+            fetch = Just $ fetchBaseNext root base
+            scanText = renderScan hits {mergeBase = MergeBaseMissing MergeBaseMissingData {base = BaseRef "x", fetch}}
+            openText = renderStops $ pullOpenRefusalStop "pr open" Nothing "/b.md" root $ NoMergeBase base :| []
+            expected =
+                "next: git -C '/w/it'\\''s here' fetch --deepen=2147483647 origin"
+                    <> " '+refs/heads/it'\\''s:refs/remotes/origin/it'\\''s'"
+        assertLastLine expected scanText
+        assertLastLine expected openText
     , testCase "ps: the verdict with the counts, then one aligned line per process: pid, the ports or -, the argv" $ do
         let text = renderPs listing
         assertVerdictAscii text
@@ -1491,6 +1539,7 @@ hits =
             ]
         , allowed = []
         , scratchFiles = []
+        , mergeBase = MergeBaseFound aSha
         }
 
 

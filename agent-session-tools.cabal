@@ -142,6 +142,7 @@ library
       AgentSessionTools.GitHub.Runs
       AgentSessionTools.GitHub.Types
       AgentSessionTools.GitHub.Write
+      AgentSessionTools.GitNextCommand
       AgentSessionTools.Log
       AgentSessionTools.Private
       AgentSessionTools.Process

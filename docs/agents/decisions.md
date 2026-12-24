@@ -8345,3 +8345,127 @@ last message or its body; the forms of a change with neither ticket nor
 issue (its pickup, its handoff by push alone, its body as the home) are
 this change's own run's and no other's; the two git facts live only
 here.
+
+## 2026-12-24: With no merge base `scan` says so on its verdict line and names the fetch of a branch base
+
+With no merge base of `HEAD` with the base ref, `scan` keeps reading as
+the entry "The merge base is a `Maybe`: with none, every commit is
+scanned" has it (every commit `HEAD` reaches; under scratch patterns,
+every file of `HEAD` counted as added) and now says so. The report gains
+one field, `mergeBase`, a named sum (`MergeBaseLookup` in
+`AgentSessionTools.Scan.Types`): `MergeBaseFound` with the merge base,
+or `MergeBaseMissing` with a record holding the ref the merge base was
+sought with and, when the base is a branch (the profile's
+`default-base`), the fetch next command, none for `origin/HEAD`. The
+field is there with scratch patterns or without, since the commits'
+fallback is the same fact. The text: the verdict line ends, after its
+counts, with `; no merge base with <ref> here, so every commit and every
+file of HEAD were read`, under OK and FAIL alike, the marker unchanged;
+with a branch base the report's last line is `next: git -C '<root>'
+fetch --deepen=2147483647 origin
+'+refs/heads/<base>:refs/remotes/origin/<base>'`, the line `pr open`
+prints for its `NoMergeBase` refusal, built once by `fetchBaseNext` in a
+new public module, `AgentSessionTools.GitNextCommand`, beside
+`gitNextCommand`, the git command run in the root with each value
+quoted, which `pr open`'s scratch next line now takes too. With a merge
+base the text is unchanged byte for byte. The helps of `scan` and `pr
+open`, the README and `docs/agents/cli.md` say that a scratch line is
+acted on only when the verdict names no missing merge base, and name the
+way out for a branch with no history shared with its base (an orphan),
+which no fetch mends: `git merge --allow-unrelated-histories
+origin/<base>` gives it a merge base (`git-merge(1)`,
+`--allow-unrelated-histories`), after which the check runs; on a
+repository's first push (no base on the remote yet) every file is the
+branch's, and the scratch lines are true.
+
+Three shapes came with it. `ScanInput`'s `base` is the base branch
+(`Maybe Branch`, the profile's `default-base`), no longer the ref: the
+scan builds the ref with `defaultBaseRef` and the fetch from the branch,
+so the ref and the fetch come from one value (the Types law: nothing is
+stored that another value already determines), and the wiring hands the
+profile's value as it is. The report carries the built `NextCommand`,
+not its parts: the `--json` form then holds the command a session runs,
+and the report holds no checkout root of its own. `BaseRef` gains a JSON
+form (its text). The builder's home: `Render/Stop.hs` and
+`GitHub/Types.hs`, beside `NextCommand`, both stand at 498 of the size
+limit of 500 (`wc -l` at this change's base), and `Git` is the effect
+that asks git, every read local, so the builder is its own module, which
+`Render.Stop.Pull` (the stop builders) and `Scan` (a command over
+effects) both import; it is pure, and no fence names it, since no
+`Internal` tree holds it.
+
+Supersedes, in part: "A branch that adds a file whose name matches the
+profile's scratch patterns fails `scan` and is refused by `pr open`", its
+Doubts sentence "`scan` with no merge base counts every file of `HEAD`,
+so a repository that tracks a file the patterns name, with its base
+never fetched, fails the scan on it, while `pr open` refuses on the
+missing base instead, since `scan`'s report names no command and `pr
+open`'s next line would act on the files": the scan still fails there,
+and its report now names the missing base and, for a branch base, the
+fetch that mends a base never fetched or a shallow clone; its
+"the no-merge-base next line mends a base not fetched here and a shallow
+clone, not a mistyped base or unrelated histories, which no fetch gives
+a merge base, so for those the refusal repeats until the base is right":
+unrelated histories now have their way out (the merge above); and its
+description of `scan` ("with no merge base every path of `HEAD`
+counts"), which now carries the clause and the line. Answers the Doubts
+of "The merge base is a `Maybe`: with none, every commit is scanned"
+("nothing yet suggests a fetch"): with a branch base, the report's last
+line is that fetch.
+
+Reason: in a clone with no merge base with the base (a `--depth 1` or
+single-branch clone, a hosted runner's default checkout; a base never
+fetched; an orphan branch) `scan` under scratch patterns listed every
+file of `HEAD` as the branch's, a base's own file among them, and its
+verdict and `--json` report said nowhere that the fallback ran, while its
+help said to take such a file out of the index, which on a base's own
+file would take it out of the branch (the issue the change closes, found
+by the review of the scratch change after its merge: a single-branch
+clone and a depth-1 clone each printed `scratch keep.patch *.patch` for
+a file of the base commit). The null, nothing but the help's words: a
+session reads the verdict and the lines, not the help, at the moment it
+acts, so the fact belongs on the line it reads. The second arm the issue
+offered, a refusal as `pr open` refuses, is refused for the reasons the
+merge-base entry gave: on a repository's first push, or on a branch with
+no history shared with its base, every file of `HEAD` is the branch's,
+so its scratch hits are true, and a refusal would make the pre-push hook
+refuse the first push of every repository whose profile has patterns;
+the two commands keep two behaviours on one fact for the reason the
+scratch entry gave (`scan`'s report names no command that acts on the
+files, `pr open`'s next line would), and `scan`'s now names the fetch. A
+`--depth 1` clone of one branch (`git clone --depth 1 --branch feature
+file://...`, which fetches that branch alone) has no `origin/main`, and
+the printed fetch made `origin/main` and gave the clone its merge base,
+so the base's own file left the list (the build's spike on git 2.56.1
+with the suite's isolation settings, and `ScanTest`'s case on a scratch
+repository, seen red first without the clause).
+
+Refused: a refusal on no merge base (above); a flag that turns the
+scratch check off for a run (the Output law allows one new flag, but the
+check would then be off for the case it exists for, a branch whose every
+file is its own, and the merge above is the way out the orphan needs); a
+next line with `origin/HEAD` (it names no branch to fetch; the help and
+the cli page say to set `default-base` or fetch the base); the report
+carrying the root and the branch for the renderer to build the line (the
+`--json` form would hold a root and no command); a second spelling of
+the fetch in `Scan.Render` (the two lines would drift, as two hand-kept
+copies do); the builder beside `NextCommand` in `GitHub/Types.hs` or in
+`Render/Stop.hs` (the size limit, above); a sum constructor named
+`NoMergeBase` (`OpenRefusal` in `Pull.Types` holds that name).
+
+Doubts: that GitHub opens no pull request between branches with
+unrelated histories rests on a community capture alone (a GitHub
+discussion showing its "entirely different commit histories" message;
+no documentation page found), UNCERTAIN, so no page states it as fact,
+and the merge's way out is named for the scratch check, not for the pull
+request; the clause says every file of `HEAD` was read with no scratch
+patterns too, where the tracked files are read for the terms and no
+added-files list is made, since the commits' fallback is the same fact
+and one clause reads the same in both; after the fetch in a
+single-branch clone, a later plain `git fetch` does not update the
+`origin/<base>` it made (the scratch entry's Doubts), which this change
+leaves as it was; the clause's ref comes from the profile and passes
+through the same fold as a term, while the next line keeps every
+character, as every next command does; the third git next command the
+tree spells by hand, `checks`'s `git merge` line for a conflicting base,
+does not go through `gitNextCommand`, which is outside this change.
