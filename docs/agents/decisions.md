@@ -84,7 +84,15 @@ needs its trigger on the path a session walks, or it is skipped with no
 one deciding to skip it; the close checklist's milestone item is that
 trigger. The entry "The first milestone audit, one ticket late".) Whether "no core"
 holds once a session has a reason to route around a practice; the next
-session's need is the only defender, by design.
+session's need is the only defender, by design. Whether a different
+context reading recorded reasons, with the sensors, gives identical agents
+enough independence; the entry "A review's readers run on a model other
+than the builder's" is the first lever on it, and the signal is the one
+that entry's Doubts name, the readability auditors' verdicts (agree,
+widen, disagree) counted per round. (Added at the two queues' change, from
+the design's own doubt: the entry "A session of either queue claims an
+issue the same way, the close checklist reads without the tracker, and
+the briefs have a page".)
 
 ## 2026-12-16: What the first build lifted from the client this code was extracted from, and what it wrote fresh
 
@@ -7114,3 +7122,273 @@ every entry at the review. A sweep ticket's line names a file, a fix, a
 law and a ticket (the close checklist's filing rule) and no command, so
 a line whose file serves no command is read by its file's name in the
 titles and by its fix in the Refused lines alone.
+
+## 2026-12-23: A session of either queue claims an issue the same way, the close checklist reads without the tracker, and the briefs have a page
+
+Four changes to the process and one diff, under one ruling and its
+re-scoping:
+
+- `docs/agents/process.md` gains the two queues (the Words list of
+  `AGENTS.md` teaches the word): the tracker's tickets are the project's
+  sessions' queue, this repository's issues are the owner's own sessions'
+  queue, and those sessions do not reach the tracker. A session that takes
+  an issue, alone or with the ticket that overlaps it, claims it the same
+  way: it assigns the issue to the owner's account, posts one comment with
+  a fixed text, then reads the comments again, the earlier live claim
+  winning, a loser picking again by the same rules and a loser the user
+  gave the issue stopping; the pull request that does the work says
+  `Closes #N`. A session taking a ticket reads the ticket's issue first
+  and acts as the subsection's table says: a handed-off ticket whose
+  comments name the claim is taken by the pickup row, one with no claim
+  named reading its issue first; the issue open and assigned, the ticket
+  skipped with one comment; open and unassigned,
+  claimed before the ticket moves to In Progress; handed off, claimed and
+  its branch merged into the ticket's; closed, the ticket taken, or
+  marked a duplicate when nothing of its block is left. A session whose
+  work is an issue works on the branch `issue-<N>` (taken from the remote
+  when it exists there, else made from the base branch) and, holding the
+  live claim, at any stop before the merge, hands off in this order: it
+  commits what landed (an empty commit when nothing has), with what is
+  next in the last commit's message; pushes the branch; adds the label
+  `handed-off`, creating it first when the repository has none; posts one
+  fixed comment naming the branch; and removes its assignment last. A
+  session whose work is a ticket works on the ticket's branch and merges
+  `origin/issue-<N>` into it whenever that branch exists, after a fetch;
+  its handoff is the ticket's, and leaves its issue assigned. The pickup of a handed-off issue is by the
+  label, and the taker removes it and takes the branch, refilling an open
+  pull request's review table over its own run. `AGENTS.md`'s Process law
+  says the claim both ways and each queue's handoff by its own stop and
+  its own session, and its Words list reads the run notes (under the
+  profile's notes root, else a directory of the session's own) and the
+  durable homes for both queues.
+- The same subsection gains one table that reads the session process's
+  rows and the close checklist's items for a session whose work is an
+  issue: which issue it takes (the issue it was given, else the
+  handed-off issue updated longest ago, a stand-in for the longest wait,
+  else the lowest-numbered open issue with no assignee and no
+  `handed-off` label, each by its `gh` read, no comment read to pick),
+  the claim in place of In Progress and the first comment, the claim
+  rule's own
+  recheck in place of the ticket's overlapping-issue clauses, the issue's
+  title for the tier, the issue's body as the block, the handoff above
+  for the ticket's handoff, its issue and an issue to file (its blockers
+  written `blocked by #N`) for a ticket and a ticket to file, the open
+  issue titled `Sweep: <kind>` and labelled `sweep`, not assigned and not
+  handed off, for the Ready sweep ticket of a kind, the pull request body
+  for the close comment, the previous close's candidate list and a
+  covering issue's counts in the Census item, the repository's issues for
+  the tracker in the Census item, the open issues at a sweep run's close
+  for the theorem read (a finding in the sweep run's pull request body; a
+  split as a new issue; a re-scope or a cancel as the owner's, named in
+  that body), the previous sweep run for the Debt item's milestone, and
+  `no tracker` for the design item, the milestone items and the Debt
+  cadence, which stay the project's sessions'.
+- `docs/agents/briefs.md` holds the lines of a builder's and a reader's
+  brief (the gate through the gate commands, red first with the flips,
+  the report file and the twenty-line return, the context-window and
+  file-editing lines, the reader's snapshot with its scratch beside it
+  and its isolation receipt), with its row in the read-first table of
+  `AGENTS.md`; the review table's report paragraph points at it.
+- The review table's text-finding rule gains its size (above about twenty
+  text findings in one round, a lane applies them) and the fix lane's two
+  phases (the lane drafts the list of fixes it will make, the session
+  checks it, the same lane, resumed with the check, applies what passed);
+  the builder template carries a Phases line for them.
+- The one-time diff of the design document's Laws table and its Process,
+  Cadence and Sessions sections against `AGENTS.md` and the pages (159
+  clauses: 128 carried as written, 9 carried in the tree's own later
+  wording, 11 superseded by entries, 8 the project's own mechanics) found
+  three clauses living only in the design: one law moved, that `AGENTS.md`
+  and the topic files other than `decisions.md` carry no date (the
+  Bindings and docs group, and the Prose list of `docs/agents/writing.md`,
+  where the rules in full live); one doubt added, that a different context
+  and the sensors give identical agents enough independence (the first
+  entry's Doubts, which its opening allows, marked as added here); and one
+  left as the design's, that its blocks' haddocks may name a wire field's
+  reader outside the field's own command, a rule for the design document's
+  own text, not for shipped code, whose haddock law is
+  `docs/agents/writing.md`'s. One carried clause had drifted by a word:
+  the Conduct law read "the owner's last turns" where the Words list's
+  word for the person typing is the user (the design's clause and the
+  `transcript turns` command both say the user's), now corrected.
+
+Reason: the owner's ruling at the headers sweep: the repository's issues
+are the owner's own queue and the tracker is the project's, the split
+permanent, and the owner's own sessions are to come to read what the
+project's sessions read; and the owner's re-scoping after the allow
+entries' close: the common laws and the processes not specific to the
+tracker reach the repository, and the designs of features only the
+project builds stay with the project. Until this change the project's
+sessions read three things the owner's own sessions could not (the
+tracker with its pickup rule and the tickets' blocks, the design document,
+its history page), so a session building from an issue had the rules but
+no claim, a close checklist whose tracker items read as tickets alone, and
+briefs whose lines lived in the asking session's own skill outside the
+repository, so a lane on another machine ran from memory. The claim is by
+assignment because the assignee is a field `gh` prints (`gh issue view N
+--json assignees`) and lists by (`gh issue list --assignee @me`) and every
+session runs as the owner's account. The claim comment is fixed because a
+project session posts it too, and a project session's context carries the
+tracker's ids, where nothing checks a comment posted through `gh`, so a
+free text there could carry a ticket id or a private term to a public
+issue. The handoff comment is fixed because the recheck matches its text
+(a claim comment later than every handoff comment is a live claim), and
+because no claim or handoff carries a session's own words to a public
+issue; the texts an issue session posts to an issue itself (an issue it
+files, a sweep issue's lines) are its own, bound by the Output law alone,
+a Doubt below. The recheck of the comments is there because the
+assignee cannot tell an earlier claim from a later one (one account),
+and the comments' order can. The claim comes before the ticket's move to
+In Progress because a
+lost recheck would otherwise leave a ticket In Progress with nobody on it,
+against the pickup row's own reason (neither the state nor the queue
+lies). This engages the refusal of the entry "A handoff is a label on an
+In Progress ticket, not a move back to Ready", which refused a fixed
+first word in a comment as the handoff's signal because a comment is not
+a field the tracker filters on and every pickup would read every comment
+of every In Progress ticket, with the facts of this repository's issues:
+the assignment and the label `handed-off` are fields `gh` filters by
+(`--assignee`, `--label`, and `-label:` in a search), so a pickup lists
+the handed-off issues in one call and the rest with the label excluded,
+and reads no comment to find either; a comment's text is searchable here,
+but loosely, so the comments are the readable half, never the filter; the
+recheck reads one issue's comments at the claim, the issue being claimed,
+and the pickup reads one ticket's comments, the ticket it is about to
+take, never every In Progress ticket's. The skipping session's comment on
+the ticket is that entry's own reason, truth: without it the board shows a
+ticket whose issue is being built as unstarted. The handoff for a session
+whose work is the issue carries what the ticket's carries (what landed,
+the branch, what is next) in the fields an issue has: the branch
+`issue-<N>` is pushed, so the next session, on any machine, can take it;
+the label says a session may take it; the fixed comment says where the
+work is; the next step and the run notes' directory name live in the last
+commit's message, which the pre-push scan reads; the assignment removed
+says the issue is free, and it comes off last, so a handoff cut short
+leaves the issue held, never free with a live claim; and the branch's form
+is fixed, so the handoff comment differs between issues by the number
+alone and no free text reaches the issue by it. The two queues hand off
+differently by design: a ticket's handoff is its label on the tracker and
+leaves its issue assigned, since the ticket's own label says the work is
+free; an issue's handoff is its label and its fixed comment on the issue,
+with the assignment removed, since the issue has no other field that says
+so; so the issue's handoff is the session's whose work is the issue, and
+a ticket session that claimed its overlapping issue writes the ticket's
+alone. The issue session's pickup takes a handed-off issue first as
+the pickup row takes a handed-off ticket first; it orders them by their
+last update, a stand-in for the handoff's time that a later comment or
+edit moves, a Doubt below; the order is a default in effect until a run
+says otherwise. The first cases: at this change four issues of the
+repository overlap tickets of the tracker, three open (a hand-mutant run
+that restores the source, the merge of a base into a behind pull request,
+the finish of a merged pull request) and one closed (a worktree removal).
+The text-finding size is measured in the session's context, not in wall
+time. The hand pass over the process change of 2026-12-20 applied 23
+rewrites in about ten minutes per pass (the entry "The process sections
+move to their own page, and a text finding carries its replacement");
+that entry records time, not context. At the headers sweep's close (the
+entry "A header says what its module holds, not who uses it"; the count
+was taken at that close, outside the tree) the session applied a round's
+110 text findings by hand, and the cost was the session's context. Each
+hand edit's old and new text stays in the context for the rest of the
+run; a lane costs a brief and a twenty-line return, about what ten to
+twenty hand edits cost, an estimate. About twenty is a signal under the
+smaller of the two measured passes, the 23, never a target. The two
+phases are measured too: that sweep's fix lane re-typed a drafter's
+replacement texts, so the lane that
+drafts the list is the lane that applies it. The flips are a brief duty,
+not a test law: a test never seen to fail proves nothing, which is the
+Tests law's reason for a bug fix's red; the flips apply the same reason to
+each decision clause a build adds, and they have been the builds' own
+practice since the first build lane, carried by the briefs, so the page
+states them with their reason and the test law is not changed here. The
+reader's isolation receipt engages the doctor entry's Doubt (the entry
+"Doctor's seventh line is the gate log dir, skipped without a `[gate]`
+table": the line is not itself the isolation receipt the Git and gates
+law asks for, since its probe writes first): the briefs page sets the
+variables and the profile's `log-dir` before `doctor`, runs `doctor` first
+and alone, and reads its two dir lines as the receipt that the probes'
+writes landed under the reader's dir and for every write after them;
+doctor's own probe is the one write no receipt precedes. The briefs page
+is a `docs/agents/` page, not a `docs/use/` one, by the usage-page
+entry's own line: those
+files are law for a session changing the tool, a builder lane or a reader
+is such a session's hand, and the read-first table sends a brief there.
+The no-date law carries its reason: a dated law page is a second record
+of what an entry already dates, and it goes stale where the entry does
+not.
+
+Supersedes: the "with no builder lane" of the entry "The process sections
+move to their own page, and a text finding carries its replacement", above
+about twenty text findings in one round (below it, that entry's rule
+stands as written); the first entry's Pickup line stands, the pickup row
+gaining the issue's read and the claim; the tracker's own text on the
+split (its project description) is patched beside this change, outside
+the repository.
+
+Refused: a ticket id or a free text in the issue comment (nothing checks
+a comment posted through `gh`); a free branch name in the handoff comment
+(the form `issue-<N>` is fixed, so nothing has to check a name); a label
+on the issue as the claim (a label is a second field to forget beside the
+assignment, and the tracker's `Handed off` label is a handoff, not a
+claim); an issue comment as the handoff's filter (a comment's search is
+loose; the label is the filter, the comment the readable half); a mirror
+of the design's unshipped command sections in the repository (the owner's
+re-scoping: the design of a feature only the project builds stays with the
+project); a copy of a session's orchestration skill as the briefs page
+(the page carries the lines every lane and reader needs, not how one
+session is run); the tracker's name or the owner's machines on any page
+(the Output law); a rule for the flips in `docs/agents/testing.md` (a
+test-law change, which this change does not make; the page carries the
+duty with its reason); dropping the threshold for want of a wall-time
+reason (the context is the reason, and the threshold is cheap to drop when
+a round above twenty measures otherwise).
+
+Doubts: the assignment cannot tell the two queues apart, so the recheck is
+a hand step until a command covers the claim (the repository's issue #15
+proposes one; when it ships, the comment's form is the command's and the
+process page follows it); the branch form `issue-<N>`, the label
+`handed-off`, the handoff's fixed comment and the issue session's pickup
+order are defaults no run has exercised, and the first such stop and the
+first such pickup are their receipts; a claim or a handoff cut short
+between its writes leaves the issue assigned with no claim comment, or
+with no live claim, which no pick reaches until the owner frees it, as
+the handoff entry's Doubts say of a ticket held by a forgotten label; the
+claim command would make the claim's two writes one; the label comes off
+and goes on by hand and no check reads it, as the handoff entry's Doubts
+say of a ticket's, so a session that forgets `handed-off` leaves a
+handed-off issue to the third pick and to a ticket session's row for an
+unassigned issue, each of which takes `origin/issue-<N>` when it exists,
+so the branch is not lost, and whose recheck reads the handoff comment
+as ending the earlier claim; a handoff's push makes unreviewed commits
+public and permanent
+before the gate and the review (the cost the on-green entry names for a
+push: the irreversible half), the pre-push scan is its guard, the branch
+`issue-<N>` says what the commits are, and the review before the merge is
+the loop, the work's later commits following them, never replacing them;
+the handed-off pick orders by the last update, which a comment or an edit
+moves, so an issue touched later waits longer; doctor's own probe write
+precedes the receipt it prints, so a reader's sandbox is proven for the
+writes after it and the probe's own write rests on the values set
+before it; a profile with no notes root keeps the run notes where the
+session puts them, and the close's census reads them only when the
+session names their root as `DIR`; the texts an
+issue session posts to an issue itself (an issue it files, a
+sweep issue's lines) are checked by no command, the Output law alone
+binding them, and a reader may want a check; a Ready ticket whose issue a
+session of the other queue took stays Ready on the board until the issue
+closes, which the handoff entry refused for a handed-off ticket, and the
+skipping session's comment is what says why; whether the pages alone
+carry a session with no skill of its own is unproven until the first issue
+is built from them and reviewed; the page is a sixth topic file, so every
+ticket run's law pass gains a reader, and the pass's `ls` list grows to
+eight documents (the cost the process-page entry's Doubts named at its
+fifth); the labels `sweep` and `handed-off` do not exist until first used,
+and the page names the command the using session creates them with; a
+ticket whose issue a session of the other queue closed is marked a
+duplicate when nothing of its block remains, which the first such case
+tests; a reopened issue carries its old claim comment, which the recheck
+reads as an earlier claim, and the first reopened issue decides the form
+(a reopen comment, or the recheck reading the comments since the last
+close); the threshold's reason is the session's context alone, and a round
+above twenty measures it; the no-date law reads an example value (a
+timestamp in `docs/agents/cli.md`) as no date, which a reader may dispute.

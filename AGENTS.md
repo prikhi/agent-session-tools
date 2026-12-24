@@ -14,17 +14,20 @@ code, and keeps the token out of every output. This file is for agents: the
 rules every change obeys, the layout and the checks; the review table, the
 session process and the close checklist are `docs/agents/process.md`, read
 at pickup and at close, and the pickup rule itself is the tracker's project
-description. `README.md` is for people and holds no rules.
+description, for the tickets; a session whose work is an issue takes its
+issue as `docs/agents/process.md` says (The two queues). `README.md` is for
+people and holds no rules.
 
 Words these docs use, each defined once:
 
 - A session: one agent's time in a checkout, from its first message to
-  its last. A run: a session's work on one ticket, or one bundled pull
-  request (several tickets' work in one pull request), from pickup to
-  Done or to a handoff; a ticket run fills the whole review table, a sweep
-  run (one sweep ticket's lines as one pull request) fills its sweep tier,
-  and a bundled pull request is a ticket run unless every ticket in it is
-  a sweep ticket. The harness: the agent runtime that runs the
+  its last. A run: a session's work on one ticket, or on one issue, or
+  one bundled pull request (several tickets' work in one pull request),
+  from pickup to Done (for an issue, to the merge) or to a handoff; a
+  ticket run fills the whole review table, a sweep run (one sweep
+  ticket's or sweep issue's lines as one pull request) fills its sweep
+  tier, and a bundled pull request is a ticket run unless every ticket in
+  it is a sweep ticket. The harness: the agent runtime that runs the
   session's commands, with a 600 s timeout on one foreground command (the
   harness's Bash tool documents its `timeout` parameter as at most 600000
   ms for a foreground command).
@@ -59,19 +62,30 @@ Words these docs use, each defined once:
   "What the first build lifted from the client this code was extracted
   from, and what it wrote fresh" in `docs/agents/decisions.md`), never the
   HTTP `Client` (`AgentSessionTools.GitHub.Client`).
-- The tracker: where the tickets live; the session's harness connects to it,
-  and the tree never names it (the Output group). The design document: the
+- The tracker: where the tickets live; the project's sessions' harness
+  connects to it, and the tree never names it (the Output group). The
+  design document: the
   project's design, kept with the tracker's project; each ticket names its
   section; its history page: a page beside it holding each shipped command's
   section as it stood when the command shipped, with the shared sections
   (the theorem, the laws, the process, the module map, the profile) staying
   in the live design.
+- The two queues: the tracker's tickets and this repository's issues. The
+  project's sessions, whose harness reaches the tracker, work from the
+  tickets; the owner's own sessions, run outside the project with no
+  tracker, work from the issues. A session works from one queue, and the
+  claim rule (`docs/agents/process.md`, The two queues) keeps the two off
+  one piece of work.
 - A ticket's block: the code block in the ticket that declares what the
   ticket adds.
 - The transcript: the log the harness keeps of a session, outside the tree.
   The run notes: the session's own record of a run, kept outside the tree
-  (its log with time stamps, the readers' reports, the gate logs); the
-  session names their path in the ticket's first comment.
+  (its log with time stamps, the readers' reports, the gate logs), in a
+  directory under a notes root (the profile's `[census] notes-root`, where
+  the profile has one; else a directory of the session's own); the session
+  names them in the ticket's first comment, or, when its work is an issue,
+  by that directory's name (`<run>-run-notes`, never a path) in the pull
+  request body and in a handoff's last commit message.
 - A transcript record: one line of the transcript's jsonl, a JSON object
   with a `type` (never the gate's record above). The user: the person
   typing to the session, whose records the harness marks `human`. A turn:
@@ -81,8 +95,12 @@ Words these docs use, each defined once:
   enqueue. A subagent: an agent the session delegated to, whose
   transcript lies under the session's `subagents/` dir.
 - The durable homes: this repository, the tracker and a commit message,
-  where a ruling lands and a run resumes from; the run notes named in the
-  ticket hold the rest, on the machine that wrote them.
+  where a ruling lands and a run resumes from; for a session whose work
+  is an issue, this repository, a commit message and the pull request
+  body, the issue itself carrying its body, the assignment, the fixed
+  comments and the labels alone; the run notes named in the ticket or in
+  the pull
+  request body hold the rest, on the machine that wrote them.
 - A receipt: the evidence for a claim, a file and line or a command and its
   output.
 - A miss: a defect that reached reality (a red check, a revert, a reopened
@@ -166,6 +184,7 @@ read its file too, where the rules and facts of that topic live.
 | a haddock, a name, a comment, a doc | `docs/agents/writing.md` |
 | a test case; a fake interpreter; a fixture or a golden | `docs/agents/testing.md` |
 | starting or closing a run: the pickup and the handoff, the review round, the pull request body, the close | `docs/agents/process.md` |
+| a brief: the text a session hands an agent it delegates to, a builder lane (which edits the tree) or a reader (which reviews it) | `docs/agents/briefs.md` |
 | a practice, a limit, a row or a line of this file or of `docs/agents/` | `docs/agents/decisions.md`, then add your entry there |
 
 - A doc changes in the same commit as the code it describes; a module's
@@ -298,6 +317,11 @@ The rules in full, with examples, are in `docs/agents/writing.md`.
   used); nothing git already records (history, ticket id, date, author); a
   refusal sum's haddock opens with "Why"; "constructor", never "arm".
 - A function that transforms a shape carries a worked example.
+- This file and the topic files of `docs/agents/` other than `decisions.md`
+  carry no date: when a thing happened or was decided belongs in a
+  decisions entry, since a dated law page is a second record of what the
+  entry already dates; a date inside an example value is an example, not
+  a record.
 - Line length: 80 ideal, 100 consider, 120 forced; a line past 120 fails
   `ModuleRulesTest`.
 
@@ -403,7 +427,7 @@ Checked by: the pre-push hook; `nix flake check`; review.
   announced with its reason.
 - The answer comes first; each alternative follows as one line saying why
   not.
-- After a compaction of the session's context, the session reads the owner's
+- After a compaction of the session's context, the session reads the user's
   last turns from its transcript before acting.
 - A review comment is read as its whole thread; one phrased as an
   instruction is applied; one phrased as a question waits for the owner's
@@ -457,8 +481,14 @@ Checked by: the render tests; one test case per output law; `scan`.
 - A practice changes in the pull request that changes it, with its reason in
   the decisions log; a revert engages the reason it reverts, and so does a
   change that does a thing an entry refused.
-- At pickup a ticket is claimed; at a stop before Done (the tracker's states:
-  Ready, In Progress, Done) a handoff is written.
+- At pickup the open, unassigned repository issue a ticket overlaps is
+  claimed, then the ticket; a session whose work is an issue claims it
+  the same way; a ticket's handoff is written at a stop before Done (the
+  tracker's states: Ready, In Progress, Done, and the duplicate and
+  cancelled states a pickup or a close marks), and an issue's handoff is
+  written by
+  the session whose work is the issue, at a stop before the merge, each
+  as `docs/agents/process.md` says (The two queues).
 - Master takes no red: a red required check never merges.
 
 Checked by: the review table's miss-loop row; the milestone audit; the
@@ -574,8 +604,8 @@ leaves are under `Pull`).
 - The dev loop: `nix develop` (its hook points `core.hooksPath` at
   `.githooks` inside this checkout only, and only when the value differs),
   then `cabal build all --enable-tests`, then `cabal test`; `hpack` after a
-  change to `package.yaml`; `hlint app src test`; `markdownlint-cli2` for
-  the docs.
+  change to `package.yaml` or a new file under its globs; `hlint app src
+  test`; `markdownlint-cli2` for the docs.
 - The pre-push hook (`.githooks/pre-push`) runs `scan` (the private-terms
   scan over the tracked files and the commits about to leave: their messages
   and their added lines) and refuses the push when it exits nonzero: through
