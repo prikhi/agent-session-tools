@@ -1,21 +1,26 @@
 {- | The @commit@ command on the fakes, through its public surface alone
 (the pure decisions are "AgentSessionTools.Commit.DecisionsTest", inside
 the fence). The world holds one checkout at the builders' root: @a.txt@
-modified in the work tree, @b.txt@ staged for another path, @new.txt@
-untracked, and the message file @msg.txt@ at the root; the commit it
-reads back is @c@, holding @a.txt@ and @new.txt@ with a clean message,
-@b.txt@ still staged after it. Cases: committed (its golden), the stage
-and the commit asked for with the message file's absolute path and the
-paths from the root; from a subdirectory, @../@ included; nothing to
-commit (its golden), an unchanged path beside a changed one, and a path
-whose work tree equals @HEAD@ though a row names it (@MM@, @AD@); both
-halves of a rename; each refusal beside the case that passes, and
-several at once, with no write made; a submodule committed though it is
-a directory; the read-back differing (its golden), a committed path
-staged again among it; git declining the commit (its golden) and the
-stage (its golden); the errors, git that could not run at either write
-and a named path's kind unread among them; the request count; the exit
-lists tied both ways; the text forms.
+modified in the work tree, @b.txt@ staged, which the run does not name,
+@new.txt@ untracked, and the message file @msg.txt@ at the root; the
+commit it reads back is @c@, holding @a.txt@ and @new.txt@ with a clean
+message, @b.txt@ still staged after it. Cases: committed (its golden),
+the stage and the commit asked for with the message file's absolute
+path and the paths from the root; from a subdirectory, @../@ included;
+nothing to commit (its golden), an unchanged path beside a changed one,
+and a path whose work tree equals @HEAD@ though a row names it (@MM@,
+@AD@); both halves of a rename; each refusal beside the case that
+passes, and several at once, with no write made (a tracked file now a
+directory named, and a path under a file, among them); a submodule
+committed though it is a directory; a tracked directory replaced by a
+file and a tracked file replaced by a directory, the displaced entries'
+removal read back as planned; the read-back differing (its golden), a
+committed path staged again among it; git declining the commit (its
+golden) and the stage (its golden); the errors, git that could not run
+at either write and a named path's kind unread among them; the request
+count; the exit lists tied both ways; the fake's read of the paths that
+differ from @HEAD@, which lists no untracked and no unchanged path; the
+text forms.
 
 Coverage gaps: the wiring ("Console.AgentSessionTools.Command.Commit")
 is outside the suite's reach, and four of its lines feed the command:
@@ -24,13 +29,15 @@ tested in "AgentSessionTools.ScanTest"); the checkout root (@root@, from
 @checkoutRoot@ alone, no origin read) and the working directory (@cwd@)
 handed in 'CommitInput', which these cases pass themselves; the run with
 no profile in use, since @everyProfile@ reads every profile and requires
-none; and the stops' printing (@orStop@ and @orStops@ calling
+none, while a @--profile NAME@ naming no profile file stops the run
+(exit 2); and the stops' printing (@orStop@ and @orStops@ calling
 @commitStop@ and @commitRefusalStops@, whose lines are
 "AgentSessionTools.RenderTest"'s). Their live runs at the close: a
 message holding a term of a profile not in use refused; a path named
 from a subdirectory committed under its path from the root; a run in a
 checkout no profile names, and in one with no @origin@ remote,
-committing; two refusals printing two stop lines.
+committing; @commit --profile nope ...@ stopping with @no profile named
+nope@, exit 2; two refusals printing two stop lines.
 -}
 module AgentSessionTools.CommitTest
     ( tests
@@ -64,6 +71,7 @@ import AgentSessionTools.Commit.Types
     , CommitReport (..)
     , CommittedData (..)
     , Decline (..)
+    , DeclinedWrite (..)
     , RenameHalfData (..)
     , TermOnLine (..)
     , commitErrorExit
@@ -96,6 +104,8 @@ import AgentSessionTools.Git
     , StatusRow (..)
     , TrackedFile (..)
     , TrackedKind (..)
+    , changedFromHead
+    , statusRowsEachFile
     )
 import AgentSessionTools.GitHub.Types (NonZeroExit, Sha (..), parseNonZeroExit)
 import AgentSessionTools.Golden (assertGolden)
@@ -213,6 +223,41 @@ commitTests =
         report <- assertRight result >>= assertRight
         assertEqual "the paths the commit holds" ["m"] $ committedPaths report
         calls @?= [CommittedOnly CommittedOnlyData {messageFile = root </> "msg.txt", paths = "m" :| []}]
+    , testCase "a tracked directory replaced by a file: the file staged, it and the removed file in it committed" $ do
+        let held = directoryNowFile `withCommitPaths` ["d", "d/x"]
+            (result, _, calls) = commitOn held $ withPaths ("d" :| ["d/x"])
+        report <- assertRight result >>= assertRight
+        assertEqual "the file and the removed file under it are committed" ["d", "d/x"] $ committedPaths report
+        calls
+            @?= [ StagedPaths ("d" :| [])
+                , CommittedOnly CommittedOnlyData {messageFile = root </> "msg.txt", paths = "d" :| ["d/x"]}
+                ]
+    , testCase "a tracked directory replaced by a file, the file alone named: the removed file reads back planned" $ do
+        let held = directoryNowFile `withCommitPaths` ["d", "d/x"]
+            (result, _, _) = commitOn held $ withPaths ("d" :| [])
+        report <- assertRight result >>= assertRight
+        assertEqual "the file's stage takes the tracked file under it out, and the commit holds both" ["d", "d/x"] $
+            committedPaths report
+    , testCase "a tracked file replaced by a directory: the file in it committed, the old file's removal with it" $ do
+        let swapped checkout =
+                checkout
+                    { statusReads = [row Unmodified Deleted "f", row Untracked Untracked "f/y"] :| [[]]
+                    , tracked = [TrackedFile {path = "f", kind = RegularFile}]
+                    , pathsByCommit = Map.fromList [(commitC, ["f", "f/y"])]
+                    }
+            held = heldWith swapped `withDisk` [("f/y", "y\n")]
+            (result, _, calls) = commitOn held $ withPaths ("f/y" :| [])
+        report <- assertRight result >>= assertRight
+        assertEqual
+            "the commit holds the new file and the removal it displaced, as planned"
+            ( Committed
+                CommittedData {sha = commitC, subject = "Add a", paths = ["f", "f/y"], unchanged = [], stillStaged = []}
+            )
+            report
+        calls
+            @?= [ StagedPaths ("f/y" :| [])
+                , CommittedOnly CommittedOnlyData {messageFile = root </> "msg.txt", paths = "f/y" :| []}
+                ]
     ]
 
 
@@ -241,11 +286,23 @@ refusalTests =
     , testCase "an untracked nested repository named as n/: refused as a directory, nothing written" $ do
         let held = rowsBefore [row Untracked Untracked "n/"] `withDisk` [("n/x", "x\n")]
         refusals <- refusalsOn held (withPaths ("n/" :| []))
-        assertEqual "the directory is refused" [PathIsDirectory "n"] refusals
+        assertEqual "the directory is refused, named as given with its slash" [PathIsDirectory "n/"] refusals
     , testCase "a tracked directory named: refused as a directory" $ do
         let withDocs checkout = checkout {tracked = [TrackedFile {path = "docs/a.txt", kind = RegularFile}]}
             held = heldWith withDocs `withDisk` [("docs/a.txt", "a\n")]
         refusalsOn held (withPaths ("docs" :| [])) >>= (@?= [PathIsDirectory "docs"])
+    , testCase "a tracked file replaced by a directory, named: refused as a directory, which git cannot commit" $ do
+        let tracksF checkout =
+                checkout
+                    { statusReads = [row Unmodified Deleted "f", row Untracked Untracked "f/y"] :| []
+                    , tracked = [TrackedFile {path = "f", kind = RegularFile}]
+                    }
+            held = heldWith tracksF `withDisk` [("f/y", "y\n")]
+        refusals <- refusalsOn held (withPaths ("f" :| ["f/y"]))
+        assertEqual "the old file's path, a directory now, is refused" [PathIsDirectory "f"] refusals
+    , testCase "a path under a file, which git does not track: unknown, not a path the disk would not read" $ do
+        refusals <- refusalsOn (world `withDisk` [("a.txt", "a\n")]) (withPaths ("a.txt/b" :| []))
+        assertEqual "a path under a file is nothing on disk" [PathUnknown "a.txt/b"] refusals
     , testCase "an unmerged path" $
         refusalsOn (rowsBefore [row Unmerged Unmerged "a.txt"]) (withPaths ("a.txt" :| []))
             >>= (@?= [PathUnmerged "a.txt"])
@@ -334,7 +391,7 @@ declineTests =
         let held = heldWith $ \checkout -> checkout {commitAnswer = Right declined}
             (result, _, calls) = commitOn held anInput
         report <- assertRight result >>= assertRight
-        report @?= NotCommitted (CommitDeclined CommitDeclinedData {declined = hookFailed, stagedByRun = ["new.txt"]})
+        report @?= NotCommitted (commitDeclined ["new.txt"] hookFailed)
         assertGolden "commit-not-committed.json" report
         length (filter isWrite calls) @?= 2
         exitCode (commitExit report) @?= exitCode SubjectFailed
@@ -342,7 +399,7 @@ declineTests =
         let held = heldWith $ \checkout -> checkout {stageAnswer = Right declined}
             (result, _, calls) = commitOn held anInput
         report <- assertRight result >>= assertRight
-        report @?= NotCommitted (StageDeclined hookFailed)
+        report @?= NotCommitted (stageDeclined hookFailed)
         assertGolden "commit-stage-declined.json" report
         filter isWrite calls @?= [StagedPaths ("new.txt" :| [])]
         exitCode (commitExit report) @?= exitCode SubjectFailed
@@ -412,7 +469,7 @@ lawTests =
                     [ Committed landed
                     , NothingToCommit ("a.txt" :| [])
                     , CommitDiffers CommitDiffersData {committed = landed, differences = MissingPath "a.txt" :| []}
-                    , NotCommitted (StageDeclined hookFailed)
+                    , NotCommitted (stageDeclined hookFailed)
                     ]
             -- 2 and 6 are every command's, so the help's list leaves them out.
             errorExits = filter (`notElem` [UsageError, Unreachable]) $ map (commitErrorExit . fst) everyCommitError
@@ -422,6 +479,10 @@ lawTests =
         commitRequests @?= 0
         let (_, _, calls) = commitOn world anInput
         length (filter isGitHubCall calls) @?= commitRequests
+    , testCase "the fake lists the named paths that differ from HEAD as git does: no untracked, no unchanged one" $ do
+        let program = statusRowsEachFile root >> changedFromHead root ("a.txt" :| ["new.txt", "tracked.txt"])
+            (answer, _, _) = onFakes world program
+        assertEqual "the changed tracked path alone, from the rows the status read gave" (Right (Just ["a.txt"])) answer
     ]
 
 
@@ -463,10 +524,10 @@ textTests =
                 <> "term x on line 3\n"
             )
             text
+        assertContains "term x on line 3\ncommitted:\n    a.txt\n    new.txt\n" text
     , testCase "declined: git's output indented, a control in it shown as ? and a CR ending a line dropped" $ do
         let failed = GitDeclinedData {code = exit1, stderr = "lint failed\r\nbad\x1b[0m line\n", stdout = ""}
-            decline = CommitDeclinedData {declined = failed, stagedByRun = ["new.txt"]}
-            text = renderCommit $ NotCommitted $ CommitDeclined decline
+            text = renderCommit $ NotCommitted $ commitDeclined ["new.txt"] failed
         assertVerdictAscii text
         assertContains "FAIL: git did not commit (git commit exited 1)\n" text
         assertContains "\n    lint failed\n    bad?[0m line\n" text
@@ -474,10 +535,10 @@ textTests =
         assertNotContains "\r" text
     , testCase "declined: git's stderr's lines, then its stdout's" $ do
         let failed = GitDeclinedData {code = exit1, stderr = "from stderr\n", stdout = "nothing to commit\n"}
-            text = renderCommit $ NotCommitted $ CommitDeclined CommitDeclinedData {declined = failed, stagedByRun = []}
+            text = renderCommit $ NotCommitted $ commitDeclined [] failed
         assertContains "\n    from stderr\n    nothing to commit\n" text
     , testCase "a declined stage: git add in the verdict, git's output, no staged line" $ do
-        let text = renderCommit $ NotCommitted $ StageDeclined hookFailed
+        let text = renderCommit $ NotCommitted $ stageDeclined hookFailed
         assertContains "FAIL: git did not commit (git add exited 1)\n    lint failed\n" text
         assertNotContains "staged by this run" text
     ]
@@ -532,8 +593,8 @@ everyCommitError =
     ]
 
 
--- | The main world: the checkout with @a.txt@ modified, @b.txt@ staged
--- for another path and @new.txt@ untracked, then @b.txt@ alone staged
+-- | The main world: the checkout with @a.txt@ modified, @b.txt@ staged,
+-- which the run does not name, and @new.txt@ untracked, then @b.txt@ alone staged
 -- after the commit; @tracked.txt@ tracked with no change; the commit @c@
 -- holding @a.txt@ and @new.txt@ with the message @Add a@; the message
 -- file at the root. The fake moves no ref, so HEAD is set to the commit
@@ -579,6 +640,19 @@ rowsBefore rows = heldWith $ \held -> held {statusReads = rows :| []}
 -- whose work tree equals @HEAD@ though a row names them.
 rowsBeforeAsHead :: [StatusRow] -> [FilePath] -> World
 rowsBeforeAsHead rows asHead = heldWith $ \held -> held {statusReads = rows :| [], workTreeAsHead = asHead}
+
+
+-- | The main world with the tracked @d/x@ removed and a file @d@ in its
+-- directory's place: the rows @ D d/x@ and @?? d@ before the commit, none
+-- after it.
+directoryNowFile :: World
+directoryNowFile = heldWith inPlace `withDisk` [("d", "file\n")]
+  where
+    inPlace checkout =
+        checkout
+            { statusReads = [row Unmodified Deleted "d/x", row Untracked Untracked "d"] :| [[]]
+            , tracked = [TrackedFile {path = "d/x", kind = RegularFile}]
+            }
 
 
 -- | A world whose commit @c@ reads back holding the paths.
@@ -651,6 +725,17 @@ terms = everyTerm [[term "secret-host"]]
 -- so the scan over this tree does not find it here.
 attribution :: Text
 attribution = "Add a\n\n" <> T.intercalate "-" ["Co", "Authored", "By"] <> ": x"
+
+
+-- | git declining the stage, with its answer.
+stageDeclined :: GitDeclinedData -> Decline
+stageDeclined answer = Decline {write = StageDeclined, declined = answer}
+
+
+-- | git declining the commit after the run staged the paths, with its
+-- answer.
+commitDeclined :: [FilePath] -> GitDeclinedData -> Decline
+commitDeclined stagedByRun answer = Decline {write = CommitDeclined CommitDeclinedData {stagedByRun}, declined = answer}
 
 
 -- | The decline the hook makes.

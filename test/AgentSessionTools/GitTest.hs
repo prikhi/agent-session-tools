@@ -25,13 +25,18 @@ out of their calls). The reads and the writes of a commit of chosen
 paths: the prefix; each untracked file a row; a staged rename one row
 over @status.renames=false@; a merge in progress, and a cherry-pick; a
 first commit's paths; the named paths that differ from @HEAD@ (not a
-change put back, not a new file staged then deleted, both halves of a
-rename; nothing on an unborn branch); the stage and the commit leaving
-a path staged for another path staged; a file named @*.txt@ taken as
-itself; both halves of a rename listed; a failing pre-commit hook's
-decline, and git's own reason on stdout when it finds nothing to
-commit; a submodule set @ignore = all@ seen by the status read, the
-read of the paths that differ from @HEAD@ and the read-back. Each of
+change put back, not a new file staged then deleted, not a submodule
+dirty inside alone, both halves of a rename; nothing on an unborn
+branch); the stage and the commit leaving a staged path the commit does
+not name staged; a file named @*.txt@ taken as itself; both halves of a
+rename listed; a failing pre-commit hook's decline, and git's own reason
+on stdout when it finds nothing to commit; a pre-commit hook that
+changes a named file and stages it, the commit holding the hook's
+change and the index the content from before it; a new path where a
+tracked file or tracked files were, its stage taking them out and its
+commit holding their removal; a submodule set @ignore = all@ seen by
+the status read, the read of the paths that differ from @HEAD@ and the
+read-back. Each of
 these runs in a repository whose own config sets what the tool's calls
 read ('readyForTheTool'), the unborn branch's apart: it runs no write
 and reads no ignore file.
@@ -46,7 +51,14 @@ import Data.List.NonEmpty (NonEmpty (..))
 import Data.Maybe (fromMaybe)
 import Data.Text (Text)
 import Effectful (Eff, IOE, runEff)
-import System.Directory (createFileLink, getPermissions, removeFile, setOwnerExecutable, setPermissions)
+import System.Directory
+    ( createFileLink
+    , getPermissions
+    , removeDirectory
+    , removeFile
+    , setOwnerExecutable
+    , setPermissions
+    )
 import System.FilePath (takeDirectory, takeFileName, (</>))
 import System.IO.Temp (withSystemTempDirectory)
 import Test.Tasty (TestTree, testGroup)
@@ -618,12 +630,12 @@ commitTests =
             _ <- readyForTheTool repo
             first' <- assertRight =<< run (headSha repo)
             run (pathsOfCommit repo first') >>= (@?= Right ["README.md"])
-    , testCase "stage and commit: the named paths alone, another hand's staged path left staged, the message back" $
+    , testCase "stage and commit: the named paths alone, another session's staged path left staged, the message back" $
         withScratchRepo $ \repo -> do
             hooks <- readyForTheTool repo
             writeIn repo "README.md" "changed\n"
             writeIn repo "new.txt" "new\n"
-            writeIn repo "other.txt" "another hand's\n"
+            writeIn repo "other.txt" "another session's\n"
             _ <- gitIn repo ["add", "--", "other.txt"]
             writeIn (takeDirectory hooks) "msg.txt" "Add new\n\nWhy.\n"
             run (stagePaths repo ("new.txt" :| [])) >>= (@?= Right WriteTaken)
@@ -737,20 +749,83 @@ commitTests =
             _ <- submoduleIgnoredAll repo
             rows <- assertRight =<< run (statusRowsEachFile repo)
             assertEqual "the moved submodule is a row" [StatusRow Unmodified Modified "m" Nothing] rows
+    , testCase "the named paths that differ from HEAD: not a submodule dirty inside alone, its pointer unmoved" $
+        withScratchRepo $ \repo -> do
+            _ <- readyForTheTool repo
+            submoduleAdded repo
+            writeIn (repo </> "m") "README.md" "changed inside\n"
+            writeIn (repo </> "m") "untracked.txt" "new inside\n"
+            rows <- assertRight =<< run (statusRowsEachFile repo)
+            assertEqual "the status read lists the dirty submodule" [StatusRow Unmodified Modified "m" Nothing] rows
+            changed <- assertRight =<< run (changedFromHead repo ("m" :| []))
+            assertEqual "a submodule dirty inside alone has nothing a commit by path takes" (Just []) changed
+    , testCase
+        ( "a pre-commit hook that changes a named file and stages it: the commit holds the hook's change, "
+            <> "the index the content from before it, the row MM"
+        )
+        $ withScratchRepo
+        $ \repo -> do
+            hooks <- readyForTheTool repo
+            writeIn hooks "pre-commit" "#!/bin/sh\necho hooked >> README.md\ngit add README.md\n"
+            permissions <- getPermissions (hooks </> "pre-commit")
+            setPermissions (hooks </> "pre-commit") $ setOwnerExecutable True permissions
+            writeIn repo "README.md" "changed\n"
+            writeIn (takeDirectory hooks) "msg.txt" "Change\n"
+            run (commitOnly repo (messageFileBeside hooks) ("README.md" :| [])) >>= (@?= Right WriteTaken)
+            sha <- assertRight =<< run (headSha repo)
+            run (pathsOfCommit repo sha) >>= (@?= Right ["README.md"])
+            committed <- gitIn repo ["show", "HEAD:README.md"]
+            assertEqual "the commit holds the hook's change" "changed\nhooked\n" committed
+            staged <- gitIn repo ["show", ":README.md"]
+            assertEqual "the index holds the content from before the hook's change" "changed\n" staged
+            rows <- assertRight =<< run (statusRowsEachFile repo)
+            assertEqual "the committed path reads staged again" [StatusRow Modified Modified "README.md" Nothing] rows
+    , testCase "a new path where a tracked entry was: its stage takes the entry out, and its commit holds both" $
+        withScratchRepo $ \repo -> do
+            hooks <- readyForTheTool repo
+            writeIn repo "f" "one\n"
+            writeIn repo "d/x" "x\n"
+            _ <- commitIn repo "Add f and d/x"
+            writeIn (takeDirectory hooks) "msg.txt" "Swap a file and a directory\n"
+            removeFile (repo </> "f")
+            writeIn repo "f/y" "y\n"
+            run (stagePaths repo ("f/y" :| [])) >>= (@?= Right WriteTaken)
+            run (commitOnly repo (messageFileBeside hooks) ("f/y" :| [])) >>= (@?= Right WriteTaken)
+            fileToDirectory <- assertRight =<< run (headSha repo)
+            assertEqual "a new file under a tracked file's path commits its removal" (Right ["f", "f/y"])
+                =<< run (pathsOfCommit repo fileToDirectory)
+            removeFile (repo </> "d/x")
+            removeDirectory (repo </> "d")
+            writeIn repo "d" "file\n"
+            run (stagePaths repo ("d" :| [])) >>= (@?= Right WriteTaken)
+            run (commitOnly repo (messageFileBeside hooks) ("d" :| [])) >>= (@?= Right WriteTaken)
+            directoryToFile <- assertRight =<< run (headSha repo)
+            assertEqual "a new file over a tracked directory commits its files' removal" (Right ["d", "d/x"])
+                =<< run (pathsOfCommit repo directoryToFile)
+            rows <- assertRight =<< run (statusRowsEachFile repo)
+            assertEqual "nothing is left staged or changed" [] rows
     ]
 
 
--- | Add the bare origin beside the checkout as the submodule @m@, set it
--- @ignore = all@ in @.gitmodules@, commit both, then give @m@ a new
--- commit of its own, so the checkout's pointer has moved.
-submoduleIgnoredAll :: FilePath -> IO ()
-submoduleIgnoredAll repo = do
+-- | Add the bare origin beside the checkout as the submodule @m@ and
+-- commit it.
+submoduleAdded :: FilePath -> IO ()
+submoduleAdded repo = do
     let source = takeDirectory repo </> "origin.git"
     -- The bare origin's own HEAD names no branch it holds, so the add names main.
     _ <-
         gitIn repo ["-c", "protocol.file.allow=always", "submodule", "--quiet", "add", "-b", "main", T.pack source, "m"]
+    void $ commitIn repo "Add the submodule m"
+
+
+-- | Add the submodule @m@ ('submoduleAdded'), set it @ignore = all@ in
+-- @.gitmodules@ and commit that, then give @m@ a new commit of its own,
+-- so the checkout's pointer has moved.
+submoduleIgnoredAll :: FilePath -> IO ()
+submoduleIgnoredAll repo = do
+    submoduleAdded repo
     _ <- gitIn repo ["config", "-f", ".gitmodules", "submodule.m.ignore", "all"]
-    _ <- commitIn repo "Add the submodule m, ignored"
+    _ <- commitIn repo "Ignore the submodule m"
     writeIn (repo </> "m") "s2.txt" "s2\n"
     _ <- commitIn (repo </> "m") "S2"
     pure ()
@@ -782,7 +857,7 @@ messageFileBeside hooks = takeDirectory hooks </> "msg.txt"
 
 
 -- | Run git in a repository 'readyForTheTool' set up, its exit not
--- checked: for a merge a case means to stop on its conflict.
+-- checked.
 gitInMayFail :: FilePath -> [Text] -> IO ()
 gitInMayFail repo arguments =
     void $ runEff $ runProcessIO $ runProgram Argv {program = "git", arguments = ["-C", T.pack repo] <> arguments}

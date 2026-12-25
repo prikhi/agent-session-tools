@@ -15,6 +15,7 @@ module AgentSessionTools.Commit.Types
     , CommitDifference (..)
     , TermOnLine (..)
     , Decline (..)
+    , DeclinedWrite (..)
     , CommitDeclinedData (..)
     , commitExit
 
@@ -83,8 +84,9 @@ data CommittedData = CommittedData
     -- ^ The named paths that had no change, so no write, from the
     -- checkout root.
     , stillStaged :: [FilePath]
-    -- ^ The paths staged after the commit for other paths, left out of
-    -- it (a rename's two paths each).
+    -- ^ The staged paths the commit left out, read after it: every one
+    -- but the committed ones, a named unchanged path among them (a
+    -- rename's two paths each).
     }
     deriving stock (Eq, Show, Generic)
 
@@ -136,27 +138,35 @@ data TermOnLine = TermOnLine
 instance ToJSON TermOnLine
 
 
--- | Which write git declined.
-data Decline
-    = -- | git declined the stage: no commit was made, and git may have
-      -- staged some of the paths before it stopped (its output says).
-      StageDeclined GitDeclinedData
-    | -- | git declined the commit: no commit was made.
-      CommitDeclined CommitDeclinedData
+-- | A write git declined: no commit was made.
+data Decline = Decline
+    { write :: DeclinedWrite
+    -- ^ Which write git declined.
+    , declined :: GitDeclinedData
+    -- ^ git's exit code and its output.
+    }
     deriving stock (Eq, Show, Generic)
 
 
 instance ToJSON Decline
 
 
--- | A commit git declined after the stage.
-data CommitDeclinedData = CommitDeclinedData
-    { declined :: GitDeclinedData
-    -- ^ git's exit code and its output.
-    , stagedByRun :: [FilePath]
-    -- ^ The untracked named paths this run staged before the commit; they
-    -- stay staged.
-    }
+-- | Which write git declined.
+data DeclinedWrite
+    = -- | The stage: git may have staged some of the paths before it
+      -- stopped (its output says).
+      StageDeclined
+    | -- | The commit, after the stage.
+      CommitDeclined CommitDeclinedData
+    deriving stock (Eq, Show, Generic)
+
+
+instance ToJSON DeclinedWrite
+
+
+-- | A commit git declined after the stage: the untracked named paths
+-- this run staged before the commit, which stay staged.
+newtype CommitDeclinedData = CommitDeclinedData {stagedByRun :: [FilePath]}
     deriving stock (Eq, Show, Generic)
 
 
@@ -191,17 +201,19 @@ data CommitRefusal
     | -- | The path, as given, is absolute or climbs above the checkout
       -- root.
       PathNotUnder FilePath
-    | -- | The path is a directory on disk that git does not track as a
-      -- submodule: a path names a file or a link.
+    | -- | The path names a directory: it was given with a closing @/@ or
+      -- @/.@ (kept here), or a directory is on disk at it that git does
+      -- not track as a submodule; a path names a file, a link or a
+      -- submodule.
       PathIsDirectory FilePath
-    | -- | git does not track the path and it has no change: ignored, or
-      -- not there.
+    | -- | git does not track the path and shows no change for it: it is
+      -- ignored, or not there.
       PathUnknown FilePath
     | -- | The path is unmerged: its conflict is not resolved.
       PathUnmerged FilePath
-    | -- | The path's deletion is staged while a file is at its path on
-      -- disk: a commit by path reads the disk, so it cannot commit the
-      -- removal.
+    | -- | The path's deletion is staged while something (a file, a link
+      -- or a directory) is at its path on disk: a commit by path reads the
+      -- disk, so it cannot commit the removal.
       RemovalStagedFileOnDisk FilePath
     | -- | The path is one half of a rename (staged, or in the work tree)
       -- whose other half is not named: committed alone, the rename's

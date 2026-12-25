@@ -362,10 +362,10 @@ runGitProcess = interpret_ $ \case
             Right Nothing -> fmap (CherryPickInProgress <$) <$> verify ReadInProgress root "CHERRY_PICK_HEAD"
     -- git-diff(1): a commit and no --cached compares the work tree with
     -- it; -z prints each name raw, --no-renames lists both halves of a
-    -- rename, --ignore-submodules=none a submodule a .gitmodules ignore
-    -- hides, and the closing -- is the comment's below CommitsSince. An
-    -- unborn HEAD names no commit to diff (git exits 128), so it is read
-    -- first.
+    -- rename, --ignore-submodules=dirty a moved submodule over a
+    -- .gitmodules ignore = all, never one dirty inside alone, which no
+    -- commit by path takes; the closing -- is the comment's below
+    -- CommitsSince. HEAD is verified first: an unborn one fails a diff, 128.
     ChangedFromHead root paths ->
         verify ReadChangedFromHead root "HEAD" >>= \case
             Left failure -> pure $ Left failure
@@ -462,7 +462,7 @@ runGitProcess = interpret_ $ \case
             , "--"
             ]
         Nothing -> ["ls-tree", "-r", "-z", "--name-only", "--full-tree", "HEAD"]
-    changedArguments = ["diff", "-z", "--name-only", "--no-renames", "--ignore-submodules=none", "HEAD", "--"]
+    changedArguments = ["diff", "-z", "--name-only", "--no-renames", "--ignore-submodules=dirty", "HEAD", "--"]
     literal = map (\path -> ":(literal)" <> T.pack path) . NE.toList
     -- A write's answer: git took it (exit 0), or declined it, with its
     -- exit code, its stderr and its stdout whole.

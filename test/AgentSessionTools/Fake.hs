@@ -43,7 +43,7 @@ module AgentSessionTools.Fake
     , groupTimeout
     ) where
 
-import Control.Monad (forM_, unless)
+import Control.Monad (unless)
 import Data.Bifunctor (bimap, first)
 import Data.ByteString (ByteString)
 import Data.List (isPrefixOf, isSuffixOf, nub, sort, sortOn, stripPrefix)
@@ -74,7 +74,8 @@ import AgentSessionTools.Git
     , GitWriteExit (..)
     , InProgress
     , RemoteStanding (..)
-    , StatusRow
+    , StatusLetter (Untracked)
+    , StatusRow (..)
     , TrackedFile
     )
 import AgentSessionTools.GitHub.Activity (PullActivity)
@@ -306,9 +307,14 @@ data FakeCheckout = FakeCheckout
     -- the fake moves no ref, so a test sets 'headSha' to the commit it
     -- reads back.
     , workTreeAsHead :: [FilePath]
-    -- ^ The named paths whose work tree equals @HEAD@ though a row names
-    -- them; the read of the paths that differ from @HEAD@ answers every
-    -- other named path.
+    -- ^ The named paths a row names whose work tree equals @HEAD@ (a
+    -- change put back, a submodule dirty inside alone): the read of the
+    -- paths that differ from @HEAD@ leaves them out.
+    , statusAnswered :: [StatusRow]
+    -- ^ The rows the status read with each untracked file listed answered
+    -- last: the fake's own record, never a case's script, which the read
+    -- of the paths that differ from @HEAD@ answers from, as git's answers
+    -- from the index and @HEAD@ that those rows show.
     }
 
 
@@ -334,6 +340,7 @@ fakeCheckout root origin headSha =
         , stageAnswer = Right WriteTaken
         , commitAnswer = Right WriteTaken
         , workTreeAsHead = []
+        , statusAnswered = []
         }
 
 
@@ -623,14 +630,19 @@ appendTo path bytes = Map.alter (Just . maybe bytes (<> bytes)) path
 
 
 -- | What is at a path on the world's disk, the first clause that fits
--- winning: a path ending in a slash or in @/.@ is what its link points
--- at (the real stat follows a link when a slash or a dot follows its
--- name) or what is at the path without that ending; then, the links
--- among the path's directories resolved ('throughLinks'): a link; a
--- path of another kind; a file (executable when the world says so); a
--- directory held or implied by a path under it; else Missing.
+-- winning, the links among the path's directories resolved first
+-- ('throughLinks'): a file or a path of another kind where a directory
+-- of the path should be (a name before a slash) is the wrong kind, as
+-- the real stat's not-a-directory is; a path ending in a slash or in
+-- @/.@ is what its link points at (the real stat follows a link when a
+-- slash or a dot follows its name) or what is at the path without that
+-- ending; then a link; a path of another kind; a file (executable when
+-- the world says so); a directory held or implied by a path under it;
+-- else Missing. From the file @/w/a.txt@, @/w/a.txt/b@ and @/w/a.txt/@
+-- are the wrong kind.
 kindOn :: World -> FilePath -> Either FileFailure PathKind
 kindOn world path
+    | any notADirectory directoriesOfPath = Left $ FileFailure path WrongKind
     | Just unslashed <- followingEnd = kindOn world $ fromMaybe unslashed $ Map.lookup unslashed world.links
     | Map.member resolved world.links = Right LinkPath
     | resolved `elem` world.otherPaths = Right OtherPath
@@ -645,6 +657,9 @@ kindOn world path
         | otherwise = Nothing
     resolved = throughLinks world path
     underIt = any (\held -> (resolved <> "/") `isPrefixOf` held) (everyPath world)
+    -- Each name of the resolved path that a slash follows, as its path.
+    directoriesOfPath = [take place resolved | (place, '/') <- zip [0 ..] resolved, place > 0]
+    notADirectory directory = Map.member directory world.disk || directory `elem` world.otherPaths
 
 
 -- | Every path the world holds something at: the files, the links, the
@@ -751,19 +766,30 @@ runGitFake = interpret_ $ \case
                 | remote == sha -> PushedAtCommit
                 | otherwise -> PushedElsewhere remote
     StatusRows root -> inCheckout root ReadStatus $ \held -> held.status
-    -- The next of the scripted reads, the last repeating.
+    -- The next of the scripted reads, the last repeating; the rows it
+    -- answers are kept as the read's last answer.
     StatusRowsEachFile root -> do
         answered <- inCheckout root ReadStatusEachFile $ \held -> held.statusReads
         case answered of
             Left failure -> pure $ Left failure
             Right (next :| rest) -> do
-                forM_ (nonEmpty rest) $ \later ->
-                    modify $ \world -> world {checkout = (\held -> held {statusReads = later}) <$> world.checkout}
+                let consumed held = held {statusReads = fromMaybe (next :| []) $ nonEmpty rest, statusAnswered = next}
+                modify $ \world -> world {checkout = consumed <$> world.checkout}
                 pure $ Right next
-    -- Every named path but those whose work tree the checkout holds as
-    -- HEAD's; a HEAD the fake holds is never unborn.
+    -- As git lists them: each named path that a row of the last status
+    -- read names (its path or its old path) with an index column that is
+    -- not untracked, but those whose work tree the checkout holds as
+    -- HEAD's; an untracked, an ignored or an unchanged path is not
+    -- listed. A HEAD the fake holds is never unborn.
     ChangedFromHead root paths -> inCheckout root ReadChangedFromHead $ \held ->
-        Just [path | path <- NE.toList paths, path `notElem` held.workTreeAsHead]
+        Just
+            [ path
+            | path <- NE.toList paths
+            , path `notElem` held.workTreeAsHead
+            , any (namesTracked path) held.statusAnswered
+            ]
+      where
+        namesTracked path row = row.index /= Untracked && (row.path == path || row.renamedFrom == Just path)
     -- The directory's path under the root, as git spells it: empty at the
     -- root, with a closing slash below it.
     DirectoryPrefix directory -> inCheckout directory ReadPrefix $ \held ->

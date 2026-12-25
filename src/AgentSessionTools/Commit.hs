@@ -44,6 +44,7 @@ import AgentSessionTools.Commit.Types
     , CommitReport (..)
     , CommittedData (..)
     , Decline (..)
+    , DeclinedWrite (..)
     )
 import AgentSessionTools.Files (FileFailure (..), FileProblem (..), Files, pathKind, readBytes)
 import AgentSessionTools.Git
@@ -110,14 +111,17 @@ commitPaths input = runExceptT $ do
     file = messagePath input.directory input.messageFile
     orGitFailed = ExceptT . fmap (first CommitGitFailed)
     orUnreadBack = ExceptT . fmap (first CommitUnreadBack)
-    -- What is on disk at a path from the root: its kind, nothing when
-    -- nothing is there, or the error of a kind the disk would not give.
+    -- What is on disk at a path from the root: its kind; nothing when
+    -- nothing is there, or when a file stands where a directory of the
+    -- path should be (the stat's not-a-directory); else the error of a
+    -- kind the disk would not give.
     kindOf path =
         ExceptT $
             pathKind (input.root </> path) >>= \case
                 Right kind -> pure $ Right $ Just (path, kind)
                 Left failure
                     | failure.problem == Missing -> pure $ Right Nothing
+                    | failure.problem == WrongKind -> pure $ Right Nothing
                     | otherwise -> pure $ Left $ PathUnread failure
     -- The stage of the untracked paths, when there are any, then the
     -- commit.
@@ -125,16 +129,18 @@ commitPaths input = runExceptT $ do
         Nothing -> commitThenReadBack planned
         Just untracked ->
             orGitFailed (stagePaths input.root untracked) >>= \case
-                WriteDeclined declined -> pure $ NotCommitted $ StageDeclined declined
+                WriteDeclined declined -> pure $ NotCommitted Decline {write = StageDeclined, declined}
                 WriteTaken -> commitThenReadBack planned
     commitThenReadBack planned =
         orGitFailed (commitOnly input.root file planned.paths) >>= \case
             WriteDeclined declined ->
-                pure $ NotCommitted $ CommitDeclined CommitDeclinedData {declined, stagedByRun = planned.toStage}
+                pure $
+                    NotCommitted
+                        Decline {write = CommitDeclined CommitDeclinedData {stagedByRun = planned.toStage}, declined}
             WriteTaken -> readBack planned
     readBack planned = do
-        -- HEAD is read as this run's commit: one another hand lands in
-        -- between reads back as a difference (the entry's Doubts).
+        -- HEAD is read as this run's commit: a commit another session or
+        -- person makes in between reads back as a difference.
         sha <- orUnreadBack $ headSha input.root
         holds <- orUnreadBack $ pathsOfCommit input.root sha
         stored <- orUnreadBack $ messageOfCommit input.root sha
@@ -147,6 +153,6 @@ commitPaths input = runExceptT $ do
                     , unchanged = planned.unchanged
                     , stillStaged = leftStaged planned.paths staged
                     }
-        pure $ case nonEmpty $ readBackDifferences input.terms planned.paths holds staged stored of
+        pure $ case nonEmpty $ readBackDifferences input.terms planned holds staged stored of
             Nothing -> Committed landed
             Just differences -> CommitDiffers CommitDiffersData {committed = landed, differences}

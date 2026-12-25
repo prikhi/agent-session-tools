@@ -2,7 +2,8 @@
 line per path; the named paths with no change as @unchanged@ lines; the
 paths still staged after the commit, counted under a @WARN@ line, at
 most 'stillStagedShown' of them listed; for a commit whose read-back
-differs, one line per difference; for a write git declined, git's
+differs, one line per difference, then a @committed:@ line over the
+paths; for a write git declined, git's
 stderr, then its stdout, as an indented block, then the paths this run
 staged. The tool's own words are ASCII; what it echoes (a path, the
 subject, git's output) goes through 'plainText', and git's output
@@ -26,6 +27,7 @@ import AgentSessionTools.Commit.Types
     , CommitReport (..)
     , CommittedData (..)
     , Decline (..)
+    , DeclinedWrite (..)
     , TermOnLine (..)
     )
 import AgentSessionTools.Git (GitDeclinedData (..))
@@ -54,12 +56,13 @@ renderCommit = \case
         T.unlines $
             ("FAIL: committed " <> shortSha differs.committed.sha <> ", but the read-back differs")
                 : map differenceLine (NE.toList differs.differences)
+                    <> ["committed:"]
                     <> committedLines differs.committed
-    NotCommitted (StageDeclined declined) -> T.unlines $ declinedLines "add" declined
-    NotCommitted (CommitDeclined declined) ->
-        T.unlines $
-            declinedLines "commit" declined.declined
-                <> ["staged by this run: " <> plainText (T.pack path) | path <- declined.stagedByRun]
+    NotCommitted decline -> T.unlines $ case decline.write of
+        StageDeclined -> declinedLines "add" decline.declined
+        CommitDeclined committing ->
+            declinedLines "commit" decline.declined
+                <> ["staged by this run: " <> plainText (T.pack path) | path <- committing.stagedByRun]
     NothingToCommit unchanged ->
         T.unlines $
             "OK: nothing to commit; every named path is unchanged"

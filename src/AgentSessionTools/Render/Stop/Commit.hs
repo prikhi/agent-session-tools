@@ -31,8 +31,10 @@ import AgentSessionTools.Text (showText)
 -- | One stop per refusal, for the command's text, the message file as
 -- given and the checkout root. @commit@ refusing @notes.txt@, which git
 -- does not track, in @/w@ prints @agent-session-tools: commit: nothing to
--- commit at notes.txt (/w); git does not track it and it has no change:
--- ignored, or not there.@
+-- commit at notes.txt (/w); git does not track it and shows no change for
+-- it: ignored, or not there; a removed directory's files are named one by
+-- one, and a file of a nested repository or a submodule is committed
+-- inside that repository.@
 commitRefusalStops :: Text -> FilePath -> FilePath -> NonEmpty CommitRefusal -> NonEmpty Stop
 commitRefusalStops command messageFile root = fmap $ \case
     MessageNotUtf8 offset ->
@@ -57,18 +59,26 @@ commitRefusalStops command messageFile root = fmap $ \case
             checkout
             "name it from the working directory, as a path inside the checkout"
     PathIsDirectory directory ->
-        stop (path directory <> " is a directory") checkout "name each file in it to commit, never the directory"
+        stop
+            (path directory <> " is a directory")
+            checkout
+            ( "name each file in it to commit, never the directory; a nested repository's files are committed "
+                <> "inside it"
+            )
     PathUnknown unknown ->
         stop
             ("nothing to commit at " <> path unknown)
             checkout
-            "git does not track it and it has no change: ignored, or not there"
+            ( "git does not track it and shows no change for it: ignored, or not there; a removed directory's "
+                <> "files are named one by one, and a file of a nested repository or a submodule is committed "
+                <> "inside that repository"
+            )
     PathUnmerged unmerged -> stop (path unmerged <> " is unmerged") checkout "resolve it and stage it first"
     RemovalStagedFileOnDisk removed ->
         stop
-            (path removed <> "'s removal is staged and the file is on disk")
+            (path removed <> "'s removal is staged and something is at its path")
             checkout
-            "a commit by path reads the disk, so move the file aside, commit, and move it back"
+            "a commit by path reads the disk, so move it aside, commit, and move it back"
     RenameHalf half ->
         stop (path half.named <> " is one half of a rename") checkout $
             "name " <> path half.otherFromDirectory <> " too"

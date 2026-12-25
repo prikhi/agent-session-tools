@@ -437,36 +437,53 @@ What a poll of `gate wait` sees, the first row that fits winning:
   GitHub, so it has no `--dry-run`: a commit is undone by `git reset
   --soft HEAD~1` while unpushed, and the tool never pushes (the entry
   "`commit` commits the named paths alone, refuses what a commit by path
-  cannot do, and reads the commit back" engages the `--dry-run` entry's
-  Doubts). Each PATH names a file, a link or a submodule, never a
-  directory or a glob, read from the current directory as git reads a
-  path, its `..` resolved against it; a named path is committed as it is
-  on disk, its staged and unstaged changes alike. It runs every pre-check
-  first and prints every refusal at once, exit 3: the message file not
-  UTF-8, empty, or holding a term; a merge or a cherry-pick in progress;
-  a named path absolute or climbing out of the checkout, a directory,
-  one git does not track with no change (ignored, or not there), an
-  unmerged one, one whose removal is staged while a file is at its path,
-  or one half of a rename (staged, or in the work tree) whose other half
-  is not named. No refusal prints a next line, since each fix is an edit
-  of the message file, the checkout or the call: a merge or a
-  cherry-pick is finished or aborted with git itself, and the removal's
-  stop line says to move the file aside for the commit. A named path
-  whose work tree equals `HEAD` is unchanged, not refused (the Errors
-  law's unchanged write); with every one unchanged nothing is written. It
-  stages the untracked named paths and commits the named paths alone
-  (`git commit --only`, each path as `:(literal)<path>`, the hooks run),
-  then reads the commit back: the paths it changes, its message (checked
-  for the terms again) and what stays staged for other paths, under a
-  `WARN` line, which alone exits 0. A read-back that differs exits 5 and
-  the commit stays as made, for the caller to check by hand: a changed
+  cannot do, and reads the commit back" engages the entry "`--dry-run`
+  and the printing interpreter are for what posts to GitHub" through its
+  Doubts). `FILE` is a file on disk (`-` is a file named `-`, never
+  standard input). Each PATH names a file, a link or a submodule, never
+  a directory or a glob (a directory's files are named one by one, a
+  removed directory's too), read from the current directory as git
+  reads a path, a `..` in it resolved against the current directory; a
+  named path is committed as it is on disk, its staged and unstaged
+  changes alike. A plain `mv` or `rm` leaves its deletion unstaged unless
+  its old path is named, which no check flags. A new named path where
+  git tracks a file or a link at one of its directories, or entries under
+  it (a file and a directory swapped), takes those entries out of the
+  index when it is staged, and the commit holds their removal with the
+  path that displaced them, which the read-back reads as planned. It
+  runs every pre-check first and prints every refusal at once, exit 3:
+  the message file not UTF-8, empty, or holding a term; a merge or a
+  cherry-pick in progress; a named path absolute or climbing out of the
+  checkout, a directory (a path given with a closing `/` or `/.` among
+  them, refused as given), a path git does not track and that shows no
+  change (ignored, or not there), an unmerged one, one whose removal is
+  staged while something is at its path, or one half of a rename
+  (staged, or in the work tree) whose other half is not named. No
+  refusal prints a next line, since each fix is an edit of the message
+  file, the checkout or the call: a merge or a cherry-pick is finished
+  or aborted with git itself, and the removal's stop line says to move
+  what is at the path aside for the commit. After those refusals, a
+  named path whose file on disk is the same as in `HEAD` is unchanged,
+  not refused (the Errors law's unchanged write): nothing of it is
+  committed, and whatever of it is staged stays staged; with every one
+  unchanged nothing is written. It stages the untracked named paths and
+  commits the named paths alone (`git commit --only`, each path as
+  `:(literal)<path>`, the hooks run), then reads the commit back: the
+  paths it changes, its message (checked for the terms again) and every
+  staged path the commit left out, a named unchanged one among them,
+  under a `WARN` line; a `WARN` line by itself leaves the exit at 0. A
+  read-back that differs exits 5, the commit kept as made: a changed
   named path the commit lacks, a path it holds that was not named, a
   committed path staged again after the commit (a hook that changed the
-  file and staged it), or a term in the committed message (a `line N` is
-  that message's). A read-back read that fails after git took the commit
-  exits 5 too, its stop line saying git made the commit and it could not
-  be read back, with `git -C '<root>' show --stat HEAD` as the next
-  command. A write git declines (a hook failed, or git refused: a held
+  file and staged it), or a term in the committed message (the line
+  number given with a term is a line of the committed message); the
+  caller reads the commit (`git show --stat HEAD`), then amends it or
+  adds a commit. A read of the commit, made for the read-back, that
+  fails after git took the commit exits 5 too, its stop line saying git
+  made the commit and it could not be read back, with `git -C '<root>'
+  show --stat HEAD` as the next command. `--profile NAME` must name a
+  profile file (a usage stop, exit 2, otherwise), and selects nothing
+  else here. A write git declines (a hook failed, or git refused: a held
   `index.lock`, say) exits 1, the report carrying git's stderr and stdout
   and the paths the run staged, which stay staged. Checked by
   `AgentSessionTools.CommitTest`, `AgentSessionTools.Commit.DecisionsTest`,

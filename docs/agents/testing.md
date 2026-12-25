@@ -94,14 +94,20 @@
   request-count tests read, and so are the fake git's two writes (the
   stage and the commit), which answer as the checkout scripts them
   (`stageAnswer`, `commitAnswer`: git that could not run, or its answer;
-  outside the checkout, git's own decline, exit 128) and change nothing
-  the reads answer. The checkout scripts the answers of the status read
-  that lists each untracked file (`statusReads`, one consumed per read,
-  the last repeating: the rows before a commit, then after it), the
-  operation in progress, the named paths whose work tree equals `HEAD`
-  though a row names them (`workTreeAsHead`), and each commit's paths
-  and message (`pathsByCommit`, `messagesByCommit`), a commit it does not
-  hold failing its read.
+  a write asked for at a root that is not the scripted checkout's
+  answers as git's own decline, exit 128) and change nothing the reads
+  answer. The checkout scripts the answers of the status read that
+  lists each untracked file (`statusReads`, one consumed per read, the
+  last repeating: the rows before a commit, then after it, the rows a
+  read answered kept as `statusAnswered`), the operation in progress,
+  the named paths a row names whose work tree equals `HEAD` (a change
+  put back, a submodule dirty inside alone: `workTreeAsHead`), and each
+  commit's paths and message (`pathsByCommit`, `messagesByCommit`), a
+  commit it does not hold failing its read. The read of the paths that
+  differ from `HEAD` answers as git's does: a named path a row of the
+  last status read names with an index column that is not untracked,
+  less `workTreeAsHead`, so an untracked, an ignored or an unchanged
+  path is never listed.
   The checkout's added files (`addedFiles`) are held per base asked
   about, and a base the map lacks fails the read, with a line naming
   that base, so a case sees both the base the read asked about and
@@ -115,16 +121,20 @@
   a branch.
   The kind read (`PathKind`) answers from the links, the disk, the
   execute-bit and other-kind fields and the directories the disk holds
-  or that a held file's path implies, and refuses only where
-  `kindRefused` names the path (the real stat is refused under a
-  directory the account may not search, while a file the account may not
-  read still answers its kind, so the field stands apart from
-  `readRefused`), so the kind-read refusal paths and the reads' own are
-  each reached; `AgentSessionTools.FilesTest`'s parity case runs it
-  through the real interpreter and the fake over a temporary directory
-  holding a plain file, an executable, a directory, a link (and the same
-  link named with a trailing slash or a trailing `/.`, which the stat
-  follows), a named pipe, a socket and a missing path, and demands the
+  or that a held file's path implies, answers the wrong kind for a path
+  with a file or a path of another kind where one of its directories
+  should be (as the real stat's not-a-directory does), and refuses
+  otherwise only where `kindRefused` names the path (the real stat is
+  refused under a directory the account may not search, while a file
+  the account may not read still answers its kind, so the field stands
+  apart from `readRefused`), so the kind-read refusal paths and the
+  reads' own are each reached; `AgentSessionTools.FilesTest`'s parity
+  case runs it through the real interpreter and the fake over a
+  temporary directory holding a plain file, an executable, a directory,
+  a link (and the same link named with a trailing slash or a trailing
+  `/.`, which the stat follows), a named pipe, a socket, a missing path,
+  a path under the file, the file with a trailing slash and a path under
+  the pipe, and demands the
   same answer from each, and a second parity case reads a file and its
   kind through a linked directory, as the fake's reads and listings
   follow a link among a path's directories. The GitHub fakes
@@ -522,20 +532,26 @@
   exemption.
 - The commit group: `AgentSessionTools.CommitTest` runs the command on
   the fakes through its public surface over one checkout (a path
-  modified in the work tree, one staged for another path, one untracked,
-  one tracked with no change, a message file at the root, and the commit
-  it reads back): committed (the golden `commit.json`, the stage and the
-  commit asked for with the message file's absolute path and the paths
-  from the root), a tracked path alone with no stage, from a
-  subdirectory (`./` and `../` among the paths), nothing to commit
+  modified in the work tree, one staged that the run does not name, one
+  untracked, one tracked with no change, a message file at the root, and
+  the commit it reads back): committed (the golden `commit.json`, the
+  stage and the commit asked for with the message file's absolute path
+  and the paths from the root), a tracked path alone with no stage, from
+  a subdirectory (`./` and `../` among the paths), nothing to commit
   (`commit-nothing.json`), an unchanged path beside a changed one, a
   path whose work tree equals `HEAD` though a row names it (`MM`, `AD`),
   both halves of a staged rename in one call, a submodule committed
-  though it is a directory; each refusal beside the case that passes
-  and several at once, with no write made (an ignored file after `git rm
-  --cached`, a nested repository named with its slash, a tracked
-  directory, a rename in the work-tree column, and the rename stop's
-  other half from a subdirectory among them); the read-back differing
+  though it is a directory, a tracked directory replaced by a file (the
+  file and the removed file named, and the file alone, the removal read
+  back as planned) and a tracked file replaced by a directory (the new
+  file alone, the old file's removal read back as planned); the fake's
+  read of the paths that differ from `HEAD` listing no untracked and no
+  unchanged path; each refusal beside the case that passes and several
+  at once, with no write made (an ignored file after `git rm --cached`,
+  a nested repository named with its slash, a tracked directory, a
+  tracked file now a directory named, a path under a file, a rename in
+  the work-tree column, and the rename stop's other half from a
+  subdirectory among them); the read-back differing
   (`commit-differs.json`), a committed path staged again among it; git
   declining the commit (`commit-not-committed.json`), and git declining
   the stage (`commit-stage-declined.json`); the errors (git that could
@@ -698,14 +714,16 @@
   `CommitInput` (`root`, from `checkoutRoot` alone with no origin read,
   and `directory = cwd`), which `CommitTest` passes itself; the run with
   no profile in use (`everyProfile` in `Console.AgentSessionTools.Setup`,
-  every profile read and none required); and the stops' printing
+  every profile read and none required, while a `--profile NAME` naming
+  no profile file stops the run, exit 2); and the stops' printing
   (`orStop` and `orStops` calling `commitStop` and `commitRefusalStops`,
   whose lines are `RenderTest`'s). Their live runs at the close, as
   `CommitTest`'s coverage-gap note lists them: a message holding a term
   of a profile not in use refused; a path named from a subdirectory
   committed under its path from the root; a run in a checkout no profile
-  names, and in one with no `origin` remote, committing; two refusals
-  printing two stop lines.
+  names, and in one with no `origin` remote, committing; `commit
+  --profile nope ...` stopping with `no profile named nope`, exit 2; two
+  refusals printing two stop lines.
 - `ModuleRulesTest`: the module rules over the real tree, and over decoys
   that break each one (a Main too long or importing a command; a suite Main
   importing a wiring module; an Internal module with no fence; a module

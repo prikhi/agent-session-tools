@@ -1271,12 +1271,13 @@ stopTests =
                 , "agent-session-tools: commit: ../a is absolute or climbs out of the checkout (/w); name it from"
                     <> " the working directory, as a path inside the checkout."
                 , "agent-session-tools: commit: docs is a directory (/w); name each file in it to commit, never the"
-                    <> " directory."
-                , "agent-session-tools: commit: nothing to commit at notes.txt (/w); git does not track it and it"
-                    <> " has no change: ignored, or not there."
+                    <> " directory; a nested repository's files are committed inside it."
+                , "agent-session-tools: commit: nothing to commit at notes.txt (/w); git does not track it and shows"
+                    <> " no change for it: ignored, or not there; a removed directory's files are named one by one,"
+                    <> " and a file of a nested repository or a submodule is committed inside that repository."
                 , "agent-session-tools: commit: a.txt is unmerged (/w); resolve it and stage it first."
-                , "agent-session-tools: commit: gone.txt's removal is staged and the file is on disk (/w); a commit"
-                    <> " by path reads the disk, so move the file aside, commit, and move it back."
+                , "agent-session-tools: commit: gone.txt's removal is staged and something is at its path (/w); a"
+                    <> " commit by path reads the disk, so move it aside, commit, and move it back."
                 , "agent-session-tools: commit: sub/new.hs is one half of a rename (/w); name ../old.hs too."
                 ]
     , testCase "commit: a read failed names doctor; a file or a path unread, none; a commit unread, git show" $ do

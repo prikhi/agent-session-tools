@@ -579,9 +579,9 @@ The rules in full, with the exit table, are in `docs/agents/cli.md`.
   pull request or a file; the scan, the pull-request pre-checks (the
   checks a writing command runs before it posts) and `commit`'s
   pre-checks of its message refuse both, and `commit`'s read-back
-  reports either one found in the message as committed (exit 5), by
-  terms built into the tool (their text lives
-  in `AgentSessionTools.Private`, not in a profile). An allow entry, a `[[private.allow]]` table of the
+  reports either one found in the message as committed (exit 5). The
+  terms for both are built into the tool (their text lives in
+  `AgentSessionTools.Private`, not in a profile). An allow entry, a `[[private.allow]]` table of the
   profile in use, allows one of that profile's own terms in the tracked
   files it names, for the scan alone. No entry can allow either term
   built into the tool.
