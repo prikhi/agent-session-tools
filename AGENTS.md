@@ -31,20 +31,14 @@ Words these docs use, each defined once:
   in the place of the tracker's project description, and that word is
   also its block), from pickup to
   Done (for an issue or a change with neither, to the merge), to a
-  handoff, to a release (the stop of a session whose work is an issue,
-  or a change with neither, that holds the issue's live claim and finds
-  that same issue the owner's call: the claim rule of
-  `docs/agents/process.md`), or to a
-  hold's stop (a stop under an owner's hold on the push
-  or the merge, where the work stays claimed: the owner's line of
+  handoff, or to a hold's stop (a stop under an owner's hold on the push
+  or the merge, or a doubt's stop short of the merge for a doubt the
+  session cannot test, where the work stays claimed: the owner's line of
   `docs/agents/process.md`), at which the run ends unless the owner's
-  later turn to that session lifts the hold, when the same run goes on
-  to its close (for a release held at the push, to finishing the
-  release); a ticket run fills the whole review table, a
-  sweep run (one sweep ticket's or sweep issue's lines as one pull
-  request; the issue `Sweep: Re-scope` excepted, whose lines are the
-  owner's to rule and which no run takes: `docs/agents/process.md`, The
-  two queues) fills the review table's sweep tier, a bundled pull request is a ticket run
+  later turn to that session lifts the hold or settles the doubt, when
+  the same run goes on to its close; a ticket run fills the whole review
+  table, a sweep run (one sweep ticket's or sweep issue's lines as one
+  pull request) fills the review table's sweep tier, a bundled pull request is a ticket run
   unless every ticket in it is a sweep ticket, and a change with neither
   fills the whole review table as a ticket run does, with no ticket
   duties. The harness: the agent runtime that runs the session's
@@ -120,8 +114,8 @@ Words these docs use, each defined once:
   session names them by that directory's name, never a path: in its first
   comment on the ticket (for a bundled pull request, on the ticket whose
   id names them), or, when its work is an issue or a change with neither,
-  in the pull request body and in the last commit message of a handoff,
-  of a release or of a hold's stop; a
+  in the pull request body and in the last commit message of a handoff
+  or of a hold's stop; a
   session that takes a handoff names its own `-2` directory the same way,
   beside the earlier name.
 - The friction list: the run's lines on where a page failed it (left the
@@ -148,11 +142,10 @@ Words these docs use, each defined once:
   where a ruling lands and a run resumes from; for a session whose work
   is an issue, this repository, a commit message and the pull request
   body, the issue itself carrying its body, the assignment, the fixed
-  comments and the labels alone, and the issue `Sweep: Re-scope` its
-  lines and the owner's `as filed:` marks; for a change with neither ticket nor
+  comments and the labels alone; for a change with neither ticket nor
   issue, this repository, a commit message and the pull request body; the
   run notes named in the ticket, in the pull request body or in the
-  last commit message of a handoff, of a release or of a hold's stop hold the rest, on
+  last commit message of a handoff or of a hold's stop hold the rest, on
   the machine that wrote them.
 - A receipt: the evidence for a claim, a file and line or a command and its
   output.
@@ -568,10 +561,9 @@ Checked by: the render tests; one test case per output law; `scan`.
   claimed, then the ticket; a session whose work is an issue claims it
   the same way, and a change with neither ticket nor issue claims the
   open, unassigned issue it overlaps the same way; at a stop before Done
-  or the merge the session hands off, or, finding the issue whose claim
-  it holds the owner's call, releases that issue (the claim rule's
-  fourth step in `docs/agents/process.md`), or, under an owner's hold on the
-  push or the merge, makes the hold's stop in the handoff's place, where
+  or the merge the session hands off, or, under an owner's hold on the
+  push or the merge, or with a doubt it cannot test, which stops it
+  short of the merge, makes the hold's stop in the handoff's place, where
   the work stays claimed (the owner's line of `docs/agents/process.md`):
   a ticket's handoff is written at a stop before Done (the tracker's
   states: Ready, In Progress, Done, and the duplicate and cancelled states
