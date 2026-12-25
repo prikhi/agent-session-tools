@@ -1,7 +1,7 @@
 {- | The pr commands' pure decisions, under the pr tree's name so the
 suite may import the Internal modules (the fence admits a test named
-under @AgentSessionTools.Pull@): the body decoded as UTF-8 and its
-normalization (the examples, and the property that normalizing twice
+under @AgentSessionTools.Pull@): the body's normalization (the
+examples, and the property that normalizing twice
 changes nothing); every clause of the text checks; the wrap rule's
 cases, the control among them (the control: the case that passes, so
 the rule fires on the fault alone); the read-back comparison by
@@ -21,7 +21,6 @@ import Test.Tasty (TestTree, testGroup)
 import Test.Tasty.HUnit (assertEqual, testCase, (@?=))
 import Test.Tasty.Hedgehog (testProperty)
 
-import Data.ByteString qualified as BS
 import Data.Text qualified as T
 import Hedgehog.Gen qualified as Gen
 import Hedgehog.Range qualified as Range
@@ -45,12 +44,10 @@ import AgentSessionTools.Pull.Internal.Prechecks
     , BodyPlan (..)
     , BranchAdds (..)
     , BranchFacts (..)
-    , DecodedBody (..)
     , OpenFacts (..)
     , OpenFromHead (..)
     , bodyPlan
     , checkText
-    , decodeBody
     , normalizeBody
     , openPlan
     , readyPlan
@@ -72,6 +69,7 @@ import AgentSessionTools.Pull.Types
     , bodyLimit
     )
 import AgentSessionTools.ScratchFiles (ScratchFile (..))
+import AgentSessionTools.Text (DecodedText (..))
 
 
 -- | The checks.
@@ -89,15 +87,11 @@ tests =
         ]
 
 
--- | 'decodeBody' and 'normalizeBody'.
+-- | 'normalizeBody'; the body's UTF-8 decode is
+-- "AgentSessionTools.TextTest"'s.
 bodyTextTests :: [TestTree]
 bodyTextTests =
-    [ testCase "UTF-8 decodes; an invalid byte and a sequence cut short at the end name the valid prefix's length" $ do
-        decodeBody (BS.pack [0x63, 0x61, 0x66, 0xc3, 0xa9]) @?= Decoded "caf\x00e9"
-        decodeBody (BS.pack [0x61, 0xff, 0x62]) @?= NotUtf8At 1
-        decodeBody (BS.pack [0x61, 0x62, 0xc3]) @?= NotUtf8At 2
-        decodeBody "" @?= Decoded ""
-    , testCase "CRLF and a lone CR become LF, trailing spaces and tabs go, blank lines at both ends go" $ do
+    [ testCase "CRLF and a lone CR become LF, trailing spaces and tabs go, blank lines at both ends go" $ do
         normalizeBody "\r\nA line. \r\n\nB\t\n\n" @?= "A line.\n\nB"
         normalizeBody "one\rtwo" @?= "one\ntwo"
         normalizeBody "  kept\n" @?= "  kept"

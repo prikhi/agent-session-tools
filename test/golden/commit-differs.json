@@ -1,0 +1,17 @@
+{
+  "tag": "CommitDiffers",
+  "contents": {
+    "committed": {
+      "sha": "c000000000000000000000000000000000000001",
+      "subject": "Add a",
+      "paths": ["a.txt", "hook.txt"],
+      "unchanged": [],
+      "stillStaged": ["b.txt"]
+    },
+    "differences": [
+      {"tag": "MissingPath", "contents": "new.txt"},
+      {"tag": "NotNamedPath", "contents": "hook.txt"},
+      {"tag": "TermInCommittedMessage", "contents": {"line": 3, "term": "secret-host"}}
+    ]
+  }
+}

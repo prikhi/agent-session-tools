@@ -64,6 +64,7 @@ import AgentSessionTools.Checks.Failure
     )
 import AgentSessionTools.Checks.Types (MissingEvidence (..))
 import AgentSessionTools.Cli.Types (CommandLineError (..))
+import AgentSessionTools.Commit.Types (CommitError (..), CommitRefusal (..), RenameHalfData (..), TermOnLine (..))
 import AgentSessionTools.Doctor
     ( DoctorCheck (..)
     , DoctorFailure (..)
@@ -105,6 +106,7 @@ import AgentSessionTools.Git
     , GitFailure (..)
     , GitOutputUnexpectedData (..)
     , GitRead (..)
+    , InProgress (..)
     , StatusLetter (..)
     , StatusRow (..)
     , TrackedKind (..)
@@ -162,6 +164,8 @@ import AgentSessionTools.Render
     , checksRerunRefusalStop
     , checksRerunStop
     , checksStatusStop
+    , commitRefusalStops
+    , commitStop
     , encodeReport
     , gateErrorStop
     , launchRefusalStop
@@ -1238,6 +1242,71 @@ stopTests =
                     WatchStateUnusable $
                         StateFailure "/s/watch/7.json" $
                             StateUndecodable "x"
+    , testCase "commit: one line per refusal, in order, the file or the root as the site, no next line" $
+        T.lines
+            ( renderStops $
+                commitRefusalStops "commit" "msg.txt" "/w" $
+                    MessageNotUtf8 3
+                        :| [ MessageEmpty
+                           , MessageTermFound TermOnLine {line = 2, term = term "secret-host"}
+                           , CommitBlocked MergeInProgress
+                           , CommitBlocked CherryPickInProgress
+                           , PathNotUnder "../a"
+                           , PathGivenAsDirectory "a.txt/"
+                           , PathIsDirectory "docs"
+                           , PathUnknown "notes.txt"
+                           , PathUnmerged "a.txt"
+                           , RemovalStagedPathOccupied "gone.txt"
+                           , RenameHalf RenameHalfData {named = "sub/new.hs", otherFromDirectory = "../old.hs"}
+                           ]
+            )
+            @?= [ "agent-session-tools: commit: the message file is not UTF-8 (msg.txt); its bytes stop being UTF-8"
+                    <> " at offset 3."
+                , "agent-session-tools: commit: the message is empty (msg.txt); write the message first."
+                , "agent-session-tools: commit: a private term in the message (msg.txt, line 2); the term"
+                    <> " secret-host; remove it."
+                , "agent-session-tools: commit: a merge is in progress (/w); git makes no commit of chosen paths"
+                    <> " during a merge; finish or abort it first."
+                , "agent-session-tools: commit: a cherry-pick is in progress (/w); git makes no commit of chosen"
+                    <> " paths during a cherry-pick; finish or abort it first."
+                , "agent-session-tools: commit: ../a is absolute or climbs out of the checkout (/w); name it from"
+                    <> " the working directory, as a path inside the checkout."
+                , "agent-session-tools: commit: a.txt/ names a directory (/w); a closing / or /. names a directory"
+                    <> " to git: name a file without it, and a directory's files one by one."
+                , "agent-session-tools: commit: docs is a directory (/w); name each file in it to commit, never the"
+                    <> " directory; a nested repository's files are committed inside it."
+                , "agent-session-tools: commit: nothing to commit at notes.txt (/w); git does not track it and shows"
+                    <> " no change for it: ignored, or not there; a removed directory's files are named one by one,"
+                    <> " and a file of a nested repository or a submodule is committed inside that repository."
+                , "agent-session-tools: commit: a.txt is unmerged (/w); resolve it and stage it first."
+                , "agent-session-tools: commit: gone.txt's removal is staged and something is at its path (/w); a"
+                    <> " commit by path reads the disk, so move it aside, commit, and move it back."
+                , "agent-session-tools: commit: sub/new.hs is one half of a rename (/w); name ../old.hs too."
+                ]
+    , testCase "commit: a read failed names doctor; a file or a path unread, none; a commit unread, git show" $ do
+        let gitMissing = GitUnavailable $ ProgramNotFound "git"
+        T.lines (renderStop $ commitStop "commit" exampleProfile "/w" $ CommitGitFailed gitMissing)
+            @?= [ "agent-session-tools: commit: git could not answer (/w); git is not installed or not on the PATH;"
+                    <> " install it."
+                , "next: agent-session-tools --profile 'example' doctor"
+                ]
+        T.lines (renderStop $ commitStop "commit" Nothing "/w" $ MessageFileUnread $ FileFailure "/w/msg.txt" Missing)
+            @?= [ "agent-session-tools: commit: the message file could not be read (/w/msg.txt); it does not exist;"
+                    <> " check the path."
+                ]
+        T.lines (renderStop $ commitStop "commit" Nothing "/w" $ PathUnread $ FileFailure "/w/a.txt" NoPermission)
+            @?= [ "agent-session-tools: commit: a named path could not be read (/w/a.txt); permission denied;"
+                    <> " check its permissions."
+                ]
+        let unread =
+                commitStop "commit" Nothing "/w/my repo" $
+                    CommitUnreadBack $
+                        GitUnavailable $
+                            ProgramNotFound "git"
+        assertContains
+            "agent-session-tools: commit: git made the commit, and it could not be read back (/w/my repo); "
+            (renderStop unread)
+        assertContains "; check it by hand.\nnext: git -C '/w/my repo' show --stat HEAD\n" $ renderStop unread
     ]
   where
     doctorNext = Just $ NextCommand "agent-session-tools doctor"

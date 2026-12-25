@@ -2,7 +2,7 @@
 
 A Haskell command-line tool: one command for each question a coding agent
 keeps asking about a GitHub repository, its git checkout or its own session.
-Ten commands exist today:
+Eleven commands exist today:
 
 - `doctor`: can this machine run the tool here (a profile for the checkout,
   gh's login, the token, the state dir, git and gh, and the gate log dir,
@@ -206,6 +206,67 @@ Ten commands exist today:
   a candidate the run's close judges against the theorem (the close
   checklist's Census item in
   [docs/agents/process.md](docs/agents/process.md)).
+- `commit`: commits the named paths and nothing else, in place of `git
+  commit`: `commit --message-file FILE PATH...`, each path a file's, a
+  link's or a submodule's (never a directory or a glob), read from the
+  current directory as git reads one; a directory's files are named one
+  by one, a removed directory's too. `FILE` is a file on disk (`-` is a
+  file named `-`, never standard input). What another session or person
+  staged outside the named paths stays staged and out of the commit. The
+  one exception: a named new path where git tracks a file or a link at
+  one of its directories, or entries under it (a file and a directory
+  swapped), takes those entries out of git's index, and the commit holds
+  their removal, which the check of the commit afterwards counts as
+  planned, not as a difference. A named path is committed as it is on disk, its staged and
+  unstaged changes alike. A removed file is named like any other. After
+  a plain `mv`, name the old path and the new: git sees a deletion and a
+  new file. The deleted path of a plain `mv` or `rm` is committed only
+  when it is named, and nothing warns when it is left out. Before any
+  write it refuses, every refusal at once (exit 3): a message that is
+  not UTF-8, empty, or holds a private term (every profile's, and the
+  two attribution terms built into the tool); a merge or a cherry-pick
+  in progress; a path that is absolute or climbs out of the checkout, a
+  directory (a path ending in `/` or `/.` among them), a path git does
+  not track and that shows no change (ignored, or not there), an
+  unmerged one, one whose removal is staged while something is at its
+  path (after `git rm --cached`), and one half of a rename git's status
+  shows (after `git mv`, or a `mv` then `git add -N`) whose other half
+  is not named, unless the named half is the new path, a file or a link
+  on disk, and a named path on disk lies in the old path or is one of
+  its directories (the new path itself, after a file moved into a
+  directory at its old path or a directory's one file moved to the
+  directory's name; or a new file named under the old path). When
+  nothing is refused, a named path whose file on disk is the same as in
+  `HEAD` is listed as unchanged: nothing of it is committed, and
+  whatever of it is staged stays staged, listed under a `WARN` line;
+  with every one unchanged nothing is written. It stages the untracked
+  named paths, commits the named paths alone (the repository's hooks
+  run) and reads the commit back: the paths it changes, its message
+  checked for the terms again, and every staged path the commit left out
+  (a named unchanged one among them), listed under a `WARN` line. A
+  read-back that differs exits 5, the commit kept as made: a changed
+  named path the commit lacks, a path it holds that was not named
+  (beyond those removals), a committed path staged again after the
+  commit (a hook that changed the file and staged it), or a term in the
+  committed message (the line number given with a term is a line of the
+  committed message). Read the commit (`git show --stat HEAD`), and
+  check that `HEAD`'s sha begins with the sha the `FAIL` line prints,
+  where one prints it; when it does not, `HEAD` is another commit, which
+  this does not touch. To redo the commit while it is unpushed, undo it
+  with `git reset --soft HEAD~1`, which leaves every path it held staged
+  and the rest of the index as it was, mend what made the difference
+  (the repository's hooks run again on the next commit, so a hook that
+  added a path or a term is mended first), then run `commit` again with
+  the paths meant; a first commit has no `HEAD~1` and is redone by hand.
+  Never a bare `git commit --amend`, which commits everything staged.
+  Take a term in the committed message out this way before any push,
+  since the pre-push `scan` reads the messages of the commits about to
+  leave.
+  When git declines the stage or the commit (a hook failed, or git
+  refused) it prints git's output and exits 1; the paths it staged stay
+  staged. It needs no profile and no `origin` remote; `--profile NAME`
+  must name a profile file, and changes nothing else about the run: the
+  terms are every profile's either way.
 
 Every command prints a typed report, gives each exit code one meaning,
 and never prints the GitHub token. Agents are the readers:
@@ -224,9 +285,10 @@ nix profile install github:prikhi/agent-session-tools
 ```
 
 Then, in a checkout: `agent-session-tools doctor`. It names what is
-missing. Every command but `doctor`, `scan` and `ps` runs inside a
-checkout and needs a profile: the one whose origin matches the
-checkout's, or the one `--profile NAME` names.
+missing. Every command but `doctor`, `scan`, `ps` and `commit` runs
+inside a checkout and needs a profile: the one whose origin matches the
+checkout's, or the one `--profile NAME` names; `commit` runs inside a
+checkout and needs none, nor an `origin` remote.
 
 To work on it, clone `git@github.com:prikhi/agent-session-tools.git`, enter
 `nix develop`, and run `nix flake check` for every check.

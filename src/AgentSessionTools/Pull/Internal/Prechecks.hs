@@ -1,6 +1,6 @@
-{- | What @pr open@, @pr ready@ and @pr body@ check and plan before any write:
-the body file read as UTF-8 ('decodeBody'), the body as it is sent
-('normalizeBody'), the text checks ('checkText': the private terms in a
+{- | What @pr open@, @pr ready@ and @pr body@ check and plan before any write,
+over a body file already decoded ('AgentSessionTools.Text.DecodedText'): the
+body as it is sent ('normalizeBody'), the text checks ('checkText': the private terms in a
 title or a body; for a body, the size and the wrap), and each writing
 command's plan over the facts it read ('openPlan', with the scratch
 files the branch adds among its refusals; 'readyPlan',
@@ -10,9 +10,7 @@ once. Pure; the shared reads are in
 -}
 module AgentSessionTools.Pull.Internal.Prechecks
     ( -- * The text
-      DecodedBody (..)
-    , decodeBody
-    , normalizeBody
+      normalizeBody
     , checkText
 
       -- * The plans
@@ -28,14 +26,12 @@ module AgentSessionTools.Pull.Internal.Prechecks
     ) where
 
 import Control.Monad (guard)
-import Data.ByteString (ByteString)
 import Data.List (dropWhileEnd)
 import Data.List.NonEmpty (NonEmpty (..), nonEmpty)
 import Data.Maybe (maybeToList)
 import Data.Text (Text)
 
 import Data.Text qualified as T
-import Data.Text.Encoding qualified as TE
 
 import AgentSessionTools.Git (RemoteStanding (..))
 import AgentSessionTools.GitHub.Pull (NewPull (..), PullRequest (..), PullSummary (..), Title (unTitle))
@@ -56,30 +52,7 @@ import AgentSessionTools.Pull.Types
     , bodyLimit
     )
 import AgentSessionTools.ScratchFiles (ScratchPattern, scratchFilesAmong)
-import AgentSessionTools.Text (textLines)
-
-
--- | A body file's bytes once decoded: the text, or where the bytes stop
--- being UTF-8.
-data DecodedBody
-    = -- | The file as text.
-      Decoded Text
-    | -- | The file is not UTF-8: the offset in bytes where the valid
-      -- prefix ends.
-      NotUtf8At Int
-    deriving stock (Eq, Show)
-
-
--- | A body file's bytes as text: UTF-8, strictly, through text's
--- 'TE.decodeUtf8''; an invalid sequence, or a multi-byte sequence the
--- file ends in the middle of, is 'NotUtf8At' the offset in bytes where
--- the valid prefix ends ('TE.validateUtf8Chunk': the length of the
--- longest prefix that is valid UTF-8), never replaced. From @"a\\xffb"@
--- it is @NotUtf8At 1@; from @"caf\\xc3\\xa9"@, @Decoded "caf\\x00e9"@.
-decodeBody :: ByteString -> DecodedBody
-decodeBody bytes = case TE.decodeUtf8' bytes of
-    Right text -> Decoded text
-    Left _ -> NotUtf8At $ fst $ TE.validateUtf8Chunk bytes
+import AgentSessionTools.Text (DecodedText (..), textLines)
 
 
 -- | The body as it is sent and compared: its lines under the tree's one
@@ -121,7 +94,7 @@ checkText terms location text = map refused $ hits <> size <> wrap
 data OpenFacts = OpenFacts
     { title :: Title
     -- ^ The title, parsed at the command line.
-    , decoded :: DecodedBody
+    , decoded :: DecodedText
     -- ^ The body file decoded.
     , base :: Branch
     -- ^ The base branch: @--base@, or the profile's @default-base@
@@ -240,7 +213,7 @@ readyPlan number listed = case filter ((== number) . (.number)) listed of
 
 -- | What @pr body N FILE@ decides from.
 data BodyFacts = BodyFacts
-    { decoded :: DecodedBody
+    { decoded :: DecodedText
     -- ^ The body file decoded.
     , saved :: Maybe SavedBody
     -- ^ The body last read, from the state file; 'Nothing' for no file.

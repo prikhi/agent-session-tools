@@ -30,11 +30,11 @@ import AgentSessionTools.GitHub.Pull (PullHead (..), PullRequest (..))
 import AgentSessionTools.GitHub.Types (PullNumber, Readiness, Repository)
 import AgentSessionTools.Log (Log)
 import AgentSessionTools.Pull.Failure (PullError (..))
-import AgentSessionTools.Pull.Internal.Prechecks (DecodedBody, decodeBody)
 import AgentSessionTools.Pull.Internal.ReadBack (Expected, differingFields)
 import AgentSessionTools.Pull.State (SavedBody (..), pullStateCodec)
 import AgentSessionTools.Pull.Types (WrittenPull (..))
 import AgentSessionTools.State (readState, writeState)
+import AgentSessionTools.Text (DecodedText, decodeUtf8Text)
 
 
 -- | A read lifted into the command's error, wrapped in the constructor
@@ -43,11 +43,11 @@ orFail :: (Monad m) => (failure -> PullError) -> m (Either failure a) -> ExceptT
 orFail wrap reading = ExceptT $ first wrap <$> reading
 
 
--- | The body file decoded ('DecodedBody': the text, or where it stops
+-- | The body file decoded ('DecodedText': the text, or where it stops
 -- being UTF-8, a fact the plan refuses on, so it rides in the value); a
 -- file that could not be read is 'PullFileUnread'.
-readBodyFile :: (Files :> es) => FilePath -> ExceptT PullError (Eff es) DecodedBody
-readBodyFile path = decodeBody <$> orFail PullFileUnread (readBytes path)
+readBodyFile :: (Files :> es) => FilePath -> ExceptT PullError (Eff es) DecodedText
+readBodyFile path = decodeUtf8Text <$> orFail PullFileUnread (readBytes path)
 
 
 -- | The body last read, from the state file; 'Nothing' when there is no

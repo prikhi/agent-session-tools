@@ -1,6 +1,7 @@
 {- | What one invocation reads before its command: the checkout root and
 origin of the current directory, every profile on the machine, and the
-one in use (@--profile NAME@, else the one matching the origin); for a
+one in use (@--profile NAME@, else the one matching the origin); every
+profile alone, for a command that reads no origin ('everyProfile'); for a
 command with state, that profile as a requirement with the state dir
 ('located', the one sequence every such command runs: 'Located' carries
 every profile's private terms, which a posting command scans with, and
@@ -27,6 +28,7 @@ module Console.AgentSessionTools.Setup
     ( Setting (..)
     , Checkout (..)
     , locate
+    , everyProfile
     , profileInUse
     , profileRequired
     , Located (..)
@@ -130,17 +132,27 @@ locate
     :: (Git :> es, Files :> es, Clock :> es)
     => FilePath -> Maybe ProfileName -> FilePath -> Eff es (Either ProfileError Setting)
 locate profilesDir wanted cwd =
-    readProfiles profilesDir >>= \case
+    everyProfile profilesDir wanted >>= \case
         Left failure -> pure $ Left failure
         Right profiles -> do
             checkout <- timed $ do
                 root <- checkoutRoot cwd
                 either (pure . Left) (\found -> fmap (Checkout found) <$> originUrl found) root
-            pure $ case wanted of
-                Nothing -> Right Setting {checkout, profiles, named = Nothing, profilesDir}
-                Just name -> case profileNamed name profiles of
-                    Nothing -> Left $ ProfileNotFound ProfileNotFoundData {name, directory = profilesDir}
-                    found -> Right Setting {checkout, profiles, named = found, profilesDir}
+            pure $ Right Setting {checkout, profiles, named = (`profileNamed` profiles) =<< wanted, profilesDir}
+
+
+-- | Every profile on the machine, read from the directory, for a command
+-- that reads no checkout origin: the profiles, or the error of a
+-- @--profile NAME@ that names no profile file there.
+everyProfile :: (Files :> es) => FilePath -> Maybe ProfileName -> Eff es (Either ProfileError [ProfileEntry])
+everyProfile profilesDir wanted =
+    readProfiles profilesDir >>= \case
+        Left failure -> pure $ Left failure
+        Right profiles -> pure $ case wanted of
+            Just name
+                | Nothing <- profileNamed name profiles ->
+                    Left $ ProfileNotFound ProfileNotFoundData {name, directory = profilesDir}
+            _ -> Right profiles
 
 
 -- | The profile the run uses: the named one, else the one matching the

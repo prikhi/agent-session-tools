@@ -25,7 +25,7 @@
     {"procedure": "gh-pr-read", "procedureClass": "GenericGitHub", "coveredBy": null, "sessions": 0, "commands": 0, "samples": []},
     {"procedure": "gh-pr-review-merge", "procedureClass": "GenericGitHub", "coveredBy": null, "sessions": 0, "commands": 0, "samples": []},
     {"procedure": "gh-review-threads", "procedureClass": "GenericGitHub", "coveredBy": "threads", "sessions": 0, "commands": 0, "samples": []},
-    {"procedure": "git-commit", "procedureClass": "GenericShell", "coveredBy": null, "sessions": 0, "commands": 0, "samples": []},
+    {"procedure": "git-commit", "procedureClass": "GenericShell", "coveredBy": "commit", "sessions": 0, "commands": 0, "samples": []},
     {"procedure": "git-fixup-autosquash", "procedureClass": "GenericShell", "coveredBy": null, "sessions": 0, "commands": 0, "samples": []},
     {"procedure": "git-merge-resolve", "procedureClass": "GenericShell", "coveredBy": null, "sessions": 0, "commands": 0, "samples": []},
     {"procedure": "git-push", "procedureClass": "GenericShell", "coveredBy": null, "sessions": 0, "commands": 0, "samples": []},

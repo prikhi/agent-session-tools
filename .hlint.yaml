@@ -25,6 +25,7 @@
     - {name: [AgentSessionTools.Transcript.Internal, AgentSessionTools.Transcript.Internal.**], within: [AgentSessionTools.Transcript, AgentSessionTools.Transcript.**]}
     - {name: [AgentSessionTools.Scan.Internal, AgentSessionTools.Scan.Internal.**], within: [AgentSessionTools.Scan, AgentSessionTools.Scan.**]}
     - {name: [AgentSessionTools.Census.Internal, AgentSessionTools.Census.Internal.**], within: [AgentSessionTools.Census, AgentSessionTools.Census.**]}
+    - {name: [AgentSessionTools.Commit.Internal, AgentSessionTools.Commit.Internal.**], within: [AgentSessionTools.Commit, AgentSessionTools.Commit.**]}
 
 # Waits end on an event or a bound, never after a fixed sleep: only the clock
 # sleeps, in the Clock effect's real interpreter.

@@ -11,9 +11,11 @@ The same three layers at every level:
    gate log dir built by `Gate`'s `logDirectory`), `Scan`,
    `Gate`, `Ps`, `Threads`, `Checks`, `Watch`, the `Pull` group
    (`Pull.Open`, `Pull.Ready`, `Pull.Body`, `Pull.Files`), `Transcript`
-   (its two commands, `usage` and `turns`, over `Files` alone) and the
+   (its two commands, `usage` and `turns`, over `Files` alone), the
    `Census` group (`Census.Scripts`, `Census.Commands`, over `Files`
-   alone, the second through `Transcript`'s `sessionCommands`) today; the
+   alone, the second through `Transcript`'s `sessionCommands`) and
+   `Commit` (over `Git` and `Files` alone, the one command that writes
+   to the checkout through `Git`) today; the
    design's remaining groups when their tickets land): gather facts
    through the effects, decide with a pure function over the typed facts
    (a plan or a verdict), carry the plan out through effects, return a
@@ -26,8 +28,9 @@ The same three layers at every level:
    command's modules only; the pure `GitHub.Internal.Http.*` submodules,
    `Paging`, `RateLimit`, `Retry`, `Spacing`, `Status`, `Transport` and
    `Types`, apart from `Http` and `Http.Request`, which run IO (the request
-   core: `fetchWith`, `waitTurn`, `send`, `sendBare`); `Git.Internal.Output`,
-   the wire decoders, `<Command>.Render` composed by `Render`, `Exit`):
+   core: `fetchWith`, `waitTurn`, `send`, `sendBare`); `Git.Internal.Output`
+   and `Git.Internal.Status` (the status rows and their letters), the wire
+   decoders, `<Command>.Render` composed by `Render`, `Exit`):
    which bucket (gh's word for a check's reading) a check falls in, a
    gate's liveness (whether it is running, passed, failed or vanished) and
    the next step of its wait, the class of a red job from its evidence
@@ -78,7 +81,13 @@ The same three layers at every level:
    per class and per run dir (`Census.Internal.Scripts`), which commands
    look like a credential, the matching of the kept commands to rows,
    the rows' ranking and
-   which two samples each row shows (`Census.Internal.Commands`), the
+   which two samples each row shows (`Census.Internal.Commands`), what a
+   commit of chosen paths refuses before any write and what it plans,
+   where a named path sits under the checkout root, which paths stay
+   staged after it and how a commit reads back otherwise than planned
+   (`Commit.Internal.Plan`), the strict UTF-8 decode of a file whose text
+   the tool checks (`Text`'s `decodeUtf8Text`, public, since `pr` and
+   `commit` both read by it), the
    exit code and the rendering. No IO of its own; the properties and
    most unit tests live here.
 

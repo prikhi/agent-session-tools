@@ -16,7 +16,8 @@ post; the number and where the body comes from; the number);
 the session, the time floor if given and how many newest turns if
 given); @census scripts@ and @commands@ each with an options record
 (the directory, if given; the sessions, where none means every
-session). 'Parsed' is
+session); @commit@ with an options record (the message file and the
+paths). 'Parsed' is
 the outcome of a parse: run the 'Invocation', or print a text (help or
 the version) and stop. The command line error and its exit function are
 here too.
@@ -45,6 +46,7 @@ import Data.Time (UTCTime)
 
 import AgentSessionTools.Census.Types (CommandsOptions, ScriptsOptions)
 import AgentSessionTools.Checks.Types (CheckScope)
+import AgentSessionTools.Commit.Types (CommitOptions)
 import AgentSessionTools.Exit (Exit (UsageError))
 import AgentSessionTools.Gate.Types (GateName)
 import AgentSessionTools.GitHub.Checks (JobName)
@@ -148,6 +150,9 @@ data Command
       -- sessions' transcripts matched against the procedure table, one
       -- row per procedure ranked by distinct sessions.
       CensusCommands CommandsOptions
+    | -- | @commit --message-file FILE PATH...@: the named paths committed
+      -- alone after the pre-checks, and read back.
+      CommitPaths CommitOptions
     deriving stock (Eq, Show)
 
 

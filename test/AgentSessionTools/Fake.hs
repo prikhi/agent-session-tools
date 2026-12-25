@@ -10,7 +10,8 @@ does ('throughLinks'), and a read or a listing follows a link at the
 path's end ('followed'), so a program that follows a link reads what
 the link's target holds. The world lives in a state
 effect, so what a program writes it can read back, and every GitHub call
-and every program run is logged as a typed 'FakeCall'. A detached start
+and every program run is logged as a typed 'FakeCall', as are the fake
+git's two writes (the stage and the commit). A detached start
 and a logged run append what their scripts say to the log they were
 given, as the real children would. The GitHub fakes themselves are
 "AgentSessionTools.GitHub.Fake", inside the GitHub fence.
@@ -26,6 +27,7 @@ module AgentSessionTools.Fake
     , LoggedReply (..)
     , RerunReply (..)
     , FakeCall (..)
+    , CommittedOnlyData (..)
     , ListedWorkflowRunsData (..)
     , ListedOpenPullsFromHeadData (..)
     , isGitHubCall
@@ -45,6 +47,7 @@ import Control.Monad (unless)
 import Data.Bifunctor (bimap, first)
 import Data.ByteString (ByteString)
 import Data.List (isPrefixOf, isSuffixOf, nub, sort, sortOn, stripPrefix)
+import Data.List.NonEmpty (NonEmpty (..), nonEmpty)
 import Data.Map.Strict (Map)
 import Data.Maybe (fromMaybe, mapMaybe)
 import Data.Ord (Down (..))
@@ -54,6 +57,7 @@ import Effectful (Eff, (:>))
 import Effectful.Dispatch.Dynamic (interpret, interpret_, localSeqUnlift, reinterpret_)
 import Effectful.State.Static.Local (State, get, gets, modify, runState)
 
+import Data.List.NonEmpty qualified as NE
 import Data.Map.Strict qualified as Map
 
 import AgentSessionTools.Clock (Clock (..))
@@ -63,11 +67,15 @@ import AgentSessionTools.Git
     , BaseRef
     , Commit (..)
     , Git (..)
+    , GitDeclinedData (..)
     , GitExitedData (..)
     , GitFailure (..)
     , GitRead (..)
+    , GitWriteExit (..)
+    , InProgress
     , RemoteStanding (..)
-    , StatusRow
+    , StatusLetter (Untracked)
+    , StatusRow (..)
     , TrackedFile
     )
 import AgentSessionTools.GitHub.Activity (PullActivity)
@@ -279,6 +287,34 @@ data FakeCheckout = FakeCheckout
     -- no base, every file of @HEAD@). A base not here fails the read, so
     -- a test sees both which base the read asked about and whether it
     -- was made; real git with no base lists the tree and does not fail.
+    , statusReads :: NonEmpty [StatusRow]
+    -- ^ What the successive reads of the status with each untracked file
+    -- listed answer, in order, each read consuming one and the last
+    -- repeating: the rows before a commit, then after it. That read
+    -- answers from here alone, never from 'status'.
+    , inProgress :: Maybe InProgress
+    -- ^ The operation in progress that blocks a commit of chosen paths.
+    , pathsByCommit :: Map Sha [FilePath]
+    -- ^ The paths each commit changes, as the read-back reads them; a
+    -- commit not here fails the read.
+    , messagesByCommit :: Map Sha Text
+    -- ^ Each commit's message, as the read-back reads it; a commit not
+    -- here fails the read.
+    , stageAnswer :: Either ProcessFailure GitWriteExit
+    -- ^ What the stage answers: git that could not run, or its answer.
+    , commitAnswer :: Either ProcessFailure GitWriteExit
+    -- ^ What the commit answers: git that could not run, or its answer;
+    -- the fake moves no ref, so a test sets 'headSha' to the commit it
+    -- reads back.
+    , workTreeAsHead :: [FilePath]
+    -- ^ The named paths a row names whose work tree equals @HEAD@ (a
+    -- change put back, a submodule dirty inside alone): the read of the
+    -- paths that differ from @HEAD@ leaves them out.
+    , statusAnswered :: [StatusRow]
+    -- ^ The rows the last status read with each untracked file listed
+    -- answered. The fake keeps them itself; no case scripts them. The read
+    -- of the paths that differ from @HEAD@ answers from them, as git's
+    -- answers from the index and @HEAD@ that those rows show.
     }
 
 
@@ -297,6 +333,14 @@ fakeCheckout root origin headSha =
         , history = []
         , added = []
         , addedFiles = Map.empty
+        , statusReads = [] :| []
+        , inProgress = Nothing
+        , pathsByCommit = Map.empty
+        , messagesByCommit = Map.empty
+        , stageAnswer = Right WriteTaken
+        , commitAnswer = Right WriteTaken
+        , workTreeAsHead = []
+        , statusAnswered = []
         }
 
 
@@ -400,6 +444,20 @@ data FakeCall
       StartedDetached Argv FilePath
     | -- | A program run to its end with its output in the log file.
       RanLogged Argv FilePath
+    | -- | Paths staged in the checkout.
+      StagedPaths (NonEmpty FilePath)
+    | -- | The named paths committed alone, with the message file.
+      CommittedOnly CommittedOnlyData
+    deriving stock (Eq, Show)
+
+
+-- | A commit of the named paths asked for.
+data CommittedOnlyData = CommittedOnlyData
+    { messageFile :: FilePath
+    -- ^ The message file the commit was given.
+    , paths :: NonEmpty FilePath
+    -- ^ The paths, from the checkout root.
+    }
     deriving stock (Eq, Show)
 
 
@@ -447,6 +505,8 @@ isGitHubCall = \case
     RanProgram _ -> False
     StartedDetached _ _ -> False
     RanLogged _ _ -> False
+    StagedPaths _ -> False
+    CommittedOnly _ -> False
 
 
 -- | The state every fake shares: the world and the calls so far (newest
@@ -570,14 +630,19 @@ appendTo path bytes = Map.alter (Just . maybe bytes (<> bytes)) path
 
 
 -- | What is at a path on the world's disk, the first clause that fits
--- winning: a path ending in a slash or in @/.@ is what its link points
--- at (the real stat follows a link when a slash or a dot follows its
--- name) or what is at the path without that ending; then, the links
--- among the path's directories resolved ('throughLinks'): a link; a
--- path of another kind; a file (executable when the world says so); a
--- directory held or implied by a path under it; else Missing.
+-- winning, the links among the path's directories resolved first
+-- ('throughLinks'): a file or a path of another kind where a directory
+-- of the path should be (a name before a slash) is the wrong kind, as
+-- the real stat's not-a-directory is; a path ending in a slash or in
+-- @/.@ is what its link points at (the real stat follows a link when a
+-- slash or a dot follows its name) or what is at the path without that
+-- ending; then a link; a path of another kind; a file (executable when
+-- the world says so); a directory held or implied by a path under it;
+-- else Missing. From the file @/w/a.txt@, @/w/a.txt/b@ and @/w/a.txt/@
+-- are the wrong kind.
 kindOn :: World -> FilePath -> Either FileFailure PathKind
 kindOn world path
+    | any notADirectory directoriesOfPath = Left $ FileFailure path WrongKind
     | Just unslashed <- followingEnd = kindOn world $ fromMaybe unslashed $ Map.lookup unslashed world.links
     | Map.member resolved world.links = Right LinkPath
     | resolved `elem` world.otherPaths = Right OtherPath
@@ -592,6 +657,9 @@ kindOn world path
         | otherwise = Nothing
     resolved = throughLinks world path
     underIt = any (\held -> (resolved <> "/") `isPrefixOf` held) (everyPath world)
+    -- Each name of the resolved path that a slash follows, as its path.
+    directoriesOfPath = [take place resolved | (place, '/') <- zip [0 ..] resolved, place > 0]
+    notADirectory directory = Map.member directory world.disk || directory `elem` world.otherPaths
 
 
 -- | Every path the world holds something at: the files, the links, the
@@ -681,7 +749,10 @@ runProcessFake = interpret $ \environment -> \case
 
 -- | The world's one checkout: a directory under its root is answered
 -- from it; any other directory is no repository, as git says it (exit
--- 128).
+-- 128). The two writes are logged as 'StagedPaths' and 'CommittedOnly'
+-- and answer as the checkout scripts them (outside the checkout, git's
+-- decline with exit 128); they change nothing the reads answer, which the
+-- checkout scripts too.
 runGitFake :: (FakeState es) => Eff (Git : es) a -> Eff es a
 runGitFake = interpret_ $ \case
     CheckoutRoot cwd -> inCheckout cwd ReadRoot $ \held -> held.root
@@ -695,6 +766,47 @@ runGitFake = interpret_ $ \case
                 | remote == sha -> PushedAtCommit
                 | otherwise -> PushedElsewhere remote
     StatusRows root -> inCheckout root ReadStatus $ \held -> held.status
+    -- The next of the scripted reads, the last repeating; the rows it
+    -- answers are kept as the read's last answer.
+    StatusRowsEachFile root -> do
+        answered <- inCheckout root ReadStatusEachFile $ \held -> held.statusReads
+        case answered of
+            Left failure -> pure $ Left failure
+            Right (next :| rest) -> do
+                let consumed held = held {statusReads = fromMaybe (next :| []) $ nonEmpty rest, statusAnswered = next}
+                modify $ \world -> world {checkout = consumed <$> world.checkout}
+                pure $ Right next
+    -- As git lists them: each named path that a row of the last status
+    -- read names (its path or its old path) with an index column that is
+    -- not untracked, but those whose work tree the checkout holds as
+    -- HEAD's; an untracked, an ignored or an unchanged path is not
+    -- listed. A HEAD the fake holds is never unborn.
+    ChangedFromHead root paths -> inCheckout root ReadChangedFromHead $ \held ->
+        Just
+            [ path
+            | path <- NE.toList paths
+            , path `notElem` held.workTreeAsHead
+            , any (namesTracked path) held.statusAnswered
+            ]
+      where
+        namesTracked path row = row.index /= Untracked && (row.path == path || row.renamedFrom == Just path)
+    -- The directory's path under the root, as git spells it: empty at the
+    -- root, with a closing slash below it.
+    DirectoryPrefix directory -> inCheckout directory ReadPrefix $ \held ->
+        maybe "" (<> "/") $ stripPrefix (held.root <> "/") directory
+    PartialCommitBlock root -> inCheckout root ReadInProgress $ \held -> held.inProgress
+    PathsOfCommit root sha -> do
+        answered <- inCheckout root ReadCommitPaths $ \held -> Map.lookup sha held.pathsByCommit
+        pure $ answered >>= maybe (Left $ noCommit ReadCommitPaths sha) Right
+    MessageOfCommit root sha -> do
+        answered <- inCheckout root ReadCommitMessage $ \held -> Map.lookup sha held.messagesByCommit
+        pure $ answered >>= maybe (Left $ noCommit ReadCommitMessage sha) Right
+    StagePaths root paths -> do
+        modify (StagedPaths paths :)
+        written <$> inCheckout root ReadRoot (.stageAnswer)
+    CommitOnly root messageFile paths -> do
+        modify (CommittedOnly CommittedOnlyData {messageFile, paths} :)
+        written <$> inCheckout root ReadRoot (.commitAnswer)
     TrackedFiles root -> inCheckout root ReadTracked $ \held -> held.tracked
     MergeBase root base -> inCheckout root ReadMergeBase $ \held -> Map.lookup base held.bases
     CommitsSince root base -> inCheckout root ReadCommits $ \held -> since base held
@@ -704,6 +816,12 @@ runGitFake = interpret_ $ \case
         answered <- inCheckout root ReadAddedFiles $ \held -> Map.lookup base held.addedFiles
         pure $ answered >>= maybe (Left $ unknown base) Right
   where
+    -- A write's answer as the real interpreter gives it: git that could
+    -- not run is the write's one failure, and a directory outside the
+    -- checkout is git's own decline (exit 128), never a read's failure.
+    written = \case
+        Right scripted -> first GitUnavailable scripted
+        Left _ -> Right $ WriteDeclined GitDeclinedData {code = code128, stderr = notARepository <> "\n", stdout = ""}
     -- The read of a base the checkout's map lacks, failed with a line
     -- naming the base asked about, so a red says which read was made.
     unknown base =
@@ -714,6 +832,10 @@ runGitFake = interpret_ $ \case
                 , line = "fatal: the fake holds no added files " <> asked base
                 }
     asked = maybe "for no base" (("against " <>) . (.unSha))
+    -- The read of a commit the checkout does not hold, failed with a line
+    -- naming it.
+    noCommit which sha =
+        GitExited GitExitedData {read = which, code = code128, line = "fatal: the fake holds no commit " <> sha.unSha}
     since base held = maybe held.history (\sha -> takeWhile ((/= sha) . (.sha)) held.history) base
     inCheckout :: (FakeState es) => FilePath -> GitRead -> (FakeCheckout -> a) -> Eff es (Either GitFailure a)
     inCheckout directory which reply = do

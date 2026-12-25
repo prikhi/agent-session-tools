@@ -152,7 +152,9 @@ tests =
                 real @?= (Right "x", Right PlainPath)
         , testCase
             ( "a path's kind: a plain file, an executable, a directory, a link (not followed; followed with a "
-                <> "trailing slash or a trailing /.), a named pipe, a socket, a missing path; the fake agrees"
+                <> "trailing slash or a trailing /.), a named pipe, a socket, a missing path, and a file or a pipe "
+                <> "where a directory of the path should be (under it, or the file with a trailing slash): the "
+                <> "wrong kind; the fake agrees"
             )
             $ withSystemTempDirectory "files"
             $ \dir -> do
@@ -163,9 +165,26 @@ tests =
                     pipe = dir </> "pipe.sh"
                     socketPath = dir </> "sock"
                     none = dir </> "none"
+                    underFile = plain </> "under"
+                    fileSlashed = plain <> "/"
+                    underPipe = pipe </> "under"
                     program :: (Files :> es) => Eff es [Either FileFailure PathKind]
                     program =
-                        mapM pathKind [plain, executable, directory, link, link <> "/", link <> "/.", pipe, socketPath, none]
+                        mapM
+                            pathKind
+                            [ plain
+                            , executable
+                            , directory
+                            , link
+                            , link <> "/"
+                            , link <> "/."
+                            , pipe
+                            , socketPath
+                            , none
+                            , underFile
+                            , fileSlashed
+                            , underPipe
+                            ]
                 _ <- runEff $ runFilesIO $ writeBytes plain "x" >> writeBytes executable "#!/bin/sh\n"
                 setPermissions executable . setOwnerExecutable True =<< getPermissions executable
                 createDirectory directory
@@ -198,6 +217,9 @@ tests =
                         , Right OtherPath
                         , Right OtherPath
                         , Left (FileFailure none Missing)
+                        , Left (FileFailure underFile WrongKind)
+                        , Left (FileFailure fileSlashed WrongKind)
+                        , Left (FileFailure underPipe WrongKind)
                         ]
         , testCase "a file's kind is a plain or an executable file's, by enumeration of PathKind; no other kind is" $
             map isFileKind [minBound .. maxBound] @?= [False, False, True, True, False]

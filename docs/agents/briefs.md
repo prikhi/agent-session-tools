@@ -770,8 +770,10 @@ that writes. Before any run that writes: copy `profiles/example.toml` from
 the copy to `<your dir>/config/agent-session-tools/profiles/example.toml`
 with its `[gate] log-dir` set to `<your dir>/logs`; every run of the built
 binary, `doctor` first, carries `XDG_CONFIG_HOME=<your dir>/config`,
-`XDG_STATE_HOME=<your dir>/state` and `--profile example`, from inside the
-copy; run `<your dir>/result/bin/agent-session-tools doctor --profile
+`XDG_STATE_HOME=<your dir>/state`, `GIT_CONFIG_GLOBAL=/dev/null`,
+`GIT_CONFIG_SYSTEM=/dev/null` and `--profile example`, from inside the
+copy (a `commit` probe from inside its probe repository, below); run
+`<your dir>/result/bin/agent-session-tools doctor --profile
 example` so, first and alone, before any run of yours that writes, and
 read its `state dir writable` and `gate log dir writable` lines: the two
 dir lines are the receipt that the probes' writes landed under <your
@@ -785,13 +787,24 @@ isolation, with a receipt it produced itself, before any command that
 writes runs in it); doctor exits 1 there, for its `gh logged in` and
 `token readable` lines alone, which read FAIL under the scratch config
 and are not the receipt; that exit, like a wait's 4, is not a tool
-failure for the two-failure stop. A probe that needs git repositories of
-its own makes them under <your dir>, with the same settings on every git
-call in them: the inline identity (`-c user.name=reader -c
+failure for the two-failure stop. A probe of `commit` writes through
+git, so it runs in a probe repository under <your dir> (one of its own,
+made as the next sentence says, or the copy) whose own config sets the
+identity and no signing, since the built binary's git calls take no
+`-c` of yours: `git config --local user.name reader`, `git config
+--local user.email reader@example.com` and `git config --local
+commit.gpgsign false`, each run with the two git variables; the
+receipt, before the run, is `git config --show-origin --list --local`,
+which lists the repository's own file alone (a key an inline `-c` sets
+is not listed), the three keys each read from `file:.git/config`. A
+probe that needs git repositories of its own makes them under <your
+dir>, with the same settings on every other git call in them (the `git
+config --local` calls above and their read-back carry the two git
+variables alone): the inline identity (`-c user.name=reader -c
 user.email=reader@example.com`), `-c core.excludesFile=<your dir>/empty`
 and `GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null`, so the
 machine's git config and its excludes file never reach them (the two
-variables alone leave git's default excludes file,
+git variables alone leave git's default excludes file,
 `$XDG_CONFIG_HOME/git/ignore`, in force; the override keeps it out, as
 the suite does); such a repository is that finding's one spike, beside
 the probe copy (a spike is one command, or one probe repository under
@@ -926,10 +939,11 @@ fakes and never runs, since a read of the forge sends a request (the
 review table's adversarial row). A pages-only diff touches none.
 Each kind the slot lists is run once for each read the slot names that
 can take it, through the binary built from the copy
-(`<your dir>/result`), run where its kind says, with `XDG_CONFIG_HOME`
-and `XDG_STATE_HOME` set as above and `--profile example` (every kind
-but the no-profile one), after `doctor` has printed its receipt in the
-copy. The kinds that need a repository shape (no merge base, a shallow
+(`<your dir>/result`), run where its kind says, with the settings every
+run of the built binary carries (the sentence opening "Before any run
+that writes": the two XDG variables, the two git variables and
+`--profile example`, the no-profile kind dropping `--profile example`),
+after `doctor` has printed its receipt in the copy. The kinds that need a repository shape (no merge base, a shallow
 clone, no profile) run each in a probe repository of its own under your
 dir, made with the isolation settings on every git call as a probe
 repository is made above, its shape checked before the run as part of
@@ -960,7 +974,11 @@ under the copy's receipt, since a read that requires a profile refuses
 there with exit 2 before any write, which is its expected reading, and
 `scan` runs on by its verdict (exit 0, or 1 on a hit), with
 `origin/HEAD` as its base, no allow entry and no scratch check, and
-writes nothing. The no-table kind runs in the copy, the `[scratch]`
+writes nothing, and `commit` runs on too, with no profile and no
+`origin` needed, and writes a commit in the probe repository alone (its
+change and its message file made there first, its identity and no
+signing set in its own config, as the sentence opening "A probe of
+`commit` writes through git" says). The no-table kind runs in the copy, the `[scratch]`
 table taken out of your own profile copy with the edit tools, its
 absence checked by a read of your profile copy, and put back after the
 run. The forge's kinds, no token and a repository not found, are never
@@ -1055,8 +1073,10 @@ Each line, with its reason:
     profile's `log-dir`, not under an XDG dir;
   - the binary built from inside the copy with its out-link under the
     reader's dir, since `nix build` would otherwise write `result` into
-    the copy, and every run from inside the copy with the two variables
-    and `--profile example`, since a bare run writes its state and its
+    the copy, and every run from inside the copy (a `commit` probe from
+    inside its probe repository) with the two XDG variables, the two
+    git variables and `--profile example`, since a
+    bare run writes its state and its
     records to the machine's own dirs.
 
   The scratch XDG dirs and the scratch profile keep the built binary's
@@ -1077,18 +1097,28 @@ Each line, with its reason:
   and a reader's probe scripts there would be counted as the run's own.
 - Git's own config: a probe repository under the reader's dir still reads
   the machine's global and system git config unless each git call in it
-  says otherwise, and the two variables leave git's default excludes file
-  in force (a reader's spike on git 2.49: a `*.patch` line in
+  says otherwise, and the two git variables (`GIT_CONFIG_GLOBAL`,
+  `GIT_CONFIG_SYSTEM`) leave git's default excludes file in force (a
+  reader's spike on git 2.49: a `*.patch` line in
   `$XDG_CONFIG_HOME/git/ignore` kept `a.patch` out of `git add -A` under
-  both variables), so the two variables, the excludes override and the
+  both variables), so the two git variables, the excludes override and the
   inline identity ride every call, in a probe repository and in the probe
-  copy, as the suite's own throwaway repositories do (Scratch
+  copy (the `git config --local` calls of a `commit` probe's repository
+  and their read-back aside, which carry the two git variables alone),
+  as the suite's own throwaway repositories do (Scratch
   repositories in `docs/agents/testing.md`); such a repository is the
   finding's one spike, since a spike proves one mechanism and the
   repository is that mechanism's stage, not a second experiment, which is
   why the findings form counts a spike as one command or one such
   repository; a probe that runs no command of the tool writes nothing the
-  receipt covers, so it needs no `doctor`. The token: `pr open` reads a
+  receipt covers, so it needs no `doctor`. The built binary's runs carry
+  the two git variables as well, since `commit` writes through git and
+  would otherwise commit under the machine's identity, hooks and signing;
+  the binary takes no `-c` from the reader, so the repository's own
+  config sets the identity and no signing, by `git config --local`
+  calls, and `git config --show-origin --list --local`, which lists that
+  file alone, reads the three keys back from `file:.git/config` as the
+  receipt, a key not set there missing from it. The token: `pr open` reads a
   token before its pre-checks, and the tool runs gh without the token
   variables (`AgentSessionTools.Token` removes them, as gh resolves a
   token from the environment before its stored login), so the probe
@@ -1203,11 +1233,12 @@ Each line, with its reason:
   a
   repository, and runs in the copy, so the table goes back after its
   run; the no-profile kind runs the diff's read, since the kind is a
-  read's own path and `scan`'s, which runs on with no profile,
-  `origin/HEAD` then its base, is not the path of a command that picks
-  its profile from the checkout's origin (the wiring's profile pick,
-  which refuses with 2 before any write), so a run of `scan` fires
-  nothing of that read's; its shape is a clone of the copy, since a
+  read's own path: `scan` runs on with no profile, `origin/HEAD` then its
+  base, and so does `commit`, which needs none; neither is the path of a
+  command that picks its profile from the checkout's origin (the
+  wiring's profile pick, which refuses with 2 before any write), so a run
+  of `scan` or of `commit` does not exercise the profile pick from the
+  origin; the no-profile kind's shape is a clone of the copy, since a
   clone's origin is the copy's own path, which no profile names, and the
   profile line's FAIL is the check that no profile was picked; it drops
   `--profile example`, since with it a profile is always in use, and its
@@ -1215,7 +1246,8 @@ Each line, with its reason:
   since the state dir is the profile's, so that SKIP with the profile
   line's FAIL is the kind's expected reading and no stop, the run
   resting on the copy's receipt, since a read that requires a profile
-  refuses before any write and `scan` writes nothing; the no-profile
+  refuses before any write, `scan` writes nothing and `commit` writes in
+  the probe repository alone; the no-profile
   kind runs before any placeholder login is written, since its `doctor`
   runs `gh auth status`, which checks a stored login against the API;
   the forge's kinds, no token and a repository not found, are read in

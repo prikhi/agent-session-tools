@@ -12,6 +12,7 @@ import AgentSessionTools.Cli (parseArgv)
 import AgentSessionTools.Cli.Types (Command (..), Invocation (..), Parsed (..))
 import Console.AgentSessionTools.Command.Census qualified as Census
 import Console.AgentSessionTools.Command.Checks qualified as Checks
+import Console.AgentSessionTools.Command.Commit qualified as Commit
 import Console.AgentSessionTools.Command.Doctor qualified as Doctor
 import Console.AgentSessionTools.Command.Gate qualified as Gate
 import Console.AgentSessionTools.Command.Ps qualified as Ps
@@ -56,3 +57,4 @@ dispatch Invocation {shared, command} = case command of
     TranscriptTurns options -> Transcript.runTurns shared options
     CensusScripts options -> Census.runScripts shared options
     CensusCommands options -> Census.runCommands shared options
+    CommitPaths options -> Commit.runCommit shared options

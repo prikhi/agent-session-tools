@@ -161,8 +161,9 @@ notesRootName = ProcedureName "notes-root"
 -- names the tool command that covers it when one does: a cover says
 -- the command does what the row's first alternative types by hand, so
 -- a session runs it instead; a row with none (a gh read of a pull
--- request, a comment, a review, a merge or a close of one, git, jq, a
--- heredoc, a loop and the rest) is still typed by hand.
+-- request, a comment, a review, a merge or a close of one, a git
+-- command other than a commit, jq, a heredoc, a loop and the rest) is
+-- still typed by hand.
 genericRows :: [TableRow]
 genericRows =
     [ generic "gh-bot-comment-poll" GitHub Nothing "gh api [^|]*issues/[0-9]+/comments|[a-z0-9-]+\\[bot\\]"
@@ -187,7 +188,7 @@ genericRows =
     , generic "git-merge-resolve" Shell Nothing $
         "MERGE_HEAD|diff-filter=U|--ours|--theirs|git merge |git rebase"
             <> "|zdiff3|conflict"
-    , generic "git-commit" Shell Nothing "git commit"
+    , generic "git-commit" Shell (Just CommitCover) "git commit"
     , generic "git-push" Shell Nothing "git push"
     , generic "git-stage-hunk" Shell Nothing "apply --cached|add -p|add --patch|git add -N"
     , generic "git-read" Shell Nothing $

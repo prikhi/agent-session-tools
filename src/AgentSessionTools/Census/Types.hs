@@ -114,6 +114,8 @@ data CoveringCommand
       PsCover
     | -- | @transcript usage@.
       TranscriptUsageCover
+    | -- | @commit@.
+      CommitCover
     deriving stock (Eq, Show, Bounded, Enum)
 
 
@@ -126,7 +128,7 @@ instance ToJSON CoveringCommand where
 -- | A covering command as the words that run it, the group's word
 -- first: @gate launch@, @gate wait@, @threads@, @checks status@,
 -- @checks classify@, @checks rerun@, @pr files@, @pr open@, @ps@,
--- @transcript usage@.
+-- @transcript usage@, @commit@.
 coveringCommandWords :: CoveringCommand -> Text
 coveringCommandWords = \case
     GateLaunchCover -> "gate launch"
@@ -139,6 +141,7 @@ coveringCommandWords = \case
     PrOpenCover -> "pr open"
     PsCover -> "ps"
     TranscriptUsageCover -> "transcript usage"
+    CommitCover -> "commit"
 
 
 -- | Whether the profile's @[census]@ table took part in a census.
