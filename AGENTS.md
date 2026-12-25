@@ -35,10 +35,10 @@ Words these docs use, each defined once:
   or the merge, or a doubt's stop short of the merge for a doubt the
   session cannot test, where the work stays claimed: the owner's line of
   `docs/agents/process.md`), at which the run ends unless the owner's
-  later turn to that session lifts the hold, when the same run goes on
-  to its close; a ticket run fills the whole review table, a
-  sweep run (one sweep ticket's or sweep issue's lines as one pull
-  request) fills its sweep tier, a bundled pull request is a ticket run
+  later turn to that session lifts the hold or settles the doubt, when
+  the same run goes on to its close; a ticket run fills the whole review
+  table, a sweep run (one sweep ticket's or sweep issue's lines as one
+  pull request) fills the review table's sweep tier, a bundled pull request is a ticket run
   unless every ticket in it is a sweep ticket, and a change with neither
   fills the whole review table as a ticket run does, with no ticket
   duties. The harness: the agent runtime that runs the session's
@@ -562,8 +562,8 @@ Checked by: the render tests; one test case per output law; `scan`.
   the same way, and a change with neither ticket nor issue claims the
   open, unassigned issue it overlaps the same way; at a stop before Done
   or the merge the session hands off, or, under an owner's hold on the
-  push or the merge, or with a doubt it cannot test before the merge,
-  makes the hold's stop in the handoff's place, where
+  push or the merge, or with a doubt it cannot test, which stops it
+  short of the merge, makes the hold's stop in the handoff's place, where
   the work stays claimed (the owner's line of `docs/agents/process.md`):
   a ticket's handoff is written at a stop before Done (the tracker's
   states: Ready, In Progress, Done, and the duplicate and cancelled states
