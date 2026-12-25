@@ -669,8 +669,8 @@ as for round one, with these values, each slot still filled:
   receipts, a failed test being a finding; and check that the design
   covers the whole of the filer's ask less the parts a re-scope the
   decision text records leaves out, each part held against one of the
-  three grounds of An issue's design, part 3, in docs/agents/process.md,
-  or records a cancel on one of them`, and names no read, since nothing
+  three grounds of An issue's design, part 3, in docs/agents/process.md`,
+  and names no read, since nothing
   is built yet, so no fallback probe runs.
 
 ```
