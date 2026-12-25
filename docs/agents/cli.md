@@ -13,7 +13,8 @@ here, and each says where the repository checks it.
   block per item, a heading line then the body's lines indented. A line the
   tool echoes but did not write (a log's tail, a dirty-tree row, a
   process's argv, a body's line, a transcript turn's line, a model's
-  name, a subagent's description, a census row's sample or hint) keeps
+  name, a subagent's description, a census row's sample or hint, a
+  committed path, a commit's subject, git's stderr) keeps
   its characters in the text form,
   ASCII or not, except the controls (every one but the tab) and the line
   and paragraph separators, each shown as `?` since it breaks or hides a
@@ -140,11 +141,11 @@ codes; the parse-table test reads every command's `--help`.
 | exit | meaning | what the agent does |
 | --- | --- | --- |
 | 0 | done: the report printed, the gate passed, the write landed as planned | continue |
-| 1 | the subject failed: a red required check, a gate that exited nonzero or vanished, a broken doctor line, a private term found that no `[[private.allow]]` entry of the profile in use allows (see Writes, below), a file the branch adds whose name a `[scratch]` pattern of the profile in use matches (`scan`) | read the report and fix the subject |
+| 1 | the subject failed: a red required check, a gate that exited nonzero or vanished, a broken doctor line, a private term found that no `[[private.allow]]` entry of the profile in use allows (see Writes, below), a file the branch adds whose name a `[scratch]` pattern of the profile in use matches (`scan`), a commit git declined after the pre-checks passed (a hook failed: `commit`, its report carrying git's stderr) | read the report and fix the subject |
 | 2 | the call or the profile is what to fix: a usage or profile error, an allow entry naming a path that is not a tracked file the scan reads (a regular or executable file git tracks, or a symbolic link), a call naming a pull request GitHub does not have (`pr ready` refuses first with 3: its one search cannot tell a missing number from another's), or a file the call names that is not there; a read may have run, nothing was written | fix the call or the profile, or what the stop line names |
 | 3 | refused before any write, by a pre-check or by GitHub's own refusal of the write (a 401 or 403 on a write, a 409 or a 422, or a mutation answered with `errors`); the message names the next command when one exists | run the next command, or fix what the refusal names |
 | 4 | not finished: the subject is still running (a wait's bound elapsed, or a status read found it pending); state saved where the command keeps state | call again, or wait |
-| 5 | written, but the read-back differs from the plan | check by hand before anything else |
+| 5 | written, but the read-back differs from the plan, or a write landed and could not be read back (`commit`) | check by hand before anything else |
 | 6 | the tool could not reach or read (GitHub, the network, a file it was told to read) | when GitHub or the network failed, `doctor` (it checks GitHub's reach and the profile, nothing of a transcript), then retry; a file the tool could not read names itself in the stop line: fix what the line names, then retry; a projects dir that cannot be listed (`ProjectsDirUnlisted`) stops as `the profile's [transcript] projects-dir could not be listed (<dir>); <the disk's own line: it does not exist; check the path>`, the profile key named in the what since the dir is the key's value, so the disk's line, with its next step where it has one, is the whole fix; a directory beneath the projects dir that cannot be listed, or an entry there (a project dir's jsonl included) whose kind cannot be read (`ProjectsPathUnread`; `census commands` with no `SESSION`), stops as `a path under the profile's [transcript] projects-dir could not be read (<path>); <the disk's line>`; a subagents dir that cannot be listed (`SubagentsDirUnlisted`) stops as `the subagents dir could not be listed (<dir>); <the disk's line>`; a file of the session names which it is: the session's jsonl, a subagent's jsonl, a subagent's meta file |
 
 The sum is `Exit` in `AgentSessionTools.Exit`, seven constructors in this
@@ -252,9 +253,12 @@ What a poll of `gate wait` sees, the first row that fits winning:
   posting command whose request carries no text of ours runs no such
   pre-check: `checks rerun` posts an empty object to a path built from
   the profile's repository and a job id, so there is no text to scan.
-  Checked by the scan tests over the terms built into the tool and the
-  allow entries, and by the pre-check tests of `pr open` and `pr body`,
-  the writers that post text.
+  `commit`, a local write, refuses the same terms in its message before it
+  commits, no allow entry applying, and runs the same check over the
+  message as committed (a hook may rewrite it). Checked by the scan tests
+  over the terms built into the tool and the allow entries, by the
+  pre-check tests of `pr open` and `pr body`, the writers that post text,
+  and by `commit`'s.
 - A branch adds no scratch file (the Words list of `AGENTS.md` defines the
   file and the pattern): a profile's `[scratch] patterns` key lists the
   patterns (`msg*.txt`, say), read from the profile in use alone, never
@@ -429,6 +433,31 @@ What a poll of `gate wait` sees, the first row that fits winning:
     GitHub's body still the one read, and the file not empty once
     normalized (`BodyEmpty`, with no next command; an empty body is
     allowed at `pr open` alone).
+- `commit --message-file FILE PATH...` writes to the checkout, not to
+  GitHub, so it has no `--dry-run` (the entry "`--dry-run` and the
+  printing interpreter are for what posts to GitHub" holds why; its
+  Doubts, a local write hard to undo, does not fit: a commit is undone by
+  `git reset --soft HEAD~1` while unpushed, and the tool never pushes). It runs every
+  pre-check first and prints every refusal at once, exit 3, no next line:
+  the message file not UTF-8, empty, or holding a term; a merge or a
+  cherry-pick in progress; a named path absolute or climbing out with
+  `..`, unknown to git with no change, unmerged, its removal staged with
+  its file on disk, or one half of a staged rename whose other half is
+  not named. A path is read from the current directory, as git reads one.
+  A named path with no change is unchanged, not refused (the Errors law's
+  unchanged write); with every one unchanged nothing is written. It stages
+  the untracked named paths and commits the named paths alone (`git
+  commit --only`, each path as `:(literal)<path>`, the hooks run), then
+  reads the commit back: the paths it holds, its message (checked for the
+  terms again) and what stays staged, another hand's, under a `WARN` line.
+  A read-back that differs exits 5; one that fails after the commit
+  landed exits 5 too, its stop line saying the commit may have landed,
+  with `git -C '<root>' show --stat HEAD` as the next command; a write git
+  declines (a hook failed) exits 1, the report carrying git's stderr and
+  the paths the run staged, which stay staged. Checked by
+  `AgentSessionTools.CommitTest`, `AgentSessionTools.Commit.DecisionsTest`,
+  the commit cases of `AgentSessionTools.GitTest` and the stop lines in
+  `AgentSessionTools.RenderTest`.
 
 ## State
 

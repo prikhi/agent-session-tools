@@ -91,7 +91,14 @@
   line's cost is the step: `DoctorTest`'s cost case). The world lives in
   a state effect, so what a program writes it reads back; every GitHub
   call and every program run is logged as a typed `FakeCall`, which the
-  request-count tests read.
+  request-count tests read, and so are the fake git's two writes (the
+  stage and the commit), which answer as the checkout scripts them
+  (`stageAnswer`, `commitAnswer`) and change nothing the reads answer;
+  the checkout scripts the status reads each untracked file listed
+  (`statusReads`, one consumed per read, the last repeating: the rows
+  before a commit, then after it), the operation in progress, and each
+  commit's paths and message, a commit it does not hold failing its
+  read.
   The checkout's added files (`addedFiles`) are held per base asked
   about, and a base the map lacks fails the read, with a line naming
   that base, so a case sees both the base the read asked about and
@@ -206,7 +213,13 @@
   file never reach the helpers' own calls (a machine whose own ignore file
   names `*.patch` cannot keep such a file out of a scratch commit). The
   tool's own reads under test (`runGitProcess`) take no such settings, so
-  they still read the machine's git config and ignore file. A case that
+  they still read the machine's git config and ignore file. Its writes
+  (the stage and the commit) read them too, so `GitTest`'s commit cases
+  first write the same values into the repository's own config
+  (`readyForTheTool`: the identity, no signing, an empty hooks dir beside
+  the checkout, an empty excludes file), which wins over the machine's
+  global and system config, one case reading each back with `git config
+  --local` as the receipt. A case that
   needs a clone with no merge base makes one beside the checkout with
   the same helpers (`ScanTest`: `git clone --origin origin --depth 1
   --branch feature` over `file://` from the bare `origin`, into a
@@ -321,7 +334,8 @@
   `scan` print alike (`fetchBaseNext`, a quote in the root and in the
   base kept whole in both). `AgentSessionTools.Pull.DecisionsTest`,
   named under the tree for the fence, covers the pure decisions: the
-  UTF-8 decode and the normalization (with its idempotence property),
+  normalization (with its idempotence property; the body's UTF-8 decode,
+  `Text`'s `decodeUtf8Text`, is `AgentSessionTools.TextTest`'s),
   every clause of the text checks, the wrap rule's thirteen cases, the
   read-back comparison by enumeration of `ReadBackField`, and the open,
   ready and body plans clause by clause and in order (the open plan's
@@ -501,6 +515,28 @@
   count, the run dir, the counts per class and per run dir with a tie,
   the walk's name rules and the checkout rule with the root's
   exemption.
+- The commit group: `AgentSessionTools.CommitTest` runs the command on
+  the fakes through its public surface over one checkout (a path
+  modified in the work tree, one staged by another hand, one untracked,
+  one tracked with no change, a message file at the root, and the commit
+  it reads back): committed (the golden `commit.json`, the stage and the
+  commit asked for with the message file's absolute path and the paths
+  from the root), a tracked path alone with no stage, from a
+  subdirectory, nothing to commit (`commit-nothing.json`) and an
+  unchanged path beside a changed one, both halves of a staged rename;
+  each refusal beside the case that passes and several at once, with no
+  write made; the read-back differing (`commit-differs.json`); git
+  declining the commit (`commit-not-committed.json`) and the stage; the
+  errors (`CommitUnreadBack` among them) by enumeration through
+  `commitErrorExit`; the request count at 0; the exit list tied both
+  ways; the text forms. `AgentSessionTools.Commit.DecisionsTest`, named
+  under `Commit.` for the fence, covers the plan clause by clause and in
+  order, a path placed under the root, the message file's path, the
+  still-staged rule by enumeration of `StatusLetter`, the read-back's
+  differences by enumeration of `CommitDifference`, and the subject. The
+  reads and writes against real git are `AgentSessionTools.GitTest`'s
+  commit cases (the scratch repositories paragraph above), the stop
+  lines `AgentSessionTools.RenderTest`'s.
 - The wiring (`Console.*`) is outside the suite's reach: `test/Main.hs`
   imports no wiring module (`ModuleRulesTest` checks it, since the hlint
   fence admits any module named `Main`), so a line the wiring alone holds
@@ -639,6 +675,20 @@
   `state dir writable` note is the dir that holds the `gates/` dir of the
   record `gate launch` keeps, and its `gate log dir writable` note is the
   dir of the log path `gate launch` prints.
+
+  Four more feed `commit`, the same way, in
+  `Console.AgentSessionTools.Command.Commit`'s `runCommit`: the terms,
+  every profile's (`terms = scanTerms setting.profiles`; `scanTerms` is
+  tested in `ScanTest`); the checkout root and the working directory
+  handed in `CommitInput` (`root = checkout.root`, `directory = cwd`),
+  which `CommitTest` passes itself; the run with no profile in use
+  (`locate` with no profile required); and the stops' printing (`orStop`
+  and `orStops` calling `commitStop` and `commitRefusalStops`, whose lines
+  are `RenderTest`'s). Their live runs at the close, as `CommitTest`'s
+  coverage-gap note lists them: a message holding a term of a profile not
+  in use refused; a path named from a subdirectory committed under its
+  path from the root; a run in a checkout no profile names committing;
+  two refusals printing two stop lines.
 - `ModuleRulesTest`: the module rules over the real tree, and over decoys
   that break each one (a Main too long or importing a command; a suite Main
   importing a wiring module; an Internal module with no fence; a module
@@ -651,6 +701,7 @@
   enumeration. Each command's exit list (`doctorExitHelp`, `scanExitHelp`,
   the six gate lists, `psExitHelp`, `threadsExitHelp`, the three checks
   lists, `watchExitHelp`, the four pr lists, `usageExitHelp`,
-  `turnsExitHelp`, `scriptsExitHelp` and `commandsExitHelp`, in the
+  `turnsExitHelp`, `scriptsExitHelp`, `commandsExitHelp` and
+  `commitExitHelp`, in the
   command's spec module) is tied by tests to the help it prints and to
   the exits the command's reports produce.

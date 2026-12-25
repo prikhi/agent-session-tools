@@ -86,6 +86,7 @@ library
       AgentSessionTools.Cli
       AgentSessionTools.Cli.Census
       AgentSessionTools.Cli.Checks
+      AgentSessionTools.Cli.Commit
       AgentSessionTools.Cli.Doctor
       AgentSessionTools.Cli.Gate
       AgentSessionTools.Cli.Internal.PullLine
@@ -97,6 +98,10 @@ library
       AgentSessionTools.Cli.Types
       AgentSessionTools.Cli.Watch
       AgentSessionTools.Clock
+      AgentSessionTools.Commit
+      AgentSessionTools.Commit.Internal.Plan
+      AgentSessionTools.Commit.Render
+      AgentSessionTools.Commit.Types
       AgentSessionTools.Doctor
       AgentSessionTools.Doctor.Render
       AgentSessionTools.Doctor.Types
@@ -112,6 +117,7 @@ library
       AgentSessionTools.Gate.Supervisor
       AgentSessionTools.Gate.Types
       AgentSessionTools.Git
+      AgentSessionTools.Git.Failure
       AgentSessionTools.Git.Internal.Output
       AgentSessionTools.GitHub.Activity
       AgentSessionTools.GitHub.Checks
@@ -169,6 +175,7 @@ library
       AgentSessionTools.Render.Stop
       AgentSessionTools.Render.Stop.Census
       AgentSessionTools.Render.Stop.Checks
+      AgentSessionTools.Render.Stop.Commit
       AgentSessionTools.Render.Stop.Pull
       AgentSessionTools.Render.Stop.Transcript
       AgentSessionTools.Scan
@@ -198,6 +205,7 @@ library
       AgentSessionTools.Watch.Types
       Console.AgentSessionTools.Command.Census
       Console.AgentSessionTools.Command.Checks
+      Console.AgentSessionTools.Command.Commit
       Console.AgentSessionTools.Command.Doctor
       Console.AgentSessionTools.Command.Gate
       Console.AgentSessionTools.Command.Ps
@@ -279,6 +287,8 @@ test-suite agent-session-tools-test
       AgentSessionTools.ChecksTest
       AgentSessionTools.CliTest
       AgentSessionTools.ClockTest
+      AgentSessionTools.Commit.DecisionsTest
+      AgentSessionTools.CommitTest
       AgentSessionTools.DoctorTest
       AgentSessionTools.ExitTest
       AgentSessionTools.Fake
@@ -312,6 +322,7 @@ test-suite agent-session-tools-test
       AgentSessionTools.Scratch
       AgentSessionTools.ScratchFilesTest
       AgentSessionTools.StateTest
+      AgentSessionTools.TextTest
       AgentSessionTools.ThreadsTest
       AgentSessionTools.TokenTest
       AgentSessionTools.Transcript.DecisionsTest

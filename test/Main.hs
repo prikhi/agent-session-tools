@@ -22,6 +22,8 @@ import AgentSessionTools.Checks.DecisionsTest qualified
 import AgentSessionTools.ChecksTest qualified
 import AgentSessionTools.CliTest qualified
 import AgentSessionTools.ClockTest qualified
+import AgentSessionTools.Commit.DecisionsTest qualified
+import AgentSessionTools.CommitTest qualified
 import AgentSessionTools.DoctorTest qualified
 import AgentSessionTools.ExitTest qualified
 import AgentSessionTools.FilesTest qualified
@@ -49,6 +51,7 @@ import AgentSessionTools.RenderTest qualified
 import AgentSessionTools.ScanTest qualified
 import AgentSessionTools.ScratchFilesTest qualified
 import AgentSessionTools.StateTest qualified
+import AgentSessionTools.TextTest qualified
 import AgentSessionTools.ThreadsTest qualified
 import AgentSessionTools.TokenTest qualified
 import AgentSessionTools.Transcript.DecisionsTest qualified
@@ -73,6 +76,7 @@ main = withSystemTempDirectory "fake-gh" $ \scripts -> do
                 , AgentSessionTools.LogTest.tests
                 , AgentSessionTools.FilesTest.tests
                 , AgentSessionTools.StateTest.tests
+                , AgentSessionTools.TextTest.tests
                 , AgentSessionTools.PrivateTest.tests
                 , tokenTests
                 , AgentSessionTools.ProcessTest.tests
@@ -97,6 +101,8 @@ main = withSystemTempDirectory "fake-gh" $ \scripts -> do
                 , AgentSessionTools.TranscriptTest.tests
                 , AgentSessionTools.Census.DecisionsTest.tests
                 , AgentSessionTools.CensusTest.tests
+                , AgentSessionTools.Commit.DecisionsTest.tests
+                , AgentSessionTools.CommitTest.tests
                 , AgentSessionTools.RenderTest.tests
                 , AgentSessionTools.CliTest.tests
                 , AgentSessionTools.GitHub.FailureTest.tests

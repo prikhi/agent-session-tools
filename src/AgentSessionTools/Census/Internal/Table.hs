@@ -187,7 +187,7 @@ genericRows =
     , generic "git-merge-resolve" Shell Nothing $
         "MERGE_HEAD|diff-filter=U|--ours|--theirs|git merge |git rebase"
             <> "|zdiff3|conflict"
-    , generic "git-commit" Shell Nothing "git commit"
+    , generic "git-commit" Shell (Just CommitCover) "git commit"
     , generic "git-push" Shell Nothing "git push"
     , generic "git-stage-hunk" Shell Nothing "apply --cached|add -p|add --patch|git add -N"
     , generic "git-read" Shell Nothing $

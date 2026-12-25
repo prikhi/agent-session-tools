@@ -1001,7 +1001,7 @@ zeroRows =
     , ("gh-pr-read", GenericGitHub, Nothing)
     , ("gh-pr-review-merge", GenericGitHub, Nothing)
     , ("gh-review-threads", GenericGitHub, Just ThreadsCover)
-    , ("git-commit", GenericShell, Nothing)
+    , ("git-commit", GenericShell, Just CommitCover)
     , ("git-fixup-autosquash", GenericShell, Nothing)
     , ("git-merge-resolve", GenericShell, Nothing)
     , ("git-push", GenericShell, Nothing)

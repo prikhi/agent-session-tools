@@ -1,0 +1,10 @@
+{
+  "tag": "Committed",
+  "contents": {
+    "sha": "c000000000000000000000000000000000000001",
+    "subject": "Add a",
+    "paths": ["a.txt", "new.txt"],
+    "unchanged": [],
+    "stillStaged": ["b.txt"]
+  }
+}

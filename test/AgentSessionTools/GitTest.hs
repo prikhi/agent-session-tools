@@ -19,7 +19,14 @@ added lines are read because each of those reads ends its arguments with
 beside files named @HEAD@, @origin/main@ (the base ref) and the base's
 sha, a directory that is no repository, every failure through its one line, and the
 scratch helpers' own ignore file (their @core.excludesFile@, which
-keeps the machine's ignore file out of their calls).
+keeps the machine's ignore file out of their calls). The reads and the
+writes of a commit of chosen paths: the prefix; each untracked file a
+row; a staged rename one row over @status.renames=false@; a merge in
+progress; a first commit's paths; the stage and the commit leaving
+another hand's staged path staged; a file named @*.txt@ taken as
+itself; both halves of a rename listed; a failing pre-commit hook's
+decline; each in a repository whose own config sets what the tool's
+calls read.
 -}
 module AgentSessionTools.GitTest
     ( tests
@@ -27,9 +34,10 @@ module AgentSessionTools.GitTest
 
 import Data.Functor (void)
 import Data.List (sort, sortOn)
+import Data.List.NonEmpty (NonEmpty (..))
 import Data.Maybe (fromMaybe)
 import Data.Text (Text)
-import Effectful (runEff)
+import Effectful (Eff, IOE, runEff)
 import System.Directory (createFileLink, getPermissions, setOwnerExecutable, setPermissions)
 import System.FilePath (takeDirectory, takeFileName, (</>))
 import Test.Tasty (TestTree, testGroup)
@@ -44,10 +52,14 @@ import AgentSessionTools.Git
     ( AddedLine (..)
     , BaseRef (..)
     , Commit (..)
+    , Git
+    , GitDeclinedData (..)
     , GitExitedData (..)
     , GitFailure (..)
     , GitOutputUnexpectedData (..)
     , GitRead (..)
+    , GitWriteExit (..)
+    , InProgress (..)
     , RemoteStanding (..)
     , StatusLetter (..)
     , StatusRow (..)
@@ -57,13 +69,16 @@ import AgentSessionTools.Git
     , addedLinesSince
     , branchStanding
     , checkoutRoot
+    , commitOnly
     , commitsSince
     , currentBranch
     , defaultBaseRef
     , describeGitFailure
+    , directoryPrefix
     , gitFailureExit
     , headSha
     , mergeBase
+    , messageOfCommit
     , originUrl
     , parseAddedLines
     , parseCommits
@@ -71,16 +86,27 @@ import AgentSessionTools.Git
     , parseStatusRows
     , parseTrackedFiles
     , parseTrackedKind
+    , partialCommitBlock
+    , pathsOfCommit
     , quotedByGit
     , runGitProcess
+    , stagePaths
     , statusLetter
     , statusLetterChar
     , statusRows
+    , statusRowsEachFile
     , trackedFiles
     , withoutUserInfo
     )
 import AgentSessionTools.GitHub.Types (NonZeroExit (unNonZeroExit), Sha (..), parseNonZeroExit)
-import AgentSessionTools.Process (ProcessFailure (..), ProgramNotStartedData (..), runProcessIO)
+import AgentSessionTools.Process
+    ( Argv (..)
+    , Process
+    , ProcessFailure (..)
+    , ProgramNotStartedData (..)
+    , runProcessIO
+    , runProgram
+    )
 import AgentSessionTools.Profile (originRepository)
 import AgentSessionTools.Scratch (commitIn, excludesFileName, gitIn, withScratchRepo, writeIn)
 
@@ -447,6 +473,11 @@ tests =
                     , (ReadCommits, "commit messages")
                     , (ReadAddedLines, "added lines")
                     , (ReadAddedFiles, "files the branch adds")
+                    , (ReadPrefix, "working directory's path in the checkout")
+                    , (ReadStatusEachFile, "reading the status")
+                    , (ReadInProgress, "merge or a cherry-pick in progress")
+                    , (ReadCommitPaths, "paths the commit holds")
+                    , (ReadCommitMessage, "commit's message")
                     ]
             map fst naming @?= [minBound .. maxBound]
             mapM_
@@ -457,13 +488,13 @@ tests =
                 naming
             describes "not installed" notFound
             describes "could not be started: a fault" notStarted
+        , testGroup "a commit of chosen paths" commitTests
         , testCase "every git failure exits 6, a read the tool could not make, by enumeration" $
             mapM_
                 (\failure -> assertEqual (show failure) Unreachable $ gitFailureExit failure)
                 [notFound, notStarted, exitedOn ReadRoot, unexpectedOn ReadRoot]
         ]
   where
-    run = runEff . runProcessIO . runGitProcess
     -- The read a GitRead constructor names answers without a failure, with a base and with none where it takes
     -- one; a failure names the read.
     answersOn repo base which = readsOf repo base which >>= mapM_ (either (failedOn which) pure)
@@ -483,6 +514,11 @@ tests =
         ReadCommits -> withEachBase base $ commitsSince repo
         ReadAddedLines -> withEachBase base $ addedLinesSince repo
         ReadAddedFiles -> withEachBase base $ addedFilesSince repo
+        ReadPrefix -> once $ directoryPrefix repo
+        ReadStatusEachFile -> once $ statusRowsEachFile repo
+        ReadInProgress -> once $ partialCommitBlock repo
+        ReadCommitPaths -> once $ pathsOfCommit repo base
+        ReadCommitMessage -> once $ messageOfCommit repo base
     -- One read's answer as a one-element list, its value dropped.
     once action = pure . void <$> run action
     -- A read that takes a base, with the base and with none.
@@ -497,3 +533,148 @@ tests =
         let line = describeGitFailure failure
         assertPlainAscii line
         assertContains fragment line
+
+
+-- | The real git interpreter over the real programs.
+run :: Eff '[Git, Process, IOE] a -> IO a
+run = runEff . runProcessIO . runGitProcess
+
+
+-- | The reads and the two writes a commit of chosen paths makes, against
+-- real git. The tool's own calls take none of the scratch helpers'
+-- settings, so each case first writes them into the repository's own
+-- config ('readyForTheTool'), which wins over the machine's global and
+-- system config.
+commitTests :: [TestTree]
+commitTests =
+    [ testCase "the repository's own config holds what the tool's calls read: identity, no signing, hooks, excludes" $
+        withScratchRepo $ \repo -> do
+            hooks <- readyForTheTool repo
+            -- --local reads the repository's own file alone (git-config(1)), never the -c values the helper's
+            -- call carries, so each line is the repository's value, the one the tool's own calls read there.
+            let local key = T.strip <$> gitIn repo ["config", "--local", "--get", key]
+            local "user.email" >>= (@?= "tester@example.com")
+            local "commit.gpgsign" >>= (@?= "false")
+            local "core.hooksPath" >>= (@?= T.pack hooks)
+            local "core.excludesFile" >>= (@?= T.pack (hooks </> excludesFileName))
+    , testCase "the prefix: empty at the root, the path with its slash below it" $
+        withScratchRepo $ \repo -> do
+            writeIn repo "sub/deep/f.txt" "f\n"
+            run (directoryPrefix repo) >>= (@?= Right "")
+            run (directoryPrefix $ repo </> "sub/deep") >>= (@?= Right "sub/deep/")
+    , testCase "each untracked file under a new directory is a row of its own" $
+        withScratchRepo $ \repo -> do
+            writeIn repo "new/one.txt" "1\n"
+            writeIn repo "new/two.txt" "2\n"
+            rows <- assertRight =<< run (statusRowsEachFile repo)
+            sort (map (.path) rows) @?= ["new/one.txt", "new/two.txt"]
+    , testCase "a staged rename is one R row even with status.renames=false in the checkout" $
+        withScratchRepo $ \repo -> do
+            _ <- gitIn repo ["config", "status.renames", "false"]
+            _ <- gitIn repo ["mv", "README.md", "READ.md"]
+            rows <- assertRight =<< run (statusRowsEachFile repo)
+            rows @?= [StatusRow Renamed Unmodified "READ.md" (Just "README.md")]
+    , testCase "nothing in progress, then a merge stopped on a conflict" $
+        withScratchRepo $ \repo -> do
+            _ <- readyForTheTool repo
+            run (partialCommitBlock repo) >>= (@?= Right Nothing)
+            _ <- gitIn repo ["checkout", "-q", "-b", "side"]
+            writeIn repo "README.md" "side\n"
+            _ <- commitIn repo "Side"
+            _ <- gitIn repo ["checkout", "-q", "main"]
+            writeIn repo "README.md" "main\n"
+            _ <- commitIn repo "Main"
+            _ <- gitInMayFail repo ["merge", "-q", "side"]
+            run (partialCommitBlock repo) >>= (@?= Right (Just MergeInProgress))
+    , testCase "the first commit's paths, read with --root" $
+        withScratchRepo $ \repo -> do
+            first' <- assertRight =<< run (headSha repo)
+            run (pathsOfCommit repo first') >>= (@?= Right ["README.md"])
+    , testCase "stage and commit: the named paths alone, another hand's staged path left staged, the message back" $
+        withScratchRepo $ \repo -> do
+            hooks <- readyForTheTool repo
+            writeIn repo "README.md" "changed\n"
+            writeIn repo "new.txt" "new\n"
+            writeIn repo "other.txt" "another hand's\n"
+            _ <- gitIn repo ["add", "--", "other.txt"]
+            writeIn (takeDirectory hooks) "msg.txt" "Add new\n\nWhy.\n"
+            run (stagePaths repo ("new.txt" :| [])) >>= (@?= Right WriteTaken)
+            run (commitOnly repo (messageFileBeside hooks) ("README.md" :| ["new.txt"])) >>= (@?= Right WriteTaken)
+            sha <- assertRight =<< run (headSha repo)
+            run (pathsOfCommit repo sha) >>= (@?= Right ["README.md", "new.txt"])
+            run (messageOfCommit repo sha) >>= (@?= Right "Add new\n\nWhy.")
+            rows <- assertRight =<< run (statusRowsEachFile repo)
+            rows @?= [StatusRow Added Unmodified "other.txt" Nothing]
+    , testCase "a file named *.txt beside a changed a.txt: staged and committed as itself, a.txt left out" $
+        withScratchRepo $ \repo -> do
+            hooks <- readyForTheTool repo
+            writeIn repo "a.txt" "a\n"
+            _ <- commitIn repo "Add a"
+            writeIn repo "a.txt" "a changed\n"
+            writeIn repo "*.txt" "star\n"
+            writeIn (takeDirectory hooks) "msg.txt" "Add the star\n"
+            run (stagePaths repo ("*.txt" :| [])) >>= (@?= Right WriteTaken)
+            run (commitOnly repo (messageFileBeside hooks) ("*.txt" :| [])) >>= (@?= Right WriteTaken)
+            sha <- assertRight =<< run (headSha repo)
+            run (pathsOfCommit repo sha) >>= (@?= Right ["*.txt"])
+            rows <- assertRight =<< run (statusRowsEachFile repo)
+            rows @?= [StatusRow Unmodified Modified "a.txt" Nothing]
+    , testCase "both halves of a staged rename committed by their two paths, the commit listing both" $
+        withScratchRepo $ \repo -> do
+            hooks <- readyForTheTool repo
+            _ <- gitIn repo ["mv", "README.md", "READ.md"]
+            writeIn (takeDirectory hooks) "msg.txt" "Rename the readme\n"
+            run (commitOnly repo (messageFileBeside hooks) ("READ.md" :| ["README.md"])) >>= (@?= Right WriteTaken)
+            sha <- assertRight =<< run (headSha repo)
+            holds <- assertRight =<< run (pathsOfCommit repo sha)
+            sort holds @?= ["READ.md", "README.md"]
+    , testCase "a pre-commit hook that fails: the commit declined with git's exit and the hook's output on stderr" $
+        withScratchRepo $ \repo -> do
+            hooks <- readyForTheTool repo
+            writeIn hooks "pre-commit" "#!/bin/sh\necho hook-stdout\necho hook-says-no >&2\nexit 1\n"
+            permissions <- getPermissions (hooks </> "pre-commit")
+            setPermissions (hooks </> "pre-commit") $ setOwnerExecutable True permissions
+            before <- assertRight =<< run (headSha repo)
+            writeIn repo "README.md" "changed\n"
+            writeIn (takeDirectory hooks) "msg.txt" "Change\n"
+            answer <- assertRight =<< run (commitOnly repo (messageFileBeside hooks) ("README.md" :| []))
+            case answer of
+                WriteDeclined declined -> do
+                    declined.code.unNonZeroExit @?= 1
+                    assertContains "hook-says-no" declined.stderr
+                    assertContains "hook-stdout" declined.stderr
+                WriteTaken -> assertFailure "expected the hook to decline the commit"
+            run (headSha repo) >>= (@?= Right before)
+    ]
+
+
+-- | Make the repository's own config what the tool's calls read: the
+-- helpers' fixed identity, no signing, an empty hooks dir of its own
+-- (beside the checkout, so a case can put a hook there) and an empty
+-- excludes file in it. The hooks dir's path.
+readyForTheTool :: FilePath -> IO FilePath
+readyForTheTool repo = do
+    let hooks = takeDirectory repo </> "tool-hooks"
+    writeIn hooks excludesFileName ""
+    mapM_
+        (\(key, value) -> gitIn repo ["config", key, value])
+        [ ("user.name", "Tester")
+        , ("user.email", "tester@example.com")
+        , ("commit.gpgsign", "false")
+        , ("core.hooksPath", T.pack hooks)
+        , ("core.excludesFile", T.pack $ hooks </> excludesFileName)
+        ]
+    pure hooks
+
+
+-- | The message file a case writes beside the hooks dir, outside the
+-- checkout: @msg.txt@ in the hooks dir's parent.
+messageFileBeside :: FilePath -> FilePath
+messageFileBeside hooks = takeDirectory hooks </> "msg.txt"
+
+
+-- | Run git in a repository 'readyForTheTool' set up, its exit not
+-- checked: for a merge a case means to stop on its conflict.
+gitInMayFail :: FilePath -> [Text] -> IO ()
+gitInMayFail repo arguments =
+    void $ runEff $ runProcessIO $ runProgram Argv {program = "git", arguments = ["-C", T.pack repo] <> arguments}

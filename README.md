@@ -2,7 +2,7 @@
 
 A Haskell command-line tool: one command for each question a coding agent
 keeps asking about a GitHub repository, its git checkout or its own session.
-Ten commands exist today:
+Eleven commands exist today:
 
 - `doctor`: can this machine run the tool here (a profile for the checkout,
   gh's login, the token, the state dir, git and gh, and the gate log dir,
@@ -206,6 +206,23 @@ Ten commands exist today:
   a candidate the run's close judges against the theorem (the close
   checklist's Census item in
   [docs/agents/process.md](docs/agents/process.md)).
+- `commit`: commits the named paths and nothing else, in place of `git
+  commit`: `commit --message-file FILE PATH...`, each path read from the
+  current directory as git reads one. What another hand staged stays
+  staged and out of the commit. Before any write it refuses, every
+  refusal at once: a message that is not UTF-8, empty, or holds a private
+  term (every profile's, and the two attribution terms built into the
+  tool); a merge or a cherry-pick in progress; a path git does not track
+  that has no change, an unmerged one, one whose removal is staged while
+  its file is on disk (after `git rm --cached`), and one half of a staged
+  rename whose other half is not named. A named path with no change is
+  listed as unchanged, and with every one unchanged nothing is written.
+  It stages the untracked named paths, commits the named paths alone
+  (the repository's hooks run) and reads the commit back: the paths it
+  holds, its message checked for the terms again, and the paths still
+  staged, listed under a `WARN` line. When a hook fails it prints git's
+  stderr and exits 1; the paths it staged stay staged. It needs no
+  profile.
 
 Every command prints a typed report, gives each exit code one meaning,
 and never prints the GitHub token. Agents are the readers:
@@ -224,9 +241,10 @@ nix profile install github:prikhi/agent-session-tools
 ```
 
 Then, in a checkout: `agent-session-tools doctor`. It names what is
-missing. Every command but `doctor`, `scan` and `ps` runs inside a
-checkout and needs a profile: the one whose origin matches the
-checkout's, or the one `--profile NAME` names.
+missing. Every command but `doctor`, `scan`, `ps` and `commit` runs
+inside a checkout and needs a profile: the one whose origin matches the
+checkout's, or the one `--profile NAME` names; `commit` runs inside a
+checkout and needs none.
 
 To work on it, clone `git@github.com:prikhi/agent-session-tools.git`, enter
 `nix develop`, and run `nix flake check` for every check.

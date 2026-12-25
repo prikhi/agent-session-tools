@@ -66,9 +66,9 @@ data Exit
       Done
     | -- | The subject failed: a red required check, a gate that exited nonzero
       -- or vanished, a broken doctor line, a private term that no allow
-      -- entry (a profile's [[private.allow]] table) allows, or a file the
+      -- entry (a profile's [[private.allow]] table) allows, a file the
       -- branch adds whose name a scratch pattern of the profile in use
-      -- matches.
+      -- matches, or a commit git declined (a hook failed).
       SubjectFailed
 ```
 

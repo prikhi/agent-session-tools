@@ -576,10 +576,11 @@ The rules in full, with the exit table, are in `docs/agents/cli.md`.
 - The exit codes in every `--help`.
 - Every timed wait goes through the `Clock` effect.
 - No AI attribution trailer or attribution line anywhere: not in a commit, a
-  pull request or a file; the scan and the pull-request pre-checks (the
-  checks a writing command runs before it posts) refuse both, by terms
-  built into the tool (their text lives in `AgentSessionTools.Private`, not
-  in a profile). An allow entry, a `[[private.allow]]` table of the
+  pull request or a file; the scan, the pull-request pre-checks (the
+  checks a writing command runs before it posts) and `commit`'s
+  pre-checks of its message (and its read-back of the message as
+  committed) refuse both, by terms built into the tool (their text lives
+  in `AgentSessionTools.Private`, not in a profile). An allow entry, a `[[private.allow]]` table of the
   profile in use, allows one of that profile's own terms in the tracked
   files it names, for the scan alone. No entry can allow either term
   built into the tool.

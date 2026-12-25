@@ -4,12 +4,14 @@ per-command renderers ("AgentSessionTools.Doctor.Render",
 "AgentSessionTools.Ps.Render", "AgentSessionTools.Threads.Render",
 "AgentSessionTools.Checks.Render", "AgentSessionTools.Watch.Render",
 "AgentSessionTools.Pull.Render", "AgentSessionTools.Transcript.Render",
-"AgentSessionTools.Census.Render"), the stop lines
-("AgentSessionTools.Render.Stop" and, for the @checks@, @pr@,
-@transcript@ and @census@ commands, "AgentSessionTools.Render.Stop.Checks",
+"AgentSessionTools.Census.Render", "AgentSessionTools.Commit.Render"),
+the stop lines ("AgentSessionTools.Render.Stop" and, for the @checks@,
+@pr@, @transcript@, @census@ and @commit@ commands,
+"AgentSessionTools.Render.Stop.Checks",
 "AgentSessionTools.Render.Stop.Pull",
-"AgentSessionTools.Render.Stop.Transcript" and
-"AgentSessionTools.Render.Stop.Census") and the JSON form of a report
+"AgentSessionTools.Render.Stop.Transcript",
+"AgentSessionTools.Render.Stop.Census" and
+"AgentSessionTools.Render.Stop.Commit") and the JSON form of a report
 ('encodeReport', the typed report through aeson's generic encoding, so
 every echoed text stays exact), all re-exported here, so the wiring
 imports one module.
@@ -38,6 +40,7 @@ module AgentSessionTools.Render
     , renderTurns
     , renderScripts
     , renderCommands
+    , renderCommit
     , encodeReport
 
       -- * Stop lines
@@ -67,6 +70,8 @@ module AgentSessionTools.Render
     , transcriptStop
     , scriptsStop
     , commandsStop
+    , commitStop
+    , commitRefusalStops
     ) where
 
 import Data.Aeson (ToJSON, encode)
@@ -77,6 +82,7 @@ import Data.Text.Encoding qualified as TE
 
 import AgentSessionTools.Census.Render (renderCommands, renderScripts)
 import AgentSessionTools.Checks.Render (renderChecksClassify, renderChecksRerun, renderChecksStatus)
+import AgentSessionTools.Commit.Render (renderCommit)
 import AgentSessionTools.Doctor.Render (renderDoctor)
 import AgentSessionTools.Gate.Render (renderForgotten, renderGateLog, renderGateStatus, renderLaunched, renderWaited)
 import AgentSessionTools.Ps.Render (renderPs)
@@ -111,6 +117,7 @@ import AgentSessionTools.Render.Stop.Checks
     , checksRerunStop
     , checksStatusStop
     )
+import AgentSessionTools.Render.Stop.Commit (commitRefusalStops, commitStop)
 import AgentSessionTools.Render.Stop.Pull
     ( pullBodyRefusalStop
     , pullOpenRefusalStop

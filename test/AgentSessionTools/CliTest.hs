@@ -15,6 +15,7 @@ module AgentSessionTools.CliTest
 import Control.Monad (forM_)
 import Data.Char (isDigit)
 import Data.List (isSuffixOf)
+import Data.List.NonEmpty (NonEmpty (..))
 import Data.Text (Text)
 import Data.Time.Format.ISO8601 (iso8601Show)
 import Hedgehog (Gen, forAll, property, (===))
@@ -23,6 +24,7 @@ import Test.Tasty (TestTree, testGroup)
 import Test.Tasty.HUnit (assertEqual, assertFailure, testCase, (@?=))
 import Test.Tasty.Hedgehog (testProperty)
 
+import Data.List.NonEmpty qualified as NE
 import Data.Text qualified as T
 import Hedgehog.Gen qualified as Gen
 import Hedgehog.Range qualified as Range
@@ -49,6 +51,7 @@ import AgentSessionTools.Cli.Checks
     , rerunRequests
     , rerunRequestsAtMost
     )
+import AgentSessionTools.Cli.Commit (commitCommand, commitExitHelp, commitRequests)
 import AgentSessionTools.Cli.Doctor (doctorExitHelp, doctorRequests, scanExitHelp, scanRequests)
 import AgentSessionTools.Cli.Gate
     ( forgetExitHelp
@@ -97,6 +100,7 @@ import AgentSessionTools.Cli.Types
     , WatchOptions (..)
     )
 import AgentSessionTools.Cli.Watch (watchExitHelp, watchRequests)
+import AgentSessionTools.Commit.Types (CommitOptions (..))
 import AgentSessionTools.Exit (Exit (NotFinished), exitCode)
 import AgentSessionTools.Gate.Types (GateName (unGateName))
 import AgentSessionTools.GitHub.Checks (JobName (..))
@@ -135,7 +139,7 @@ tests =
             unknown <- assertLeft $ parseArgv ["bogus"]
             unknown.problem
                 @?= "unknown command bogus; give one of: doctor, scan, gate, ps, threads, checks, watch, pr, "
-                    <> "transcript, census"
+                    <> "transcript, census, commit"
             lateUnknown <- assertLeft $ parseArgv ["--json", "bogus"]
             lateUnknown.problem @?= unknown.problem
             inGroup <- assertLeft $ parseArgv ["gate", "bogus"]
@@ -171,6 +175,7 @@ lawTests =
                 <> map (\commandWord -> ["pr", commandWord]) prWords
                 <> map (\commandWord -> ["transcript", commandWord]) transcriptWords
                 <> map (\commandWord -> ["census", commandWord]) censusWords
+                <> [["commit"]]
     , testCase "the help's flags are read from its flag table alone: a flag spelled in the description is not one" $ do
         flagWords
             ( "t post [OPTIONS]\n  Post it; --profile and --json go before --; every word\n"
@@ -195,6 +200,7 @@ lawTests =
                 , "draft"
                 , "current"
                 , "last"
+                , "message-file"
                 ]
     , testGroup
         "a command's help is ASCII, says what its exit codes mean, and states its request count and state files"
@@ -265,6 +271,9 @@ lawTests =
         requestsIn <$> helpOf ["census", "scripts"] @?= Just scriptsRequests
         requestsIn <$> helpOf ["census", "commands"] @?= Just commandsRequests
         (scriptsRequests, commandsRequests) @?= (0, 0)
+        requestsIn <$> helpOf ["commit"] @?= Just commitRequests
+        commitRequests @?= 0
+    , testCase "commit's stop lines name the command commit" $ commitCommand @?= "commit"
     , testCase "the stop lines' command texts are pr then the leaf's word: pr open, pr ready, pr body, pr files" $
         [openCommand, readyCommand, bodyCommand, filesCommand] @?= ["pr open", "pr ready", "pr body", "pr files"]
     , testCase "the stop lines' command texts are census then the leaf's word: census scripts, census commands" $
@@ -295,6 +304,8 @@ lawTests =
         forM_ censusLists $ \(commandWord, list) ->
             assertEqual commandWord (Just $ map (codeOf . fst) list) $ helpOf ["census", commandWord] >>= codesIn
         map (map (codeOf . fst) . snd) censusLists @?= [[0], [0]]
+        (helpOf ["commit"] >>= codesIn) @?= Just (map (codeOf . fst) commitExitHelp)
+        map (codeOf . fst) commitExitHelp @?= [0, 1, 3, 5]
     , testCase "each census help opens with when to run it, names its argument's form, its exits and its cost" $ do
         groupHelp <- flatHelp ["census"]
         assertContains "The census: the commands sessions typed by hand, counted per procedure" groupHelp
@@ -837,6 +848,21 @@ table =
         )
     , (["ce", "sc"], plain $ CensusScripts ScriptsOptions {dir = Nothing})
     , (["ce", "co", "b.jsonl"], plain $ CensusCommands CommandsOptions {sessions = [ByPath "b.jsonl"]})
+    ,
+        ( ["commit", "--message-file", "msg.txt", "a.txt", "sub/b.txt"]
+        , plain $ CommitPaths CommitOptions {messageFile = "msg.txt", paths = "a.txt" :| ["sub/b.txt"]}
+        )
+    , -- The build's spike: cmdargs ends the flags at --, so a path that begins with - is a path.
+
+        ( ["commit", "--message-file", "msg.txt", "--", "-odd.txt", "--json"]
+        , plain $ CommitPaths CommitOptions {messageFile = "msg.txt", paths = "-odd.txt" :| ["--json"]}
+        )
+    ,
+        ( ["--profile", "p", "--json", "commit", "a.txt", "--message-file", "/tmp/m"]
+        , Invocation (Shared (Just $ ProfileName "p") True) $
+            CommitPaths CommitOptions {messageFile = "/tmp/m", paths = "a.txt" :| []}
+        )
+    , (["com", "--message-file", "m", "a"], plain $ CommitPaths CommitOptions {messageFile = "m", paths = "a" :| []})
     ]
   where
     plain = Invocation (Shared Nothing False)
@@ -928,6 +954,7 @@ modePaths =
         <> map (\commandWord -> ["transcript", commandWord]) transcriptWords
         <> [["census"]]
         <> map (\commandWord -> ["census", commandWord]) censusWords
+        <> [["commit"]]
 
 
 -- | Each validated flag and argument refuses a bad value, naming it;
@@ -1103,10 +1130,22 @@ refusals =
     , refused "census scripts takes one DIR" "other" ["census", "scripts", "/n", "other"] scripts'
     , refused "census commands refuses an empty SESSION" "SESSION is a session id" ["census", "commands", ""] commands'
     , refused
-        "c is ambiguous between checks and census, in the help's order"
-        "ambiguous command c; it begins checks, census"
+        "c is ambiguous between checks, census and commit, in the help's order"
+        "ambiguous command c; it begins checks, census, commit"
         ["c"]
         []
+    , refused "commit needs --message-file" "give --message-file FILE" ["commit", "a.txt"] ["commit"]
+    , refused "commit needs a PATH" "give one or more PATH" ["commit", "--message-file", "m"] ["commit"]
+    , refused
+        "commit refuses an empty PATH"
+        "a path, not an empty name"
+        ["commit", "--message-file", "m", ""]
+        ["commit"]
+    , refused
+        "commit refuses an empty --message-file"
+        "--message-file: a path, not an empty name"
+        ["commit", "--message-file", "", "a.txt"]
+        ["commit"]
     ]
   where
     usage' = ["transcript", "usage"]
@@ -1158,6 +1197,7 @@ invocations = do
             , TranscriptTurns <$> (TurnsOptions <$> sessionRefs <*> Gen.maybe times <*> Gen.maybe turnCounts)
             , CensusScripts . ScriptsOptions <$> Gen.maybe word
             , CensusCommands . CommandsOptions <$> Gen.list (Range.linear 0 3) sessionRefs
+            , CommitPaths <$> (CommitOptions <$> word <*> Gen.nonEmpty (Range.linear 1 3) word)
             ]
     profile <- Gen.maybe $ ProfileName . T.pack <$> word
     json <- Gen.bool
@@ -1273,6 +1313,7 @@ render invocation =
                 <> maybe [] (\limit -> ["--last", show limit.unTurnCount]) options.last
         CensusScripts options -> ["census", "scripts"] <> maybe [] pure options.dir
         CensusCommands options -> ["census", "commands"] <> map sessionWord options.sessions
+        CommitPaths options -> ["commit", "--message-file", options.messageFile, "--"] <> NE.toList options.paths
     withCommand options =
         [T.unpack options.name.unGateName, "--", options.command.program] <> map T.unpack options.command.arguments
     sessionWord = \case

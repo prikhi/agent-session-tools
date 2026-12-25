@@ -1,10 +1,14 @@
 {- | What git prints, parsed: the rows of @git status@, the entries of
 @git ls-files --stage@, the records of @git log@ and the added lines of
 @git log -p@, each with the type it reads into beside it, and a
-NUL-ended listing of paths, read into plain paths. Beside the
-types: 'isFile', which tracked kinds are files the scan reads;
-'allowEntryMayName', which kinds an allow entry may name; and
-'quotedByGit', whether git quoted a path it printed. Pure.
+NUL-ended listing of paths, read into plain paths; and what a write
+answered ('GitWriteExit': taken, or declined with its exit code and its
+stderr), which operation in progress blocks a commit of chosen paths
+('InProgress'), where a branch stands on the remote ('RemoteStanding')
+and the origin URL git printed less an http(s) userinfo
+('withoutUserInfo'). Beside the types: 'isFile', which tracked kinds are
+files the scan reads; 'allowEntryMayName', which kinds an allow entry
+may name; and 'quotedByGit', whether git quoted a path it printed. Pure.
 -}
 module AgentSessionTools.Git.Internal.Output
     ( StatusRow (..)
@@ -24,6 +28,11 @@ module AgentSessionTools.Git.Internal.Output
     , quotedByGit
     , parseAddedLines
     , parseNulPaths
+    , GitWriteExit (..)
+    , GitDeclinedData (..)
+    , InProgress (..)
+    , RemoteStanding (..)
+    , withoutUserInfo
     ) where
 
 import Data.Aeson (FromJSON, ToJSON)
@@ -35,7 +44,7 @@ import Text.Read (readMaybe)
 
 import Data.Text qualified as T
 
-import AgentSessionTools.GitHub.Types (Sha, parseSha)
+import AgentSessionTools.GitHub.Types (NonZeroExit, Sha, parseSha)
 
 
 -- | One row of @git status@: the two status columns and the path. Its
@@ -394,3 +403,72 @@ hunkHeader line = maybe (Left $ "not a hunk header: " <> line) Right $ do
 -- the paths are @a.txt@ and @docs/tab\\tq.patch@, the tab kept.
 parseNulPaths :: Text -> [FilePath]
 parseNulPaths = map T.unpack . filter (not . T.null) . T.splitOn "\0"
+
+
+-- | What git answered a write it ran: it took the write, or it declined
+-- it (it exited nonzero: a hook failed, or git refused).
+data GitWriteExit
+    = -- | git exited zero: the write landed.
+      WriteTaken
+    | -- | git exited nonzero: nothing of this write landed.
+      WriteDeclined GitDeclinedData
+    deriving stock (Eq, Show, Generic)
+
+
+instance ToJSON GitWriteExit
+
+
+-- | A write git declined.
+data GitDeclinedData = GitDeclinedData
+    { code :: NonZeroExit
+    -- ^ git's exit code.
+    , stderr :: Text
+    -- ^ What git wrote to stderr, whole, decoded leniently: its own
+    -- lines and those of the hooks it ran, whose stdout git sends there
+    -- too.
+    }
+    deriving stock (Eq, Show, Generic)
+
+
+instance ToJSON GitDeclinedData
+
+
+-- | An operation in progress during which git makes no commit of chosen
+-- paths (@git commit --only@ dies with @cannot do a partial commit
+-- during a merge.@, or @... during a cherry-pick.@).
+data InProgress
+    = -- | A merge: @MERGE_HEAD@ exists.
+      MergeInProgress
+    | -- | A cherry-pick: @CHERRY_PICK_HEAD@ exists.
+      CherryPickInProgress
+    deriving stock (Eq, Show, Bounded, Enum, Generic)
+
+
+instance ToJSON InProgress
+
+
+-- | Where a branch stands on the remote.
+data RemoteStanding
+    = -- | No @origin/<branch>@: never pushed, or not fetched since.
+      NotPushed
+    | -- | Pushed, at another commit than the one asked about.
+      PushedElsewhere Sha
+    | -- | Pushed, at the commit asked about.
+      PushedAtCommit
+    deriving stock (Eq, Show)
+
+
+-- | An http(s) URL without its userinfo part: a CI runner spells its
+-- origin as @https://x-access-token:TOKEN\@github.com/o/r.git@, and the
+-- token must reach no output. From that spelling the URL is
+-- @https://github.com/o/r.git@; an ssh URL's user (@git\@@) is part of
+-- how git names the host and stays, as does an scp-like spelling.
+withoutUserInfo :: Text -> Text
+withoutUserInfo url = case T.breakOn "://" url of
+    (scheme, rest)
+        | scheme `elem` ["http", "https"]
+        , (authority, path) <- T.breakOn "/" (T.drop 3 rest)
+        , (_, host) <- T.breakOnEnd "@" authority
+        , not (T.null host) ->
+            scheme <> "://" <> host <> path
+    _ -> url

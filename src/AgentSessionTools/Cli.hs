@@ -11,6 +11,7 @@ module AgentSessionTools.Cli
 
 import AgentSessionTools.Cli.Census (census)
 import AgentSessionTools.Cli.Checks (checks)
+import AgentSessionTools.Cli.Commit (commit)
 import AgentSessionTools.Cli.Doctor (doctor, scan)
 import AgentSessionTools.Cli.Gate (gate, ps)
 import AgentSessionTools.Cli.Internal.Spec (Node (..), group)
@@ -37,5 +38,5 @@ program =
             <> "session. Every command can exit 2 (the call or the profile is what to fix) or 6 (a file or GitHub "
             <> "the tool could not reach); a command's own list shows its other exits."
         )
-        "give a command (doctor, scan, gate, ps, threads, checks, watch, pr, transcript, census)"
-        [doctor, scan, gate, ps, threads, checks, watch, pr, transcript, census]
+        "give a command (doctor, scan, gate, ps, threads, checks, watch, pr, transcript, census, commit)"
+        [doctor, scan, gate, ps, threads, checks, watch, pr, transcript, census, commit]

@@ -10,7 +10,8 @@ does ('throughLinks'), and a read or a listing follows a link at the
 path's end ('followed'), so a program that follows a link reads what
 the link's target holds. The world lives in a state
 effect, so what a program writes it can read back, and every GitHub call
-and every program run is logged as a typed 'FakeCall'. A detached start
+and every program run is logged as a typed 'FakeCall', as are the fake
+git's two writes (the stage and the commit). A detached start
 and a logged run append what their scripts say to the log they were
 given, as the real children would. The GitHub fakes themselves are
 "AgentSessionTools.GitHub.Fake", inside the GitHub fence.
@@ -26,6 +27,7 @@ module AgentSessionTools.Fake
     , LoggedReply (..)
     , RerunReply (..)
     , FakeCall (..)
+    , CommittedOnlyData (..)
     , ListedWorkflowRunsData (..)
     , ListedOpenPullsFromHeadData (..)
     , isGitHubCall
@@ -45,6 +47,7 @@ import Control.Monad (unless)
 import Data.Bifunctor (bimap, first)
 import Data.ByteString (ByteString)
 import Data.List (isPrefixOf, isSuffixOf, nub, sort, sortOn, stripPrefix)
+import Data.List.NonEmpty (NonEmpty)
 import Data.Map.Strict (Map)
 import Data.Maybe (fromMaybe, mapMaybe)
 import Data.Ord (Down (..))
@@ -66,6 +69,8 @@ import AgentSessionTools.Git
     , GitExitedData (..)
     , GitFailure (..)
     , GitRead (..)
+    , GitWriteExit (..)
+    , InProgress
     , RemoteStanding (..)
     , StatusRow
     , TrackedFile
@@ -279,6 +284,22 @@ data FakeCheckout = FakeCheckout
     -- no base, every file of @HEAD@). A base not here fails the read, so
     -- a test sees both which base the read asked about and whether it
     -- was made; real git with no base lists the tree and does not fail.
+    , statusReads :: [[StatusRow]]
+    -- ^ What the successive reads of the status with each untracked file
+    -- listed answer, in order, each read consuming one and the last
+    -- repeating: the rows before a commit, then after it. Empty: every
+    -- such read answers 'status'.
+    , inProgress :: Maybe InProgress
+    -- ^ The operation in progress that blocks a commit of chosen paths.
+    , commitPaths :: Map Sha [FilePath]
+    -- ^ The paths each commit holds; a commit not here fails the read.
+    , commitMessages :: Map Sha Text
+    -- ^ Each commit's message; a commit not here fails the read.
+    , stageAnswer :: GitWriteExit
+    -- ^ What the stage answers.
+    , commitAnswer :: GitWriteExit
+    -- ^ What the commit answers; the fake moves no ref, so a test sets
+    -- 'headSha' to the commit it reads back.
     }
 
 
@@ -297,6 +318,12 @@ fakeCheckout root origin headSha =
         , history = []
         , added = []
         , addedFiles = Map.empty
+        , statusReads = []
+        , inProgress = Nothing
+        , commitPaths = Map.empty
+        , commitMessages = Map.empty
+        , stageAnswer = WriteTaken
+        , commitAnswer = WriteTaken
         }
 
 
@@ -400,6 +427,20 @@ data FakeCall
       StartedDetached Argv FilePath
     | -- | A program run to its end with its output in the log file.
       RanLogged Argv FilePath
+    | -- | Paths staged in the checkout.
+      StagedPaths (NonEmpty FilePath)
+    | -- | The named paths committed alone, with the message file.
+      CommittedOnly CommittedOnlyData
+    deriving stock (Eq, Show)
+
+
+-- | A commit of the named paths asked for.
+data CommittedOnlyData = CommittedOnlyData
+    { messageFile :: FilePath
+    -- ^ The message file the commit was given.
+    , paths :: NonEmpty FilePath
+    -- ^ The paths, from the checkout root.
+    }
     deriving stock (Eq, Show)
 
 
@@ -447,6 +488,8 @@ isGitHubCall = \case
     RanProgram _ -> False
     StartedDetached _ _ -> False
     RanLogged _ _ -> False
+    StagedPaths _ -> False
+    CommittedOnly _ -> False
 
 
 -- | The state every fake shares: the world and the calls so far (newest
@@ -681,7 +724,9 @@ runProcessFake = interpret $ \environment -> \case
 
 -- | The world's one checkout: a directory under its root is answered
 -- from it; any other directory is no repository, as git says it (exit
--- 128).
+-- 128). The two writes are logged as 'StagedPaths' and 'CommittedOnly'
+-- and answer as the checkout scripts them; they change nothing the reads
+-- answer, which the checkout scripts too.
 runGitFake :: (FakeState es) => Eff (Git : es) a -> Eff es a
 runGitFake = interpret_ $ \case
     CheckoutRoot cwd -> inCheckout cwd ReadRoot $ \held -> held.root
@@ -695,6 +740,34 @@ runGitFake = interpret_ $ \case
                 | remote == sha -> PushedAtCommit
                 | otherwise -> PushedElsewhere remote
     StatusRows root -> inCheckout root ReadStatus $ \held -> held.status
+    -- The next of the scripted reads, the last repeating, else the rows.
+    StatusRowsEachFile root -> do
+        answered <- inCheckout root ReadStatusEachFile $ \held -> held.statusReads
+        case answered of
+            Left failure -> pure $ Left failure
+            Right [] -> inCheckout root ReadStatusEachFile $ \held -> held.status
+            Right (next : rest) -> do
+                unless (null rest) $
+                    modify $
+                        \world -> world {checkout = (\held -> held {statusReads = rest}) <$> world.checkout}
+                pure $ Right next
+    -- The directory's path under the root, as git spells it: empty at the
+    -- root, with a closing slash below it.
+    DirectoryPrefix directory -> inCheckout directory ReadPrefix $ \held ->
+        maybe "" (<> "/") $ stripPrefix (held.root <> "/") directory
+    PartialCommitBlock root -> inCheckout root ReadInProgress $ \held -> held.inProgress
+    PathsOfCommit root sha -> do
+        answered <- inCheckout root ReadCommitPaths $ \held -> Map.lookup sha held.commitPaths
+        pure $ answered >>= maybe (Left $ noCommit ReadCommitPaths sha) Right
+    MessageOfCommit root sha -> do
+        answered <- inCheckout root ReadCommitMessage $ \held -> Map.lookup sha held.commitMessages
+        pure $ answered >>= maybe (Left $ noCommit ReadCommitMessage sha) Right
+    StagePaths root paths -> do
+        modify (StagedPaths paths :)
+        inCheckout root ReadRoot $ \held -> held.stageAnswer
+    CommitOnly root messageFile paths -> do
+        modify (CommittedOnly CommittedOnlyData {messageFile, paths} :)
+        inCheckout root ReadRoot $ \held -> held.commitAnswer
     TrackedFiles root -> inCheckout root ReadTracked $ \held -> held.tracked
     MergeBase root base -> inCheckout root ReadMergeBase $ \held -> Map.lookup base held.bases
     CommitsSince root base -> inCheckout root ReadCommits $ \held -> since base held
@@ -714,6 +787,10 @@ runGitFake = interpret_ $ \case
                 , line = "fatal: the fake holds no added files " <> asked base
                 }
     asked = maybe "for no base" (("against " <>) . (.unSha))
+    -- The read of a commit the checkout does not hold, failed with a line
+    -- naming it.
+    noCommit which sha =
+        GitExited GitExitedData {read = which, code = code128, line = "fatal: the fake holds no commit " <> sha.unSha}
     since base held = maybe held.history (\sha -> takeWhile ((/= sha) . (.sha)) held.history) base
     inCheckout :: (FakeState es) => FilePath -> GitRead -> (FakeCheckout -> a) -> Eff es (Either GitFailure a)
     inCheckout directory which reply = do

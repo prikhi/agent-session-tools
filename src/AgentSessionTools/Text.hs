@@ -3,7 +3,10 @@ a text, a text's lines under the one line-end rule ('textLines'), a
 count with its noun, a number from decimal digits (read as an
 unbounded 'Integer', refused when it does not fit an 'Int'), an echoed
 line with each control that would break it folded to @?@, bytes decoded
-leniently, whether bytes are a binary file's (a NUL in the first
+leniently, bytes decoded strictly as UTF-8 with the offset where they
+stop being UTF-8 ('decodeUtf8Text', for a file the call names whose text
+the tool checks: a pull request's body, a commit's message), whether
+bytes are a binary file's (a NUL in the first
 'binaryWindow' bytes, 'isBinary'), a word quoted for the shell, and
 the one Markdown code-fence rule ('CodeFence', 'fenceOf',
 'closesFence': the CommonMark spec's; a code fence, apart from the
@@ -18,6 +21,8 @@ module AgentSessionTools.Text
     , readDecimal
     , plainText
     , decodeLenient
+    , DecodedText (..)
+    , decodeUtf8Text
     , isBinary
     , binaryWindow
     , quoted
@@ -108,6 +113,29 @@ plainText = T.map $ \character -> if breaksLine character then '?' else characte
 -- @"a\\xfffdb"@.
 decodeLenient :: ByteString -> Text
 decodeLenient = TE.decodeUtf8With TE.lenientDecode
+
+
+-- | A file's bytes once decoded strictly: the text, or where the bytes
+-- stop being UTF-8.
+data DecodedText
+    = -- | The file as text.
+      Decoded Text
+    | -- | The file is not UTF-8: the offset in bytes where the valid
+      -- prefix ends.
+      NotUtf8At Int
+    deriving stock (Eq, Show)
+
+
+-- | A file's bytes as text: UTF-8, strictly, through text's
+-- 'TE.decodeUtf8''; an invalid sequence, or a multi-byte sequence the
+-- file ends in the middle of, is 'NotUtf8At' the offset in bytes where
+-- the valid prefix ends ('TE.validateUtf8Chunk': the length of the
+-- longest prefix that is valid UTF-8), never replaced. From @"a\\xffb"@
+-- it is @NotUtf8At 1@; from @"caf\\xc3\\xa9"@, @Decoded "caf\\x00e9"@.
+decodeUtf8Text :: ByteString -> DecodedText
+decodeUtf8Text bytes = case TE.decodeUtf8' bytes of
+    Right text -> Decoded text
+    Left _ -> NotUtf8At $ fst $ TE.validateUtf8Chunk bytes
 
 
 -- | Whether the bytes are a binary file's: a NUL byte in the first

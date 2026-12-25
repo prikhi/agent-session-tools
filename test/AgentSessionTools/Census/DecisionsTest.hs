@@ -250,7 +250,7 @@ genericRowFacts =
         GenericShell
         Nothing
         "MERGE_HEAD|diff-filter=U|--ours|--theirs|git merge |git rebase|zdiff3|conflict"
-    , fact "git-commit" GenericShell Nothing "git commit"
+    , fact "git-commit" GenericShell (Just CommitCover) "git commit"
     , fact "git-push" GenericShell Nothing "git push"
     , fact "git-stage-hunk" GenericShell Nothing "apply --cached|add -p|add --patch|git add -N"
     , fact "git-read" GenericShell Nothing $

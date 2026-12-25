@@ -1,0 +1,110 @@
+{- | The @commit@ command's stop builders: one stop line per refusal
+('commitRefusalStops', in the plan's order, none with a next command,
+since each fix is the session's own edit), and the stop line of an
+error ('commitStop'): a read git could not make or a message file the
+disk would not give, with @doctor@ or no next command, and a commit
+that landed and could not be read back, with @git show --stat HEAD@ in
+the checkout root as its next command. Each in the one stop-line form
+of "AgentSessionTools.Render.Stop", whose 'renderStop' folds the
+@what@, the @site@ and the @why@ as it folds any echoed text.
+-}
+module AgentSessionTools.Render.Stop.Commit
+    ( commitRefusalStops
+    , commitStop
+    ) where
+
+import Data.List.NonEmpty (NonEmpty)
+import Data.Text (Text)
+
+import Data.Text qualified as T
+
+import AgentSessionTools.Commit.Types (CommitError (..), CommitRefusal (..), RenameHalfData (..), TermOnLine (..))
+import AgentSessionTools.Files (FileFailure (..), describeFileProblem)
+import AgentSessionTools.Git (InProgress (..), describeGitFailure)
+import AgentSessionTools.GitNextCommand (gitNextCommand)
+import AgentSessionTools.Private (renderTerm)
+import AgentSessionTools.Profile (ProfileName)
+import AgentSessionTools.Render.Stop (Stop (..), doctorNext)
+import AgentSessionTools.Text (showText)
+
+
+-- | One stop per refusal, for the command's text, the message file as
+-- given and the checkout root. @commit@ refusing @notes.txt@, which git
+-- does not track, in @/w@ prints @agent-session-tools: commit: nothing to
+-- commit at notes.txt (/w); git does not track it and it has no change:
+-- ignored, a directory, or not there.@
+commitRefusalStops :: Text -> FilePath -> FilePath -> NonEmpty CommitRefusal -> NonEmpty Stop
+commitRefusalStops command messageFile root = fmap $ \case
+    MessageNotUtf8 offset ->
+        stop "the message file is not UTF-8" file $ "its bytes stop being UTF-8 at offset " <> showText offset
+    MessageEmpty -> stop "the message is empty" file "write the message first"
+    MessageTermFound found ->
+        stop "a private term in the message" (file <> ", line " <> showText found.line) $
+            "the term " <> renderTerm found.term <> "; remove it"
+    CommitBlocked MergeInProgress ->
+        stop
+            "a merge is in progress"
+            checkout
+            "git makes no commit of chosen paths during a merge; finish or abort it first"
+    CommitBlocked CherryPickInProgress ->
+        stop
+            "a cherry-pick is in progress"
+            checkout
+            "git makes no commit of chosen paths during a cherry-pick; finish or abort it first"
+    PathNotUnder given ->
+        stop
+            (path given <> " is absolute or climbs out with ..")
+            checkout
+            "name it from the working directory, inside the checkout"
+    PathUnknown unknown ->
+        stop
+            ("nothing to commit at " <> path unknown)
+            checkout
+            "git does not track it and it has no change: ignored, a directory, or not there"
+    PathUnmerged unmerged -> stop (path unmerged <> " is unmerged") checkout "resolve it and stage it first"
+    RemovalStagedFileOnDisk removed ->
+        stop
+            (path removed <> "'s removal is staged and the file is on disk")
+            checkout
+            "a commit by path reads the disk, so move the file aside, commit, and move it back"
+    RenameHalf half ->
+        stop (path half.named <> " is one half of a staged rename") checkout $ "name " <> path half.other <> " too"
+  where
+    stop what site why = Stop {command, what, site, why, next = Nothing}
+    file = T.pack messageFile
+    checkout = T.pack root
+    path = T.pack
+
+
+-- | An error's stop line, for the command's text, the profile named on
+-- the command line (which the @doctor@ next command carries) and the
+-- checkout root. A commit that landed and could not be read back reads
+-- @agent-session-tools: commit: the commit may have landed, and it could
+-- not be read back (/w); git exited 128 reading HEAD: ...; check it by
+-- hand.@, then @next: git -C '/w' show --stat HEAD@.
+commitStop :: Text -> Maybe ProfileName -> FilePath -> CommitError -> Stop
+commitStop command profile root = \case
+    CommitGitFailed failure ->
+        Stop
+            { command
+            , what = "git could not answer"
+            , site = T.pack root
+            , why = describeGitFailure failure
+            , next = Just $ doctorNext profile
+            }
+    MessageFileUnread failure ->
+        Stop
+            { command
+            , what = "the message file could not be read"
+            , site = T.pack failure.path
+            , why = describeFileProblem failure.problem
+            , next = Nothing
+            }
+    CommitUnreadBack failure ->
+        Stop
+            { command
+            , what = "the commit may have landed, and it could not be read back"
+            , site = T.pack root
+            , why = describeGitFailure failure <> "; check it by hand"
+            , next = Just $ gitNextCommand root ["show", "--stat", "HEAD"] []
+            }
