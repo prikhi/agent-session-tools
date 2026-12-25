@@ -9305,3 +9305,91 @@ its findings changed any build; a row that never fires is retired by
 the audit's own rule. This change was made in the session's second run,
 on the owner's word, so its own lanes were fresh agents and its steps
 carried the first run's context, which that word accepts.
+
+## 2026-12-25: A session re-scopes or cancels an issue itself; the release machinery goes; the previous entry's source is named
+
+Supersedes, in part, the entry "An issue session triages by a stated
+rule, its decision text is the design, and a feature issue's design
+round runs before the build": its owner's call on an issue, its release
+(the claim rule's fourth step, the `Released:` comment, the issue
+`Sweep: Re-scope`, the `as filed:` mark, the `issue-<N>-<k>` branch, the
+owner's edits of that issue's body), and its owner's line. Its triage,
+its decision text as the design and its design round stay.
+
+The source of that entry's ruling: the text it called "the owner's
+ruling" was drafted by a project session's review on the owner's other
+machine and relayed by the owner, as this change's ruling was ("From
+the private session, relayed by me; the text is its, the send is
+mine"). The ruling is the owner's: "My turn to you is the owner's word
+by the pages, whoever drafted the text." The record names the drafting
+session when the paste says one.
+
+The rule now, in `docs/agents/process.md` (the subsection under The two
+queues, now named "An issue's design", in three parts; the claim rule;
+the owner's line; the theorem read's row) and `AGENTS.md` (a run's ends
+and homes, back to their text before that entry):
+
+- A session re-scopes or cancels an issue itself, as a project session
+  does a ticket, when no amendment within the filer's ask mends one of
+  three findings: it would not build what covers the whole ask; a
+  feature issue's design fails a theorem test; the null holds. A
+  re-scope builds what the design covers, the pull request says
+  `Closes #N`, and its body and the entry name what the ask held that
+  the build leaves out, and why; a part worth building is filed as an
+  issue of its own. A cancel builds nothing: a pull request carrying the
+  decisions entry alone closes the issue, since the entry lands nowhere
+  else. In both, one comment with fixed text on the issue names the pull
+  request. A sweep run's theorem read makes its re-scopes and cancels in
+  its own pull request, and a sweep issue's lines are narrowed the same
+  way.
+- The owner's line is the repository's visibility, the owner's rule
+  store and skills again, with one sentence more: the merge on green is
+  a permission, not a duty; a doubt the session cannot test is named in
+  the last commit's message, and the pull request stops short of the
+  merge.
+- A sweep run's close reads the `rd` column of the pull request bodies
+  merged since the last sweep run, and files the design round's
+  retirement as an issue when no design round's finding has changed a
+  build or made a re-scope or a cancel, as the milestone audit retires a
+  review row that never fires.
+- A fix's decision text holds the issue, the ask, the counts and the
+  entries engaged; the null, profile data against code and the shape are
+  a feature issue's items, and a fix writes `none` where its fix would
+  only repeat them.
+
+Reason: the rule that a re-scope or a cancel of an issue is the owner's
+came in as a mapping row of the readings table (the pull request of the
+entry "A session of either queue claims an issue the same way, the close
+checklist reads without the tracker, and the briefs have a page"), with
+no reason argued; a project session re-scopes or cancels a ticket itself,
+with the reason recorded. The one law such a step must meet is that no
+session's own words reach a public issue, since nothing checks a comment
+posted through `gh`; a fixed comment naming the pull request meets it,
+as the claim and handoff comments do, and the reason lives in the entry
+and the pull request body, which the filer can read. Every HIGH of the
+superseded entry's four review rounds, and both of the read over its
+last pass, lay in the release machinery that rule called for, each fix
+reaching a list (of stops, comments, branches, commit messages) the
+fix before had not reached; with the rule gone, the machinery has no
+reason to exist. The design round's count needed an issue-side home,
+since the milestone audit is the project sessions' alone, and a sweep
+run's theorem read already reads every open issue. A fix's text was a
+page of empty items for a help string's fix.
+
+Refused: an owner's-call label on the issue in place of the comment and
+the re-scope issue (the private session's nearer null; with the owner's
+call gone, no state is left to carry); retracting the previous entry's
+ruling (the owner's ruling: his relayed turn is his word, and the record
+names its author); a cancel by a comment alone (the entry needs a home,
+and only a pull request gives it one); a re-scope that edits the issue's
+body (a session's own words on a public issue); keeping the release for
+a hold (no step of a re-scope or a cancel waits on the owner).
+
+Doubts: a re-scope leaves the filer's left-out part to a new issue the
+session files, which may be filed for a part no project needs; the
+fixed comment says nothing of what was decided, so a filer reads the
+pull request to learn it; the design round's retirement count runs at a
+sweep run's close, whose cadence the issue queue does not set; the read
+of the merged bodies covers the fifty the readings table's command
+lists. The release machinery and its rules shipped on master for a day,
+and no session ran it.
