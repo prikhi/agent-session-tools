@@ -410,15 +410,18 @@ runGitProcess = interpret_ $ \case
     -- With none: every name HEAD's tree holds (git-ls-tree(1)).
     AddedFilesSince root base ->
         fmap parseNulPaths <$> git ReadAddedFiles root (addedFilesArguments base)
-    -- git-diff-tree(1): -r recurses, -z prints each name raw, --no-renames
-    -- lists both halves of a rename, --no-commit-id drops the commit's own
-    -- line, --root lists a first commit's paths against the empty tree.
+    -- git-diff-tree(1): -r recurses, -z prints each name raw, --no-commit-id
+    -- drops the commit's own line, --root lists a first commit's paths
+    -- against the empty tree. Both halves of a rename are listed: diff-tree
+    -- finds a rename only under -M, whatever diff.renames says (a spike, git
+    -- 2.56.1: a rename commit listed both names by default and with
+    -- diff.renames=true, the new name alone with -M).
     PathsOfCommit root sha ->
         fmap parseNulPaths
             <$> git
                 ReadCommitPaths
                 root
-                ["diff-tree", "-r", "-z", "--name-only", "--no-renames", "--no-commit-id", "--root", sha.unSha, "--"]
+                ["diff-tree", "-r", "-z", "--name-only", "--no-commit-id", "--root", sha.unSha, "--"]
     -- %B is the raw body, subject and body as stored (git-log(1), PRETTY
     -- FORMATS); log.showSignature=false keeps a signature's lines out
     -- over a config that turns them on (git-config(1)).

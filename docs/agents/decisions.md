@@ -9948,3 +9948,97 @@ after the hold, under either hold, when the stop came before the close
 (a hold given at kickoff leaves nothing there), and, after a close under
 a hold on the merge, the branch as the close pushed it and the open pull
 request's body.
+
+## 2026-12-25: `commit` commits the named paths alone, refuses what a commit by path cannot do, and reads the commit back
+
+The issue #39 asked for a command that commits the paths it is given and
+nothing else, refuses an empty list and a message holding a private
+term, commits by explicit pathspec and reads the commit back. The census
+counted the generic row `git-commit` in 43 sessions with no command
+covering it; the Git and gates law of `AGENTS.md` says a commit names its
+files, and a bare `git commit` takes whatever another hand staged. The
+command is `commit --message-file FILE PATH...`, local, with no request
+and no state file; the row's cover is now `commit`.
+
+The null, refused with its receipts: doing nothing (the law exists, and
+the sessions still type the commit by hand; git's own behaviour breaks a
+session that follows the law: a new file named in a commit by path fails
+the whole commit unless it was added first, and a rename committed by its
+new path alone leaves its deletion staged, both spiked); `scan` (it reads
+commit messages at the push, after the commit landed, and checks no path);
+a page with the two-call recipe (the handoff paragraph of
+`docs/agents/process.md` spells it, and it checks no rename, no unmerged
+path and no read-back).
+
+What the design round changed, each from a reader's finding and a spike
+on git 2.56.1 (the run notes keep the scripts and their logs):
+
+- The status read forces rename detection (`-c status.renames=true`):
+  with `status.renames=false` git shows a staged rename as an added and a
+  deleted path, and the rename check would pass a half. A named path has
+  a row when it is a row's path or the rename row's old path.
+- Each path goes to git as `:(literal)<path>`, never under
+  `--literal-pathspecs`: the global option reaches the repository's
+  hooks as `GIT_LITERAL_PATHSPECS=1` (a hook printed it), so a hook's own
+  glob would stop matching.
+- A merge or a cherry-pick in progress is refused before any write (git
+  refuses a partial commit during either, exit 128), and so is an
+  unmerged path, whose conflict markers would otherwise be committed.
+- A path whose removal is staged while its file is on disk (after `git
+  rm --cached`) is refused: a commit by path reads the disk and commits
+  nothing, and a stage would undo the removal.
+- The message goes as `-F` with the file's absolute path (git runs under
+  `-C <root>`), not `-m`: a 200,000-byte `-m` failed to start git
+  (`Argument list too long`). The committed message is read back and
+  checked for the terms again, since a commit-msg hook can rewrite it; a
+  hit there is a read-back difference, exit 5.
+- Paths are read as git reads them, from the working directory (its
+  prefix under the root, then normalised); an absolute path or one with a
+  `..` component is refused.
+- A named path git tracks with no change is unchanged, not refused (the
+  Errors law: a write equal to what is there is no write); when every
+  named path is unchanged nothing is written and the report says so.
+- A read-back read that fails after the commit landed is its own error,
+  `CommitUnreadBack`, exit 5, its next line `git -C '<root>' show --stat
+  HEAD`, so it never reads as a commit that did not happen.
+- The failure types of `AgentSessionTools.Git` moved to
+  `AgentSessionTools.Git.Failure`, and its answer types to
+  `Git.Internal.Output`, since `Git.hs` was at 485 of the 500-line limit.
+  The strict UTF-8 decode moved from `pr`'s pre-checks to
+  `AgentSessionTools.Text` (`decodeUtf8Text`), the second real instance.
+
+Why a declined write (a hook failed) is a report with exit 1 and not a
+stop line with exit 3: the pre-checks passed, so the decline is the
+content failing the repository's own check, the subject, and the hook's
+output is what the session fixes from, which a report carries as an
+echoed block where a stop line carries one line; GitHub's `Rejected`
+(exit 3) refuses the call itself. Why the writes answer `GitFailure`,
+whose one constructor a write can return is `GitUnavailable`: the Errors
+law gives one failure sum per effect. Why the flag is `--message-file`:
+a positional `FILE PATH...` would read a forgotten message's first path
+as the message, `pr open`'s `--body` names a part of a commit message
+for the whole, and git's own `--message` takes the text. The flag is the
+budget's sixteenth of sixteen. The read-back's `diff-tree` takes no
+`--no-renames`: diff-tree finds a rename only under `-M`, whatever
+`diff.renames` says (a spike), so the flag changed nothing a test could
+see (the build's one surviving flip).
+
+This entry engages "`--dry-run` and the printing interpreter are for what
+posts to GitHub", whose Doubts said the first local write that is hard to
+undo engages it: a local commit is undone by `git reset --soft HEAD~1`
+while unpushed, the tool never pushes, and every pre-check reports
+before any write, so `commit` has no `--dry-run`.
+
+Refused: a positional message file (above); reusing `--body` (above);
+`-m` with the checked text (the argument cap); undoing the stage when git
+declines the commit (a third write for a state the session reruns from:
+the staged paths are listed in the report); a status read limited to the
+named paths (it shows a staged rename as an added path); a refusal for
+an unstaged `mv` (git sees a deletion and an untracked file, no rename).
+
+Doubts: a commit another hand lands between this run's commit and its
+`HEAD` read shows only as a read-back difference; a commit that signs
+(`commit.gpgsign`) may wait on a pinentry with stdin closed, unchecked,
+and the first such commit the tool makes records it here; an unstaged
+`mv` named by its new path alone leaves its deletion unstaged with no
+warning.
