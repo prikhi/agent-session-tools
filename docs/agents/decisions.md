@@ -9152,3 +9152,156 @@ Doubts: the reads kept, and the range, were spiked on one git version,
 `origin/main` or the base's sha, until its file is added to the case;
 it checks that a read answers, not what it answers, which the first
 case checks for the three reads alone.
+
+## 2026-12-24: An issue session triages by a stated rule, its decision text is the design, and a feature issue's design round runs before the build
+
+Supersedes, in part, the entry "A session of either queue claims an
+issue the same way, the close checklist reads without the tracker, and
+the briefs have a page": its pick of the lowest-numbered unassigned
+issue (now a triage rule); its reading of an issue's body as the block
+(now the body is the reason and the session's decision text the design,
+a `Sweep:` issue's lines staying its spec); its live claim, which now
+also ends at a release comment; and its branch `issue-<N>` for every
+claim (an issue released before gets `issue-<N>-<k>`, cut from the
+base).
+
+The owner's ruling, after the session asked whether it could pick,
+design and build issues with no number given, in its own terms: the
+triage, the design of a feature issue and its approval are the
+session's; the owner's own call is the repository's visibility, the
+owner's rule store and skills, and a re-scope or a cancel of an issue,
+named in a sweep body; "Nothing else is" the owner's. The ruling also
+set the triage keys (recurrence from the census, then blocking, then
+age), the decision text as the design with no design document, the
+design round's three rows for a feature issue (law, coherence, and
+adversarial over the null: do nothing, or use what exists), and the line
+between a widening and a re-scope. The session read "Nothing else is"
+for the issue queue, so the Conduct law's stamp on a review question
+and its "if nothing needs attention" point stand. Other projects'
+sessions file issues for their one need, while the tool serves every
+project, so what an issue asks and what is built may differ in how
+generic or abstract it is.
+
+The session's choices in carrying the ruling, each on the pages
+(`docs/agents/process.md`: the subsection "An issue's design and the
+owner's call" under The two queues, in four parts; the claim rule's
+release; the design round in the Review table section; the owner's
+line; `docs/agents/briefs.md`: the decision-text core, the `<round>`
+names, the reader template's design-round arm; `AGENTS.md`: the release
+among a run's ends, and the sweep-run word):
+
+- The pick reads the open issues once, whole, to a file of the
+  session's own, and again after a lost recheck. Its order: the given
+  issue, which stops the session when an open re-scope line names it;
+  else the handed-off issue updated longest ago; else, among the
+  unassigned issues, the first by the triage rule. The triage rule is
+  the largest sessions count of the census rows the issue covers (the
+  newest merged pull request body with a Census heading naming, in its
+  candidate lines, each row's covering issue), then the count of open
+  issues that say `blocked by` it, then the lower number, which breaks
+  only a tie. Both lists pass over `Sweep: Re-scope` and each issue an
+  open line of it opens with; the triage alone passes over an issue
+  blocked by an open one.
+- The decision text cites the issue by number alone, never quoting its
+  body or title, since the text leaves the machine and a body may hold
+  another project's terms. It holds the filer's ask, read from the body
+  and the issue's comments: the need and the behaviour asked of the
+  tool, never the shape proposed. For a feature issue it also holds the
+  class of procedure and the theorem's three tests, with recurrence
+  passing by a census row or by the issue's own receipts of two or more
+  sessions, and the design round's state (`rd: not run` or `rd:
+  passed`). It is quoted whole in the pull request body and in the last
+  commit message of a handoff, a hold's stop, a per-lane commit and a
+  release; a taker of a handed-off issue adopts it and, for a feature
+  issue, runs the design round unless it says `rd: passed`, while a
+  released issue's text is read as a reason only. The text also holds
+  the null, the triage counts, profile data against code, the shape and
+  the entries it engages (the page's part 2 lists every item).
+- A feature issue is one whose build adds a command, a flag, a state
+  file or a profile key; every other issue is a fix. Its
+  design round, `rd`, has no re-pass. The round's findings that make
+  the issue the owner's call are three: the null holds, a theorem test
+  fails, or the design would not cover the whole ask, each only where no
+  amendment within the ask mends it. The design passes when every
+  finding is ruled and none of those three is ruled true.
+- The widening's first instance is the entry "A git read whose command
+  takes paths after its revisions ends its arguments with `--`", where
+  three reads were mended for an issue that named one. The owner's call
+  is handled by the release, in this order: commit and push the branch
+  with the decision text in the last commit message; close every open
+  pull request of that branch, whoever opened it; append the issue's
+  line to `Sweep: Re-scope`, an issue no run takes; post a fixed
+  `Released:` comment, which the recheck counts as ending a claim;
+  unassign. Under an owner's hold on the push the release commits alone,
+  keeps the claim and marks its last commit `release pending` with the
+  line it would append, and whoever takes the work at the lift finishes
+  the release, never the close. The release ends the run, and the
+  session's last message names the line. A sweep run's theorem read judges each open issue as
+  the decision text does, appends its own lines with no release, and
+  its close names every open line in its body. The owner rules on a line
+  by re-scoping (the line removed), cancelling (the issue closed) or
+  leaving the issue as filed (the line kept, marked `as filed:`, its
+  reasons never raised again by any session or read); a ruled issue is
+  picked again on a fresh branch `issue-<N>-<k>` from the base, since
+  the released `issue-<N>` cannot be rewritten (a non-fast-forward push,
+  four readers' spikes), the released branch's decision text read as a
+  reason only.
+
+Reason: the decision text is written at every pickup, and the theorem's
+three tests and the review rows exist, so an owner's stamp before each
+build would be the one step that waits; a design that the three tests
+and a fresh adversarial reader passed is what that stamp would check,
+and a design round over a decision text is cheaper than a round over a
+built diff that the null would have refused. The triage order:
+recurrence is the theorem's first test, so it goes first; the more open
+work an issue blocks, the more its build unblocks; a low number says
+when an issue was filed, not what it is worth, so age breaks only a tie.
+The theorem's three tests gate a feature issue alone, since they test a
+procedure becoming a command, and a fix mends what the tree already
+holds; a census row alone would fail most issues (round two's
+adversarial reader counted 28 of the 35 open issues other than sweep
+issues with no candidate line naming them), which other projects'
+sessions file from what they saw, so the issue's own receipts count. The
+release's order keeps the issue assigned until its last step, so a
+release cut short leaves the issue held, and the comment never names a
+line that does not exist yet. The `as filed:` mark keeps the owner's
+ruling where the next pick reads it.
+
+Refused: a design document per feature issue in the repository (the
+owner's ruling: nothing to maintain; it agrees with the superseded
+entry's refusal of a mirror of the design's unshipped sections in the
+repository); the owner's stamp before the build (the ruling's first
+option taken over the second); the lowest-numbered issue as the pick (a
+queue, not a reason); a re-scope line on one of the sweep issues whose
+lines a sweep run fixes (a re-scope line is the owner's to rule, not a
+fix); a comment on the issue in place of the line (the pick reads bodies
+and never comments, and nothing checks a comment's text posted through
+`gh`, which is why the release comment's text is fixed and matched by
+the recheck); a session's own re-scope of an issue (the owner's line);
+picking again in the same run after a release (one run per session); a
+re-pass of the design round (the build's round one reads the result);
+the issue's body quoted into the decision text (a body may hold another
+project's terms, which the pre-push scan would refuse in a commit
+message).
+
+Doubts: the place of a re-scope line, `Sweep: Re-scope`, is the
+session's reading of "named in a sweep body", since the ruling names no
+issue; the lines reach a sweep run's body only when a sweep run closes,
+and until then the releasing session's last message names its line. An
+issue no candidate line names counts zero recurrence until a close
+judges its row; the read of the open issues stops at 200. Recurrence by
+the issue's own receipts (two or more sessions) is the census's
+threshold carried to a body, which a filer can state loosely. The
+`as filed:` mark and the owner's edits of the re-scope issue's body are
+the session's reading of how the owner rules there, and nothing checks
+that a later session, design round or theorem read leaves a marked
+reason unraised. The release is an issue session's alone: a ticket
+session that finds its overlapping issue the owner's call hands its
+ticket off and leaves the issue assigned, so the owner frees it, a cost
+of keeping the tracker's ids off the issue. The design round's
+cost (eight law readers, coherence and adversarial) is paid before every
+feature build, and the next milestone audit's per-row count says whether
+its findings changed any build; a row that never fires is retired by
+the audit's own rule. This change was made in the session's second run,
+on the owner's word, so its own lanes were fresh agents and its steps
+carried the first run's context, which that word accepts.
