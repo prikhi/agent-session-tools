@@ -42,22 +42,27 @@ commit =
         Spec
             { name = commitWord
             , help =
-                "Run it in place of git commit, to commit the named paths and nothing else: what another hand "
-                    <> "staged stays staged and out of the commit. PATH is a path as git takes it, from the "
-                    <> "current directory, inside the checkout; a path that begins with - goes after --. FILE "
-                    <> "holds the message, as UTF-8. Before any write it refuses, every refusal at once: a message "
-                    <> "that is not UTF-8, empty, or holds a private term (every profile's, and the attribution "
-                    <> "trailer and line built into the tool); a merge or a cherry-pick in progress; a path that "
-                    <> "is absolute or climbs out with .., one git does not track that has no change, an unmerged "
-                    <> "one, one whose removal is staged while its file is on disk (after git rm --cached), and one "
-                    <> "half of a staged rename whose other half is not named. A named path with no change is "
-                    <> "listed as unchanged; when every one is, nothing is written. Then it stages the untracked "
-                    <> "named paths, commits the named paths alone (git commit --only, each path taken as itself, "
-                    <> "the repository's hooks run) and reads the commit back: the paths it holds, its message "
-                    <> "checked for the terms again, and the paths still staged, another hand's, listed under a "
-                    <> "WARN line. Prints OK with the commit's sha, its path count and its subject, then the "
-                    <> "paths. When git declines (a hook failed), it prints git's stderr and the paths it staged, "
-                    <> "which stay staged. No profile is needed: the terms come from every profile on the machine."
+                "Run it in place of git commit, to commit the named paths and nothing else: what is staged for "
+                    <> "other paths stays staged and out of the commit. Each PATH names a file (or a link, or a "
+                    <> "submodule), never a directory or a glob, read from the current directory as git reads a "
+                    <> "path, inside the checkout; a path that begins with - goes after --. A named path is "
+                    <> "committed as it is on disk, its staged and unstaged changes alike; after a plain mv or rm, "
+                    <> "name the old path too: git sees a deletion. FILE holds the message, as UTF-8. Before any "
+                    <> "write it refuses, every refusal at once: a message that is not UTF-8, empty, or holds a "
+                    <> "private term (every profile's, and the attribution trailer and line built into the tool); "
+                    <> "a merge or a cherry-pick in progress; a path that is absolute or climbs out of the checkout, "
+                    <> "a directory, one git does not track that has no change, an unmerged one, one whose removal "
+                    <> "is staged while a file is at its path (after git rm --cached), and one half of a rename "
+                    <> "whose other half is not named. A named path whose work tree equals HEAD is listed as "
+                    <> "unchanged; when every one is, nothing is written. Then it stages the untracked named "
+                    <> "paths, commits the named paths alone (git commit --only, each path taken as itself, the "
+                    <> "repository's hooks run) and reads the commit back: the paths it changes, its message "
+                    <> "checked for the terms again, and the paths still staged for other paths, listed under a "
+                    <> "WARN line. Prints OK with the commit's sha, its path count and its subject, then the paths, "
+                    <> "each from the checkout root (the rename stop's other half prints as typed from here). When "
+                    <> "git declines (a hook failed, or git refused), it prints git's output, which says why, and "
+                    <> "the paths it staged, which stay staged. No profile is needed: the terms come from every "
+                    <> "profile on the machine, and --profile selects nothing here."
             , exits = commitExitHelp
             , requests = commitRequests
             , stateFiles = "none"
@@ -125,7 +130,16 @@ commitRequests = 0
 commitExitHelp :: [(Exit, String)]
 commitExitHelp =
     [ (Done, "committed and read back as planned, or nothing to commit")
-    , (SubjectFailed, "git declined the stage or the commit (a hook failed); nothing was committed")
+    ,
+        ( SubjectFailed
+        , "git declined the stage or the commit (a hook failed, or git refused: its output says why); "
+            <> "nothing was committed"
+        )
     , (Refused, "refused before any write")
-    , (ReadBackDiffers, "committed, but the read-back differs from the plan, or could not be read back")
+    ,
+        ( ReadBackDiffers
+        , "committed, but the commit does not hold exactly the named paths with a change, a committed path is "
+            <> "staged again, or its message holds a private term; or git made the commit and it could not be "
+            <> "read back"
+        )
     ]

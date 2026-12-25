@@ -1,6 +1,6 @@
-{- | What @pr open@, @pr ready@ and @pr body@ check and plan before any write:
-the body file read as UTF-8 (@AgentSessionTools.Text.decodeUtf8Text@), the body as it is sent
-('normalizeBody'), the text checks ('checkText': the private terms in a
+{- | What @pr open@, @pr ready@ and @pr body@ check and plan before any write,
+over a body file already decoded ('AgentSessionTools.Text.DecodedText'): the
+body as it is sent ('normalizeBody'), the text checks ('checkText': the private terms in a
 title or a body; for a body, the size and the wrap), and each writing
 command's plan over the facts it read ('openPlan', with the scratch
 files the branch adds among its refusals; 'readyPlan',

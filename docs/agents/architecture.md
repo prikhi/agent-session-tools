@@ -28,8 +28,9 @@ The same three layers at every level:
    command's modules only; the pure `GitHub.Internal.Http.*` submodules,
    `Paging`, `RateLimit`, `Retry`, `Spacing`, `Status`, `Transport` and
    `Types`, apart from `Http` and `Http.Request`, which run IO (the request
-   core: `fetchWith`, `waitTurn`, `send`, `sendBare`); `Git.Internal.Output`,
-   the wire decoders, `<Command>.Render` composed by `Render`, `Exit`):
+   core: `fetchWith`, `waitTurn`, `send`, `sendBare`); `Git.Internal.Output`
+   and `Git.Internal.Status` (the status rows and their letters), the wire
+   decoders, `<Command>.Render` composed by `Render`, `Exit`):
    which bucket (gh's word for a check's reading) a check falls in, a
    gate's liveness (whether it is running, passed, failed or vanished) and
    the next step of its wait, the class of a red job from its evidence

@@ -119,6 +119,7 @@ library
       AgentSessionTools.Git
       AgentSessionTools.Git.Failure
       AgentSessionTools.Git.Internal.Output
+      AgentSessionTools.Git.Internal.Status
       AgentSessionTools.GitHub.Activity
       AgentSessionTools.GitHub.Checks
       AgentSessionTools.GitHub.Checks.Names

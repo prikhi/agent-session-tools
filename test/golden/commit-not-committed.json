@@ -1,8 +1,10 @@
 {
   "tag": "NotCommitted",
   "contents": {
-    "write": "CommitWrite",
-    "declined": {"code": 1, "stderr": "lint failed\n"},
-    "stagedByRun": ["new.txt"]
+    "tag": "CommitDeclined",
+    "contents": {
+      "declined": {"code": 1, "stderr": "lint failed\n", "stdout": ""},
+      "stagedByRun": ["new.txt"]
+    }
   }
 }

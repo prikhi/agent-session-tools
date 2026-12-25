@@ -852,7 +852,7 @@ table =
         ( ["commit", "--message-file", "msg.txt", "a.txt", "sub/b.txt"]
         , plain $ CommitPaths CommitOptions {messageFile = "msg.txt", paths = "a.txt" :| ["sub/b.txt"]}
         )
-    , -- The build's spike: cmdargs ends the flags at --, so a path that begins with - is a path.
+    , -- cmdargs ends the flags at --, so a word after it that begins with - is a path.
 
         ( ["commit", "--message-file", "msg.txt", "--", "-odd.txt", "--json"]
         , plain $ CommitPaths CommitOptions {messageFile = "msg.txt", paths = "-odd.txt" :| ["--json"]}

@@ -131,7 +131,6 @@ instance ToJSON CoveringCommand where
 -- @transcript usage@, @commit@.
 coveringCommandWords :: CoveringCommand -> Text
 coveringCommandWords = \case
-    CommitCover -> "commit"
     GateLaunchCover -> "gate launch"
     GateWaitCover -> "gate wait"
     ThreadsCover -> "threads"
@@ -142,6 +141,7 @@ coveringCommandWords = \case
     PrOpenCover -> "pr open"
     PsCover -> "ps"
     TranscriptUsageCover -> "transcript usage"
+    CommitCover -> "commit"
 
 
 -- | Whether the profile's @[census]@ table took part in a census.

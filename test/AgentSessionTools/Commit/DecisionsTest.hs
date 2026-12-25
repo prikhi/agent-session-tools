@@ -1,9 +1,11 @@
 {- | The pure decisions of @commit@ ("AgentSessionTools.Commit.Internal.Plan",
 inside the fence, so this module sits under @Commit.@): the plan clause
-by clause and in order, a path placed under the root, the message
-file's path, the still-staged rule by enumeration of 'StatusLetter',
-the read-back's differences by enumeration of 'CommitDifference', and
-the subject.
+by clause and in order, a path placed under the root and typed from the
+working directory, the message file's path, the paths still staged and
+those left out of the commit, the read-back's differences by enumeration
+of 'CommitDifference', and the subject. The still-staged rule's letters
+('AgentSessionTools.Git.isStagedLetter') are "AgentSessionTools.GitTest"'s,
+beside the status rows' parse.
 -}
 module AgentSessionTools.Commit.DecisionsTest
     ( tests
@@ -14,15 +16,19 @@ import Data.Text (Text)
 import Test.Tasty (TestTree, testGroup)
 import Test.Tasty.HUnit (assertEqual, testCase, (@?=))
 
+import Data.Map.Strict qualified as Map
+
 import AgentSessionTools.Build (term)
 import AgentSessionTools.Commit.Internal.Plan
     ( CommitFacts (..)
     , CommitPlan (..)
     , PlannedCommit (..)
     , commitPlan
-    , isStagedLetter
+    , fromDirectory
+    , leftStaged
     , messagePath
     , placePath
+    , placedPaths
     , readBackDifferences
     , stagedPaths
     , subjectOf
@@ -33,7 +39,8 @@ import AgentSessionTools.Commit.Types
     , RenameHalfData (..)
     , TermOnLine (..)
     )
-import AgentSessionTools.Git (InProgress (..), StatusLetter (..), StatusRow (..))
+import AgentSessionTools.Files (PathKind (..))
+import AgentSessionTools.Git (InProgress (..), StatusLetter (..), StatusRow (..), TrackedFile (..), TrackedKind (..))
 import AgentSessionTools.Private (Term, attributionTrailer, everyTerm)
 import AgentSessionTools.Text (DecodedText (..))
 
@@ -49,6 +56,8 @@ tests =
         ]
 
 
+-- | The plan clause by clause and in order: each refusal, each change,
+-- and the order of the refusals.
 planTests :: [TestTree]
 planTests =
     [ testCase "a modified path and an untracked one: both committed, the untracked one staged first" $
@@ -63,11 +72,25 @@ planTests =
         commitPlan terms (facts ("t.txt" :| []) []) @?= Right (NothingChanged ("t.txt" :| []))
         commitPlan terms (facts ("a.txt" :| ["t.txt"]) [row Unmodified Modified "a.txt"])
             @?= commits ("a.txt" :| []) [] ["t.txt"]
-    , testCase "an untracked path with no row is unknown" $
+    , testCase "a row whose work tree equals HEAD (MM put back, AD) is unchanged" $ do
+        let asHead held = held {fromHead = Just []}
+        commitPlan terms (asHead $ facts ("a.txt" :| []) [row Modified Modified "a.txt"])
+            @?= Right (NothingChanged ("a.txt" :| []))
+        commitPlan terms (asHead $ facts ("a.txt" :| []) [row Added Deleted "a.txt"])
+            @?= Right (NothingChanged ("a.txt" :| []))
+    , testCase "on an unborn HEAD every tracked path with a row is a change" $
+        commitPlan terms (facts ("a.txt" :| []) [row Added Unmodified "a.txt"]) {fromHead = Nothing}
+            @?= commits ("a.txt" :| []) [] []
+    , testCase "a path git does not track with no row is unknown" $
         commitPlan terms (facts ("x.txt" :| []) []) @?= Left (PathUnknown "x.txt" :| [])
     , testCase "a path named twice, or by two spellings, is kept once" $
         commitPlan terms (facts ("a.txt" :| ["./a.txt", "a.txt"]) [row Unmodified Modified "a.txt"])
             @?= commits ("a.txt" :| []) [] []
+    , testCase "a directory on disk is refused; a submodule git tracks is not" $ do
+        commitPlan terms (onDiskAs [("n", DirectoryPath)] $ facts ("n/" :| []) [untracked "n/"])
+            @?= Left (PathIsDirectory "n" :| [])
+        let submodule = (facts ("m" :| []) [row Unmodified Modified "m"]) {tracked = [TrackedFile "m" Submodule]}
+        commitPlan terms (onDiskAs [("m", DirectoryPath)] submodule) @?= commits ("m" :| []) [] []
     , testCase "unmerged: a U in either column, AA and DD" $
         mapM_
             ( \(index, workTree) ->
@@ -75,27 +98,35 @@ planTests =
                     commitPlan terms (facts ("a.txt" :| []) [row index workTree "a.txt"])
             )
             [(Unmerged, Unmerged), (Unmerged, Modified), (Added, Unmerged), (Added, Added), (Deleted, Deleted)]
-    , testCase "a staged deletion with an untracked file of the name; either row alone passes" $ do
-        commitPlan terms (facts ("a.txt" :| []) [row Deleted Unmodified "a.txt", untracked "a.txt"])
+    , testCase "a staged deletion with a file at its path is refused; with nothing there it commits" $ do
+        commitPlan terms (onDiskAs [("a.txt", PlainPath)] $ facts ("a.txt" :| []) [row Deleted Unmodified "a.txt"])
             @?= Left (RemovalStagedFileOnDisk "a.txt" :| [])
         commitPlan terms (facts ("a.txt" :| []) [row Deleted Unmodified "a.txt"]) @?= commits ("a.txt" :| []) [] []
-    , testCase "a staged rename: either half alone refused naming the other; both halves pass" $ do
+    , testCase "a rename in either column: either half alone refused naming the other; both halves pass" $ do
         commitPlan terms (facts ("new.hs" :| []) [renamed]) @?= Left (RenameHalf (half "new.hs" "old.hs") :| [])
         commitPlan terms (facts ("old.hs" :| []) [renamed]) @?= Left (RenameHalf (half "old.hs" "new.hs") :| [])
         commitPlan terms (facts ("new.hs" :| ["old.hs"]) [renamed]) @?= commits ("new.hs" :| ["old.hs"]) [] []
-    , testCase "a copy is no rename: the copy alone commits" $
-        commitPlan terms (facts ("copy.hs" :| []) [renamed {index = Copied, path = "copy.hs"}])
-            @?= commits ("copy.hs" :| []) [] []
-    , testCase "the clauses in order: unmerged, then a removal, then a rename half, then a change" $ do
-        commitPlan terms (facts ("a" :| []) [row Unmerged Unmerged "a", row Deleted Unmodified "a", untracked "a"])
+        let inWorkTree = renamed {index = Unmodified, workTree = Renamed}
+        commitPlan terms (facts ("new.hs" :| []) [inWorkTree]) @?= Left (RenameHalf (half "new.hs" "old.hs") :| [])
+    , testCase "the rename half not named, as typed from the working directory" $ do
+        let below = renamed {renamedFrom = Just "old.hs", path = "sub/new.hs"}
+        commitPlan terms (facts ("new.hs" :| []) [below]) {prefix = "sub/"}
+            @?= Left (RenameHalf (half "sub/new.hs" "../old.hs") :| [])
+    , testCase "the clauses in order: a directory, unmerged, a removal, a rename half, a change" $ do
+        commitPlan terms (onDiskAs [("a", DirectoryPath)] $ facts ("a" :| []) [row Unmerged Unmerged "a"])
+            @?= Left (PathIsDirectory "a" :| [])
+        commitPlan
+            terms
+            (onDiskAs [("a", PlainPath)] $ facts ("a" :| []) [row Unmerged Unmerged "a", row Deleted Unmodified "a"])
             @?= Left (PathUnmerged "a" :| [])
         commitPlan
             terms
-            ( facts
-                ("a" :| [])
-                [row Deleted Unmodified "a", untracked "a", renamed {path = "b", renamedFrom = Just "a"}]
+            ( onDiskAs [("a", PlainPath)] $
+                facts ("a" :| []) [row Deleted Unmodified "a", renamed {path = "b", renamedFrom = Just "a"}]
             )
             @?= Left (RemovalStagedFileOnDisk "a" :| [])
+        commitPlan terms (facts ("a" :| []) [renamed {path = "b", renamedFrom = Just "a"}])
+            @?= Left (RenameHalf (half "a" "b") :| [])
     , testCase "the message: not UTF-8 its only refusal; empty; each hit by line, the built-in terms among them" $ do
         commitPlan terms (withMessage (NotUtf8At 4) modified) @?= Left (MessageNotUtf8 4 :| [])
         commitPlan terms (withMessage (Decoded " \n\t") modified) @?= Left (MessageEmpty :| [])
@@ -121,6 +152,8 @@ planTests =
                 ( MessageEmpty
                     :| [CommitBlocked MergeInProgress, PathUnknown "x.txt", PathNotUnder "/abs", PathUnmerged "a.txt"]
                 )
+    , testCase "the message's refusals alone, with every path kept" $
+        commitPlan terms (withMessage (Decoded "") modified) @?= Left (MessageEmpty :| [])
     , testCase "from a subdirectory: the paths placed under the prefix" $
         commitPlan terms (facts ("x.hs" :| []) [row Unmodified Modified "sub/x.hs"]) {prefix = "sub/"}
             @?= commits ("sub/x.hs" :| []) [] []
@@ -128,29 +161,37 @@ planTests =
   where
     commits paths toStage unchanged = Right $ CommitThese PlannedCommit {paths, toStage, unchanged}
     renamed = StatusRow {index = Renamed, workTree = Unmodified, path = "new.hs", renamedFrom = Just "old.hs"}
-    half named other = RenameHalfData {named, other}
+    half named other = RenameHalfData {named, otherFromDirectory = other}
     modified = facts ("a.txt" :| []) [row Unmodified Modified "a.txt"]
     withMessage message held = held {message}
     hitOn line = MessageTermFound TermOnLine {line, term = term "secret-host"}
+    onDiskAs kinds held = held {onDisk = Map.fromList kinds}
 
 
+-- | Where a named path sits, how a path is typed from the working
+-- directory, the message file's path, and the staged paths.
 pathTests :: [TestTree]
 pathTests =
-    [ testCase "a path placed: under the prefix, normalised; absolute or with .. refused as given" $ do
+    [ testCase "a path placed: under the prefix, its .. resolved; absolute or above the root refused as given" $ do
         placePath "" "a.txt" @?= Right "a.txt"
         placePath "sub/" "./a.txt" @?= Right "sub/a.txt"
-        placePath "sub/deep/" "x/../y" @?= Left "x/../y"
+        placePath "sub/" "../a.txt" @?= Right "a.txt"
+        placePath "sub/deep/" "x/../y" @?= Right "sub/deep/y"
+        placePath "sub/" ".." @?= Right "."
+        placePath "" "n/" @?= Right "n"
         placePath "" "../a.txt" @?= Left "../a.txt"
+        placePath "sub/" "../../a.txt" @?= Left "../../a.txt"
         placePath "" "/w/a.txt" @?= Left "/w/a.txt"
+    , testCase "the placed paths: repeats dropped, the unplaced left out, in the order given" $
+        placedPaths "sub/" ("a" :| ["../b", "/w/c", "./a"]) @?= ["sub/a", "b"]
+    , testCase "a path from the root as typed from the working directory" $ do
+        fromDirectory "" "docs/a" @?= "docs/a"
+        fromDirectory "sub/deep/" "sub/x" @?= "../x"
+        fromDirectory "sub/deep/" "docs/a" @?= "../../docs/a"
+        fromDirectory "docs/" "docs/a" @?= "a"
     , testCase "the message file: under the working directory, an absolute one as it is" $ do
         messagePath "/w/sub" "msg.txt" @?= "/w/sub/msg.txt"
         messagePath "/w/sub" "/tmp/msg.txt" @?= "/tmp/msg.txt"
-    , testCase "the still-staged rule by enumeration of StatusLetter: every index letter but a space, ? and !" $
-        mapM_
-            ( \letter ->
-                assertEqual (show letter) (letter `notElem` [Unmodified, Untracked, Ignored]) $ isStagedLetter letter
-            )
-            [minBound .. maxBound]
     , testCase "the paths still staged: each staged row's path, a rename's old path beside its new one" $
         stagedPaths
             [ row Modified Unmodified "b.txt"
@@ -159,19 +200,23 @@ pathTests =
             , row Unmodified Modified "d.txt"
             ]
             @?= ["b.txt", "new.txt", "old.txt"]
+    , testCase "the paths left staged: the staged ones less the committed ones" $
+        leftStaged ("a" :| []) ["a", "b"] @?= ["b"]
     ]
 
 
+-- | The read-back's differences by enumeration, and the subject.
 readBackTests :: [TestTree]
 readBackTests =
-    [ testCase "every CommitDifference constructor, in its order: missing, not named, a term" $
-        readBackDifferences terms ("a" :| ["b"]) ["b", "c"] "Subject\nsecret-host"
+    [ testCase "every CommitDifference constructor, in its order: missing, not named, staged again, a term" $
+        readBackDifferences terms ("a" :| ["b"]) ["b", "c"] ["b", "x"] "Subject\nsecret-host"
             @?= [ MissingPath "a"
                 , NotNamedPath "c"
+                , StagedAfterCommit "b"
                 , TermInCommittedMessage TermOnLine {line = 2, term = term "secret-host"}
                 ]
-    , testCase "a commit holding exactly the plan, its message clean: no difference" $
-        readBackDifferences terms ("a" :| ["b"]) ["b", "a"] "Subject\n\nBody" @?= []
+    , testCase "a commit holding exactly the plan, nothing of it staged, its message clean: no difference" $
+        readBackDifferences terms ("a" :| ["b"]) ["b", "a"] ["x"] "Subject\n\nBody" @?= []
     , testCase "the subject is the first line" $ do
         subjectOf "Add a\n\nWhy." @?= "Add a"
         subjectOf "One line" @?= "One line"
@@ -179,8 +224,8 @@ readBackTests =
 
 
 -- | The facts for the named paths and the rows: a clean message, the
--- root, @t.txt@ and the rows' tracked paths tracked, nothing in
--- progress.
+-- root, @t.txt@ and the rows' tracked paths tracked as files, nothing in
+-- progress, nothing on disk, and every row's path differing from @HEAD@.
 facts :: NonEmpty FilePath -> [StatusRow] -> CommitFacts
 facts named rows =
     CommitFacts
@@ -188,8 +233,11 @@ facts named rows =
         , prefix = ""
         , named
         , rows
-        , tracked = "t.txt" : [row'.path | row' <- rows, row'.index /= Untracked]
+        , tracked =
+            [TrackedFile path RegularFile | path <- "t.txt" : [row'.path | row' <- rows, row'.index /= Untracked]]
         , inProgress = Nothing
+        , onDisk = Map.empty
+        , fromHead = Just $ concat [row'.path : maybe [] pure row'.renamedFrom | row' <- rows]
         }
 
 

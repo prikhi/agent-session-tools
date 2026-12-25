@@ -5,17 +5,21 @@ a directory's path under it and the origin URL (less an http(s)
 userinfo) from a directory, @HEAD@, the branch it is on, whether a
 branch is pushed and at a commit, the rows of @git status@ (each
 untracked file listed, or not), the tracked entries with their kinds,
-whether a merge or a cherry-pick is in progress, the merge base with
-the default branch, and the commit messages, the added lines and the
-added files since it, one commit's paths and its message; and the two
-writes a commit of chosen paths makes, the stage of untracked paths and
-the commit of the named paths alone. All through the @git@ program run
-as an argv over the 'Process' effect, all local: nothing here touches
-the network. The remote is the one named @origin@. What git prints is
-parsed by "AgentSessionTools.Git.Internal.Output" and re-exported here;
-from the same module, 'isFile' says which tracked kinds are files the
-scan reads, 'allowEntryMayName' which kinds an allow entry may name, and
-'quotedByGit' whether git quoted a path it printed. Why git gave no
+whether a merge or a cherry-pick is in progress, which named paths
+differ from @HEAD@, the merge base with a base branch, and the commit
+messages, the added lines and the added files since it, one commit's
+paths and its message; and the two writes a commit of chosen paths
+makes, the stage of untracked paths and the commit of the named paths
+alone. All through the @git@ program run as an argv over the 'Process'
+effect, all local: nothing here touches the network. The remote is the
+one named @origin@. What git prints is parsed by
+"AgentSessionTools.Git.Internal.Output" and
+"AgentSessionTools.Git.Internal.Status" and re-exported here; from the
+same modules, 'isFile' says which tracked kinds are files the scan
+reads, 'allowEntryMayName' which kinds an allow entry may name,
+'quotedByGit' whether git quoted a path it printed, 'isStagedLetter'
+which index letters are staged and 'isUnmerged' which rows are
+unmerged. Why git gave no
 answer is 'GitFailure', with its exit function beside it, in
 "AgentSessionTools.Git.Failure", re-exported here.
 -}
@@ -32,6 +36,7 @@ module AgentSessionTools.Git
     , statusRowsEachFile
     , trackedFiles
     , partialCommitBlock
+    , changedFromHead
     , mergeBase
     , commitsSince
     , addedLinesSince
@@ -48,6 +53,8 @@ module AgentSessionTools.Git
     , statusLetter
     , statusLetterChar
     , parseStatusRows
+    , isStagedLetter
+    , isUnmerged
     , TrackedFile (..)
     , TrackedKind (..)
     , parseTrackedKind
@@ -76,7 +83,6 @@ module AgentSessionTools.Git
     , runGitProcess
     ) where
 
-import Data.Aeson (ToJSON)
 import Data.Bifunctor (first)
 import Data.List.NonEmpty (NonEmpty)
 import Data.Maybe (fromMaybe)
@@ -97,27 +103,35 @@ import AgentSessionTools.Git.Failure
     )
 import AgentSessionTools.Git.Internal.Output
     ( AddedLine (..)
+    , BaseRef (..)
     , Commit (..)
     , GitDeclinedData (..)
     , GitWriteExit (..)
     , InProgress (..)
     , RemoteStanding (..)
-    , StatusLetter (..)
-    , StatusRow (..)
     , TrackedFile (..)
     , TrackedKind (..)
+    , addedLinesArguments
     , allowEntryMayName
+    , defaultBaseRef
     , isFile
+    , logRange
     , parseAddedLines
     , parseCommits
     , parseNulPaths
-    , parseStatusRows
     , parseTrackedFiles
     , parseTrackedKind
     , quotedByGit
+    , withoutUserInfo
+    )
+import AgentSessionTools.Git.Internal.Status
+    ( StatusLetter (..)
+    , StatusRow (..)
+    , isStagedLetter
+    , isUnmerged
+    , parseStatusRows
     , statusLetter
     , statusLetterChar
-    , withoutUserInfo
     )
 import AgentSessionTools.GitHub.Types (Branch (..), NonZeroExit (unNonZeroExit), Sha (..), parseBranch, parseSha)
 import AgentSessionTools.Process (Argv (..), Finished (..), Process, ProgramExit (..), runProgram)
@@ -140,13 +154,15 @@ data Git :: Effect where
     BranchStanding :: FilePath -> Branch -> Sha -> Git m (Either GitFailure RemoteStanding)
     -- | The rows of @git status@.
     StatusRows :: FilePath -> Git m (Either GitFailure [StatusRow])
-    -- | The rows of @git status@, each untracked file listed and renames
-    -- found.
+    -- | The rows of @git status@, each untracked file listed and a staged
+    -- rename one row whatever @status.renames@ says.
     StatusRowsEachFile :: FilePath -> Git m (Either GitFailure [StatusRow])
     -- | Every entry git tracks.
     TrackedFiles :: FilePath -> Git m (Either GitFailure [TrackedFile])
     -- | The operation in progress that blocks a commit of chosen paths.
     PartialCommitBlock :: FilePath -> Git m (Either GitFailure (Maybe InProgress))
+    -- | The named paths whose work tree differs from @HEAD@.
+    ChangedFromHead :: FilePath -> NonEmpty FilePath -> Git m (Either GitFailure (Maybe [FilePath]))
     -- | The merge base of @HEAD@ and a ref.
     MergeBase :: FilePath -> BaseRef -> Git m (Either GitFailure (Maybe Sha))
     -- | The commits after a base, with their messages.
@@ -155,7 +171,7 @@ data Git :: Effect where
     AddedLinesSince :: FilePath -> Maybe Sha -> Git m (Either GitFailure [AddedLine])
     -- | The paths @HEAD@ adds against a base.
     AddedFilesSince :: FilePath -> Maybe Sha -> Git m (Either GitFailure [FilePath])
-    -- | The paths one commit holds.
+    -- | The paths one commit changes.
     PathsOfCommit :: FilePath -> Sha -> Git m (Either GitFailure [FilePath])
     -- | One commit's message.
     MessageOfCommit :: FilePath -> Sha -> Git m (Either GitFailure Text)
@@ -227,6 +243,13 @@ partialCommitBlock :: (Git :> es) => FilePath -> Eff es (Either GitFailure (Mayb
 partialCommitBlock = send . PartialCommitBlock
 
 
+-- | The named paths (each from the checkout root) whose work tree differs
+-- from @HEAD@, raw; 'Nothing' when @HEAD@ is unborn, so no path has a
+-- @HEAD@ version. A path staged, then put back, is not among them.
+changedFromHead :: (Git :> es) => FilePath -> NonEmpty FilePath -> Eff es (Either GitFailure (Maybe [FilePath]))
+changedFromHead root paths = send $ ChangedFromHead root paths
+
+
 -- | The merge base of @HEAD@ and the base ref; 'Nothing' when the ref
 -- does not exist in the checkout (never fetched) or shares no history.
 mergeBase :: (Git :> es) => FilePath -> BaseRef -> Eff es (Either GitFailure (Maybe Sha))
@@ -260,7 +283,8 @@ addedFilesSince root base = send $ AddedFilesSince root base
 
 
 -- | The paths the commit changes against its first parent (every path of
--- its tree for a first commit), raw, each half of a rename listed apart.
+-- its tree for a first commit; none for a merge commit, which diff-tree
+-- lists only under @-m@), raw, each half of a rename listed apart.
 pathsOfCommit :: (Git :> es) => FilePath -> Sha -> Eff es (Either GitFailure [FilePath])
 pathsOfCommit root sha = send $ PathsOfCommit root sha
 
@@ -270,37 +294,20 @@ messageOfCommit :: (Git :> es) => FilePath -> Sha -> Eff es (Either GitFailure T
 messageOfCommit root sha = send $ MessageOfCommit root sha
 
 
--- | Stage the paths, each taken as itself (no glob, no pathspec magic).
--- A write: 'GitUnavailable' is its one failure, git declining it its
--- answer.
+-- | Stage the paths, each from the checkout root and taken as itself (no
+-- glob, no pathspec magic). A write: 'GitUnavailable' is its one failure,
+-- and git declining it is an answer, not a failure.
 stagePaths :: (Git :> es) => FilePath -> NonEmpty FilePath -> Eff es (Either GitFailure GitWriteExit)
 stagePaths root paths = send $ StagePaths root paths
 
 
--- | Commit the named paths alone, each taken as itself, with the message
--- in the file (an absolute path), the repository's hooks run; another
--- path's staged change stays staged. A write: 'GitUnavailable' is its
--- one failure, git declining it its answer.
+-- | Commit the named paths alone, each from the checkout root and taken as
+-- itself, with the message in the file (an absolute path), the
+-- repository's hooks run; another path's staged change stays staged. A
+-- write: 'GitUnavailable' is its one failure, and git declining it is an
+-- answer, not a failure.
 commitOnly :: (Git :> es) => FilePath -> FilePath -> NonEmpty FilePath -> Eff es (Either GitFailure GitWriteExit)
 commitOnly root messageFile paths = send $ CommitOnly root messageFile paths
-
-
--- | The ref the merge base is taken against: @origin/<branch>@ for the
--- branch the caller compares with (the profile's default base for
--- @scan@, the open's base for @pr open@), @origin/HEAD@ without one. Its
--- JSON form is the ref's text.
-newtype BaseRef = BaseRef {unBaseRef :: Text}
-    deriving stock (Eq, Ord, Show)
-    deriving newtype (ToJSON)
-
-
--- | The base ref for a branch to compare with (a profile's default base,
--- or the open's base), or @origin/HEAD@ without one (the tool's own
--- checkout, say).
-defaultBaseRef :: Maybe Branch -> BaseRef
-defaultBaseRef = \case
-    Just branch -> BaseRef $ "origin/" <> branch.unBranch
-    Nothing -> BaseRef "origin/HEAD"
 
 
 -- | The real git, run as @git -C <directory> ...@ through the Process
@@ -330,13 +337,22 @@ runGitProcess = interpret_ $ \case
     -- --untracked-files=all lists each file of an untracked directory
     -- (git-status(1)); status.renames=true keeps a staged rename one R
     -- row over a config that turns it off, where git would print an A
-    -- row and a D row (git-config(1), status.renames).
+    -- row and a D row (git-config(1), status.renames);
+    -- --ignore-submodules=none lists a moved submodule that a .gitmodules
+    -- ignore = all would hide (git-status(1)).
     StatusRowsEachFile root ->
         (>>= parsed ReadStatusEachFile parseStatusRows)
             <$> git
                 ReadStatusEachFile
                 root
-                ["-c", "status.renames=true", "status", "--porcelain=v1", "-z", "--untracked-files=all"]
+                [ "-c"
+                , "status.renames=true"
+                , "status"
+                , "--porcelain=v1"
+                , "-z"
+                , "--untracked-files=all"
+                , "--ignore-submodules=none"
+                ]
     TrackedFiles root ->
         (>>= parsed ReadTracked parseTrackedFiles) <$> git ReadTracked root ["ls-files", "-z", "--stage"]
     PartialCommitBlock root ->
@@ -344,6 +360,19 @@ runGitProcess = interpret_ $ \case
             Left failure -> pure $ Left failure
             Right (Just _) -> pure $ Right $ Just MergeInProgress
             Right Nothing -> fmap (CherryPickInProgress <$) <$> verify ReadInProgress root "CHERRY_PICK_HEAD"
+    -- git-diff(1): a commit and no --cached compares the work tree with
+    -- it; -z prints each name raw, --no-renames lists both halves of a
+    -- rename, --ignore-submodules=none a submodule a .gitmodules ignore
+    -- hides, and the closing -- is the comment's below CommitsSince. An
+    -- unborn HEAD names no commit to diff (git exits 128), so it is read
+    -- first.
+    ChangedFromHead root paths ->
+        verify ReadChangedFromHead root "HEAD" >>= \case
+            Left failure -> pure $ Left failure
+            Right Nothing -> pure $ Right Nothing
+            Right (Just _) ->
+                fmap (Just . parseNulPaths)
+                    <$> git ReadChangedFromHead root (changedArguments <> literal paths)
     MergeBase root base ->
         verify ReadMergeBase root base.unBaseRef >>= \case
             Left failure -> pure $ Left failure
@@ -364,43 +393,11 @@ runGitProcess = interpret_ $ \case
     -- which takes its tree-ish first and paths after it (git-ls-tree(1)).
     CommitsSince root base ->
         (>>= parsed ReadCommits parseCommits)
-            <$> git ReadCommits root ["log", "-z", "--format=%H%n%B", range base, "--"]
+            <$> git ReadCommits root ["log", "-z", "--format=%H%n%B", logRange base, "--"]
+    -- The arguments, each -c among them with its reason, are
+    -- addedLinesArguments, beside the parser of what they print.
     AddedLinesSince root base ->
-        (>>= parsed ReadAddedLines parseAddedLines)
-            <$> git
-                ReadAddedLines
-                root
-                -- Each -c sets a key for this one git run and overrides the
-                -- checkout's and the user's config; nothing is written
-                -- (@git(1)@, @-c@).
-                -- core.quotePath=false prints a non-ASCII path in a +++ header
-                -- raw, as ls-files -z lists it, so the path matches its tracked
-                -- entry (@git-config(1)@, @core.quotePath@).
-                -- diff.suppressBlankEmpty=false is git's default, set here to
-                -- override a checkout or user config that turns it on:
-                -- parseAddedLines needs an empty context line's leading space
-                -- (@git-config(1)@, @diff.suppressBlankEmpty@).
-                -- log.showRoot=true is git's default, set here to override a
-                -- config that turns it off: with it off git prints no patch for
-                -- the root commit, so the read would miss a root commit's added
-                -- lines: with no base, the first commit's; with a base, those
-                -- of any root commit a merge brought into the range
-                -- (@git-config(1)@, @log.showRoot@).
-                [ "-c"
-                , "core.quotePath=false"
-                , "-c"
-                , "diff.suppressBlankEmpty=false"
-                , "-c"
-                , "log.showRoot=true"
-                , "log"
-                , "-p"
-                , "--no-prefix"
-                , "--no-color"
-                , "--no-ext-diff"
-                , "--format=%x00%H"
-                , range base
-                , "--"
-                ]
+        (>>= parsed ReadAddedLines parseAddedLines) <$> git ReadAddedLines root (addedLinesArguments base)
     -- With a base: the names the diff from it to HEAD adds (git-diff(1):
     -- -z prints each name raw and NUL-ended, --no-renames lists a name
     -- renamed into the range as added, --diff-filter=A keeps the added
@@ -415,13 +412,24 @@ runGitProcess = interpret_ $ \case
     -- against the empty tree. Both halves of a rename are listed: diff-tree
     -- finds a rename only under -M, whatever diff.renames says (a spike, git
     -- 2.56.1: a rename commit listed both names by default and with
-    -- diff.renames=true, the new name alone with -M).
+    -- diff.renames=true, the new name alone with -M);
+    -- --ignore-submodules=none lists a submodule's moved pointer that a
+    -- .gitmodules ignore = all would hide.
     PathsOfCommit root sha ->
         fmap parseNulPaths
             <$> git
                 ReadCommitPaths
                 root
-                ["diff-tree", "-r", "-z", "--name-only", "--no-commit-id", "--root", sha.unSha, "--"]
+                [ "diff-tree"
+                , "-r"
+                , "-z"
+                , "--name-only"
+                , "--no-commit-id"
+                , "--root"
+                , "--ignore-submodules=none"
+                , sha.unSha
+                , "--"
+                ]
     -- %B is the raw body, subject and body as stored (git-log(1), PRETTY
     -- FORMATS); log.showSignature=false keeps a signature's lines out
     -- over a config that turns them on (git-config(1)).
@@ -454,15 +462,15 @@ runGitProcess = interpret_ $ \case
             , "--"
             ]
         Nothing -> ["ls-tree", "-r", "-z", "--name-only", "--full-tree", "HEAD"]
-    -- The commits after the base, or every commit HEAD reaches; a read that
-    -- names it ends with --, as the comment above CommitsSince says.
-    range = maybe "HEAD" (\sha -> sha.unSha <> "..HEAD")
+    changedArguments = ["diff", "-z", "--name-only", "--no-renames", "--ignore-submodules=none", "HEAD", "--"]
     literal = map (\path -> ":(literal)" <> T.pack path) . NE.toList
     -- A write's answer: git took it (exit 0), or declined it, with its
-    -- exit code and its stderr whole.
+    -- exit code, its stderr and its stdout whole.
     written = fmap $ \finished -> case finished.exit of
         ExitedZero -> WriteTaken
-        ExitedNonZero code -> WriteDeclined GitDeclinedData {code, stderr = decodeLenient finished.stderr}
+        ExitedNonZero code ->
+            WriteDeclined
+                GitDeclinedData {code, stderr = decodeLenient finished.stderr, stdout = decodeLenient finished.stdout}
     -- A read that must exit zero: its stdout.
     git which root arguments =
         run root arguments >>= \case

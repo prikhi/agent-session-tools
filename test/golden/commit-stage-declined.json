@@ -1,0 +1,7 @@
+{
+  "tag": "NotCommitted",
+  "contents": {
+    "tag": "StageDeclined",
+    "contents": {"code": 1, "stderr": "lint failed\n", "stdout": ""}
+  }
+}

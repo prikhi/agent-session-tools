@@ -770,8 +770,12 @@ that writes. Before any run that writes: copy `profiles/example.toml` from
 the copy to `<your dir>/config/agent-session-tools/profiles/example.toml`
 with its `[gate] log-dir` set to `<your dir>/logs`; every run of the built
 binary, `doctor` first, carries `XDG_CONFIG_HOME=<your dir>/config`,
-`XDG_STATE_HOME=<your dir>/state` and `--profile example`, from inside the
-copy; run `<your dir>/result/bin/agent-session-tools doctor --profile
+`XDG_STATE_HOME=<your dir>/state`, `GIT_CONFIG_GLOBAL=/dev/null`,
+`GIT_CONFIG_SYSTEM=/dev/null` and `--profile example`, from inside the
+copy; a probe of `commit` writes through git, so the repository it runs
+in sets its own identity and no signing in its local config
+(`user.name`, `user.email`, `commit.gpgsign=false`), read back by `git
+config --show-origin` as the receipt before the run; run `<your dir>/result/bin/agent-session-tools doctor --profile
 example` so, first and alone, before any run of yours that writes, and
 read its `state dir writable` and `gate log dir writable` lines: the two
 dir lines are the receipt that the probes' writes landed under <your
@@ -960,7 +964,10 @@ under the copy's receipt, since a read that requires a profile refuses
 there with exit 2 before any write, which is its expected reading, and
 `scan` runs on by its verdict (exit 0, or 1 on a hit), with
 `origin/HEAD` as its base, no allow entry and no scratch check, and
-writes nothing. The no-table kind runs in the copy, the `[scratch]`
+writes nothing, and `commit` runs on too, with no profile and no
+`origin` needed, and writes a commit in the probe repository alone (its
+change and its message file made there first, its identity set as the
+probe paragraph above says). The no-table kind runs in the copy, the `[scratch]`
 table taken out of your own profile copy with the edit tools, its
 absence checked by a read of your profile copy, and put back after the
 run. The forge's kinds, no token and a repository not found, are never
@@ -1088,7 +1095,12 @@ Each line, with its reason:
   repository is that mechanism's stage, not a second experiment, which is
   why the findings form counts a spike as one command or one such
   repository; a probe that runs no command of the tool writes nothing the
-  receipt covers, so it needs no `doctor`. The token: `pr open` reads a
+  receipt covers, so it needs no `doctor`. The built binary's runs carry
+  the two variables as well, since `commit` writes through git and would
+  otherwise commit under the machine's identity, hooks and signing; the
+  binary takes no `-c` from the reader, so the repository's own config
+  sets the identity and no signing, and `git config --show-origin` reads
+  them back as the receipt. The token: `pr open` reads a
   token before its pre-checks, and the tool runs gh without the token
   variables (`AgentSessionTools.Token` removes them, as gh resolves a
   token from the environment before its stored login), so the probe
@@ -1203,8 +1215,8 @@ Each line, with its reason:
   a
   repository, and runs in the copy, so the table goes back after its
   run; the no-profile kind runs the diff's read, since the kind is a
-  read's own path and `scan`'s, which runs on with no profile,
-  `origin/HEAD` then its base, is not the path of a command that picks
+  read's own path and `scan`'s (or `commit`'s), which runs on with no
+  profile, `origin/HEAD` then `scan`'s base, is not the path of a command that picks
   its profile from the checkout's origin (the wiring's profile pick,
   which refuses with 2 before any write), so a run of `scan` fires
   nothing of that read's; its shape is a clone of the copy, since a
@@ -1215,7 +1227,8 @@ Each line, with its reason:
   since the state dir is the profile's, so that SKIP with the profile
   line's FAIL is the kind's expected reading and no stop, the run
   resting on the copy's receipt, since a read that requires a profile
-  refuses before any write and `scan` writes nothing; the no-profile
+  refuses before any write, `scan` writes nothing and `commit` writes in
+  the probe repository alone; the no-profile
   kind runs before any placeholder login is written, since its `doctor`
   runs `gh auth status`, which checks a stored login against the API;
   the forge's kinds, no token and a repository not found, are read in

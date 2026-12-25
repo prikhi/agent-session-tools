@@ -9994,7 +9994,8 @@ on git 2.56.1 (the run notes keep the scripts and their logs):
   hit there is a read-back difference, exit 5.
 - Paths are read as git reads them, from the working directory (its
   prefix under the root, then normalised); an absolute path or one with a
-  `..` component is refused.
+  `..` component is refused (review round one narrowed this to a `..`
+  that climbs above the root, below).
 - A named path git tracks with no change is unchanged, not refused (the
   Errors law: a write equal to what is there is no write); when every
   named path is unchanged nothing is written and the report says so.
@@ -10007,21 +10008,96 @@ on git 2.56.1 (the run notes keep the scripts and their logs):
   The strict UTF-8 decode moved from `pr`'s pre-checks to
   `AgentSessionTools.Text` (`decodeUtf8Text`), the second real instance.
 
-Why a declined write (a hook failed) is a report with exit 1 and not a
-stop line with exit 3: the pre-checks passed, so the decline is the
-content failing the repository's own check, the subject, and the hook's
-output is what the session fixes from, which a report carries as an
-echoed block where a stop line carries one line; GitHub's `Rejected`
-(exit 3) refuses the call itself. Why the writes answer `GitFailure`,
+What review round one changed, each from a reader's finding, spiked on
+git 2.56.1 with the machine's config kept out:
+
+- A named path is unchanged when its work tree equals `HEAD`, whatever
+  its status row says (a change staged, then put back, reads `MM`; a
+  new file staged, then deleted, reads `AD`): a new read, `git diff -z
+  --name-only --no-renames --ignore-submodules=none HEAD -- <paths>`,
+  names the paths that differ, and a path with a row outside it is
+  listed as unchanged; on an unborn branch, which has no `HEAD` to diff
+  (git exits 128), every tracked named path with a row is a change.
+  Before, such a path was committed, and git, finding nothing, exited 1.
+- git's stdout is kept beside its stderr when it declines a write: git
+  prints `nothing to commit` on stdout, and a hook's output reaches
+  stderr; the report echoes both.
+- A named path whose deletion is staged is refused whenever a file is at
+  its path, read by the disk's kind read, not by a `??` row: an ignored
+  file has no row, so `git rm --cached` of an ignored file was undone by
+  the commit.
+- A named path that is a directory on disk is refused, unless git tracks
+  it as a submodule, which is committed as its pointer: an untracked
+  nested repository's `?? n/` row was staged as a gitlink.
+- The status read, the new read and the read-back's `diff-tree` pass
+  `--ignore-submodules=none`: a `.gitmodules` `ignore = all` hid a moved
+  submodule from all three.
+- A committed path staged again after the commit is a read-back
+  difference, exit 5, and leaves the still-staged list: a pre-commit hook
+  that formats a named file and stages it leaves the commit holding the
+  hook's change and the index the content from before it, so the staged
+  entry would undo the change.
+- The rename check reads a rename in either column: `mv`, then `git add
+  -N` of the new path, shows ` R`.
+- A path's `.` and `..` components are resolved against the working
+  directory's prefix, as git resolves a pathspec, so `../a.txt` from a
+  subdirectory is the checkout's `a.txt`; only a path that climbs above
+  the root, or an absolute one, is refused. The rename stop names the
+  other half as typed from the working directory, so it runs as printed.
+- `commit` reads the checkout root alone, never the origin, and every
+  profile without picking one: a checkout with no `origin` commits;
+  `--profile NAME` must still name a profile file.
+- A declined write is a sum: the stage declined, or the commit declined
+  with the paths the run staged, so a declined stage cannot carry
+  staged paths.
+- The status rows moved from `Git.Internal.Output` to
+  `Git.Internal.Status`, with the staged-letter and unmerged rules
+  beside them, and the added-lines read's arguments moved beside their
+  parser, since `Git.hs` and `Output.hs` would have passed the 500-line
+  limit.
+
+The refusals print in one order: the message's (not UTF-8 alone; else
+empty, then each term hit by line), the operation in progress, then one
+refusal per named path in the order given, a path named twice kept
+once, the first of: absolute or climbing out of the checkout, a
+directory, unmerged, a removal staged with a file at its path, one half
+of a rename, unknown.
+
+Why a declined write is a report with exit 1 and not a stop line with
+exit 3: the pre-checks passed, so git declining the write is about the
+content or the checkout (a hook failed, or git refused: a held
+`index.lock` exits 128), and git's output, which names the cause, is
+what the session fixes from, which a report carries as an echoed block
+where a stop line carries one line; GitHub's `Rejected` (exit 3)
+refuses the call itself. Why the writes answer `GitFailure`,
 whose one constructor a write can return is `GitUnavailable`: the Errors
 law gives one failure sum per effect. Why the flag is `--message-file`:
 a positional `FILE PATH...` would read a forgotten message's first path
-as the message, `pr open`'s `--body` names a part of a commit message
-for the whole, and git's own `--message` takes the text. The flag is the
-budget's sixteenth of sixteen. The read-back's `diff-tree` takes no
-`--no-renames`: diff-tree finds a rename only under `-M`, whatever
-`diff.renames` says (a spike), so the flag changed nothing a test could
-see (the build's one surviving flip).
+as the message, `pr open`'s `--body` names only a message's body, where
+the file holds the whole message, and git's own `--message` takes the
+text. The flag is the sixteenth of `ModuleRulesTest`'s flag budget of
+sixteen, so the next change that adds a flag retires or merges one. The
+read-back's `diff-tree` takes no `--no-renames`: diff-tree finds a
+rename only under `-M`, whatever `diff.renames` says (a spike), so
+`--no-renames` there changed nothing a test could see (the build's one
+clause whose inversion no test caught).
+
+This entry also engages "A write's failure exits by its failure; every
+differing field is named", whose Refused line refused the client's exit
+5 for a write with no clear answer, since the exit table's 6 says
+retry: here git exited 0 on the commit, so the write is known to have
+landed and only its read-back failed, which is exit 5's meaning (check
+by hand); a rerun is safe as well, since the committed paths then read
+as unchanged.
+
+The reader template of `docs/agents/briefs.md` changed with it: every
+run of the built binary carries `GIT_CONFIG_GLOBAL=/dev/null` and
+`GIT_CONFIG_SYSTEM=/dev/null`, since `commit` is the first command that
+writes through git and would otherwise commit under the machine's
+identity, hooks and signing, its probe repository setting its own
+identity; and the no-profile kind names `commit` beside `scan`, as a
+read that runs on with no profile and writes in the probe repository
+alone.
 
 This entry engages "`--dry-run` and the printing interpreter are for what
 posts to GitHub", whose Doubts said the first local write that is hard to
@@ -10041,4 +10117,13 @@ Doubts: a commit another hand lands between this run's commit and its
 (`commit.gpgsign`) may wait on a pinentry with stdin closed, unchecked,
 and the first such commit the tool makes records it here; an unstaged
 `mv` named by its new path alone leaves its deletion unstaged with no
-warning.
+warning (the help says to name the old path too); the census row
+`git-commit`'s cover also matches forms `commit` does not do (`--amend`,
+the pathspec-less commit that ends a merge, a commit of staged hunks),
+which read as covered until a close judges the row and splits it (the
+Doubt of the entry "The close checklist's census item runs over every
+session and the whole notes root, and a ticket carries a row's name and
+counts, never a sample"); git may pair another hand's staged deletion
+with this run's staged addition of like content as a rename (a reader's
+probe), so `commit` of the new path is refused naming the old one, and
+following the stop commits the other deletion too.

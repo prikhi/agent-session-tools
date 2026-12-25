@@ -1,8 +1,9 @@
 {- | @agent-session-tools commit@: the named paths committed alone, after
 the pre-checks, and read back. The facts are read in order: the message
 file; the working directory's path under the checkout root; the status
-rows, each untracked file listed; the tracked paths; whether a merge or
-a cherry-pick is in progress. The plan is
+rows, each untracked file listed; the tracked entries; whether a merge
+or a cherry-pick is in progress; what is on disk at each named path; and
+which named paths differ from @HEAD@. The plan is
 'AgentSessionTools.Commit.Internal.Plan.commitPlan', every refusal at
 once. Then the untracked named paths are staged, the named paths
 committed with the message file, and the commit read back: its paths,
@@ -17,32 +18,38 @@ module AgentSessionTools.Commit
 import Control.Monad.Trans.Except (ExceptT (..), runExceptT)
 import Data.Bifunctor (first)
 import Data.List.NonEmpty (NonEmpty, nonEmpty)
+import Data.Maybe (catMaybes)
 import Effectful (Eff, (:>))
+import System.FilePath ((</>))
+
+import Data.Map.Strict qualified as Map
 
 import AgentSessionTools.Commit.Internal.Plan
     ( CommitFacts (..)
     , CommitPlan (..)
     , PlannedCommit (..)
     , commitPlan
+    , leftStaged
     , messagePath
+    , placedPaths
     , readBackDifferences
     , stagedPaths
     , subjectOf
     )
 import AgentSessionTools.Commit.Types
-    ( CommitDiffersData (..)
+    ( CommitDeclinedData (..)
+    , CommitDiffersData (..)
     , CommitError (..)
     , CommitRefusal
     , CommitReport (..)
     , CommittedData (..)
-    , GitWrite (..)
-    , NotCommittedData (..)
+    , Decline (..)
     )
-import AgentSessionTools.Files (Files, readBytes)
+import AgentSessionTools.Files (FileFailure (..), FileProblem (..), Files, pathKind, readBytes)
 import AgentSessionTools.Git
     ( Git
     , GitWriteExit (..)
-    , TrackedFile (..)
+    , changedFromHead
     , commitOnly
     , directoryPrefix
     , headSha
@@ -87,45 +94,59 @@ commitPaths
     -> Eff es (Either CommitError (Either (NonEmpty CommitRefusal) CommitReport))
 commitPaths input = runExceptT $ do
     message <- decodeUtf8Text <$> ExceptT (first MessageFileUnread <$> readBytes file)
-    prefix <- before $ directoryPrefix input.directory
-    rows <- before $ statusRowsEachFile input.root
-    tracked <- map (.path) <$> before (trackedFiles input.root)
-    inProgress <- before $ partialCommitBlock input.root
-    case commitPlan input.terms CommitFacts {message, prefix, named = input.paths, rows, tracked, inProgress} of
+    prefix <- orGitFailed $ directoryPrefix input.directory
+    rows <- orGitFailed $ statusRowsEachFile input.root
+    tracked <- orGitFailed $ trackedFiles input.root
+    inProgress <- orGitFailed $ partialCommitBlock input.root
+    let placed = placedPaths prefix input.paths
+    onDisk <- Map.fromList . catMaybes <$> mapM kindOf placed
+    fromHead <- maybe (pure $ Just []) (orGitFailed . changedFromHead input.root) $ nonEmpty placed
+    let facts = CommitFacts {message, prefix, named = input.paths, rows, tracked, inProgress, onDisk, fromHead}
+    case commitPlan input.terms facts of
         Left refusals -> pure $ Left refusals
         Right (NothingChanged unchanged) -> pure $ Right $ NothingToCommit unchanged
-        Right (CommitThese planned) -> Right <$> staged planned
+        Right (CommitThese planned) -> Right <$> stageThenCommit planned
   where
     file = messagePath input.directory input.messageFile
-    before = ExceptT . fmap (first CommitGitFailed)
-    after = ExceptT . fmap (first CommitUnreadBack)
+    orGitFailed = ExceptT . fmap (first CommitGitFailed)
+    orUnreadBack = ExceptT . fmap (first CommitUnreadBack)
+    -- What is on disk at a path from the root: its kind, nothing when
+    -- nothing is there, or the error of a kind the disk would not give.
+    kindOf path =
+        ExceptT $
+            pathKind (input.root </> path) >>= \case
+                Right kind -> pure $ Right $ Just (path, kind)
+                Left failure
+                    | failure.problem == Missing -> pure $ Right Nothing
+                    | otherwise -> pure $ Left $ PathUnread failure
     -- The stage of the untracked paths, when there are any, then the
     -- commit.
-    staged planned = case nonEmpty planned.toStage of
-        Nothing -> committed planned
+    stageThenCommit planned = case nonEmpty planned.toStage of
+        Nothing -> commitThenReadBack planned
         Just untracked ->
-            before (stagePaths input.root untracked) >>= \case
-                WriteDeclined declined ->
-                    pure $ NotCommitted NotCommittedData {write = StageWrite, declined, stagedByRun = []}
-                WriteTaken -> committed planned
-    committed planned =
-        before (commitOnly input.root file planned.paths) >>= \case
+            orGitFailed (stagePaths input.root untracked) >>= \case
+                WriteDeclined declined -> pure $ NotCommitted $ StageDeclined declined
+                WriteTaken -> commitThenReadBack planned
+    commitThenReadBack planned =
+        orGitFailed (commitOnly input.root file planned.paths) >>= \case
             WriteDeclined declined ->
-                pure $ NotCommitted NotCommittedData {write = CommitWrite, declined, stagedByRun = planned.toStage}
+                pure $ NotCommitted $ CommitDeclined CommitDeclinedData {declined, stagedByRun = planned.toStage}
             WriteTaken -> readBack planned
     readBack planned = do
-        sha <- after $ headSha input.root
-        holds <- after $ pathsOfCommit input.root sha
-        stored <- after $ messageOfCommit input.root sha
-        rowsAfter <- after $ statusRowsEachFile input.root
+        -- HEAD is read as this run's commit: one another hand lands in
+        -- between reads back as a difference (the entry's Doubts).
+        sha <- orUnreadBack $ headSha input.root
+        holds <- orUnreadBack $ pathsOfCommit input.root sha
+        stored <- orUnreadBack $ messageOfCommit input.root sha
+        staged <- stagedPaths <$> orUnreadBack (statusRowsEachFile input.root)
         let landed =
                 CommittedData
                     { sha
                     , subject = subjectOf stored
                     , paths = holds
                     , unchanged = planned.unchanged
-                    , stillStaged = stagedPaths rowsAfter
+                    , stillStaged = leftStaged planned.paths staged
                     }
-        pure $ case nonEmpty $ readBackDifferences input.terms planned.paths holds stored of
+        pure $ case nonEmpty $ readBackDifferences input.terms planned.paths holds staged stored of
             Nothing -> Committed landed
             Just differences -> CommitDiffers CommitDiffersData {committed = landed, differences}

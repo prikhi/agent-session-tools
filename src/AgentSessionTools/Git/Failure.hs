@@ -1,7 +1,6 @@
 {- | Why git gave no answer: 'GitFailure', a read or a write it could
 not make, with the read it failed on ('GitRead'), its one line
 ('describeGitFailure') and its exit ('gitFailureExit').
-"AgentSessionTools.Git" re-exports it whole.
 -}
 module AgentSessionTools.Git.Failure
     ( GitFailure (..)
@@ -96,18 +95,21 @@ data GitRead
       ReadStatusEachFile
     | -- | Whether a merge or a cherry-pick is in progress.
       ReadInProgress
-    | -- | The paths one commit holds.
+    | -- | The paths one commit changes.
       ReadCommitPaths
     | -- | One commit's message.
       ReadCommitMessage
+    | -- | The named paths that differ from @HEAD@.
+      ReadChangedFromHead
     deriving stock (Eq, Show, Bounded, Enum, Generic)
 
 
 instance ToJSON GitRead
 
 
--- | One line: the read, what failed, and the next step where there is
--- one.
+-- | One line: the read that failed and how, or, when git could not run
+-- (for a read or a write), the process failure's own line; the next
+-- step where there is one.
 describeGitFailure :: GitFailure -> Text
 describeGitFailure = \case
     GitUnavailable failure -> describeProcessFailure failure
@@ -131,11 +133,12 @@ describeGitFailure = \case
         ReadPrefix -> "reading the working directory's path in the checkout"
         ReadStatusEachFile -> "reading the status"
         ReadInProgress -> "checking for a merge or a cherry-pick in progress"
-        ReadCommitPaths -> "listing the paths the commit holds"
+        ReadCommitPaths -> "listing the paths the commit changes"
         ReadCommitMessage -> "reading the commit's message"
+        ReadChangedFromHead -> "listing the named paths that differ from HEAD"
 
 
--- | A git failure is a read the tool could not make, whichever way git
+-- | A git failure is a read or a write the tool could not make, whichever way git
 -- gave no answer.
 gitFailureExit :: GitFailure -> Exit
 gitFailureExit = \case

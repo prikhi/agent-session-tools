@@ -5,8 +5,7 @@ unbounded 'Integer', refused when it does not fit an 'Int'), an echoed
 line with each control that would break it folded to @?@, bytes decoded
 leniently, bytes decoded strictly as UTF-8 with the offset where they
 stop being UTF-8 ('decodeUtf8Text', for a file the call names whose text
-the tool checks: a pull request's body, a commit's message), whether
-bytes are a binary file's (a NUL in the first
+the tool checks), whether bytes are a binary file's (a NUL in the first
 'binaryWindow' bytes, 'isBinary'), a word quoted for the shell, and
 the one Markdown code-fence rule ('CodeFence', 'fenceOf',
 'closesFence': the CommonMark spec's; a code fence, apart from the

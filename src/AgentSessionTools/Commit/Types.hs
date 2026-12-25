@@ -14,8 +14,8 @@ module AgentSessionTools.Commit.Types
     , CommitDiffersData (..)
     , CommitDifference (..)
     , TermOnLine (..)
-    , NotCommittedData (..)
-    , GitWrite (..)
+    , Decline (..)
+    , CommitDeclinedData (..)
     , commitExit
 
       -- * Refusals
@@ -59,8 +59,8 @@ data CommitReport
       Committed CommittedData
     | -- | The commit landed, and its read-back differs from the plan.
       CommitDiffers CommitDiffersData
-    | -- | git declined a write: nothing of that write landed.
-      NotCommitted NotCommittedData
+    | -- | git declined a write: no commit was made.
+      NotCommitted Decline
     | -- | Every named path is unchanged: nothing was written. The paths,
       -- each from the checkout root.
       NothingToCommit (NonEmpty FilePath)
@@ -77,14 +77,14 @@ data CommittedData = CommittedData
     , subject :: Text
     -- ^ The first line of the commit's message as git stored it.
     , paths :: [FilePath]
-    -- ^ The paths the commit holds, from the checkout root, in git's
+    -- ^ The paths the commit changes, from the checkout root, in git's
     -- order.
     , unchanged :: [FilePath]
     -- ^ The named paths that had no change, so no write, from the
     -- checkout root.
     , stillStaged :: [FilePath]
-    -- ^ The paths staged after the commit: another hand's work, left out
-    -- of it (a staged rename's two paths each).
+    -- ^ The paths staged after the commit for other paths, left out of
+    -- it (a rename's two paths each).
     }
     deriving stock (Eq, Show, Generic)
 
@@ -111,6 +111,10 @@ data CommitDifference
       MissingPath FilePath
     | -- | A path the commit holds that was not named (a hook staged it).
       NotNamedPath FilePath
+    | -- | A committed path is staged again after the commit: the index
+      -- holds it as it was before a hook changed it, so the staged entry
+      -- would undo the hook's change.
+      StagedAfterCommit FilePath
     | -- | A term in the message as committed (a hook wrote it there).
       TermInCommittedMessage TermOnLine
     deriving stock (Eq, Show, Generic)
@@ -132,37 +136,36 @@ data TermOnLine = TermOnLine
 instance ToJSON TermOnLine
 
 
--- | A write git declined.
-data NotCommittedData = NotCommittedData
-    { write :: GitWrite
-    -- ^ Which write.
-    , declined :: GitDeclinedData
-    -- ^ git's exit code and its stderr.
+-- | Which write git declined.
+data Decline
+    = -- | git declined the stage: no commit was made, and git may have
+      -- staged some of the paths before it stopped (its output says).
+      StageDeclined GitDeclinedData
+    | -- | git declined the commit: no commit was made.
+      CommitDeclined CommitDeclinedData
+    deriving stock (Eq, Show, Generic)
+
+
+instance ToJSON Decline
+
+
+-- | A commit git declined after the stage.
+data CommitDeclinedData = CommitDeclinedData
+    { declined :: GitDeclinedData
+    -- ^ git's exit code and its output.
     , stagedByRun :: [FilePath]
-    -- ^ The untracked named paths this run staged before git declined
-    -- the commit; they stay staged. Empty when the stage was declined.
+    -- ^ The untracked named paths this run staged before the commit; they
+    -- stay staged.
     }
     deriving stock (Eq, Show, Generic)
 
 
-instance ToJSON NotCommittedData
-
-
--- | The two writes of a @commit@ run.
-data GitWrite
-    = -- | The stage of the untracked named paths (@git add@).
-      StageWrite
-    | -- | The commit of the named paths (@git commit --only@).
-      CommitWrite
-    deriving stock (Eq, Show, Bounded, Enum, Generic)
-
-
-instance ToJSON GitWrite
+instance ToJSON CommitDeclinedData
 
 
 -- | A run that landed as planned, or wrote nothing, is done; one whose
 -- read-back differs is 'ReadBackDiffers'; one git declined failed on its
--- subject, the content a hook refused.
+-- content or its checkout: a hook failed, or git refused.
 commitExit :: CommitReport -> Exit
 commitExit = \case
     Committed _ -> Done
@@ -185,29 +188,34 @@ data CommitRefusal
       MessageTermFound TermOnLine
     | -- | git makes no commit of chosen paths while this is in progress.
       CommitBlocked InProgress
-    | -- | The path, as given, is absolute or climbs out with @..@.
+    | -- | The path, as given, is absolute or climbs above the checkout
+      -- root.
       PathNotUnder FilePath
-    | -- | git does not track the path and it has no change: ignored, a
-      -- directory, or not there.
+    | -- | The path is a directory on disk that git does not track as a
+      -- submodule: a path names a file or a link.
+      PathIsDirectory FilePath
+    | -- | git does not track the path and it has no change: ignored, or
+      -- not there.
       PathUnknown FilePath
     | -- | The path is unmerged: its conflict is not resolved.
       PathUnmerged FilePath
-    | -- | The path's deletion is staged while a file of its name is on
-      -- disk, untracked: a commit by path reads the disk, so it cannot
-      -- commit the removal.
+    | -- | The path's deletion is staged while a file is at its path on
+      -- disk: a commit by path reads the disk, so it cannot commit the
+      -- removal.
       RemovalStagedFileOnDisk FilePath
-    | -- | The path is one half of a staged rename whose other half is not
-      -- named: committed alone, the rename's other half stays staged.
+    | -- | The path is one half of a rename (staged, or in the work tree)
+      -- whose other half is not named: committed alone, the rename's
+      -- other half stays behind.
       RenameHalf RenameHalfData
     deriving stock (Eq, Show)
 
 
--- | A staged rename named by one half.
+-- | A rename named by one half.
 data RenameHalfData = RenameHalfData
     { named :: FilePath
-    -- ^ The half named.
-    , other :: FilePath
-    -- ^ The half not named.
+    -- ^ The half named, from the checkout root.
+    , otherFromDirectory :: FilePath
+    -- ^ The half not named, as it is typed from the working directory.
     }
     deriving stock (Eq, Show)
 
@@ -219,24 +227,28 @@ commitRefusalExit _ = Refused
 
 -- | Why @commit@ could not run, or could not read its commit back.
 data CommitError
-    = -- | A read before the writes failed, or git could not run at all.
+    = -- | A read before the writes failed, or git could not run for a
+      -- read or a write.
       CommitGitFailed GitFailure
     | -- | The message file could not be read.
       MessageFileUnread FileFailure
-    | -- | A read after the commit landed failed: the commit may be there,
+    | -- | What is at a named path on disk could not be read.
+      PathUnread FileFailure
+    | -- | A read after git took the commit failed: the commit is there,
       -- unchecked.
       CommitUnreadBack GitFailure
     deriving stock (Eq, Show)
 
 
 -- | A message file that is not there is the call's to fix; one the disk
--- would not read, and a read git could not make, are 'Unreachable'; a
--- commit that landed and could not be read back is 'ReadBackDiffers',
--- to be checked by hand.
+-- would not read, a named path whose kind the disk would not give, and a
+-- read git could not make, are 'Unreachable'; a commit that landed and
+-- could not be read back is 'ReadBackDiffers', to be checked by hand.
 commitErrorExit :: CommitError -> Exit
 commitErrorExit = \case
     CommitGitFailed failure -> gitFailureExit failure
     MessageFileUnread failure
         | failure.problem == Missing -> UsageError
         | otherwise -> Unreachable
+    PathUnread _ -> Unreachable
     CommitUnreadBack _ -> ReadBackDiffers

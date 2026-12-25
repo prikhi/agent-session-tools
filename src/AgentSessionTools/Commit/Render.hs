@@ -3,11 +3,11 @@ line per path; the named paths with no change as @unchanged@ lines; the
 paths still staged after the commit, counted under a @WARN@ line, at
 most 'stillStagedShown' of them listed; for a commit whose read-back
 differs, one line per difference; for a write git declined, git's
-stderr as an indented block, then the paths this run staged. The
-tool's own words are ASCII; what it echoes (a path, the subject, git's
-stderr) goes through 'plainText', and git's stderr through 'bodyLines'
-(a control that would break a line is shown as @?@); the JSON form
-keeps them exact.
+stderr, then its stdout, as an indented block, then the paths this run
+staged. The tool's own words are ASCII; what it echoes (a path, the
+subject, git's output) goes through 'plainText', and git's output
+through 'bodyLines' (a control that would break a line is shown as
+@?@); the JSON form keeps them exact.
 -}
 module AgentSessionTools.Commit.Render
     ( renderCommit
@@ -20,12 +20,12 @@ import Data.List.NonEmpty qualified as NE
 import Data.Text qualified as T
 
 import AgentSessionTools.Commit.Types
-    ( CommitDifference (..)
+    ( CommitDeclinedData (..)
+    , CommitDifference (..)
     , CommitDiffersData (..)
     , CommitReport (..)
     , CommittedData (..)
-    , GitWrite (..)
-    , NotCommittedData (..)
+    , Decline (..)
     , TermOnLine (..)
     )
 import AgentSessionTools.Git (GitDeclinedData (..))
@@ -55,28 +55,31 @@ renderCommit = \case
             ("FAIL: committed " <> shortSha differs.committed.sha <> ", but the read-back differs")
                 : map differenceLine (NE.toList differs.differences)
                     <> committedLines differs.committed
-    NotCommitted declined ->
+    NotCommitted (StageDeclined declined) -> T.unlines $ declinedLines "add" declined
+    NotCommitted (CommitDeclined declined) ->
         T.unlines $
-            ( "FAIL: git did not commit (git "
-                <> writeWord declined.write
-                <> " exited "
-                <> showText declined.declined.code.unNonZeroExit
-                <> ")"
-            )
-                : bodyLines declined.declined.stderr
-                    <> ["staged by this run: " <> plainText (T.pack path) | path <- declined.stagedByRun]
+            declinedLines "commit" declined.declined
+                <> ["staged by this run: " <> plainText (T.pack path) | path <- declined.stagedByRun]
     NothingToCommit unchanged ->
         T.unlines $
             "OK: nothing to commit; every named path is unchanged"
                 : map pathLine (NE.toList unchanged)
-  where
-    writeWord = \case
-        StageWrite -> "add"
-        CommitWrite -> "commit"
+
+
+-- | The verdict of a write git declined, then git's stderr and stdout as
+-- one indented block. From @add@, exit 1 and the stderr @lint failed@,
+-- @FAIL: git did not commit (git add exited 1)@ then @    lint failed@.
+declinedLines :: Text -> GitDeclinedData -> [Text]
+declinedLines write declined =
+    ("FAIL: git did not commit (git " <> write <> " exited " <> showText declined.code.unNonZeroExit <> ")")
+        : bodyLines declined.stderr
+            <> bodyLines declined.stdout
 
 
 -- | The lines under a commit's verdict: each path it holds, each named
--- path that had no change, then the paths still staged.
+-- path that had no change, then the paths still staged. From the paths
+-- @a.txt@, the unchanged @t.txt@ and nothing staged, @    a.txt@ then
+-- @unchanged: t.txt@.
 committedLines :: CommittedData -> [Text]
 committedLines landed =
     map pathLine landed.paths
@@ -85,7 +88,9 @@ committedLines landed =
 
 
 -- | The paths still staged: none, or a @WARN@ line with their count,
--- at most 'stillStagedShown' paths, and a line counting the rest.
+-- at most 'stillStagedShown' paths, and a line counting the rest. From
+-- @b.txt@ alone, @WARN: 1 path still staged, left out of this commit@
+-- then @    b.txt@.
 stagedLines :: [FilePath] -> [Text]
 stagedLines [] = []
 stagedLines staged =
@@ -104,11 +109,13 @@ stillStagedShown :: Int
 stillStagedShown = 10
 
 
--- | One difference of the read-back.
+-- | One difference of the read-back. From @MissingPath "a"@, @missing
+-- a@; from @NotNamedPath "c"@, @also committed, not named: c@.
 differenceLine :: CommitDifference -> Text
 differenceLine = \case
     MissingPath path -> "missing " <> plainText (T.pack path)
-    NotNamedPath path -> "not named " <> plainText (T.pack path)
+    NotNamedPath path -> "also committed, not named: " <> plainText (T.pack path)
+    StagedAfterCommit path -> "staged again after the commit: " <> plainText (T.pack path)
     TermInCommittedMessage found -> "term " <> renderTerm found.term <> " on line " <> showText found.line
 
 

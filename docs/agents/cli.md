@@ -14,7 +14,7 @@ here, and each says where the repository checks it.
   tool echoes but did not write (a log's tail, a dirty-tree row, a
   process's argv, a body's line, a transcript turn's line, a model's
   name, a subagent's description, a census row's sample or hint, a
-  committed path, a commit's subject, git's stderr) keeps
+  committed path, a commit's subject, git's output) keeps
   its characters in the text form,
   ASCII or not, except the controls (every one but the tab) and the line
   and paragraph separators, each shown as `?` since it breaks or hides a
@@ -141,7 +141,7 @@ codes; the parse-table test reads every command's `--help`.
 | exit | meaning | what the agent does |
 | --- | --- | --- |
 | 0 | done: the report printed, the gate passed, the write landed as planned | continue |
-| 1 | the subject failed: a red required check, a gate that exited nonzero or vanished, a broken doctor line, a private term found that no `[[private.allow]]` entry of the profile in use allows (see Writes, below), a file the branch adds whose name a `[scratch]` pattern of the profile in use matches (`scan`), a commit git declined after the pre-checks passed (a hook failed: `commit`, its report carrying git's stderr) | read the report and fix the subject |
+| 1 | the subject failed: a red required check, a gate that exited nonzero or vanished, a broken doctor line, a private term found that no `[[private.allow]]` entry of the profile in use allows (see Writes, below), a file the branch adds whose name a `[scratch]` pattern of the profile in use matches (`scan`), a stage or a commit git declined after the pre-checks passed (`commit`: a hook failed, or git refused; the report carries git's output) | read the report and fix the subject |
 | 2 | the call or the profile is what to fix: a usage or profile error, an allow entry naming a path that is not a tracked file the scan reads (a regular or executable file git tracks, or a symbolic link), a call naming a pull request GitHub does not have (`pr ready` refuses first with 3: its one search cannot tell a missing number from another's), or a file the call names that is not there; a read may have run, nothing was written | fix the call or the profile, or what the stop line names |
 | 3 | refused before any write, by a pre-check or by GitHub's own refusal of the write (a 401 or 403 on a write, a 409 or a 422, or a mutation answered with `errors`); the message names the next command when one exists | run the next command, or fix what the refusal names |
 | 4 | not finished: the subject is still running (a wait's bound elapsed, or a status read found it pending); state saved where the command keeps state | call again, or wait |
@@ -434,27 +434,41 @@ What a poll of `gate wait` sees, the first row that fits winning:
     normalized (`BodyEmpty`, with no next command; an empty body is
     allowed at `pr open` alone).
 - `commit --message-file FILE PATH...` writes to the checkout, not to
-  GitHub, so it has no `--dry-run` (the entry "`--dry-run` and the
-  printing interpreter are for what posts to GitHub" holds why; its
-  Doubts, a local write hard to undo, does not fit: a commit is undone by
-  `git reset --soft HEAD~1` while unpushed, and the tool never pushes). It runs every
-  pre-check first and prints every refusal at once, exit 3, no next line:
-  the message file not UTF-8, empty, or holding a term; a merge or a
-  cherry-pick in progress; a named path absolute or climbing out with
-  `..`, unknown to git with no change, unmerged, its removal staged with
-  its file on disk, or one half of a staged rename whose other half is
-  not named. A path is read from the current directory, as git reads one.
-  A named path with no change is unchanged, not refused (the Errors law's
-  unchanged write); with every one unchanged nothing is written. It stages
-  the untracked named paths and commits the named paths alone (`git
-  commit --only`, each path as `:(literal)<path>`, the hooks run), then
-  reads the commit back: the paths it holds, its message (checked for the
-  terms again) and what stays staged, another hand's, under a `WARN` line.
-  A read-back that differs exits 5; one that fails after the commit
-  landed exits 5 too, its stop line saying the commit may have landed,
-  with `git -C '<root>' show --stat HEAD` as the next command; a write git
-  declines (a hook failed) exits 1, the report carrying git's stderr and
-  the paths the run staged, which stay staged. Checked by
+  GitHub, so it has no `--dry-run`: a commit is undone by `git reset
+  --soft HEAD~1` while unpushed, and the tool never pushes (the entry
+  "`commit` commits the named paths alone, refuses what a commit by path
+  cannot do, and reads the commit back" engages the `--dry-run` entry's
+  Doubts). Each PATH names a file, a link or a submodule, never a
+  directory or a glob, read from the current directory as git reads a
+  path, its `..` resolved against it; a named path is committed as it is
+  on disk, its staged and unstaged changes alike. It runs every pre-check
+  first and prints every refusal at once, exit 3: the message file not
+  UTF-8, empty, or holding a term; a merge or a cherry-pick in progress;
+  a named path absolute or climbing out of the checkout, a directory,
+  one git does not track with no change (ignored, or not there), an
+  unmerged one, one whose removal is staged while a file is at its path,
+  or one half of a rename (staged, or in the work tree) whose other half
+  is not named. No refusal prints a next line, since each fix is an edit
+  of the message file, the checkout or the call: a merge or a
+  cherry-pick is finished or aborted with git itself, and the removal's
+  stop line says to move the file aside for the commit. A named path
+  whose work tree equals `HEAD` is unchanged, not refused (the Errors
+  law's unchanged write); with every one unchanged nothing is written. It
+  stages the untracked named paths and commits the named paths alone
+  (`git commit --only`, each path as `:(literal)<path>`, the hooks run),
+  then reads the commit back: the paths it changes, its message (checked
+  for the terms again) and what stays staged for other paths, under a
+  `WARN` line, which alone exits 0. A read-back that differs exits 5 and
+  the commit stays as made, for the caller to check by hand: a changed
+  named path the commit lacks, a path it holds that was not named, a
+  committed path staged again after the commit (a hook that changed the
+  file and staged it), or a term in the committed message (a `line N` is
+  that message's). A read-back read that fails after git took the commit
+  exits 5 too, its stop line saying git made the commit and it could not
+  be read back, with `git -C '<root>' show --stat HEAD` as the next
+  command. A write git declines (a hook failed, or git refused: a held
+  `index.lock`, say) exits 1, the report carrying git's stderr and stdout
+  and the paths the run staged, which stay staged. Checked by
   `AgentSessionTools.CommitTest`, `AgentSessionTools.Commit.DecisionsTest`,
   the commit cases of `AgentSessionTools.GitTest` and the stop lines in
   `AgentSessionTools.RenderTest`.

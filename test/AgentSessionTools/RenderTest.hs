@@ -1252,10 +1252,11 @@ stopTests =
                            , CommitBlocked MergeInProgress
                            , CommitBlocked CherryPickInProgress
                            , PathNotUnder "../a"
+                           , PathIsDirectory "docs"
                            , PathUnknown "notes.txt"
                            , PathUnmerged "a.txt"
-                           , RemovalStagedFileOnDisk "msg2.txt"
-                           , RenameHalf RenameHalfData {named = "new.hs", other = "old.hs"}
+                           , RemovalStagedFileOnDisk "gone.txt"
+                           , RenameHalf RenameHalfData {named = "sub/new.hs", otherFromDirectory = "../old.hs"}
                            ]
             )
             @?= [ "agent-session-tools: commit: the message file is not UTF-8 (msg.txt); its bytes stop being UTF-8"
@@ -1267,16 +1268,18 @@ stopTests =
                     <> " during a merge; finish or abort it first."
                 , "agent-session-tools: commit: a cherry-pick is in progress (/w); git makes no commit of chosen"
                     <> " paths during a cherry-pick; finish or abort it first."
-                , "agent-session-tools: commit: ../a is absolute or climbs out with .. (/w); name it from the"
-                    <> " working directory, inside the checkout."
+                , "agent-session-tools: commit: ../a is absolute or climbs out of the checkout (/w); name it from"
+                    <> " the working directory, as a path inside the checkout."
+                , "agent-session-tools: commit: docs is a directory (/w); name each file in it to commit, never the"
+                    <> " directory."
                 , "agent-session-tools: commit: nothing to commit at notes.txt (/w); git does not track it and it"
-                    <> " has no change: ignored, a directory, or not there."
+                    <> " has no change: ignored, or not there."
                 , "agent-session-tools: commit: a.txt is unmerged (/w); resolve it and stage it first."
-                , "agent-session-tools: commit: msg2.txt's removal is staged and the file is on disk (/w); a commit"
+                , "agent-session-tools: commit: gone.txt's removal is staged and the file is on disk (/w); a commit"
                     <> " by path reads the disk, so move the file aside, commit, and move it back."
-                , "agent-session-tools: commit: new.hs is one half of a staged rename (/w); name old.hs too."
+                , "agent-session-tools: commit: sub/new.hs is one half of a rename (/w); name ../old.hs too."
                 ]
-    , testCase "commit: a read failed names doctor; a file unread, none; a landed commit unread, git show" $ do
+    , testCase "commit: a read failed names doctor; a file or a path unread, none; a commit unread, git show" $ do
         let gitMissing = GitUnavailable $ ProgramNotFound "git"
         T.lines (renderStop $ commitStop "commit" exampleProfile "/w" $ CommitGitFailed gitMissing)
             @?= [ "agent-session-tools: commit: git could not answer (/w); git is not installed or not on the PATH;"
@@ -1287,13 +1290,17 @@ stopTests =
             @?= [ "agent-session-tools: commit: the message file could not be read (/w/msg.txt); it does not exist;"
                     <> " check the path."
                 ]
+        T.lines (renderStop $ commitStop "commit" Nothing "/w" $ PathUnread $ FileFailure "/w/a.txt" NoPermission)
+            @?= [ "agent-session-tools: commit: a named path could not be read (/w/a.txt); permission denied;"
+                    <> " check its permissions."
+                ]
         let unread =
                 commitStop "commit" Nothing "/w/my repo" $
                     CommitUnreadBack $
                         GitUnavailable $
                             ProgramNotFound "git"
         assertContains
-            "agent-session-tools: commit: the commit may have landed, and it could not be read back (/w/my repo); "
+            "agent-session-tools: commit: git made the commit, and it could not be read back (/w/my repo); "
             (renderStop unread)
         assertContains "; check it by hand.\nnext: git -C '/w/my repo' show --stat HEAD\n" $ renderStop unread
     ]

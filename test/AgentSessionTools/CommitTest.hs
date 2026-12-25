@@ -1,31 +1,36 @@
 {- | The @commit@ command on the fakes, through its public surface alone
 (the pure decisions are "AgentSessionTools.Commit.DecisionsTest", inside
 the fence). The world holds one checkout at the builders' root: @a.txt@
-modified in the work tree, @b.txt@ staged by another hand, @new.txt@
+modified in the work tree, @b.txt@ staged for another path, @new.txt@
 untracked, and the message file @msg.txt@ at the root; the commit it
 reads back is @c@, holding @a.txt@ and @new.txt@ with a clean message,
 @b.txt@ still staged after it. Cases: committed (its golden), the stage
 and the commit asked for with the message file's absolute path and the
-paths from the root; from a subdirectory; nothing to commit (its
-golden) and an unchanged path beside a changed one; each refusal beside
-the case that passes, and several at once, with no write made; the
-read-back differing (its golden); git declining the commit (its golden)
-and the stage; the errors; the request count; the exit lists tied both
-ways; the text forms.
+paths from the root; from a subdirectory, @../@ included; nothing to
+commit (its golden), an unchanged path beside a changed one, and a path
+whose work tree equals @HEAD@ though a row names it (@MM@, @AD@); both
+halves of a rename; each refusal beside the case that passes, and
+several at once, with no write made; a submodule committed though it is
+a directory; the read-back differing (its golden), a committed path
+staged again among it; git declining the commit (its golden) and the
+stage (its golden); the errors, git that could not run at either write
+and a named path's kind unread among them; the request count; the exit
+lists tied both ways; the text forms.
 
 Coverage gaps: the wiring ("Console.AgentSessionTools.Command.Commit")
 is outside the suite's reach, and four of its lines feed the command:
-the terms, every profile's through @scanTerms setting.profiles@
-(@scanTerms@ is tested in "AgentSessionTools.ScanTest"); the checkout
-root (@checkout.root@) and the working directory (@cwd@) handed in
-'CommitInput', which these cases pass themselves; the run with no
-profile in use, since @locate@ is called with no profile required; and
-the stops' printing (@orStop@ and @orStops@ calling @commitStop@ and
-@commitRefusalStops@, whose lines are "AgentSessionTools.RenderTest"'s).
-Their live runs at the close: a message holding a term of a profile not
-in use refused; a path named from a subdirectory committed under its
-path from the root; a run in a checkout no profile names committing;
-two refusals printing two stop lines.
+the terms, every profile's through @scanTerms profiles@ (@scanTerms@ is
+tested in "AgentSessionTools.ScanTest"); the checkout root (@root@, from
+@checkoutRoot@ alone, no origin read) and the working directory (@cwd@)
+handed in 'CommitInput', which these cases pass themselves; the run with
+no profile in use, since @everyProfile@ reads every profile and requires
+none; and the stops' printing (@orStop@ and @orStops@ calling
+@commitStop@ and @commitRefusalStops@, whose lines are
+"AgentSessionTools.RenderTest"'s). Their live runs at the close: a
+message holding a term of a profile not in use refused; a path named
+from a subdirectory committed under its path from the root; a run in a
+checkout no profile names, and in one with no @origin@ remote,
+committing; two refusals printing two stop lines.
 -}
 module AgentSessionTools.CommitTest
     ( tests
@@ -51,14 +56,14 @@ import AgentSessionTools.Build (bodyOnDisk, fullSha, root, term)
 import AgentSessionTools.Cli.Commit (commitExitHelp, commitRequests)
 import AgentSessionTools.Commit (CommitInput (..), commitPaths)
 import AgentSessionTools.Commit.Types
-    ( CommitDifference (..)
+    ( CommitDeclinedData (..)
+    , CommitDifference (..)
     , CommitDiffersData (..)
     , CommitError (..)
     , CommitRefusal (..)
     , CommitReport (..)
     , CommittedData (..)
-    , GitWrite (..)
-    , NotCommittedData (..)
+    , Decline (..)
     , RenameHalfData (..)
     , TermOnLine (..)
     , commitErrorExit
@@ -113,6 +118,9 @@ tests =
         ]
 
 
+-- | The runs that commit or find nothing to commit: the writes asked
+-- for, the paths placed from the working directory, and the paths with
+-- no change against @HEAD@.
 commitTests :: [TestTree]
 commitTests =
     [ testCase "the named paths committed: the untracked one staged first, the message file absolute, read back" $ do
@@ -126,28 +134,28 @@ commitTests =
                 ]
         exitCode (commitExit report) @?= exitCode Done
     , testCase "a tracked path alone stages nothing: the commit is the one write" $ do
-        let (result, _, calls) =
-                commitOn (heldWith $ \held -> held {commitPaths = Map.fromList [(commitC, ["a.txt"])]}) $
-                    withPaths ("a.txt" :| [])
+        let (result, _, calls) = commitOn (world `withCommitPaths` ["a.txt"]) $ withPaths ("a.txt" :| [])
         report <- assertRight result >>= assertRight
         assertEqual "the paths the commit holds" ["a.txt"] $ committedPaths report
         calls @?= [CommittedOnly CommittedOnlyData {messageFile = root </> "msg.txt", paths = "a.txt" :| []}]
     , testCase "from a subdirectory: the paths and the message file read from it, the paths committed from root" $ do
         let inSub = root </> "sub"
             held =
-                ( heldWith $ \checkout ->
-                    checkout
-                        { status = [row Unmodified Modified "sub/x.hs"]
-                        , statusReads = []
-                        , commitPaths = Map.fromList [(commitC, ["sub/x.hs"])]
-                        }
-                )
+                (rowsBefore [row Unmodified Modified "sub/x.hs"] `withCommitPaths` ["sub/x.hs"])
                     { disk = Map.fromList [(inSub </> "msg.txt", bodyOnDisk "Edit x\n")]
                     }
             (result, _, calls) = commitOn held anInput {directory = inSub, paths = "./x.hs" :| []}
         report <- assertRight result >>= assertRight
         assertEqual "the paths the commit holds" ["sub/x.hs"] $ committedPaths report
         calls @?= [CommittedOnly CommittedOnlyData {messageFile = inSub </> "msg.txt", paths = "sub/x.hs" :| []}]
+    , testCase "from a subdirectory, ../a.txt commits the checkout's a.txt" $ do
+        let inSub = root </> "sub"
+            held =
+                (world `withCommitPaths` ["a.txt"]) {disk = Map.fromList [(inSub </> "msg.txt", bodyOnDisk "Edit a\n")]}
+            (result, _, calls) = commitOn held anInput {directory = inSub, paths = "../a.txt" :| []}
+        report <- assertRight result >>= assertRight
+        assertEqual "the paths the commit holds" ["a.txt"] $ committedPaths report
+        calls @?= [CommittedOnly CommittedOnlyData {messageFile = inSub </> "msg.txt", paths = "a.txt" :| []}]
     , testCase "every named path unchanged: nothing to commit, nothing written" $ do
         let (result, _, calls) = commitOn world $ withPaths ("tracked.txt" :| [])
         report <- assertRight result >>= assertRight
@@ -156,26 +164,60 @@ commitTests =
         filter isWrite calls @?= []
         exitCode (commitExit report) @?= exitCode Done
     , testCase "an unchanged path beside a changed one: listed as unchanged, the changed one committed" $ do
-        let held = heldWith $ \checkout -> checkout {commitPaths = Map.fromList [(commitC, ["a.txt"])]}
-            (result, _, calls) = commitOn held $ withPaths ("a.txt" :| ["tracked.txt"])
+        let (result, _, calls) = commitOn (world `withCommitPaths` ["a.txt"]) $ withPaths ("a.txt" :| ["tracked.txt"])
         report <- assertRight result >>= assertRight
         case report of
             Committed committed -> assertEqual "the unchanged paths" ["tracked.txt"] committed.unchanged
             other -> assertFailure $ "expected Committed, got " <> show other
         calls @?= [CommittedOnly CommittedOnlyData {messageFile = root </> "msg.txt", paths = "a.txt" :| []}]
-    , testCase "both halves of a staged rename named: committed together" $ do
+    , testCase "a change staged then put back (MM) alone: nothing to commit, nothing written" $ do
+        let held = rowsBeforeAsHead [row Modified Modified "a.txt"] ["a.txt"]
+            (result, _, calls) = commitOn held $ withPaths ("a.txt" :| [])
+        report <- assertRight result >>= assertRight
+        report @?= NothingToCommit ("a.txt" :| [])
+        assertEqual "no write is made for a path whose work tree equals HEAD" [] $ filter isWrite calls
+    , testCase "MM beside a changed path: the MM path unchanged, the changed one committed" $ do
         let held =
-                heldWith $ \checkout ->
-                    checkout
-                        { statusReads = [[renamed "new.hs" "old.hs"], []]
-                        , commitPaths = Map.fromList [(commitC, ["new.hs", "old.hs"])]
-                        }
-            (result, _, _) = commitOn held $ withPaths ("new.hs" :| ["old.hs"])
+                rowsBeforeAsHead [row Modified Modified "a.txt", row Unmodified Modified "tracked.txt"] ["a.txt"]
+                    `withCommitPaths` ["tracked.txt"]
+            (result, _, calls) = commitOn held $ withPaths ("a.txt" :| ["tracked.txt"])
+        report <- assertRight result >>= assertRight
+        case report of
+            Committed committed -> assertEqual "the MM path is unchanged" ["a.txt"] committed.unchanged
+            other -> assertFailure $ "expected Committed, got " <> show other
+        calls @?= [CommittedOnly CommittedOnlyData {messageFile = root </> "msg.txt", paths = "tracked.txt" :| []}]
+    , testCase "a new file staged then deleted (AD): unchanged, nothing written" $ do
+        let held = rowsBeforeAsHead [row Added Deleted "a.txt"] ["a.txt"]
+            (result, _, calls) = commitOn held $ withPaths ("a.txt" :| [])
+        report <- assertRight result >>= assertRight
+        report @?= NothingToCommit ("a.txt" :| [])
+        assertEqual "no write is made for an AD path" [] $ filter isWrite calls
+    , testCase "both halves of a staged rename named: committed together, in one call" $ do
+        let held = rowsAround [renamed "new.hs" "old.hs"] [] `withCommitPaths` ["new.hs", "old.hs"]
+            (result, _, calls) = commitOn held $ withPaths ("new.hs" :| ["old.hs"])
         report <- assertRight result >>= assertRight
         assertEqual "the paths the commit holds" ["new.hs", "old.hs"] $ committedPaths report
+        calls @?= [CommittedOnly CommittedOnlyData {messageFile = root </> "msg.txt", paths = "new.hs" :| ["old.hs"]}]
+    , testCase "a submodule git tracks is committed, though it is a directory on disk" $ do
+        let held =
+                ( heldWith $ \checkout ->
+                    checkout
+                        { statusReads = [row Unmodified Modified "m"] :| [[]]
+                        , tracked = [TrackedFile {path = "m", kind = Submodule}]
+                        , pathsByCommit = Map.fromList [(commitC, ["m"])]
+                        }
+                )
+                    { disk = Map.fromList [(root </> "msg.txt", bodyOnDisk "Move m\n"), (root </> "m/x", "x\n")]
+                    }
+            (result, _, calls) = commitOn held $ withPaths ("m" :| [])
+        report <- assertRight result >>= assertRight
+        assertEqual "the paths the commit holds" ["m"] $ committedPaths report
+        calls @?= [CommittedOnly CommittedOnlyData {messageFile = root </> "msg.txt", paths = "m" :| []}]
     ]
 
 
+-- | Each refusal beside the case that passes, and several at once, with
+-- no write made.
 refusalTests :: [TestTree]
 refusalTests =
     [ testCase "the message: not UTF-8 alone; else empty, and each private term hit" $ do
@@ -191,26 +233,58 @@ refusalTests =
             >>= (@?= [CommitBlocked MergeInProgress])
         refusalsOn (heldWith $ \held -> held {inProgress = Just CherryPickInProgress}) anInput
             >>= (@?= [CommitBlocked CherryPickInProgress])
-    , testCase "a path absolute or climbing out with .., as given" $
+    , testCase "a path absolute or climbing out of the checkout, as given" $
         refusalsOn world (withPaths ("/srv/elsewhere" :| ["../a.txt"]))
             >>= (@?= [PathNotUnder "/srv/elsewhere", PathNotUnder "../a.txt"])
     , testCase "a path git does not track with no change: unknown" $
         refusalsOn world (withPaths ("missing.txt" :| [])) >>= (@?= [PathUnknown "missing.txt"])
+    , testCase "an untracked nested repository named as n/: refused as a directory, nothing written" $ do
+        let held = rowsBefore [row Untracked Untracked "n/"] `withDisk` [("n/x", "x\n")]
+        refusals <- refusalsOn held (withPaths ("n/" :| []))
+        assertEqual "the directory is refused" [PathIsDirectory "n"] refusals
+    , testCase "a tracked directory named: refused as a directory" $ do
+        let withDocs checkout = checkout {tracked = [TrackedFile {path = "docs/a.txt", kind = RegularFile}]}
+            held = heldWith withDocs `withDisk` [("docs/a.txt", "a\n")]
+        refusalsOn held (withPaths ("docs" :| [])) >>= (@?= [PathIsDirectory "docs"])
     , testCase "an unmerged path" $
         refusalsOn (rowsBefore [row Unmerged Unmerged "a.txt"]) (withPaths ("a.txt" :| []))
             >>= (@?= [PathUnmerged "a.txt"])
-    , testCase "a removal staged with its file on disk, after git rm --cached" $
+    , testCase "a removal staged with its file on disk and untracked, after git rm --cached" $
         refusalsOn
-            (rowsBefore [row Deleted Unmodified "a.txt", row Untracked Untracked "a.txt"])
+            (rowsBefore [row Deleted Unmodified "a.txt", row Untracked Untracked "a.txt"] `withDisk` [("a.txt", "a\n")])
             (withPaths ("a.txt" :| []))
             >>= (@?= [RemovalStagedFileOnDisk "a.txt"])
+    , testCase "a removal staged after git rm --cached, the file ignored (no row) and on disk: refused" $ do
+        let held = rowsBefore [row Deleted Unmodified "secret.env"] `withDisk` [("secret.env", "two\n")]
+        refusals <- refusalsOn held (withPaths ("secret.env" :| []))
+        assertEqual "the removal with a file at its path is refused" [RemovalStagedFileOnDisk "secret.env"] refusals
+    , testCase "a removal staged with nothing at its path: committed" $ do
+        let held = rowsAround [row Deleted Unmodified "gone.txt"] [] `withCommitPaths` ["gone.txt"]
+            (result, _, calls) = commitOn held $ withPaths ("gone.txt" :| [])
+        report <- assertRight result >>= assertRight
+        assertEqual "the paths the commit holds" ["gone.txt"] $ committedPaths report
+        calls @?= [CommittedOnly CommittedOnlyData {messageFile = root </> "msg.txt", paths = "gone.txt" :| []}]
     , testCase "one half of a staged rename, either half named" $ do
         refusalsOn (rowsBefore [renamed "new.hs" "old.hs"]) (withPaths ("new.hs" :| []))
-            >>= (@?= [RenameHalf RenameHalfData {named = "new.hs", other = "old.hs"}])
+            >>= (@?= [RenameHalf RenameHalfData {named = "new.hs", otherFromDirectory = "old.hs"}])
         refusalsOn (rowsBefore [renamed "new.hs" "old.hs"]) (withPaths ("old.hs" :| []))
-            >>= (@?= [RenameHalf RenameHalfData {named = "old.hs", other = "new.hs"}])
+            >>= (@?= [RenameHalf RenameHalfData {named = "old.hs", otherFromDirectory = "new.hs"}])
+    , testCase "a work-tree rename (mv, then git add -N) named by its new half: refused naming the old" $
+        refusalsOn
+            (rowsBefore [(renamed "c.txt" "a.txt") {index = Unmodified, workTree = Renamed}])
+            (withPaths ("c.txt" :| []))
+            >>= (@?= [RenameHalf RenameHalfData {named = "c.txt", otherFromDirectory = "a.txt"}])
+    , testCase "from a subdirectory, the rename stop names the other half as typed there" $ do
+        let inDocs = root </> "docs"
+            held =
+                (rowsBefore [renamed "docs/new.txt" "old/old.txt"])
+                    { disk = Map.fromList [(inDocs </> "msg.txt", bodyOnDisk "Move\n")]
+                    }
+        refusalsOn held anInput {directory = inDocs, paths = "new.txt" :| []}
+            >>= (@?= [RenameHalf RenameHalfData {named = "docs/new.txt", otherFromDirectory = "../old/old.txt"}])
     , testCase "every refusal at once: the message's, then the block, then the paths in order; nothing written" $ do
-        let held = (messageOf "") {checkout = (\c -> c {inProgress = Just MergeInProgress}) <$> world.checkout}
+        let blocked checkout = checkout {inProgress = Just MergeInProgress}
+            held = (messageOf "") {checkout = blocked <$> world.checkout}
             (result, _, calls) = commitOn held $ withPaths ("missing.txt" :| ["../x"])
         refusals <- assertRight result >>= assertLeft
         NE.toList refusals
@@ -220,14 +294,15 @@ refusalTests =
     ]
 
 
+-- | The read-back that differs, and git declining either write.
 declineTests :: [TestTree]
 declineTests =
     [ testCase "a read-back that differs: a path missing, one not named, a term in the committed message" $ do
         let held =
                 heldWith $ \checkout ->
                     checkout
-                        { commitPaths = Map.fromList [(commitC, ["a.txt", "hook.txt"])]
-                        , commitMessages = Map.fromList [(commitC, "Add a\n\nsecret-host")]
+                        { pathsByCommit = Map.fromList [(commitC, ["a.txt", "hook.txt"])]
+                        , messagesByCommit = Map.fromList [(commitC, "Add a\n\nsecret-host")]
                         }
             (result, _, _) = commitOn held anInput
         report <- assertRight result >>= assertRight
@@ -241,23 +316,40 @@ declineTests =
             other -> assertFailure $ "expected CommitDiffers, got " <> show other
         assertGolden "commit-differs.json" report
         exitCode (commitExit report) @?= exitCode ReadBackDiffers
-    , testCase "git declining the commit: its stderr reported, the staged path listed, no read-back" $ do
-        let held = heldWith $ \checkout -> checkout {commitAnswer = declined}
+    , testCase "a hook that changes a committed file and stages it: the read-back differs" $ do
+        let after = [row Modified Modified "a.txt", row Modified Unmodified "b.txt"]
+            held = heldWith $ \checkout -> checkout {statusReads = worldRows :| [after]}
+            (result, _, _) = commitOn held anInput
+        report <- assertRight result >>= assertRight
+        case report of
+            CommitDiffers differs -> do
+                assertEqual
+                    "the committed path staged again is a difference"
+                    [StagedAfterCommit "a.txt"]
+                    (NE.toList differs.differences)
+                assertEqual "the still-staged list leaves the committed path out" ["b.txt"] $
+                    differs.committed.stillStaged
+            other -> assertFailure $ "expected CommitDiffers for a committed path staged again, got " <> show other
+    , testCase "git declining the commit: its output reported, the staged path listed, no read-back" $ do
+        let held = heldWith $ \checkout -> checkout {commitAnswer = Right declined}
             (result, _, calls) = commitOn held anInput
         report <- assertRight result >>= assertRight
-        report @?= NotCommitted NotCommittedData {write = CommitWrite, declined = hookFailed, stagedByRun = ["new.txt"]}
+        report @?= NotCommitted (CommitDeclined CommitDeclinedData {declined = hookFailed, stagedByRun = ["new.txt"]})
         assertGolden "commit-not-committed.json" report
         length (filter isWrite calls) @?= 2
         exitCode (commitExit report) @?= exitCode SubjectFailed
-    , testCase "git declining the stage: no commit asked for, nothing staged by the run" $ do
-        let held = heldWith $ \checkout -> checkout {stageAnswer = declined}
+    , testCase "git declining the stage: no commit asked for" $ do
+        let held = heldWith $ \checkout -> checkout {stageAnswer = Right declined}
             (result, _, calls) = commitOn held anInput
         report <- assertRight result >>= assertRight
-        report @?= NotCommitted NotCommittedData {write = StageWrite, declined = hookFailed, stagedByRun = []}
+        report @?= NotCommitted (StageDeclined hookFailed)
+        assertGolden "commit-stage-declined.json" report
         filter isWrite calls @?= [StagedPaths ("new.txt" :| [])]
+        exitCode (commitExit report) @?= exitCode SubjectFailed
     ]
 
 
+-- | The errors, and every 'CommitError' through 'commitErrorExit'.
 errorTests :: [TestTree]
 errorTests =
     [ testCase "a message file not there: the call's to fix, exit 2" $ do
@@ -274,8 +366,26 @@ errorTests =
             CommitGitFailed (GitExited exited) -> exited.read @?= ReadPrefix
             other -> assertFailure $ "expected CommitGitFailed, got " <> show other
         exitCode (commitErrorExit failure) @?= exitCode Unreachable
+    , testCase "a named path whose kind the disk will not give: PathUnread, exit 6, nothing written" $ do
+        let held = world {kindRefused = \path -> if path == root </> "a.txt" then Just NoPermission else Nothing}
+            (result, _, calls) = commitOn held anInput
+        failure <- assertLeft result
+        failure @?= PathUnread (FileFailure (root </> "a.txt") NoPermission)
+        exitCode (commitErrorExit failure) @?= exitCode Unreachable
+        filter isWrite calls @?= []
+    , testCase "git that could not run at the stage, or at the commit: CommitGitFailed, exit 6, no read-back" $ do
+        let missing = Left $ ProgramNotFound "git"
+            (atStage, _, stageCalls) = commitOn (heldWith $ \checkout -> checkout {stageAnswer = missing}) anInput
+            (atCommit, _, commitCalls) = commitOn (heldWith $ \checkout -> checkout {commitAnswer = missing}) anInput
+        stageFailure <- assertLeft atStage
+        stageFailure @?= CommitGitFailed (GitUnavailable $ ProgramNotFound "git")
+        assertEqual "the stage is the one write asked for" 1 (length $ filter isWrite stageCalls)
+        commitFailure <- assertLeft atCommit
+        commitFailure @?= CommitGitFailed (GitUnavailable $ ProgramNotFound "git")
+        assertEqual "the stage and the commit were asked for" 2 (length $ filter isWrite commitCalls)
+        exitCode (commitErrorExit commitFailure) @?= exitCode Unreachable
     , testCase "a read-back failing after the commit landed: CommitUnreadBack, exit 5" $ do
-        let held = heldWith $ \checkout -> checkout {commitPaths = Map.empty}
+        let held = heldWith $ \checkout -> checkout {pathsByCommit = Map.empty}
             (result, _, calls) = commitOn held anInput
         failure <- assertLeft result
         case failure of
@@ -292,6 +402,7 @@ errorTests =
     ]
 
 
+-- | The exit list tied both ways, and the request count.
 lawTests :: [TestTree]
 lawTests =
     [ testCase "the exits the reports, the refusals and the errors produce are exactly the help's list" $ do
@@ -301,8 +412,9 @@ lawTests =
                     [ Committed landed
                     , NothingToCommit ("a.txt" :| [])
                     , CommitDiffers CommitDiffersData {committed = landed, differences = MissingPath "a.txt" :| []}
-                    , NotCommitted NotCommittedData {write = CommitWrite, declined = hookFailed, stagedByRun = []}
+                    , NotCommitted (StageDeclined hookFailed)
                     ]
+            -- 2 and 6 are every command's, so the help's list leaves them out.
             errorExits = filter (`notElem` [UsageError, Unreachable]) $ map (commitErrorExit . fst) everyCommitError
             produced = reportExits <> [commitRefusalExit $ MessageEmpty :| []] <> errorExits
         sort (nub $ map exitCode produced) @?= sort (map (exitCode . fst) commitExitHelp)
@@ -313,6 +425,7 @@ lawTests =
     ]
 
 
+-- | The text form of each report.
 textTests :: [TestTree]
 textTests =
     [ testCase "committed: the verdict with the short sha, the count and the subject, the paths, the staged WARN" $ do
@@ -340,21 +453,33 @@ textTests =
                             , differences =
                                 MissingPath "new.txt"
                                     :| [ NotNamedPath "hook.txt"
+                                       , StagedAfterCommit "a.txt"
                                        , TermInCommittedMessage TermOnLine {line = 3, term = term "x"}
                                        ]
                             }
         assertContains ("FAIL: committed " <> T.take 7 commitShaText <> ", but the read-back differs\n") text
-        assertContains "missing new.txt\nnot named hook.txt\nterm x on line 3\n" text
-    , testCase "declined: git's stderr indented, a control in it folded, the staged paths after" $ do
-        let failed = GitDeclinedData {code = exit1, stderr = "lint failed\r\nbad\x1b[0m line\n"}
-            text =
-                renderCommit $
-                    NotCommitted NotCommittedData {write = CommitWrite, declined = failed, stagedByRun = ["new.txt"]}
+        assertContains
+            ( "missing new.txt\nalso committed, not named: hook.txt\nstaged again after the commit: a.txt\n"
+                <> "term x on line 3\n"
+            )
+            text
+    , testCase "declined: git's output indented, a control in it shown as ? and a CR ending a line dropped" $ do
+        let failed = GitDeclinedData {code = exit1, stderr = "lint failed\r\nbad\x1b[0m line\n", stdout = ""}
+            decline = CommitDeclinedData {declined = failed, stagedByRun = ["new.txt"]}
+            text = renderCommit $ NotCommitted $ CommitDeclined decline
         assertVerdictAscii text
         assertContains "FAIL: git did not commit (git commit exited 1)\n" text
         assertContains "\n    lint failed\n    bad?[0m line\n" text
         assertContains "\nstaged by this run: new.txt\n" text
         assertNotContains "\r" text
+    , testCase "declined: git's stderr's lines, then its stdout's" $ do
+        let failed = GitDeclinedData {code = exit1, stderr = "from stderr\n", stdout = "nothing to commit\n"}
+            text = renderCommit $ NotCommitted $ CommitDeclined CommitDeclinedData {declined = failed, stagedByRun = []}
+        assertContains "\n    from stderr\n    nothing to commit\n" text
+    , testCase "a declined stage: git add in the verdict, git's output, no staged line" $ do
+        let text = renderCommit $ NotCommitted $ StageDeclined hookFailed
+        assertContains "FAIL: git did not commit (git add exited 1)\n    lint failed\n" text
+        assertNotContains "staged by this run" text
     ]
 
 
@@ -402,31 +527,35 @@ everyCommitError =
     [ (CommitGitFailed $ GitUnavailable $ ProgramNotFound "git", Unreachable)
     , (MessageFileUnread $ FileFailure "/f" Missing, UsageError)
     , (MessageFileUnread $ FileFailure "/f" NoPermission, Unreachable)
+    , (PathUnread $ FileFailure "/f" NoPermission, Unreachable)
     , (CommitUnreadBack $ GitUnavailable $ ProgramNotFound "git", ReadBackDiffers)
     ]
 
 
 -- | The main world: the checkout with @a.txt@ modified, @b.txt@ staged
--- by another hand and @new.txt@ untracked, then @b.txt@ alone staged
+-- for another path and @new.txt@ untracked, then @b.txt@ alone staged
 -- after the commit; @tracked.txt@ tracked with no change; the commit @c@
 -- holding @a.txt@ and @new.txt@ with the message @Add a@; the message
--- file at the root.
+-- file at the root. The fake moves no ref, so HEAD is set to the commit
+-- the run reads back.
 world :: World
 world =
     emptyWorld
         { checkout =
             Just
                 (fakeCheckout root "git@github.test:example-org/example-repo.git" commitC)
-                    { status = before
-                    , statusReads = [before, [row Modified Unmodified "b.txt"]]
+                    { statusReads = worldRows :| [[row Modified Unmodified "b.txt"]]
                     , tracked = [TrackedFile {path, kind = RegularFile} | path <- ["a.txt", "b.txt", "tracked.txt"]]
-                    , commitPaths = Map.fromList [(commitC, ["a.txt", "new.txt"])]
-                    , commitMessages = Map.fromList [(commitC, "Add a\n\nWhy.")]
+                    , pathsByCommit = Map.fromList [(commitC, ["a.txt", "new.txt"])]
+                    , messagesByCommit = Map.fromList [(commitC, "Add a\n\nWhy.")]
                     }
         , disk = Map.fromList [(root </> "msg.txt", bodyOnDisk "Add a\n\nWhy.\n")]
         }
-  where
-    before = [row Unmodified Modified "a.txt", row Modified Unmodified "b.txt", row Untracked Untracked "new.txt"]
+
+
+-- | The main world's rows before the commit.
+worldRows :: [StatusRow]
+worldRows = [row Unmodified Modified "a.txt", row Modified Unmodified "b.txt", row Untracked Untracked "new.txt"]
 
 
 -- | The main world with its checkout changed.
@@ -434,9 +563,35 @@ heldWith :: (FakeCheckout -> FakeCheckout) -> World
 heldWith change = world {checkout = change <$> world.checkout}
 
 
--- | The main world with the status rows before the commit replaced.
+-- | The main world with the status rows before the commit, and after it,
+-- replaced.
+rowsAround :: [StatusRow] -> [StatusRow] -> World
+rowsAround rows after = heldWith $ \held -> held {statusReads = rows :| [after]}
+
+
+-- | The main world with the status rows replaced, before the commit and
+-- after it.
 rowsBefore :: [StatusRow] -> World
-rowsBefore rows = heldWith $ \held -> held {status = rows, statusReads = []}
+rowsBefore rows = heldWith $ \held -> held {statusReads = rows :| []}
+
+
+-- | The main world with the status rows replaced, and the named paths
+-- whose work tree equals @HEAD@ though a row names them.
+rowsBeforeAsHead :: [StatusRow] -> [FilePath] -> World
+rowsBeforeAsHead rows asHead = heldWith $ \held -> held {statusReads = rows :| [], workTreeAsHead = asHead}
+
+
+-- | A world whose commit @c@ reads back holding the paths.
+withCommitPaths :: World -> [FilePath] -> World
+withCommitPaths held paths =
+    held {checkout = (\checkout -> checkout {pathsByCommit = Map.fromList [(commitC, paths)]}) <$> held.checkout}
+
+
+-- | A world with files on disk beside the message file, each from the
+-- root.
+withDisk :: World -> [(FilePath, Text)] -> World
+withDisk held files =
+    held {disk = Map.union held.disk $ Map.fromList [(root </> path, bodyOnDisk text) | (path, text) <- files]}
 
 
 -- | The main world with the message file holding the text.
@@ -505,7 +660,7 @@ declined = WriteDeclined hookFailed
 
 -- | A pre-commit hook's failure.
 hookFailed :: GitDeclinedData
-hookFailed = GitDeclinedData {code = exit1, stderr = "lint failed\n"}
+hookFailed = GitDeclinedData {code = exit1, stderr = "lint failed\n", stdout = ""}
 
 
 -- | Exit code 1.

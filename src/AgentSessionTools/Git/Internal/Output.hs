@@ -1,22 +1,21 @@
-{- | What git prints, parsed: the rows of @git status@, the entries of
-@git ls-files --stage@, the records of @git log@ and the added lines of
-@git log -p@, each with the type it reads into beside it, and a
-NUL-ended listing of paths, read into plain paths; and what a write
-answered ('GitWriteExit': taken, or declined with its exit code and its
-stderr), which operation in progress blocks a commit of chosen paths
-('InProgress'), where a branch stands on the remote ('RemoteStanding')
-and the origin URL git printed less an http(s) userinfo
-('withoutUserInfo'). Beside the types: 'isFile', which tracked kinds are
+{- | What git prints, parsed: the entries of @git ls-files --stage@, the
+records of @git log@ and the added lines of @git log -p@ (with that
+read's arguments, 'addedLinesArguments', and the commits a log read
+covers, 'logRange'), each with the type it reads into beside it, and a
+NUL-ended listing of paths, read
+into plain paths (the rows of @git status@ are
+"AgentSessionTools.Git.Internal.Status"); and what a write answered
+('GitWriteExit': taken, or declined with its exit code and its output),
+which operation in progress blocks a commit of chosen paths
+('InProgress'), where a branch stands on the remote ('RemoteStanding'),
+the origin URL git printed less an http(s) userinfo ('withoutUserInfo')
+and the ref a merge base is taken against ('BaseRef',
+'defaultBaseRef'). Beside the types: 'isFile', which tracked kinds are
 files the scan reads; 'allowEntryMayName', which kinds an allow entry
 may name; and 'quotedByGit', whether git quoted a path it printed. Pure.
 -}
 module AgentSessionTools.Git.Internal.Output
-    ( StatusRow (..)
-    , StatusLetter (..)
-    , statusLetter
-    , statusLetterChar
-    , parseStatusRows
-    , TrackedFile (..)
+    ( TrackedFile (..)
     , TrackedKind (..)
     , parseTrackedKind
     , isFile
@@ -26,6 +25,8 @@ module AgentSessionTools.Git.Internal.Output
     , parseCommits
     , AddedLine (..)
     , quotedByGit
+    , addedLinesArguments
+    , logRange
     , parseAddedLines
     , parseNulPaths
     , GitWriteExit (..)
@@ -33,9 +34,11 @@ module AgentSessionTools.Git.Internal.Output
     , InProgress (..)
     , RemoteStanding (..)
     , withoutUserInfo
+    , BaseRef (..)
+    , defaultBaseRef
     ) where
 
-import Data.Aeson (FromJSON, ToJSON)
+import Data.Aeson (ToJSON)
 import Data.List (isPrefixOf)
 import Data.Maybe (fromMaybe)
 import Data.Text (Text)
@@ -44,120 +47,7 @@ import Text.Read (readMaybe)
 
 import Data.Text qualified as T
 
-import AgentSessionTools.GitHub.Types (NonZeroExit, Sha, parseSha)
-
-
--- | One row of @git status@: the two status columns and the path. Its
--- JSON form is the gate record's, which keeps the rows of a dirty tree.
-data StatusRow = StatusRow
-    { index :: StatusLetter
-    -- ^ The first column: the index against @HEAD@.
-    , workTree :: StatusLetter
-    -- ^ The second column: the work tree against the index.
-    , path :: FilePath
-    -- ^ The path, relative to the root; for a rename or a copy, the new
-    -- one.
-    , renamedFrom :: Maybe FilePath
-    -- ^ The old path of a rename or a copy.
-    }
-    deriving stock (Eq, Show, Generic)
-
-
-instance ToJSON StatusRow
-
-
-instance FromJSON StatusRow
-
-
--- | A status column's value; the letter is git's (@git-status(1)@, the
--- short format).
-data StatusLetter
-    = -- | A space.
-      Unmodified
-    | -- | @M@
-      Modified
-    | -- | @T@
-      TypeChanged
-    | -- | @A@
-      Added
-    | -- | @D@
-      Deleted
-    | -- | @R@
-      Renamed
-    | -- | @C@
-      Copied
-    | -- | @U@
-      Unmerged
-    | -- | @?@
-      Untracked
-    | -- | @!@
-      Ignored
-    deriving stock (Eq, Show, Bounded, Enum, Generic)
-
-
-instance ToJSON StatusLetter
-
-
-instance FromJSON StatusLetter
-
-
--- | A status column from git's letter; a letter git does not document is
--- refused by name.
-statusLetter :: Char -> Either Text StatusLetter
-statusLetter = \case
-    ' ' -> Right Unmodified
-    'M' -> Right Modified
-    'T' -> Right TypeChanged
-    'A' -> Right Added
-    'D' -> Right Deleted
-    'R' -> Right Renamed
-    'C' -> Right Copied
-    'U' -> Right Unmerged
-    '?' -> Right Untracked
-    '!' -> Right Ignored
-    other -> Left $ "not a status letter: " <> T.singleton other
-
-
--- | A status column as git's letter: 'statusLetter' read back, so
--- 'Modified' is @M@ and 'Unmodified' a space.
-statusLetterChar :: StatusLetter -> Char
-statusLetterChar = \case
-    Unmodified -> ' '
-    Modified -> 'M'
-    TypeChanged -> 'T'
-    Added -> 'A'
-    Deleted -> 'D'
-    Renamed -> 'R'
-    Copied -> 'C'
-    Unmerged -> 'U'
-    Untracked -> '?'
-    Ignored -> '!'
-
-
--- | The rows of @git status --porcelain=v1 -z@, which stands for the
--- design's @--short@: porcelain v1 is the short format frozen against the
--- user's configuration, and @-z@ keeps a path whole, unquoted
--- (@git-status(1)@). Each entry is the two letters, a space and the
--- path, ended by NUL; a rename or copy entry is followed by the old path
--- as its own NUL-ended field. From @ M a.txt\\0R  new.txt\\0old.txt\\0??
--- b\\0@ the rows are @a.txt@ modified in the work tree, @new.txt@ renamed
--- from @old.txt@, and @b@ untracked.
-parseStatusRows :: Text -> Either Text [StatusRow]
-parseStatusRows raw = go $ filter (not . T.null) $ T.splitOn "\0" raw
-  where
-    go [] = Right []
-    go (entry : rest) = do
-        (index, workTree, path) <- fields entry
-        if index `elem` [Renamed, Copied] || workTree `elem` [Renamed, Copied]
-            then case rest of
-                old : rest' -> (StatusRow {index, workTree, path, renamedFrom = Just $ T.unpack old} :) <$> go rest'
-                [] -> Left $ "a rename of " <> T.pack path <> " names no old path"
-            else (StatusRow {index, workTree, path, renamedFrom = Nothing} :) <$> go rest
-    fields entry = case T.unpack $ T.take 3 entry of
-        [indexLetter, treeLetter, ' ']
-            | T.length entry > 3 ->
-                (,,T.unpack (T.drop 3 entry)) <$> statusLetter indexLetter <*> statusLetter treeLetter
-        _ -> Left $ "not a status entry: " <> entry
+import AgentSessionTools.GitHub.Types (Branch (..), NonZeroExit, Sha (..), parseSha)
 
 
 -- | One entry of git's index: its path and what kind of entry it is.
@@ -289,6 +179,53 @@ quotedByGit :: FilePath -> Bool
 quotedByGit = ("\"" `isPrefixOf`)
 
 
+-- | The arguments of the added-lines read, after @git -C <root>@: the
+-- patch log of the commits in 'logRange', as 'parseAddedLines' reads it.
+-- From no base, the arguments end @HEAD --@.
+addedLinesArguments :: Maybe Sha -> [Text]
+addedLinesArguments base =
+    -- Each -c sets a key for this one git run and overrides the
+    -- checkout's and the user's config; nothing is written
+    -- (@git(1)@, @-c@).
+    -- core.quotePath=false prints a non-ASCII path in a +++ header
+    -- raw, as ls-files -z lists it, so the path matches its tracked
+    -- entry (@git-config(1)@, @core.quotePath@).
+    -- diff.suppressBlankEmpty=false is git's default, set here to
+    -- override a checkout or user config that turns it on:
+    -- parseAddedLines needs an empty context line's leading space
+    -- (@git-config(1)@, @diff.suppressBlankEmpty@).
+    -- log.showRoot=true is git's default, set here to override a
+    -- config that turns it off: with it off git prints no patch for
+    -- the root commit, so the read would miss a root commit's added
+    -- lines: with no base, the first commit's; with a base, those
+    -- of any root commit a merge brought into the range
+    -- (@git-config(1)@, @log.showRoot@).
+    -- The closing -- is the rule of the comment above CommitsSince in
+    -- "AgentSessionTools.Git".
+    [ "-c"
+    , "core.quotePath=false"
+    , "-c"
+    , "diff.suppressBlankEmpty=false"
+    , "-c"
+    , "log.showRoot=true"
+    , "log"
+    , "-p"
+    , "--no-prefix"
+    , "--no-color"
+    , "--no-ext-diff"
+    , "--format=%x00%H"
+    , logRange base
+    , "--"
+    ]
+
+
+-- | The commits a log read covers: those after the base up to @HEAD@, or
+-- every commit @HEAD@ reaches with no base. From no base it is @HEAD@;
+-- from the base @a0b1...@, @a0b1.....HEAD@.
+logRange :: Maybe Sha -> Text
+logRange = maybe "HEAD" (\sha -> sha.unSha <> "..HEAD")
+
+
 -- | The added lines of @git -c core.quotePath=false
 -- -c diff.suppressBlankEmpty=false -c log.showRoot=true log -p
 -- --no-prefix --no-color --no-ext-diff --format=%x00%H@: each commit's
@@ -410,7 +347,8 @@ parseNulPaths = map T.unpack . filter (not . T.null) . T.splitOn "\0"
 data GitWriteExit
     = -- | git exited zero: the write landed.
       WriteTaken
-    | -- | git exited nonzero: nothing of this write landed.
+    | -- | git exited nonzero: no commit was made (a declined stage may
+      -- have staged some of its paths).
       WriteDeclined GitDeclinedData
     deriving stock (Eq, Show, Generic)
 
@@ -426,6 +364,9 @@ data GitDeclinedData = GitDeclinedData
     -- ^ What git wrote to stderr, whole, decoded leniently: its own
     -- lines and those of the hooks it ran, whose stdout git sends there
     -- too.
+    , stdout :: Text
+    -- ^ What git wrote to stdout, whole, decoded leniently: git's own
+    -- reason when it finds nothing to commit.
     }
     deriving stock (Eq, Show, Generic)
 
@@ -472,3 +413,21 @@ withoutUserInfo url = case T.breakOn "://" url of
         , not (T.null host) ->
             scheme <> "://" <> host <> path
     _ -> url
+
+
+-- | The ref the merge base is taken against: @origin/<branch>@ for the
+-- branch the caller compares with (the profile's default base for
+-- @scan@, the open's base for @pr open@), @origin/HEAD@ without one. Its
+-- JSON form is the ref's text.
+newtype BaseRef = BaseRef {unBaseRef :: Text}
+    deriving stock (Eq, Ord, Show)
+    deriving newtype (ToJSON)
+
+
+-- | The base ref for a branch to compare with (a profile's default base,
+-- or the open's base), or @origin/HEAD@ without one (the tool's own
+-- checkout, say).
+defaultBaseRef :: Maybe Branch -> BaseRef
+defaultBaseRef = \case
+    Just branch -> BaseRef $ "origin/" <> branch.unBranch
+    Nothing -> BaseRef "origin/HEAD"

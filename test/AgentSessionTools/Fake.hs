@@ -43,11 +43,11 @@ module AgentSessionTools.Fake
     , groupTimeout
     ) where
 
-import Control.Monad (unless)
+import Control.Monad (forM_, unless)
 import Data.Bifunctor (bimap, first)
 import Data.ByteString (ByteString)
 import Data.List (isPrefixOf, isSuffixOf, nub, sort, sortOn, stripPrefix)
-import Data.List.NonEmpty (NonEmpty)
+import Data.List.NonEmpty (NonEmpty (..), nonEmpty)
 import Data.Map.Strict (Map)
 import Data.Maybe (fromMaybe, mapMaybe)
 import Data.Ord (Down (..))
@@ -57,6 +57,7 @@ import Effectful (Eff, (:>))
 import Effectful.Dispatch.Dynamic (interpret, interpret_, localSeqUnlift, reinterpret_)
 import Effectful.State.Static.Local (State, get, gets, modify, runState)
 
+import Data.List.NonEmpty qualified as NE
 import Data.Map.Strict qualified as Map
 
 import AgentSessionTools.Clock (Clock (..))
@@ -66,6 +67,7 @@ import AgentSessionTools.Git
     , BaseRef
     , Commit (..)
     , Git (..)
+    , GitDeclinedData (..)
     , GitExitedData (..)
     , GitFailure (..)
     , GitRead (..)
@@ -284,22 +286,29 @@ data FakeCheckout = FakeCheckout
     -- no base, every file of @HEAD@). A base not here fails the read, so
     -- a test sees both which base the read asked about and whether it
     -- was made; real git with no base lists the tree and does not fail.
-    , statusReads :: [[StatusRow]]
+    , statusReads :: NonEmpty [StatusRow]
     -- ^ What the successive reads of the status with each untracked file
     -- listed answer, in order, each read consuming one and the last
-    -- repeating: the rows before a commit, then after it. Empty: every
-    -- such read answers 'status'.
+    -- repeating: the rows before a commit, then after it. That read
+    -- answers from here alone, never from 'status'.
     , inProgress :: Maybe InProgress
     -- ^ The operation in progress that blocks a commit of chosen paths.
-    , commitPaths :: Map Sha [FilePath]
-    -- ^ The paths each commit holds; a commit not here fails the read.
-    , commitMessages :: Map Sha Text
-    -- ^ Each commit's message; a commit not here fails the read.
-    , stageAnswer :: GitWriteExit
-    -- ^ What the stage answers.
-    , commitAnswer :: GitWriteExit
-    -- ^ What the commit answers; the fake moves no ref, so a test sets
-    -- 'headSha' to the commit it reads back.
+    , pathsByCommit :: Map Sha [FilePath]
+    -- ^ The paths each commit changes, as the read-back reads them; a
+    -- commit not here fails the read.
+    , messagesByCommit :: Map Sha Text
+    -- ^ Each commit's message, as the read-back reads it; a commit not
+    -- here fails the read.
+    , stageAnswer :: Either ProcessFailure GitWriteExit
+    -- ^ What the stage answers: git that could not run, or its answer.
+    , commitAnswer :: Either ProcessFailure GitWriteExit
+    -- ^ What the commit answers: git that could not run, or its answer;
+    -- the fake moves no ref, so a test sets 'headSha' to the commit it
+    -- reads back.
+    , workTreeAsHead :: [FilePath]
+    -- ^ The named paths whose work tree equals @HEAD@ though a row names
+    -- them; the read of the paths that differ from @HEAD@ answers every
+    -- other named path.
     }
 
 
@@ -318,12 +327,13 @@ fakeCheckout root origin headSha =
         , history = []
         , added = []
         , addedFiles = Map.empty
-        , statusReads = []
+        , statusReads = [] :| []
         , inProgress = Nothing
-        , commitPaths = Map.empty
-        , commitMessages = Map.empty
-        , stageAnswer = WriteTaken
-        , commitAnswer = WriteTaken
+        , pathsByCommit = Map.empty
+        , messagesByCommit = Map.empty
+        , stageAnswer = Right WriteTaken
+        , commitAnswer = Right WriteTaken
+        , workTreeAsHead = []
         }
 
 
@@ -725,8 +735,9 @@ runProcessFake = interpret $ \environment -> \case
 -- | The world's one checkout: a directory under its root is answered
 -- from it; any other directory is no repository, as git says it (exit
 -- 128). The two writes are logged as 'StagedPaths' and 'CommittedOnly'
--- and answer as the checkout scripts them; they change nothing the reads
--- answer, which the checkout scripts too.
+-- and answer as the checkout scripts them (outside the checkout, git's
+-- decline with exit 128); they change nothing the reads answer, which the
+-- checkout scripts too.
 runGitFake :: (FakeState es) => Eff (Git : es) a -> Eff es a
 runGitFake = interpret_ $ \case
     CheckoutRoot cwd -> inCheckout cwd ReadRoot $ \held -> held.root
@@ -740,34 +751,36 @@ runGitFake = interpret_ $ \case
                 | remote == sha -> PushedAtCommit
                 | otherwise -> PushedElsewhere remote
     StatusRows root -> inCheckout root ReadStatus $ \held -> held.status
-    -- The next of the scripted reads, the last repeating, else the rows.
+    -- The next of the scripted reads, the last repeating.
     StatusRowsEachFile root -> do
         answered <- inCheckout root ReadStatusEachFile $ \held -> held.statusReads
         case answered of
             Left failure -> pure $ Left failure
-            Right [] -> inCheckout root ReadStatusEachFile $ \held -> held.status
-            Right (next : rest) -> do
-                unless (null rest) $
-                    modify $
-                        \world -> world {checkout = (\held -> held {statusReads = rest}) <$> world.checkout}
+            Right (next :| rest) -> do
+                forM_ (nonEmpty rest) $ \later ->
+                    modify $ \world -> world {checkout = (\held -> held {statusReads = later}) <$> world.checkout}
                 pure $ Right next
+    -- Every named path but those whose work tree the checkout holds as
+    -- HEAD's; a HEAD the fake holds is never unborn.
+    ChangedFromHead root paths -> inCheckout root ReadChangedFromHead $ \held ->
+        Just [path | path <- NE.toList paths, path `notElem` held.workTreeAsHead]
     -- The directory's path under the root, as git spells it: empty at the
     -- root, with a closing slash below it.
     DirectoryPrefix directory -> inCheckout directory ReadPrefix $ \held ->
         maybe "" (<> "/") $ stripPrefix (held.root <> "/") directory
     PartialCommitBlock root -> inCheckout root ReadInProgress $ \held -> held.inProgress
     PathsOfCommit root sha -> do
-        answered <- inCheckout root ReadCommitPaths $ \held -> Map.lookup sha held.commitPaths
+        answered <- inCheckout root ReadCommitPaths $ \held -> Map.lookup sha held.pathsByCommit
         pure $ answered >>= maybe (Left $ noCommit ReadCommitPaths sha) Right
     MessageOfCommit root sha -> do
-        answered <- inCheckout root ReadCommitMessage $ \held -> Map.lookup sha held.commitMessages
+        answered <- inCheckout root ReadCommitMessage $ \held -> Map.lookup sha held.messagesByCommit
         pure $ answered >>= maybe (Left $ noCommit ReadCommitMessage sha) Right
     StagePaths root paths -> do
         modify (StagedPaths paths :)
-        inCheckout root ReadRoot $ \held -> held.stageAnswer
+        written <$> inCheckout root ReadRoot (.stageAnswer)
     CommitOnly root messageFile paths -> do
         modify (CommittedOnly CommittedOnlyData {messageFile, paths} :)
-        inCheckout root ReadRoot $ \held -> held.commitAnswer
+        written <$> inCheckout root ReadRoot (.commitAnswer)
     TrackedFiles root -> inCheckout root ReadTracked $ \held -> held.tracked
     MergeBase root base -> inCheckout root ReadMergeBase $ \held -> Map.lookup base held.bases
     CommitsSince root base -> inCheckout root ReadCommits $ \held -> since base held
@@ -777,6 +790,12 @@ runGitFake = interpret_ $ \case
         answered <- inCheckout root ReadAddedFiles $ \held -> Map.lookup base held.addedFiles
         pure $ answered >>= maybe (Left $ unknown base) Right
   where
+    -- A write's answer as the real interpreter gives it: git that could
+    -- not run is the write's one failure, and a directory outside the
+    -- checkout is git's own decline (exit 128), never a read's failure.
+    written = \case
+        Right scripted -> first GitUnavailable scripted
+        Left _ -> Right $ WriteDeclined GitDeclinedData {code = code128, stderr = notARepository <> "\n", stdout = ""}
     -- The read of a base the checkout's map lacks, failed with a line
     -- naming the base asked about, so a red says which read was made.
     unknown base =
