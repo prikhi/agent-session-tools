@@ -184,8 +184,9 @@ sortReply status retryAfter =
 - Plain words: ordinary words, one clause per sentence, no coined noun
   without its teaching in the same sentence.
 - Tables for facts that enumerate; lists for parallel items; prose only to
-  introduce. A list the pages enumerate lives in one place, as the Process
-  law of `AGENTS.md` says.
+  introduce. A list the pages enumerate lives in one place; every other
+  place points at it and carries none of its items (the one-home law line
+  of the Process group of `AGENTS.md`).
 - `.markdownlint.jsonc` is tuned for readers of the raw text: one heading
   style, `-` bullets, blank lines around headings, lists and code, no line
   length limit. Checked by `markdownlint-cli2`, in `nix flake check`.
