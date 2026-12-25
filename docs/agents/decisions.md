@@ -9155,72 +9155,97 @@ case checks for the three reads alone.
 
 ## 2026-12-24: An issue session triages by a stated rule, its decision text is the design, and a feature issue's design round runs before the build
 
+Supersedes, in part, the entry "A session of either queue claims an
+issue the same way, the close checklist reads without the tracker, and
+the briefs have a page": its pick of the lowest-numbered unassigned
+issue and its reading of an issue's body as the block.
+
 The owner's ruling, after the session asked whether it could pick,
 design and build issues with no number given: the triage, the design of
-a feature issue and its approval are the session's; the owner's own call
+a feature issue and its approval are the session's. The owner's own call
 is the repository's visibility, the owner's rule store and skills, and a
-re-scope or a cancel of an issue, named in a sweep body; nothing else.
-Other projects' sessions file issues for their one need, while the tool
-serves every project, so what an issue asks and what is built may
-differ in how generic or abstract it is. The pages now say, in the
-readings table and the Review table section of `docs/agents/process.md`
-and the decision-text core and the reader template of
-`docs/agents/briefs.md`:
+re-scope or a cancel of an issue, named in a sweep body. In the issue
+queue nothing else is the owner's. Other projects' sessions file issues
+for their one need, while the tool serves every project, so what an
+issue asks and what is built may differ in how generic or abstract it
+is. The pages now say, in `docs/agents/process.md` (the claim rule, the
+readings table under The two queues, the Review table section, the
+owner's line), in `docs/agents/briefs.md` (the decision-text core, the
+`<round>` names, the reader template's design-round arm) and in the
+sweep-run word of `AGENTS.md`:
 
-- The pick: the given issue, else the oldest handed-off one, else the
-  first by a triage rule written with its counts in the decision text at
-  pickup: recurrence (the census row's sessions count the issue covers),
-  then the open issues it blocks, then age. The lowest number alone was a
-  queue, not a reason.
-- The issue's body is the reason, not the spec; the decision text the
-  session writes at pickup is the design (the class, the null, profile
-  data against code, the shape, the entries it engages, the filer's ask
-  covered or not). No design document is kept: after the merge the text
-  is history, in this log's entry and the pull request body.
-- A feature issue (a command, a flag, a state file or a profile key) has
-  a design round, `rd`, before the build: the law pass, coherence and
-  adversarial over the decision text, adversarial arguing the null (do
-  nothing, or use what exists). A design that passes the theorem and its
-  round is built with no stop for the owner, who reads after the merge.
-- The line between a decision and a re-scope: a build that covers the
-  filer's ask and more is a decision, recorded (the previous entry's
-  widening is the instance); a build that does not cover it is a
-  re-scope, the owner's. The session builds nothing for that issue,
-  appends a line to `Sweep: Re-scope` (an issue no run fixes) and picks
-  again; the pickup passes over the issues its lines name, and a sweep
-  run's close names its open lines in its body, which is the sweep body
-  the owner rules in.
+- The pick: the given issue, else the handed-off one updated longest ago,
+  else the first by the triage rule, written with its counts in the
+  decision text. The rule is recurrence first (the largest sessions count
+  of the census rows the issue covers, the previous close's candidate
+  lines naming each row's covering issue), then the count of open issues
+  it blocks, then age, which breaks only a tie. Both lists pass over the
+  issue `Sweep: Re-scope`, over each issue one of its lines opens with,
+  and over an issue blocked by an open one.
+- The issue's body is the reason, not the spec, except a `Sweep:` issue,
+  whose lines stay its spec. The decision text the session writes at
+  pickup is the design. It holds the body quoted, the filer's ask (the
+  need and the behaviour asked for, not the shape proposed), the triage
+  counts, the class, the theorem's three tests, the null, profile data
+  against code, the shape and the entries it engages. No design document
+  is kept: the text is quoted whole in the pull request body and in the
+  last commit message of a handoff or a hold's stop, and after the merge
+  it is history there and in this log.
+- A feature issue (a build that adds a command, a flag, a state file or a
+  profile key) has a design round, `rd`, before the build. Its readers are
+  the law pass, coherence and adversarial, over the decision text; the
+  adversarial reader argues the null (do nothing, or use what exists) and
+  the three tests, and checks that the design covers the filer's ask. The
+  round has no re-pass. A design that passes the three tests and the round
+  is built with no stop for the owner, who reads the merged pull request.
+- The line between a decision and the owner's call: a build that covers
+  the filer's ask and more is a decision, recorded. The entry "A git read
+  whose command takes paths after its revisions ends its arguments with
+  `--`" is the first instance. A design that does not cover the whole of
+  the ask, fails a theorem test or whose null holds is the owner's call,
+  a re-scope or a cancel. The session then builds no more for the issue
+  and releases its claim: a fixed `Released:` comment, which the recheck
+  counts as ending a claim, then the unassign. It appends a line to
+  `Sweep: Re-scope`, an issue no run takes, and names that line in its
+  next pull request body. A session given the issue stops; any other
+  picks again. A sweep run's close names every open line in its body,
+  which is where the owner rules.
 
-Reason: the session reads every open issue against the theorem already
-(the readings table's theorem read), the decision text is written at
-every pickup, and the review rows exist, so the owner's stamp before each
-build would be the one step that waits, and a design that the three
-tests and a fresh adversarial reader passed is what the stamp would
-check; a design round over a decision text is cheaper than one over a
-built diff that the null would have refused.
+Reason: the triage reads each candidate against the theorem at pickup,
+the decision text is written at every pickup and the review rows exist,
+so an owner's stamp before each build would be the one step that waits.
+A design that the three tests and a fresh adversarial reader passed is
+what that stamp would check, and a design round over a decision text is
+cheaper than a round over a built diff that the null would have refused.
+The triage order follows the theorem's own first test: recurrence is what
+makes a procedure a command. A blocker goes before what it blocks, since
+the blocked work would build on it, and age only breaks a tie, since a
+low number says when an issue was filed, not what it is worth. The design
+round binds feature issues alone: a fix mends what the tree already holds
+under a design that passed, and its round one reads the fix.
 
 Refused: a design document per feature issue in the repository (the
-owner's ruling: nothing to maintain; it matches the entry "A session of
-either queue claims an issue the same way, the close checklist reads
-without the tracker, and the briefs have a page", which refused a
-mirror of the design's unshipped sections in the repository); the
-owner's stamp before the build (the ruling's first option taken over the
-second); the lowest-numbered issue as the pick (a queue, not a reason);
-a re-scope line on a sweep issue of an existing kind (its lines are
-fixes a sweep run makes, while a re-scope line is the owner's to rule,
-so it gets its own issue that no run takes); a comment on the
-re-scoped issue (nothing checks a comment posted through `gh`, the
-claim entry's reason); a re-pass of the design round (the build's round
-one reads the result, and a finding the design round left is caught
-there).
+owner's ruling: nothing to maintain; it agrees with the superseded
+entry's refusal of a mirror of the design's unshipped sections in the
+repository); the owner's stamp before the build (the ruling's first
+option taken over the second); the lowest-numbered issue as the pick (a
+queue, not a reason); a re-scope line on one of the sweep issues whose
+lines a sweep run fixes (a re-scope line is the owner's to rule, not a
+fix); a comment on the issue in place of the line (the pick reads bodies
+and never comments, and nothing checks a comment posted through `gh`,
+which is why the release comment's text is fixed); a session's own
+re-scope of an issue (the owner's line); a re-pass of the design round
+(the build's round one reads the result).
 
 Doubts: the place of a re-scope line, `Sweep: Re-scope`, is the
-session's reading of "named in a sweep body", the ruling naming no
-issue; recurrence reads the previous close's verdict lines for which
-issue covers which census row, so an issue no close has judged counts
-zero until one does; "a feature issue" is told from a fix by what the
-build adds (a command, a flag, a state file or a profile key), and an
-issue that does both is a feature issue; the design round's cost (eight
-law readers, coherence and adversarial) is paid before every feature
-build, and the next audit reads whether its findings moved any build;
-this change was made in the session's second run, on the owner's word.
+session's reading of "named in a sweep body", since the ruling names no
+issue. The lines reach a sweep run's body only when a sweep run closes,
+and an issue session's own next body may be the only body naming a line
+until then. An issue no candidate line names counts zero recurrence until
+a close judges its row. An owner who removes a line and leaves the issue
+as filed has ruled "build as filed", and nothing stops a later session
+appending the same line again from the same design. The design round's
+cost (eight law readers, coherence and adversarial) is paid before every
+feature build, and the next audit reads whether its findings moved any
+build. This change was made in the session's second run, on the owner's
+word.

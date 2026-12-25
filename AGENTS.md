@@ -37,7 +37,9 @@ Words these docs use, each defined once:
   later turn to that session lifts the hold, when the same run goes on
   to its close; a ticket run fills the whole review table, a
   sweep run (one sweep ticket's or sweep issue's lines as one pull
-  request) fills its sweep tier, a bundled pull request is a ticket run
+  request; the issue `Sweep: Re-scope` excepted, whose lines are the
+  owner's to rule and no run takes: `docs/agents/process.md`, The two
+  queues) fills its sweep tier, a bundled pull request is a ticket run
   unless every ticket in it is a sweep ticket, and a change with neither
   fills the whole review table as a ticket run does, with no ticket
   duties. The harness: the agent runtime that runs the session's
