@@ -81,9 +81,10 @@ the brief.
   from inside the checkout at dispatch), and the run notes' directory,
   which exists with `briefs/`, `reports/` and `receipts/` before the
   launch.
-- The law: the files to read whole (a builder: the `ls AGENTS.md
-  docs/agents/*.md` list at dispatch; a reader: the document its row
-  names, the others as the brief names), never a summary of them, except
+- The law: the files to read whole (a builder: `AGENTS.md` and the
+  documents its Read-first table's paths column names for the write
+  set's paths, listed in the brief at dispatch; a reader: the document
+  its row names, the others as the brief names), never a summary of them, except
   `docs/agents/decisions.md`, read by heading: the entries the brief
   names (the session reads the log for the places the change touches
   before it writes the brief; the pickup row and the grep-the-log
@@ -97,16 +98,18 @@ the brief.
   reads and re-reads whole each file of the list that `git diff
   --name-only <commit>..HEAD -- AGENTS.md docs/agents/` names (the
   commits since) and each that `git status --short` lists under
-  `AGENTS.md` or `docs/agents/` (the session's uncommitted edits). A reader
+  `AGENTS.md` or `docs/agents/` (the session's uncommitted edits); the
+  list is the Read-first table's for the write set, never `ls`. A reader
   is never a fork, since the law-pass row wants a reader with no context
   of the change, on a model other than the builder's.
 - The decision text (the review table's decided-scope row's word: the
   texts an implementation is checked against; for a lane, the ticket's
   block, with the design document's section while the command is
-  unshipped, or, for a `Sweep:` issue, its lines, or, for any other
-  issue, the decision text the session writes at pickup, which is the
-  design, the issue cited in it by number as its reason, and the
-  session's decisions on it),
+  unshipped, or a shipped command's block with the tree's record, or,
+  for a `Sweep:` issue, its lines, or, for any other issue, the decision
+  text the session writes at pickup, which is the design, the issue
+  cited in it by number as its reason, and the session's decisions on
+  it; the decided-scope row is the one list of these sources),
   quoted verbatim into the brief when the design document is among its
   sources, since a lane never opens the design document; a decision text
   with no such source (an issue's decision text, a shipped command's
@@ -258,7 +261,8 @@ The run notes are the session's: write nothing there but your own report,
 your list of fixes and your logs under `receipts/`, named in this brief;
 the tracker and the design document are off-limits; RETURN your ledger,
 your floats and your protocol notes in the report; never push.
-Law (read whole, never a summary): <the `ls AGENTS.md docs/agents/*.md` list,
+Law (read whole, never a summary): <`AGENTS.md` and the documents its
+Read-first table's paths column names for the write set, listed here,
 except `decisions.md` | this lane is a fork of the session (never in a
 session's second run), whose reads of that list whole at <commit> it
 holds; it re-reads whole each file of the
@@ -787,12 +791,10 @@ otherwise as printed, in the directory its `-C` names, or from the
 copy's root when it has no `-C`; one that would write outside <your
 dir>, or push, is flagged, not run.
 Seed (the texts you start from), for a law, coherence or adversarial read:
-the decision text's FILE <path> (the ticket's block, with the design
-document's section while the command is unshipped, or a `Sweep:`
-issue's lines, or, for any other issue, the session's decision text at
-pickup, the issue cited in it by number as its reason, and the
-session's decisions on it; the session's, written under the run
-notes before the dispatch), whole, never a hand-rolled checklist; <the
+the decision text's FILE <path> (the decided-scope row's sources, the
+review table of `docs/agents/process.md`, with the session's decisions
+on it; the session's, written under the run notes before the dispatch),
+whole, never a hand-rolled checklist; <the
 builder's report <path>, when a lane built the change> (its ledger is a
 claim, never a receipt); for the adversarial read, the whole diff with
 the decision text, and no settled list; for a law or coherence read,
@@ -815,10 +817,10 @@ finding, agree, widen or disagree in one sentence with the reason; then
 the stops the first reader missed, under the first reader's instruction;
 nothing else.
 Law (read whole, never a summary; a readability read has none): <the
-document your row names, whole; the others of the `ls AGENTS.md
-docs/agents/*.md` list as named, `decisions.md` by heading; for the
-reader of a row the table gives no reader of its own, the row's
-documents>;
+document your row names, whole (the law pass's list is the Read-first
+table's for the diff, the review table of `docs/agents/process.md`); the
+others as named, `decisions.md` by heading; for the reader of a row the
+table gives no reader of its own, the row's documents>;
 docs/agents/decisions.md by heading: <the entries, or, for the law pass's
 decisions reader, every entry's Refused and Doubts lines and the entries
 whose titles name the places the change touches>. For the law pass's
@@ -1163,10 +1165,9 @@ Each line, with its reason:
   clean pass says so with the methods used and an expected reading is
   no defect, where a reading that contradicts the text is the finding
   and silence alone is none; the rows the table gives no reader of
-  their own (the shape check, decided scope, compile the
-  samples, test honesty, the coinage report, architecture conformance,
-  the miss loop) are the session's own reads, or one reader's when the
-  diff is more than the session can read whole (the paragraph on readers
+  their own (the matrix's reader column in the review table of
+  `docs/agents/process.md` names them) are the session's own reads, or
+  one reader's when the diff is more than the session can read whole (the paragraph on readers
   in the review table section of `docs/agents/process.md` says so, and
   what that reader's brief holds); and coherence's row names a fresh
   reader, as the law pass's does, since a contradiction between two pages
@@ -1202,7 +1203,7 @@ Each line, with its reason:
   stops the first missed; then each ends its work: the first after its
   stops, the second after its verdicts and the stops the first missed,
   each under its own report name. A sweep run has no second reader, in
-  its round or in its re-pass (the review table's sweep column and its
-  re-pass paragraph); a ticket run's re-pass keeps the pair.
+  its round or in its re-pass (the matrix of the review table in
+  `docs/agents/process.md`); a ticket run's re-pass keeps the pair.
 - A reader never edits: its findings are reasons handed to the session,
   which decides what to do with each (the review table's law-pass row).
