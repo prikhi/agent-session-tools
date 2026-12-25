@@ -101,7 +101,9 @@ the brief.
 - The decision text (the review table's decided-scope row's word: the
   texts an implementation is checked against; for a lane, the ticket's
   block, with the design document's section while the command is
-  unshipped, or the issue's text, and the session's decisions on it),
+  unshipped, or, for an issue, the decision text the session writes at
+  pickup, which is the design, the issue's text quoted in it as its
+  reason, and the session's decisions on it),
   quoted verbatim into the brief when the design document is among its
   sources, since a lane never opens the design document; a decision text
   with no such source (an issue's text, a shipped command's block, with
@@ -628,6 +630,20 @@ the slots are the session's at dispatch, except `<file>` and the Counts
 line's `<n>`, `<h>`, `<m>` and `<l>`, which the reader fills, and the
 empty file `<your dir>/empty`, which the reader makes first (a file, not
 a slot: `<your dir>` is the session's).
+
+The design-round arm (a feature issue's round before its build, the
+Review table section of `docs/agents/process.md`): the template is filled
+as for round one, with `<round>` `rd`, REVIEWED and BASE both the commit
+the build will start from, the diff slot `none: a design round, no diff`,
+the Re-pass slot `none`, and the Scope slot `the decision text <path>,
+whole, for a design round`, its file pinned by its md5 as any run-notes
+artifact is; a law reader holds the decision text against its document
+as it would a diff; the coherence reader holds it against the pages; the
+adversarial reader's Scope adds `the null: do nothing, or use what exists
+(a command, a flag, a profile key or a page the tree has), argued for
+with receipts against the design, and the filer's ask, which the design
+covers or the issue is a re-scope`, and names no read, since nothing is
+built yet, so no fallback probe runs.
 
 ```
 READER BRIEF - <lane> (a reader's lane names its row, its file or its file
