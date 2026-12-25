@@ -1252,10 +1252,11 @@ stopTests =
                            , CommitBlocked MergeInProgress
                            , CommitBlocked CherryPickInProgress
                            , PathNotUnder "../a"
+                           , PathGivenAsDirectory "a.txt/"
                            , PathIsDirectory "docs"
                            , PathUnknown "notes.txt"
                            , PathUnmerged "a.txt"
-                           , RemovalStagedFileOnDisk "gone.txt"
+                           , RemovalStagedPathOccupied "gone.txt"
                            , RenameHalf RenameHalfData {named = "sub/new.hs", otherFromDirectory = "../old.hs"}
                            ]
             )
@@ -1270,6 +1271,8 @@ stopTests =
                     <> " paths during a cherry-pick; finish or abort it first."
                 , "agent-session-tools: commit: ../a is absolute or climbs out of the checkout (/w); name it from"
                     <> " the working directory, as a path inside the checkout."
+                , "agent-session-tools: commit: a.txt/ names a directory (/w); a closing / or /. names a directory"
+                    <> " to git: name a file without it, and a directory's files one by one."
                 , "agent-session-tools: commit: docs is a directory (/w); name each file in it to commit, never the"
                     <> " directory; a nested repository's files are committed inside it."
                 , "agent-session-tools: commit: nothing to commit at notes.txt (/w); git does not track it and shows"

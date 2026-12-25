@@ -58,6 +58,13 @@ commitRefusalStops command messageFile root = fmap $ \case
             (path given <> " is absolute or climbs out of the checkout")
             checkout
             "name it from the working directory, as a path inside the checkout"
+    PathGivenAsDirectory given ->
+        stop
+            (path given <> " names a directory")
+            checkout
+            ( "a closing / or /. names a directory to git: name a file without it, and a directory's files "
+                <> "one by one"
+            )
     PathIsDirectory directory ->
         stop
             (path directory <> " is a directory")
@@ -74,7 +81,7 @@ commitRefusalStops command messageFile root = fmap $ \case
                 <> "inside that repository"
             )
     PathUnmerged unmerged -> stop (path unmerged <> " is unmerged") checkout "resolve it and stage it first"
-    RemovalStagedFileOnDisk removed ->
+    RemovalStagedPathOccupied removed ->
         stop
             (path removed <> "'s removal is staged and something is at its path")
             checkout

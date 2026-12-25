@@ -311,10 +311,10 @@ data FakeCheckout = FakeCheckout
     -- change put back, a submodule dirty inside alone): the read of the
     -- paths that differ from @HEAD@ leaves them out.
     , statusAnswered :: [StatusRow]
-    -- ^ The rows the status read with each untracked file listed answered
-    -- last: the fake's own record, never a case's script, which the read
-    -- of the paths that differ from @HEAD@ answers from, as git's answers
-    -- from the index and @HEAD@ that those rows show.
+    -- ^ The rows the last status read with each untracked file listed
+    -- answered. The fake keeps them itself; no case scripts them. The read
+    -- of the paths that differ from @HEAD@ answers from them, as git's
+    -- answers from the index and @HEAD@ that those rows show.
     }
 
 

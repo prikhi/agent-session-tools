@@ -212,39 +212,52 @@ Eleven commands exist today:
   current directory as git reads one; a directory's files are named one
   by one, a removed directory's too. `FILE` is a file on disk (`-` is a
   file named `-`, never standard input). What another session or person
-  staged outside the named paths stays staged and out of the commit. A
-  named path is committed as it is on disk, its staged and unstaged
-  changes alike. A removed file is named like any other; after a plain
-  `mv`, name the old path and the new: git sees a deletion and a new
-  file, so a plain `mv` or `rm` leaves its deletion unstaged unless its
-  old path is named, which no check flags. A new path where git tracks a
-  file at one of its directories, or files under it (a file and a
-  directory swapped), takes them out, and the commit removes them with
-  it. Before any write it refuses, every refusal at once (exit 3): a
-  message that is not UTF-8, empty, or holds a private term (every
-  profile's, and the two attribution terms built into the tool); a merge
-  or a cherry-pick in progress; a path that is absolute or climbs out of
-  the checkout, a directory (a path ending in `/` among them), a path
-  git does not track and that shows no change (ignored, or not there),
-  an unmerged one, one whose removal is staged while something is at its
+  staged outside the named paths stays staged and out of the commit. The
+  one exception: a named new path where git tracks a file or a link at
+  one of its directories, or entries under it (a file and a directory
+  swapped), takes those entries out of git's index, and the commit holds
+  their removal, which the read-back counts as planned, not as a
+  difference. A named path is committed as it is on disk, its staged and
+  unstaged changes alike. A removed file is named like any other. After
+  a plain `mv`, name the old path and the new: git sees a deletion and a
+  new file. The deleted path of a plain `mv` or `rm` is committed only
+  when it is named, and nothing warns when it is left out. Before any
+  write it refuses, every refusal at once (exit 3): a message that is
+  not UTF-8, empty, or holds a private term (every profile's, and the
+  two attribution terms built into the tool); a merge or a cherry-pick
+  in progress; a path that is absolute or climbs out of the checkout, a
+  directory (a path ending in `/` or `/.` among them), a path git does
+  not track and that shows no change (ignored, or not there), an
+  unmerged one, one whose removal is staged while something is at its
   path (after `git rm --cached`), and one half of a rename whose other
-  half is not named. After those refusals, a named path whose file on
-  disk is the same as in `HEAD` is listed as unchanged: nothing of it is
-  committed, and whatever of it is staged stays staged; with every one
-  unchanged nothing is written. It stages the untracked named paths,
-  commits the named paths alone (the repository's hooks run) and reads
-  the commit back: the paths it changes, its message checked for the
-  terms again, and every staged path the commit left out (a named
-  unchanged one among them), listed under a `WARN` line. A read-back
-  that differs exits 5, the commit kept as made: a changed named path
-  the commit lacks, a path it holds that was not named, a committed path
-  staged again after the commit, or a term in the committed message (the
-  line number given with a term is a line of the committed message);
-  read the commit (`git show --stat HEAD`), then amend it or add a
-  commit. When git declines (a hook failed, or git refused) it prints
-  git's output and exits 1; the paths it staged stay staged. It needs no
-  profile and no `origin` remote; `--profile NAME` must name a profile
-  file, and selects nothing else here.
+  half is not named, unless a named new path takes the other half out of
+  the index (a file moved into a directory at its old path). When
+  nothing is refused, a named path whose file on disk is the same as in
+  `HEAD` is listed as unchanged: nothing of it is committed, and
+  whatever of it is staged stays staged, listed under a `WARN` line;
+  with every one unchanged nothing is written. It stages the untracked
+  named paths, commits the named paths alone (the repository's hooks
+  run) and reads the commit back: the paths it changes, its message
+  checked for the terms again, and every staged path the commit left out
+  (a named unchanged one among them), listed under a `WARN` line. A
+  read-back that differs exits 5, the commit kept as made: a changed
+  named path the commit lacks, a path it holds that was not named
+  (beyond those removals), a committed path staged again after the
+  commit (a hook that changed the file and staged it), or a term in the
+  committed message (the line number given with a term is a line of the
+  committed message). Read the commit (`git show --stat HEAD`). To
+  change what it holds, amend it with the named paths alone, `git commit
+  --amend --only -F FILE -- PATH...`, which also brings a path staged
+  again after the commit back to the commit's content; to change its
+  message alone, `git commit --amend --only -F FILE`, with no path;
+  never a bare `git commit --amend`, which commits everything staged. A
+  term in the committed message is amended out before any push, since
+  the pre-push `scan` reads the messages of the commits about to leave.
+  When git declines the stage or the commit (a hook failed, or git
+  refused) it prints git's output and exits 1; the paths it staged stay
+  staged. It needs no profile and no `origin` remote; `--profile NAME`
+  must name a profile file, and changes nothing else about the run: the
+  terms are every profile's either way.
 
 Every command prints a typed report, gives each exit code one meaning,
 and never prints the GitHub token. Agents are the readers:

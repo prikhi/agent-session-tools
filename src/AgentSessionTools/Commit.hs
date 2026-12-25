@@ -105,7 +105,7 @@ commitPaths input = runExceptT $ do
     let facts = CommitFacts {message, prefix, named = input.paths, rows, tracked, inProgress, onDisk, fromHead}
     case commitPlan input.terms facts of
         Left refusals -> pure $ Left refusals
-        Right (NothingChanged unchanged) -> pure $ Right $ NothingToCommit unchanged
+        Right (NothingChanged nothing) -> pure $ Right $ NothingToCommit nothing
         Right (CommitThese planned) -> Right <$> stageThenCommit planned
   where
     file = messagePath input.directory input.messageFile

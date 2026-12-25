@@ -8,19 +8,24 @@ message, @b.txt@ still staged after it. Cases: committed (its golden),
 the stage and the commit asked for with the message file's absolute
 path and the paths from the root; from a subdirectory, @../@ included;
 nothing to commit (its golden), an unchanged path beside a changed one,
-and a path whose work tree equals @HEAD@ though a row names it (@MM@,
-@AD@); both halves of a rename; each refusal beside the case that
-passes, and several at once, with no write made (a tracked file now a
-directory named, and a path under a file, among them); a submodule
-committed though it is a directory; a tracked directory replaced by a
-file and a tracked file replaced by a directory, the displaced entries'
+and a path with a status row whose file on disk is the same as in
+@HEAD@ (@MM@, @AD@), listed still staged; both halves of a rename; each
+refusal beside the case that passes, and several at once, with no write
+made (a named tracked file that is now a directory, a path with a
+closing slash printed as typed, and a path under a file, among them); a
+submodule committed though it is a directory; a tracked directory
+replaced by a file, a tracked file replaced by a directory, a file moved
+into a directory at its old path (@R  f -> f/y@), a rename's new path
+and an intent-to-add path over a removed file, the displaced entries'
 removal read back as planned; the read-back differing (its golden), a
 committed path staged again among it; git declining the commit (its
 golden) and the stage (its golden); the errors, git that could not run
 at either write and a named path's kind unread among them; the request
 count; the exit lists tied both ways; the fake's read of the paths that
 differ from @HEAD@, which lists no untracked and no unchanged path; the
-text forms.
+text forms, the nothing-to-commit WARN line among them. The fake's
+@HEAD@ is never unborn, so the unborn-@HEAD@ clauses are the decisions
+test's alone.
 
 Coverage gaps: the wiring ("Console.AgentSessionTools.Command.Commit")
 is outside the suite's reach, and four of its lines feed the command:
@@ -72,6 +77,7 @@ import AgentSessionTools.Commit.Types
     , CommittedData (..)
     , Decline (..)
     , DeclinedWrite (..)
+    , NothingToCommitData (NothingToCommitData)
     , RenameHalfData (..)
     , TermOnLine (..)
     , commitErrorExit
@@ -169,7 +175,7 @@ commitTests =
     , testCase "every named path unchanged: nothing to commit, nothing written" $ do
         let (result, _, calls) = commitOn world $ withPaths ("tracked.txt" :| [])
         report <- assertRight result >>= assertRight
-        report @?= NothingToCommit ("tracked.txt" :| [])
+        report @?= nothingToCommit ("tracked.txt" :| []) []
         assertGolden "commit-nothing.json" report
         filter isWrite calls @?= []
         exitCode (commitExit report) @?= exitCode Done
@@ -180,11 +186,11 @@ commitTests =
             Committed committed -> assertEqual "the unchanged paths" ["tracked.txt"] committed.unchanged
             other -> assertFailure $ "expected Committed, got " <> show other
         calls @?= [CommittedOnly CommittedOnlyData {messageFile = root </> "msg.txt", paths = "a.txt" :| []}]
-    , testCase "a change staged then put back (MM) alone: nothing to commit, nothing written" $ do
+    , testCase "a change staged then put back (MM) alone: nothing to commit, nothing written, a.txt still staged" $ do
         let held = rowsBeforeAsHead [row Modified Modified "a.txt"] ["a.txt"]
             (result, _, calls) = commitOn held $ withPaths ("a.txt" :| [])
         report <- assertRight result >>= assertRight
-        report @?= NothingToCommit ("a.txt" :| [])
+        report @?= nothingToCommit ("a.txt" :| []) ["a.txt"]
         assertEqual "no write is made for a path whose work tree equals HEAD" [] $ filter isWrite calls
     , testCase "MM beside a changed path: the MM path unchanged, the changed one committed" $ do
         let held =
@@ -200,7 +206,7 @@ commitTests =
         let held = rowsBeforeAsHead [row Added Deleted "a.txt"] ["a.txt"]
             (result, _, calls) = commitOn held $ withPaths ("a.txt" :| [])
         report <- assertRight result >>= assertRight
-        report @?= NothingToCommit ("a.txt" :| [])
+        report @?= nothingToCommit ("a.txt" :| []) ["a.txt"]
         assertEqual "no write is made for an AD path" [] $ filter isWrite calls
     , testCase "both halves of a staged rename named: committed together, in one call" $ do
         let held = rowsAround [renamed "new.hs" "old.hs"] [] `withCommitPaths` ["new.hs", "old.hs"]
@@ -258,7 +264,35 @@ commitTests =
             @?= [ StagedPaths ("f/y" :| [])
                 , CommittedOnly CommittedOnlyData {messageFile = root </> "msg.txt", paths = "f/y" :| []}
                 ]
+    , testCase "a file moved into a directory at its old path, staged (R f -> f/y): f/y alone commits, clean" $ do
+        let moved = swappedBy [renamed "f/y" "f"]
+            (result, _, calls) = commitOn moved $ withPaths ("f/y" :| [])
+        report <- assertRight result >>= assertRight
+        assertEqual "the commit holds the moved file and its old path's removal, as planned" swapLanded report
+        calls @?= [CommittedOnly CommittedOnlyData {messageFile = root </> "msg.txt", paths = "f/y" :| []}]
+    , testCase "a rename's new path over a removed file (R a -> f/y beside D f): committed, read back clean" $ do
+        let renamedOver = swappedBy [row Deleted Unmodified "f", renamed "f/y" "a"] `withCommitPaths` ["a", "f", "f/y"]
+            (result, _, _) = commitOn renamedOver $ withPaths ("a" :| ["f/y"])
+        report <- assertRight result >>= assertRight
+        assertEqual "the removal of f is planned, no difference" ["a", "f", "f/y"] $ committedPaths report
+    , testCase "an intent-to-add path over a removed file ( A f/y beside D f): committed, read back clean" $ do
+        let intended = swappedBy [row Deleted Unmodified "f", row Unmodified Added "f/y"]
+            (result, _, calls) = commitOn intended $ withPaths ("f/y" :| [])
+        report <- assertRight result >>= assertRight
+        assertEqual "the commit holds the new file and the removal of f, as planned" swapLanded report
+        calls @?= [CommittedOnly CommittedOnlyData {messageFile = root </> "msg.txt", paths = "f/y" :| []}]
     ]
+  where
+    -- The main world with the rows before the commit, nothing staged after
+    -- it, f/y the one tracked entry and on disk, and the commit holding f
+    -- and f/y.
+    swappedBy rows =
+        heldWith (\checkout -> checkout {statusReads = rows :| [[]], tracked = [TrackedFile "f/y" RegularFile]})
+            `withDisk` [("f/y", "y\n")]
+            `withCommitPaths` ["f", "f/y"]
+    swapLanded =
+        Committed
+            CommittedData {sha = commitC, subject = "Add a", paths = ["f", "f/y"], unchanged = [], stillStaged = []}
 
 
 -- | Each refusal beside the case that passes, and several at once, with
@@ -286,7 +320,7 @@ refusalTests =
     , testCase "an untracked nested repository named as n/: refused as a directory, nothing written" $ do
         let held = rowsBefore [row Untracked Untracked "n/"] `withDisk` [("n/x", "x\n")]
         refusals <- refusalsOn held (withPaths ("n/" :| []))
-        assertEqual "the directory is refused, named as given with its slash" [PathIsDirectory "n/"] refusals
+        assertEqual "the directory is refused, named as given with its slash" [PathGivenAsDirectory "n/"] refusals
     , testCase "a tracked directory named: refused as a directory" $ do
         let withDocs checkout = checkout {tracked = [TrackedFile {path = "docs/a.txt", kind = RegularFile}]}
             held = heldWith withDocs `withDisk` [("docs/a.txt", "a\n")]
@@ -310,11 +344,11 @@ refusalTests =
         refusalsOn
             (rowsBefore [row Deleted Unmodified "a.txt", row Untracked Untracked "a.txt"] `withDisk` [("a.txt", "a\n")])
             (withPaths ("a.txt" :| []))
-            >>= (@?= [RemovalStagedFileOnDisk "a.txt"])
+            >>= (@?= [RemovalStagedPathOccupied "a.txt"])
     , testCase "a removal staged after git rm --cached, the file ignored (no row) and on disk: refused" $ do
         let held = rowsBefore [row Deleted Unmodified "secret.env"] `withDisk` [("secret.env", "two\n")]
         refusals <- refusalsOn held (withPaths ("secret.env" :| []))
-        assertEqual "the removal with a file at its path is refused" [RemovalStagedFileOnDisk "secret.env"] refusals
+        assertEqual "the removal with a file at its path is refused" [RemovalStagedPathOccupied "secret.env"] refusals
     , testCase "a removal staged with nothing at its path: committed" $ do
         let held = rowsAround [row Deleted Unmodified "gone.txt"] [] `withCommitPaths` ["gone.txt"]
             (result, _, calls) = commitOn held $ withPaths ("gone.txt" :| [])
@@ -467,7 +501,7 @@ lawTests =
                 map
                     commitExit
                     [ Committed landed
-                    , NothingToCommit ("a.txt" :| [])
+                    , nothingToCommit ("a.txt" :| []) []
                     , CommitDiffers CommitDiffersData {committed = landed, differences = MissingPath "a.txt" :| []}
                     , NotCommitted (stageDeclined hookFailed)
                     ]
@@ -502,9 +536,16 @@ textTests =
         assertNotContains "s11.txt" text
     , testCase "an unchanged path, and nothing to commit" $ do
         assertContains "unchanged: t.txt\n" $ renderCommit $ Committed landed {unchanged = ["t.txt"]}
-        let nothing = renderCommit (NothingToCommit ("t.txt" :| []))
+        let nothing = renderCommit $ nothingToCommit ("t.txt" :| []) []
         assertContains "OK: nothing to commit; every named path is unchanged\n" nothing
         assertContains "    t.txt\n" nothing
+        assertNotContains "WARN" nothing
+    , testCase "nothing to commit with a named path still staged: the WARN line names it" $ do
+        let nothing = renderCommit $ nothingToCommit ("a.txt" :| ["t.txt"]) ["a.txt"]
+        assertVerdictAscii nothing
+        assertContains
+            "    a.txt\n    t.txt\nWARN: 1 path still staged, though on disk it is as in HEAD\n    a.txt\n"
+            nothing
     , testCase "differs: the FAIL verdict and one line per difference" $ do
         let text =
                 renderCommit $
@@ -573,6 +614,14 @@ isWrite = \case
     StagedPaths _ -> True
     CommittedOnly _ -> True
     _ -> False
+
+
+-- | The nothing-to-commit report: the unchanged named paths, then those
+-- of them still staged. Built by position, since a record construction
+-- here would bring the fields @unchanged@ and @stillStaged@ into scope
+-- beside 'CommittedData''s and make its record updates ambiguous.
+nothingToCommit :: NonEmpty FilePath -> [FilePath] -> CommitReport
+nothingToCommit unchanged stillStaged = NothingToCommit $ NothingToCommitData unchanged stillStaged
 
 
 -- | The paths a committed report holds; none for another report.

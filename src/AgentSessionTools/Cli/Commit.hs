@@ -1,9 +1,9 @@
 {- | The @commit@ spec: its help, its exit list, its request count (none)
 and the command's text a stop line prints ('commitCommand'). The
 choices here: @--message-file FILE@ is required, a path not empty;
-@PATH...@ takes the rest of the line, one or more, each a path not
-empty; a path that begins with @-@ goes after @--@, which ends the
-flags.
+@PATH...@: each word that is neither a flag nor a flag's value is a
+path, one or more, each not empty; after @--@, which ends the flags,
+every word is a path, so a path that begins with @-@ goes there.
 -}
 module AgentSessionTools.Cli.Commit
     ( commit
@@ -42,38 +42,48 @@ commit =
         Spec
             { name = commitWord
             , help =
-                "Run it in place of git commit, to commit the named paths and nothing else: the paths still "
-                    <> "staged that the commit leaves out stay staged. --message-file FILE is required: FILE is a "
-                    <> "file on disk holding the message, as UTF-8 (a FILE of - is a file named -, never standard "
-                    <> "input). Each PATH names a file, a link or a submodule, read from the current directory as "
-                    <> "git reads a path, inside the checkout; never a directory or a glob: a directory's files are "
-                    <> "named one by one, a removed directory's too; a path that begins with - goes after --. A "
-                    <> "named path is committed as it is on disk, its staged and unstaged changes alike. A removed "
-                    <> "file is named like any other; after a plain mv, name the old path and the new: git sees a "
-                    <> "deletion and a new file, so a plain mv or rm leaves its deletion unstaged unless its old "
-                    <> "path is named, which no check flags. A new path where git tracks a file at one of its "
-                    <> "directories, or files under it (a file and a directory swapped), takes them out: the "
-                    <> "commit removes them with it, as planned. Before any write it refuses, every refusal at "
-                    <> "once: a message that is not UTF-8, empty, or holds a term any profile lists as private, or "
-                    <> "an attribution trailer or attribution line (built into the tool); a merge or a cherry-pick "
-                    <> "in progress; a path that is absolute or climbs out of the checkout, a directory (a path "
-                    <> "ending in / among them), a path git does not track and shows no change for (ignored, or "
-                    <> "not there), an unmerged one, one whose removal is staged while something is at its path "
-                    <> "(after git rm --cached), and one half of a rename whose other half is not named. After "
-                    <> "those refusals, a named path whose file on disk is the same as in HEAD is listed as "
-                    <> "unchanged: nothing of it is committed, and whatever of it is staged stays staged; when "
+                "Run it in place of git commit, to commit the named paths and nothing else: what is staged "
+                    <> "outside the named paths stays staged and out of the commit. The one exception: a named new "
+                    <> "path where git tracks a file or a link at one of its directories, or entries under it (a "
+                    <> "file and a directory swapped), takes those entries out of git's index, and the commit "
+                    <> "holds their removal, which the read-back counts as planned, not as a difference. "
+                    <> "--message-file FILE is required: FILE is a file on disk holding the message, as UTF-8 (a "
+                    <> "FILE of - is a file named -, never standard input). Each PATH names a file, a link or a "
+                    <> "submodule, read from the current directory as git reads a path, inside the checkout; never "
+                    <> "a directory or a glob: a directory's files are named one by one, a removed directory's too; "
+                    <> "a path that begins with - goes after --. A named path is committed as it is on disk, its "
+                    <> "staged and unstaged changes alike. A removed file is named like any other. After a plain "
+                    <> "mv, name the old path and the new: git sees a deletion and a new file. The deleted path of "
+                    <> "a plain mv or rm is committed only when it is named, and nothing warns when it is left out. "
+                    <> "Before any write it refuses, every refusal at once: a message that is not UTF-8, empty, or "
+                    <> "holds a term any profile lists as private, or an attribution trailer or attribution line "
+                    <> "(built into the tool); a merge or a cherry-pick in progress; a path that is absolute or "
+                    <> "climbs out of the checkout, a directory (a path ending in / or /. among them), a path git "
+                    <> "does not track and shows no change for (ignored, or not there), an unmerged one, one whose "
+                    <> "removal is staged while something is at its path (after git rm --cached), and one half of "
+                    <> "a rename whose other half is not named, unless a named new path takes the other half out "
+                    <> "of the index (a file moved into a directory at its old path). When nothing is refused, a "
+                    <> "named path whose file on disk is the same as in HEAD is listed as unchanged: nothing of it "
+                    <> "is committed, and whatever of it is staged stays staged, listed under a WARN line; when "
                     <> "every one is, nothing is written. Then it stages the untracked named paths, commits the "
                     <> "named paths alone (git commit --only, each path taken as itself, the repository's hooks "
                     <> "run) and reads the commit back: the paths it changes, its message checked for the terms "
                     <> "again, and every staged path the commit left out (a named unchanged one among them), "
-                    <> "listed under a WARN line. Prints OK with the commit's sha, its path count and its subject, "
-                    <> "then the paths. Each path it prints is from the checkout root, except the half a rename "
-                    <> "refusal names, which is typed from the current directory. When git declines (a hook "
-                    <> "failed, or git refused), it prints git's output, which says why, and the paths it staged, "
-                    <> "which stay staged. On exit 5 the commit stays: read it (git show --stat HEAD), then amend "
-                    <> "it or add a commit; a path staged again after the commit holds its content from before the "
-                    <> "hook changed it. No profile is needed: the terms come from every profile on the machine; "
-                    <> "--profile NAME must name a profile file, and selects nothing else here."
+                    <> "listed under a WARN line, at most ten of them (--json lists every one). Prints OK with the "
+                    <> "commit's sha, its path count and its subject, then the paths. Each path it prints is from "
+                    <> "the checkout root, except: a path refused as outside the checkout or for its closing / or "
+                    <> "/., and the message file, each as given; and the half a rename refusal names, typed from "
+                    <> "the current directory. When git declines the stage or the commit (a hook failed, or git "
+                    <> "refused), it prints git's output, which says why, and the paths it staged, which stay "
+                    <> "staged. On exit 5 the commit stays: read it (git show --stat HEAD). To change what it "
+                    <> "holds, amend it with the named paths alone, git commit --amend --only -F FILE -- PATH..., "
+                    <> "which also brings a path staged again after the commit back to the commit's content; to "
+                    <> "change its message alone, git commit --amend --only -F FILE, with no path; never a bare "
+                    <> "git commit --amend, which commits everything staged. A term in the committed message is "
+                    <> "amended out before any push, since the pre-push scan reads the messages of the commits "
+                    <> "about to leave. No profile is needed: the terms come from every profile on the machine; "
+                    <> "--profile NAME must name a profile file, and changes nothing else about the run: the "
+                    <> "terms are every profile's either way."
             , exits = commitExitHelp
             , requests = commitRequests
             , stateFiles = "none"
@@ -137,8 +147,8 @@ commitRequests = 0
 -- 'AgentSessionTools.Commit.Types.commitRefusalExit' range over. Exit 5
 -- is also 'AgentSessionTools.Commit.Types.commitErrorExit's for a commit
 -- that landed and could not be read back; 2 is a message file not there;
--- 6 is a read git could not make, a message file the disk would not read,
--- or a named path whose kind the disk would not give.
+-- 6 is a git read or write that could not run, a message file the disk
+-- would not read, or a named path whose kind the disk would not give.
 commitExitHelp :: [(Exit, String)]
 commitExitHelp =
     [ (Done, "committed and read back as planned, or nothing to commit")
@@ -150,8 +160,8 @@ commitExitHelp =
     , (Refused, "refused before any write")
     ,
         ( ReadBackDiffers
-        , "committed, but the commit does not hold exactly the named paths with a change, a committed path is "
-            <> "staged again, or its message holds a private term; or git made the commit and it could not be "
-            <> "read back"
+        , "committed, but the commit does not hold exactly the named paths with a change and the removals a "
+            <> "named new path forces, a committed path is staged again, or its message holds a private term; or "
+            <> "git made the commit and it could not be read back"
         )
     ]

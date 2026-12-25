@@ -10,6 +10,7 @@ module AgentSessionTools.Commit.Types
 
       -- * The report
     , CommitReport (..)
+    , NothingToCommitData (..)
     , CommittedData (..)
     , CommitDiffersData (..)
     , CommitDifference (..)
@@ -62,13 +63,26 @@ data CommitReport
       CommitDiffers CommitDiffersData
     | -- | git declined a write: no commit was made.
       NotCommitted Decline
-    | -- | Every named path is unchanged: nothing was written. The paths,
-      -- each from the checkout root.
-      NothingToCommit (NonEmpty FilePath)
+    | -- | Every named path is unchanged: nothing was written.
+      NothingToCommit NothingToCommitData
     deriving stock (Eq, Show, Generic)
 
 
 instance ToJSON CommitReport
+
+
+-- | A run that wrote nothing: every named path is unchanged.
+data NothingToCommitData = NothingToCommitData
+    { unchanged :: NonEmpty FilePath
+    -- ^ The named paths, each from the checkout root.
+    , stillStaged :: [FilePath]
+    -- ^ Of them, the ones staged, in the order named: a change staged,
+    -- then put back on disk, which a commit by path does not take.
+    }
+    deriving stock (Eq, Show, Generic)
+
+
+instance ToJSON NothingToCommitData
 
 
 -- | A commit as it reads back.
@@ -185,8 +199,8 @@ commitExit = \case
 
 
 -- | Why @commit@ refused before any write. A path is the one given on
--- the command line where it cannot be placed in the checkout, else the
--- one from the checkout root.
+-- the command line where it cannot be placed in the checkout or is
+-- refused for its ending, else the one from the checkout root.
 data CommitRefusal
     = -- | The message file is not UTF-8: the offset in bytes where its
       -- valid prefix ends.
@@ -201,10 +215,11 @@ data CommitRefusal
     | -- | The path, as given, is absolute or climbs above the checkout
       -- root.
       PathNotUnder FilePath
-    | -- | The path names a directory: it was given with a closing @/@ or
-      -- @/.@ (kept here), or a directory is on disk at it that git does
-      -- not track as a submodule; a path names a file, a link or a
-      -- submodule.
+    | -- | The path, as given, ends in @/@ or @/.@, which names a directory
+      -- to git, whatever is on disk.
+      PathGivenAsDirectory FilePath
+    | -- | A directory is on disk at the path, and git does not track it as
+      -- a submodule; a path names a file, a link or a submodule.
       PathIsDirectory FilePath
     | -- | git does not track the path and shows no change for it: it is
       -- ignored, or not there.
@@ -214,7 +229,7 @@ data CommitRefusal
     | -- | The path's deletion is staged while something (a file, a link
       -- or a directory) is at its path on disk: a commit by path reads the
       -- disk, so it cannot commit the removal.
-      RemovalStagedFileOnDisk FilePath
+      RemovalStagedPathOccupied FilePath
     | -- | The path is one half of a rename (staged, or in the work tree)
       -- whose other half is not named: committed alone, the rename's
       -- other half stays behind.

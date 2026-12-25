@@ -1,6 +1,7 @@
 {- | The text of the @commit@ report: a verdict line, then one indented
 line per path; the named paths with no change as @unchanged@ lines; the
-paths still staged after the commit, counted under a @WARN@ line, at
+paths still staged after the commit (or, with nothing to commit, the
+named ones staged), counted under a @WARN@ line, at
 most 'stillStagedShown' of them listed; for a commit whose read-back
 differs, one line per difference, then a @committed:@ line over the
 paths; for a write git declined, git's
@@ -28,6 +29,7 @@ import AgentSessionTools.Commit.Types
     , CommittedData (..)
     , Decline (..)
     , DeclinedWrite (..)
+    , NothingToCommitData (..)
     , TermOnLine (..)
     )
 import AgentSessionTools.Git (GitDeclinedData (..))
@@ -63,10 +65,11 @@ renderCommit = \case
         CommitDeclined committing ->
             declinedLines "commit" decline.declined
                 <> ["staged by this run: " <> plainText (T.pack path) | path <- committing.stagedByRun]
-    NothingToCommit unchanged ->
+    NothingToCommit nothing ->
         T.unlines $
             "OK: nothing to commit; every named path is unchanged"
-                : map pathLine (NE.toList unchanged)
+                : map pathLine (NE.toList nothing.unchanged)
+                    <> stagedLines "though on disk it is as in HEAD" nothing.stillStaged
 
 
 -- | The verdict of a write git declined, then git's stderr and stdout as
@@ -87,17 +90,17 @@ committedLines :: CommittedData -> [Text]
 committedLines landed =
     map pathLine landed.paths
         <> ["unchanged: " <> plainText (T.pack path) | path <- landed.unchanged]
-        <> stagedLines landed.stillStaged
+        <> stagedLines "left out of this commit" landed.stillStaged
 
 
--- | The paths still staged: none, or a @WARN@ line with their count,
--- at most 'stillStagedShown' paths, and a line counting the rest. From
--- @b.txt@ alone, @WARN: 1 path still staged, left out of this commit@
--- then @    b.txt@.
-stagedLines :: [FilePath] -> [Text]
-stagedLines [] = []
-stagedLines staged =
-    ("WARN: " <> count (length staged) "path" <> " still staged, left out of this commit")
+-- | The paths still staged: none, or a @WARN@ line with their count and
+-- the reason given, at most 'stillStagedShown' paths, and a line
+-- counting the rest. From @left out of this commit@ and @b.txt@ alone,
+-- @WARN: 1 path still staged, left out of this commit@ then @    b.txt@.
+stagedLines :: Text -> [FilePath] -> [Text]
+stagedLines _ [] = []
+stagedLines reason staged =
+    ("WARN: " <> count (length staged) "path" <> " still staged, " <> reason)
         : map pathLine shown
             <> ["    and " <> showText (length rest) <> " more (--json lists every one)" | not (null rest)]
   where

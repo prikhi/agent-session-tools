@@ -36,6 +36,7 @@ import AgentSessionTools.Commit.Internal.Plan
 import AgentSessionTools.Commit.Types
     ( CommitDifference (..)
     , CommitRefusal (..)
+    , NothingToCommitData (..)
     , RenameHalfData (..)
     , TermOnLine (..)
     )
@@ -69,20 +70,27 @@ planTests =
             (facts ("a.txt" :| ["gone.txt"]) [row Modified Unmodified "a.txt", row Deleted Unmodified "gone.txt"])
             @?= commits ("a.txt" :| ["gone.txt"]) [] []
     , testCase "a tracked path with no row is unchanged; every named one unchanged is nothing to commit" $ do
-        commitPlan terms (facts ("t.txt" :| []) []) @?= Right (NothingChanged ("t.txt" :| []))
+        commitPlan terms (facts ("t.txt" :| []) []) @?= nothing ("t.txt" :| []) []
         commitPlan terms (facts ("a.txt" :| ["t.txt"]) [row Unmodified Modified "a.txt"])
             @?= commits ("a.txt" :| []) [] ["t.txt"]
-    , testCase "a row whose work tree equals HEAD (MM put back, AD) is unchanged" $ do
+    , testCase "a row whose work tree equals HEAD (MM put back, AD) is unchanged, and listed still staged" $ do
         let asHead held = held {fromHead = Just []}
         commitPlan terms (asHead $ facts ("a.txt" :| []) [row Modified Modified "a.txt"])
-            @?= Right (NothingChanged ("a.txt" :| []))
+            @?= nothing ("a.txt" :| []) ["a.txt"]
         commitPlan terms (asHead $ facts ("a.txt" :| []) [row Added Deleted "a.txt"])
-            @?= Right (NothingChanged ("a.txt" :| []))
-    , testCase "on an unborn HEAD a tracked path with a row is a change, but one added then deleted (AD)" $ do
-        commitPlan terms (facts ("a.txt" :| []) [row Added Unmodified "a.txt"]) {fromHead = Nothing}
-            @?= commits ("a.txt" :| []) [] []
-        commitPlan terms (facts ("a.txt" :| []) [row Added Deleted "a.txt"]) {fromHead = Nothing}
-            @?= Right (NothingChanged ("a.txt" :| []))
+            @?= nothing ("a.txt" :| []) ["a.txt"]
+        commitPlan terms (asHead $ facts ("a.txt" :| ["t.txt"]) [row Modified Modified "a.txt"])
+            @?= nothing ("a.txt" :| ["t.txt"]) ["a.txt"]
+    , testCase "on an unborn HEAD a path with a row is a change with something on disk; with nothing, unchanged" $ do
+        let unborn held = held {fromHead = Nothing}
+            onDiskAdded = onDiskAs [("a.txt", PlainPath)] $ facts ("a.txt" :| []) [row Added Unmodified "a.txt"]
+        commitPlan terms (unborn onDiskAdded) @?= commits ("a.txt" :| []) [] []
+        commitPlan terms (unborn $ facts ("a.txt" :| []) [row Added Deleted "a.txt"])
+            @?= nothing ("a.txt" :| []) ["a.txt"]
+        assertEqual
+            "an intent-to-add path then removed ( D) is unchanged"
+            (nothing ("a.txt" :| []) [])
+            (commitPlan terms (unborn $ facts ("a.txt" :| []) [row Unmodified Deleted "a.txt"]))
     , testCase "a path git does not track with no row is unknown" $
         commitPlan terms (facts ("x.txt" :| []) []) @?= Left (PathUnknown "x.txt" :| [])
     , testCase "a path named twice, or by two spellings, is kept once" $
@@ -93,13 +101,18 @@ planTests =
             @?= Left (PathIsDirectory "n" :| [])
         let submodule = (facts ("m" :| []) [row Unmodified Modified "m"]) {tracked = [TrackedFile "m" Submodule]}
         commitPlan terms (onDiskAs [("m", DirectoryPath)] submodule) @?= commits ("m" :| []) [] []
-    , testCase "a path ending in / or /. names a directory, whatever is on disk: refused as given, from the root" $ do
+    , testCase "a path ending in / or /. names a directory, whatever is on disk: refused, as typed" $ do
         let changedFile given = facts (given :| []) [row Unmodified Modified "a.txt"]
-        commitPlan terms (changedFile "a.txt/") @?= Left (PathIsDirectory "a.txt/" :| [])
-        commitPlan terms (changedFile "x/.") @?= Left (PathIsDirectory "x/." :| [])
-        commitPlan terms (changedFile "y/") {prefix = "sub/"} @?= Left (PathIsDirectory "sub/y/" :| [])
+        commitPlan terms (changedFile "a.txt/") @?= Left (PathGivenAsDirectory "a.txt/" :| [])
+        commitPlan terms (changedFile "x/.") @?= Left (PathGivenAsDirectory "x/." :| [])
+        assertEqual
+            "from a subdirectory the path is printed as typed, never from the root"
+            (Left (PathGivenAsDirectory "y/" :| []))
+            (commitPlan terms (changedFile "y/") {prefix = "sub/"})
         commitPlan terms (onDiskAs [("n", DirectoryPath)] $ facts ("n/" :| []) [untracked "n/"])
-            @?= Left (PathIsDirectory "n/" :| [])
+            @?= Left (PathGivenAsDirectory "n/" :| [])
+        commitPlan terms (facts ("a.txt/" :| ["./a.txt/"]) [row Unmodified Modified "a.txt"])
+            @?= Left (PathGivenAsDirectory "a.txt/" :| [])
     , testCase "a new path where tracked entries were: they are planned as displaced, never passed to git" $ do
         let fileNowDirectory =
                 (facts ("f/y" :| []) [row Unmodified Deleted "f", untracked "f/y"])
@@ -117,6 +130,42 @@ planTests =
             @?= commits ("d/x" :| ["d"]) ["d"] []
         commitPlan terms (facts ("d/z" :| []) [untracked "d/z"]) {tracked = [TrackedFile "d/x" RegularFile]}
             @?= commits ("d/z" :| []) ["d/z"] []
+        assertEqual
+            "a tracked f is no directory of a new fy: nothing displaced"
+            (commits ("fy" :| []) ["fy"] [])
+            (commitPlan terms (facts ("fy" :| []) [untracked "fy"]) {tracked = [TrackedFile "f" RegularFile]})
+    , testCase "a changed path displaces whatever its row's letters: a rename's new path, an intent-to-add" $ do
+        let renameOver = facts ("a" :| ["f/y"]) [row Deleted Unmodified "f", renamedTo "f/y" "a"]
+        assertEqual
+            "a rename's new path over a removed file (R a -> f/y beside D f) displaces f"
+            (displacing ("a" :| ["f/y"]) [] ["f"])
+            (commitPlan terms renameOver)
+        let intentToAdd = facts ("f/y" :| []) [row Deleted Unmodified "f", row Unmodified Added "f/y"]
+        assertEqual
+            "an intent-to-add path over a removed file ( A f/y beside D f) displaces f"
+            (displacing ("f/y" :| []) [] ["f"])
+            (commitPlan terms intentToAdd)
+        let overDirectory = facts ("d" :| []) [row Added Unmodified "d", row Deleted Unmodified "d/x"]
+            submoduleOverDirectory =
+                (onDiskAs [("d", DirectoryPath)] overDirectory) {tracked = [TrackedFile "d" Submodule]}
+        assertEqual
+            "a submodule added where a tracked directory was (A d beside D d/x), a directory on disk, displaces d/x"
+            (displacing ("d" :| []) [] ["d/x"])
+            (commitPlan terms submoduleOverDirectory)
+    , testCase "a staged rename whose old path a named new path displaces: no other half asked, it is displaced" $ do
+        assertEqual
+            "a file moved into a directory at its old path (R f -> f/y): f/y alone commits, f displaced"
+            (displacing ("f/y" :| []) [] ["f"])
+            (commitPlan terms $ facts ("f/y" :| []) [renamedTo "f/y" "f"])
+        let oldPathNowDirectory = facts ("b" :| ["a/y"]) [renamedTo "b" "a", untracked "a/y"]
+        assertEqual
+            "a renamed to b, a new a/y named with b: both committed, a/y staged, a displaced"
+            (displacing ("b" :| ["a/y"]) ["a/y"] ["a"])
+            (commitPlan terms oldPathNowDirectory)
+        assertEqual
+            "b alone, a/y not named: still refused naming a"
+            (Left (RenameHalf (half "b" "a") :| []))
+            (commitPlan terms $ facts ("b" :| []) [renamedTo "b" "a", untracked "a/y"])
     , testCase "unmerged: a U in either column, AA and DD" $
         mapM_
             ( \(index, workTree) ->
@@ -126,7 +175,7 @@ planTests =
             [(Unmerged, Unmerged), (Unmerged, Modified), (Added, Unmerged), (Added, Added), (Deleted, Deleted)]
     , testCase "a staged deletion with a file at its path is refused; with nothing there it commits" $ do
         commitPlan terms (onDiskAs [("a.txt", PlainPath)] $ facts ("a.txt" :| []) [row Deleted Unmodified "a.txt"])
-            @?= Left (RemovalStagedFileOnDisk "a.txt" :| [])
+            @?= Left (RemovalStagedPathOccupied "a.txt" :| [])
         commitPlan terms (facts ("a.txt" :| []) [row Deleted Unmodified "a.txt"]) @?= commits ("a.txt" :| []) [] []
     , testCase "a rename in either column: either half alone refused naming the other; both halves pass" $ do
         commitPlan terms (facts ("new.hs" :| []) [renamed]) @?= Left (RenameHalf (half "new.hs" "old.hs") :| [])
@@ -144,12 +193,12 @@ planTests =
             (onDiskAs [("sub", DirectoryPath)] $ facts ("sub" :| []) [row Deleted Unmodified "sub"])
                 { tracked = []
                 }
-            @?= Left (RemovalStagedFileOnDisk "sub" :| [])
+            @?= Left (RemovalStagedPathOccupied "sub" :| [])
     , testCase "the clauses in order: a removal, a directory, unmerged, a rename half, a change" $ do
         commitPlan
             terms
             (onDiskAs [("a", DirectoryPath)] $ facts ("a" :| []) [row Deleted Unmodified "a", untracked "a/b"])
-            @?= Left (RemovalStagedFileOnDisk "a" :| [])
+            @?= Left (RemovalStagedPathOccupied "a" :| [])
         commitPlan terms (onDiskAs [("a", DirectoryPath)] $ facts ("a" :| []) [row Unmerged Unmerged "a"])
             @?= Left (PathIsDirectory "a" :| [])
         commitPlan terms (onDiskAs [("a", PlainPath)] $ facts ("a" :| []) [row Deleted Deleted "a"])
@@ -159,7 +208,7 @@ planTests =
             ( onDiskAs [("a", PlainPath)] $
                 facts ("a" :| []) [row Deleted Unmodified "a", renamed {path = "b", renamedFrom = Just "a"}]
             )
-            @?= Left (RemovalStagedFileOnDisk "a" :| [])
+            @?= Left (RemovalStagedPathOccupied "a" :| [])
         commitPlan terms (facts ("a" :| []) [renamed {path = "b", renamedFrom = Just "a"}])
             @?= Left (RenameHalf (half "a" "b") :| [])
     , testCase "the message: not UTF-8 its only refusal; empty; each hit by line, the built-in terms among them" $ do
@@ -195,8 +244,10 @@ planTests =
     ]
   where
     commits paths toStage unchanged = Right $ CommitThese PlannedCommit {paths, toStage, unchanged, displaced = []}
+    nothing unchanged stillStaged = Right $ NothingChanged NothingToCommitData {unchanged, stillStaged}
     displacing paths toStage displaced = Right $ CommitThese PlannedCommit {paths, toStage, unchanged = [], displaced}
     renamed = StatusRow {index = Renamed, workTree = Unmodified, path = "new.hs", renamedFrom = Just "old.hs"}
+    renamedTo new old = renamed {path = new, renamedFrom = Just old}
     half named other = RenameHalfData {named, otherFromDirectory = other}
     modified = facts ("a.txt" :| []) [row Unmodified Modified "a.txt"]
     withMessage message held = held {message}

@@ -52,7 +52,8 @@ import Data.Maybe (fromMaybe)
 import Data.Text (Text)
 import Effectful (Eff, IOE, runEff)
 import System.Directory
-    ( createFileLink
+    ( createDirectory
+    , createFileLink
     , getPermissions
     , removeDirectory
     , removeFile
@@ -804,6 +805,38 @@ commitTests =
                 =<< run (pathsOfCommit repo directoryToFile)
             rows <- assertRight =<< run (statusRowsEachFile repo)
             assertEqual "nothing is left staged or changed" [] rows
+    , testCase "a file moved into a directory at its old path, and an intent-to-add over a removed file: their rows" $
+        withScratchRepo $ \repo -> do
+            hooks <- readyForTheTool repo
+            writeIn repo "f" "one\n"
+            writeIn repo "g" "two\n"
+            _ <- commitIn repo "Add f and g"
+            writeIn (takeDirectory hooks) "msg.txt" "Move f into f/y\n"
+            _ <- gitIn repo ["mv", "f", "t"]
+            createDirectory (repo </> "f")
+            _ <- gitIn repo ["mv", "t", "f/y"]
+            moved <- assertRight =<< run (statusRowsEachFile repo)
+            assertEqual
+                "a staged move into its own path's directory is one R row"
+                [StatusRow Renamed Unmodified "f/y" (Just "f")]
+                moved
+            run (commitOnly repo (messageFileBeside hooks) ("f/y" :| [])) >>= (@?= Right WriteTaken)
+            movedSha <- assertRight =<< run (headSha repo)
+            assertEqual "the commit of f/y alone holds f's removal" (Right ["f", "f/y"])
+                =<< run (pathsOfCommit repo movedSha)
+            removeFile (repo </> "g")
+            createDirectory (repo </> "g")
+            writeIn repo "g/z" "z\n"
+            _ <- gitIn repo ["add", "-N", "--", "g/z"]
+            intended <- assertRight =<< run (statusRowsEachFile repo)
+            assertEqual
+                "an intent-to-add over a removed file: g's removal staged, g/z added in the work tree"
+                [StatusRow Deleted Unmodified "g" Nothing, StatusRow Unmodified Added "g/z" Nothing]
+                intended
+            run (commitOnly repo (messageFileBeside hooks) ("g/z" :| [])) >>= (@?= Right WriteTaken)
+            intendedSha <- assertRight =<< run (headSha repo)
+            assertEqual "the commit of g/z alone holds g's removal" (Right ["g", "g/z"])
+                =<< run (pathsOfCommit repo intendedSha)
     ]
 
 

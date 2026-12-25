@@ -10014,11 +10014,13 @@ git 2.56.1 with the machine's config kept out:
 - A named path is unchanged when its work tree equals `HEAD`, whatever
   its status row says (a change staged, then put back, reads `MM`; a
   new file staged, then deleted, reads `AD`): a new read, `git diff -z
-  --name-only --no-renames --ignore-submodules=none HEAD -- <paths>`,
+  --name-only --no-renames --ignore-submodules=none HEAD -- <paths>`
+  (`dirty` in the place of `none` since review round two, below),
   names the paths that differ, and a path with a row outside it is
   listed as unchanged; on an unborn branch, which has no `HEAD` to diff
-  (git exits 128), every tracked named path with a row is a change.
-  Before, such a path was committed, and git, finding nothing, exited 1.
+  (git exits 128), every tracked named path with a row is a change
+  (review rounds two and three changed this, below). Before, such a
+  path was committed, and git, finding nothing, exited 1.
 - git's stdout is kept beside its stderr when it declines a write: git
   prints `nothing to commit` on stdout, and a hook's output reaches
   stderr; the report echoes both.
@@ -10031,7 +10033,8 @@ git 2.56.1 with the machine's config kept out:
   nested repository's `?? n/` row was staged as a gitlink.
 - The status read, the new read and the read-back's `diff-tree` pass
   `--ignore-submodules=none`: a `.gitmodules` `ignore = all` hid a moved
-  submodule from all three.
+  submodule from all three (the new read: `dirty` since review round
+  two, below).
 - A committed path staged again after the commit is a read-back
   difference, exit 5, and leaves the still-staged list: a pre-commit hook
   that formats a named file and stages it leaves the commit holding the
@@ -10049,7 +10052,8 @@ git 2.56.1 with the machine's config kept out:
   `--profile NAME` must still name a profile file.
 - A declined write is a sum: the stage declined, or the commit declined
   with the paths the run staged, so a declined stage cannot carry
-  staged paths.
+  staged paths (a record around that sum since review round two,
+  below).
 - The status rows moved from `Git.Internal.Output` to
   `Git.Internal.Status`, with the staged-letter and unmerged rules
   beside them, since `Output.hs` would have passed the 500-line limit;
@@ -10091,7 +10095,7 @@ scripts and their logs):
   `git commit --only -- f f/y` exited 128 after the stage (`'f' does not
   have a commit checked out`), and so did `f` alone and a link; naming
   the directory's files, as the stop says, commits the removal with
-  them.
+  them (for a staged rename too since review round three, below).
 - A named path whose deletion is staged while anything is at its path
   (a directory after `git rm --cached` of a submodule among them; git
   then exits 1, `nothing to commit`) is the removal refusal, checked
@@ -10099,19 +10103,81 @@ scripts and their logs):
   that is unmerged (`DD`) stays the unmerged refusal.
 - On an unborn `HEAD`, a row added in the index and deleted in the work
   tree (`AD`) is unchanged: git finds nothing to commit at it (round one
-  counted every row there as a change).
+  counted every row there as a change; review round three read it from
+  the disk, below).
 - A path given with a closing `/` or `/.` names a directory and is
   refused as one, whatever is on disk, the ending kept in the refusal:
   the placement dropped the slash, so `a.txt/` committed `a.txt`, where
   git matches no file by `:(literal)a.txt/` or `a.txt/.` (exit 1).
 - A declined write is a record of git's answer and a sum of which write
-  declined, the stage or the commit (with the paths the run staged), so
-  git's answer sits once, outside the sum (the Types law).
+  git declined, the stage or the commit (with the paths the run staged),
+  so git's answer sits once, outside the sum (the Types law).
 - The text form of a read-back that differs puts a `committed:` line
   over the committed paths, which otherwise read as an item of the last
   difference. The fake's read of the paths that differ from `HEAD`
   answers as git's does, from the status rows: no untracked, ignored or
   unchanged path.
+
+What review round three changed, each from a reader's finding, spiked
+on git 2.56.1 with the machine's config kept out (the run notes keep
+the scripts and their logs):
+
+- A file moved into a directory at its old path and staged (`git mv f
+  t; mkdir f; git mv t f/y`, the row `R  f -> f/y`), or a rename whose
+  old path is now a directory holding a named new path (`a` renamed to
+  `b`, a new `a/y`), commits by its new paths alone: the rename check
+  asks for no other half a named path displaces, and the plan counts
+  that half as displaced, a staged rename's old path being an entry git
+  held. Before, the rename refusal asked for `f` and the directory
+  refusal for `f`'s files, each stop sending the caller to the other,
+  where `git commit --only -- f/y` exits 0 holding `D f` and `A f/y`.
+- Every changed named path counts for the displacement, whatever its
+  row's letters: round two counted an untracked path and an index `A`
+  alone, so a rename's new path (`R  a -> f/y` beside `D  f`) and an
+  intent-to-add path (` A f/y`, after `git add -N`) committed as planned
+  and read back `also committed, not named: f`, exit 5. A tracked entry
+  and a path under it are never both in git's index, so a changed path
+  that collides with an entry git held is a new one, and no kind filter
+  is needed: a submodule added where a tracked directory was (`git rm -r
+  d`, then `git submodule add` at `d`; rows `A  d`, `D  d/x`), a
+  directory on disk, commits by `git commit --only -- ':(literal)d'`
+  holding `A d` and `D d/x` (a spike), so `d/x` is displaced too. The
+  status read shows no copy row: `-c status.renames=true` overrides a
+  repository's `copies` (a spike: a plain `git status` showed `C  a ->
+  b`, the tool's read `M  a`, `A  b`), a copy's new path reading `A`.
+- On an unborn `HEAD`, a named path with a row and nothing on disk is
+  unchanged, read from the disk's kind read in place of the row's
+  letters: an intent-to-add path then removed reads ` D`, not `AD`, and
+  was planned as changed (git committed the other paths, and the
+  read-back said `missing`, exit 5).
+- Nothing to commit lists the named paths still staged under a `WARN`
+  line, as the committed report lists the staged paths it left out: a
+  change staged, then put back on disk (`MM`), printed no word of the
+  staged change. The report's data is a record (`NothingToCommitData`),
+  its JSON form with it.
+- A path refused for its closing `/` or `/.` is a refusal of its own,
+  `PathGivenAsDirectory`, printed as typed and saying the path names a
+  directory: round two printed it from the root and said it is a
+  directory, false for `a.txt/` over a file. The refusal of a removal
+  staged with something at its path is `RemovalStagedPathOccupied`, a
+  name that covers a link and a directory there too.
+- The help, the README and `docs/agents/cli.md` give, after exit 5, the
+  amend with the named paths alone, `git commit --amend --only -F FILE
+  -- PATH...`, and `git commit --amend --only -F FILE` for the message
+  alone (git-commit(1) of git 2.56.1, `--only`: "If this option is
+  specified together with --amend, then no paths need to be specified,
+  which can be used to amend the last commit without committing changes
+  that have already been staged."). A
+  bare `git commit --amend` took another staged path in (a spike), and a
+  term in the committed message is amended out before a push, since the
+  pre-push `scan` reads the messages of the commits about to leave. The
+  path form also brought a path staged again after the commit back to
+  the commit's content (the same spike: the stale `MM` entry gone, the
+  other staged path still staged), so no `git restore --staged` step is
+  given.
+- The help, the README and `docs/agents/cli.md` name a displaced
+  entry's removal as the one exception to "the named paths and nothing
+  else", and as no difference.
 
 The refusals print in one order: the message's (not UTF-8 alone; else
 empty, then each term hit by line), the operation in progress, then one
@@ -10156,10 +10222,14 @@ identity, hooks and signing, its probe repository setting its own
 identity; and the no-profile kind names `commit` beside `scan`, as a
 read that runs on with no profile and writes in the probe repository
 alone. Review round two made that identity's receipt one that can fail:
-the probe repository's config is set by `git config --local` calls with
-no inline `-c` (an inline identity reads back as `command line:`
-whatever the repository holds) and read back by `git config
---show-origin --list --local`, each key from `file:.git/config`.
+the probe repository's own config is set by `git config --local` calls,
+since the built binary's git calls take no `-c` of the reader's, and
+read back by `git config --show-origin --list --local`, which lists the
+repository's file alone, each key from `file:.git/config`; review round
+three corrected the reason given here, that an inline identity reads
+back as `command line:`, which holds for a read without `--local` only
+(a reader's spike: `--list --local` under an inline `-c` listed no
+`user.*` key).
 
 This entry engages "`--dry-run` and the printing interpreter are for what
 posts to GitHub", whose Doubts said the first local write that is hard to
@@ -10175,12 +10245,15 @@ named paths (it shows a staged rename as an added path); a refusal for
 an unstaged `mv` (git sees a deletion and an untracked file, no rename);
 dropping the directory refusal for a tracked file or link a directory
 now replaces (git exits 128 on a commit by path naming it, staged or
-not: review round two's spike).
+not: review round two's spike); counting the displacement by a row's
+letters, or by the kind on disk (review round three: a rename's new
+path, an intent-to-add path and a submodule displace too).
 
 Doubts: a commit another session or person lands between this run's
 commit and its `HEAD` read shows only as a read-back difference; a commit that signs
 (`commit.gpgsign`) may wait on a pinentry with stdin closed, unchecked,
-and the first such commit the tool makes records it here; an unstaged
+and the session that makes the first such commit records what it saw
+here; an unstaged
 `mv` named by its new path alone leaves its deletion unstaged with no
 warning (the help says to name the old path too); the census row
 `git-commit`'s cover also matches forms `commit` does not do (`--amend`,
@@ -10191,4 +10264,11 @@ session and the whole notes root, and a ticket carries a row's name and
 counts, never a sample"); git may pair another session's staged deletion
 with this run's staged addition of like content as a rename (a reader's
 probe), so `commit` of the new path is refused naming the old one, and
-following the stop commits the other deletion too.
+following the stop commits the other deletion too; a session that meets
+it asks whose the deletion is, and when it is not its own, commits the
+new path by hand with `git commit --only -F FILE -- PATH`, which leaves
+the deletion staged; a rename whose old path is now an empty directory
+still sends the two stops to each other (`commit b` asks for `a`, and
+`commit a b` refuses `a` as a directory with no file in it to name):
+put a file in the empty directory and name it, or remove the empty
+directory, then commit as the stop says.

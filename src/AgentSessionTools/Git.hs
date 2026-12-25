@@ -161,7 +161,7 @@ data Git :: Effect where
     TrackedFiles :: FilePath -> Git m (Either GitFailure [TrackedFile])
     -- | The operation in progress that blocks a commit of chosen paths.
     PartialCommitBlock :: FilePath -> Git m (Either GitFailure (Maybe InProgress))
-    -- | The named paths whose work tree differs from @HEAD@.
+    -- | The named paths whose work tree differs from @HEAD@ ('changedFromHead').
     ChangedFromHead :: FilePath -> NonEmpty FilePath -> Git m (Either GitFailure (Maybe [FilePath]))
     -- | The merge base of @HEAD@ and a ref.
     MergeBase :: FilePath -> BaseRef -> Git m (Either GitFailure (Maybe Sha))
@@ -245,7 +245,8 @@ partialCommitBlock = send . PartialCommitBlock
 
 -- | The named paths (each from the checkout root) whose work tree differs
 -- from @HEAD@, raw; 'Nothing' when @HEAD@ is unborn, so no path has a
--- @HEAD@ version. A path staged, then put back, is not among them.
+-- @HEAD@ version. A path staged, then put back, is not among them, nor
+-- a submodule whose only change is uncommitted content inside it.
 changedFromHead :: (Git :> es) => FilePath -> NonEmpty FilePath -> Eff es (Either GitFailure (Maybe [FilePath]))
 changedFromHead root paths = send $ ChangedFromHead root paths
 
@@ -362,8 +363,8 @@ runGitProcess = interpret_ $ \case
             Right Nothing -> fmap (CherryPickInProgress <$) <$> verify ReadInProgress root "CHERRY_PICK_HEAD"
     -- git-diff(1): a commit and no --cached compares the work tree with
     -- it; -z prints each name raw, --no-renames lists both halves of a
-    -- rename, --ignore-submodules=dirty a moved submodule over a
-    -- .gitmodules ignore = all, never one dirty inside alone, which no
+    -- rename, --ignore-submodules=dirty lists a moved submodule even under
+    -- a .gitmodules ignore = all, and never one dirty only inside, which no
     -- commit by path takes; the closing -- is the comment's below
     -- CommitsSince. HEAD is verified first: an unborn one fails a diff, 128.
     ChangedFromHead root paths ->

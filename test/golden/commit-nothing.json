@@ -1,4 +1,7 @@
 {
   "tag": "NothingToCommit",
-  "contents": ["tracked.txt"]
+  "contents": {
+    "unchanged": ["tracked.txt"],
+    "stillStaged": []
+  }
 }
