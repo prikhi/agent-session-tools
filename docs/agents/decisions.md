@@ -9566,3 +9566,385 @@ attribution rule (a relayed turn is the owner's word, its drafter
 named) lives in this entry and in the session's memory on the owner's
 machine, on no rule page; a rule page that binds a later session to it
 is a later change's.
+
+## 2026-12-25: One home per enumerated list, the page budget per page, and the law pass by the Read-first table
+
+Supersedes, in part: the entry "The first milestone audit, one ticket
+late" (its topic budget, 650 for the four topic files together, now 650
+per page); the entry "The review reads the decisions log by heading, and
+a help's reader reads its usage page with it" (its law pass list from
+`ls AGENTS.md docs/agents/*.md`, now the Read-first table's; the failure
+that list closed, a document dropped from a list kept by hand, stays
+closed, since a dropped document shows against the diff's paths: the law
+pass row's cell in the pull request body's review table names the path
+that put each document there); the entry "Two run tiers, a filing rule
+for small findings, the theorem read at milestone closes, and a shipped
+design section stops being patched" (its sweep column, now a column of
+the matrix; its grep-derived law list); the entry "The re-pass's rows
+and cap, the readability grain, one brief file per lane, the session's
+lane duties and the context floor land on the pages, from the first
+issue run" (its re-pass row list and its grep-derived law list; its
+re-pass running coherence's reader always, as the base process page
+also worded it; its close at the floor, which finished its posts, a
+ticket's close comment among them, and merged when the merge was all
+that remained, now the posts item's floor sentence); the entry "A second
+run on the owner's word, a hold on the owner's word, a session with no
+context figure, a lane's red on its own line, a row per disposition,
+generated briefs, the edit rule bound to the tree, the adversarial
+fallbacks in the template, the body's coherence read, the sweep line's
+number, a census verdict kept and the decisions reader's bound land on
+the pages, from the second issue run"
+(its second run's build lane `build-2`, now `build-b`, since `build-2`
+is the restarted lane's name, which the re-pass entry set); the entry
+"The push, the pull request and the merge are the session's on green"
+(its push and ready pull request after green, now once the review table
+has no blank row, since the required check runs on the pull request; its
+merge on green stands); the entry "An issue session triages by a stated
+rule, its decision text is the design, and a feature issue's design
+round runs before the build" (its eight law readers in the design round,
+now derived); the entry "A session re-scopes or cancels an issue itself;
+the release machinery goes; the previous entry's source is named" (its
+empty commit for a doubt found after the last push, now no new commit
+after green: the doubt in the body's Notes, the close comment and the
+last message); the entry "A session of either queue claims an issue the
+same way, the close checklist reads without the tracker, and the briefs
+have a page" (its taker's refill of an open pull request's table, now
+kept full).
+
+This entry makes the three changes of the ticket "One Home Per List:
+Deduplicate the Law Pages, Restate the Page Budget Per Page, and Scope
+the Law Pass by the Read-First Table", after the owner's reading of the
+first audit's budget ("i have doubts it means 650 total and not 650 per
+topic, won't agents only really read their relevant topics? and
+shouldn't reviewers be set out against specific groups of topics instead
+of the whole store?") and the owner's go ("sgtm") on the three together
+after the pull request that reverted the release machinery merged. The
+receipt behind the first change, from the two pull requests' bodies:
+pull request 68's review found five HIGH defects over four rounds, each a
+list the previous fix had not reached, and the read of its merged last
+pass, two readers, four HIGH findings, recorded in pull request 69's
+body; pull request 69's found eleven HIGH defects over four rounds and
+six HIGH findings in the read of its last pass, the lists among them (a
+rule that added a stop, a comment, a branch name or a commit message's
+content and did not reach every list of that kind on the pages). A
+survey before this build counted 46 kinds of list written out in more
+than one place, 330 copies, 49 disagreements between copies.
+
+- One home per enumerated list, on every page: built here for the list
+  kinds on `AGENTS.md`, `docs/agents/process.md` and
+  `docs/agents/briefs.md`, the definitions restated on any page held by
+  the ticket named below.
+  Each list lives where its rule argues its reason; every other place
+  points at the home by its page and its heading, row or table name,
+  carrying no item of the list. The rule is a law line of the Process
+  group of `AGENTS.md`, the one-home law line, with two exceptions it
+  names: a template slot that must carry its home's text (a slot the
+  agent reads with no page in hand), since a reader receives the template
+  alone, carries it verbatim with a pointer at the home; a definition
+  restated (a word of the Words list defined again, the nothing-internal
+  list, the output markers, the exits, the dev loop, the git isolation
+  recipe, a law restated on a topic page) stands on any page until the
+  ticket "The Topic Pages' Definitions Point At The Words List" lands.
+  The line binds the pages, `AGENTS.md` and `docs/agents/` but the
+  decisions log: an entry and a body are records of a change; they name
+  what they changed; the log is read by heading, never as a page. The
+  coherence row checks the rule: it reads every list written
+  out in more than one place against the law line; a copy left with
+  items, a pointer naming a home by a name the page does not use, or a
+  template copy unequal to its home is its finding. Every home, after
+  this change: a run's ends (the Words list of `AGENTS.md`, A
+  run); the run notes' naming and the durable homes (the Words list); the
+  every-round set (the paragraph under the Read-first table of
+  `AGENTS.md`); the review rows per context and the per-context
+  derivation of the law documents (the matrix of
+  `docs/agents/process.md`, with its law pass row); the stops (the stops
+  table of the session process); the first comment's items (the pickup
+  row); the fixed texts and labels, the branch per kind of work, the
+  handoff for every queue and the one list of what a last commit message
+  carries (The two queues); the pull request body's sections (The pull
+  request body); the close's posts (the posts item of the close
+  checklist); the round names (the names sentence of the opening of
+  `docs/agents/briefs.md`); the lane names (the report item of the Every
+  brief core); the gate names (the builder template's Gate line). Of
+  these, made by this change: the matrix (row by context: a ticket run,
+  a sweep run, a re-pass, the design round, a pull request carrying an
+  entry alone, and whether the row starts a reader), which replaces the
+  sweep column and the row lists of the re-pass, design-round and
+  entry-alone paragraphs; the stops table; the fixed texts table; the
+  branch table; the handoff's per-queue table and its message list; the
+  body subsection; the posts item. The copies that disagreed were each
+  ruled in the run notes, 48 rows for the 49 disagreements (one row rules
+  two): in 30 the home's item stood, in 7 a copy's item joined the home,
+  in 3 the copy was wrong, 4 were left as they stand (a copy of one
+  sentence, or two texts that differ by design), 3 were filed with the
+  definitions ticket, and 1 (the ticket's run notes in a commit) was
+  reversed at review, the counts read from the session's disagreements
+  file in the run notes as it stands. The rulings that change no rule are
+  in the run notes; the rule changes are these, ruled disagreements and
+  rules new with this change alike:
+  - the last commit message's items are one list for every queue, a
+    ticket's handoff commit carrying them too where the pickup row stated
+    no content; the run notes' directory name is among them for an issue
+    or a change with neither; a ticket's run notes are named on the
+    ticket alone (its first comment, its close comment, its handoff
+    comment and the comment the stops table names for a hold's stop or a
+    doubt's stop; a hold's or a doubt's stop on a ticket now names them
+    there; so does every close comment), since their name holds the
+    ticket's id, which no commit carries (the Output law); the held-push
+    text before this change, which named the run notes in the last
+    commit whatever the queue, was wrong for a ticket, and this corrects
+    it; a held ticket's successor finds the notes by the ticket's comment
+    (the second successor of held work, in the owner's line); a change
+    with neither carries its block, the owner's word verbatim, in the
+    message, a term the Output law bars replaced by its kind in brackets
+    and named as replaced, the verbatim word kept under the run notes; a
+    ticket's handoff comment on a bundled pull request names the other
+    tickets sharing the branch, where no page asked it; at a stop at the
+    close with posts left, the message and a ticket's handoff comment
+    name the posts left;
+  - a second run's build lane that continues its first run's notes is
+    `build-b`, a second build lane of those notes as the re-pass entry
+    names any second build lane of a run, where the one-run row named it
+    `build-2`, the name the briefs page reserves for a restarted lane;
+  - a ticket's branch is the branch its handoff comment names when the
+    ticket is labelled `Handed off`, else a name the session gives at
+    pickup, cut from the base, with its overlapping issue's
+    `origin/issue-<N>` merged in whenever that branch exists (the branch
+    table), where the pickup row merged a handed-off issue's branch alone
+    and no page said where a ticket's branch comes from; a change with
+    neither takes the branch the owner's word names from the remote when
+    it exists there and its tip is not already in the base, else cuts it
+    from the base, so a push to that name is a fast-forward;
+  - the coherence reader runs when the diff, or a re-pass's delta,
+    touches `AGENTS.md` or a topic file of `docs/agents/` (the decisions
+    log excluded, as the one-home law line's extent says), where a ticket
+    run's round one and every re-pass ran it always; the design round's
+    reader, over the decision text, runs as before; so does the body's
+    half of the row (at every close of a ticket run; at a sweep run's
+    close only when its diff touches a page);
+  - a sweep run is also a sweep issue's lines, and a bundled pull request
+    is a ticket run unless every ticket in it is a sweep ticket, in the
+    tiers paragraph (the home), where the process page defined a sweep
+    run from a sweep ticket alone and the bundled rule lived in the Words
+    list;
+  - the theorem read's recurrence test passes with a census row or with
+    an issue's own receipts of the procedure typed in two or more
+    sessions, in the checklist item (the home), where the item said a
+    census row alone and the readings table and An issue's design said
+    both;
+  - the design round's law readers are derived over the paths the
+    decision text's shape reaches, among them `src/` for a module, a type,
+    an effect, a flag, an exit or a state file, `test/` for their fakes
+    and goldens and `profiles/` for a profile key (the matrix's
+    design-round cell), where under the `ls` list it read every document;
+  - the pull request body's sections take a fixed order; section 1 lists
+    the commits above the base, each by hash with the stage of the time
+    table that made it, and, for a change with neither, the owner's word
+    verbatim under the message's bar; section 4 holds a ticket's choices
+    beyond its block, each named in the entry, and a change with
+    neither's choices beyond the owner's word; no page asked these
+    before; section 8 holds the checkout's state at pickup for an issue
+    or a change with neither always, a clean read written `no row`, where
+    the base put it there only when the session had a note for it;
+  - the push and the ready pull request are the session's once the review
+    table has no blank row, and the merge once the required check is green
+    too, where the owner's line put all three after green, which a check
+    that runs on the pull request cannot meet (the owner's line's items
+    no session changes are the visibility and the owner's rule store and
+    skills, and this timing is not among them);
+  - a close at the context floor goes by the cases of the posts item's
+    floor sentence (a hold on the push first, then the posts that need no
+    green, then a hold on the merge, a doubt, a green check and the
+    handoff, in that order); the base's floor close made its posts and
+    merged only when the merge was all that remained, handing off
+    otherwise; now the posts that wait on green are made only when the
+    check already reads green and no hold or doubt is in force;
+  - a hold's stop before the close's end and a doubt's stop before green
+    make the handoff's commit; so does a hold's stop at the close's end
+    under a hold on the push; at the close's end under a hold on the
+    merge, and at a doubt's stop after green, no new commit is made,
+    since a new commit would run the required check again; the message's
+    items then go in the body's Notes (section 8); a doubt found after green goes in
+    the body's Notes, the close comment (a ticket's, edited to name it
+    when already posted) and the last message, where the entry "A session
+    re-scopes or cancels an issue itself; the release machinery goes; the
+    previous entry's source is named" had a doubt found after the last
+    push take an empty commit, pushed;
+  - a hold or a doubt that arises after a ticket's close comment is
+    posted is named by an edit of that comment and in the body's Notes,
+    where no page placed it;
+  - a taker of a branch with an open pull request keeps a full table, its
+    rounds' receipts standing, and makes the posts left, refilling only a
+    table with a blank row, where it read every table as blank and
+    refilled it; a successor of held work on another machine writes the
+    body again only where no pull request is open, and, with one open,
+    writes a ticket's close comment from the body's sections, saying so;
+  - a decision text file names the decisions log's entries and the helps
+    among its sources by title and command, never copying them, where no
+    page said how they are carried;
+  - a session whose pick finds no ticket makes the no-work-left stop,
+    where the page named that stop for an issue session alone;
+  - the adversarial reader's law is `AGENTS.md` and the process page
+    whole, since the adversarial read holds the diff against the laws and
+    the process, the two pages every change binds to; the other pages
+    reach it through the law readers; every law reader reads `AGENTS.md`
+    whole beside its document; the reader of a row with no reader of its
+    own reads the row's documents and `AGENTS.md` whole, where a reader
+    read, beside its own document, those of the `ls` list its brief
+    named.
+- The page budget per page: 650 lines for `AGENTS.md` and 650 for each
+  topic file of `docs/agents/` (`decisions.md` excluded, as before),
+  each one reader's whole read, a signal and never a target; the close
+  checklist's page budget item reads the counts at every close, of either
+  queue, in the review table's architecture conformance row, and a page
+  over its budget has its question (which section would move, which
+  copies would go) named there and filed by the filing rule unless one is
+  open in the session's own queue, where only a milestone audit read the counts before.
+- The law pass's readers are derived from the Read-first table of
+  `AGENTS.md`, which gains a third column, Paths that mark the kind (the
+  paths column): a document whose paths the diff touches gets a reader,
+  each topic page's own path marking its row; `AGENTS.md`, the writing
+  page, the process page and the decisions log are in every list (the
+  every-round set), since every change binds to the laws, adds words,
+  has a pull request body and a close, and engages the log (its reader
+  reads the log by heading: every entry's Refused and Doubts lines, by
+  the places the change touches when the extract passes about a thousand
+  lines, and the entries whose headings name what the change touches, as
+  the law pass row says; the first review round's ruling worded it as the
+  matching entries' lines alone, the session's error, corrected at the
+  second); `package.yaml` and `flake.nix` mark the testing page, whose
+  suite stanza and flake check file set they hold, and the `.cabal` file
+  and `flake.lock`, built from them, mark none, the Checks section of
+  `AGENTS.md` governing them; the list is
+  derived at the round's start from the table, never kept by hand, never
+  `ls`, never a grep of the diff's words; the sweep tier derives the same
+  way over the diff's paths, a re-pass over the delta's, and the design
+  round over the paths the decision text's shape reaches; the builder's
+  Law slot takes the same derivation over its write set's paths and the
+  paths its ripples can reach, since a builder reads what governs what
+  it writes. A session also reads first every page whose paths cell the
+  paths it will edit touch, since that page's reader judges the change; a gap found
+  mid-round is a Read-first table change in the same pull request, the
+  readers derived again from the amended table (the paragraph under the
+  table); neither rule was on a page before.
+
+Reason: a list written in many places is reached in some of them when a
+rule adds an item, and the misses were found by review rounds at the cost
+of a round each (the receipt above), with the walk of every list that
+pull request 68's close named for its next run, never a page's rule,
+still a hand's walk at every change; one home is reached once. The
+copies' disagreements were live rules read two ways, each ruled in this
+change rather than left for a reader to pick. The budget: the first audit's
+entry set the topic budget as a sum while its reason, "each is one law
+reader's whole read", bounds one file; a law reader reads its document
+and `AGENTS.md`; the per-page figure bounds the document, and
+`AGENTS.md`'s own budget bounds the other, so a sum over the topic files
+bounds nothing any reader reads. The entry "Two run tiers" refused
+"raising the file budgets to fit the growth"; the per-page figure is not
+that raise: the first audit's reason sets the grain; 650 per page keeps
+the first audit's figure as the grain's number, the headroom it set for
+`AGENTS.md` (597 lines plus two pull requests' growth, at the first
+audit); the audit item re-reads the budgets; a change is that audit's
+entry's, never a fit. The per-page figures add up to more than the old
+total and bound nothing as a sum. Four pages are over it: `AGENTS.md`
+(786, 736 before this change), `process.md` (1091, 102 of them this
+change's), `briefs.md` (1280, 1208 before this change) and `testing.md`
+(656, unchanged), read by `wc -l` at the last pass's commit, the one
+that fixes the fourth round's findings; a page over asks which section
+moves or which copies go; this close files the page-budget item's
+question for each page over. `AGENTS.md` grew from 736 to 786 while over
+its budget: the paths column and its paragraph, the law line and the
+Words list's pointers; the next close weighs it. The ticket "The Four
+Topic Files Cross Their 650-Line Budget: Pick the Section That Moves" is
+cancelled at this close: its question is asked per page, and the
+page-budget item files per page from now on. The signal was crossed one
+day after it was set and no close read it for eight days, since only a
+milestone audit reads it and none ran; every close reads it now, of
+either queue, since the pages grew most in issue runs. The law pass: one
+reader per law document, every document every round, read pages whose
+laws govern nothing in the diff (a one-command change read by the briefs
+reader; a pages change by the architecture, cli and testing readers), and
+the grep-derived list of the sweep tier and the re-pass over-hit on words
+every page shares (pull request 68's body: all eight law readers hit in
+every round) and under-hit a law whose words the diff did not carry (the
+Doubts of "Two run tiers" and "The re-pass's rows and cap"); a derivation
+by the paths' kinds reads a page whenever its kind is touched, whatever
+words the diff uses, which trades the word under-hit for a path
+under-hit, now in ticket runs too, and reads none whose kind is
+untouched: the every-round four, plus one reader per other row whose
+paths the diff touches, eight at most, seven for a one-command change
+with its tests, five for a pages change that touches `AGENTS.md`, the
+process page or the briefs page.
+The every-round set is the four documents every change engages: the laws
+bind it, it adds words, it has a pull request body and a close, and it
+engages the log. The coherence reader's trigger follows the same
+principle: a reader runs when its trigger is live, and a contradiction
+between the pages' parts can only enter with a page edit; the body's half
+of the row still runs as before.
+
+Refused: a line budget as a check (a number is a signal for a reader,
+never a target: the Process law, and the refusal in "The review reads
+the decisions log by heading"); the copies kept with the walk of every
+list that pull request 68's close named for its next run (a hand's walk
+at every change, and pull request 69's rounds still found lists
+unreached); the `ls` list kept with the grep-derived list for the sweep
+tier and the re-pass alone (the old split keeps both: `ls` over-hits in
+ticket runs, the grep under-hits in the sweep tier and the re-pass); a
+per-page budget raised above 650 to fit the four pages over it (the
+first audit's rule: a budget is not raised to fit); the definitions
+restated on any page in this change (the Words list's words defined
+again, the nothing-internal list, the output markers, the exits, the dev
+loop, the laws restated in topic files and the git isolation recipe),
+filed at this close as the ticket "The Topic Pages' Definitions Point At
+The Words List" instead, since their failure is a meaning's drift, not a
+list unreached, and this diff is already the four pages' rule text (the
+survey's kinds left out as template copies, the decisions extract and
+the adversarial fallback kinds, are the law line's first exception); a
+reader list typed by hand per round (the Read-first table's column is
+the list's one source).
+
+Doubts: a law can reach a surface the paths column of the Read-first
+table does not name (a cli law about a state file touched by a test
+alone); the next page change's coherence reader finds a gap in the paths
+column as a contradiction; no audit reads the body's law pass cell today,
+a gap for the next audit's rule; the audit's per-row count cannot show a
+reader never started, and no receipt counts what the readers now dropped
+from a pages change found in earlier runs; the risk accepted, since a
+reader per page per round was paid for eleven rounds with no receipt
+that a reader of an untouched page found what a touched page's reader
+did not; the column names directories and some files outside them, so a
+new top-level file or directory marks no kind until a change adds it to
+the column; a file in no row but the every-round rows (the `.cabal`
+file, `flake.lock`, the formatter's and the markdown linter's configs,
+`.gitignore`, `LICENSE`) gets the every-round set alone; a gap found
+mid-round is a Read-first table change, as the paragraph under that
+table says; the per-page budget was restated by the session that grew
+the pages most (the entries of 12-23 and 12-24), the doubt the first
+audit's entry named ("a budget set by the session that grew the docs")
+realized a second time, the restatement changing the grain and not the
+number; the coherence reader's narrowed trigger may lose the findings
+that reader made against older text in code-only runs, which the filing
+rule carried as sweep lines; the audit cannot show that loss either; the
+matrix's cells are short; a context whose trigger needs more words than
+a cell holds, the design round's adversarial read, keeps the paragraph
+as the words and the cell as the pointer; the sweep run's readability
+groups live in the cell alone; the reader template's copies of the
+process page's rows, the extract command (the law pass row), the
+fallback kinds (the adversarial row) and the coherence Scope (the
+coherence row), both templates' copies of the decision-text item's
+naming rule (the Every brief core), and both templates' Law slots (the
+law item of Every brief: its builder, reader and decisions-log arms),
+are the law line's first exception, each with its pointer, which the
+coherence row reads as equal and no check ties; the pull request body's
+eight sections are the order of pull requests 62, 68 and 69, while 60
+and 50 used another set, which the Census heading's read tolerates (it
+reads the heading's words after any number); a ticket's run notes named
+on the ticket alone leave a successor of held ticket work with no
+run-notes name in any commit: on the same machine it finds the notes by
+the ticket's comment, which may name the ticket's id, since the tracker
+is not public, and which the session writes in its own words; on
+another machine it has only what a push made: nothing on the remote
+after the hold, under either hold, when the stop came before the close
+(a hold given at kickoff leaves nothing there), and, after a close under
+a hold on the merge, the branch as the close pushed it and the open pull
+request's body.
