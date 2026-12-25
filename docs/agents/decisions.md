@@ -9158,8 +9158,12 @@ case checks for the three reads alone.
 Supersedes, in part, the entry "A session of either queue claims an
 issue the same way, the close checklist reads without the tracker, and
 the briefs have a page": its pick of the lowest-numbered unassigned
-issue, its reading of an issue's body as the block, and its live claim,
-which now also ends at a release comment.
+issue (now a triage rule); its reading of an issue's body as the block
+(now the body is the reason and the session's decision text the design,
+a `Sweep:` issue's lines staying its spec); its live claim, which now
+also ends at a release comment; and its branch `issue-<N>` for every
+claim (an issue released before gets `issue-<N>-<k>`, cut from the
+base).
 
 The owner's ruling, after the session asked whether it could pick,
 design and build issues with no number given, in its own terms: the
@@ -9208,10 +9212,13 @@ among a run's ends, and the sweep-run word):
   sessions, and the design round's state (`rd: not run` or `rd:
   passed`). It is quoted whole in the pull request body and in the last
   commit message of a handoff, a hold's stop, a per-lane commit and a
-  release; a taker adopts it and runs the design round unless it says
-  `rd: passed`.
+  release; a taker of a handed-off issue adopts it and, for a feature
+  issue, runs the design round unless it says `rd: passed`, while a
+  released issue's text is read as a reason only. The text also holds
+  the null, the triage counts, profile data against code, the shape and
+  the entries it engages (the page's part 2 lists every item).
 - A feature issue is one whose build adds a command, a flag, a state
-  file or a profile key; a fix, a test, a page or a split is not. Its
+  file or a profile key; every other issue is a fix. Its
   design round, `rd`, has no re-pass. The round's findings that make
   the issue the owner's call are three: the null holds, a theorem test
   fails, or the design would not cover the whole ask, each only where no
@@ -9225,15 +9232,20 @@ among a run's ends, and the sweep-run word):
   pull request of that branch, whoever opened it; append the issue's
   line to `Sweep: Re-scope`, an issue no run takes; post a fixed
   `Released:` comment, which the recheck counts as ending a claim;
-  unassign. Under an owner's hold the release commits alone and keeps
-  the claim. The release ends the run, and the session's last message
-  names the line. A sweep run's theorem read judges each open issue as
+  unassign. Under an owner's hold on the push the release commits alone,
+  keeps the claim and marks its last commit `release pending` with the
+  line it would append, and whoever takes the work at the lift finishes
+  the release, never the close. The release ends the run, and the
+  session's last message names the line. A sweep run's theorem read judges each open issue as
   the decision text does, appends its own lines with no release, and
   its close names every open line in its body. The owner rules on a line
   by re-scoping (the line removed), cancelling (the issue closed) or
-  leaving the issue as filed (the line kept, marked `as filed:`); a
-  ruled issue is picked again from the base branch, the released
-  branch's decision text read as a reason only.
+  leaving the issue as filed (the line kept, marked `as filed:`, its
+  reasons never raised again by any session or read); a ruled issue is
+  picked again on a fresh branch `issue-<N>-<k>` from the base, since
+  the released `issue-<N>` cannot be rewritten (a non-fast-forward push,
+  four readers' spikes), the released branch's decision text read as a
+  reason only.
 
 Reason: the decision text is written at every pickup, and the theorem's
 three tests and the review rows exist, so an owner's stamp before each
@@ -9246,7 +9258,9 @@ work an issue blocks, the more its build unblocks; a low number says
 when an issue was filed, not what it is worth, so age breaks only a tie.
 The theorem's three tests gate a feature issue alone, since they test a
 procedure becoming a command, and a fix mends what the tree already
-holds; a census row alone would fail most issues, which other projects'
+holds; a census row alone would fail most issues (round two's
+adversarial reader counted 28 of the 35 open issues other than sweep
+issues with no candidate line naming them), which other projects'
 sessions file from what they saw, so the issue's own receipts count. The
 release's order keeps the issue assigned until its last step, so a
 release cut short leaves the issue held, and the comment never names a
@@ -9280,7 +9294,11 @@ the issue's own receipts (two or more sessions) is the census's
 threshold carried to a body, which a filer can state loosely. The
 `as filed:` mark and the owner's edits of the re-scope issue's body are
 the session's reading of how the owner rules there, and nothing checks
-that a later design round honours a marked line. The design round's
+that a later session, design round or theorem read leaves a marked
+reason unraised. The release is an issue session's alone: a ticket
+session that finds its overlapping issue the owner's call hands its
+ticket off and leaves the issue assigned, so the owner frees it, a cost
+of keeping the tracker's ids off the issue. The design round's
 cost (eight law readers, coherence and adversarial) is paid before every
 feature build, and the next milestone audit's per-row count says whether
 its findings changed any build; a row that never fires is retired by

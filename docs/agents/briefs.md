@@ -657,8 +657,8 @@ as for round one, with these values, each slot still filled:
   fixed paragraph after the slot, "one of the diff's paths or one of the
   identifiers and key words the diff changes" reads `one of the paths,
   identifiers and key words the decision text names`, and "picked by you
-  from the diff" reads `picked by you from the decision text`, the rest
-  of that paragraph (read whole, the listed words) kept;
+  from the diff" reads `picked by you from the decision text`, and the
+  rest of that paragraph stays as it is;
 - the Scope slot is `the decision text <path>, whole, for a design
   round`; the fixed sentence after the slot, "the line numbers you cite
   are the snapshot's", reads `the line numbers you cite are the decision
