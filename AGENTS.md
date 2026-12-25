@@ -31,8 +31,9 @@ Words these docs use, each defined once:
   in the place of the tracker's project description, and that word is
   also its block), from pickup to
   Done (for an issue or a change with neither, to the merge), to a
-  handoff, to a release (an issue session's stop at an issue it finds
-  the owner's call: the claim rule of `docs/agents/process.md`), or to a
+  handoff, to a release (the stop of any session holding an issue's live
+  claim at an issue it finds the owner's call: the claim rule of
+  `docs/agents/process.md`), or to a
   hold's stop (a stop under an owner's hold on the push
   or the merge, where the work stays claimed: the owner's line of
   `docs/agents/process.md`), at which the run ends unless the owner's
@@ -117,8 +118,8 @@ Words these docs use, each defined once:
   session names them by that directory's name, never a path: in its first
   comment on the ticket (for a bundled pull request, on the ticket whose
   id names them), or, when its work is an issue or a change with neither,
-  in the pull request body and in the last commit message of a handoff
-  or of a hold's stop; a
+  in the pull request body and in the last commit message of a handoff,
+  of a release or of a hold's stop; a
   session that takes a handoff names its own `-2` directory the same way,
   beside the earlier name.
 - The friction list: the run's lines on where a page failed it (left the
@@ -148,7 +149,7 @@ Words these docs use, each defined once:
   comments and the labels alone; for a change with neither ticket nor
   issue, this repository, a commit message and the pull request body; the
   run notes named in the ticket, in the pull request body or in the
-  last commit message of a handoff or of a hold's stop hold the rest, on
+  last commit message of a handoff, of a release or of a hold's stop hold the rest, on
   the machine that wrote them.
 - A receipt: the evidence for a claim, a file and line or a command and its
   output.

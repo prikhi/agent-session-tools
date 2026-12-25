@@ -145,8 +145,9 @@ the brief.
   lane started again from one consolidated brief has `<lane>-2` as its
   lane name in every name and path of its own, the brief, the report, a
   fix lane's list, the step logs and the gate, `<lane>-3` for a third
-  start, so `build-2` is a restarted build lane; a build lane, before any
-  round, writes `reports/<lane>.md` and its step logs
+  start, so `build-2` is a restarted build lane; a build lane, before
+  round one (after a design round, where one ran), writes
+  `reports/<lane>.md` and its step logs
   `receipts/<lane>-<step>.log`, and a fix lane writes its list of fixes
   to `reports/<round>-<lane>-fixes.md`, its fixes followed by its `Not
   fixed` section and its `Questions` section (the fixes whose substance
@@ -652,13 +653,16 @@ as for round one, with these values, each slot still filled:
   text is under review and no entry exists yet;
 - the Law slot names, as in round one, the document a law reader holds
   the decision text against, and, for the coherence reader, the pages
-  (`AGENTS.md`, `docs/agents/`); for the law pass's decisions reader, its
-  sentence on picking lines by the places the change touches reads
-  `the places and words of the decision text, in the place of the
-  diff's`;
+  (`AGENTS.md`, `docs/agents/`); in the law pass's decisions reader's
+  fixed paragraph after the slot, "one of the diff's paths or one of the
+  identifiers and key words the diff changes" reads `one of the paths,
+  identifiers and key words the decision text names`, and "picked by you
+  from the diff" reads `picked by you from the decision text`, the rest
+  of that paragraph (read whole, the listed words) kept;
 - the Scope slot is `the decision text <path>, whole, for a design
-  round; the line numbers you cite are the decision text's, not the
-  snapshot's`, overriding the template's sentence after the slot; the
+  round`; the fixed sentence after the slot, "the line numbers you cite
+  are the snapshot's", reads `the line numbers you cite are the decision
+  text's for the decision text and the snapshot's for a page`; the
   adversarial reader's Scope adds `argue for the null (do nothing, or use
   what exists: a command, a flag, a profile key or a page the tree has)
   with receipts; apply the theorem's three tests to the design with
