@@ -619,13 +619,13 @@ no body enters the session's context and a head named in prose is not
 counted:
 
 ```
-jq -r --arg after '<the merge time, or empty>' '.[] | select(.mergedAt > $after) | .number as $n | .body | split("\n") | map(select(test("^\\|.*\\| rd \\((amended|unchanged)\\) \\|"))) | first // empty | "\($n) \(capture("\\| rd \\((?<v>amended|unchanged)\\) \\|").v)"' <run notes>/merged.json
+jq -r --arg after '<the merge time, or empty>' '.[] | select(.mergedAt > $after) | .number as $n | .body | split("\n") | map(select(test("^\\|.*\\| *rd \\((amended|unchanged)\\)[^|]*\\|"))) | first // empty | "\($n) \(capture("\\| *rd \\((?<v>amended|unchanged)\\)").v)"' <run notes>/merged.json
 ```
 
-(the session's spike over a written file of six bodies: it printed the
-two in the window holding a head, `72 amended` and `70 unchanged`, and
-left out the one before the window, the one with no head and a Notes
-paragraph naming both heads in prose). More than fifty merged since the
+(the session's spike over a written file of seven bodies: it printed the
+four in the window holding a head, a padded cell and a cell with a note
+after the head among them, and left out the one before the window, the
+one with no head and a Notes paragraph naming both heads in prose). More than fifty merged since the
 last sweep run leaves the oldest out of the count.
 
 ### An issue's design
@@ -745,9 +745,10 @@ session decides what is built, in three parts, each with its reason.
    - A re-scope: the build covers what the design covers; the pull
      request body says `Closes #N`, and the body and the decisions entry
      name what the ask held that the build leaves out, and why; a part
-     left out that is worth building on its own (a split: a part that is
-     a need of its own, apart from the filer's ask, to be judged as an
-     issue of its own) is filed as an issue of its own.
+     left out that is worth building on its own (a split: a part of the
+     ask that is a need of its own, separable from what the build
+     covers, to be judged as an issue of its own) is filed as an issue of
+     its own.
    - A cancel: the pull request carries the decisions entry alone (or,
      inside a pull request with other work, the entry among it), its
      body saying `Closes #N` and stating the reason; the entry lands
@@ -979,9 +980,9 @@ checklist, reading its tracker items as the table under The two queues
   - per review row, how often it found something across the pull request
     receipts since the last audit: a row that never fires across that
     window and the previous audit's is mechanized or retired with its
-    reason, two windows deciding and not one (the entry "The first
-    milestone audit, one ticket late"); one that always fires becomes a
-    check;
+    reason, and one that always fires across both becomes a check, two
+    windows deciding either and not one (the entry "The first milestone
+    audit, one ticket late");
   - the observed misses by class, from CI reds, reverts, reopened tickets
     and the census, with the loop each shipped;
   - wall time spent on closes against wall time spent on tickets, from

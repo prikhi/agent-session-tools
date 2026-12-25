@@ -9388,9 +9388,9 @@ stop added to the ends and the Process law):
   unrefuted). It cancels when nothing of the ask is left to build, and
   re-scopes otherwise. A re-scope builds what the design covers, the
   pull request says `Closes #N`, and its body and the entry name what
-  the ask held that the build leaves out, and why; a part that is a need
-  of its own, apart from the filer's ask (a split), is filed as an issue
-  of its own. A cancel
+  the ask held that the build leaves out, and why; a part of the ask
+  that is a need of its own, separable from what the build covers (a
+  split), is filed as an issue of its own. A cancel
   builds nothing: a pull request carrying the decisions entry alone (or
   among other work, in a larger pull request) closes the issue, since
   the entry lands nowhere else, and one carrying the entry alone runs
@@ -9404,7 +9404,7 @@ stop added to the ends and the Process law):
   closure a session makes.
 - The decision text (a fix's too) records the re-scope or the cancel; a
   feature issue's design round state, the decision text's `rd:` line,
-  reads `rd: re-scoped` or `rd: cancelled` only where the round's
+  reads `rd: re-scoped, amended` or `rd: cancelled, amended` only where the round's
   rulings made the re-scope or the cancel; an issue re-scoped before its
   design round keeps `rd: not run`, so the round reads the narrowed
   text, and an issue cancelled before it runs no round. A widening (the
