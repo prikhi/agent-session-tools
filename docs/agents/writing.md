@@ -4,7 +4,7 @@ The "bindings and docs" laws of `AGENTS.md`, each with the check that
 enforces it and, where one helps, an accepted and a rejected example:
 haddocks, names, control flow and prose (a comment, a doc); a pull request
 body's shape is the process page's (`docs/agents/process.md`, The pull
-request body under The two queues). An example block marked "in the tree" is
+request body). An example block marked "in the tree" is
 quoted from it, named by its file and declaration; the other blocks are
 written for this file; a fragment quoted inside a sentence (a name, a
 one-line haddock, a one-line declaration) carries no mark, and it changes

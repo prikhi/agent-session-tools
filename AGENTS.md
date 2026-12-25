@@ -3,8 +3,8 @@
 A Haskell command-line tool: one command for each question a coding agent
 keeps asking about a GitHub repository, its git checkout, or its own session.
 The theorem, the one sentence every ticket is tested against, its three
-tests labelled as the close checklist (in `docs/agents/process.md`) names them: a procedure an agent
-session repeats around a pull request, a detached build or test command, or
+tests labelled as the close checklist in `docs/agents/process.md` labels
+them: a procedure an agent session repeats around a pull request, a detached build or test command, or
 its own transcript (recurrence) becomes one command of this tool, generic
 over any GitHub repository (generic: every project fact it needs is profile
 data on the machine, never code), enforcing the rule that the hand-typed
@@ -33,8 +33,8 @@ Words these docs use, each defined once:
   Done (for an issue or a change with neither, to the merge), to a
   handoff, or to a hold's stop (a stop under an owner's hold on the push
   or the merge, or a doubt's stop short of the merge for a doubt the
-  session cannot test, where the work stays claimed: the owner's line of
-  `docs/agents/process.md`), at which the run ends unless the owner's
+  session cannot test, where the work stays claimed: the stops table and
+  the owner's line of `docs/agents/process.md`), at which the run ends unless the owner's
   later turn to that session lifts the hold or settles the doubt, when
   the same run goes on to its close; which tier of the review table each
   kind of run fills is the Review table section of
@@ -100,21 +100,23 @@ Words these docs use, each defined once:
   logs, the friction list), in a directory `<run>-run-notes` under a
   notes root (the profile's `[census] notes-root`, where the profile has
   one; else a directory of the session's own). `<run>` is the ticket's id
-  (for a bundled pull request, the lowest ticket id of the bundle), the
-  branch `issue-<N>` for an issue, or the branch's name for a change with
-  neither, each `/` in a branch's name read as `-`; a second session on
+  (for a bundled pull request, the lowest ticket id of the bundle), else
+  the name of the work's branch (the branch table of
+  `docs/agents/process.md`), each `/` in it read as `-`; a second session on
   one machine that finds `<run>-run-notes` already there, left by an
   earlier session, takes the next free number, `<run>-run-notes-2`, then
   `-3`; a session that takes a handoff is such a session, since the
   stopped session's notes are its own: on the same machine it reads that
   directory, and it writes its own under the next free number. The
-  session names them by that directory's name, never a path: in its first
-  comment on the ticket (for a bundled pull request, on the ticket whose
-  id names them) or in the pull request body (an issue or a change with
-  neither), and, whatever the queue, in every last commit message the
-  handoff's list names (`docs/agents/process.md`, The two queues); a
-  session that takes a handoff names its own `-2` directory the same way,
-  beside the earlier name.
+  session names them by that directory's name, never a path: for a
+  ticket, on the ticket alone, in its first comment (for a bundled pull
+  request, on the ticket whose id names them) and in the comment a
+  handoff, a hold's stop or a doubt's stop posts there, since the name
+  holds the ticket's id, which no commit carries; for an issue or a change
+  with neither, in the pull request body and in every last commit message
+  at a stop, as the handoff under The two queues names them
+  (`docs/agents/process.md`); a session that takes a handoff names its own
+  `-2` directory the same way, beside the earlier name.
 - The friction list: the run's lines on where a page failed it (left the
   session unsure, wrong or improvising), `friction.md` under the run
   notes, written as it happens; the close checklist's time table item in
@@ -151,8 +153,9 @@ Words these docs use, each defined once:
 - A refusal: a command declining before any write, returned, exit 3, the
   caller's to fix. A rejection: GitHub's own refusal of a write it was
   sent (`Rejected`, a 409 or a 422), exit 3 as a refusal is, since nothing
-  was written; what else exits 3 is the exit list of `docs/agents/cli.md`. A failure: a read or a write the tool could not make,
-  returned in `Either` and rendered once by the wiring. The stop line: the
+  was written; what else exits 3 is the row for exit 3 of the exit table
+  of `docs/agents/cli.md` (Exit codes). A failure: a read or a write the
+  tool could not make, returned in `Either` and rendered once by the wiring. The stop line: the
   stderr line a command prints when it refuses or errors, in the one form
   every command uses, one line per refusal when a command refuses on
   several pre-checks, and one per path when an error names several paths
@@ -218,25 +221,41 @@ Words these docs use, each defined once:
 Everything below binds every change. Before a change of one of these kinds,
 read its file too, where the rules and facts of that topic live.
 
-| The change | Read first | the paths that mark the kind |
+| The change | Read first | Paths that mark the kind |
 | --- | --- | --- |
-| the layers; a module; an effect and its interpreters; a failure, error or refusal type; a module's header | `docs/agents/architecture.md` | `src/`, `app/`, `package.yaml`, the `.cabal` file, `flake.nix`, `.github/` |
-| a command's flags, its output, its messages, its exit codes, how it waits, a write, or a state file | `docs/agents/cli.md` | `src/`, `app/`, `docs/use/`, `README.md` |
-| a haddock, a name, a comment, a doc | `docs/agents/writing.md` | every path: a change adds words |
-| a test case; a fake interpreter; a fixture or a golden | `docs/agents/testing.md` | `test/` |
-| starting or closing a run: the pickup and the handoff, the review round, the pull request body, the close | `docs/agents/process.md` | every change: it has a pull request body and a close |
-| a brief: the text a session hands an agent it delegates to, a builder lane (which edits the tree) or a reader (which reviews it) | `docs/agents/briefs.md` | this file, `docs/agents/` |
-| a practice, a limit, a row or a line of this file or of `docs/agents/` | `docs/agents/decisions.md`, then add your entry there | every change: its reader reads the log by heading |
+| the layers; a module; an effect and its interpreters; a failure, error or refusal type; a module's header | `docs/agents/architecture.md` | `src/`, `app/`, `package.yaml`, the `.cabal` file, `flake.nix`, `.github/`, `.hlint.yaml`, `test/ModuleRulesTest.hs`, `docs/agents/architecture.md` |
+| a command's flags, its output, its messages, its exit codes, how it waits, a write, or a state file | `docs/agents/cli.md` | `src/`, `app/`, `docs/use/`, `README.md`, `profiles/`, `.githooks/`, `docs/agents/cli.md` |
+| a haddock, a name, a comment, a doc | `docs/agents/writing.md` | every path |
+| a test case; a fake interpreter; a fixture or a golden | `docs/agents/testing.md` | `test/`, `.hlint.yaml`, `profiles/`, `docs/agents/testing.md` |
+| starting or closing a run: the pickup and the handoff, the review round, the pull request body, the close | `docs/agents/process.md` | every change |
+| a brief: the text a session hands an agent it delegates to, a builder lane (which edits the tree) or a reader (which reviews it) | `docs/agents/briefs.md` | this file, `docs/agents/briefs.md`, `docs/agents/process.md` |
+| a practice, a limit, a row or a line of this file or of `docs/agents/` | `docs/agents/decisions.md`, then add your entry there | this file, `docs/agents/` |
 
-The third column is also the law pass's map (the review table of
-`docs/agents/process.md`): a document whose paths the diff touches gets a
-law reader, this file in every round, and the list is derived from this
-table at the round's start, never kept by hand.
+A session reads first the pages of the kinds its change is (the first
+column). The law pass derives its readers from the third column (the
+paths column), which is why a `src/` change gets the cli page's reader
+whether or not it touches a command: a document whose paths the diff
+touches gets a law reader (the review table of `docs/agents/process.md`).
+The list is derived from this table at the round's start, never kept by
+hand. This file (every change binds to the laws), `docs/agents/writing.md`
+(a change adds words), `docs/agents/process.md` (every change has a pull
+request body and a close) and `docs/agents/decisions.md` (every change
+engages the log; its reader reads the entries whose headings name what the
+change touches, with their Refused and Doubts lines) are in every round's
+list; any other document gets a reader when the diff touches its paths. A
+path in no row adds no reader beyond the every-round set. Each topic page's
+own path marks its row, and a path outside the code marks a page for what
+it holds: `.hlint.yaml` the fences (architecture) and the hlint run the
+suite's checks take (testing), `test/ModuleRulesTest.hs` the module rules
+(architecture), `profiles/` the example profile, the suite's fixture
+(testing) and every key a command reads (cli), and `.githooks/` the
+pre-push hook's `scan` (cli).
 
 - A doc changes in the same commit as the code it describes; a module's
   header (its first line is its entry in the map, the grep in
   `docs/agents/architecture.md`) says what the module holds now.
-- A new `docs/agents/` file adds its row above in the commit that adds it.
+- A new `docs/agents/` file adds its row above, with its paths cell, in the
+  commit that adds it.
 
 ## Laws
 
@@ -277,7 +296,7 @@ Each law is one bullet. Each group ends with where the repository checks it;
   read as its receipt.
 
 Checked by: the ticket's block and the design document's section (while
-the command is unshipped; the tree's record and the decisions log after);
+the command is unshipped; the decisions log and the tree's helps after);
 review.
 
 ### Types
@@ -557,19 +576,23 @@ Checked by: the render tests; one test case per output law; `scan`.
 - A practice changes in the pull request that changes it, with its reason in
   the decisions log; a revert engages the reason it reverts, and so does a
   change that does a thing an entry refused.
-- At pickup the open, unassigned repository issue the work overlaps is
-  claimed by the claim rule, whatever the queue, then the ticket; at a
-  stop before Done or the merge the session hands off, or, under an
+- At pickup the issue the work is, or the open, unassigned issue it
+  overlaps, is claimed by the claim rule, then, for a ticket, the ticket;
+  at a stop before Done or the merge the session hands off, or, under an
   owner's hold or with a doubt it cannot test, makes the hold's stop in
   the handoff's place, where the work stays claimed; the claim rule, the
-  handoff, the stops and the tracker's states (Ready, In Progress, Done,
-  and the duplicate and cancelled states a pickup or a close marks) are
-  `docs/agents/process.md`'s (The two queues, the stops table and the
-  owner's line of the session process).
+  handoff and the stops are `docs/agents/process.md`'s (The two queues;
+  the stops table and the owner's line of the session process), and the
+  tracker's states are its own (Ready, In Progress, Done, and the
+  duplicate and cancelled states a pickup or a close marks).
+- A list the pages enumerate (a run's ends, the stops, the fixed texts, the
+  review rows per context, what a commit message carries, the body's
+  sections) lives in one place; every other place points at it by its page
+  and its name and carries none of its items.
 - Master takes no red: a red required check never merges.
 
-Checked by: the review table's miss-loop row; the milestone audit; the
-required checks on master.
+Checked by: the review table's miss-loop row, and its coherence row for
+the one-home bullet; the milestone audit; the required checks on master.
 
 ## Layout
 
