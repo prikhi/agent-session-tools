@@ -451,8 +451,8 @@ What a poll of `gate wait` sees, the first row that fits winning:
   named new path where git tracks a file or a link at one of its
   directories, or entries under it (a file and a directory swapped),
   takes those entries out of git's index, and the commit holds their
-  removal, which the read-back counts as planned, not as a difference.
-  It runs every pre-check first and prints every refusal at once, exit
+  removal, which the check of the commit afterwards counts as planned,
+  not as a difference. It runs every pre-check first and prints every refusal at once, exit
   3: the message file not UTF-8, empty, or holding a term; a merge or a
   cherry-pick in progress; a named path absolute or climbing out of the
   checkout, a directory (a path given with a closing `/` or `/.` among
@@ -460,8 +460,11 @@ What a poll of `gate wait` sees, the first row that fits winning:
   does not track and that shows no change (ignored, or not there), an
   unmerged one, one whose removal is staged while something is at its
   path, or one half of a rename (staged, or in the work tree) whose
-  other half is not named, unless a named new path takes the other half
-  out of the index (a file moved into a directory at its old path). No
+  other half is not named, unless the named half is the new path, a
+  file or a link on disk, and a named path on disk lies in the old path
+  or is one of its directories (the new path itself, after a file moved
+  into a directory at its old path or a directory's one file moved to
+  the directory's name; or a new file named under the old path). No
   refusal prints a next line, since each fix is an edit of the message
   file, the checkout or the call: a merge or a cherry-pick is finished
   or aborted with git itself, and the staged-removal refusal's stop line
@@ -482,16 +485,18 @@ What a poll of `gate wait` sees, the first row that fits winning:
   commit (a hook that changed the file and staged it), or a term in the
   committed message (the line number given with a term is a line of the
   committed message). The caller reads the commit (`git show --stat
-  HEAD`). To change what it holds, the caller amends it with the named
-  paths alone, `git commit --amend --only -F FILE -- PATH...`, which also
-  brings a path staged again after the commit back to the commit's
-  content; to change its message alone, `git commit --amend --only -F
-  FILE`, with no path (git-commit(1), `--only`: with `--amend` no paths
-  need be given, amending the last commit without the changes already
-  staged); never a bare `git commit --amend`, which commits everything
-  staged. A term in the committed message is amended out before any
-  push, since the pre-push `scan` reads the messages of the commits
-  about to leave. A read of the commit, made for the read-back, that
+  HEAD`) and checks that `HEAD`'s sha begins with the sha the `FAIL`
+  line prints, where one prints it; when it does not, `HEAD` is another
+  commit, which this does not touch. To redo the commit while it is
+  unpushed, the caller undoes it with `git reset --soft HEAD~1`, which
+  leaves every path it held staged and the rest of the index as it was,
+  mends what made the difference (the repository's hooks run again on
+  the next commit, so a hook that added a path or a term is mended
+  first), then runs `commit` again with the paths meant; a first commit
+  has no `HEAD~1` and is redone by hand. Never a bare `git commit
+  --amend`, which commits everything staged. A term in the committed
+  message is taken out this way before any push, since the pre-push
+  `scan` reads the messages of the commits about to leave. A read of the commit, made for the read-back, that
   fails after git took the commit exits 5 too, its stop line saying git
   made the commit and it could not be read back, with `git -C '<root>'
   show --stat HEAD` as the next command. `--profile NAME` must name a

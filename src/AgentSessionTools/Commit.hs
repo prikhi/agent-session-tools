@@ -151,7 +151,7 @@ commitPaths input = runExceptT $ do
                     , subject = subjectOf stored
                     , paths = holds
                     , unchanged = planned.unchanged
-                    , stillStaged = leftStaged planned.paths staged
+                    , stillStaged = leftStaged holds staged
                     }
         pure $ case nonEmpty $ readBackDifferences input.terms planned holds staged stored of
             Nothing -> Committed landed

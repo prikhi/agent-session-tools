@@ -10130,7 +10130,8 @@ the scripts and their logs):
   that half as displaced, a staged rename's old path being an entry git
   held. Before, the rename refusal asked for `f` and the directory
   refusal for `f`'s files, each stop sending the caller to the other,
-  where `git commit --only -- f/y` exits 0 holding `D f` and `A f/y`.
+  where `git commit --only -- f/y` exits 0 holding `D f` and `A f/y`
+  (review round four narrowed the check, below).
 - Every changed named path counts for the displacement, whatever its
   row's letters: round two counted an untracked path and an index `A`
   alone, so a rename's new path (`R  a -> f/y` beside `D  f`) and an
@@ -10141,7 +10142,9 @@ the scripts and their logs):
   is needed: a submodule added where a tracked directory was (`git rm -r
   d`, then `git submodule add` at `d`; rows `A  d`, `D  d/x`), a
   directory on disk, commits by `git commit --only -- ':(literal)d'`
-  holding `A d` and `D d/x` (a spike), so `d/x` is displaced too. The
+  holding `A d` and `D d/x` (a spike), so `d/x` is displaced too
+  (review round four found the premise false for a removal and narrowed
+  the displacement to a path with something on disk, below). The
   status read shows no copy row: `-c status.renames=true` overrides a
   repository's `copies` (a spike: a plain `git status` showed `C  a ->
   b`, the tool's read `M  a`, `A  b`), a copy's new path reading `A`.
@@ -10174,10 +10177,67 @@ the scripts and their logs):
   path form also brought a path staged again after the commit back to
   the commit's content (the same spike: the stale `MM` entry gone, the
   other staged path still staged), so no `git restore --staged` step is
-  given.
+  given (review round four replaced both amends, below).
 - The help, the README and `docs/agents/cli.md` name a displaced
   entry's removal as the one exception to "the named paths and nothing
   else", and as no difference.
+
+What review round four changed, each from a reader's finding, spiked
+on git 2.56.1 with the machine's config kept out (the run notes keep
+the scripts and their logs):
+
+- The rename check excuses an other half only when it is the old path,
+  the named path is the rename's new path with a file or a link on disk
+  there, and a named path with something on disk collides with the old
+  path: the new path itself (`R  f -> f/y` by `f/y`; `R  d/x -> d` by
+  `d`, which `git commit --only -- d` commits as `R100 d/x d`), or
+  another named path (`R  a -> b` beside a new `a/y`, by `b` and `a/y`).
+  Round three excused a half that any named path collided with, so
+  three calls committed half a rename and exited 0 (on the round-three
+  build): `git rm d/x; git mv a d`, then `commit a d/x`, committed `D a`
+  and `D d/x` and left `d` staged; `R  d/x -> d`, then `commit d/x`,
+  committed `D d/x` alone; `git mv a b` beside an `a/y` added then
+  removed (`AD`), then `commit b a/y`, committed `A b` alone and left
+  `D  a` staged. Each is now the rename refusal, exit 3.
+- Only a changed named path with something on disk (a file, a link, or
+  a submodule, the one directory a named path can be) displaces an
+  entry: a removal stages nothing, so it takes nothing out of the index.
+  Round three's premise, that a tracked entry and a path under it are
+  never both entries git held, is false where the path's removal is
+  staged: `heldEntries` counts a staged deletion's path, so a removed
+  `d/x` collided with a newly staged `d`, and `d` was planned as
+  displaced.
+- The still-staged list subtracts the paths the commit holds, not the
+  planned ones: a path a pre-commit hook staged into the commit (`git
+  add extra` in the hook, the index left with `D  extra` after the
+  commit) was listed under `committed:` and again as left out of the
+  commit. It reads back as `also committed, not named` alone.
+- After exit 5, the help, the README and `docs/agents/cli.md` give `git
+  reset --soft HEAD~1` and a second run of `commit` with the paths
+  meant, after a check that `HEAD`'s sha begins with the one the `FAIL`
+  line prints, in place of round three's two amends. The path amend
+  failed on a removed named path (`error: pathspec 'g' did not match any
+  file(s) known to git`, exit 1), replaced an unchanged named path's
+  staged content with the disk's, and kept a path the commit holds that
+  was not named; both amends run the hooks again. The spikes: after a
+  hook added `extra` to a commit of `a` and the removed `g`, the hook
+  removed, the reset (exit 0) left `M  a`, `D  g`, the other staged `M
+  s` and `?? extra`, and `commit a g` committed `M a`, `D g`, exit 0,
+  `s` still staged with its content; after a commit-msg hook appended
+  the attribution trailer, the hook removed, the reset and `commit a`
+  committed the message alone; the reset kept an unchanged named path's
+  staged content (`git show :a` read `two`); on a first commit `git
+  reset --soft HEAD~1` exits 128 (`ambiguous argument 'HEAD~1'`), so the
+  pages say a first commit is redone by hand. The message-only amend
+  went with the path amend: the reset covers a message, and one recipe
+  is given.
+- A path given as `x/` and as `x/.` is refused once, under the first
+  spelling: the plan keeps whether a path was given as a directory, a
+  `Bool`, not the ending's text, which nothing read, so the two endings
+  were two refusals of one path.
+- The nothing-to-commit `WARN` line's reason is `with no change on disk
+  to commit`, which reads for one path and for several, and names no
+  `HEAD`, which an unborn branch lacks.
 
 The refusals print in one order: the message's (not UTF-8 alone; else
 empty, then each term hit by line), the operation in progress, then one
@@ -10247,7 +10307,13 @@ dropping the directory refusal for a tracked file or link a directory
 now replaces (git exits 128 on a commit by path naming it, staged or
 not: review round two's spike); counting the displacement by a row's
 letters, or by the kind on disk (review round three: a rename's new
-path, an intent-to-add path and a submodule displace too).
+path, an intent-to-add path and a submodule displace too; review round
+four counts a changed path only when something is on disk at it,
+whatever its kind, since a removal displaces nothing); after exit 5,
+an amend by the named paths, or by none (review round four: the path
+amend fails on a removed path, replaces an unchanged path's staged
+content and keeps a path not named, and the soft reset with a second
+run covers a message too).
 
 Doubts: a commit another session or person lands between this run's
 commit and its `HEAD` read shows only as a read-back difference; a commit that signs
@@ -10271,4 +10337,9 @@ the deletion staged; a rename whose old path is now an empty directory
 still sends the two stops to each other (`commit b` asks for `a`, and
 `commit a b` refuses `a` as a directory with no file in it to name):
 put a file in the empty directory and name it, or remove the empty
-directory, then commit as the stop says.
+directory, then commit as the stop says; a term a commit-msg hook adds
+comes back on every commit that hook runs for, the second run after
+`git reset --soft HEAD~1` included (a spike: an amend with the hook in
+place kept the trailer), and the hook's own text is the repository's
+to change, so a session that meets it mends the hook before the second
+run, or stops and asks whose the hook is.

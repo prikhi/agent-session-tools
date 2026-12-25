@@ -69,7 +69,7 @@ renderCommit = \case
         T.unlines $
             "OK: nothing to commit; every named path is unchanged"
                 : map pathLine (NE.toList nothing.unchanged)
-                    <> stagedLines "though on disk it is as in HEAD" nothing.stillStaged
+                    <> stagedLines "with no change on disk to commit" nothing.stillStaged
 
 
 -- | The verdict of a write git declined, then git's stderr and stdout as

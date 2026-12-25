@@ -216,8 +216,8 @@ Eleven commands exist today:
   one exception: a named new path where git tracks a file or a link at
   one of its directories, or entries under it (a file and a directory
   swapped), takes those entries out of git's index, and the commit holds
-  their removal, which the read-back counts as planned, not as a
-  difference. A named path is committed as it is on disk, its staged and
+  their removal, which the check of the commit afterwards counts as
+  planned, not as a difference. A named path is committed as it is on disk, its staged and
   unstaged changes alike. A removed file is named like any other. After
   a plain `mv`, name the old path and the new: git sees a deletion and a
   new file. The deleted path of a plain `mv` or `rm` is committed only
@@ -229,9 +229,13 @@ Eleven commands exist today:
   directory (a path ending in `/` or `/.` among them), a path git does
   not track and that shows no change (ignored, or not there), an
   unmerged one, one whose removal is staged while something is at its
-  path (after `git rm --cached`), and one half of a rename whose other
-  half is not named, unless a named new path takes the other half out of
-  the index (a file moved into a directory at its old path). When
+  path (after `git rm --cached`), and one half of a rename git's status
+  shows (after `git mv`, or a `mv` then `git add -N`) whose other half
+  is not named, unless the named half is the new path, a file or a link
+  on disk, and a named path on disk lies in the old path or is one of
+  its directories (the new path itself, after a file moved into a
+  directory at its old path or a directory's one file moved to the
+  directory's name; or a new file named under the old path). When
   nothing is refused, a named path whose file on disk is the same as in
   `HEAD` is listed as unchanged: nothing of it is committed, and
   whatever of it is staged stays staged, listed under a `WARN` line;
@@ -245,14 +249,19 @@ Eleven commands exist today:
   (beyond those removals), a committed path staged again after the
   commit (a hook that changed the file and staged it), or a term in the
   committed message (the line number given with a term is a line of the
-  committed message). Read the commit (`git show --stat HEAD`). To
-  change what it holds, amend it with the named paths alone, `git commit
-  --amend --only -F FILE -- PATH...`, which also brings a path staged
-  again after the commit back to the commit's content; to change its
-  message alone, `git commit --amend --only -F FILE`, with no path;
-  never a bare `git commit --amend`, which commits everything staged. A
-  term in the committed message is amended out before any push, since
-  the pre-push `scan` reads the messages of the commits about to leave.
+  committed message). Read the commit (`git show --stat HEAD`), and
+  check that `HEAD`'s sha begins with the sha the `FAIL` line prints,
+  where one prints it; when it does not, `HEAD` is another commit, which
+  this does not touch. To redo the commit while it is unpushed, undo it
+  with `git reset --soft HEAD~1`, which leaves every path it held staged
+  and the rest of the index as it was, mend what made the difference
+  (the repository's hooks run again on the next commit, so a hook that
+  added a path or a term is mended first), then run `commit` again with
+  the paths meant; a first commit has no `HEAD~1` and is redone by hand.
+  Never a bare `git commit --amend`, which commits everything staged.
+  Take a term in the committed message out this way before any push,
+  since the pre-push `scan` reads the messages of the commits about to
+  leave.
   When git declines the stage or the commit (a hook failed, or git
   refused) it prints git's output and exits 1; the paths it staged stay
   staged. It needs no profile and no `origin` remote; `--profile NAME`

@@ -12,13 +12,17 @@ and a path with a status row whose file on disk is the same as in
 @HEAD@ (@MM@, @AD@), listed still staged; both halves of a rename; each
 refusal beside the case that passes, and several at once, with no write
 made (a named tracked file that is now a directory, a path with a
-closing slash printed as typed, and a path under a file, among them); a
-submodule committed though it is a directory; a tracked directory
-replaced by a file, a tracked file replaced by a directory, a file moved
-into a directory at its old path (@R  f -> f/y@), a rename's new path
-and an intent-to-add path over a removed file, the displaced entries'
-removal read back as planned; the read-back differing (its golden), a
-committed path staged again among it; git declining the commit (its
+closing slash printed as typed, a path under a file, and half a rename
+named by its old path or beside a removal or an unchanged path, exit 3,
+among them); a submodule committed though it is a directory; a tracked
+directory replaced by a file, a tracked file replaced by a directory, a
+file moved into a directory at its old path (@R  f -> f/y@), a
+directory's one file moved to its name (@R  d/x -> d@), a rename beside
+a new file under its old path (@R  a -> b@, @?? a/y@), a rename's new
+path and an intent-to-add path over a removed file, the displaced
+entries' removal read back as planned; the read-back differing (its
+golden), a committed path staged again and a path a hook staged into
+the commit among it; git declining the commit (its
 golden) and the stage (its golden); the errors, git that could not run
 at either write and a named path's kind unread among them; the request
 count; the exit lists tied both ways; the fake's read of the paths that
@@ -270,6 +274,42 @@ commitTests =
         report <- assertRight result >>= assertRight
         assertEqual "the commit holds the moved file and its old path's removal, as planned" swapLanded report
         calls @?= [CommittedOnly CommittedOnlyData {messageFile = root </> "msg.txt", paths = "f/y" :| []}]
+    , testCase "a directory's one file moved to its name, staged (R d/x -> d): d alone commits, clean" $ do
+        let collapsed =
+                heldWith
+                    ( \checkout ->
+                        checkout {statusReads = [renamed "d" "d/x"] :| [[]], tracked = [TrackedFile "d" RegularFile]}
+                    )
+                    `withDisk` [("d", "x\n")]
+                    `withCommitPaths` ["d", "d/x"]
+            (result, _, calls) = commitOn collapsed $ withPaths ("d" :| [])
+        report <- assertRight result >>= assertRight
+        assertEqual
+            "the commit holds d and the removal of d/x, as git commits it, read back clean"
+            (cleanlyHolding ["d", "d/x"])
+            report
+        calls @?= [CommittedOnly CommittedOnlyData {messageFile = root </> "msg.txt", paths = "d" :| []}]
+    , testCase "a renamed to b, a new a/y named with b (R a -> b, ?? a/y): both commit, a displaced, clean" $ do
+        let besideNew =
+                heldWith
+                    ( \checkout ->
+                        checkout
+                            { statusReads = [renamed "b" "a", row Untracked Untracked "a/y"] :| [[]]
+                            , tracked = [TrackedFile "b" RegularFile]
+                            }
+                    )
+                    `withDisk` [("b", "a\n"), ("a/y", "y\n")]
+                    `withCommitPaths` ["a", "a/y", "b"]
+            (result, _, calls) = commitOn besideNew $ withPaths ("b" :| ["a/y"])
+        report <- assertRight result >>= assertRight
+        assertEqual
+            "the commit holds b, a/y and the removal of a, as planned"
+            (cleanlyHolding ["a", "a/y", "b"])
+            report
+        calls
+            @?= [ StagedPaths ("a/y" :| [])
+                , CommittedOnly CommittedOnlyData {messageFile = root </> "msg.txt", paths = "b" :| ["a/y"]}
+                ]
     , testCase "a rename's new path over a removed file (R a -> f/y beside D f): committed, read back clean" $ do
         let renamedOver = swappedBy [row Deleted Unmodified "f", renamed "f/y" "a"] `withCommitPaths` ["a", "f", "f/y"]
             (result, _, _) = commitOn renamedOver $ withPaths ("a" :| ["f/y"])
@@ -290,9 +330,11 @@ commitTests =
         heldWith (\checkout -> checkout {statusReads = rows :| [[]], tracked = [TrackedFile "f/y" RegularFile]})
             `withDisk` [("f/y", "y\n")]
             `withCommitPaths` ["f", "f/y"]
-    swapLanded =
-        Committed
-            CommittedData {sha = commitC, subject = "Add a", paths = ["f", "f/y"], unchanged = [], stillStaged = []}
+    swapLanded = cleanlyHolding ["f", "f/y"]
+    -- The commit c holding the paths, read back as planned, nothing
+    -- unchanged and nothing still staged.
+    cleanlyHolding paths =
+        Committed CommittedData {sha = commitC, subject = "Add a", paths, unchanged = [], stillStaged = []}
 
 
 -- | Each refusal beside the case that passes, and several at once, with
@@ -360,6 +402,33 @@ refusalTests =
             >>= (@?= [RenameHalf RenameHalfData {named = "new.hs", otherFromDirectory = "old.hs"}])
         refusalsOn (rowsBefore [renamed "new.hs" "old.hs"]) (withPaths ("old.hs" :| []))
             >>= (@?= [RenameHalf RenameHalfData {named = "old.hs", otherFromDirectory = "new.hs"}])
+    , testCase "git rm d/x, git mv a d (R a -> d, D d/x), a and d/x named: refused naming d, exit 3" $ do
+        let removedBeside =
+                renaming [row Deleted Unmodified "d/x", renamed "d" "a"] [TrackedFile "d" RegularFile] [] [("d", "a\n")]
+        refusals <- refusedWithExit removedBeside ("a" :| ["d/x"])
+        assertEqual
+            "the removed d/x displaces nothing, so the old path a is half a rename"
+            [RenameHalf RenameHalfData {named = "a", otherFromDirectory = "d"}]
+            refusals
+    , testCase "a directory's one file moved to its name (R d/x -> d), d/x alone named: refused naming d, exit 3" $ do
+        let collapsed = renaming [renamed "d" "d/x"] [TrackedFile "d" RegularFile] [] [("d", "x\n")]
+        refusals <- refusedWithExit collapsed ("d/x" :| [])
+        assertEqual
+            "the old path alone is half a rename"
+            [RenameHalf RenameHalfData {named = "d/x", otherFromDirectory = "d"}]
+            refusals
+    , testCase "a renamed to b, a/y added then removed (AD), b and a/y named: refused naming a, exit 3" $ do
+        let besideUnchanged =
+                renaming
+                    [row Added Deleted "a/y", renamed "b" "a"]
+                    [TrackedFile "a/y" RegularFile, TrackedFile "b" RegularFile]
+                    ["a/y"]
+                    [("b", "a\n")]
+        refusals <- refusedWithExit besideUnchanged ("b" :| ["a/y"])
+        assertEqual
+            "an unchanged a/y with nothing on disk displaces nothing, so b is half a rename"
+            [RenameHalf RenameHalfData {named = "b", otherFromDirectory = "a"}]
+            refusals
     , testCase "a work-tree rename (mv, then git add -N) named by its new half: refused naming the old" $
         refusalsOn
             (rowsBefore [(renamed "c.txt" "a.txt") {index = Unmodified, workTree = Renamed}])
@@ -421,6 +490,23 @@ declineTests =
                 assertEqual "the still-staged list leaves the committed path out" ["b.txt"] $
                     differs.committed.stillStaged
             other -> assertFailure $ "expected CommitDiffers for a committed path staged again, got " <> show other
+    , testCase "a path a hook staged into the commit: a difference, never listed as still staged" $ do
+        let after = [row Modified Unmodified "b.txt", row Deleted Unmodified "extra"]
+            held =
+                heldWith $ \checkout ->
+                    checkout
+                        { statusReads = worldRows :| [after]
+                        , pathsByCommit = Map.fromList [(commitC, ["a.txt", "extra", "new.txt"])]
+                        }
+            (result, _, _) = commitOn held anInput
+        report <- assertRight result >>= assertRight
+        case report of
+            CommitDiffers differs -> do
+                assertEqual "the path not named is the difference" [NotNamedPath "extra"] $
+                    NE.toList differs.differences
+                assertEqual "the still-staged list leaves out the path the commit holds" ["b.txt"] $
+                    differs.committed.stillStaged
+            other -> assertFailure $ "expected CommitDiffers for a path a hook committed, got " <> show other
     , testCase "git declining the commit: its output reported, the staged path listed, no read-back" $ do
         let held = heldWith $ \checkout -> checkout {commitAnswer = Right declined}
             (result, _, calls) = commitOn held anInput
@@ -544,8 +630,11 @@ textTests =
         let nothing = renderCommit $ nothingToCommit ("a.txt" :| ["t.txt"]) ["a.txt"]
         assertVerdictAscii nothing
         assertContains
-            "    a.txt\n    t.txt\nWARN: 1 path still staged, though on disk it is as in HEAD\n    a.txt\n"
+            "    a.txt\n    t.txt\nWARN: 1 path still staged, with no change on disk to commit\n    a.txt\n"
             nothing
+        assertContains "WARN: 2 paths still staged, with no change on disk to commit\n    a.txt\n    t.txt\n" $
+            renderCommit $
+                nothingToCommit ("a.txt" :| ["t.txt"]) ["a.txt", "t.txt"]
     , testCase "differs: the FAIL verdict and one line per difference" $ do
         let text =
                 renderCommit $
@@ -606,6 +695,22 @@ refusalsOn held input = do
     refusals <- assertRight result >>= assertLeft
     assertEqual "no write is made on a refusal" [] $ filter isWrite calls
     pure $ NE.toList refusals
+
+
+-- | The refusals of a run, which make no write, its exit checked as 3.
+refusedWithExit :: World -> NonEmpty FilePath -> IO [CommitRefusal]
+refusedWithExit held given = do
+    refusals <- refusalsOn held $ withPaths given
+    assertEqual "the refusals exit 3" (Just $ exitCode Refused) $ exitCode . commitRefusalExit <$> NE.nonEmpty refusals
+    pure refusals
+
+
+-- | The main world with the status rows before the commit, none after
+-- it, the tracked entries, the named paths whose work tree equals
+-- @HEAD@, and the files on disk.
+renaming :: [StatusRow] -> [TrackedFile] -> [FilePath] -> [(FilePath, Text)] -> World
+renaming rows tracked asHead files =
+    heldWith (\checkout -> checkout {statusReads = rows :| [[]], tracked, workTreeAsHead = asHead}) `withDisk` files
 
 
 -- | Whether a call is one of the two writes.

@@ -4,9 +4,9 @@ stage and to expect removed with them, or nothing to commit), where each
 named path sits in the
 checkout ('placePath', 'placedPaths') and how a path from the root is
 typed from the working directory ('fromDirectory'), the message file's
-absolute path ('messagePath'), the paths staged after the commit
+absolute path ('messagePath'), the paths staged in the status rows
 ('stagedPaths', by 'AgentSessionTools.Git.isStagedLetter') and those of
-them left out of it ('leftStaged'), how a commit reads back otherwise
+them the commit does not hold ('leftStaged'), how a commit reads back otherwise
 than planned ('readBackDifferences') and a message's subject
 ('subjectOf'). Pure.
 -}
@@ -107,9 +107,9 @@ data PlannedCommit = PlannedCommit
     , unchanged :: [FilePath]
     -- ^ The named paths with no change, which no write touches.
     , displaced :: [FilePath]
-    -- ^ The entries git holds that a changed named path takes out of its
-    -- index (only a path new to the index can), never passed to git: the
-    -- commit holds their removal.
+    -- ^ The entries git holds that a changed named path with something on
+    -- disk at it takes out of its index (a removal displaces nothing),
+    -- never passed to git: the commit holds their removal.
     }
     deriving stock (Eq, Show)
 
@@ -122,8 +122,9 @@ data PlannedCommit = PlannedCommit
 -- once ('placePath', then the first of: a path given with a closing @/@
 -- or @/.@, which names a directory, refused as typed; a removal staged
 -- with something at its path; a directory that is no submodule;
--- unmerged; one half of a rename whose other half is neither named nor
--- displaced by a named path; unknown). A named path that none of the
+-- unmerged; one half of a rename whose other half is not named, unless
+-- the named path is the rename's new path and a named path on disk
+-- displaces the old one; unknown). A named path that none of the
 -- refusals fits and whose work tree equals @HEAD@ is unchanged. From a
 -- message @Add a@ and the one path @a@ with the row @?? a@, the plan
 -- stages and commits @a@; from the same with no row and @a@ tracked,
@@ -142,28 +143,25 @@ commitPlan terms facts = case (nonEmpty earlier, collect outcomes) of
         Decoded text ->
             [MessageEmpty | T.all isSpace text]
                 <> [MessageTermFound TermOnLine {line = hit.line, term = hit.term} | hit <- everyHit terms text]
-    -- Each path placed under the root with the directory ending it was
-    -- given with, beside its first spelling as typed, repeats dropped.
+    -- Each path placed under the root with whether it was given as a
+    -- directory, beside its first spelling as typed, repeats dropped.
     placed =
         NE.nubBy (\one other -> placement one == placement other) $
-            (\given -> (given, placePath facts.prefix given, directoryEnding given)) <$> facts.named
-    placement (_, place, ending) = (place, ending)
+            (\given -> (given, placePath facts.prefix given, givenAsDirectory given)) <$> facts.named
+    placement (_, place, asDirectory) = (place, asDirectory)
     outcomes = outcomeOf <$> placed
     outcomeOf = \case
         (_, Left given, _) -> Left $ PathNotUnder given
-        (given, Right _, Just _) -> Left $ PathGivenAsDirectory given
-        (_, Right path, Nothing) -> (path,) <$> changeOf placedRoots facts path
+        (given, Right _, True) -> Left $ PathGivenAsDirectory given
+        (_, Right path, False) -> (path,) <$> changeOf placedRoots facts path
     placedRoots = rights [place | (_, place, _) <- NE.toList placed]
 
 
--- | The ending a path is given with that names a directory: a closing
--- @/@, or a closing @/.@ ('placePath' drops it, so the plan keeps it
--- here). From @a.txt/@ it is @/@; from @x/.@, @/.@; from @a.txt@, none.
-directoryEnding :: FilePath -> Maybe FilePath
-directoryEnding given
-    | "/." `isSuffixOf` given = Just "/."
-    | "/" `isSuffixOf` given = Just "/"
-    | otherwise = Nothing
+-- | Whether a path is given with a closing @/@ or @/.@, which names a
+-- directory ('placePath' drops it, so the plan keeps it here). From
+-- @a.txt/@ and @x/.@, yes; from @a.txt@, no.
+givenAsDirectory :: FilePath -> Bool
+givenAsDirectory given = "/" `isSuffixOf` given || "/." `isSuffixOf` given
 
 
 -- | Every refusal among the outcomes, in order, else every kept value. From
@@ -209,17 +207,21 @@ planOf facts kept = case nonEmpty [path | (path, change) <- NE.toList kept, chan
 -- index, which no named path names: a file or a link at a directory of
 -- a changed path, and the entries under a changed path, whatever the
 -- path's row says (untracked, added, a rename's new path, an
--- intent-to-add). git's index never holds an entry and a path under it
--- at once, so only a path new to the index collides with one, and git's
--- stage of it removes them; a commit by path holds their removal. An
+-- intent-to-add). Only a changed path with something on disk at it (a
+-- file, a link, or a submodule, the one directory a named path can be)
+-- displaces: git's stage of it removes the entries, and a commit by path
+-- holds their removal; a removal stages nothing, so it displaces
+-- nothing, though its path collides with an entry newly staged. An
 -- entry git holds is an index entry, a staged deletion's path or a
--- staged rename's old path. From the changed @f/y@ and @f@ tracked,
--- @f@; from the changed file @d@ and @d/x@ and @dx@ tracked, @d/x@.
+-- staged rename's old path. From the changed @f/y@ on disk and @f@
+-- tracked, @f@; from the changed file @d@ and @d/x@ and @dx@ tracked,
+-- @d/x@; from the removed @d/x@ and @d@ staged, none.
 displacedBy :: CommitFacts -> NonEmpty FilePath -> [FilePath]
 displacedBy facts changed =
     nub
         [ entry
         | path <- NE.toList changed
+        , Map.member path facts.onDisk
         , entry <- heldEntries facts
         , entry `notElem` NE.toList changed
         , collides path entry
@@ -261,18 +263,23 @@ data PathChange
 -- from the root, the first clause that fits winning: its deletion staged
 -- by a row that is not unmerged, with anything at its path (a file, a
 -- link, a directory); a directory on disk that git does not track as a
--- submodule; unmerged; one half of a rename whose other half is neither
--- named nor displaced by a named path ('collides': a file moved into a
--- directory at its old path); rows that are all untracked, staged
--- first; a row and a work tree that differs from @HEAD@, changed (on an
--- unborn @HEAD@, which has no version to remove and whose stage holds
--- no content a commit by path takes, a row with something on disk at
--- the path); a row or a tracked entry, unchanged; else unknown. From the
--- row @?? new.txt@, @new.txt@ is 'ChangedUntracked'; from the row @MM a@
--- with @a@'s work tree equal to @HEAD@, 'Unchanged'; from no row and an
+-- submodule; unmerged; one half of a rename whose other half is not
+-- named, unless the named path is the rename's new path, a file or a
+-- link on disk, and a named path with something on disk collides with
+-- the old path ('collides': the new path itself, for a file moved into
+-- a directory at its old path or a directory's file moved to its name;
+-- or another named path, for a new file under the old path); rows that
+-- are all untracked, staged first; a row and a work tree that differs
+-- from @HEAD@, changed. On an unborn @HEAD@, a path with a row is changed
+-- when something is on disk at it: there is no @HEAD@ version to
+-- remove, and a commit by path takes no content from the index. Then a
+-- row or a tracked entry, unchanged; else unknown. From the row @??
+-- new.txt@, @new.txt@ is 'ChangedUntracked'; from the row @MM a@ with
+-- @a@'s work tree equal to @HEAD@, 'Unchanged'; from no row and an
 -- untracked @x@, 'PathUnknown'; from the row @D  sub@ and a directory at
--- @sub@, 'RemovalStagedPathOccupied'; from the row @R  f/y@ from @f@,
--- @f/y@ alone is 'ChangedTracked'.
+-- @sub@, 'RemovalStagedPathOccupied'; from the row @R  f/y@ from @f@ and
+-- a file at @f/y@, @f/y@ alone is 'ChangedTracked'; from the row @R  d@
+-- from @d/x@, @d/x@ alone is 'RenameHalf' naming @d@.
 changeOf :: [FilePath] -> CommitFacts -> FilePath -> Either CommitRefusal PathChange
 changeOf namedPaths facts path
     | any stagedDeletion ownRows && isJust kind = Left $ RemovalStagedPathOccupied path
@@ -297,16 +304,18 @@ changeOf namedPaths facts path
         , Just source <- [row.renamedFrom]
         , other <- [if row.path == path then source else row.path]
         , other `notElem` namedPaths
-        , not $ any (`collides` other) namedPaths
+        , not $ row.path == path && fileOrLink && any (displaces other) namedPaths
         ]
+    fileOrLink = kind `elem` map Just [PlainPath, ExecutablePath, LinkPath]
+    displaces other named' = Map.member named' facts.onDisk && collides named' other
 
 
 -- | A path as given, relative to the working directory, placed under the
 -- checkout root by the working directory's prefix (git's spelling: empty
 -- at the root, @sub/@ below it), its components resolved as git resolves
 -- a pathspec's (@.@ dropped, @..@ taking the one before it, a closing
--- @/@ or @/.@ dropped here, the plan keeping it apart, by its
--- @directoryEnding@); 'Left' of the path as given when it is absolute or
+-- @/@ or @/.@ dropped here, the plan keeping it apart, by
+-- @givenAsDirectory@); 'Left' of the path as given when it is absolute or
 -- a @..@ climbs above the root.
 -- The root itself is @.@. From the prefix @sub/@, @./a.txt@ is @Right
 -- "sub/a.txt"@, @../a.txt@ is @Right "a.txt"@ and @x/../y@ is @Right
@@ -365,11 +374,12 @@ stagedPaths :: [StatusRow] -> [FilePath]
 stagedPaths rows = concat [row.path : maybeToList row.renamedFrom | row <- rows, isStagedLetter row.index]
 
 
--- | The paths staged after the commit that it left out: the staged ones
--- less the committed ones, which 'readBackDifferences' reports instead.
--- From the committed @a@ and the staged @a@ and @b@, @b@.
-leftStaged :: NonEmpty FilePath -> [FilePath] -> [FilePath]
-leftStaged committed = filter (`notElem` NE.toList committed)
+-- | The paths staged after the commit that it does not hold: the staged
+-- ones less the ones the commit holds, a named one of which
+-- 'readBackDifferences' reports instead. From the commit holding @a@ and
+-- @extra@ and the staged @a@, @b@ and @extra@, @b@.
+leftStaged :: [FilePath] -> [FilePath] -> [FilePath]
+leftStaged committed = filter (`notElem` committed)
 
 
 -- | How the commit reads back otherwise than planned, in this order: each
