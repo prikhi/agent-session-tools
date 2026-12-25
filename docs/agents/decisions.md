@@ -9338,7 +9338,8 @@ In the ruling's own words:
 attributes, it does not retract"; "A cancel still needs a pull request:
 the entry lands nowhere else"; "a sweep run's theorem read reads the rd
 column of the bodies merged since the last sweep and retires the round
-when it never fires"; "scope the null, the profile-versus-code and the
+when it never fires, as the milestone audit does a review row"; "scope
+the null, the profile-versus-code and the
 shape items to feature issues, or say a fix writes `none` for them";
 and "the merge on green is a permission, not a duty. A doubt you cannot
 test is named in the last commit's message and the pull request stops
@@ -9369,11 +9370,14 @@ text, and a widening, a re-scope and a cancel; the claim rule; the
 owner's line; the design round paragraph of the Review table section;
 the decided scope row of the review table; the context floor row of the
 session process's table; the theorem read's row of the readings table;
-the paragraph on the reads of merged pull request bodies; the close
-checklist's Census item), in `docs/agents/briefs.md` (the design-round
-arm's adversarial Scope) and in `AGENTS.md` (a run's ends and homes and
-the Process law's stops, back to their text before the previous entry,
-with the doubt's stop added):
+the paragraph on the reads of merged pull request bodies; the review
+table's opening paragraph on `no trigger`; the close checklist's Census
+item and its milestone audit item, which now says the two windows the
+first milestone audit's entry ruled), in `docs/agents/briefs.md` (the design-round
+arm's adversarial Scope) and in `AGENTS.md` (a run's ends, the run
+notes' and the durable homes' lists of commit messages, and the Process
+law's stops, back to their text before the previous entry, the doubt's
+stop added to the ends and the Process law):
 
 - A session re-scopes or cancels an issue itself, as a project session
   does a ticket, when it finds one of three things and no amendment
@@ -9384,8 +9388,9 @@ with the doubt's stop added):
   unrefuted). It cancels when nothing of the ask is left to build, and
   re-scopes otherwise. A re-scope builds what the design covers, the
   pull request says `Closes #N`, and its body and the entry name what
-  the ask held that the build leaves out, and why; a part that would
-  pass as an issue of its own (a split) is filed as one. A cancel
+  the ask held that the build leaves out, and why; a part that is a need
+  of its own, apart from the filer's ask (a split), is filed as an issue
+  of its own. A cancel
   builds nothing: a pull request carrying the decisions entry alone (or
   among other work, in a larger pull request) closes the issue, since
   the entry lands nowhere else, and one carrying the entry alone runs
@@ -9493,7 +9498,13 @@ text was a page of empty items for a help string's fix; the ruling
 names three items to scope, and the session left out two more, the
 class and the three tests (a fix is judged by whether it mends what
 the tree holds, not by the theorem) and the design round's state (a
-fix has no design round), omission being the ruling's first option. The
+fix has no design round), omission being the ruling's first option. A
+fix's text records a widening as it records a re-scope or a cancel,
+since the review rounds hold the build against the text, and a build
+wider than its text would read as out of scope. The design round's
+column head is pinned as `rd (amended)` or `rd (unchanged)`, the
+column's own name first, so one `jq` line matches it as a table cell
+and no body is read whole. The
 merge on green became a permission because a doubt no test can settle
 would otherwise reach master before the owner read it; holding the
 merge costs an open ready pull request, which the owner reads before
@@ -9536,7 +9547,10 @@ Doubts: a re-scope leaves the filer's left-out part to a new issue the
 session files, which may be filed for a part no project needs; the
 design round's retirement count runs at a sweep run's close, whose
 cadence the issue queue does not set, and two windows of one design
-round each retire the round on two rounds; more than fifty pull
+round each retire the round on two rounds; a table other than the
+review table holding a cell `rd (amended)` or `rd (unchanged)` would be
+counted, since the match reads the cell and not the table; more than
+fifty pull
 requests merged since the last sweep run leaves the oldest out of the
 count, the merged bodies' file holding fifty; a pull request merged
 after a sweep run read the file and before that run's own merge falls
