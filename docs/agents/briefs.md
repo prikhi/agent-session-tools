@@ -45,7 +45,8 @@ a fix lane's brief is its own file, never a pointer at the build
 lane's for a slot. The names:
 `<round>` is `rr` followed by the review
 round's number, `rr1`, `rr2`, or `rd` for a feature issue's design round,
-before round one; a build lane's brief, before any round, is
+before round one; a build lane's brief, before round one (and after a
+design round, where one ran), is
 `briefs/<lane>.md`; a lane started again from one consolidated brief
 (one brief holding every change to the lane's decision text so far)
 carries `-2` on every name of its own, its brief
@@ -102,9 +103,10 @@ the brief.
 - The decision text (the review table's decided-scope row's word: the
   texts an implementation is checked against; for a lane, the ticket's
   block, with the design document's section while the command is
-  unshipped, or, for an issue, the decision text the session writes at
-  pickup, which is the design, the issue's text quoted in it as its
-  reason, and the session's decisions on it),
+  unshipped, or, for a `Sweep:` issue, its lines, or, for any other
+  issue, the decision text the session writes at pickup, which is the
+  design, the issue cited in it by number as its reason, and the
+  session's decisions on it),
   quoted verbatim into the brief when the design document is among its
   sources, since a lane never opens the design document; a decision text
   with no such source (an issue's decision text, a shipped command's
@@ -637,27 +639,32 @@ Review table section of `docs/agents/process.md`): the template is filled
 as for round one, with these values, each slot still filled:
 
 - `<round>` is `rd`; REVIEWED and BASE are both the commit the build will
-  start from, so the merge-base read and the `git diff` command around
-  the diff slot go unused;
+  start from, and the merge-base command beside BASE and the `git diff`
+  command beside the diff slot are deleted from the filled brief, since
+  no diff exists;
 - the diff slot is `none: a design round, no diff`; the Re-pass slot is
   `none`; the run-notes artifacts are the decision text's file, pinned by
   its md5 as any run-notes artifact is;
-- the settled-decisions slot is `none: this round reviews the session's
-  decisions`, since the decision text is under review and no entry exists
-  yet;
-- the Law slot names, as in round one, the document a law reader holds the
-  decision text against, and for the coherence reader the pages
-  (`AGENTS.md`, `docs/agents/`);
-- the law pass's decisions reader takes its places and words from the
-  decision text, in the place of the diff's;
-- the Scope slot is `the decision text <path>, whole, for a design round`,
-  with the line numbers a reader cites being the decision text's own; the
-  adversarial reader's Scope adds `the null: do nothing, or use what
-  exists (a command, a flag, a profile key or a page the tree has), and
-  the theorem's three tests, each argued for with receipts against the
-  design; and the filer's ask, checked that the design covers it whole`,
-  and names no read, since nothing is built yet, so no fallback probe
-  runs.
+- in the Seed slot, the builder's report is `none: nothing is built
+  yet`, the adversarial read's "the whole diff with the decision text"
+  reads `the decision text alone`, and the settled-decisions slot is
+  `none: this round reviews the session's decisions`, since the decision
+  text is under review and no entry exists yet;
+- the Law slot names, as in round one, the document a law reader holds
+  the decision text against, and, for the coherence reader, the pages
+  (`AGENTS.md`, `docs/agents/`); for the law pass's decisions reader, its
+  sentence on picking lines by the places the change touches reads
+  `the places and words of the decision text, in the place of the
+  diff's`;
+- the Scope slot is `the decision text <path>, whole, for a design
+  round; the line numbers you cite are the decision text's, not the
+  snapshot's`, overriding the template's sentence after the slot; the
+  adversarial reader's Scope adds `argue for the null (do nothing, or use
+  what exists: a command, a flag, a profile key or a page the tree has)
+  with receipts; apply the theorem's three tests to the design with
+  receipts, a failed test being a finding; and check that the design
+  covers the whole of the filer's ask`, and names no read, since nothing
+  is built yet, so no fallback probe runs.
 
 ```
 READER BRIEF - <lane> (a reader's lane names its row, its file or its file
@@ -774,9 +781,10 @@ copy's root when it has no `-C`; one that would write outside <your
 dir>, or push, is flagged, not run.
 Seed (the texts you start from), for a law, coherence or adversarial read:
 the decision text's FILE <path> (the ticket's block, with the design
-document's section while the command is unshipped, or, for an issue,
-the session's decision text at pickup, the issue's body quoted in it as
-its reason, and the session's decisions on it; the session's, written under the run
+document's section while the command is unshipped, or a `Sweep:`
+issue's lines, or, for any other issue, the session's decision text at
+pickup, the issue cited in it by number as its reason, and the
+session's decisions on it; the session's, written under the run
 notes before the dispatch), whole, never a hand-rolled checklist; <the
 builder's report <path>, when a lane built the change> (its ledger is a
 claim, never a receipt); for the adversarial read, the whole diff with

@@ -9158,71 +9158,88 @@ case checks for the three reads alone.
 Supersedes, in part, the entry "A session of either queue claims an
 issue the same way, the close checklist reads without the tracker, and
 the briefs have a page": its pick of the lowest-numbered unassigned
-issue and its reading of an issue's body as the block.
+issue, its reading of an issue's body as the block, and its live claim,
+which now also ends at a release comment.
 
 The owner's ruling, after the session asked whether it could pick,
 design and build issues with no number given: the triage, the design of
 a feature issue and its approval are the session's. The owner's own call
 is the repository's visibility, the owner's rule store and skills, and a
-re-scope or a cancel of an issue, named in a sweep body. In the issue
-queue nothing else is the owner's. Other projects' sessions file issues
-for their one need, while the tool serves every project, so what an
-issue asks and what is built may differ in how generic or abstract it
-is. The pages now say, in `docs/agents/process.md` (the claim rule, the
-readings table under The two queues, the Review table section, the
-owner's line), in `docs/agents/briefs.md` (the decision-text core, the
-`<round>` names, the reader template's design-round arm) and in the
-sweep-run word of `AGENTS.md`:
+re-scope or a cancel of an issue, named in a sweep body; the ruling's
+"Nothing else is" is read for the issue queue, so the Conduct law's
+stamp on a review question and its "if nothing needs attention" point
+stand. Other projects' sessions file issues for their one need, while
+the tool serves every project, so what an issue asks and what is built
+may differ in how generic or abstract it is. The pages now carry it in
+`docs/agents/process.md` (a subsection under The two queues, "An issue's
+design and the owner's call", in four parts; the claim rule's release;
+the design round in the Review table section; the owner's line), in
+`docs/agents/briefs.md` (the decision-text core, the `<round>` names,
+the reader template's design-round arm) and in `AGENTS.md` (the release
+among a run's ends, and the sweep-run word):
 
-- The pick: the given issue, else the handed-off one updated longest ago,
-  else the first by the triage rule, written with its counts in the
-  decision text. The rule is recurrence first (the largest sessions count
-  of the census rows the issue covers, the previous close's candidate
+- The pick reads the open issues once, whole, to a file of the
+  session's own: the given issue (stopping when a re-scope line names
+  it), else the handed-off one updated longest ago, else the first by
+  the triage rule: recurrence first (the largest sessions count of the
+  census rows the issue covers, the newest Census section's candidate
   lines naming each row's covering issue), then the count of open issues
-  it blocks, then age, which breaks only a tie. Both lists pass over the
-  issue `Sweep: Re-scope`, over each issue one of its lines opens with,
-  and over an issue blocked by an open one.
-- The issue's body is the reason, not the spec, except a `Sweep:` issue,
-  whose lines stay its spec. The decision text the session writes at
-  pickup is the design. It holds the body quoted, the filer's ask (the
-  need and the behaviour asked for, not the shape proposed), the triage
-  counts, the class, the theorem's three tests, the null, profile data
-  against code, the shape and the entries it engages. No design document
-  is kept: the text is quoted whole in the pull request body and in the
-  last commit message of a handoff or a hold's stop, and after the merge
-  it is history there and in this log.
+  it blocks, then age, which breaks only a tie. It passes over the issue
+  `Sweep: Re-scope`, over each issue a line there opens with, and over an
+  issue blocked by an open one.
+- An issue's body, a `Sweep:` issue's aside, is the reason, not the
+  spec. The decision text the session writes at pickup is the design: the
+  issue cited by number (never quoted, since the text leaves the machine
+  and a body may hold another project's terms), the filer's ask from the
+  body and its comments, the triage counts, for a feature issue the class
+  and the theorem's three tests, the null, profile data against code, the
+  shape and the entries it engages. No design document is kept: the text
+  is quoted whole in the pull request body and in the last commit message
+  of a handoff, a hold's stop or a release, and after the merge it is
+  history there and in this log.
 - A feature issue (a build that adds a command, a flag, a state file or a
-  profile key) has a design round, `rd`, before the build. Its readers are
-  the law pass, coherence and adversarial, over the decision text; the
-  adversarial reader argues the null (do nothing, or use what exists) and
-  the three tests, and checks that the design covers the filer's ask. The
-  round has no re-pass. A design that passes the three tests and the round
-  is built with no stop for the owner, who reads the merged pull request.
+  profile key, or a fix found to need one) has a design round, `rd`,
+  before the build: the law pass, coherence and adversarial over the
+  decision text, the adversarial reader arguing for the null, applying
+  the three tests with receipts and checking that the design covers the
+  whole ask. The round has no re-pass; the design passes it when every
+  finding is ruled and none of the three below is ruled true. A design
+  that passes is built with no stop for the owner, who reads the merged
+  pull request.
 - The line between a decision and the owner's call: a build that covers
-  the filer's ask and more is a decision, recorded. The entry "A git read
+  the whole ask and more is a decision, recorded; the entry "A git read
   whose command takes paths after its revisions ends its arguments with
-  `--`" is the first instance. A design that does not cover the whole of
-  the ask, fails a theorem test or whose null holds is the owner's call,
-  a re-scope or a cancel. The session then builds no more for the issue
-  and releases its claim: a fixed `Released:` comment, which the recheck
-  counts as ending a claim, then the unassign. It appends a line to
-  `Sweep: Re-scope`, an issue no run takes, and names that line in its
-  next pull request body. A session given the issue stops; any other
-  picks again. A sweep run's close names every open line in its body,
-  which is where the owner rules.
+  `--`" is the first instance, where three reads were mended for an
+  issue that named one. A gap the design can close within the ask is
+  closed. When the session would not build what covers the whole ask,
+  when a feature issue's design fails a theorem test, or when the null
+  holds, the issue is the owner's call, a re-scope or a cancel, found at
+  any point before the merge. The session then releases it: it commits
+  and pushes the branch with the decision text in the last commit
+  message, closes any pull request of that branch unmerged, appends the
+  issue's line to `Sweep: Re-scope` (an issue no run takes), posts a
+  fixed `Released:` comment, which the recheck counts as ending a claim,
+  and unassigns, in that order; the release ends the run, and the
+  session's last message names the line. A sweep run's theorem read
+  appends its re-scope lines the same way, and its close names every
+  open line in its body, where the owner rules: by re-scoping,
+  cancelling or leaving the issue as filed, and removing the line.
 
-Reason: the triage reads each candidate against the theorem at pickup,
-the decision text is written at every pickup and the review rows exist,
-so an owner's stamp before each build would be the one step that waits.
-A design that the three tests and a fresh adversarial reader passed is
-what that stamp would check, and a design round over a decision text is
-cheaper than a round over a built diff that the null would have refused.
-The triage order follows the theorem's own first test: recurrence is what
-makes a procedure a command. A blocker goes before what it blocks, since
-the blocked work would build on it, and age only breaks a tie, since a
-low number says when an issue was filed, not what it is worth. The design
-round binds feature issues alone: a fix mends what the tree already holds
-under a design that passed, and its round one reads the fix.
+Reason: the decision text is written at every pickup, the theorem's
+three tests and the review rows exist, so an owner's stamp before each
+build would be the one step that waits, and a design that the three
+tests and a fresh adversarial reader passed is what that stamp would
+check; a design round over a decision text is cheaper than a round over
+a built diff that the null would have refused. The triage order: the
+theorem's first test is recurrence, so recurrence goes first; the more
+open work an issue blocks, the more its build unblocks; a low number says
+when an issue was filed, not what it is worth, so age breaks only a tie.
+The theorem's three tests gate a feature issue alone, since they test a
+procedure becoming a command, and a fix, a test or a page mends what the
+tree already holds under a design that passed. The release's order
+leaves the issue held and named at every cut: the work is pushed before
+anything frees the issue, the line exists before the comment says it
+does, and the unassign comes last.
 
 Refused: a design document per feature issue in the repository (the
 owner's ruling: nothing to maintain; it agrees with the superseded
@@ -9232,20 +9249,26 @@ option taken over the second); the lowest-numbered issue as the pick (a
 queue, not a reason); a re-scope line on one of the sweep issues whose
 lines a sweep run fixes (a re-scope line is the owner's to rule, not a
 fix); a comment on the issue in place of the line (the pick reads bodies
-and never comments, and nothing checks a comment posted through `gh`,
-which is why the release comment's text is fixed); a session's own
-re-scope of an issue (the owner's line); a re-pass of the design round
-(the build's round one reads the result).
+and never comments, and nothing checks a comment's text posted through
+`gh`, which is why the release comment's text is fixed and matched by
+the recheck); a session's own re-scope of an issue (the owner's line);
+picking again in the same run after a release (one run per session); a
+re-pass of the design round (the build's round one reads the result);
+the issue's body quoted into the decision text (a body may hold another
+project's terms, which the pre-push scan would refuse in a commit
+message).
 
 Doubts: the place of a re-scope line, `Sweep: Re-scope`, is the
 session's reading of "named in a sweep body", since the ruling names no
-issue. The lines reach a sweep run's body only when a sweep run closes,
-and an issue session's own next body may be the only body naming a line
-until then. An issue no candidate line names counts zero recurrence until
-a close judges its row. An owner who removes a line and leaves the issue
-as filed has ruled "build as filed", and nothing stops a later session
-appending the same line again from the same design. The design round's
-cost (eight law readers, coherence and adversarial) is paid before every
-feature build, and the next audit reads whether its findings moved any
-build. This change was made in the session's second run, on the owner's
-word.
+issue; the lines reach a sweep run's body only when a sweep run closes,
+and until then the releasing session's last message names its line. An
+issue no candidate line names counts zero recurrence until a close
+judges its row; the read of the open issues stops at 200. Recurrence by
+the issue's own receipts (two or more sessions) is the census's
+threshold carried to a body, which a filer can state loosely. An owner
+who removes a line and leaves the issue as filed has ruled "build as
+filed", and a later session is told not to append the line again for the
+same reasons, which nothing checks. The design round's cost (eight law
+readers, coherence and adversarial) is paid before every feature build,
+and the next audit reads whether its findings changed any build. This
+change was made in the session's second run, on the owner's word.

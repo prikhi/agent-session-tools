@@ -106,7 +106,7 @@ law's revert clause), never by the choice of place alone.
 | shape check | one line in the pull request body per new shape (a new type, module or abstraction): its consumers, mechanism, null (the simplest alternative), layer, names, the constants it pins |
 | readability | a fresh reader over each changed file with one instruction, or, when the change touches more than ten files, over each file group a reader can read whole (a command group's modules, one directory, the changed pages), the groups named in the body; a second reader audits each first reader's report (one auditor per file or group); a changed command's `--help`, as rendered, is a changed file to this row, and its reader reads the command's `docs/use/` page with it (one page may serve several commands; where none exists, the finding goes on the page's ticket, filed if none); a "the help does not say" finding is the page's unless it names a flag, an argument's form, an exit, the next command, the request count, a state file or the line that says when to run the command; a help names its page in one line |
 | adversarial | a fresh skeptic over the whole diff, with every premise verified, each fallback a read the diff touches can take (a read: a command of the tool reading git, GitHub or a profile; the fallbacks: no merge base, a shallow clone, no profile in use, no `[scratch]` table in the profile, and for a GitHub read the forge's, no token and a repository not found, which a reader reads in the suite's fakes and never runs, since a read of the forge sends a request), run once per read the diff touches by each adversarial reader, the reads named in the brief by the session (the commands whose modules the diff's paths fall under, and the commands that call a helper the diff's paths change), and none for a diff that touches no read, which the brief says (the reader template's adversarial Scope arm names the reads, the fallbacks and the probes that run them, so the brief carries the duty; the entry "With no merge base `scan` says so on its verdict line and names the fetch of a branch base" added the fallbacks to this row) |
-| decided scope | each implementation checked against the decision text it serves (the ticket's block, the design document's section while its command is unshipped, the decisions log and the tree's helps after; for an issue, the session's decision text, the issue's body its reason, and the build covering the whole of the filer's ask, since a build that does not is the owner's call, a re-scope or a cancel: the readings table's block row under The two queues); an item routed to the owner quotes the ruling that makes it the owner's |
+| decided scope | each implementation checked against the decision text it serves (the ticket's block, the design document's section while its command is unshipped, the decisions log and the tree's helps after; for an issue, the session's decision text, the issue's body its reason, and the build covering the whole of the filer's ask, since a build that does not is the owner's call, a re-scope or a cancel: An issue's design and the owner's call, under The two queues); an item routed to the owner quotes the ruling that makes it the owner's |
 | compile the samples | every code block in the ticket's block or, while its command is unshipped, the design document's section compiled |
 | test honesty | every pinned value traced to a specification (the design document while its command is unshipped, the decisions log after, or a vendor's documentation page) or a ruling |
 | coherence | a fresh reader over the pages (`AGENTS.md`, `docs/agents/` with this page), read for contradictions between their parts; the pull request body exists only at the close, so its read against the pages is the session's own, over the body and, for a ticket, the close comment, after the close checklist's items they carry before the open are filled and before `pr open`, the body's first post (the per-lane pushes of the context floor row and the push that lifts a hold are not the bound; the time table's check-to-green row is written after green, and the session itself reads it against the pages then), or, under a hold on the push, before the hold's stop, over the body and, for a ticket, the close comment, both kept under the run notes (the owner's line, below); the row's cell records that the read ran and what it changed |
@@ -194,23 +194,26 @@ close checklist's filing rule. The body's table says, in one line under
 it, which of the two stopped the re-passes and that the last pass
 followed, by hand or by a lane.
 
-A feature issue (the readings table under The two queues says which
-issue is one) has a design round, named `rd`, before its build: the law
-pass, coherence and adversarial run as round one's rows do, over the
-decision text the session wrote at pickup in the place of a diff (the
-reader template's design-round arm in `docs/agents/briefs.md`), the
-adversarial reader arguing the null (do nothing, or use what exists) and
-the theorem's three tests against the design, and checking that it
-covers the whole of the filer's ask, with every premise verified. The
-design round has no re-pass and counts in no re-pass's cap: the session
-rules on each finding in the round's findings file under the run notes,
-amends the decision text before the build starts, and the build's round
-one reads the result. A finding the session rules true that the null
-holds, that a theorem test fails or that the design does not cover the
-filer's ask makes the issue the owner's call (the readings table's block
-row), and nothing is built. A design that passes the three tests and its
-design round is the session's call, built with no stop for the owner,
-who reads the merged pull request after the merge. The body's review
+A feature issue (An issue's design and the owner's call, under The two
+queues, part 2, says which issue is one) has a design round, named `rd`,
+before its build: the law pass, coherence and adversarial run as round
+one's rows do, over the decision text the session wrote at pickup in the
+place of a diff (the reader template's design-round arm in
+`docs/agents/briefs.md`), the adversarial reader arguing for the null
+(do nothing, or use what exists), applying the theorem's three tests to
+the design with receipts, a failed test being a finding, and checking
+that the design covers the whole of the filer's ask, with every premise
+verified. The design round has no re-pass and counts in no re-pass's
+cap: the session rules on each finding in the round's findings file
+under the run notes, amends the decision text before the build starts,
+and the build's round one reads the result. The design passes its round
+when every finding is ruled and none is ruled true of the three that
+make the issue the owner's call (that the null holds, that a theorem
+test fails, that the design would not cover the whole ask: that
+subsection's part 3); one of those ruled true makes the issue the
+owner's call, and nothing is built. A design that passes the three tests
+and its design round is the session's call, built with no stop for the
+owner, who reads the merged pull request after the merge. The body's review
 table gives the round a column of its own, each row the round does not
 run (the shape check, readability, decided scope, compile the samples,
 test honesty, the coinage report, architecture conformance, the miss
@@ -244,12 +247,13 @@ with its reason; the reasons are argued in the first entry of
 The owner's line, which no session changes: the repository's visibility,
 and the owner's own rule store and skills; and the owner's own call, a
 re-scope or a cancel of an issue, whose lines are named on the issue
-`Sweep: Re-scope` and in a sweep run's pull request body (the readings
-table under The two queues). In the issue queue nothing else is the
-owner's: the triage, the design of a feature issue and its approval are
-the session's (the design round, above), while a review comment phrased
-as a question still waits for the owner's stamp (the Conduct law of
-`AGENTS.md`). The push, the pull request
+`Sweep: Re-scope` and in a sweep run's pull request body (An issue's
+design and the owner's call, under The two queues). In the issue queue
+nothing else is the owner's: the triage, the design of a feature issue
+and its approval are the session's (the design round, above), while a
+review comment phrased as a question still waits for the owner's stamp,
+and a result an "if nothing needs attention, do X" instruction finds
+still goes to the owner (the Conduct law of `AGENTS.md`). The push, the pull request
 (ready, not draft) and the merge are the session's once the required
 check is green and the review table in the pull request body has no blank
 row; the owner reads after the fact (the owner's ruling at the gate
@@ -438,13 +442,23 @@ text.
      assignee cannot tell an earlier claim from a later one, since both
      are the one account; the comments' order can.
   4. The release, for a session holding the live claim of an issue it
-     finds the owner's call (a re-scope or a cancel: the readings table's
-     block row, below): it posts one comment with this fixed text,
-     `Released: a session found this issue a call for the owner; the issue
-     Sweep: Re-scope names it.`, then removes its assignment (`gh issue
-     edit N --remove-assignee @me`), the comment first so a release cut
-     short leaves the issue held; a branch it pushed stays and its line
-     names it, and an unpushed branch is dropped.
+     finds the owner's call (a re-scope or a cancel: An issue's design and
+     the owner's call, below), at any point before the merge, in this
+     order, each step before the next so a release cut short leaves the
+     issue held and named: it commits what landed and pushes `issue-<N>`
+     as the handoff's first steps do (the empty commit when nothing
+     landed), the last commit's message quoting the decision text whole
+     and naming the run notes, so the design leaves the machine; it closes
+     a pull request it opened from that branch unmerged (`gh pr close
+     <number>`), since its `Closes #N` must not merge; it appends the
+     issue's line to `Sweep: Re-scope` (that subsection says what the line
+     holds); it posts one comment with this fixed text, `Released: a
+     session found this issue a call for the owner; the issue Sweep:
+     Re-scope names it.`; and last it removes its assignment (`gh issue
+     edit N --remove-assignee @me`). The release ends the run, as a
+     handoff does: the session's last message to the owner names the
+     line, and a further pick is a second run, on the owner's word alone
+     (the row one run per session).
 
   The claim comment is fixed because a project session posts it too, and
   a project session's context carries the tracker's ids; the handoff
@@ -474,7 +488,7 @@ text.
 
 - The handoff, for a session whose work is the issue and that holds its
   live claim (its own claim comment, the earliest after the last handoff
-  comment), at any stop before the merge (an open pull request from the
+  or release comment), at any stop before the merge (an open pull request from the
   branch is part of what landed), in this order: it commits what landed
   in two calls, one each: `git add -- <the files it created>`, since git
   does not know a new file until it is added and a pathspec commit that
@@ -487,8 +501,9 @@ text.
   the two calls' place, an empty commit that leaves the index alone (the
   lane's spike: with a foreign file staged it exited 0, the commit empty,
   the file still staged, where a bare `git commit --allow-empty`
-  committed that file); the last commit's message says what is next and
-  names its run notes by their directory's name under the notes root, so
+  committed that file); the last commit's message says what is next,
+  quotes the decision text whole (An issue's design and the owner's
+  call, below, part 2), and names its run notes by their directory's name under the notes root, so
   the owner can find the stopping session's record on its machine; it
   pushes `issue-<N>`, so the next session, on any machine, can take it
   (the pre-push scan reads the commits; this push is not the owner's-line
@@ -536,11 +551,11 @@ posted to an issue.
 
 | the row or the item says | a session whose work is an issue reads |
 | --- | --- |
-| the next ticket by the project's rule in the tracker | the issue the session was given; else the open issue labelled `handed-off` with no assignee that was updated longest ago (`gh issue list --label handed-off --search "no:assignee sort:updated-asc" --json number,title,body`); else the first by the triage rule of the open issues with no assignee and no `handed-off` label (`gh issue list --search "no:assignee -label:handed-off sort:created-asc" --limit 100 --json number,title,body`); each list goes whole to a file of the session's own, since the run notes are named for the issue the pick finds, and is read from there. Both lists pass over the issue `Sweep: Re-scope` and each issue that one of its body's lines opens with as `#N`, the owner's to rule; the triage also passes over an issue whose body says `blocked by #M` of an issue still open, since its blocker goes first. The triage rule, written with its counts in the decision text once the run notes exist: recurrence first (from `census commands`, run at pickup, the largest sessions count among the census rows the issue covers, the previous close's census section naming each row's covering issue in its candidate lines; an issue no candidate line names counts zero), then the count of open issues whose bodies say `blocked by #N` of it, then age, the lower number first, which breaks only a tie, since a lowest number alone is a queue, not a reason; no comment is read to pick an issue, and the claim's recheck reads the claimed issue's comments |
+| the next ticket by the project's rule in the tracker | the issue the session was given, unless a line of `Sweep: Re-scope` opens with it, when the session reports the line and stops, the owner not having ruled; else the pick of An issue's design and the owner's call (below): the handed-off issue updated longest ago, else the first by the triage rule; no comment is read to pick an issue, and the claim's recheck reads the claimed issue's comments |
 | its overlapping issue read first, the skip and the lost recheck | no overlapping issue to read: the issue is the work, and the claim rule's own recheck decides |
 | move it to In Progress and leave a first comment naming the block it starts from, the run notes' directory name, the branch, the issue it claimed and the checkout's state at pickup | the claim rule above; the run notes' directory name goes in the pull request body, and the branch is `issue-<N>`; the checkout's state at pickup goes in the body's Notes section (the pull request body's last section, which the close adds when the session has a note for it) and in the run notes' log, never in the claim comment, whose text is fixed; any status row at pickup stops the session before the claim, as the pickup row says (no claim, no branch, no handoff, no run notes yet), its last message to the owner naming the file and the rows, nothing else |
 | the tier, read at pickup from the ticket, and the first comment that names it | the issue's title (`Sweep:` is a sweep run); the pull request body names the tier |
-| the ticket's block and the design document's section | for a `Sweep:` issue, its lines are the block, and the pickup's read of the decisions log takes the words of each line's file or of the command its file serves, as the pickup row says for a sweep ticket. For any other issue the body is the reason, not the spec, since another project's session files it for its one need and the tool serves every project: the block is the decision text the session writes at pickup under the run notes, which is the design. It holds the body, quoted as the reason; the filer's ask (the need the body states and the behaviour it asks of the tool, never the shape it proposes); the triage counts; the class of procedure the ask stands for; the theorem's three tests applied to that class; the null (do nothing, or use what exists: a command, a flag, a profile key or a page the tree has); what is profile data and what is code; the shape (the types, the modules and their layers, the effects, the flags, the exits, the request count, and each parse with the library that owns it); and the decisions entries it engages. The pickup's read of the decisions log takes its words from the body and from that text (the commands they name and each such command's module, as the pickup row says for a ticket's command), and a Refused hit is engaged or the decision text is changed within the filer's ask. There is no design document: the decision text is quoted whole in the pull request body, and in the last commit message of a handoff or a hold's stop, so it leaves the machine, and after the merge it is history there and in the decisions entry. A feature issue (one whose build adds a command, a flag, a state file or a profile key; a fix mends what exists, and an issue doing both is a feature issue) has the design round (Review table, above) before its build. A build that covers the filer's ask and more is the session's decision, recorded in the decision text and the entry (a widening). A design that does not cover the whole of the filer's ask, that fails one of the theorem's three tests, or whose null holds, is the owner's call, a re-scope or a cancel, whenever the session finds it before the merge: the session builds no more for that issue, releases it by the claim rule's fourth step, appends one line to the body of the open issue `Sweep: Re-scope` (labelled `sweep`, filed when none is open, the label created first when the repository has none; the line opens with the issue as `#N`, then names what the filer asked, what the session would build instead or that it would build nothing, the test, the null or the part of the ask that says so, and the branch it pushed, if any), and names that line in its own next pull request body; a session given that issue by the user then reports the line and stops, and any other picks again as a lost recheck does (the claim rule's third step). The owner rules on each line by re-scoping, cancelling or leaving the issue as filed, and removes the line |
+| the ticket's block and the design document's section | for a `Sweep:` issue, its lines are the block, and the pickup's read of the decisions log takes the words of each line's file or of the command its file serves, as the pickup row says for a sweep ticket; for any other issue, the decision text the session writes at pickup, which is the design (An issue's design and the owner's call, below), the pickup's read of the decisions log taking its words from the body and from that text (the commands they name and each such command's module, as the pickup row says for a ticket's command), and a Refused hit engaged or the decision text changed within the filer's ask; there is no design document |
 | the handoff comment, the label `Handed off` and the ticket left In Progress | the handoff above |
 | a ticket; a ticket to file | its issue; an issue to file, its blockers written as `blocked by #N` in its body |
 | the Ready sweep ticket of a kind, in the Debt milestone | the open issue titled `Sweep: <kind>`, labelled `sweep`, not assigned and not labelled `handed-off`, filed when none is (the session creates the label `sweep` first when the repository has none, `gh label create sweep`); a sweep issue that is assigned or handed off has a run started and takes no new lines; its lines go in its body and name the pull request whose close found them, never a ticket (a line filed before that pull request exists names the issue whose run found it, or the branch for a change with neither ticket nor issue; right after the pull request opens (`pr open`) the close puts the pull request's number in its place, a post of the close that a close at the floor finishes too, and an edit of the run's own line, which a sweep issue in any state takes, since it is no new line; a run that stops before its pull request opens, by a handoff or by any hold's stop before the open, leaves the issue's number or the branch's name, which the close of the session that opens the pull request replaces, or which stays where the owner opens it, the owner's own close being the end (the owner's line)) |
@@ -549,7 +564,7 @@ posted to an issue.
 | the previous close comment's candidate list | the most recently merged pull request whose body holds, at any level, a heading whose words after any section number start `Census` (the close's census section, its verdict lines and its candidates, sits under such a heading), found by the two commands of the paragraph after this table over the fifty merged pull requests gh lists; a ticket's pull request carries none, its list being the tracker's, which an issue session cannot read; with none found among the fifty, the candidates are judged fresh and the body says so |
 | the tracker, in the Census item | the repository's issues |
 | a ticket that already covers the procedure takes a comment with the row's counts, in the Census item | the pull request body names the covering issue as `#N` with the row's counts; no comment on the issue |
-| every ticket of the repository, in the theorem read | every open issue, at a sweep run's close; a finding goes in the sweep run's pull request body, which names the issue as `#N`, never in an issue comment; a split is a new issue; a re-scope or a cancel of an issue is the owner's, named in that body, never done on the issue, and that body names each open line of `Sweep: Re-scope` too, since no run fixes those lines: the owner rules on each, by re-scoping or cancelling its issue and removing the line |
+| every ticket of the repository, in the theorem read | every open issue, at a sweep run's close; a finding goes in the sweep run's pull request body, which names the issue as `#N`, never in an issue comment; a split is a new issue; a re-scope or a cancel of an issue is the owner's, never done on the issue: the read appends its line to `Sweep: Re-scope` (An issue's design and the owner's call, below, part 3), and that body names each open line of `Sweep: Re-scope`, since no run takes those lines |
 | a milestone, in the Debt item's TODO age | the previous sweep run |
 | the design item, the milestone item, the milestone audit, the pickup's Debt cadence | the project's sessions' alone; the architecture conformance row names the four, each with `no tracker` |
 
@@ -577,6 +592,94 @@ body holding `## 7. Census`). The friction read takes the same file: the
 bodies whose `mergedAt` is at or after the anchor's time in UTC (the time
 table item gives the anchor), newest first, their Notes sections, each
 read by its number (`jq -r '.[] | select(.number == <N>) | .body' <run notes>/merged.json`).
+
+### An issue's design and the owner's call
+
+Other projects' sessions file issues for their one need, and the tool
+serves every project, so an issue's body, a `Sweep:` issue's aside, is
+the reason for the work, not its spec: the session decides what is
+built, in four parts, each with its reason.
+
+1. The pick. The session reads the open issues once, whole, to a file of
+   its own (`gh issue list --state open --limit 200 --json
+   number,title,body,labels,assignees,updatedAt > <file>`), since the run
+   notes are named for the issue the pick finds, and the pick needs the
+   bodies, the labels and the assignees together; the two commands under
+   The two queues' readings table write to that file's directory too
+   until the run notes exist. From the file, the issue labelled
+   `handed-off` with no assignee updated longest ago; else, among the
+   issues with no assignee and no `handed-off` label, the first by the
+   triage rule. Both pass over the issue `Sweep: Re-scope` and each issue
+   a line of its body opens with as `#N`, since those are the owner's to
+   rule, and the triage passes over an issue whose body says `blocked by
+   #M` of an issue still open in the file. The triage rule: recurrence
+   first (from `census commands`, run at the pick, the largest sessions
+   count among the census rows the issue covers, as the candidate lines
+   of the newest merged pull request body with a Census heading name each
+   row's covering issue; an issue no candidate line names counts zero),
+   then the count of open issues whose bodies say `blocked by #N` of it,
+   then age, the lower number first, which breaks only a tie. Reason:
+   recurrence is the theorem's first test; the more open work waits on
+   an issue, the more its build unblocks; and a low number says when an
+   issue was filed, not what it is worth, so it is a queue, not a
+   reason. The counts go in the decision text once the run notes exist
+   (`none: given` or `none: handed off` where no triage ran); with no
+   issue left to pick, the session reports so and stops.
+2. The decision text, which is the design. Written at pickup under the
+   run notes, it holds: the issue, cited as `#N` with its title and never
+   quoted, since the text leaves the machine in commit messages and
+   bodies the scan reads, and a body may hold another project's terms;
+   the filer's ask, read from the body and the issue's comments (the
+   need stated and the behaviour asked of the tool, never the shape
+   proposed); the triage counts; for a feature issue, the class of
+   procedure the ask stands for and the theorem's three tests applied to
+   it (recurrence passing with a census row, or with the issue's own
+   receipts of the procedure typed in two or more sessions, the census's
+   threshold for a candidate; law and generic as the close checklist's
+   theorem read says); the null (do nothing, or use what exists: a
+   command, a flag, a profile key or a page the tree has); what is profile
+   data and what is code; the shape (the types, the modules and their
+   layers, the effects, the flags, the exits, the request count, the
+   state files, and each parse with the library that owns it); and the
+   decisions entries it engages. A feature issue is one whose build adds
+   a command, a flag, a state file or a profile key; a fix mends what
+   exists; an issue doing both, or a fix found mid-build to need one of
+   those, is a feature issue from then on, and its design round (the
+   Review table section) runs before more is built. Reason: the text is
+   the one place the design lives, so it leaves the machine: it is quoted
+   whole in the pull request body, and in the last commit message of a
+   handoff, of a hold's stop and of a release, since run notes stay on
+   one machine; a session that takes a handed-off issue adopts the text
+   from that message and runs the design round only where the text says
+   it has not run. After the merge it is history there and in the
+   decisions entry, and no design document is kept.
+3. A widening, and the owner's call. A build that covers the filer's
+   whole ask and more is the session's decision, recorded in the
+   decision text and the entry (a widening). A gap between the design
+   and the ask that the design can close within the ask is closed by
+   amending the decision text. The issue is the owner's call, a re-scope
+   or a cancel, when the session finds, at the design or at any point
+   before the merge, that it would not build what covers the whole ask,
+   that a feature issue's design fails one of the three tests, or that
+   the null holds. The session then builds no more for the issue and
+   releases it (the claim rule's fourth step); the issue's line, on the
+   open issue `Sweep: Re-scope` (labelled `sweep`, filed when none is
+   open, the label created first when the repository has none), opens
+   with the issue as `#N`, then names what the filer asked, what the
+   session would build instead or that it would build nothing, the test,
+   the null or the part of the ask that says so, and the branch the
+   release pushed. A sweep run's theorem read that finds a re-scope or a
+   cancel appends its line the same way. Reason: the owner's line holds
+   a re-scope and a cancel, so a session that would build less than the
+   ask, or build nothing, hands the issue to the owner, while building
+   more is a decision like any other.
+4. The owner's ruling. A sweep run's close names every open line in its
+   pull request body, the body the owner reads after the merge. The
+   owner rules on a line by re-scoping the issue, cancelling it or
+   leaving it as filed, and removes the line; an issue left as filed is
+   built as filed, and no later session appends its line again for the
+   same reasons. Reason: no run takes the lines, so the owner's removal
+   is the one way off the list.
 
 ## Close checklist
 
@@ -643,7 +746,8 @@ checklist, reading its tracker items as the table under The two queues
       yet shipped is patched as before.
 - [ ] The time table: from the session's transcript, one row per stage
       (the kickoff: the session's reads and its spike before the first
-      build; each build lane: a builder's build; the review round: the
+      build; the design round, for a feature issue: its readers' passes
+      over the decision text and the session's rulings; each build lane: a builder's build; the review round: the
       readers' passes over the build, one per review row; each fix lane: a
       builder's pass over the round's findings; each text pass: the
       session's own application of a round's text findings; each re-pass:
