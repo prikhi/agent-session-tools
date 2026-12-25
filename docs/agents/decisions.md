@@ -9321,19 +9321,28 @@ a page" too: its readings-table row making a re-scope or a cancel of an
 issue the owner's, never done on the issue.
 
 This change is the owner's ruling, given in a turn the owner relayed
-from a project session on the owner's other machine. Its text is quoted
-in the run's decision text and the pull request body: make the follow-up
-yourself; the correction attributes and does not retract; a cancel still
-takes a pull request; the design round's cost gets an issue-side count;
-a fix's text scopes the feature items out; and the merge on green is a
-permission, not a duty, a doubt the session cannot test stopping the
-pull request short of the merge. The session re-scoping or cancelling an
-issue itself is the private session's answer the owner sent, and the
-removal of the release machinery follows from it.
+from a project session's review. Its text is quoted in the run's
+decision text and the pull request body. In the ruling's own words:
+"Make the follow-up pull request yourself"; "The correction entry
+attributes, it does not retract"; "A cancel still needs a pull request:
+the entry lands nowhere else"; "a sweep run's theorem read reads the rd
+column of the bodies merged since the last sweep and retires the round
+when it never fires"; "scope the null, the profile-versus-code and the
+shape items to feature issues, or say a fix writes `none` for them";
+and "the merge on green is a permission, not a duty. A doubt you cannot
+test is named in the last commit's message and the pull request stops
+short of the merge." The session re-scoping or cancelling an issue
+itself is that review's answer to the owner, which the owner relayed in
+an earlier turn ("The null that removes it: the session re-scopes or
+cancels as it does a ticket, the reason in the entry and the body, one
+fixed comment on the issue naming the pull request"), and the removal
+of the release machinery follows from it. This change closes #66 (its
+re-scope line no longer exists) and #67 (narrowing a sweep issue's
+lines is now the session's).
 
 The source of the previous entry's ruling: the text it called "the owner's
-ruling" was drafted by a project session's review on the owner's other
-machine and relayed by the owner, as this change's ruling was ("From
+ruling" was drafted by a project session's review and relayed by the
+owner, as this change's ruling was ("From
 the private session, relayed by me; the text is its, the send is
 mine"). The ruling is the owner's: "My turn to you is the owner's word
 by the pages, whoever drafted the text." The record names the drafting
@@ -9341,8 +9350,11 @@ session when the paste says one.
 
 The rule now, in `docs/agents/process.md` (the subsection under The two
 queues, now named "An issue's design", in three parts; the claim rule;
-the owner's line; the theorem read's row) and `AGENTS.md` (a run's ends
-and homes, back to their text before that entry):
+the owner's line; the design round paragraph; the context floor row;
+the theorem read's row; the Census item), in `docs/agents/briefs.md`
+(the design-round arm's adversarial Scope) and in `AGENTS.md` (a run's
+ends and homes, back to their text before that entry, with the doubt's
+stop added):
 
 - A session re-scopes or cancels an issue itself, as a project session
   does a ticket, when no amendment within the filer's ask mends one of
@@ -9352,36 +9364,40 @@ and homes, back to their text before that entry):
   `Closes #N`, and its body and the entry name what the ask held that
   the build leaves out, and why; a part worth building is filed as an
   issue of its own. A cancel builds nothing: a pull request carrying the
-  decisions entry alone closes the issue, since the entry lands nowhere
-  else. Work already committed that either drops is undone by a
-  follow-up commit, never a rewrite. In both, one comment with fixed
-  text on the issue (`Decided: pull request #<M> records ...`) names the
-  pull request, and the close checklist's Census item reads that comment
-  as a session's closure. The decision text records the re-scope or the
-  cancel, a feature issue's design-round state reading `rd: re-scoped`
-  or `rd: cancelled`. A ticket session whose build covers less than its
+  decisions entry alone (or among other work, in a larger pull request)
+  closes the issue, since the entry lands nowhere else. Work already
+  committed that either drops is taken out by follow-up commits, never
+  a rewrite. After the pull request merges, one comment with fixed text
+  on the issue (`Decided: pull request #<M> records ...`) names it, and
+  the close checklist's Census item reads an issue closed by that merge
+  as a session's closure, a cancel keeping its verdict. The decision text
+  records the re-scope or the cancel; a feature issue's design-round
+  state reads `rd: re-scoped` or `rd: cancelled` only where the round's
+  rulings made it. A ticket session whose build covers less than its
   overlapping issue asks re-scopes the issue the same way. A sweep run's
-  theorem read claims an unassigned issue before it re-scopes or cancels
-  it in its own pull request, passing over an issue a session holds; a
-  re-scope that builds nothing leaves the issue open, and the next
-  session's decision text takes the `Decided:` comment's entry as the
-  ask. A sweep issue's lines are narrowed the same way.
+  theorem read acts on no issue, since it holds no claim: it names each
+  issue it would re-scope or cancel in its pull request body, and the
+  session that picks the issue judges it at its own design. A sweep run
+  narrows only its own sweep issue's lines.
 - The owner's line is the repository's visibility, the owner's rule
   store and skills again, with one sentence more: the merge on green is
-  a permission, not a duty. A doubt the session cannot test stops the
-  pull request short of the merge, as a hold on the merge of the
-  session's own making: the pull request stays open and ready, the work
-  stays claimed, and the doubt is named in the body's Notes and the
-  session's last message.
+  a permission, not a duty. A doubt the session cannot test is named in
+  the last commit's message, and the pull request stops short of the
+  merge, as the owner's ruling says; that doubt's stop ends the run as a
+  hold's stop on the merge does, and `AGENTS.md`'s run ends and Process
+  law name it.
 - Each design round's column in its pull request body says `amended` or
   `unchanged`, by whether its rulings changed the decision text. A sweep
-  run's close reads those columns in the bodies merged since the last
-  sweep run, and when three or more design rounds ran there and all say
-  `unchanged`, files the design round's retirement as an issue, once, as
+  run's close reads those columns in every body of the merged bodies'
+  file (the fifty most recent merged pull requests the candidate list
+  already reads), and when three or more design rounds ran there and all
+  say `unchanged`, retires the design round in its own pull request, as
   the milestone audit retires a review row that never fires.
 - A fix's decision text holds the four items not marked for a feature
   issue (the issue, the ask, the triage counts, the entries engaged) and
-  leaves the null, profile data against code and the shape out.
+  leaves out the five marked ones (the class and the three tests, the
+  null, profile data against code, the shape, the design round's
+  state).
 
 Reason: the rule that a re-scope or a cancel of an issue is the owner's
 came in as a mapping row of the readings table (the pull request of the
@@ -9408,9 +9424,14 @@ from one that has not had the chance. A fix's text was a page of empty
 items for a help string's fix. The merge on green became a permission
 because a doubt no test can settle would otherwise reach master before
 the owner read it; holding the merge costs an open ready pull request,
-which the owner reads after the fact as before, and the entry "The push,
-the pull request and the merge are the session's on green" keeps its
-reason, since the session still pushes and opens on its own.
+which the owner reads before its merge, and the entry "The push, the
+pull request and the merge are the session's on green" keeps its
+reason, since the session still pushes and opens on its own. The theorem
+read acts on no issue because acting needs a claim, and a claim taken
+for a change that builds nothing is one no step would end; the session
+that picks the issue makes the change at its design, holding the claim
+it needs. The `Decided:` comment waits for the merge so that only a
+merged pull request ever speaks for an issue.
 
 Refused: an owner's-call label on the issue in place of the comment and
 the re-scope issue (the private session's nearer null; with the owner's
@@ -9418,8 +9439,11 @@ call gone, no state is left to carry); retracting the previous entry's
 ruling (the owner's ruling: his relayed turn is his word, and the record
 names its author); a cancel by a comment alone (the entry needs a home,
 and only a pull request gives it one); a re-scope that edits the issue's
-body (a session's own words on a public issue); keeping the release for
-a hold (no step of a re-scope or a cancel waits on the owner).
+body (a comment or a body edit carrying a session's own words on a
+public issue, which nothing checks); a theorem read that claims and
+narrows an issue it does not build (the claim would never end, found by
+round two's readers); keeping the release for a hold (the release had
+no reason once the owner's call went).
 
 Doubts: a re-scope leaves the filer's left-out part to a new issue the
 session files, which may be filed for a part no project needs; the
@@ -9427,8 +9451,11 @@ fixed comment says nothing of what was decided, so a filer reads the
 pull request to learn it; the design round's retirement count runs at a
 sweep run's close, whose cadence the issue queue does not set; the read
 of the merged bodies covers the fifty the readings table's command
-lists; a doubt stop leaves a ready pull request and a claimed issue
-until the owner's word, a cost the owner's ruling accepts. The release
+lists; a doubt's stop leaves a ready pull request and a claimed issue
+until the owner's word, a cost the session's reading of the ruling adds,
+since the ruling says the pull request stops short of the merge and
+names no state for the claim. The three-round floor is the session's
+pick, not measured. The release
 machinery and its rules were on master for hours, and no session ran
 it. The attribution rule (a relayed turn is the owner's word, its
 drafter named) lives in this entry and the session's own store, on no

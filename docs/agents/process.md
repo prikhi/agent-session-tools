@@ -202,12 +202,14 @@ place of a diff (the reader template's design-round arm in
 `docs/agents/briefs.md`), the adversarial reader arguing for the null
 (do nothing, or use what exists), applying the theorem's three tests to
 the design with receipts, a failed test being a finding, and checking
-that the design covers the whole of the filer's ask, with every premise
-verified. The design round has no re-pass and counts in no re-pass's
-cap: the session rules on each finding in the round's findings file
-under the run notes, amends the decision text before the build starts,
-and the build's round one reads the result, the decision text then
-saying `rd: passed`. Three findings make the session re-scope or cancel
+that the design covers the whole of the filer's ask, or records the
+re-scope or the cancel it makes on one of part 3's three grounds, with
+every premise verified. The design round has no re-pass and counts in
+no re-pass's cap: the session rules on each finding in the round's
+findings file under the run notes, amends the decision text before the
+build starts, and the build's round one reads the result, the decision
+text then saying `rd: passed` (or `rd: re-scoped` or `rd: cancelled`
+where the rulings made a re-scope or a cancel). Three findings make the session re-scope or cancel
 the issue: that the null holds, that a theorem test fails, and that the
 design would not cover the whole ask, each where no amendment within the
 ask mends it (that subsection's part 3). The design passes its round
@@ -261,12 +263,12 @@ check is green and the review table in the pull request body has no blank
 row; the owner reads after the fact (the owner's ruling at the gate
 ticket's start, the entry "The push, the pull request and the merge are
 the session's on green" in `docs/agents/decisions.md`). The merge on
-green is a permission, not a duty: a doubt the session cannot test
-stops the pull request short of the merge, as a hold on the merge of
-the session's own making does (the stop under a hold on the merge,
-below): the pull request stays open and ready, the work stays claimed,
-the doubt is named in the pull request body's Notes (`pr body`, so no
-new commit restarts the check) and in the session's last message to the
+green is a permission, not a duty: a doubt the session cannot test is
+named in the last commit's message, and the pull request stops short of
+the merge. That stop, a doubt's stop, ends the run as a hold's stop on
+the merge does (the owner's hold on the merge, below): the pull request
+stays open and ready, the work stays claimed, the doubt is also named in
+the pull request body's Notes and in the session's last message to the
 owner, and the owner merges, closes or hands the work to a session by a
 later word. An owner's word
 that holds the push or the merge (a kickoff instruction, or a later turn
@@ -459,9 +461,10 @@ text.
   a project session's context carries the tracker's ids; the handoff
   comment is fixed because the recheck matches its text (a claim comment
   later than every handoff comment is a live claim), and by the same form
-  for the same end: no claim or handoff carries a session's own words to
-  a public issue, since nothing checks a comment posted through `gh` for
-  a private term or a ticket id. The pull request that does the work says
+  for the same end: no claim, handoff or `Decided:` comment (An issue's
+  design, below, part 3) carries a session's own words to a public
+  issue, since nothing checks a comment posted through `gh` for a private
+  term or a ticket id. The pull request that does the work says
   `Closes #N` in its body, so the merge closes the issue.
 - The pickup's half, for a session taking a ticket: it reads the ticket's
   comments for the issue the ticket overlaps, then that issue's state,
@@ -559,7 +562,7 @@ posted to an issue.
 | the previous close comment's candidate list | the most recently merged pull request whose body holds, at any level, a heading whose words after any section number start `Census` (the close's census section, its verdict lines and its candidates, sits under such a heading), found by the two commands of the paragraph after this table over the fifty merged pull requests gh lists; a ticket's pull request carries none, its list being the tracker's, which an issue session cannot read; with none found among the fifty, the candidates are judged fresh and the body says so |
 | the tracker, in the Census item | the repository's issues |
 | a ticket that already covers the procedure takes a comment with the row's counts, in the Census item | the pull request body names the covering issue as `#N` with the row's counts; no comment on the issue |
-| every ticket of the repository, in the theorem read | every open issue, at a sweep run's close; a finding goes in the sweep run's pull request body, which names the issue as `#N`, never in an issue comment; a split is a new issue; each issue judged as that subsection's part 2 judges one (the three tests a feature issue's alone, its recurrence passing with a census row or with the issue's own receipts of two or more sessions; a fix, a test or a page judged by whether it mends what the tree holds), so an issue that no census row names is not by that alone a re-scope; a re-scope or a cancel the read finds is the sweep run's to make, in its own pull request (An issue's design, below, part 3); the sweep run's close also reads the `rd` columns of the pull request bodies merged since the last sweep run (the merged bodies' file under The two queues), each of which says `amended` or `unchanged` (the design round paragraph of the Review table section), and, when three or more design rounds ran there and every one says `unchanged`, files the design round's retirement as an issue, once, naming those pull requests, as the milestone audit retires a review row that never fires; with fewer than three it files nothing |
+| every ticket of the repository, in the theorem read | every open issue, at a sweep run's close; a finding goes in the sweep run's pull request body, which names the issue as `#N`, never in an issue comment; a split is a new issue; each issue judged as that subsection's part 2 judges one (the three tests a feature issue's alone, its recurrence passing with a census row or with the issue's own receipts of two or more sessions; a fix, a test or a page judged by whether it mends what the tree holds), so an issue that no census row names is not by that alone a re-scope; a re-scope or a cancel the read finds is the sweep run's to make, in its own pull request (An issue's design, below, part 3); the sweep run's close also reads the `rd` columns of every pull request body in the merged bodies' file (the fifty most recent merged, under The two queues), each of which says `amended` or `unchanged` (the design round paragraph of the Review table section), and, when three or more design rounds ran there and every one says `unchanged`, retires the design round in its own pull request, the reason and those pull requests in its decisions entry, as the milestone audit retires a review row that never fires; with fewer than three it retires nothing, the count carrying to the next sweep run's read of the same fifty |
 | a milestone, in the Debt item's TODO age | the previous sweep run |
 | the design item, the milestone item, the milestone audit, the pickup's Debt cadence | the project's sessions' alone; the architecture conformance row names the four, each with `no tracker` |
 
@@ -633,8 +636,7 @@ session decides what is built, in three parts, each with its reason.
      body may hold another project's terms;
    - the filer's ask, read from the body and the issue's comments: the
      need stated and the behaviour asked of the tool, never the shape
-     proposed; where a `Decided:` comment (part 3) names a pull request
-     whose entry narrowed the issue, the entry's scope is the ask;
+     proposed;
    - the triage counts;
    - for a feature issue, the class of procedure the ask stands for and
      the theorem's three tests applied to it: recurrence passing with a
@@ -684,38 +686,37 @@ session decides what is built, in three parts, each with its reason.
 
    It may find it at the design or at any point before the merge, a
    fix's build included. The decision text records the re-scope or the
-   cancel and why (a feature issue's design round state then reads
-   `rd: re-scoped` or `rd: cancelled`).
+   cancel and why; a feature issue's design round state reads
+   `rd: re-scoped` or `rd: cancelled` only where the round's rulings made
+   it, and a design narrowed before its round keeps `rd: not run`, so the
+   round reads the narrowed text.
    - A re-scope: the build covers what the design covers; the pull
-     request says `Closes #N`, and its body and the decisions entry name
-     what the ask held that the build leaves out, and why; a part left
-     out that is worth building is filed as an issue of its own.
-   - A cancel: the pull request carries the decisions entry alone, which
-     says `Closes #N`, its body stating the reason; the entry lands
+     request body says `Closes #N`, and the body and the decisions entry
+     name what the ask held that the build leaves out, and why; a part
+     left out that is worth building is filed as an issue of its own.
+   - A cancel: the pull request carries the decisions entry alone (or,
+     inside a pull request with other work, the entry among it), its
+     body saying `Closes #N` and stating the reason; the entry lands
      nowhere else, which is why a cancel still takes a pull request.
    - Work already committed that the re-scope or the cancel drops is
-     undone by a follow-up commit (`git revert`), never by rewriting
-     pushed history; an open pull request of the branch carries the
-     change, its body rewritten by `pr body`.
-   - In both, once the pull request opens, the session posts one comment
-     on the issue with this fixed text, `Decided: pull request #<M>
-     records what this issue became and why.`, `<M>` the pull request's
-     number; a comment of this text is a session's closure to the close
-     checklist's Census item.
+     taken out by follow-up commits (a `git revert` where a whole commit
+     goes), never by rewriting pushed history; an open pull request of
+     the branch carries the change, its body rewritten by `pr body`.
+   - In both, after the pull request merges, the session posts one
+     comment on the issue with this fixed text, `Decided: pull request
+     #<M> records what this issue became and why.`, `<M>` the merged pull
+     request's number, so a pull request closed unmerged never speaks for
+     the issue.
 
    A session whose work is a ticket, whose build covers less than the
    ticket's overlapping issue asks, makes that issue's re-scope the same
-   way in its own pull request. A sweep run's theorem read that finds a
-   re-scope or a cancel of an issue no session holds (no assignee) claims
-   it by the claim rule, then makes it in the sweep run's own pull
-   request the same way: its entry, `Closes #N` for a cancel, the fixed
-   comment; an issue a session holds is passed over. A re-scope that
-   builds nothing leaves the issue open, narrowed by its entry: the next
-   session's decision text reads the `Decided:` comment's pull request
-   and takes the entry's scope as the filer's ask. A sweep issue's lines
-   are narrowed the same way, on a Refused hit at the pickup or at the
-   theorem read: the sweep run leaves the line out of its build, and its
-   pull request body and entry name the line and why. Reason: a project
+   way in its own pull request. A sweep run's theorem read acts on no
+   issue, since it holds no claim on one: it names in its pull request
+   body each issue it would re-scope or cancel, and the ground, and the
+   session that picks such an issue judges it at its own design. A sweep
+   run narrows its own sweep issue's lines the same way, on a Refused hit
+   at the pickup: it leaves the line out of its build, and its pull
+   request body and entry name the line and why. Reason: a project
    session re-scopes or cancels a ticket itself, with the reason
    recorded, and an issue has no reason to differ; the one law such a
    step must meet, that no comment a session posts on an issue carries
@@ -865,9 +866,12 @@ checklist, reading its tracker items as the table under The two queues
       by the closing comment's words, since one account closes both and
       the closed ticket or issue names no closer: a cancel at the theorem
       read, with its reason, a duplicate mark at a pickup or a close,
-      naming the pull request or the ticket it duplicates, or an issue's
-      `Decided:` comment (An issue's design, part 3) is a session's
-      closure, and any other closure is the owner's; then it judges each
+      naming the pull request or the ticket it duplicates, or an issue
+      closed by the merge of the pull request its `Decided:` comment
+      names (An issue's design, part 3) is a session's closure, and any
+      other closure is the owner's; a session's cancel of an issue keeps
+      its verdict, the cancelled issue's line saying `kept: cancelled by
+      #<M>` with the new counts, until a new fact bears on its ground; then it judges each
       candidate not kept by the theorem's three tests and against the
       tracker: a
       ticket that
