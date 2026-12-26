@@ -20,9 +20,10 @@ import Control.Monad.Trans.Except (ExceptT (..), runExceptT, throwE)
 import Data.Bifunctor (first)
 import Data.Foldable (traverse_)
 import Data.List (nub, sort)
+import Data.List.NonEmpty (NonEmpty (..), nonEmpty)
 import Data.Maybe (fromMaybe, isJust)
 import Data.Text (Text)
-import Data.Time (NominalDiffTime, UTCTime, addUTCTime)
+import Data.Time (UTCTime, addUTCTime)
 import Effectful (Eff, (:>))
 
 import AgentSessionTools.Clock (Clock, now, wait)
@@ -32,7 +33,14 @@ import AgentSessionTools.GitHub.Effect.Pulls (Pulls, listMyOpenPulls)
 import AgentSessionTools.GitHub.Failure (ApiFailure, transientFailure)
 import AgentSessionTools.GitHub.Pull (PullState (..), PullSummary (..))
 import AgentSessionTools.GitHub.Types (Login, PullNumber, Repository, Seconds)
-import AgentSessionTools.Log (Log, LogEvent (..), ReadAgainData (..), WaitedRead (..), logEvent)
+import AgentSessionTools.Log
+    ( AfterFailedRead (..)
+    , Log
+    , LogEvent (..)
+    , WaitReadFailedData (..)
+    , WaitedRead (..)
+    , logEvent
+    )
 import AgentSessionTools.State (StateDir, readState, writeState)
 import AgentSessionTools.Watch.Internal.News (PollFacts (..), mergedItems, newsOf)
 import AgentSessionTools.Watch.Internal.Wake (WaitFacts (..), WatchNext (..), nextWatchStep, wakes)
@@ -82,7 +90,7 @@ data WatchInput = WatchInput
 
 -- | One watched pull request through a run: its file, its window's
 -- start, the state carried from poll to poll, the items held, its last
--- read that answered and the failure of this poll's read.
+-- read that answered and the failure of the last poll's read.
 data WatchedPull = WatchedPull
     { number :: PullNumber
     -- ^ The pull request's number.
@@ -100,7 +108,7 @@ data WatchedPull = WatchedPull
     , lastRead :: Maybe LastRead
     -- ^ The last poll whose read of it answered; 'Nothing' before one
     -- has.
-    , unread :: Maybe ApiFailure
+    , failedRead :: Maybe ApiFailure
     -- ^ Why the last poll's read failed, a failure that may pass, under a
     -- wait ('transientFailure'); 'Nothing' when that read answered, and
     -- before the first poll.
@@ -135,22 +143,27 @@ data Polled = Polled
 -- activity read per pull request ('getActivity'), the news decided
 -- purely ('newsOf'). Under 'PollOnce' one poll and the report. Under
 -- 'WaitFor' a poll every 'pollSeconds' through the clock until the step
--- ('nextWatchStep') reports: an item woke the wait under its rule (the
--- report holds every item held and the waking poll's), no watched pull
--- request is open, or the bound elapsed ('NotFinished', the held items
--- reported). Under 'WaitFor' a read that fails for a reason that may pass
--- ('transientFailure') does not end the run: the search is read again
--- after the step's wait; a pull request's read leaves it as it was
--- before the poll, logged ('ReadAgain') and read again at the next poll,
--- and counts as open; the bound reached with a read failed at that poll
--- ends the run with that failure. The window does not advance within the
--- run; the record of reported items, not the window, stops a repeat.
--- Every state file of a pull request read in the run is written whole at
--- the end, its @since@ the whole second before the start of the last
--- poll that read it ('secondBefore'), each write logged; a pull request
--- no poll read keeps its file as it was; a write that fails ends the run
--- as 'WatchStateUnusable', the files before it written and the rest as
--- they were. A read that fails, and is not read again, ends the run as
+-- ('nextWatchStep', timed from the end of the poll's reads) reports: an
+-- item woke the wait under its rule (the report holds every item held
+-- and the waking poll's), no watched pull request is open, or the bound
+-- elapsed ('NotFinished', the held items reported). Under 'WaitFor' a
+-- read that fails for a reason that may pass ('transientFailure') does
+-- not end the run: the search is read again after the step's wait; a
+-- pull request's read leaves it as it was before the poll and is read
+-- again at the next poll, and the wait does not end as nothing open
+-- while a read failed; each such failure is logged once, at the step
+-- ('WaitReadFailed', with what followed), except the one that ends the
+-- run: the bound reached with a read failed at that poll ends the run
+-- with the first failed pull request's failure, in number order, nothing
+-- printed or written, so the items held print at a later call. The
+-- window does not advance within the run; the record of reported items,
+-- not the window, stops a repeat. Every state file of a pull request
+-- read in the run is written whole at the end, its @since@ the whole
+-- second before the start of the last poll that read it
+-- ('secondBefore'), each write logged; a pull request no poll read keeps
+-- its file as it was; a write that fails ends the run as
+-- 'WatchStateUnusable', the files before it written and the rest as they
+-- were. A read that fails, and is not read again, ends the run as
 -- 'OpenPullsUnlisted', 'ActivityUnread' or, for a state file,
 -- 'WatchStateUnusable', nothing written.
 watch
@@ -188,38 +201,43 @@ watch input = runExceptT $ do
     -- The wait's bound: the call's, else the profile's.
     boundOf settings = fromMaybe input.boundSeconds settings.bound
     -- The search for the open pull requests; under a wait, a failure that
-    -- may pass is read again after the step's wait, until the bound.
+    -- may pass is read again after the step's wait, until the bound, when
+    -- it ends the run.
     search began = do
         listed <- lift $ listMyOpenPulls input.repository
         case listed of
             Right found -> pure found
             Left failure -> do
                 searchedAt <- lift now
-                case searchAgainAfter began searchedAt failure of
-                    Just duration -> do
-                        lift $ logEvent $ ReadAgain ReadAgainData {reading = OpenPullsSearch, failure}
+                case searchStep began searchedAt failure of
+                    Just (PollAfter duration) -> do
+                        lift $ logEvent $ waitReadFailed OpenPullsSearch failure ReadAgainAtNextPoll
                         lift $ wait duration
                         search began
-                    Nothing -> throwE $ OpenPullsUnlisted failure
-    -- The wait before the search is read again: the step of a wait whose
-    -- one read failed, so nothing woke it and nothing read open, under a
-    -- wait and for a failure that may pass; else none.
-    searchAgainAfter :: UTCTime -> UTCTime -> ApiFailure -> Maybe NominalDiffTime
-    searchAgainAfter began searchedAt failure = do
+                    _ -> throwE $ OpenPullsUnlisted failure
+    -- The wait's step after a failed search, under a wait and for a
+    -- failure that may pass, else none: no pull request has been read, so
+    -- nothing woke the wait and none is known open, and the step is a
+    -- wait and the search again, or, at the bound, the failure
+    -- ('ReportFailedRead'), the two steps a failed read with nothing open
+    -- can take.
+    searchStep :: UTCTime -> UTCTime -> ApiFailure -> Maybe (WatchNext ApiFailure)
+    searchStep began steppedAt failure = do
         settings <- waitSettings
-        let facts =
-                WaitFacts
-                    { bound = boundOf settings
-                    , interval = input.pollSeconds
-                    , began
-                    , polledAt = searchedAt
-                    , woke = False
-                    , anyOpen = False
-                    , unread = True
-                    }
-        case (transientFailure failure, nextWatchStep facts) of
-            (True, PollAfter duration) -> Just duration
-            _ -> Nothing
+        if transientFailure failure
+            then
+                Just $
+                    nextWatchStep
+                        WaitFacts
+                            { bound = boundOf settings
+                            , interval = input.pollSeconds
+                            , began
+                            , steppedAt
+                            , woke = False
+                            , anyOpen = False
+                            , failedRead = Just failure
+                            }
+            else Nothing
     -- A pull request before its first poll: its state file read, its
     -- window's start chosen.
     load firstWindowStart number = do
@@ -234,47 +252,50 @@ watch input = runExceptT $ do
                 , carried = saved
                 , held = []
                 , lastRead = Nothing
-                , unread = Nothing
+                , failedRead = Nothing
                 }
-    -- One poll of every watched pull request, then the next step: the
-    -- report, or a wait and another poll with the items held and the
-    -- states carried.
+    -- One poll of every watched pull request, then the next step, timed
+    -- from the end of the poll's reads: the report, or a wait and another
+    -- poll with the items held and the states carried; each failed read
+    -- logged once with what followed, but the one that ends the run.
     loop began watchedPulls = do
         polledAt <- lift now
         polled <- traverse (poll polledAt) watchedPulls
         let pulls = map (.pull) polled
+            failedReads =
+                [ActivityUnreadData {number = one.number, failure} | one <- pulls, Just failure <- [one.failedRead]]
+            logFailed afterwards = traverse_ (\failed -> lift $ logEvent $ pullReadFailed failed afterwards)
         case waitSettings of
             Nothing -> pure (SinglePoll, pulls)
             Just settings -> do
+                steppedAt <- lift now
                 let bound = boundOf settings
                     freshItems = concatMap (.fresh) polled
-                    unreadPulls =
-                        [ActivityUnreadData {number = one.number, failure} | one <- pulls, Just failure <- [one.unread]]
                     facts =
                         WaitFacts
                             { bound
                             , interval = input.pollSeconds
                             , began
-                            , polledAt
+                            , steppedAt
                             , woke = any (wakes settings.wake . (.event)) freshItems
                             , anyOpen = any ((== Just Open) . (.carried.pullState)) pulls
-                            , unread = not $ null unreadPulls
+                            , failedRead = nonEmpty failedReads
                             }
                 case nextWatchStep facts of
-                    ReportWoke -> pure (Woke, pulls)
-                    ReportNothingOpen -> pure (NothingOpen, pulls)
-                    ReportUnread -> case unreadPulls of
-                        firstUnread : _ -> throwE $ ActivityUnread firstUnread
-                        -- The step reports a failure only with a read
-                        -- failed, so this list is never empty here.
-                        [] -> pure (BoundElapsed bound, pulls)
-                    ReportBound -> pure (BoundElapsed bound, pulls)
+                    ReportWoke -> logFailed WaitEndedFirst failedReads >> pure (Woke, pulls)
+                    ReportNothingOpen -> logFailed WaitEndedFirst failedReads >> pure (NothingOpen, pulls)
+                    ReportFailedRead (firstFailed :| laterFailed) -> do
+                        logFailed WaitEndedFirst laterFailed
+                        throwE $ ActivityUnread firstFailed
+                    ReportBound -> logFailed WaitEndedFirst failedReads >> pure (BoundElapsed bound, pulls)
                     PollAfter duration -> do
-                        traverse_ (lift . logEvent . ReadAgain . readAgainOf) unreadPulls
+                        logFailed ReadAgainAtNextPoll failedReads
                         lift $ wait duration
                         loop began pulls
-    -- The log's record of a pull request's read read again.
-    readAgainOf unread = ReadAgainData {reading = PullActivityRead unread.number, failure = unread.failure}
+    -- The log's record of a pull request's failed read.
+    pullReadFailed failed = waitReadFailed (PullActivityRead failed.number) failed.failure
+    -- The log's record of a failed read under the wait.
+    waitReadFailed reading failure afterwards = WaitReadFailed WaitReadFailedData {reading, failure, afterwards}
     -- One poll of one pull request: the activity read, the news decided,
     -- the items held in time order, the state carried; under a wait, a
     -- read that failed for a reason that may pass leaves the pull request
@@ -295,7 +316,7 @@ watch input = runExceptT $ do
                                 , carried
                                 , held = mergedItems watched.held freshNews.items
                                 , lastRead = Just LastRead {polledAt, title = freshNews.title}
-                                , unread = Nothing
+                                , failedRead = Nothing
                                 }
                         , fresh = freshNews.items
                         }
@@ -311,7 +332,7 @@ watch input = runExceptT $ do
                                     , carried = watched.carried
                                     , held = watched.held
                                     , lastRead = watched.lastRead
-                                    , unread = Just failure
+                                    , failedRead = Just failure
                                     }
                             , fresh = []
                             }

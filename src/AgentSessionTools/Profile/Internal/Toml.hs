@@ -424,17 +424,19 @@ positiveSeconds = fmap Seconds . positive
 
 
 -- | The harness's ceiling on one foreground command: its Bash tool
--- documents its @timeout@ parameter as at most 600000 ms. A wait's bound
--- sits under it, so a waiting command returns before the harness kills
--- it.
+-- documents its @timeout@ parameter as at most 600000 ms. A profile's
+-- bound sits under it, and so does a @--bound@ given to a foreground
+-- call, so a waiting command returns before the harness stops it; a
+-- @--bound@ at or over it is for a background command.
 harnessCeiling :: Seconds
 harnessCeiling = Seconds 600
 
 
 -- | A profile's bound: seconds above zero, under 'harnessCeiling'; the
--- rule for the profile's @bound-seconds@ keys, the bound of a plain call,
--- which is a foreground one (a call's @--bound SECS@ has its own rule,
--- @parseBoundFlag@ in "AgentSessionTools.Cli.Internal.Spec").
+-- rule for the profile's @bound-seconds@ keys, the bound of a call that
+-- gives no @--bound@, which runs as a foreground command (a call's
+-- @--bound SECS@ has its own rule, @parseBoundFlag@ in
+-- "AgentSessionTools.Cli.Internal.Spec").
 parseBound :: Integer -> Either Text Seconds
 parseBound number = do
     seconds <- positive number

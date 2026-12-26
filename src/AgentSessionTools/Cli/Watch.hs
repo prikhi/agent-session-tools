@@ -62,12 +62,13 @@ watch =
                     <> "checks classify N on a red check, pr update N on a pull request behind its base or in "
                     <> "conflict. Print what changed on the pull requests N... (none "
                     <> "given: the signed-in "
-                    <> "user's open pull requests of this repository) since each one's last poll, "
+                    <> "user's open pull requests of this repository) since each one's last poll that read it, "
                     <> show firstWindowHours
                     <> " hours back on its first poll, or since TIME (--since: RFC 3339 with a zone, "
                     <> sinceForms
                     <> "; the window starts at TIME when that is earlier than its own start, never later, and the "
-                    <> "next plain call starts at the second before this call's poll): a verdict first (WARN when "
+                    <> "next plain call starts at the second before this call's last poll that read the pull "
+                    <> "request): a verdict first (WARN when "
                     <> "the bound elapsed, else OK), then per pull request a '== #N TITLE' heading and one line per "
                     <> "item in time order, "
                     <> "its kind as one word: comment (a new one), edited (a comment by one of the profile's [watch] "
@@ -107,7 +108,7 @@ watch =
                     ["since"]
                     "TIME"
                     ( "Start a window at TIME when that is earlier than its own start (the second before the "
-                        <> "last poll's, or "
+                        <> "start of the last poll that read it, or "
                         <> show firstWindowHours
                         <> " hours back on a first poll); a later TIME leaves the window as it is. RFC 3339 with a "
                         <> "zone, "
@@ -124,9 +125,10 @@ watch =
                         <> show (harnessCeiling.unSeconds * 1000)
                         <> " ms), or, with --bound at or over "
                         <> show harnessCeiling.unSeconds
-                        <> ", as one background command. Under it a read that fails for the network or a server "
-                        <> "error (5xx) is read again at the next poll, and the wait ends with that failure, exit 6, "
-                        <> "only when the bound comes first"
+                        <> ", as one background command. Under it a read that fails for the network, a server "
+                        <> "error (5xx), a rate limit or a search GitHub cut short is read again at the next poll; if "
+                        <> "the read is still failing when the bound comes, the wait ends with that failure, exit 6, "
+                        <> "nothing printed or saved, so the held news prints at the next call"
                     )
                     withWait
                 , valued

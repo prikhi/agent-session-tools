@@ -381,16 +381,16 @@ parseBoundFlag raw = do
                 Left $
                     "a bound is at most "
                         <> show longestBound.unSeconds
-                        <> " s (the longest one script of the agent's harness awaits one command), not "
+                        <> " s (two hours, the cap on the bound a call gives), not "
                         <> show number
             | otherwise -> Right $ Seconds $ fromInteger number
         Nothing -> Left $ "give whole seconds, not " <> raw
 
 
--- | The longest bound a call may give: two hours, the longest the
--- harness's REPL tool awaits one shell command (its @$@ documents a
--- timeout of at most 7200000 ms), so a wait run as a background command
--- ends while the script that awaits it still waits.
+-- | The longest bound a call may give: two hours, a cap on a mistyped
+-- bound, set at the longest the harness's REPL tool awaits one shell
+-- command (its @$@ documents a timeout of at most 7200000 ms); a wait run
+-- past that as a background command is still reported when it ends.
 longestBound :: Seconds
 longestBound = Seconds 7200
 
@@ -405,12 +405,11 @@ boundHelp table =
         <> table
         <> "] bound-seconds, exit 4. SECS is at most "
         <> longest
-        <> ", and under "
+        <> "; from "
         <> ceiling'
-        <> " ("
+        <> " up, run the call as a background command ("
         <> ceiling'
-        <> " s: the most one foreground tool call may run under the agent's harness) unless the call runs as a "
-        <> "background command; more than "
+        <> " s is the most one foreground tool call may run under the agent's harness); more than "
         <> longest
         <> " is a usage error, exit 2."
   where

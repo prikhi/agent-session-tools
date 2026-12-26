@@ -171,23 +171,34 @@ becomes a process code.
     state `BEHIND`, once per head) and a `mergeable` item reading
     `CONFLICTING` each print `pr update N` as their next line;
     news that does not wake it is held (kept unprinted, the window
-    unmoved) and prints with the report that ends the wait; a poll that
+    unmoved) and prints with the report that ends the wait; a wait that
+    wakes exits 0, a newly red check among the waking items; a poll that
     finds no watched pull request open ends the wait with exit 0, the
     verdict saying so; the last wait before the bound is the remainder,
-    so the report comes when the bound has elapsed, and on the bound the
-    held news prints under the WARN verdict, the state is saved, and the
-    next line resumes the same wait; a read that fails for the network
-    or a server error (5xx) is read again at the next poll (the search
-    after the poll interval), the pull request kept as it was and
-    counted open, and the wait ends with that failure (exit 6, nothing
-    written) only when the bound comes with the read still failing; any
-    other failure, and any failure of a single poll, ends it at once.
+    timed from the end of the poll's reads, so the report comes when the
+    bound has elapsed, and on the bound the held news prints under the
+    WARN verdict, the state is saved, and the next line resumes the same
+    wait, with the call's `--bound`. A read that fails for the network,
+    a server error (5xx), a rate limit or a search GitHub cut short does
+    not end the wait: a pull request's read is made again at the next
+    poll, the pull request kept as it was and the wait not ended as
+    nothing open while its read fails, and the search (no `N` given) is
+    made again after the poll interval; each such failure is logged to
+    stderr once; when the bound comes with a read still failing, the wait
+    ends with that failure instead (exit 6, the first failed pull
+    request's in number order, nothing printed or written, so the held
+    news prints at the next call). Any other failure ends the wait at
+    once, and so does any failure under a single poll (no `--wait`),
+    each with its exit (2 for a pull request GitHub does not have, else
+    6).
 - A wait names the event it waits for, has a bound (`--bound SECS`, else
   the profile's `bound-seconds` in the command's table, `[gate]` or
   `[watch]`), ends on the event, and on the bound exits 4 with the state
-  saved, where the command keeps state, so the next call resumes. The
+  saved, where the command keeps state, so the next call resumes (but
+  `watch`'s wait with a read still failing at the bound, above). The
   profile's `bound-seconds` sits under the harness's 600 s ceiling on one
-  foreground command, since a plain call is a foreground one: the ceiling
+  foreground command, since a call with no `--bound` is a foreground
+  one: the ceiling
   is the harness's own, its Bash tool documenting its `timeout` parameter
   as at most 600000 ms for a foreground command, and a profile bound at
   or over it is refused as a usage error (exit 2) naming the ceiling.
@@ -200,19 +211,24 @@ becomes a process code.
   `AgentSessionTools.Clock` call `threadDelay`, so a test runs every
   timed wait on a fixed clock and nothing sleeps.
 - The agent calls a waiting command as one foreground command with the
-  harness's command timeout at 600000 ms, and calls again on 4. Settled by
-  a spike; its receipts are the entry "The waiting rule is settled by a
-  spike" in `docs/agents/decisions.md`. With `--bound` at or over 600 it
-  calls the command as one background command instead (the harness's
-  Bash tool documents `run_in_background`, and its REPL tool moves a
-  command to the background once the command's own timeout passes),
-  whose end the harness reports; exit 4 then means the long bound
-  elapsed, and the next line resumes the same wait.
-- One wait ends in 6, not 4: `gate launch`'s wait for the record its
-  supervisor writes. Nothing resumes that wait (`gate wait` has no record
+  harness's command timeout at 600000 ms and no `--bound` (the profile's
+  bound) or one under 600, and calls again on 4. Settled by a spike; its
+  receipts are the entry "The waiting rule is settled by a spike" in
+  `docs/agents/decisions.md`. With `--bound` at or over 600 it calls the
+  command as one background command instead, whose end the harness
+  reports: a Bash call with `run_in_background` (the harness's Bash tool
+  documents it), or a REPL command given a short timeout of its own, a
+  few seconds, past which the REPL tool moves it to the background (its
+  shell documents that move); exit 4 then means the long bound elapsed,
+  and the next line resumes the same wait, its `--bound` the call's.
+- Two waits end in 6, not 4. `gate launch`'s wait for the record its
+  supervisor writes: nothing resumes that wait (`gate wait` has no record
   to read), so on the bound with the supervisor still live `launch` stops
   with 6, names the supervisor's pid, says a second launch is refused while
-  it lives, and names `agent-session-tools ps` as the next command.
+  it lives, and names `agent-session-tools ps` as the next command. And
+  `watch`'s wait when the bound comes with a read still failing (above):
+  its stop line names the failure, and a later call resumes from the
+  state saved before.
 - One wait ends in 5, not 4: `checks rerun`'s read-back poll (30 s through
   the clock) exits 5 on its bound; nothing resumes it, since the rerun is
   recorded before the poll and a second call is refused, as the attempt
@@ -633,7 +649,8 @@ What a poll of `gate wait` sees, the first row that fits winning:
   hand. Checked by the goldens that pin each state file's shape. The five
   so far:
   - `watch/<pr>.json`: two kinds of thing beside the next window's start
-    (the whole second before the last poll's start: GitHub dates an item
+    (the whole second before the start of the last poll that read the
+    pull request: GitHub dates an item
     at whole seconds and filters the timeline strictly at `since:`, so the
     poll's own second is read again, and the marks keep what it holds from
     printing twice): the reported marks, written when an item is reported
@@ -642,11 +659,13 @@ What a poll of `gate wait` sees, the first row that fits winning:
     the reviews and line comments reported by url, and the head the last
     `behind` item was reported at, `behindReportedHead`, a key a
     version-1 file may lack), and the seen
-    baselines, written at every poll, since a change against them is the
-    news (the pull request's state, the threads' last seen resolution, the
-    last head, the required checks' vendor facts, never a bucket, and the
-    last known mergeable value); written whole at the end of every run
-    that read without failure.
+    baselines, written at every poll that read the pull request, since a
+    change against them is the news (the pull request's state, the
+    threads' last seen resolution, the last head, the required checks'
+    vendor facts, never a bucket, and the last known mergeable value);
+    written whole at the end of every run that ended without a failure,
+    for each pull request a poll of the run read (one whose every read
+    failed keeps its file as it was).
   - `gates/<name>.json`: a gate's launch record, which the supervisor
     writes and every gate command reads.
   - `checks/<pr>.json`: a pull request's saved classifications (one per

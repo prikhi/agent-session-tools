@@ -164,8 +164,8 @@
   (`Pulls`; `Activity`, whose activity, conversation and checks reads all
   answer from the next of a pull request's scripted activities (the
   world's `activityReads`, through the fake's `activityFor`), the
-  activity read alone consuming it and cutting the held comments at the
-  window, and whose branches read (`getBranches` of
+  activity read alone consuming it, and only when it answers, and cutting
+  the held comments at the window, and whose branches read (`getBranches` of
   `GitHub.Effect.Activity`) answers the world's `pullBranches`;
   `Runs`, answering jobs, logs,
   runs and listings from the
@@ -184,10 +184,16 @@
   payload does; `Draft` for a payload that still shows a draft); a
   replaced body replaces the held one; a pull request read after a write
   answers from the world's `pullReads` when scripted, so a read-back can
-  differ) are
+  differ, a read consuming one only when it answers) are
   `test/AgentSessionTools/GitHub/Fake.hs`, inside the GitHub fence, so the
   window cut and the conversation's sort are reached as the real
-  interpreter reaches them.
+  interpreter reaches them. Every call these fakes answer fails as the
+  world says before it answers: every one under `blockedBy`, a kind of
+  call under `failOn`, and the successive calls by the world's
+  `callFailures`, each call taking the next entry (`Nothing` answers, a
+  failure fails it), which is how a test makes one read fail and the next
+  answer; the fake git's fetch and push have their own answers
+  (`fetchRefused`, `pushAnswers`).
 - The fixture server (`test/AgentSessionTools/Fixture.hs`): a local warp
   server the real request layer talks to; each test gives a handler, and the
   server records every request it receives with its body, so a test checks

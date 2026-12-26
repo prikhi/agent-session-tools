@@ -51,7 +51,7 @@ import AgentSessionTools.State (StateCodec, StateDir, recordCodec, stateFilePath
 data WatchState = WatchState
     { since :: Maybe UTCTime
     -- ^ The window start the next call begins at: the whole second
-    -- before the last poll's start
+    -- before the start of the last poll that read the pull request
     -- ('AgentSessionTools.Watch.Internal.Window.secondBefore');
     -- 'Nothing' before the first poll.
     , pullState :: Maybe PullState

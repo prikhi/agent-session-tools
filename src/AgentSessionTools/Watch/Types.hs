@@ -85,9 +85,9 @@ import AgentSessionTools.Text (quoted, showText)
 data WatchReport = WatchReport
     { since :: UTCTime
     -- ^ The window's start the verdict names: the earliest window start
-    -- of the set (the whole second before a pull request's last poll's
-    -- start, @--since@ when earlier, or the whole second before
-    -- 'firstWindowHours' back on its first poll); for an empty set,
+    -- of the set (the whole second before the start of the last poll that
+    -- read a pull request, @--since@ when earlier, or the whole second
+    -- before 'firstWindowHours' back on its first poll); for an empty set,
     -- @--since@ when given, else that first-poll default.
     , pulls :: [PullNews]
     -- ^ One per watched pull request with news, in number order; a pull
@@ -108,10 +108,12 @@ data WatchEnding
       SinglePoll
     | -- | The wait ended on an item that wakes under its rule.
       Woke
-    | -- | The wait ended on its first poll: no watched pull request is
-      -- open (the set is empty, or every one read merged or closed), so
-      -- no item could wake it; a close or a merge on a later poll is an
-      -- item that wakes the wait first, so no later poll ends this way.
+    | -- | The wait ended on a poll that found no watched pull request open
+      -- and no read failed (the set is empty, or every one read merged or
+      -- closed), so no item could wake it. A close or a merge a poll
+      -- reads is an item that wakes the wait first, so a later poll ends
+      -- this way only after an earlier read failed, for a pull request
+      -- saved closed or merged and read so again.
       NothingOpen
     | -- | The wait's bound elapsed before any item woke it: the bound.
       BoundElapsed Seconds

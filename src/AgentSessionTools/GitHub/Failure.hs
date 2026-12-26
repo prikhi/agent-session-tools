@@ -240,23 +240,33 @@ apiFailureExit = \case
 
 
 -- | Whether a failure may pass on its own, so the same read a little
--- later may answer: the network gave no reply ('NoReply'), or GitHub's
--- server failed ('ServerError', a 5xx). Every other failure says
--- something that a read again does not change: the path, the token, the
--- reply's shape, a rate limit the request layer has already waited out,
--- or a write GitHub refused. From a 'ServerError' it is true; from a
+-- later may answer: the network gave no reply ('NoReply'), GitHub's
+-- server failed ('ServerError', a 5xx), GitHub's rate limit held
+-- ('RateLimited': the request layer waits a limit out at most twice, two
+-- minutes at most each time, and a limit lifts at its reset), or GitHub's
+-- search timed out ('SearchIncomplete', which its reply marks). Every
+-- other failure says something a read again does not change: the path,
+-- the token, the reply's shape, a listing that cannot be complete, or a
+-- write GitHub refused. From a 'ServerError' it is true; from a
 -- 'NotFound', false.
 transientFailure :: ApiFailure -> Bool
 transientFailure = \case
     NoReply _ -> True
     ServerError _ -> True
+    RateLimited _ -> True
+    PagingBroken problem -> case problem of
+        SearchIncomplete -> True
+        CountMismatch _ -> False
+        PageCountMismatch _ -> False
+        ForeignLink _ -> False
+        EmptyPageWithNext -> False
+        RepeatedLink _ -> False
+        NextPageWithoutCursor -> False
     NotFound _ -> False
-    RateLimited _ -> False
     Challenged -> False
     Undecodable _ -> False
     UnexpectedStatus _ -> False
     DownloadFailed _ -> False
-    PagingBroken _ -> False
     GraphQLErrors _ -> False
     Rejected _ -> False
 

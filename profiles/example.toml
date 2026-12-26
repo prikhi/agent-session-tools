@@ -30,10 +30,11 @@ definitions = [{ files = "\\.hs$", pattern = "^[a-z][A-Za-z0-9_']* ::" }]
 # Logins whose edited comments count as news: a review bot edits one comment
 # per push.
 bots = ["example-bot[bot]"]
-# Seconds between polls under --wait, and the default bound; every bound sits
-# under the harness's 600 s ceiling (the harness's Bash tool documents its
-# timeout parameter as at most 600000 ms for a foreground command), and the
-# state carries the window across calls.
+# Seconds between polls under --wait, and the default bound, which sits under
+# the harness's 600 s ceiling (the harness's Bash tool documents its timeout
+# parameter as at most 600000 ms for a foreground command); a --bound of 600
+# to 7200 is for a call run as a background command. The state carries the
+# window across calls.
 poll-seconds = 60
 bound-seconds = 540
 

@@ -82,8 +82,8 @@ import AgentSessionTools.Profile (RecentRuns (..))
 
 
 -- | Answer from the world: one pull request from the next of its
--- scripted reads when the world holds one (the read consuming it, the
--- last repeating), else the held record.
+-- scripted reads when the world holds one (a read that answers consuming
+-- it, the last repeating), else the held record.
 runPullsFake :: (FakeState es) => Eff (Pulls : es) a -> Eff es a
 runPullsFake = interpret_ $ \case
     GetPull repository number -> do
@@ -93,7 +93,9 @@ runPullsFake = interpret_ $ \case
                 _ -> case filter ((== number) . (.number)) (Map.findWithDefault [] repository world.pulls) of
                     found : _ -> Right found
                     [] -> Left $ NotFound $ pullPath repository number
-        modify $ \world -> world {pullReads = Map.adjust advance (repository, number) world.pullReads}
+        -- A read that failed answered nothing, so the script waits for
+        -- the next read.
+        traverse_ (\_ -> modify $ \world -> world {pullReads = Map.adjust advance (repository, number) world.pullReads}) held
         pure held
     ListMyOpenPulls repository -> answer ListedMyOpenPulls $ \world ->
         Right $ Map.findWithDefault [] repository world.mine

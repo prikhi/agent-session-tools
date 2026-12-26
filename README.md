@@ -121,14 +121,19 @@ Eleven commands exist today:
   requesting changes, the required checks all passing or skipping, a check
   newly red, a conflict, the pull request behind its base, a close or a
   merge) or any item (`--wake all`),
-  under a bound (`--bound SECS`), exits 4 on the bound with the news held
-  so far, and ends at once, exit 0, when no watched pull request is open;
-  a read that fails for the network or a server error is read again at
-  the next poll, and ends the wait (exit 6) only when the bound comes
-  first. Call a wait as the gate's wait is called, one foreground command
-  with the tool timeout at its ceiling, or, with a bound of 600 s or more
-  (up to 7200), one background command:
-  [docs/use/gate-and-ps.md](docs/use/gate-and-ps.md#the-three-rules-under-a-tool-timeout).
+  under a bound (`--bound SECS`), exits 0 when an item wakes it (a newly
+  red check among them), exits 4 on the bound with the news held so far,
+  and ends at once, exit 0, when no watched pull request is open; a read
+  that fails for the network, a server error, a rate limit or a search
+  GitHub cut short is read again at the next poll, and ends the wait
+  (exit 6) only if it is still failing when the bound comes. Call a wait
+  as the gate's wait is called, one foreground command with the tool
+  timeout at its ceiling (600000 ms) and no `--bound` or one under 600:
+  [docs/use/gate-and-ps.md](docs/use/gate-and-ps.md#the-three-rules-under-a-tool-timeout);
+  for a pull request whose checks run longer, give `--bound` from 600 to
+  7200 and run the call as one background command (a Bash call with
+  `run_in_background`, or a REPL command with a short timeout of its own,
+  which moves it to the background), whose end the harness reports.
 - `pr`: the pull request writes, each after its pre-checks; `open`,
   `ready` and `body` post to GitHub through its API, and `update` pushes
   through git, each reading its write back after.

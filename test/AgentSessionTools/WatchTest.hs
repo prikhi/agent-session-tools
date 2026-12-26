@@ -89,6 +89,7 @@ import AgentSessionTools.Fake
     , groupTimeout
     , isGitHubCall
     , runClockFake
+    , runClockFakeStepping
     , runFake
     , runFilesFake
     , runLogCollect
@@ -128,7 +129,7 @@ import AgentSessionTools.GitHub.Types
     , Url (..)
     )
 import AgentSessionTools.Golden (assertGolden)
-import AgentSessionTools.Log (Log, LogEvent (..), ReadAgainData (..), WaitedRead (..))
+import AgentSessionTools.Log (AfterFailedRead (..), Log, LogEvent (..), WaitReadFailedData (..), WaitedRead (..))
 import AgentSessionTools.Profile (ProfileName (..))
 import AgentSessionTools.Render (renderWatch)
 import AgentSessionTools.State (StateDir (..), StateFailure (..), StateProblem (..), decodeStateFile, encodeStateFile)
@@ -334,7 +335,7 @@ waitTests =
         reportAgain <- assertRight again
         (reportAgain.pulls, reportAgain.ending, waits') @?= ([], BoundElapsed $ Seconds 120, [60, 60])
     , testCase "a read that fails for the network is read again at the next poll: the held items kept, logged" $ do
-        let failing = (waitWorld [activity9Of [], approved]) {callFailures = [Nothing, Just refused]}
+        let failing = (waitWorld [activity9Of [], approved]) {callFailures = [Nothing, Just connectionRefused]}
             ((result, _, calls, waits), events) = watchLoggedOn failing $ input [9] Nothing decisions
         report <- assertRight result
         report.ending @?= Woke
@@ -342,7 +343,7 @@ waitTests =
         waits @?= [60, 60]
         calls @?= replicate 3 (GotActivity (PullNumber 9) firstWindowStart)
         events
-            @?= [readAgain9 refused, StateWritten $ file 9]
+            @?= [failed9 connectionRefused ReadAgainAtNextPoll, StateWritten $ file 9]
     , testCase "a server error at every read: read again to the bound, then the wait ends with it, nothing written" $ do
         let failing = (waitWorld [activity9Of []]) {failOn = serverErrorOn isActivityRead}
             ((result, after, calls, waits), events) = watchLoggedOn failing $ input [9] Nothing decisions
@@ -351,8 +352,24 @@ waitTests =
         exitCode (watchErrorExit unread) @?= exitCode Unreachable
         waits @?= replicate 3 60
         length calls @?= 4
-        events @?= replicate 3 (readAgain9 $ ServerError 502)
+        events @?= replicate 3 (failed9 (ServerError 502) ReadAgainAtNextPoll)
         Map.lookup (file 9) after.disk @?= Nothing
+    , testCase "two reads failing at the bound: the first in number order ends the wait, the other is logged" $ do
+        let open8 = pullActivity 8 Open (fullSha "d") MergeableUnknown [] [] [] [] []
+            both =
+                (waitWorld [activity9Of []])
+                    { activity = Map.fromList [((repository, PullNumber 8), open8)]
+                    , failOn = serverErrorOn isActivityRead
+                    }
+            minute = WaitFor WaitSettings {bound = Just $ Seconds 60, wake = DecisionsOnly}
+            ((result, _, _, waits), events) = watchLoggedOn both $ input [8, 9] Nothing minute
+        result @?= Left (ActivityUnread ActivityUnreadData {number = PullNumber 8, failure = ServerError 502})
+        waits @?= [60]
+        events
+            @?= [ failedOf 8 (ServerError 502) ReadAgainAtNextPoll
+                , failed9 (ServerError 502) ReadAgainAtNextPoll
+                , failed9 (ServerError 502) WaitEndedFirst
+                ]
     , testCase "a failed read is never taken for a close: beside a merged pull request the wait runs to the bound" $ do
         let merged8 = pullActivity 8 Merged (fullSha "d") MergeableUnknown [] [] [] [] []
             mixed =
@@ -360,26 +377,38 @@ waitTests =
                     { activity = Map.fromList [((repository, PullNumber 8), merged8)]
                     , activityReads = Map.fromList [((repository, PullNumber 9), [activity9Of []])]
                     , disk = Map.fromList [(file 8, stateBytesOf $ settledState Merged "d")]
-                    , callFailures = [Nothing, Just refused]
+                    , callFailures = [Nothing, Just connectionRefused]
                     }
             (result, _, _, waits) = watchOn mixed $ input [8, 9] Nothing decisions
         report <- assertRight result
         (report.ending, waits) @?= (BoundElapsed $ Seconds 180, replicate 3 60)
         map kindsOf report.pulls @?= [["comment", "checks", "mergeable"]]
-    , testCase "woken while a read failed: that pull request saved at its last read that answered, or not at all" $ do
-        let quiet8 = pullActivity 8 Open (fullSha "d") MergeableUnknown [] [] [] [] []
+    , testCase "woken while a read failed: its news reported, its failure logged, its file at its last read" $ do
+        let commented8 = pullActivity 8 Open (fullSha "d") MergeableUnknown [newComment] [] [] [] []
             twoWorld =
                 emptyWorld
                     { activityReads =
                         Map.fromList
-                            [ ((repository, PullNumber 8), [quiet8])
+                            [ ((repository, PullNumber 8), [commented8])
                             , ((repository, PullNumber 9), [activity9Of [], approved])
                             ]
                     }
-            failingSecond = twoWorld {callFailures = [Nothing, Nothing, Just refused]}
-            (woken, after, _, waits) = watchOn failingSecond $ input [8, 9] Nothing decisions
+            failingSecond = twoWorld {callFailures = [Nothing, Nothing, Just connectionRefused]}
+            ((woken, after, _, waits), events) = watchLoggedOn failingSecond $ input [8, 9] Nothing decisions
         report <- assertRight woken
         (report.ending, waits) @?= (Woke, [60])
+        map (\news -> (news.number, kindsOf news)) report.pulls
+            @?= [(PullNumber 8, ["comment"]), (PullNumber 9, ["comment", "checks", "mergeable", "review"])]
+        assertEqual
+            "the failed read of 8 is logged once, before the state writes"
+            [ WaitReadFailed
+                WaitReadFailedData
+                    { reading = PullActivityRead $ PullNumber 8
+                    , failure = connectionRefused
+                    , afterwards = WaitEndedFirst
+                    }
+            ]
+            (filter isReadFailure events)
         saved8 <- stateOn after 8
         saved9 <- stateOn after 9
         (saved8.since, saved9.since) @?= (Just $ justBefore $ utc 9 0, Just $ justBefore $ utc 9 1)
@@ -388,13 +417,20 @@ waitTests =
         reportAgain <- assertRight wokenAgain
         (reportAgain.ending, map (.number) reportAgain.pulls) @?= (Woke, [PullNumber 9])
         Map.lookup (file 8) afterAgain.disk @?= Nothing
+    , testCase "the step is timed from the end of the poll's reads: a slow poll shortens the wait to the bound" $ do
+        let short = WaitFor WaitSettings {bound = Just $ Seconds 100, wake = DecisionsOnly}
+            -- Every read of the clock moves it on 30 s, so each poll's
+            -- reads end 30 s after it starts.
+            (result, _, _, waits) = watchSteppingOn 30 (waitWorld [activity9Of []]) $ input [9] Nothing short
+        report <- assertRight result
+        (report.ending, waits) @?= (BoundElapsed $ Seconds 100, [40])
     , testCase "a failure that will not pass ends the wait at once: a number GitHub does not have, no wait" $ do
         let (result, _, calls, waits) = watchOn world $ input [99] Nothing decisions
             notFound = NotFound $ pullPath repository $ PullNumber 99
         result @?= Left (ActivityUnread ActivityUnreadData {number = PullNumber 99, failure = notFound})
         (waits, calls) @?= ([], [GotActivity (PullNumber 99) firstWindowStart])
     , testCase "a single poll ends on a failure that may pass at once: no wait, no read again" $ do
-        let failing = (waitWorld [activity9Of []]) {callFailures = [Just refused]}
+        let failing = (waitWorld [activity9Of []]) {callFailures = [Just connectionRefused]}
             ((result, _, calls, waits), events) = watchLoggedOn failing $ input [9] Nothing PollOnce
         result @?= Left (ActivityUnread ActivityUnreadData {number = PullNumber 9, failure = NoReply ConnectionRefused})
         (waits, length calls, events) @?= ([], 1, [])
@@ -403,14 +439,21 @@ waitTests =
             searched =
                 (waitWorld [activity9Of [], approved])
                     { mine = Map.fromList [(repository, listed)]
-                    , callFailures = [Just refused]
+                    , callFailures = [Just connectionRefused]
                     }
             ((result, _, calls, waits), events) = watchLoggedOn searched $ input [] Nothing decisions
         report <- assertRight result
         report.ending @?= Woke
         waits @?= [60, 60]
         calls @?= [ListedMyOpenPulls, ListedMyOpenPulls] <> replicate 2 (GotActivity (PullNumber 9) firstWindowStart)
-        take 1 events @?= [ReadAgain ReadAgainData {reading = OpenPullsSearch, failure = NoReply ConnectionRefused}]
+        take 1 events
+            @?= [ WaitReadFailed
+                    WaitReadFailedData
+                        { reading = OpenPullsSearch
+                        , failure = connectionRefused
+                        , afterwards = ReadAgainAtNextPoll
+                        }
+                ]
     , testCase "a search that fails to the bound ends the wait with its failure: four searches, three waits" $ do
         let failing = world {failOn = serverErrorOn (== ListedMyOpenPulls)}
             (result, _, calls, waits) = watchOn failing $ input [] Nothing decisions
@@ -922,13 +965,46 @@ serverErrorOn failing call = if failing call then Just $ ServerError 502 else No
 
 
 -- | The network's refused connection: a failure that may pass.
-refused :: ApiFailure
-refused = NoReply ConnectionRefused
+connectionRefused :: ApiFailure
+connectionRefused = NoReply ConnectionRefused
 
 
--- | The log's record of pull request 9's read failing so and read again.
-readAgain9 :: ApiFailure -> LogEvent
-readAgain9 failure = ReadAgain ReadAgainData {reading = PullActivityRead $ PullNumber 9, failure}
+-- | The log's record of pull request 9's read failing so, with what the
+-- wait did next.
+failed9 :: ApiFailure -> AfterFailedRead -> LogEvent
+failed9 = failedOf 9
+
+
+-- | The log's record of a pull request's read failing so, with what the
+-- wait did next.
+failedOf :: Int -> ApiFailure -> AfterFailedRead -> LogEvent
+failedOf number failure afterwards =
+    WaitReadFailed WaitReadFailedData {reading = PullActivityRead $ PullNumber number, failure, afterwards}
+
+
+-- | Whether a log event is a read's failure under a wait.
+isReadFailure :: LogEvent -> Bool
+isReadFailure = \case
+    WaitReadFailed _ -> True
+    _ -> False
+
+
+-- | The command on a world, from 09:00 on a fake clock that moves on by
+-- the step after every read of the time.
+watchSteppingOn :: NominalDiffTime -> World -> WatchInput -> Ran (Either WatchError WatchReport)
+watchSteppingOn step held program =
+    let (((result, waits), _), after, calls) =
+            runPureEff $
+                runFake held $
+                    runFilesFake $
+                        runPullsFake $
+                            runActivityFake $
+                                runLogCollect $
+                                    runClockFakeStepping
+                                        step
+                                        (utc 9 0)
+                                        (watch program :: Eff Stack (Either WatchError WatchReport))
+     in (result, after, calls, waits)
 
 
 -- | Whether a call is an activity read.

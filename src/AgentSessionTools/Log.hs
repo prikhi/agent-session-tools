@@ -13,8 +13,9 @@ module AgentSessionTools.Log
     , LogEvent (..)
     , RetriedData (..)
     , RateLimitWaitData (..)
-    , ReadAgainData (..)
+    , WaitReadFailedData (..)
     , WaitedRead (..)
+    , AfterFailedRead (..)
     , logEvent
     , runLogStderr
     , runLogNowhere
@@ -53,9 +54,9 @@ data LogEvent
       RateLimitWait RateLimitWaitData
     | -- | A state file was written whole.
       StateWritten FilePath
-    | -- | A read under a wait failed for a reason that may pass, and the
-      -- wait reads it again at its next poll.
-      ReadAgain ReadAgainData
+    | -- | A read under a wait failed for a reason that may pass: which,
+      -- why, and what the wait did next.
+      WaitReadFailed WaitReadFailedData
     deriving stock (Eq, Show)
 
 
@@ -81,15 +82,28 @@ data RateLimitWaitData = RateLimitWaitData
     deriving stock (Eq, Show)
 
 
--- | A read under a wait that failed and is read again: which, and why.
-data ReadAgainData = ReadAgainData
+-- | A read under a wait that failed: which, why, and what followed.
+data WaitReadFailedData = WaitReadFailedData
     { reading :: WaitedRead
     -- ^ The read that failed.
     , failure :: ApiFailure
     -- ^ Why it failed, a failure that may pass
     -- ('AgentSessionTools.GitHub.Failure.transientFailure').
+    , afterwards :: AfterFailedRead
+    -- ^ What the wait did next.
     }
     deriving stock (Eq, Show)
+
+
+-- | What a wait did after a read of it failed.
+data AfterFailedRead
+    = -- | It reads the same thing again at its next poll.
+      ReadAgainAtNextPoll
+    | -- | It ended first, on a wake or at its bound, so the read was not
+      -- made again; a pull request's state file keeps its last read
+      -- that answered.
+      WaitEndedFirst
+    deriving stock (Eq, Show, Bounded, Enum)
 
 
 -- | A read a wait makes again.
@@ -123,9 +137,9 @@ runLogNowhere = interpret_ $ \case
 -- | One line, prefixed with @agent-session-tools:@. From a first retry of
 -- @/repos/x@ after half a second the line is @agent-session-tools:
 -- /repos/x: retry 1 after 0.5s@; from pull request 7's read failing with
--- a 502 under a wait, @agent-session-tools: pull request 7's read failed
--- (server error 502; retry later); the wait reads it again at its next
--- poll@.
+-- a 502 under a wait that goes on, @agent-session-tools: pull request 7's
+-- read failed (server error 502; retry later); the wait reads it again at
+-- its next poll@.
 renderLogEvent :: LogEvent -> Text
 renderLogEvent =
     ("agent-session-tools: " <>) . \case
@@ -137,12 +151,16 @@ renderLogEvent =
                 <> showText waited.wait.unSeconds
                 <> " s to try again"
         StateWritten path -> "state written: " <> T.pack path
-        ReadAgain again ->
-            readWords again.reading
+        WaitReadFailed failed ->
+            readWords failed.reading
                 <> " failed ("
-                <> describeApiFailure again.failure
-                <> "); the wait reads it again at its next poll"
+                <> describeApiFailure failed.failure
+                <> "); "
+                <> afterWords failed.afterwards
   where
+    afterWords = \case
+        ReadAgainAtNextPoll -> "the wait reads it again at its next poll"
+        WaitEndedFirst -> "the wait ended before reading it again"
     readWords = \case
         OpenPullsSearch -> "the search for the open pull requests"
         PullActivityRead number -> "pull request " <> showText number.unPullNumber <> "'s read"

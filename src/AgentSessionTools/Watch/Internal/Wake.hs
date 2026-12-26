@@ -59,41 +59,44 @@ allPassing summary = allPass $ Map.keys summary.byBucket
 
 
 -- | What the watch's wait knows after a poll, from which its next step
--- is decided.
-data WaitFacts = WaitFacts
+-- is decided; @failure@ is what a failed read of the poll holds (the
+-- failed pull requests' reads for a poll, the failure for the search).
+data WaitFacts failure = WaitFacts
     { bound :: Seconds
     -- ^ The wait's bound.
     , interval :: Seconds
     -- ^ The poll interval, the profile's @poll-seconds@.
     , began :: UTCTime
     -- ^ When the wait began.
-    , polledAt :: UTCTime
-    -- ^ When this poll started.
+    , steppedAt :: UTCTime
+    -- ^ When the step is decided: the end of this poll's reads, so the
+    -- reads' own time counts toward the bound.
     , woke :: Bool
     -- ^ Whether an item of this poll wakes the wait under its rule.
     , anyOpen :: Bool
-    -- ^ Whether any watched pull request read open at this poll.
-    , unread :: Bool
-    -- ^ Whether a watched pull request's read failed at this poll for a
-    -- reason that may pass
-    -- ('AgentSessionTools.GitHub.Failure.transientFailure'), so its
-    -- state is not known.
+    -- ^ Whether any watched pull request's last known state is open:
+    -- what this poll read, or, for one whose read failed, what an
+    -- earlier read or its saved state left.
+    , failedRead :: Maybe failure
+    -- ^ The reads of this poll that failed for a reason that may pass
+    -- ('AgentSessionTools.GitHub.Failure.transientFailure'), whose state
+    -- is not known; 'Nothing' when every read answered.
     }
     deriving stock (Eq, Show)
 
 
 -- | What the watch's wait does after a poll (the gate's wait has its
 -- own step sum, 'AgentSessionTools.Gate.Internal.Wait.WaitNext').
-data WatchNext
+data WatchNext failure
     = -- | Report: an item of this poll woke the wait.
       ReportWoke
     | -- | Report: no watched pull request is open, so no item could wake
       -- the wait.
       ReportNothingOpen
-    | -- | Report the failure: the bound has elapsed with a watched pull
-      -- request's read failed at this poll, so the state the bound's
-      -- report would save was not read.
-      ReportUnread
+    | -- | End with the failure: the bound has elapsed with a read of this
+      -- poll failed, so the state the bound's report would save was not
+      -- read.
+      ReportFailedRead failure
     | -- | Report: the bound has elapsed.
       ReportBound
     | -- | Wait this long and poll again: the poll interval, or what is
@@ -105,23 +108,24 @@ data WatchNext
 -- | The watch's wait's next step after a poll, the first clause that
 -- fits winning: an item that woke the wait reports; nothing open, with
 -- no read failed (a failed read is never taken for a close), reports;
--- the bound elapsed (this poll's start is at or past the bound from the
--- wait's start) with a read failed reports the failure; the bound
+-- the bound elapsed (the step's time is at or past the bound from the
+-- wait's start) with a read failed ends with the failure; the bound
 -- elapsed reports on the bound; else poll again after the interval, or
 -- after what is left to the bound when that is shorter, so the last
 -- poll falls at the bound, as @gate wait --bound@ does
 -- ('AgentSessionTools.Gate.Internal.Wait.nextWaitStep'), a failed read
 -- among them read again then. From a bound of 180 s and an interval of
--- 60 s, a wait begun at 09:00:00 and a poll at 09:02:00 that woke
+-- 60 s, a wait begun at 09:00:00 and a step at 09:02:00 that woke
 -- nothing with a pull request open, the step is to poll after 60 s; a
--- poll at 09:02:01, after 59 s; a poll at 09:03:00, to report on the
--- bound, or, with a read failed at that poll, to report the failure.
-nextWatchStep :: WaitFacts -> WatchNext
-nextWatchStep facts
-    | facts.woke = ReportWoke
-    | not facts.anyOpen && not facts.unread = ReportNothingOpen
-    | remaining <= 0 && facts.unread = ReportUnread
-    | remaining <= 0 = ReportBound
-    | otherwise = PollAfter $ min (fromIntegral facts.interval.unSeconds) remaining
+-- step at 09:02:01, after 59 s; a step at 09:03:00, to report on the
+-- bound, or, with a read failed at that poll, to end with its failure.
+nextWatchStep :: WaitFacts failure -> WatchNext failure
+nextWatchStep facts = case facts.failedRead of
+    _ | facts.woke -> ReportWoke
+    Nothing | not facts.anyOpen -> ReportNothingOpen
+    Just failure | remaining <= 0 -> ReportFailedRead failure
+    _
+        | remaining <= 0 -> ReportBound
+        | otherwise -> PollAfter $ min (fromIntegral facts.interval.unSeconds) remaining
   where
-    remaining = fromIntegral facts.bound.unSeconds - diffUTCTime facts.polledAt facts.began
+    remaining = fromIntegral facts.bound.unSeconds - diffUTCTime facts.steppedAt facts.began
