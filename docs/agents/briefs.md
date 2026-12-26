@@ -194,14 +194,17 @@ the brief.
   `<gate>-resumed-2.log`), so nothing a resumed lane writes writes
   over its stopped self's, whose logs on a second resume carry
   `-resumed` already. The logs with no step word take the same names
-  with their own word in the step's place, `-resumed` before `.log`
-  for a resumed lane the same way, and no `-mend`:
-  `receipts/<round>-<lane>-red-first.log` for a bug fix's pre-fix red,
-  `receipts/<round>-<lane>-flip-<n>.log` for the `<n>`th decision
-  clause flipped, and `receipts/<round>-<lane>-build-untouched.log`
-  for the BLOCKED line's build of the untouched tree
-  (`receipts/<lane>-red-first.log`, `receipts/<lane>-flip-<n>.log` and
-  `receipts/<lane>-build-untouched.log` for a build lane). The agent
+  with their own word in the step's place and no `-mend`:
+  `receipts/<round>-<lane>-red-first-<n>.log` for the `<n>`th bug
+  fix's pre-fix red and `receipts/<round>-<lane>-flip-<n>.log` for the
+  `<n>`th decision clause flipped, each with `-resumed` before `.log`
+  for a resumed lane the same way, and
+  `receipts/<round>-<lane>-build-untouched.log` for the BLOCKED line's
+  build of the untouched tree, which a resumed lane does not make (its
+  tree holds its stopped self's edits, and its stopped self's log is
+  the baseline), so that name takes no `-resumed`
+  (`receipts/<lane>-red-first-<n>.log`, `receipts/<lane>-flip-<n>.log`
+  and `receipts/<lane>-build-untouched.log` for a build lane). The agent
   returns at most twenty lines (the counts, the top items, the file's
   path), since every returned line stays in the asking session's
   context for the rest of the run (the paragraph on readers in the
@@ -340,7 +343,9 @@ lines (the lines `gate launch` and `gate forget` need; the gh lines are
 the GitHub commands' alone), or the dev loop's build on the untouched
 tree, run to its log `receipts/<round>-<lane>-build-untouched.log`
 (`receipts/<lane>-build-untouched.log` for a build lane) before any
-edit, does not exit 0; report, do not improvise.
+edit (a lane the session resumes after a stop makes no such build:
+its stopped self's log stands), does not exit 0; report, do not
+improvise.
 Gate: the dev loop in the foreground, one log per command at
 <run notes>/receipts/<round>-<lane>-<step>.log (`receipts/<lane>-<step>.log` for
 a build lane; `<step>` the command's word; a lane the session resumes
@@ -388,15 +393,17 @@ exit of 1 (a red gate) is the lane's to mend when every line, test and
 file its failing checks name is one this lane wrote or changed since
 its dispatch (the lines a fix lane wrote in either of its phases; the
 work of a lane resumed after a stop before it stopped, which is its
-own), or an older line that a compile-time check (a warning as error, a
-lint) names in a message that names a thing this lane's diff added or
-changed (a warning an added import raises on an older line;
-`-Werror=ambiguous-fields` on a record update this lane never touched,
-after its edit of the record), read beside that diff; the mend is once
-per lane dispatch (a lane the
-session resumes after a stop
-is a new dispatch and gets a mend of its own, whatever its stopped self
-made; a lane restarted under `-2` is a new dispatch too): after the
+own), or when a compile-time check or lint (a warning as error,
+hpack's `.cabal` check) names in its message a thing this lane's diff
+added or changed (a name, a module or a file), in any file, an older
+line or a test file among them (a warning an added import raises on
+an older line; `-Werror=ambiguous-fields` on a record update this lane
+never touched, after its edit of the record; the `.cabal` check naming
+a module this lane added and `hpack` has not listed), read beside
+that diff; the mend is once per lane dispatch (a lane the session
+resumes after a stop is a new dispatch and gets a mend of its own,
+whatever its stopped self made; a lane restarted under `-2` is a new
+dispatch too): after the
 copy to `-red.log`, `agent-session-tools gate forget <gate>`, make the
 mend, run the whole loop again (`hpack` where due, the build, the
 tests, `hlint`, `markdownlint`, `nix fmt` with its re-read), each to a
@@ -408,12 +415,10 @@ lane and `receipts/<lane>-<step>-resumed-mend.log` for a resumed build
 lane), then launch the gate again under the same name and wait it the
 same way, the mend an entry in your ledger (the red, the line, the
 edit); a red of any step of the mend's loop (its `-mend` log the
-receipt, nothing copied), a red on the mend's gate, a red elsewhere (an
-existing test this lane never touched that fails after the edit; a
-failing check whose message names no thing this lane's diff added or
-changed, on a line, a test or a file this lane did not write or change;
-one that names such a line beside one of the lane's), or an exit of 6
-(the log is not this launch's) is a stop
+receipt, nothing copied), a red on the mend's gate, a red elsewhere (a
+test this lane did not write that fails when run, a run-time red; a
+check whose message names nothing this lane's diff added or changed),
+or an exit of 6 (the log is not this launch's) is a stop
 with a report, the gate's log copied where a gate ran, since the lane
 fixes nothing it was not briefed for; `gate wait`'s exit of 2 or 3 is
 the call's or a missing gate's: fix the call and wait again while the
@@ -422,9 +427,9 @@ name), else stop with a report; then `agent-session-tools gate forget
 <gate>` after the copy, pass or fail.
 Never stop with the gate still running: wait it out in bounded waits.
 Red first: <for a bug fix: the pre-fix red against the current tree, to
-its log `receipts/<round>-<lane>-red-first.log`
-(`receipts/<lane>-red-first.log` for a build lane) | none: no bug
-fix>; for every decision clause (a condition the
+its log `receipts/<round>-<lane>-red-first-<n>.log` per bug fix, `<n>`
+counting the fixes (`receipts/<lane>-red-first-<n>.log` for a build
+lane) | none: no bug fix>; for every decision clause (a condition the
 decision text decides: a skip's reason, an order, a next command's form):
 flip it (the clause inverted or removed), watch the test fail, flip it back
 by the reverse edit, checked by `git diff HEAD | md5sum` reading the same
@@ -455,12 +460,13 @@ Commits: <gate, then commit: one commit, the message written to
 (`receipts/<lane>-commit-message.txt` for a build lane), through the
 tool's own `commit` where the installed tool has it
 (`agent-session-tools commit --message-file <file> -- <paths>`; what it
-stages, refuses and reads back: the handoff under The two queues of
-`docs/agents/process.md`), else by hand, `git add -- <each new file>`
+stages, refuses and reads back: the `commit` bullet under Writes of
+`docs/agents/cli.md`), else by hand, `git add -- <each new file>`
 first, then `git commit -F <file> -- <paths>`; by explicit pathspec
-either way, the subject in Title Case with no ticket id (the commit
-bullet of the Git and gates law), no attribution line (the Output
-law); verify it landed (`git log -1 --stat`); never
+either way, the subject in Title Case with no ticket id (the subject
+bullet of the Git and gates law), no attribution trailer or
+attribution line (the Output law); verify it landed (`git log -1
+--stat`); never
 push (the default for a build) | none: the session commits the lane's
 diff itself, the same way, as for a fix lane, whose diff it reads
 first>; a
@@ -602,32 +608,32 @@ Each line, with its reason:
   which: `EXIT=0`, or none), and a log alone passes nothing; a wait exit
   of 6 means the log is another launch's, which the lane cannot mend, so
   it is a stop with the log copied for the session to read; 1 is a red
-  gate, and the red's place decides: a red whose failing checks name
-  nothing but lines, tests and files the lane wrote or changed since
-  its dispatch is a defect in the lane's own work, which the lane can
-  see (the log names a check, a test or a file, which the lane reads
-  against its own diff), so the lane mends it once per dispatch; so is
-  a red of a compile-time check (a warning as error, a lint) on an
-  older line that the lane's own edit made fail (a warning an added
-  import raises on an older line; `-Werror=ambiguous-fields` on a
-  record update the lane never touched, after its edit of the record),
-  since the check's message names a thing the lane's diff added or
-  changed, read beside that diff, so the cause is the lane's edit and
-  the mend is inside its brief (two runs mended such a red under
-  earlier words of this line, which made it a stop, and their sessions
-  ratified the mend); while a red elsewhere (an existing test the lane
-  never touched that fails after the edit; a check whose message names
-  no thing the lane's diff added or changed, on a line, a test or a
-  file not the lane's; one that names such a line beside one of the
-  lane's) is a defect it was not briefed for (an existing test the lane
-  never touched is another's even where the lane's edit looks like the
-  cause: the BLOCKED line's build of the untouched tree runs no test,
-  so no receipt shows that test green before the edit, and a red the
-  lane cannot tie to its own edit by a receipt is not its own), and a
-  red of
-  any step of the mend's
-  loop, a second red on the
-  gate, or one its mend caused, is a lane that cannot see its own
+  gate, and the red's place decides, the place read through the
+  check's message: a red whose failing checks name nothing but lines,
+  tests and files the lane wrote or changed since its dispatch is a
+  defect in the lane's own work, which the lane can see (the log names
+  a check, a test or a file, which the lane reads against its own
+  diff), so the lane mends it once per dispatch; so is a red of a
+  compile-time check or lint (a warning as error, hpack's `.cabal`
+  check) whose message names a thing the lane's diff added or changed,
+  in any file (a warning an added import raises on an older line;
+  `-Werror=ambiguous-fields` on a record update the lane never
+  touched, after its edit of the record; the `.cabal` check naming a
+  module the lane added), since the message ties the red to the lane's
+  edit, read beside that diff, so the cause is the lane's edit and the
+  mend is inside its brief (two runs mended such a red under earlier
+  words of this line, which made it a stop, and their sessions
+  ratified the mend); while a red elsewhere (a test the lane did not
+  write that fails when run, a run-time red; a check whose message
+  names nothing the lane's diff added or changed) is a defect it was
+  not briefed for (the BLOCKED line's build of the untouched tree,
+  `cabal build all --enable-tests`, compiles every test file and runs
+  none, so a compile-time red in a test file has its receipt there,
+  and a run-time red of a test the lane did not write has none, even
+  where the lane's edit looks like the cause: a red the lane cannot
+  tie to its own edit by a receipt is not its own), and a red of any
+  step of the mend's loop, a second red on the gate, or one its mend
+  caused, is a lane that cannot see its own
   defect, so each of those is a stop, the gate's log copied where a
   gate ran and a step's `-mend` log its own receipt; the first red's
   log goes to a path of its own, `receipts/<gate>-red.log`, since the
@@ -704,9 +710,11 @@ Each line, with its reason:
 - One commit by explicit pathspec, the subject in Title Case with no
   ticket id, no attribution line: the Git and gates law and the Output
   law; through the tool's own `commit` where the installed tool has it,
-  since the hand recipe is the census row `commit` covers, and a lane
-  that types it by hand types the procedure the command exists to
-  retire (the theorem's recurrence test), the hand form standing for a
+  since the hand recipe is the procedure the census row `git-commit`
+  counts (a row of the procedure table: the Words list of `AGENTS.md`,
+  The census), which `commit` covers, and a lane that types it by hand
+  types the procedure the command exists to retire (the theorem's
+  recurrence test), the hand form standing for a
   machine whose installed tool lacks the command; a lane's diff the
   session commits itself goes through `commit` the same way, as the
   handoff of `docs/agents/process.md` says; the lane never pushes,
@@ -758,111 +766,130 @@ a slot: `<your dir>` is the session's). The template's fixed text holds
 placeholders the reader fills from its own reads, which the session's
 read of a filled brief before the dispatch takes as the reader's to
 fill and not as a misfill: `<base branch>` where a quoted fallback
-recipe names it (the profile's default base, `master` in the example
-profile, the one value the session's `<base branch>` takes too, so a
-fill of every `<base branch>` with it is no misfill),
-`<the copy's path>`, `<the probe repository's path>`,
-`<the base hash>` in the provenance command (the BASE hash the first
-line of the brief gives), and `<its path>` and `<the run>` in a `cd`
-chain (the directory a run of the built binary starts in, and the
-run); the `<hash>`, `<base branch>` and `<base>` of the first line's
-commands (the merge-base, archive and diff commands) are the session's
-slots. A slot's or a placeholder's angle-bracketed name is never split
-by a wrap, in both templates: the rule covers the names a generator
-replaces as one token (`<lane>`, `<run notes>`, `<your dir>`,
-`<the copy's path>`); a descriptive slot (one whose brackets hold a
-sentence or an alternative) is replaced whole, and its value, where
+recipe names it (the example profile's `default-base`, `master`,
+whatever the session's base is, since the reader runs under
+`--profile example`; the no-merge-base shape names its own base
+branch; a fill of every `<base branch>` with one value is no misfill
+only where the session's base is `master` too), `<the copy's path>`,
+`<the probe repository's path>`, `<the base hash>` in the provenance
+command (the BASE hash the first line of the brief gives, the one
+value the session's BASE slot takes, so a whole-slot fill of both is
+no misfill), and `<its path>` and `<the run>` in a `cd` chain (the
+directory a run of the built binary starts in, and the command line
+of that run with its settings); the `<the reviewed hash>`,
+`<base branch>` and `<base>` of the first line's commands (the
+merge-base, archive and diff commands) are the session's slots. A
+slot or placeholder name a generator replaces as one token (`<lane>`,
+`<run notes>`, `<your dir>`, `<the copy's path>`) is never split by a
+wrap, in both templates; a descriptive slot (one whose brackets hold
+a sentence or an alternative) is replaced whole, and its value, where
 the value is text of several lines, wraps as text does; the reason is
 that a generator's whole-slot replace misses a wrapped name (two runs'
 briefs carried `<your dir>` wrapped as `<your` and `dir>`, unfilled).
 
 The design-round arm (a feature issue's round before its build, the
-Review table section of `docs/agents/process.md`): the template is filled
-as for round one, with these values, each slot still filled:
+Review table section of `docs/agents/process.md`): the template is
+filled as for round one, with these values, each slot still filled,
+each value naming the clause or sentence it replaces by its first
+words and giving the whole replacement:
 
-- `<round>` is `rd`; REVIEWED and BASE are both the commit the build will
-  start from, and the merge-base command beside BASE and the `git diff`
-  command beside the diff slot are deleted from the filled brief, since
-  no diff exists;
-- the diff slot is `none: a design round, no diff`; the Re-pass slot is
-  `none`; the run-notes artifacts are the decision text's file, pinned by
-  its md5 as any run-notes artifact is;
-- in the Seed slot, the builder's report is `none: nothing is built
-  yet`, the adversarial read's "the whole diff with the decision text"
-  reads `the decision text alone`, the settled-decisions slot is
-  `none: this round reviews the session's decisions`, since the decision
-  text is under review and no entry exists yet, and the sentence
-  opening "For a reader given a row the table gives no reader of its
-  own" and the sentence opening "For a readability read", its
-  second-reader clause included, are replaced together by the one
-  sentence `none: a design round starts no readability reader and no
-  reader of a row the table gives no reader of its own` (the matrix's
-  design-round column);
-- the Law slot names the document a law reader holds the decision text
-  against, the law pass's list being the matrix's design-round cell of
-  the law pass row (the matrix after the review table in
-  `docs/agents/process.md`), with the every-round set (the four documents
-  every round's list holds: the paragraph under the Read-first table of
-  `AGENTS.md`), and, for the coherence reader, the pages the coherence
-  row names, `AGENTS.md` and `docs/agents/` with
-  `docs/agents/process.md`, the decisions log excluded (the coherence
-  row of the review table in `docs/agents/process.md`); in
-  the law pass's decisions reader's fixed paragraph
-  after the slot, "the change (its diff)" reads `the decision text`, "one
-  of the diff's paths or one of the identifiers and key words the diff
-  changes" reads `one of the paths, identifiers and key words the decision
-  text names`, and "picked by that reader from the diff" reads `picked by
-  that reader from the decision text`, and the rest of that paragraph
-  stays as it is;
+- `<round>` is `rd`; REVIEWED and BASE are both the commit the build
+  will start from, and the merge-base command beside BASE and the
+  `git diff` command beside the diff slot are deleted from the filled
+  brief, since no diff exists;
+- the diff slot, with the fixed words "beside the snapshot, never
+  inside it" and the `git diff` command after it, reads `the diff is
+  none: a design round, no diff`; the Re-pass slot is `none`; the
+  run-notes artifacts are the decision text's file, pinned by its md5
+  as any run-notes artifact is;
+- in the Seed slot, the builder's report, with its parenthesis "(its
+  ledger is a claim, never a receipt)", reads `none: nothing is built
+  yet`; the adversarial read's "the whole diff with the decision
+  text" reads `the decision text alone`; the settled-decisions slot,
+  with the clause after it, "a finding that one of them rests on a
+  false premise is still yours to make, with the premise named",
+  reads `settled decisions you do not re-litigate: none: this round
+  reviews the session's decisions`, since the decision text is under
+  review and no entry exists yet; and the sentence opening "For a
+  reader given a row the table gives no reader of its own" and the
+  sentence opening "For a readability read", its second-reader clause
+  included, are replaced together by the one sentence `none: a design
+  round starts no readability reader and no reader of a row the table
+  gives no reader of its own` (the matrix's design-round column);
+- the Law slot names the document a law reader holds the decision
+  text against, the law pass's list being the matrix's design-round
+  cell of the law pass row (the matrix after the review table in
+  `docs/agents/process.md`), with the every-round set (the four
+  documents every round's list holds: the paragraph under the
+  Read-first table of `AGENTS.md`), and, for the coherence reader,
+  the pages the coherence row names (the coherence row of the review
+  table in `docs/agents/process.md`); in the law pass's decisions
+  reader's fixed paragraph after the slot, "the change (its diff)"
+  reads `the decision text`, "one of the diff's paths or one of the
+  identifiers and key words the diff changes" reads `one of the
+  paths, identifiers and key words the decision text names`, "picked
+  by that reader from the diff" reads `picked by that reader from the
+  decision text`, and "the entries whose titles name the places the
+  change touches", there and in the Law slot's own words, reads `the
+  entries whose titles name the places the decision text names`; the
+  rest of that paragraph stays as it is;
 - the Scope slot is `the decision text <path>, whole, for a design
   round`, and for the coherence reader `the decision text <path>,
-  whole, for a design round, read against the pages the Law slot names
-  for a contradiction between its parts and theirs and for a list it
-  writes out that a page already holds, against the one-home law line
-  of the Process group of AGENTS.md`; the fixed sentence after the
-  slot, "the line numbers you cite
-  are the snapshot's", reads `the line numbers you cite are the decision
-  text's for the decision text and the snapshot's for a page`; the
-  adversarial reader's Scope adds `argue for the null (do nothing, or use
-  what exists: a command, a flag, a profile key or a page the tree has)
+  whole, for a design round, read against the pages the Law slot
+  names for a contradiction between its parts and theirs and for a
+  list it writes out that a page already holds, against the one-home
+  law line of the Process group of AGENTS.md`; the fixed sentence
+  after the slot, "the line numbers you cite are the snapshot's",
+  reads `the line numbers you cite are the decision text's for the
+  decision text and the snapshot's for a page`; the adversarial
+  reader's Scope adds `argue for the null (do nothing, or use what
+  exists: a command, a flag, a profile key or a page the tree has)
   with receipts; apply the theorem's three tests to the design with
   receipts, a failed test being a finding; and check that the design
   covers the whole of the filer's ask less the parts a re-scope the
-  decision text records leaves out, each part held against one of the
-  four grounds of An issue's design, part 3, in docs/agents/process.md`,
-  and names no read: the Scope's fallback text, from the sentence
-  opening "For the adversarial read: a read is a command of the tool"
-  to the sentence ending "a reading that contradicts it is the
-  finding", is dropped from a design-round brief, with the sentence
-  `no read: nothing is built yet, so no fallback probe runs` in its
-  place; the Findings line's clause "the Scope line's fallback probes
-  stand apart from the spikes and use none of the one spike each
-  finding allows" reads `the copy for a help read is no spike`; the
-  Stop sentence's "the one spike per finding, the probe copy and the
-  fallback probes the Scope line names" reads `the one spike per
-  finding and the copy for a help read`, and its clause opening "a
-  fallback run's expected exit" is dropped, since no fallback runs; the
-  READ-ONLY line stands, since a design-round reader may still build
-  the binary from the copy and read a help there, except that its
-  sentence opening "a fallback probe repository, one per kind the Scope
-  line lists" reads `a fallback probe repository: none in a design
-  round`.
+  decision text records leaves out, each part held against one of
+  the four grounds of An issue's design, part 3, in
+  docs/agents/process.md`, and names no read: the Scope's fallback
+  text, from the sentence opening "For the adversarial read: a read
+  is a command of the tool" to the sentence ending "a reading that
+  contradicts it is the finding", is dropped from a design-round
+  brief, with the sentence `no read: the change is not built yet, so
+  no fallback probe runs` in its place; the Findings line's clause
+  opening "the Scope line's fallback probes stand apart", to the
+  close of its parenthesis, reads `the copy for a help read is no
+  spike`; the Stop sentence and the sentence after it, from "Stop at
+  two consecutive tool failures" to "is a reading, not a tool
+  failure.", read `Stop at two consecutive tool failures, or at any
+  experiment beyond the one spike per finding and the copy for a help
+  read, and report.`, since no fallback runs; the READ-ONLY line
+  stands, since a design-round reader may still build the binary at
+  REVIEWED from the copy and read a help there, and a spike that runs
+  it with a write runs under the line's own recipe (the profile copy
+  and `doctor` first), except that its clause opening "a fallback
+  probe repository, one per kind the Scope line lists", to the end of
+  that sentence ("before any placeholder login is written"), reads `a
+  fallback probe repository: none in a design round`, and its `pr
+  open` sentence's words "in the copy or in a shape the Scope line's
+  fallback text names", with the parenthesis after them, read `in the
+  copy (none in a design round: no fallback shape)`.
 
 ```
 READER BRIEF - <lane, as the report item of Every brief in
 `docs/agents/briefs.md` names it>;
-REVIEWED <hash>, BASE <hash> (`git -C <checkout> merge-base <base branch>
-<hash>`); read the snapshot <snapshot>, made by the session under /tmp,
-never under the run notes (`mkdir -p <snapshot> && git -C <checkout>
-archive <hash> | tar -x -C <snapshot>`, the session's command, run once
+REVIEWED <the reviewed hash>, BASE <the base hash> (`git -C <checkout>
+merge-base <base branch> <the reviewed hash>`); read the snapshot
+<snapshot>, made by the session under /tmp, never under the run notes
+(`mkdir -p <snapshot> && git -C <checkout> archive <the reviewed hash>
+| tar -x -C <snapshot>`, the session's command, run once
 before the dispatch and never by a reader; not a checkout; read-only for
 every reader, so no tree state;
 a plain archive under the run notes would be walked by `census scripts`),
 never the installed tool and never the checkout, except the read-only
 `git -C <checkout>` reads this brief names; the diff is <path>, beside the
-snapshot, never inside it (`git diff <base>..<hash>`). Re-pass: <none | for
-a round after a fix: the delta <path> (`git diff
-<the previous round's hash>..<hash>`) read first, the previous rounds'
+snapshot, never inside it (`git diff <base>..<the reviewed hash>`).
+Re-pass: <none | for a round after a fix: the delta <path> (`git diff
+<the previous round's hash>..<the reviewed hash>`) read first, the
+previous rounds'
 dispositions <paths> and
 the previous rounds' reports of your document or file <paths>, whatever
 their lane names; a finding a fix closed
@@ -877,7 +904,8 @@ a mismatch a stop with a report, and the session holds edits to it until
 you return.
 READ-ONLY: edit nothing; a probe that would write outside your own dir is
 flagged, not run; read-only `gh` reads (`gh api` GETs, `gh issue view`,
-`gh issue list`, `gh pr list`) are in scope beside local git reads;
+`gh issue list`, `gh pr view`, `gh pr list`) are in scope beside local
+git reads;
 RETURN findings, never push. Your own dir, <your dir>, is under /tmp,
 never under the run notes (`census scripts` walks them, your probe
 scripts included) and never inside the snapshot; first,
@@ -1147,8 +1175,9 @@ placeholder login is written (its `doctor` would check the placeholder
 against the API), `doctor` there first: its profile line FAIL is the
 shape's check, and that line with both dir lines SKIP is the expected
 reading for this kind alone, reported as such, and the run goes on
-under the copy's receipt, since a read that requires a profile refuses
-there with exit 2 before any write, which is its expected reading, and
+under the copy's receipt, since a read that requires a profile stops
+there with a profile error, exit 2, before any write, which is its
+expected reading, and
 `scan` runs on by its verdict (exit 0, or 1 on a hit), with
 `origin/HEAD` as its base, no allow entry and no scratch check, and
 writes nothing, and `commit` runs on too, with no profile and no
@@ -1169,12 +1198,13 @@ and the not-found kind once per read (that read's not-found case), a
 read with no such case reported as a coverage gap (the Tests law's
 written gap), and the methods line says so. A read whose first call is
 GitHub's (a pull request read before any git work, as `pr update`'s
-is) cannot reach live, without a token, the kinds it reaches only after
-that call (no merge base, a shallow clone, no `[scratch]` table): the
-Scope line says `no profile live, the other kinds in the fakes` for
-that read; you run its no-profile kind live by the recipe above, since
-the wiring reads the profile before the token and before any request
-and refuses there with exit 2, and you read the other kinds in the
+is) cannot run live, without a token, the kinds that come after that
+call (no merge base, a shallow clone, no `[scratch]` table): the Scope
+line says `no profile live, the other kinds in the fakes` for that
+read; you run its no-profile kind live by the recipe above, since the
+wiring reads the profile before the token and before any request and
+stops there with a profile error, exit 2, and you read the other kinds
+in the
 suite's fakes and the command's tests, as the forge's kinds are read
 (the forge: GitHub, which the tool reaches through gh), the methods
 line naming the cases and a kind no case reaches reported as a
@@ -1490,8 +1520,8 @@ Each line, with its reason:
   while its no-profile kind runs live, since the wiring reads the
   profile before the token and before any request (`pr update`'s
   wiring: `located` before `gitHubClient` in
-  `Console.AgentSessionTools.Setup`), so the kind's refusal, exit 2, is
-  reached with nothing sent; each
+  `Console.AgentSessionTools.Setup`), so the kind's stop, a profile
+  error, exit 2, is reached with nothing sent; each
   kind's expected reading is what the diff's text says the read prints
   there, or the reviewed tree's help or page where the diff is silent on
   the kind, or the code's branch where neither describes it, read and
