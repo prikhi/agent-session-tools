@@ -10626,3 +10626,357 @@ command's help text in a `Cli.Internal.*` module
 (`Cli.Internal.PullUpdate`, the command artifact line), since
 `Cli/Pull.hs` passed the size limit with `pr update`'s help and the ties'
 lists, and a split by topic, never a cut of text, met it.
+
+## 2026-12-26: A reader names its repository by `-C`, a lane mends a red its edit raised on an older line, the design round fills every slot and keeps its reviewed text, a split that waits on another issue is a fourth ground, an issue session claims the second issue its text covers, the handoff commits through `commit`, and the merge law runs through `pr update`
+
+The pages' lessons from the owner's own sessions' runs on issues #39
+and #14 (pull requests 79 and 87), read by this pass's readers after
+the merges: twenty-two page changes on `docs/agents/briefs.md`,
+`docs/agents/process.md` and `AGENTS.md`, each with its reason below,
+and this entry. The change closes issues #76, #78 and #85, the page
+changes those runs filed for the pages' own template. The null, do
+nothing, was argued and refuted: the three issues would stay open for
+the personal queue and the friction lines would stay records, where a
+page gap left for a later session costs that session the readers' pass
+again; and where the pages already say what the runs missed (the
+tracker items, the floor duty, the census lines) the change adds a
+pointer where the sessions write, and nothing where the words are
+already plain.
+
+`docs/agents/briefs.md`:
+
+- Every git call a reader makes names its repository by `git -C` with
+  the absolute path, the copy's or a probe repository's, never by the
+  shell's working directory; the detach step runs on the copy by its
+  `-C`, a printed `git` line with no `-C` takes the copy's path, and the
+  git-config reason bullet carries the reason. Reason: a `cd` that fails
+  leaves the next git command running in the real checkout, where no
+  isolation setting reaches; one round-one reader of the issue-39 run
+  detached the real checkout's HEAD so, and one design-round reader of
+  the issue-14 run fetched into it. This engages the entry "The re-pass's
+  rows and cap, the readability grain, one brief file per lane, the
+  session's lane duties and the context floor land on the pages, from
+  the first issue run", whose reader template ran a printed `git` line
+  "from the copy's root when it has no `-C`": the root is reached by a
+  `cd`, and the `-C` form reaches it without one. Closes the first half
+  of #78.
+- The builder template's Gate line classes a red on an older line that
+  the lane's own edit made fail as the lane's to mend (a warning an
+  added import raises on an older line; `-Werror=ambiguous-fields` on a
+  record update the lane never touched, after its edit of the record),
+  once per dispatch as any mend, while a red on an older line with no
+  edit of the lane's in its cause stays a stop; the Gate line's reason
+  bullet carries the case. Reason: the cause is the lane's edit, read in
+  its own diff beside the check's message, the BLOCKED line's build of
+  the untouched tree is the receipt that the line compiled before the
+  edit, and the mend is inside the brief; two runs mended such a red and
+  their sessions ratified the mend, the issue-42 run under the Gate
+  line's earlier words and the issue-39 run under the rewritten ones, so
+  a stop the page made was waived twice. This widens the red-on-its-own-line
+  class of the entry "A second run on the owner's word, a hold on the
+  owner's word, a session with no context figure, a lane's red on its
+  own line, a row per disposition, generated briefs, the edit rule bound
+  to the tree, the adversarial fallbacks in the template, the body's
+  coherence read, the sweep line's number, a census verdict kept and
+  the decisions reader's bound land on the pages, from the second issue
+  run", and engages its refusal of "a lane mending any red within one
+  dispatch (a red elsewhere is a defect the lane was not briefed for)":
+  the refusal's reason holds where no edit of the lane's is in the
+  cause, and a red the lane's edit caused is inside its brief; the Gate
+  line's "the red's place decides" is the first issue run's entry, named
+  above. Closes the second half of #78.
+- The design-round arm fills its two empty slots: the Seed slot's
+  readability sentence and its sentence for the reader of a row the
+  table gives the session read `none: a design round starts no
+  readability reader and no reader of a row the table gives the
+  session`, and the adversarial Scope's fallback text is dropped from a
+  design-round brief with `no read: nothing is built yet, so no fallback
+  probe runs` in its place, so the arm's "each slot still filled" holds.
+  Reason: the issue-14 run's design-round briefs carried the two slots
+  unfilled, the arm naming no value for them. This engages the entry
+  "An issue session triages by a stated rule, its decision text is the
+  design, and a feature issue's design round runs before the build",
+  which made the arm, and the entry "One home per enumerated list, the
+  page budget per page, and the law pass by the Read-first table", which
+  derived the round's law readers.
+- The slot `<your dir>` is written on one line at every place (a wrap
+  had split it as `<your` and `dir>` at four places: the three the
+  readers named, and a fourth beside the doctor receipt's sentence), and
+  the preface names the fixed-text placeholders the reader fills from
+  its own reads, `<base branch>`, `<the copy's path>`, `<the probe
+  repository's path>`, `<tip>` and `<hash>` inside a quoted command, so
+  the session's read of a filled brief takes them as the reader's and
+  not as a misfill. Reason: a generator's whole-slot replace misses a
+  wrapped slot, and two runs' briefs carried the wrapped form unfilled;
+  the read of every generated file before the dispatch, which the
+  second issue run's entry set, had no list of the placeholders a
+  reader fills. `<the probe repository's path>` is this change's own
+  placeholder, since the `-C` rule needs a name for a probe repository's
+  path where the template had none.
+- The git-config reason bullet resolves its two sentences on the
+  excludes file: the built binary's runs carry the two git variables and
+  no excludes override, and the default excludes file the two variables
+  leave in force is `$XDG_CONFIG_HOME/git/ignore` under the reader's
+  scratch `XDG_CONFIG_HOME`, a file the reader never makes, so a
+  `commit` probe reads no excludes file of the machine's (one reader's
+  spike: `!! a.patch` under an XDG dir holding `git/ignore`, `?? a.patch`
+  under an empty one). Reason: the bullet said the two variables leave
+  the default excludes file in force and that the binary's runs carry
+  the two variables alone, and a reader of this pass read the two as a
+  gap. This engages the entry "`commit` commits the named paths alone,
+  refuses what a commit by path cannot do, and reads the commit back",
+  whose reader-template change put the two variables on the binary's
+  runs.
+- The findings form quotes its provenance read in a report without the
+  checkout's path, `git show <base>:<file> | grep -F`, and the
+  Nothing-internal bullet of Every brief, with both templates' lines,
+  says a git command a report quotes drops its `-C <path>`. Reason: the
+  path is a private path the line bars, and eleven reports of one run
+  carried it.
+- Every brief gains the agent item: a lane runs in an agent kind that
+  has a shell and the file-editing tools, picked at dispatch as the
+  model is. Reason: a brief's first lines run `md5sum` and `git -C`
+  reads, the decisions extract runs through the shell, and the edits go
+  through the tools; the issue-39 run's readers ran as the harness's
+  subagents after its read-only agent kind could not run a brief. The
+  entry "A review's readers run on a model other than the builder's" is
+  not crossed: the kind is the agent's tools, not its model, and the
+  session sets both at dispatch.
+- The snapshot sentence says the archive command is the session's, run
+  once before the dispatch and never by a reader. Reason: one reader
+  re-ran it over the shared snapshot, which every reader of the round
+  reads.
+- The adversarial Scope's fallback text says a read whose first call is
+  the forge's (a pull request read before any git work, as `pr update`'s
+  is) has no live reading of its git kinds without a token: the Scope
+  line says so for that read, the reader reads those kinds in the
+  suite's fakes and the command's tests, the methods line naming the
+  cases, and no read of the forge the Scope line names runs live under
+  the placeholder login beyond the `pr open` probe; the Scope slot's
+  text names the case for the session to fill. Reason: the issue-14
+  run's adversarial readers found the fallback probes stopping at the
+  forge's first call for `pr update`, so a probe there would report a
+  kind as run that never fired, #85's ask; the sentence is the
+  template's duty, since a brief is filled from the template. This
+  extends the fallback row the entry "With no merge base `scan` says so
+  on its verdict line and names the fetch of a branch base" added and
+  keeps the second issue run's entry's refusal of a live probe of the
+  forge's kinds. Closes #85.
+- The two restatements of the coherence row on the page, the Scope
+  slot's and the design-round arm's, gain "the decisions log excluded".
+  Reason: the row and the one-home law line's extent exclude the log,
+  and a template copy unequal to its home is the coherence row's own
+  finding, by the one-home entry named above.
+- The builder template's Spikes line lets a fix lane run one spike of a
+  ruling's premise it doubts while it drafts its list of fixes, named in
+  the list's `Questions` section with its receipt, and keeps any other
+  experiment beyond the line a stop; its reason bullet says why. Reason:
+  the two-phase list is where a premise doubt reaches the session before
+  any edit, and the `Questions` section is where the session rules on
+  it; the issue-39 run's round-two lane ran two such spikes, the session
+  accepted them after the fact, and the page's line made them a stop.
+  This engages the Spikes reason of the entry "A session of either queue
+  claims an issue the same way, the close checklist reads without the
+  tracker, and the briefs have a page", that an experiment the session
+  did not ask for is a decision the lane took: a premise spike reaches
+  the session as a question before any edit, so the lane decides nothing
+  by it.
+
+`docs/agents/process.md`:
+
+- An issue's design, part 3, gains a fourth ground: a part of the ask
+  whose build needs another open issue's build first (an order no
+  command keeps yet; a read a command not yet built would give) is left
+  out as a split filed `blocked by #M`, the decision text naming the
+  issue it waits on; and the design round paragraph says a split the
+  round's rulings file is a re-scope the round made, so the line reads
+  `rd: re-scoped, amended`. Reason: the issue-14 run filed #82 on none
+  of the three grounds and named the gap in its entry. This engages the
+  entry "A session re-scopes or cancels an issue itself; the release
+  machinery goes; the previous entry's source is named", which set the
+  three grounds.
+- The readings table's overlap row: an issue session whose decision
+  text covers the ask of a second open, unassigned issue claims that
+  issue by the claim rule before its design round, its ask then part of
+  the decision text, its re-scope by part 3 and `Closes #M` in the body;
+  a second issue that is assigned or handed off is left to its holder,
+  the overlap named in the decision text; part 3's last paragraph and
+  the body's section 1 carry the case. Reason: the issue-14 run claimed
+  #28 so, with no page line, its entry recording `Closes #28`. This
+  extends the claim rule of the entry "A session of either queue claims
+  an issue the same way, the close checklist reads without the tracker,
+  and the briefs have a page" to an issue session's second issue, as a
+  ticket's overlapping issue is claimed.
+- Part 2's ask item reads the ask from the pick's own file, which holds
+  the bodies, and the issue's comments. Reason: `gh issue view N
+  --comments`, the command a session reaches for, prints the comments
+  alone, and the issue-14 run designed from them with the body unread
+  until its design round said so.
+- The design round paragraph keeps the reviewed text beside the amended
+  one, as `decision-text-as-reviewed-rd.md`, and writes every later
+  amendment of the decision text between lanes (a float ruled after a
+  build lane, a round's ruling) as a new file beside the last,
+  `decision-text-2.md`, then `-3`, each lane's brief pinning the file it
+  was given. Reason: a text rewritten in place under several md5s leaves
+  the record unable to say what each lane was told; the issue-39 run's
+  pre-round text is unrecoverable, and the issue-14 run's one path
+  carried six md5s. This takes up the Doubt of the second issue run's
+  entry that left "a decision text rewritten in place after a brief
+  pinned it, the lane ended" for a later pass, and extends the restart
+  subsection's rule, written for a live lane's text, to a text between
+  lanes.
+- The pull request body's section 5 cell points at the readings table's
+  four tracker items, each written `no tracker` for an issue session,
+  and at the TODO age's anchor, the previous sweep run's merge, `none
+  yet` when no sweep run has merged. Reason: four runs in a row left the
+  four unnamed and the age unjudged, the readings table's rows unread
+  at the body's writing. The cell points and copies no item, as the
+  one-home law line of the entry "One home per enumerated list, the page
+  budget per page, and the law pass by the Read-first table" says.
+- The matrix's re-pass column, the readability row: above ten pages and
+  helps in one delta, the pair per group a reader can read whole, as
+  round one's grain, the groups named in the body's cell. Reason: the
+  issue-14 run grouped so twice with no column to say it. This engages
+  the readability grain of the first issue run's entry, named above, and
+  its Doubt on the grain.
+- The handoff's commit runs through the tool's own `commit` where the
+  installed tool has it, the hand recipe standing where it lacks it, and
+  the empty commit stays git's, since `commit` has no empty form; the
+  builder template's Commits line says the same of a lane's commit; the
+  fixed texts table's opening and the Words list's durable homes point
+  at `commit`'s help for the message's rules. Reason: the hand recipe is
+  the census row `commit` now covers, and the issue-39 run committed its
+  lanes' diffs by hand with the command it was building, the JUDGMENT
+  finding of its review that filed #76. This replaces the handoff
+  recipe the entry "A session of either queue claims an issue the same
+  way, the close checklist reads without the tracker, and the briefs
+  have a page" set and the first issue run's entry rewrote. Closes #76.
+- The session process's lane row: a lane's ledgered slip of the edit
+  rule (a line of the tree edited with `sed` or a script) is read by the
+  session as that diff whole before the commit, the lines kept when the
+  read covers them and re-made with the tools when it does not, the
+  slip named in the body's Notes, and a second slip in one lane stops
+  the lane. Reason: the issue-14 run's round-three lane edited two
+  comment lines with `sed`, the session read the diff and committed
+  them, and no page line said what to do. The duty is the session's, so
+  it lives on the process page, as the first issue run's entry's refusal
+  of a session's lane duties on the briefs page has it; the second issue
+  run's entry bound the edit rule to the tree.
+
+`AGENTS.md`:
+
+- The Git and gates law's merge item names `pr update` as the hand
+  merge's cover where it serves (a pull request open, its branch in a
+  worktree of the checkout) and keeps the hand steps for a merge
+  outside a pull request: the command shows what the base gained,
+  merges the remote head and the base and pushes after a clean merge;
+  the law's two-way read is the session's after the show; a change
+  needed either way goes in a commit after the merge, named in its
+  message, since the command's merge commit is git's own; the marker
+  count and the amend apply after the command's conflict stop alone,
+  where the session resolves each path, counts the markers and commits
+  the merge by the command's next line. Reason: the hand merge is the
+  procedure the entry "`pr update` merges a behind pull request's base
+  only after showing what the base gained, and `watch` reports `behind`
+  once per head" built the command to retire, and the law named the hand
+  steps alone; the audit of the two issue runs listed the merge's method
+  among the improvisations left for a later pass (the second issue run's
+  entry's Doubts). This engages the first issue run's entry, which put
+  the two-way read and the marker count in the law.
+- The Output law's attribution bullet says each check by its word: the
+  scan and the pull-request pre-checks refuse (exit 3, before any
+  write); `pr update`'s check reads the commits on `HEAD` that no
+  `origin/*` ref holds and holds the push on a hit (exit 1, after the
+  merges); `commit`'s pre-checks refuse (exit 3), and its read-back
+  reports a term found in the message as committed (exit 5). Reason:
+  the bullet said the three "refuse both", where a held push is no
+  refusal, the Words list's refusal being before any write, exit 3, as
+  the `pr update` entry records of its exit 1.
+- The merge item's step 5 says its amend of an unpushed merge commit is
+  the one amend the law makes, so the "never a bare `git commit
+  --amend`" of `docs/agents/cli.md` and the README, said of a commit
+  `commit` made (its exit-5 recovery), and the law read as one. Reason:
+  a reader of this pass read the two as a contradiction. The `commit`
+  entry's refusal of an amend after exit 5 stands: the merge amend is of
+  a merge commit `commit` never made.
+
+Four one-line fixes inside the three pages ride this change, by the
+close checklist's batch rule for a one-line fix inside a page the change
+edits, each a LOW the review of the merged changes found: the Words list
+gains a decline (a write git ran and did not take, exit 1, `commit`'s
+`Decline`), and the refusal line's verb is no longer the decline's
+(the law reader of `AGENTS.md` over the issue-39 change, its finding 3:
+the pull request 79 entry added the kind with no Words line, and
+"declined" named exit 3 in one sentence and exit 1 in the next); the
+Layout line for `src/Console/` names the wiring's helper modules beside
+the dispatch table and the per-group modules (the architecture reader
+over the issue-14 change, its finding 5, second half: the line omitted
+`Setup`, `Finish`, `Stack` and `Print` before, and `PullInput` since);
+a 116-character line of the reader template is re-flowed (the writing
+reader over the issue-39 change, its finding 6; the two such lines of
+`docs/agents/cli.md` and `docs/agents/testing.md` are a line on #47);
+and the builder template's Red first line says what the red is when a
+behaviour fix's new test cannot compile against the pre-fix tree, the
+old test adjusted to the old API or a mutant of the fixed code, the log
+named either way and one log per mutant (the briefs reader over the
+issue-14 change, its finding 8: that run's round-three fix lane could
+show its reds only through the old API, which the line did not mention,
+and its round-two lane found one red log per row too narrow for a row
+of several mutants).
+
+The Git and gates law's rename clause, "a rename commit names both
+paths", is met by `commit`'s read of a rename row: a staged rename named
+by one path alone is refused naming the other, and where a named path
+displaces the old path the commit holds both halves (the issue-39 run's
+round-four shape, spiked there: `D a`, `A a/y` and `A b` for
+`commit --only -- b a/y`, nothing stranded), so the handoff's commit
+through `commit` keeps the clause.
+
+Corrections to the entries of pull requests 79 and 87. The vendor page
+for `mergeStateStatus`, `headRefName` and `isCrossRepository` is GitHub's
+GraphQL reference, Objects, `PullRequest`, fetched by a reader of this
+pass, which lists `MergeStateStatus`'s eight values with `DRAFT`
+deprecated; the pull request 87 entry's "the reference pages not
+fetched" Doubt is closed by it. The issue-14 decision text's claim that
+the `rule-paths` check uses `splitDirectories` is stale against the hand
+split `RulePaths` makes, which that entry's Refused line records: the
+entry stands, and the text under the run notes is the stale one. The
+pull request 79 entry's Doubts line on another session's staged deletion
+paired by git with "this run's staged addition" rests on a false
+premise: the status read precedes the stage, so the pairing shows for an
+addition the session staged by hand before the run, never for one the
+run staged. The push's `--porcelain` form over https stays UNCHECKED:
+the pull request 87 close's push was a plain `git push` over ssh, not
+the read its Doubts named, so the first observation is the first https
+push `pr update` makes. The `behind` item's tie order and the premise
+that `CONFLICTING` coincides with `DIRTY` have no source but the build:
+UNCHECKED, their observation the first live `BEHIND` and `CONFLICTING`
+reads, which the issue this pass's close files for them names.
+
+Refused: a page line on the per-lane push and the handoff-message commit
+for a session with no figure (both runs made one push at the close; the
+duty's reason stands, since a session with no figure cannot see its
+floor, and the cost it asks, a push and a message per lane, is named in
+the Doubts below); a page line allowing the census's kept candidates as
+one sentence (the per-candidate line stands, since a verdict with no
+counts cannot be re-judged); the fallback recipes moved out of every
+reader's brief (the page's reason stands: a slot that holds its own
+teaching cannot be told from the words that fill it, and a brief is
+filled from the template); a trim of any page to its budget (the counts
+rise with this change, a signal and never a target, named by the page
+budget item at this close).
+
+Doubts: whether the per-lane push duty's cost is why two runs with no
+figure skipped it, which the next such run's record reads; whether
+`commit`'s subject check should take Title Case and a ticket-prefix form
+as profile terms (a reader of this pass committed a lowercase subject
+with an id-shaped token through `commit`, exit 0: the Git and gates
+law's subject rule is not among the laws `commit` enforces, a profile
+term would cover a prefix, and Title Case needs a rule); whether a fix
+lane's one premise spike grows into experiments the page did not ask
+for, the list's `Questions` section being the check; `git -C <the
+copy's path> init -q` for the copy's first call is written from git(1)'s
+line for `-C <path>`, which runs git as if started in that path instead
+of the current working directory, and no lane of this change spiked it:
+UNCHECKED, the first reader's copy under the rewritten template its
+observation.
