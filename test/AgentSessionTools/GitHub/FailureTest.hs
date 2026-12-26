@@ -111,22 +111,22 @@ tests =
                 , (DownloadFailed 403, WriteUnanswered)
                 , (PagingBroken EmptyPageWithNext, WriteUnanswered)
                 ]
-        , testCase "whether each failure may pass on its own, by enumeration: no reply, a 5xx, a limit, a cut search" $
+        , testCase "whether each failure may pass on its own, by enumeration: no reply, a 5xx, a cut listing" $
             mapM_
                 (\(failure, expected) -> assertEqual (show failure) expected $ transientFailure failure)
                 [ (NoReply ConnectionRefused, True)
                 , (NoReply ResponseTimedOut, True)
                 , (ServerError 502, True)
                 , (NotFound path, False)
-                , (RateLimited $ Seconds 9, True)
+                , (RateLimited $ Seconds 9, False)
                 , (Challenged, False)
                 , (Undecodable "field", False)
                 , (UnexpectedStatus 302, False)
                 , (DownloadFailed 403, False)
                 , (PagingBroken SearchIncomplete, True)
                 , (PagingBroken EmptyPageWithNext, False)
-                , (PagingBroken $ CountMismatch EntryCounts {stated = 4, collected = 3}, False)
-                , (PagingBroken $ PageCountMismatch PageCounts {named = 4, walked = 3}, False)
+                , (PagingBroken $ CountMismatch EntryCounts {stated = 4, collected = 3}, True)
+                , (PagingBroken $ PageCountMismatch PageCounts {named = 4, walked = 3}, True)
                 , (PagingBroken $ ForeignLink "https://elsewhere.test/x", False)
                 , (PagingBroken $ RepeatedLink "c1", False)
                 , (PagingBroken NextPageWithoutCursor, False)

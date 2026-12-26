@@ -389,8 +389,7 @@ parseBoundFlag raw = do
 
 -- | The longest bound a call may give: two hours, a cap on a mistyped
 -- bound, set at the longest the harness's REPL tool awaits one shell
--- command (its @$@ documents a timeout of at most 7200000 ms); a wait run
--- past that as a background command is still reported when it ends.
+-- command (its @$@ documents a timeout of at most 7200000 ms).
 longestBound :: Seconds
 longestBound = Seconds 7200
 
@@ -407,9 +406,11 @@ boundHelp table =
         <> longest
         <> "; from "
         <> ceiling'
-        <> " up, run the call as a background command ("
+        <> " up, run the call as a background command, a Bash call with run_in_background or a REPL "
+        <> "command with a timeout of a few seconds ("
         <> ceiling'
-        <> " s is the most one foreground tool call may run under the agent's harness); more than "
+        <> " s is the most one foreground tool call may run under the agent's harness, and a foreground "
+        <> "bound leaves room for the last poll's reads); more than "
         <> longest
         <> " is a usage error, exit 2."
   where

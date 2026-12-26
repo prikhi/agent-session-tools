@@ -426,8 +426,9 @@ positiveSeconds = fmap Seconds . positive
 -- | The harness's ceiling on one foreground command: its Bash tool
 -- documents its @timeout@ parameter as at most 600000 ms. A profile's
 -- bound sits under it, and so does a @--bound@ given to a foreground
--- call, so a waiting command returns before the harness stops it; a
--- @--bound@ at or over it is for a background command.
+-- call, so a waiting command can return before the harness stops it (a
+-- read still running at the bound runs past it); a @--bound@ at or over
+-- it is for a background command.
 harnessCeiling :: Seconds
 harnessCeiling = Seconds 600
 

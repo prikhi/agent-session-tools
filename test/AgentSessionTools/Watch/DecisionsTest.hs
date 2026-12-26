@@ -82,7 +82,15 @@ import AgentSessionTools.Watch.Internal.News
     , reviewNews
     , threadNews
     )
-import AgentSessionTools.Watch.Internal.Wake (WaitFacts (..), WatchNext (..), allPassing, nextWatchStep, wakes)
+import AgentSessionTools.Watch.Internal.Wake
+    ( WaitClock (..)
+    , WaitFacts (..)
+    , WatchNext (..)
+    , allPassing
+    , nextWatchStep
+    , untilNextPoll
+    , wakes
+    )
 import AgentSessionTools.Watch.Internal.Window (reportSince, secondBefore, windowStart)
 import AgentSessionTools.Watch.State
     ( ReportedComment (..)
@@ -554,7 +562,8 @@ wakeTests =
 
 
 -- | 'nextWatchStep': the five clauses and their order, a failed read
--- carried as a unit (the step carries it whole).
+-- carried as a unit (the step carries it whole); and 'untilNextPoll',
+-- the wait before the next poll.
 stepTests :: [TestTree]
 stepTests =
     [ testCase "1: an item woke the wait: report, even at the bound and with nothing open (before both clauses)" $ do
@@ -577,24 +586,23 @@ stepTests =
         nextWatchStep (facts began False True) @?= PollAfter 60
         nextWatchStep (facts (addUTCTime 120 began) False True) @?= PollAfter 60
         nextWatchStep (facts (addUTCTime 121 began) False True) @?= PollAfter 59
-        nextWatchStep (facts began False True) {bound = Seconds 30} @?= PollAfter 30
+        nextWatchStep (facts began False True) {clock = (clockAt began) {bound = Seconds 30}} @?= PollAfter 30
         nextWatchStep (facts (addUTCTime 121 began) False True) {failedRead = Just ()} @?= PollAfter 59
     , testCase "a first step after the wait began still waits: the remainder, never a report at once" $
-        nextWatchStep (facts (addUTCTime 1 began) False True) {bound = Seconds 60} @?= PollAfter 59
+        let late = addUTCTime 1 began
+         in nextWatchStep (facts late False True) {clock = (clockAt late) {bound = Seconds 60}} @?= PollAfter 59
+    , testCase "untilNextPoll: the interval, else the remainder to the bound, none at or past it" $ do
+        untilNextPoll (clockAt began) @?= Just 60
+        untilNextPoll (clockAt $ addUTCTime 121 began) @?= Just 59
+        untilNextPoll (clockAt $ addUTCTime 180 began) @?= Nothing
+        untilNextPoll (clockAt $ addUTCTime 181 began) @?= Nothing
     ]
   where
     began = utc 9 0
     facts :: UTCTime -> Bool -> Bool -> WaitFacts ()
     facts time woke anyOpen =
-        WaitFacts
-            { bound = Seconds 180
-            , interval = Seconds 60
-            , began
-            , steppedAt = time
-            , woke
-            , anyOpen
-            , failedRead = Nothing
-            }
+        WaitFacts {clock = clockAt time, woke, anyOpen, failedRead = Nothing}
+    clockAt time = WaitClock {bound = Seconds 180, interval = Seconds 60, began, steppedAt = time}
 
 
 -- | A review by the human in the state, for the wake rule.

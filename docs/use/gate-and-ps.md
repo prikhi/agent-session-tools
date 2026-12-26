@@ -16,8 +16,8 @@ below).
 
 The command here fails on purpose after eight seconds, so the page shows
 both a wait that hits its bound and a wait that sees the failure. In a
-session the bound is 540 (the first rule below); here it is 2, so the
-first wait returns before the command ends.
+session the foreground bound is 540 (the first rule below); here it is
+2, so the first wait returns before the command ends.
 
 Start the gate: `gate launch NAME -- CMD ARGS...` (here NAME is `build`
 and CMD is `sh`). NAME is letters, digits, dot, underscore and dash. CMD
@@ -133,10 +133,13 @@ exit: 0
 ## The three rules under a tool timeout
 
 1. Set the tool call's timeout to 600000 ms, then wait with `--bound 540`
-   (60 s under the 600 s timeout; a bound from 600 to 7200 runs past the
-   timeout, so it is for a call run as a background command alone, and
-   more than 7200 is refused, exit 2). Exit 4 means the gate still runs:
-   call the `next:` line, whole.
+   (60 s under the 600 s timeout). Exit 4 means the gate still runs: call
+   the `next:` line, whole. For a build longer than that, one call can
+   wait it out instead: `--bound` from 600 to 7200 (more is refused, exit
+   2), run as a background command, a Bash call with `run_in_background`
+   or a REPL command with a timeout of a few seconds of its own, past
+   which the harness moves it to the background and reports its end;
+   its `next:` line names no bound, so add the `--bound` again.
    `gate wait NAME` with no `--bound` waits the profile's
    `[gate] bound-seconds` (540 in the example profile), so the `next:`
    line, which names no bound, stays under the timeout while that key is

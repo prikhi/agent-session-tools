@@ -22,14 +22,17 @@ going behind its base; the bound with the held
 items, exit 4, the waits' sum, the remainder; every item under @--wake
 all@; nothing open ending the wait at once; a mixed set waiting on; a
 standing red not waking, a second red and a head move waking; a read that
-fails for the network or a server error read again at the next poll,
-the held items kept and the read logged, and ending the wait with its
-failure only at the bound, never as nothing open; the search read again
-the same way; a failure that will not pass, and a single poll, ending at
-once), @--since@
+fails for a reason that may pass read again at the next poll, the held
+items kept and the read logged, ending the wait with its failure only at
+the bound, the first in number order, never as nothing open; a wake
+beside a failed read, its news and its file at its last read; a lasting
+failure after a passing one; the step timed from the end of the reads;
+the search read again the same way, and ending the wait at once for a
+lasting failure; a failure that will not pass, and a single poll,
+ending at once), @--since@
 widening the window and never narrowing it, a never-reported item
-revealed after a poll, the saved start the whole second before the
-poll's, the request counts against the fakes' calls, the failures with
+revealed after a poll, the saved start the whole second before the start
+of the last poll that read the pull request, the request counts against the fakes' calls, the failures with
 their exits and what is written, the exit list tied both ways, the
 help's state file tied to the path rule, and the text form (the verdict
 words per ending, the heading, every kind's line, the fold, the cut at
@@ -370,6 +373,20 @@ waitTests =
                 , failed9 (ServerError 502) ReadAgainAtNextPoll
                 , failed9 (ServerError 502) WaitEndedFirst
                 ]
+    , testCase "a lasting failure after a passing one in one poll: the run ends, the earlier one logged first" $ do
+        let open8 = pullActivity 8 Open (fullSha "d") MergeableUnknown [] [] [] [] []
+            mixed =
+                (waitWorld [activity9Of []])
+                    { activity = Map.fromList [((repository, PullNumber 8), open8)]
+                    , callFailures = [Just connectionRefused, Just Challenged]
+                    }
+            ((result, _, _, waits), events) = watchLoggedOn mixed $ input [8, 9] Nothing decisions
+        result @?= Left (ActivityUnread ActivityUnreadData {number = PullNumber 9, failure = Challenged})
+        (waits, events) @?= ([], [failedOf 8 connectionRefused WaitEndedFirst])
+    , testCase "a search failing under --wait for a reason that will not pass ends the wait at once" $ do
+        let refusedSearch = world {failOn = \call -> if call == ListedMyOpenPulls then Just Challenged else Nothing}
+            (result, _, calls, waits) = watchOn refusedSearch $ input [] Nothing decisions
+        (result, waits, calls) @?= (Left $ OpenPullsUnlisted Challenged, [], [ListedMyOpenPulls])
     , testCase "a failed read is never taken for a close: beside a merged pull request the wait runs to the bound" $ do
         let merged8 = pullActivity 8 Merged (fullSha "d") MergeableUnknown [] [] [] [] []
             mixed =
@@ -400,7 +417,7 @@ waitTests =
         map (\news -> (news.number, kindsOf news)) report.pulls
             @?= [(PullNumber 8, ["comment"]), (PullNumber 9, ["comment", "checks", "mergeable", "review"])]
         assertEqual
-            "the failed read of 8 is logged once, before the state writes"
+            "the failed read of 8 is logged once, the wait having ended before reading it again"
             [ WaitReadFailed
                 WaitReadFailedData
                     { reading = PullActivityRead $ PullNumber 8

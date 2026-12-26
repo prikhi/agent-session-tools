@@ -108,7 +108,7 @@ watch =
                     ["since"]
                     "TIME"
                     ( "Start a window at TIME when that is earlier than its own start (the second before the "
-                        <> "start of the last poll that read it, or "
+                        <> "start of the last poll that read the pull request, or "
                         <> show firstWindowHours
                         <> " hours back on a first poll); a later TIME leaves the window as it is. RFC 3339 with a "
                         <> "zone, "
@@ -123,12 +123,14 @@ watch =
                         <> "poll that finds no watched pull request open ends it at once, exit 0. Call it as one "
                         <> "foreground command with your command timeout at the ceiling ("
                         <> show (harnessCeiling.unSeconds * 1000)
-                        <> " ms), or, with --bound at or over "
+                        <> " ms) and a bound that leaves room for the last poll's reads, or, with --bound at or over "
                         <> show harnessCeiling.unSeconds
-                        <> ", as one background command. Under it a read that fails for the network, a server "
-                        <> "error (5xx), a rate limit or a search GitHub cut short is read again at the next poll; if "
-                        <> "the read is still failing when the bound comes, the wait ends with that failure, exit 6, "
-                        <> "nothing printed or saved, so the held news prints at the next call"
+                        <> ", as one background command (a Bash call with run_in_background, or a REPL command with "
+                        <> "a timeout of a few seconds). Under --wait a read that fails for the network, a server "
+                        <> "error (5xx), a search GitHub cut short or a listing that changed while read is read again "
+                        <> "at the next poll; if the read is still failing when the bound comes, the wait ends with "
+                        <> "that failure, exit 6, printing and saving nothing, and a later call reads again from the "
+                        <> "state saved before. Any other failure, a rate limit among them, ends the wait at once"
                     )
                     withWait
                 , valued

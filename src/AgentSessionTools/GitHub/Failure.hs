@@ -241,23 +241,25 @@ apiFailureExit = \case
 
 -- | Whether a failure may pass on its own, so the same read a little
 -- later may answer: the network gave no reply ('NoReply'), GitHub's
--- server failed ('ServerError', a 5xx), GitHub's rate limit held
--- ('RateLimited': the request layer waits a limit out at most twice, two
--- minutes at most each time, and a limit lifts at its reset), or GitHub's
--- search timed out ('SearchIncomplete', which its reply marks). Every
--- other failure says something a read again does not change: the path,
--- the token, the reply's shape, a listing that cannot be complete, or a
--- write GitHub refused. From a 'ServerError' it is true; from a
--- 'NotFound', false.
+-- server failed ('ServerError', a 5xx), GitHub's search timed out
+-- ('SearchIncomplete', which its reply marks), or a listing changed
+-- while it was walked ('CountMismatch', 'PageCountMismatch': its pages
+-- held more or fewer entries than GitHub stated). Every other failure
+-- says something a read again does not change: the path, the token, the
+-- reply's shape, a link GitHub should not have sent, or a write GitHub
+-- refused; and a rate limit ('RateLimited') is not to be read again
+-- before its reset, which GitHub's page "Best practices for using the
+-- REST API" asks of a client, warning that one that goes on may be
+-- banned. From a 'ServerError' it is true; from a 'NotFound', false.
 transientFailure :: ApiFailure -> Bool
 transientFailure = \case
     NoReply _ -> True
     ServerError _ -> True
-    RateLimited _ -> True
+    RateLimited _ -> False
     PagingBroken problem -> case problem of
         SearchIncomplete -> True
-        CountMismatch _ -> False
-        PageCountMismatch _ -> False
+        CountMismatch _ -> True
+        PageCountMismatch _ -> True
         ForeignLink _ -> False
         EmptyPageWithNext -> False
         RepeatedLink _ -> False

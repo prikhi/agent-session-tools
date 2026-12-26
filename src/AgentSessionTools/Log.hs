@@ -2,8 +2,8 @@
 
 {- | What the tool reports about its own doings, as typed events: one
 stderr line each. An event holds paths, counts, durations and, for a
-read a wait makes again, the read's failure, never a header or a token,
-so logging cannot leak a secret. Tests collect the
+read under a wait that failed, the read's failure, never a header or a
+token, so logging cannot leak a secret. Tests collect the
 events instead of printing them; a detached process whose stderr is a
 gate's log drops them, so the log holds the command's output and the
 stop lines alone.
@@ -99,14 +99,13 @@ data WaitReadFailedData = WaitReadFailedData
 data AfterFailedRead
     = -- | It reads the same thing again at its next poll.
       ReadAgainAtNextPoll
-    | -- | It ended first, on a wake or at its bound, so the read was not
-      -- made again; a pull request's state file keeps its last read
-      -- that answered.
+    | -- | It ended first, on a wake or on another read's failure, so the
+      -- read was not made again.
       WaitEndedFirst
     deriving stock (Eq, Show, Bounded, Enum)
 
 
--- | A read a wait makes again.
+-- | A read a wait makes, which may fail and be made again.
 data WaitedRead
     = -- | The search for the signed-in user's open pull requests.
       OpenPullsSearch

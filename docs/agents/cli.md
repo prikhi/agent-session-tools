@@ -179,18 +179,22 @@ becomes a process code.
     bound has elapsed, and on the bound the held news prints under the
     WARN verdict, the state is saved, and the next line resumes the same
     wait, with the call's `--bound`. A read that fails for the network,
-    a server error (5xx), a rate limit or a search GitHub cut short does
-    not end the wait: a pull request's read is made again at the next
-    poll, the pull request kept as it was and the wait not ended as
-    nothing open while its read fails, and the search (no `N` given) is
-    made again after the poll interval; each such failure is logged to
-    stderr once; when the bound comes with a read still failing, the wait
-    ends with that failure instead (exit 6, the first failed pull
-    request's in number order, nothing printed or written, so the held
-    news prints at the next call). Any other failure ends the wait at
-    once, and so does any failure under a single poll (no `--wait`),
-    each with its exit (2 for a pull request GitHub does not have, else
-    6).
+    a server error (5xx), a search GitHub cut short or a listing that
+    changed while it was read does not end the wait: a pull request's read
+    is made again at the next poll, the pull request kept as it was and
+    the wait not ended as nothing open while its read fails, and the
+    search (no `N` given) is made again after the poll interval; each
+    such failure is logged to stderr once, with what the wait did next,
+    except the one the wait ends with, which is the stop line. When the
+    bound comes with a read still failing, the wait ends with that failure
+    (exit 6: the search's, or the first failed pull request's in number
+    order), and when an item wakes it beside a failed read, it ends on the
+    wake. Any other failure, a rate limit among them (GitHub asks a client
+    not to read again before the limit's reset), ends the wait at once,
+    and so does any failure under a single poll (no `--wait`), each with
+    its exit (2 for a pull request GitHub does not have, else 6). A wait
+    that ends with a failure prints and writes nothing; a later call reads
+    the pull requests again from the state saved before.
 - A wait names the event it waits for, has a bound (`--bound SECS`, else
   the profile's `bound-seconds` in the command's table, `[gate]` or
   `[watch]`), ends on the event, and on the bound exits 4 with the state
@@ -212,15 +216,19 @@ becomes a process code.
   timed wait on a fixed clock and nothing sleeps.
 - The agent calls a waiting command as one foreground command with the
   harness's command timeout at 600000 ms and no `--bound` (the profile's
-  bound) or one under 600, and calls again on 4. Settled by a spike; its
+  bound, 540 in the example profile) or one under 600 that leaves room
+  for the last poll's reads (a read that gets no reply runs about 90 s
+  before it fails), and calls again on 4. Settled by a spike; its
   receipts are the entry "The waiting rule is settled by a spike" in
   `docs/agents/decisions.md`. With `--bound` at or over 600 it calls the
   command as one background command instead, whose end the harness
   reports: a Bash call with `run_in_background` (the harness's Bash tool
   documents it), or a REPL command given a short timeout of its own, a
   few seconds, past which the REPL tool moves it to the background (its
-  shell documents that move); exit 4 then means the long bound elapsed,
-  and the next line resumes the same wait, its `--bound` the call's.
+  shell documents that move); exit 4 then means the long bound elapsed.
+  `watch`'s next line resumes the same wait with the call's `--bound`;
+  `gate wait`'s names no bound, so a background gate wait is called
+  again with its `--bound` added.
 - Two waits end in 6, not 4. `gate launch`'s wait for the record its
   supervisor writes: nothing resumes that wait (`gate wait` has no record
   to read), so on the bound with the supervisor still live `launch` stops

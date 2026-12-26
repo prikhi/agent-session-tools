@@ -533,12 +533,14 @@ lawTests =
         waitHelp <- T.unwords . T.words <$> shownHelp ["watch", "--help"]
         assertContains "(exit 4 on the bound; call again); a poll that finds no watched pull request open" waitHelp
         assertContains "ends it at once, exit 0. Call it as one foreground command with your command timeout" waitHelp
-        assertContains "at the ceiling (600000 ms), or, with --bound at or over 600, as one background command" waitHelp
-        assertContains "a server error (5xx), a rate limit or a search GitHub cut short is read again at the" waitHelp
+        assertContains "at the ceiling (600000 ms) and a bound that leaves room for the last poll's reads" waitHelp
+        assertContains "or, with --bound at or over 600, as one background command (a Bash call with" waitHelp
+        assertContains "Any other failure, a rate limit among them, ends the wait at once" waitHelp
+        assertContains "a server error (5xx), a search GitHub cut short or a listing that changed while read" waitHelp
         assertContains "if the read is still failing when the bound comes, the wait ends with that failure" waitHelp
-        assertContains "(the second before the start of the last poll that read it, or 24 hours back on a" waitHelp
+        assertContains "(the second before the start of the last poll that read the pull request, or 24 hours" waitHelp
         assertContains "[watch] bound-seconds, exit 4. SECS is at most 7200; from 600 up, run the call as a" waitHelp
-        assertContains "is the most one foreground tool call may run under the agent's harness); more" waitHelp
+        assertContains "is the most one foreground tool call may run under the agent's harness, and a" waitHelp
         assertContains "Without --wait it is refused as a usage error, exit 2" waitHelp
         gateWaitHelp <- T.unwords . T.words <$> shownHelp ["gate", "wait", "--help"]
         assertContains "[gate] bound-seconds, exit 4. SECS is at most 7200; from 600 up, run the call as a" gateWaitHelp

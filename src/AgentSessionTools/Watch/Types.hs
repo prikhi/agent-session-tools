@@ -110,10 +110,10 @@ data WatchEnding
       Woke
     | -- | The wait ended on a poll that found no watched pull request open
       -- and no read failed (the set is empty, or every one read merged or
-      -- closed), so no item could wake it. A close or a merge a poll
-      -- reads is an item that wakes the wait first, so a later poll ends
+      -- closed), so no item could wake it. A close or a merge inside the
+      -- window is an item that wakes the wait first, so a later poll ends
       -- this way only after an earlier read failed, for a pull request
-      -- saved closed or merged and read so again.
+      -- whose close or merge the window does not hold.
       NothingOpen
     | -- | The wait's bound elapsed before any item woke it: the bound.
       BoundElapsed Seconds

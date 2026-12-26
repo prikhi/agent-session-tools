@@ -364,7 +364,8 @@ behindNews polledAt saved activity = case activity.mergeState of
 -- item's time, or by the @ghost@ login (GitHub's stand-in for a deleted
 -- account, standing here for an actor the timeline does not show) at
 -- the poll's time when the window holds no such item. The window starts
--- before the last poll's start, so the item is missing only when
+-- before the start of the last poll that read the pull request, so the
+-- item is missing only when
 -- GitHub's timeline omits it. Nothing seen, the state read @CLOSED@ or
 -- @MERGED@ and the window holding the matching item: the closing or the
 -- merging from that item, once (the next poll sees the state saved);
