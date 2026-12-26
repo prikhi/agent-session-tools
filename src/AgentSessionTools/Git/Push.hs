@@ -112,10 +112,13 @@ instance ToJSON PushRequest
 -- the remote would take only by force is refused (@git-push(1)@);
 -- @--no-follow-tags@ over a @push.followTags@ setting, which would send
 -- the annotated tags the commits reach that no show named (@git-push(1)@,
--- @--[no-]follow-tags@); and @--porcelain@, so the line for the ref is
--- read back ('AgentSessionTools.Git.Internal.Answer.pushAnswer'). From
--- @topic@ they are @push --porcelain --no-follow-tags origin
--- refs/heads/topic:refs/heads/topic@.
+-- @--[no-]follow-tags@); @--no-recurse-submodules@ over a
+-- @push.recurseSubmodules@ setting, which would push the submodules'
+-- commits no show named and no term check read (@git-push(1)@,
+-- @--[no-]recurse-submodules@); and @--porcelain@, so the line for the
+-- ref is read back ('AgentSessionTools.Git.Internal.Answer.pushAnswer').
+-- From @topic@ they are @push --porcelain --no-follow-tags
+-- --no-recurse-submodules origin refs/heads/topic:refs/heads/topic@.
 pushArguments :: Branch -> [Text]
 pushArguments branch = ["push", "--porcelain"] <> pushRest <> [pushRefspec branch]
 
@@ -123,7 +126,7 @@ pushArguments branch = ["push", "--porcelain"] <> pushRest <> [pushRefspec branc
 -- | The push as a command a session could run in the worktree, its
 -- refspec quoted, with no @--porcelain@ (the tool's read, not the
 -- session's). From @\/wt@ and @topic@ it is
--- @git -C \'\/wt\' push --no-follow-tags origin
+-- @git -C \'\/wt\' push --no-follow-tags --no-recurse-submodules origin
 -- \'refs\/heads\/topic:refs\/heads\/topic\'@.
 pushCommand :: PushRequest -> NextCommand
 pushCommand request = gitNextCommand request.worktree ("push" : pushRest) [pushRefspec request.branch]
@@ -132,7 +135,7 @@ pushCommand request = gitNextCommand request.worktree ("push" : pushRest) [pushR
 -- | The push's words after @push@ and before its refspec, the session's
 -- and the tool's alike.
 pushRest :: [Text]
-pushRest = ["--no-follow-tags", "origin"]
+pushRest = ["--no-follow-tags", "--no-recurse-submodules", "origin"]
 
 
 -- | The branch under its own name on both sides. From @topic@ it is

@@ -1,9 +1,9 @@
 {- | The @pr update@ stop builders: why @update@ could not read, before a
 write of the run or after one ('pullUpdateStop'), and why it refused
 before any write ('pullUpdateRefusalStops'), each in the one stop-line
-form of "AgentSessionTools.Render.Stop". After a write the stop names
-every write made, with no next command; a refusal names no next
-command, since each fix is the agent's call.
+form of "AgentSessionTools.Render.Stop". After a merge, a push or a
+saved state file the stop names every write made, with no next command;
+a refusal names no next command, since each fix is the agent's call.
 -}
 module AgentSessionTools.Render.Stop.PullUpdate
     ( pullUpdateStop
@@ -38,6 +38,7 @@ import AgentSessionTools.Pull.Update.Types
     , UpdateWrite (..)
     , WorktreeBusyData (..)
     , WorktreeChangedData (..)
+    , usersWrite
     )
 import AgentSessionTools.Render.Stop (Stop (..), doctorNext, gitHubStop, stateStop)
 
@@ -45,20 +46,21 @@ import AgentSessionTools.Render.Stop (Stop (..), doctorNext, gitHubStop, stateSt
 -- | @update@ could not read, for the command (as the stop prints it: @pr
 -- update@) under the profile: GitHub, git (a fetch git refused among
 -- them, with @doctor@ next), a state file, or git that could not run the
--- push (@doctor@ next). After a write of the run
--- the what says so and the why ends naming every write made, in order,
--- with no next command: the run wrote and could not finish, so the
--- writes are checked by hand.
+-- push (@doctor@ next). After a write of the user's ('usersWrite': a
+-- merge, a push or a saved state file) the what says so and the why ends
+-- naming every write made, in order, with no next command: the run wrote
+-- and could not finish, so the writes are checked by hand. After the
+-- fetch alone the stop is the failure's own, as its exit is.
 pullUpdateStop :: Text -> Maybe ProfileName -> PullUpdateError -> Stop
-pullUpdateStop command profile stopped = case stopped.writes of
-    [] -> failureStop stopped.failure
-    writes ->
+pullUpdateStop command profile stopped
+    | any usersWrite stopped.writes =
         let stop = failureStop stopped.failure
          in stop
                 { what = "the run wrote, then " <> stop.what
-                , why = stop.why <> "; written so far: " <> T.intercalate "; " (map writeWords writes)
+                , why = stop.why <> "; written so far: " <> T.intercalate "; " (map writeWords stopped.writes)
                 , next = Nothing
                 }
+    | otherwise = failureStop stopped.failure
   where
     failureStop = \case
         UpdateGitHubUnread failure -> gitHubStop command "GitHub could not be read" profile failure

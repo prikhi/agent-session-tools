@@ -124,15 +124,16 @@ filesExitHelp = [(Done, "the files printed")]
 -- | @update@'s exits with what each means here: every exit
 -- 'AgentSessionTools.Pull.Update.Types.pullUpdateExit',
 -- 'AgentSessionTools.Pull.Update.Types.pullUpdateRefusalExit' and, for
--- a read after a write, 'AgentSessionTools.Pull.Update.Types.pullUpdateErrorExit'
--- produce is in this list.
+-- a failure after a merge, a push or a saved state file,
+-- 'AgentSessionTools.Pull.Update.Types.pullUpdateErrorExit' produce is in
+-- this list.
 updateExitHelp :: [(Exit, String)]
 updateExitHelp =
     [
         ( Done
-        , "every pull request updated (pushed), up to date, skipped, or shown (what the base gained printed and, "
-            <> "when its head part printed, saved; the next command merges and pushes it), or under --dry-run "
-            <> "reported"
+        , "every pull request updated (pushed), up to date, skipped, or shown (what the base gained printed and "
+            <> "saved, the next command merging and pushing it; a later show whose head part did not fit is "
+            <> "neither, and the next call shows it again), or under --dry-run reported"
         )
     ,
         ( SubjectFailed
@@ -147,10 +148,11 @@ updateExitHelp =
         )
     ,
         ( ReadBackDiffers
-        , "a read, a write or a state file failed after a write of the run (the writes: the fetch, a merge, a "
-            <> "push, a state file; a failed save prints the report first): the stop line names every write made; "
-            <> "check by hand the worktree's HEAD against origin/<head> and the state file; a rerun is safe, since it "
-            <> "fetches again and shows what moved before any merge or push"
+        , "a merge, a push or a state file saved, then a read, a write or a state file failed (a failed save "
+            <> "prints the report first, FAIL naming the save; a failure after the fetch alone exits as that "
+            <> "failure does): the stop line names every write made; check by hand the worktree's HEAD against "
+            <> "origin/<head> and the state file; the next call fetches again and shows again when a tip or HEAD "
+            <> "moved, else it merges or pushes on the show already saved"
         )
     ]
 

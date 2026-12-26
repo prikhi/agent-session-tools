@@ -1,6 +1,7 @@
 {- | The text of the @pr update@ report: one line per pull request, then
 the blocks of what each base gained, cut at 'gainedShown', then its
-next line ('renderPullUpdate'). The tool's own words are ASCII; what it
+next line ('renderPullUpdate'), and the report a failed save prints, its
+verdict naming the save ('renderPullUpdateUnsaved'). The tool's own words are ASCII; what it
 echoes (a path, a branch, a subject, a definition's line, git's output)
 goes through 'plainText' (a control that would break a line is shown as
 @?@); the JSON form keeps them exact. Composed by
@@ -9,13 +10,14 @@ goes through 'plainText' (a control that would break a line is shown as
 -}
 module AgentSessionTools.Pull.Update.Render
     ( renderPullUpdate
+    , renderPullUpdateUnsaved
     ) where
 
 import Control.Applicative ((<|>))
 import Data.Foldable (toList)
 import Data.Function (on)
 import Data.List (sortOn)
-import Data.List.NonEmpty (nonEmpty)
+import Data.List.NonEmpty (NonEmpty (..), nonEmpty)
 import Data.Maybe (listToMaybe)
 import Data.Text (Text)
 
@@ -59,6 +61,7 @@ import AgentSessionTools.Pull.Update.Types
     , RuleFiles (..)
     , ShowPrinted (..)
     , ShownData (..)
+    , UnsavedReport (..)
     , UpdateOutcome (..)
     , UpdatedData (..)
     , WouldUpdateData (..)
@@ -88,15 +91,47 @@ import AgentSessionTools.Watch.Types (WaitSettings (..), WakeRule (DecisionsOnly
 -- skipped at @CLEAN@ the text is @OK: 1 skipped@, then @#7  skipped
 -- merge state CLEAN@.
 renderPullUpdate :: Maybe ProfileName -> PullUpdateReport -> Text
-renderPullUpdate profile report = T.unlines $ verdict : pullLines <> blocks <> nextLine
+renderPullUpdate profile = renderWith profile Nothing
+
+
+-- | The report a failed save prints, as 'renderPullUpdate' prints a
+-- report, but for its verdict, @FAIL@ naming the save that failed and the
+-- saves not tried, and the cut line of each unsaved show, which names no
+-- state file. From 7's show and 9's, 7's save failing, the verdict is
+-- @FAIL: #7's show could not be saved and the saves after it (#9) were
+-- not tried; 2 shown@.
+renderPullUpdateUnsaved :: Maybe ProfileName -> UnsavedReport -> Text
+renderPullUpdateUnsaved profile unsaved = renderWith profile (Just unsaved) unsaved.report
+
+
+-- | The update report as text, with the failed save when one ended the
+-- run ('renderPullUpdate', 'renderPullUpdateUnsaved').
+renderWith :: Maybe ProfileName -> Maybe UnsavedReport -> PullUpdateReport -> Text
+renderWith profile unsaved report = T.unlines $ verdict : pullLines <> blocks <> nextLine
   where
     outcomes = map (.outcome) report.pulls
     verdict = case report.pulls of
         [] -> "OK: no pull request to update"
         _ ->
-            (if pullUpdateExit report == Done then "OK: " else "FAIL: ")
+            marker
                 <> dryRunWords
                 <> T.intercalate ", " [showText (length kind) <> " " <> kindWord (NE.head kind) | kind <- kinds]
+    marker = case unsaved of
+        Just failed ->
+            "FAIL: #"
+                <> numberText failed.failedSave
+                <> "'s show could not be saved"
+                <> ( if null failed.untried
+                        then ""
+                        else
+                            " and the saves after it ("
+                                <> T.intercalate ", " (map (("#" <>) . numberText) failed.untried)
+                                <> ") were not tried"
+                   )
+                <> "; "
+        Nothing -> if pullUpdateExit report == Done then "OK: " else "FAIL: "
+    -- The shows a failed save left unsaved.
+    unsavedNumbers = maybe [] (\failed -> failed.failedSave : failed.untried) unsaved
     dryRunWords = case report.mode of
         DryRun -> "dry run, nothing merged, pushed or saved; "
         Post -> ""
@@ -126,17 +161,26 @@ renderPullUpdate profile report = T.unlines $ verdict : pullLines <> blocks <> n
                             <> " left out of #"
                             <> numberText number
                             <> "'s block "
-                            <> (if left == 1 then "is" else "are")
-                            <> wholeIn number
+                            <> wholeIn number left
                        ]
         HeadLeftOut -> []
       where
         shown = showReadOf shownData
     -- Where a cut block is whole: the state file a call saves, or, under
-    -- --dry-run, which saves none, the dry run's JSON.
-    wholeIn number = case report.mode of
-        Post -> " in updates/" <> numberText number <> ".json under the state dir"
-        DryRun -> " in the JSON of " <> run (pullUpdateDryRunJsonNext profile number) <> ", which writes nothing"
+    -- --dry-run, which saves none, the dry run's JSON; a show a failed save
+    -- left unsaved is whole nowhere, and the next call shows it again.
+    wholeIn number left
+        | number `elem` unsavedNumbers =
+            verb <> " in no state file, since the show was not saved; the next call shows it again"
+        | otherwise = case report.mode of
+            Post -> verb <> " in updates/" <> numberText number <> ".json under the state dir"
+            DryRun ->
+                verb
+                    <> " in the JSON of "
+                    <> run (pullUpdateDryRunJsonNext profile number)
+                    <> ", which merges, pushes and saves nothing"
+      where
+        verb = if left == 1 then "is" else "are"
     nextLine = maybe [] (\next -> ["next: " <> next.unNextCommand]) $ nextOf profile report
     -- A whole command, as it runs.
     run command = command.unNextCommand
@@ -227,9 +271,9 @@ renderPullUpdate profile report = T.unlines $ verdict : pullLines <> blocks <> n
                     refused.output.code
                 <> ")"
                 <> (if null refused.merged then "" else "; merged here and not pushed: " <> remotes refused.merged)
-                <> "; read git's output below, then "
+                <> "; read git's output below and mend what it names, then "
                 <> again number
-                <> " fetches again and shows what moved"
+                <> " fetches again: it shows again when a tip or HEAD moved, else it pushes on the show already saved"
         WouldUpdate would ->
             (if null would.merges then "" else "merge " <> remotes would.merges)
                 <> case would.push of
@@ -242,16 +286,11 @@ renderPullUpdate profile report = T.unlines $ verdict : pullLines <> blocks <> n
                 <> plainText (T.pack held.worktree)
                 <> (if null held.merged then "" else "; merged here and not pushed: " <> remotes held.merged)
                 <> "; nothing pushed; a message may be git's own merge message, whose branch names can hold a term,"
-                <> " or a hook's; "
-                <> case toList held.held of
-                    [one]
-                        | one.commit == held.head ->
-                            "mend it with "
-                                <> inWorktree held.worktree ["commit", "--amend"] []
-                                <> ", then "
-                                <> again number
-                                <> " shows it again"
-                    _ -> "reword those commits first, then " <> again number <> " shows them again"
+                <> " or a hook's, which puts its term back on every rewrite until the hook is mended; only commits no"
+                <> " origin/* ref holds are named, so rewording them rewrites nothing pushed: "
+                <> case held.held of
+                    _ :| [] -> "reword it by hand, then " <> again number <> " shows it again"
+                    _ -> "reword each by hand, then " <> again number <> " shows them again"
         NoMergeBaseHere missing ->
             "HEAD in "
                 <> plainText (T.pack missing.worktree)
@@ -284,7 +323,8 @@ renderPullUpdate profile report = T.unlines $ verdict : pullLines <> blocks <> n
         MergeDeclined declined -> outputLines declined.output.stderr declined.output.stdout
         PushRefused refused -> outputLines refused.output.stderr refused.output.stdout
         _ -> []
-    outputLines err out = map plainText $ filter (not . T.null) $ T.lines err <> T.lines out
+    outputLines standardError standardOutput =
+        map plainText $ filter (not . T.null) $ T.lines standardError <> T.lines standardOutput
     remotes = T.intercalate ", " . map (\branch -> "origin/" <> plainText branch.unBranch)
     mergedBefore merged = if null merged then "" else " (merged before it: " <> remotes merged <> ")"
 

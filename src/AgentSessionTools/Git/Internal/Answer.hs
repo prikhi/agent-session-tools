@@ -116,15 +116,15 @@ pushAnswer :: Branch -> Finished -> PushAnswer
 pushAnswer branch finished = case finished.exit of
     ExitedNonZero code -> PushDeclined $ declined (Just code)
     ExitedZero
-        | any taken $ T.lines out -> PushTaken
+        | any taken $ T.lines standardOutput -> PushTaken
         | otherwise -> PushDeclined $ declined Nothing
   where
-    out = decodeLenient finished.stdout
+    standardOutput = decodeLenient finished.stdout
     ref = "refs/heads/" <> branch.unBranch
     taken line = case T.splitOn "\t" line of
         flag : refs : _ -> flag `elem` [" ", "*", "="] && refs == ref <> ":" <> ref
         _ -> False
-    declined code = PushDeclinedData {code, stderr = decodeLenient finished.stderr, stdout = out}
+    declined code = PushDeclinedData {code, stderr = decodeLenient finished.stderr, stdout = standardOutput}
 
 
 -- | A git run that reaches the remote: git's own prompt off

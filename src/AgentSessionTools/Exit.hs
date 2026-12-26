@@ -38,7 +38,7 @@ data Exit
       NotFinished
     | -- | Written, but the read-back differs from the plan, a commit git
       -- made could not be read back (@commit@), or a read or a write
-      -- failed after a write of the run (@pr update@).
+      -- failed after a merge, a push or a saved state file (@pr update@).
       ReadBackDiffers
     | -- | The tool could not reach or read: GitHub, the network, or a file
       -- it was told to read.

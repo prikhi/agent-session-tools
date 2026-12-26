@@ -26,6 +26,7 @@ import AgentSessionTools.Git
     , fileAt
     , mergeBaseOf
     , rangeCommits
+    , subjectsBeyond
     )
 import AgentSessionTools.GitHub.Types (Sha)
 import AgentSessionTools.Profile (Definition)
@@ -57,7 +58,8 @@ data GainedInput = GainedInput
 
 
 -- | What the base gained, read in the worktree since the merge base: the
--- worktree's commits the remote head lacks, the remote head's commits
+-- worktree's commits no @origin/*@ ref holds, every one (a side branch a
+-- local merge brought in among them), the remote head's commits
 -- @HEAD@ lacks (none when it holds them), the base's, the files each side
 -- changed (the branch's in @HEAD@ since the merge base, and in the remote
 -- head since its own merge base with the base's tip, so the base's files
@@ -68,7 +70,7 @@ data GainedInput = GainedInput
 readGained :: (Git :> es) => GainedInput -> Eff es (Either GitFailure BaseGained)
 readGained input = runExceptT $ do
     let worktree = input.worktree
-    localCommits <- ExceptT $ rangeCommits worktree input.headTip input.headNow
+    localCommits <- ExceptT $ subjectsBeyond worktree input.headNow
     remoteCommits <-
         if input.headTipInHead
             then pure []

@@ -3,7 +3,8 @@ and a number, each built from what the wiring read before the command
 (the 'GitHubSetting': the checkout root, the profile in use, every
 profile's private terms, the scratch patterns of the profile in use and
 the state dir) and the command line's options. @open@'s base comes in
-decided ('Console.AgentSessionTools.Setup.baseRequired'); @update@ takes
+decided ('Console.AgentSessionTools.Setup.baseRequired'); @body
+--current@ takes the state dir beside the number; @update@ takes
 its rule paths and definitions from the profile in use's @[repository]@
 table. No decisions, and no IO: each field is a value read. A helper of
 the @pr@ wiring beside "Console.AgentSessionTools.Setup", not a second
@@ -13,13 +14,14 @@ wiring module of the group, so the wiring limit binds
 module Console.AgentSessionTools.PullInput
     ( openInput
     , bodyInput
+    , currentInput
     , updateInput
     ) where
 
 import AgentSessionTools.Cli.Types (OpenOptions (..), UpdateOptions (..))
 import AgentSessionTools.GitHub.Types (Branch, PullNumber)
 import AgentSessionTools.Profile (Profile (..), ProfileEntry (..), RepositoryProfile (..))
-import AgentSessionTools.Pull.Body (BodyInput (..))
+import AgentSessionTools.Pull.Body (BodyInput (..), CurrentInput (..))
 import AgentSessionTools.Pull.Open (OpenInput (..))
 import AgentSessionTools.Pull.Update (UpdateInput (..))
 import Console.AgentSessionTools.Setup (GitHubSetting (..), Located (..), repositoryInUse)
@@ -59,6 +61,14 @@ bodyInput setting number bodyFile =
         , terms = setting.here.terms
         , stateDir = setting.here.stateDir
         }
+
+
+-- | @pr body N --current@'s input: the repository, the number and the
+-- state dir. From pull request 7 it is the input with number 7, the rest
+-- as read.
+currentInput :: GitHubSetting -> PullNumber -> CurrentInput
+currentInput setting number =
+    CurrentInput {repository = repositoryInUse setting.here, number, stateDir = setting.here.stateDir}
 
 
 -- | @pr update@'s input: the repository, the checkout root, the numbers

@@ -110,9 +110,9 @@
   the pair of commits, a `CommitPair`, or by a commit and a path; a read
   over a pair of commits with no scripted answer fails), each commit's
   message (`messagesByCommit`, which the update reads for every commit
-  a push would send, the commits the head reaches that neither remote
-  tip reaches over the graph, a commit with no message held read by its
-  subject), and the answers of a merge that is no
+  a push would send, the commits the head reaches that no
+  remote-tracking ref reaches over the graph, a commit with no scripted
+  message read as its subject), and the answers of a merge that is no
   fast-forward (`mergeReplies`: a merge commit, a conflict on paths, a
   decline) and of a push (`pushAnswers`); a fetch sets each named
   branch's remote-tracking ref to the remote's tip (`fetchRefused`
@@ -285,8 +285,10 @@
   fast-forward, a merge commit and a conflict; a push taken and one
   refused as no fast-forward, its `--porcelain` line read; a push under
   `push.followTags` with an annotated tag, which sends none; and the
-  commits a push would send, a local commit and a merge commit, never
-  the base's. The push's answer from git's exit and its `--porcelain`
+  commits a push would send, with messages and with subjects: the local
+  commit, the merge commits and an unpushed side branch's commit, never
+  a commit an `origin/*` branch holds (the base's or another pushed
+  branch's). The push's answer from git's exit and its `--porcelain`
   line, and the mode's pick of the push interpreter (`runGitPushFor`:
   under `DryRun` no program runs), run over a recording process
   interpreter, with no repository.
@@ -412,21 +414,30 @@
   up-to-date branch, a dirty worktree refused, a conflict, a base or a
   `HEAD` that moved since the show shown again, the remote branch merged
   first and its files counted on both sides, a base file GitHub's update
-  merge brought in never both sides, a fast-forward to the remote branch
-  alone up to date with no push, and its dry run, a dry run with the
-  remote branch moved, a merge declined with and without a merge left, a
-  conflict after the remote branch's merge, a commit to push holding a
-  term (the run's merge commit, the remote branch's merge commit, a
-  local commit, and under `--dry-run`) and a base commit holding one
-  holding nothing, a push refused, a resolved conflict shown and then
-  pushed, no merge base, the refusals at once, the not-open one before
-  the skip and the rest after it, a worktree whose directory is gone,
-  every skipped state with no fetch, `pr update` with no `N` (the search
-  of your open pull requests), the saves last, a lone show whose head
-  part passes the bound saved and merged on the next call, none for a
-  later show whose head part did not print, a failed save answering with
-  the report, the failures before and after a write (a declined merge
-  counted as no write), the request count on the fakes,
+  merge brought in never counted as changed on both sides, a remote
+  head with no merge base with the base's tip, its files read from
+  `HEAD`'s merge base, a side branch merged into `HEAD` listed among the
+  local commits, a fast-forward to the remote branch alone up to date
+  with no push, and its dry run, a dry run with the remote branch moved,
+  a dry run of a diverged branch (one merge and a push), a merge
+  declined with and without a merge left, a conflict after the remote
+  branch's merge, a commit to push holding a term (the run's merge
+  commit, the remote branch's merge commit, a local commit, two at once,
+  and under `--dry-run`), the call after a hold that merged showing
+  again and the call after it holding again, and a commit holding a
+  term that an `origin/*` branch holds (the base's, `origin/<head>`'s,
+  another branch's), which holds no push, a push refused, a resolved
+  conflict shown and then pushed, no merge base, the refusals at once,
+  the not-open one before the skip and the rest after it, a worktree
+  whose directory is gone, every skipped state with no fetch, `pr
+  update` with no `N` (the search of your open pull requests), every
+  save after every pull request's step, a lone show whose head part is
+  longer than the bound saved and merged on the next call, no state file
+  for a later show whose head part did not print, a failed save
+  answering with the report, its verdict `FAIL` naming the save (the
+  golden `pr-update-unsaved.json`), the failures before and after a
+  write (a failure after the fetch alone exiting by its failure, a
+  declined merge counted as no write), the request count on the fakes,
   every outcome's and error's exit by enumeration (the ties to the help,
   its exit list, its count and its state file, are `PullTest`'s, a
   top-level test module, which the `AgentSessionTools.Cli` fence of
@@ -434,12 +445,14 @@
   refusals' order, the merge states by enumeration, the fetch's
   branches, the step each pull request takes after the fetch
   (`updateStep`) and its clauses' order, a declined merge and the merges
-  before it, what the base gained, the definitions found, a path git
+  before it, the commits holding a term, the dry run's plan, what the
+  base gained, the definitions found, a path git
   prints quoted passed over by the definitions, a rule path's two kinds,
   a directory and an exact path, the cut over several shows, the first
   head part placed whatever its size); the text forms (the order within
   a shown block, the cut of several shows, each outcome's line, the cut
-  line under `--dry-run`, the next lines with `--profile`); and its stop
+  line under `--dry-run` and after a failed save, the next lines with
+  `--profile`); and its stop
   lines, every refusal by enumeration.
   `AgentSessionTools.ScratchFilesTest` covers the
   scratch patterns' match: a file's own name at any depth and never a

@@ -2,10 +2,12 @@
 'PullUpdated' per pull request with its 'UpdateOutcome'), what the base
 gained that a show prints and saves ("AgentSessionTools.Pull.Update.Gained",
 re-exported here), a show before the cut ('ShowRead') and how much of
-a show the text printed ('ShowPrinted'), why a run refused before any write ('UpdateRefusal',
-one 'RefusedPull' per refusal) and why it stopped ('PullUpdateError': a
-read or a write that failed, with the writes made before it,
-'UpdateWrite'), each with its exit function beside it. The stop lines
+a show the text printed ('ShowPrinted'), why a run refused before any
+write ("AgentSessionTools.Pull.Update.Refusal", re-exported here) and
+why it stopped ('PullUpdateError': a read or a write that failed, with
+the writes made before it, 'UpdateWrite', and, for a failed save, the
+report with its unsaved shows, 'UnsavedReport'), each with its exit
+function beside it. The stop lines
 are "AgentSessionTools.Render.Stop.PullUpdate"'s, the text
 "AgentSessionTools.Pull.Update.Render"'s.
 -}
@@ -48,8 +50,10 @@ module AgentSessionTools.Pull.Update.Types
 
       -- * The errors
     , PullUpdateError (..)
+    , UnsavedReport (..)
     , UpdateFailure (..)
     , UpdateWrite (..)
+    , usersWrite
     , MergeRanData (..)
     , pullUpdateErrorExit
     ) where
@@ -60,10 +64,9 @@ import GHC.Generics (Generic)
 
 import AgentSessionTools.Commit.Types (TermOnLine)
 import AgentSessionTools.Exit (Exit (..))
-import AgentSessionTools.Git (GitDeclinedData, GitFailure, InProgress, StatusRow, gitFailureExit)
+import AgentSessionTools.Git (GitDeclinedData, GitFailure, gitFailureExit)
 import AgentSessionTools.Git.Push (GitPushFailure, PushDeclinedData, PushRequest, gitPushFailureExit)
 import AgentSessionTools.GitHub.Failure (ApiFailure, apiFailureExit)
-import AgentSessionTools.GitHub.Pull (PullState)
 import AgentSessionTools.GitHub.Types (Branch, MergeStateStatus, PullNumber, Sha)
 import AgentSessionTools.GitHub.Write (WriteMode)
 import AgentSessionTools.Pull.Update.Gained
@@ -75,6 +78,13 @@ import AgentSessionTools.Pull.Update.Gained
     , GainedFile (..)
     , RuleFiles (..)
     , gainedShown
+    )
+import AgentSessionTools.Pull.Update.Refusal
+    ( RefusedPull (..)
+    , UpdateRefusal (..)
+    , WorktreeBusyData (..)
+    , WorktreeChangedData (..)
+    , pullUpdateRefusalExit
     )
 import AgentSessionTools.State (StateFailure)
 
@@ -348,7 +358,8 @@ instance ToJSON NoMergeBaseData
 data WouldUpdateData = WouldUpdateData
     { merges :: [Branch]
     -- ^ The remote branches it would merge, in order: the remote head's
-    -- when @HEAD@ lacks it, then the base's when @HEAD@ lacks it.
+    -- when @HEAD@ lacks it, then the base's when neither @HEAD@ nor the
+    -- remote head merged first holds it.
     , push :: Maybe PushRequest
     -- ^ The push it would make; 'Nothing' when the merges would
     -- fast-forward @HEAD@ to the remote head's tip, which origin holds.
@@ -359,60 +370,6 @@ data WouldUpdateData = WouldUpdateData
 instance ToJSON WouldUpdateData
 
 
--- | One refusal, for one pull request.
-data RefusedPull = RefusedPull
-    { number :: PullNumber
-    -- ^ The pull request's number.
-    , refusal :: UpdateRefusal
-    -- ^ Why it was refused.
-    }
-    deriving stock (Eq, Show)
-
-
--- | Why @pr update@ refused a pull request before any write; every
--- refusal of a run is returned at once, by pull request in number order,
--- in this order within one.
-data UpdateRefusal
-    = -- | It is not open: closed or merged, the state read.
-      PullNotOpen PullState
-    | -- | Its head is in another repository (a fork's branch), which this
-      -- checkout's @origin@ does not hold: the branch.
-      ForkHead Branch
-    | -- | No worktree of this repository has its head branch checked out:
-      -- the branch.
-      NoWorktree Branch
-    | -- | Its worktree has a tracked change: the worktree and the rows.
-      WorktreeChanged WorktreeChangedData
-    | -- | A merge or a cherry-pick is in progress in its worktree.
-      WorktreeBusy WorktreeBusyData
-    deriving stock (Eq, Show)
-
-
--- | A worktree with tracked changes.
-data WorktreeChangedData = WorktreeChangedData
-    { worktree :: FilePath
-    -- ^ The worktree's root.
-    , rows :: NonEmpty StatusRow
-    -- ^ Its status rows that are not untracked or ignored.
-    }
-    deriving stock (Eq, Show)
-
-
--- | A worktree with an operation in progress.
-data WorktreeBusyData = WorktreeBusyData
-    { worktree :: FilePath
-    -- ^ The worktree's root.
-    , inProgress :: InProgress
-    -- ^ The merge or the cherry-pick.
-    }
-    deriving stock (Eq, Show)
-
-
--- | Every refusal exits 'Refused'.
-pullUpdateRefusalExit :: NonEmpty RefusedPull -> Exit
-pullUpdateRefusalExit _ = Refused
-
-
 -- | Why @pr update@ stopped: a read, a write or a state file that failed,
 -- and every write the run made before it.
 data PullUpdateError = PullUpdateError
@@ -421,11 +378,27 @@ data PullUpdateError = PullUpdateError
     , writes :: [UpdateWrite]
     -- ^ Every write the run made before it, the fetch first; none when it
     -- failed before any write.
-    , report :: Maybe PullUpdateReport
-    -- ^ The report, printed before the stop, when the failure came during
-    -- the saves: every show in it, each saved one among them.
+    , report :: Maybe UnsavedReport
+    -- ^ The report, printed before the stop, when a save failed: every
+    -- show in it, the unsaved ones named.
     }
     deriving stock (Eq, Show)
+
+
+-- | The report a run prints when a save failed: every show of the run,
+-- and which of them were not saved.
+data UnsavedReport = UnsavedReport
+    { report :: PullUpdateReport
+    -- ^ The run's report, every show in it.
+    , failedSave :: PullNumber
+    -- ^ The pull request whose state file could not be written.
+    , untried :: [PullNumber]
+    -- ^ The later shows whose saves were not tried, in number order.
+    }
+    deriving stock (Eq, Show, Generic)
+
+
+instance ToJSON UnsavedReport
 
 
 -- | Why a read or a write of the run failed.
@@ -454,6 +427,17 @@ data UpdateWrite
     deriving stock (Eq, Show)
 
 
+-- | Whether a write is the user's to check by hand: a merge, a push or a
+-- saved state file is; the fetch, which moves the remote-tracking refs
+-- and @FETCH_HEAD@ alone, is not. From 'FetchRan' it is 'False'.
+usersWrite :: UpdateWrite -> Bool
+usersWrite = \case
+    FetchRan _ -> False
+    MergeRan _ -> True
+    PushRan _ -> True
+    ShowSaved _ -> True
+
+
 -- | A merge that ran.
 data MergeRanData = MergeRanData
     { number :: PullNumber
@@ -464,17 +448,18 @@ data MergeRanData = MergeRanData
     deriving stock (Eq, Show)
 
 
--- | A failure before any write exits as the read's own failure does: a
--- GitHub read through 'apiFailureExit' (a number GitHub does not have is
--- the caller's to fix), a git read or a refused fetch through
--- 'gitFailureExit', a state file unreachable, a push git could not run
--- through 'gitPushFailureExit'; any failure after a write is
--- 'ReadBackDiffers': written, and not finished.
+-- | A failure after a write of the user's ('usersWrite': a merge, a push
+-- or a saved state file) is 'ReadBackDiffers': written, and not finished;
+-- any other, the fetch alone written or nothing, exits as the read's own
+-- failure does: a GitHub read through 'apiFailureExit' (a number GitHub
+-- does not have is the caller's to fix), a git read or a refused fetch
+-- through 'gitFailureExit', a state file unreachable, a push git could
+-- not run through 'gitPushFailureExit'.
 pullUpdateErrorExit :: PullUpdateError -> Exit
 pullUpdateErrorExit stopped
-    | null stopped.writes = case stopped.failure of
+    | any usersWrite stopped.writes = ReadBackDiffers
+    | otherwise = case stopped.failure of
         UpdateGitHubUnread unread -> apiFailureExit unread
         UpdateGitFailed git -> gitFailureExit git
         UpdateStateUnusable _ -> Unreachable
         UpdatePushFailed push -> gitPushFailureExit push
-    | otherwise = ReadBackDiffers

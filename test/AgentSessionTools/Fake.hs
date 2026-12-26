@@ -991,19 +991,21 @@ runGitFake = interpret_ $ \case
     -- The first-parent chain from the second commit, up to the first the
     -- first commit reaches.
     RangeCommits root from to -> inCheckout root ReadRangeCommits $ \held ->
-        [ RangeCommit {sha, subject = maybe "" (.subject) $ Map.lookup sha held.graph}
+        [ RangeCommit {sha, subject = subjectIn held sha}
         | sha <- takeWhile (`notElem` ancestorsIn held.graph from) $ firstParents held.graph to
         ]
     DiffHunks root from to -> heldOr ReadHunks root $ \held -> Map.lookup (CommitPair from to) held.hunksBetween
     FileAt root sha path -> heldOr ReadFileAt root $ \held -> Map.lookup (sha, path) held.blobs
-    -- Every commit the head reaches that no tip reaches, each with its
-    -- message from messagesByCommit, else its subject.
-    CommitsBeyond root head' tips -> inCheckout root ReadCommitsBeyond $ \held ->
-        [ Commit {sha, message = fromMaybe (maybe "" (.subject) $ Map.lookup sha held.graph) message}
-        | sha <- ancestorsIn held.graph head'
-        , all ((sha `notElem`) . ancestorsIn held.graph) tips
-        , let message = Map.lookup sha held.messagesByCommit
+    -- Every commit the head reaches that no remote-tracking ref's tip
+    -- reaches, each with its message from messagesByCommit, else its
+    -- subject.
+    CommitsBeyond root head' -> inCheckout root ReadCommitsBeyond $ \held ->
+        [ Commit {sha, message = fromMaybe (subjectIn held sha) $ Map.lookup sha held.messagesByCommit}
+        | sha <- beyondRemotes held head'
         ]
+    -- The same commits, each with its subject.
+    SubjectsBeyond root head' -> inCheckout root ReadSubjectsBeyond $ \held ->
+        [RangeCommit {sha, subject = subjectIn held sha} | sha <- beyondRemotes held head']
     -- A tip HEAD holds takes nothing; a fast-forward moves HEAD; any other
     -- merge does what the checkout's reply for the branch says.
     MergeRemote root branch -> do
@@ -1047,6 +1049,15 @@ runGitFake = interpret_ $ \case
     failedAs which line = GitExited GitExitedData {read = which, code = code128, line}
     -- A branch with the remote's own tip of it, if the remote has it.
     tipOn held one = (one,) <$> Map.lookup one held.upstream
+    -- The commits the head reaches that no remote-tracking ref's tip
+    -- reaches, the head's first.
+    beyondRemotes held head' =
+        [ sha
+        | sha <- ancestorsIn held.graph head'
+        , all ((sha `notElem`) . ancestorsIn held.graph) $ Map.elems held.remoteBranches
+        ]
+    -- A commit's subject in the graph, empty for one it lacks.
+    subjectIn held sha = maybe "" (.subject) $ Map.lookup sha held.graph
     declined code line =
         WriteDeclined
             GitDeclinedData

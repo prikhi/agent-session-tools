@@ -125,9 +125,12 @@ data GitRead
       ReadHunks
     | -- | A file's text at a commit.
       ReadFileAt
-    | -- | The commits and messages a head holds that none of some tips
-      -- holds.
+    | -- | The commits and messages a head holds that no remote-tracking
+      -- ref of @origin@ holds.
       ReadCommitsBeyond
+    | -- | The commits and subjects a head holds that no remote-tracking ref
+      -- of @origin@ holds.
+      ReadSubjectsBeyond
     deriving stock (Eq, Show, Bounded, Enum, Generic)
 
 
@@ -173,6 +176,7 @@ describeGitFailure = \case
         ReadHunks -> "reading a diff's hunks"
         ReadFileAt -> "reading a file at a commit"
         ReadCommitsBeyond -> "reading the commits a push would send"
+        ReadSubjectsBeyond -> "listing the commits a push would send"
 
 
 -- | A git failure is a read or a write the tool could not make, whichever way git

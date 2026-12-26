@@ -683,9 +683,9 @@ leaves are under `Pull`).
     module: its help text, its flags and arguments, its exit list, tied to
     the report's exit function by tests, the request count (API requests
     per run) as a constant with a test against the fakes' call count (a
-    group may keep its exit lists and counts in a `Cli.Internal.*` counts
-    module the spec module re-exports, as `pr`'s
-    `Cli.Internal.PullCounts`);
+    group may keep a command's help text, and its exit lists and counts,
+    in `Cli.Internal.*` modules the spec module imports or re-exports, as
+    `pr`'s `Cli.Internal.PullUpdate` and `Cli.Internal.PullCounts`);
   - the group listed in `AgentSessionTools.Cli`'s program (the cmdargs
     program);
   - a module `AgentSessionTools.<Command>` (for such a group, one per leaf

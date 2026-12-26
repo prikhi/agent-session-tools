@@ -122,7 +122,8 @@ pullUpdateSetNext profile numbers = pullCommandNext profile $ "update" : map num
 
 
 -- | The dry run of 'pullUpdateNext' with its report as JSON, which
--- writes nothing and holds every show whole:
+-- merges, pushes and saves nothing (it fetches) and holds every show
+-- whole:
 -- @agent-session-tools pr update N --dry-run --json@, under the profile
 -- when one was named. From no profile and pull request 7 it is
 -- @agent-session-tools pr update 7 --dry-run --json@.

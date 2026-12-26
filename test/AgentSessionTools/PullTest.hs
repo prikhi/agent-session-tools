@@ -188,7 +188,8 @@ import AgentSessionTools.Pull.Types
     , pullReadyRefusalExit
     )
 import AgentSessionTools.Pull.Update.Types
-    ( NoMergeBaseData (NoMergeBaseData)
+    ( MergeRanData (..)
+    , NoMergeBaseData (NoMergeBaseData)
     , PullUpdateError (..)
     , PullUpdateReport (PullUpdateReport)
     , PullUpdated (PullUpdated)
@@ -744,8 +745,9 @@ lawTests =
         "/s" </> relative @?= pullStateFile (StateDir "/s") (PullNumber 7)
     , testCase "the request constants: open 3, ready 3, body 3 and 1 under --current, files 1" $
         (openRequests, readyRequests, bodyRequests, bodyCurrentRequests, filesRequests) @?= (3, 3, 3, 1, 1)
-    , testCase "update's exits are its help's list: an outcome done or failed, a refusal, a failure after a write" $ do
-        -- Pull.UpdateTest runs the command to each of these; a failure before a write is the universal 2 or 6.
+    , testCase "update's exits are its help's list: an outcome done or failed, a refusal, a failure after a merge" $ do
+        -- Pull.UpdateTest runs the command to each of these; a failure before a merge, a push or a save is the
+        -- universal 2 or 6.
         let main = branch "main"
             one outcome = PullUpdateReport Post [PullUpdated (PullNumber 7) outcome]
             gitLost = UpdateGitFailed $ GitUnavailable $ ProgramNotFound "git"
@@ -754,7 +756,11 @@ lawTests =
                 , pullUpdateExit $ one $ NoMergeBaseHere $ NoMergeBaseData main "/w"
                 , pullUpdateRefusalExit $ RefusedPull (PullNumber 7) (NoWorktree main) :| []
                 , pullUpdateErrorExit
-                    PullUpdateError {failure = gitLost, writes = [FetchRan (main :| [])], report = Nothing}
+                    PullUpdateError
+                        { failure = gitLost
+                        , writes = [FetchRan (main :| []), MergeRan MergeRanData {number = PullNumber 7, branch = main}]
+                        , report = Nothing
+                        }
                 ]
         map exitCode updateExits @?= map (exitCode . fst) updateExitHelp
     , testCase "update's state file in the help is the path rule's: updates/<pr>.json under the state dir" $ do

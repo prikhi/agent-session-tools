@@ -39,6 +39,7 @@ module AgentSessionTools.Render
     , renderPullBodyCurrent
     , renderPullFiles
     , renderPullUpdate
+    , renderPullUpdateUnsaved
     , renderUsage
     , renderTurns
     , renderScripts
@@ -98,7 +99,7 @@ import AgentSessionTools.Pull.Render
     , renderPullOpen
     , renderPullReady
     )
-import AgentSessionTools.Pull.Update.Render (renderPullUpdate)
+import AgentSessionTools.Pull.Update.Render (renderPullUpdate, renderPullUpdateUnsaved)
 import AgentSessionTools.Render.Stop
     ( Stop (..)
     , checkoutStop

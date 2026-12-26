@@ -30,7 +30,7 @@ import AgentSessionTools.Cli.Types
     , Shared (..)
     , UpdateOptions (..)
     )
-import AgentSessionTools.Pull.Body (CurrentInput (..), currentBody, replacePullBody)
+import AgentSessionTools.Pull.Body (currentBody, replacePullBody)
 import AgentSessionTools.Pull.Failure (pullErrorExit)
 import AgentSessionTools.Pull.Files (FilesInput (..), listFiles)
 import AgentSessionTools.Pull.Open (openPull)
@@ -48,8 +48,12 @@ import AgentSessionTools.Pull.Types
     , pullReadyRefusalExit
     )
 import AgentSessionTools.Pull.Update (updatePulls)
-import AgentSessionTools.Pull.Update.Types (pullUpdateErrorExit, pullUpdateExit, pullUpdateRefusalExit)
-import AgentSessionTools.Pull.Update.Types qualified as Update (PullUpdateError (report))
+import AgentSessionTools.Pull.Update.Types
+    ( PullUpdateError (report)
+    , pullUpdateErrorExit
+    , pullUpdateExit
+    , pullUpdateRefusalExit
+    )
 import AgentSessionTools.Render
     ( pullBodyRefusalStop
     , pullOpenRefusalStop
@@ -63,10 +67,11 @@ import AgentSessionTools.Render
     , renderPullOpen
     , renderPullReady
     , renderPullUpdate
+    , renderPullUpdateUnsaved
     )
 import Console.AgentSessionTools.Finish (orStop, orStops)
 import Console.AgentSessionTools.Print (reportAndFinish, reportOfError)
-import Console.AgentSessionTools.PullInput (bodyInput, openInput, updateInput)
+import Console.AgentSessionTools.PullInput (bodyInput, currentInput, openInput, updateInput)
 import Console.AgentSessionTools.Setup (GitHubSetting (..), Located (..), baseRequired, gitHubSetting, repositoryInUse)
 import Console.AgentSessionTools.Stack (runGitHub, runGitHubFor, runLocal)
 
@@ -114,12 +119,7 @@ runBody shared options = do
                     >>= liftIO . reportAndFinish shared renderPullBody pullBodyExit
         CurrentBody ->
             runGitHub setting.client $
-                currentBody
-                    CurrentInput
-                        { repository = repositoryInUse setting.here
-                        , number = options.number
-                        , stateDir = setting.here.stateDir
-                        }
+                currentBody (currentInput setting options.number)
                     >>= orStop (pullStop bodyCommand shared.profile) pullErrorExit
                     >>= liftIO . reportAndFinish shared renderPullBodyCurrent pullBodyCurrentExit
 
@@ -137,13 +137,13 @@ runFiles shared options = do
 -- | Run @pr update@: the profile's rule paths and definitions, the state
 -- files under the state dir, the reads, the fetch, the merges and the
 -- pushes under the GitHub stack in the mode @--dry-run@ picks; a failed
--- save prints the report before its stop.
+-- save prints the report, its verdict naming the save, before its stop.
 runUpdate :: Shared -> UpdateOptions -> IO ()
 runUpdate shared options = do
     setting <- runLocal $ gitHubSetting updateCommand shared
     runGitHubFor options.mode setting.client $
         updatePulls (updateInput setting options)
-            >>= liftIO . reportOfError shared (renderPullUpdate shared.profile) (.report)
+            >>= liftIO . reportOfError shared (renderPullUpdateUnsaved shared.profile) (.report)
             >>= orStop (pullUpdateStop updateCommand shared.profile) pullUpdateErrorExit
             >>= orStops (pullUpdateRefusalStops updateCommand) pullUpdateRefusalExit
             >>= liftIO . reportAndFinish shared (renderPullUpdate shared.profile) pullUpdateExit

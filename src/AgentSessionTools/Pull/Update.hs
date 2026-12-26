@@ -16,10 +16,10 @@ push, or show what the base gained. Once every pull request's step has
 ended, each show whose head part the text prints is saved with its tips
 and @HEAD@ (@updates/\<pr\>.json@, the cut
 'AgentSessionTools.Pull.Internal.Shown.cutShows'): the run's last
-writes, a failure among them answered with the report. Under
-@--dry-run@ no merge is made, no state file saved, and the push goes to
-the push effect's dry-run interpreter. A failure after a write names
-every write made so far. The types are
+writes, a failure among them answered with the report and the shows
+left unsaved. Under @--dry-run@ no merge is made, no state file saved,
+and the push goes to the push effect's dry-run interpreter. A failure
+names every write made so far. The types are
 "AgentSessionTools.Pull.Update.Types", the state file
 "AgentSessionTools.Pull.State".
 -}
@@ -33,14 +33,13 @@ import Control.Monad.Trans.Except (ExceptT (..), runExceptT, throwE)
 import Control.Monad.Trans.State.Strict (StateT, evalStateT, get, modify')
 import Data.Bifunctor (first)
 import Data.Foldable (for_)
-import Data.List (nub, partition, sort, sortOn)
+import Data.List (nub, partition, sort, sortOn, tails)
 import Data.List.NonEmpty (NonEmpty, nonEmpty)
 import Effectful (Eff, (:>))
 
 import AgentSessionTools.Files (Files, pathExists)
 import AgentSessionTools.Git
-    ( Commit (..)
-    , Git
+    ( Git
     , GitWriteExit (..)
     , commitsBeyond
     , fetchBranches
@@ -66,14 +65,18 @@ import AgentSessionTools.Profile (Definition)
 import AgentSessionTools.Pull.Internal.ReadGained (GainedInput (..), readGained)
 import AgentSessionTools.Pull.Internal.Shown (cutShows)
 import AgentSessionTools.Pull.Internal.Update
-    ( MergeStop (..)
+    ( DryRunFacts (..)
+    , DryRunPlan (..)
+    , MergeStop (..)
+    , RemoteHeadFacts (..)
     , StepFacts (..)
     , UpdateCandidate (..)
     , UpdateStep (..)
     , WorktreeFacts (..)
+    , dryRunPlan
     , fetchedBranches
+    , heldCommits
     , mergeStopped
-    , messageTerms
     , updateRefusals
     , updateStep
     , worktreeOf
@@ -81,7 +84,6 @@ import AgentSessionTools.Pull.Internal.Update
 import AgentSessionTools.Pull.State (SavedShow (..), updateStateCodec, updateStateFile)
 import AgentSessionTools.Pull.Update.Types
     ( CommitHeldData (..)
-    , HeldCommit (..)
     , MergeRanData (..)
     , NoMergeBaseData (..)
     , PullUpdateError (..)
@@ -92,6 +94,7 @@ import AgentSessionTools.Pull.Update.Types
     , ShowPrinted (..)
     , ShowRead (..)
     , ShownData (..)
+    , UnsavedReport (..)
     , UpdateFailure (..)
     , UpdateOutcome (..)
     , UpdateWrite (..)
@@ -212,7 +215,8 @@ data Stepped
 -- | Every pull request's step, then the cut over the shows, then the
 -- report and the saves: each show whose head part prints, saved with its
 -- tips and @HEAD@, the run's last writes; a save that fails ends the run
--- with the report (the first argument builds it from the steps' entries).
+-- with the report and the shows left unsaved (the second argument builds
+-- the report from the steps' entries).
 stepAll
     :: (Git :> es, GitPush :> es, Files :> es, Log :> es)
     => UpdateInput -> ([PullUpdated] -> PullUpdateReport) -> [Acting] -> AfterFetch es PullUpdateReport
@@ -223,8 +227,9 @@ stepAll input reportOf acting = do
         printeds = cutShows gainedShown [(number, shown) | (number, shown, _) <- runShows]
         placed = zipWith place runShows printeds
         report = reportOf $ others <> map fst placed
-    for_ [(number, saved) | (PullUpdated {number}, Just saved) <- placed] $ \(number, saved) -> do
-        failsWith (Just report) UpdateStateUnusable $
+        saves = [(number, saved) | (PullUpdated {number}, Just saved) <- placed]
+    for_ (zip saves $ drop 1 $ tails $ map fst saves) $ \((number, saved), later) -> do
+        failsWith (Just UnsavedReport {report, failedSave = number, untried = later}) UpdateStateUnusable $
             writeState (updateStateFile input.stateDir number) updateStateCodec saved
         wrote $ ShowSaved number
     pure report
@@ -300,34 +305,32 @@ data ShowTips = ShowTips
 -- @HEAD@ lacks it; a merge that stops ends the pull request there. A
 -- @HEAD@ the merges only fast-forwarded to the remote head's tip is up to
 -- date, with nothing to push; else every commit the push would send is
--- read for the terms first ('heldCommits'). Under 'DryRun' no merge is
--- made: the outcome names the merges to come (the base's only when
--- neither @HEAD@ nor the remote head it would merge first holds the
--- base's tip) and the push, none when the merges would fast-forward
--- @HEAD@ to the remote head's tip (@HEAD@ an ancestor of it, and it
--- holding the base's tip), and the push goes to the push effect, whose
--- dry-run interpreter runs nothing.
+-- read for the terms first
+-- ('AgentSessionTools.Pull.Internal.Update.heldCommits'). Under 'DryRun'
+-- no merge is made: the remote head's two ancestries are read when
+-- @HEAD@ lacks its tip, the merges and the push to come are
+-- 'AgentSessionTools.Pull.Internal.Update.dryRunPlan''s, and the push
+-- goes to the push effect, whose dry-run interpreter runs nothing.
 merged :: (Git :> es, GitPush :> es) => UpdateInput -> Acting -> ShowTips -> Bool -> AfterFetch es UpdateOutcome
 merged input acting tips baseInHead = case input.mode of
     DryRun -> do
-        (headBehind, baseInRemote) <-
+        remoteHead <-
             if tips.headTipInHead
-                then pure (False, False)
+                then pure Nothing
                 else do
-                    behind <- afterWrites UpdateGitFailed $ isAncestor worktree tips.headNow tips.headTip
-                    held <- afterWrites UpdateGitFailed $ isAncestor worktree tips.baseTip tips.headTip
-                    pure (behind, held)
-        let merges =
-                [headBranch | not tips.headTipInHead] <> [acting.branches.base | not baseInHead, not baseInRemote]
-        if headBehind && baseInRemote
-            then pure $ WouldUpdate WouldUpdateData {merges, push = Nothing}
-            else checkedPush input acting tips tips.headNow [] $ \_ -> do
+                    headBehind <- afterWrites UpdateGitFailed $ isAncestor worktree tips.headNow tips.headTip
+                    baseInRemote <- afterWrites UpdateGitFailed $ isAncestor worktree tips.baseTip tips.headTip
+                    pure $ Just RemoteHeadFacts {headBehind, baseInRemote}
+        let plan = dryRunPlan DryRunFacts {headBranch, base = acting.branches.base, baseInHead, remoteHead}
+        if plan.pushes
+            then checkedPush input acting tips.headNow [] $ \_ -> do
                 answer <- afterWrites UpdatePushFailed $ pushBranch worktree headBranch
                 let request = PushRequest {worktree, branch = headBranch}
                 pure $ case answer of
-                    PushTaken -> WouldUpdate WouldUpdateData {merges, push = Just request}
+                    PushTaken -> WouldUpdate WouldUpdateData {merges = plan.merges, push = Just request}
                     PushDeclined output ->
                         PushRefused PushRefusedData {branch = headBranch, merged = [], output, worktree}
+            else pure $ WouldUpdate WouldUpdateData {merges = plan.merges, push = Nothing}
     Post -> do
         headMerge <- if tips.headTipInHead then pure (Right []) else mergeOne acting [] headBranch
         case headMerge of
@@ -345,42 +348,30 @@ merged input acting tips baseInHead = case input.mode of
                         after <- afterWrites UpdateGitFailed $ headSha worktree
                         if after == tips.headTip
                             then pure $ UpToDate acting.branches.mergeState
-                            else checkedPush input acting tips after allMerged $ pushed acting after
+                            else checkedPush input acting after allMerged $ pushed acting after
   where
     headBranch = acting.branches.head.branch
     worktree = acting.worktree
 
 
 -- | The push after the check of every commit it would send: the commits
--- @HEAD@ (the fourth argument) holds that neither remote tip holds, each
+-- @HEAD@ (the third argument) holds that no @origin/*@ ref holds, each
 -- message read for the terms; a hit ends the pull request with nothing
 -- pushed, else the push given runs with the merges made.
 checkedPush
     :: (Git :> es)
     => UpdateInput
     -> Acting
-    -> ShowTips
     -> Sha
     -> [Branch]
     -> ([Branch] -> AfterFetch es UpdateOutcome)
     -> AfterFetch es UpdateOutcome
-checkedPush input acting tips head' mergedSoFar push = do
-    sent <- afterWrites UpdateGitFailed $ commitsBeyond acting.worktree head' [tips.headTip, tips.baseTip]
+checkedPush input acting head' mergedSoFar push = do
+    sent <- afterWrites UpdateGitFailed $ commitsBeyond acting.worktree head'
     case heldCommits input.terms sent of
         Just held ->
             pure $ CommitHeld CommitHeldData {worktree = acting.worktree, head = head', merged = mergedSoFar, held}
         Nothing -> push mergedSoFar
-
-
--- | The commits whose messages hold a term, in the order given, each
--- with its terms; 'Nothing' when none holds one.
-heldCommits :: [Term] -> [Commit] -> Maybe (NonEmpty HeldCommit)
-heldCommits terms commits =
-    nonEmpty
-        [ HeldCommit {commit = commit.sha, terms = found}
-        | commit <- commits
-        , Just found <- [messageTerms terms commit.message]
-        ]
 
 
 -- | One merge of a remote branch in the worktree: the remote branches
@@ -435,10 +426,10 @@ afterWrites = failsWith Nothing
 
 
 -- | 'afterWrites' with the report the error carries: a save's, whose
--- report every show of the run is in.
+-- report every show of the run is in, the unsaved ones named.
 failsWith
     :: (Monad m)
-    => Maybe PullUpdateReport
+    => Maybe UnsavedReport
     -> (failure -> UpdateFailure)
     -> m (Either failure a)
     -> StateT [UpdateWrite] (ExceptT PullUpdateError m) a

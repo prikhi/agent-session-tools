@@ -141,6 +141,7 @@ import AgentSessionTools.Git
     , statusLetterChar
     , statusRows
     , statusRowsEachFile
+    , subjectsBeyond
     , trackedFiles
     , withoutUserInfo
     , worktrees
@@ -558,7 +559,8 @@ tests =
                     , (ReadRangeCommits, "commits of a range")
                     , (ReadHunks, "diff's hunks")
                     , (ReadFileAt, "file at a commit")
-                    , (ReadCommitsBeyond, "commits a push would send")
+                    , (ReadCommitsBeyond, "reading the commits a push would send")
+                    , (ReadSubjectsBeyond, "listing the commits a push would send")
                     ]
             map fst naming @?= [minBound .. maxBound]
             mapM_
@@ -611,7 +613,8 @@ tests =
         ReadRangeCommits -> once $ rangeCommits repo base base
         ReadHunks -> once $ diffHunks repo base base
         ReadFileAt -> once $ fileAt repo base "README.md"
-        ReadCommitsBeyond -> once $ commitsBeyond repo base [base]
+        ReadCommitsBeyond -> once $ commitsBeyond repo base
+        ReadSubjectsBeyond -> once $ subjectsBeyond repo base
     -- One read's answer as a one-element list, its value dropped.
     once action = pure . void <$> run action
     -- A read that takes a base, with the base and with none.
@@ -1183,26 +1186,49 @@ updateTests =
             let origin = takeDirectory repo </> "origin.git"
             tags <- gitIn origin ["tag", "--list"]
             assertEqual "origin holds no tag after the push" "" (T.strip tags)
-    , testCase "the commits a push would send: the local commit and the merge commit, never the base's own" $
-        withScratchRepo $ \repo -> do
+    , testCase
+        ( "the commits a push would send: the local commits, the merges and an unpushed side branch's, never a"
+            <> " commit an origin branch holds"
+        )
+        $ withScratchRepo
+        $ \repo -> do
             _ <- readyForTheTool repo
-            base <- assertRight =<< run (headSha repo)
             _ <- gitIn repo ["checkout", "-q", "-b", "topic"]
             writeIn repo "t.txt" "t\n"
             local <- commitIn repo "Local work"
+            _ <- gitIn repo ["checkout", "-q", "-b", "side", "main"]
+            writeIn repo "s.txt" "s\n"
+            sideWork <- commitIn repo "Side work"
             _ <- gitIn repo ["checkout", "-q", "main"]
             writeIn repo "m.txt" "m\n"
             mainWork <- commitIn repo "Main work"
+            _ <- gitIn repo ["push", "-q", "origin", "main"]
+            _ <- gitIn repo ["checkout", "-q", "-b", "other"]
+            writeIn repo "o.txt" "o\n"
+            otherWork <- commitIn repo "Other work"
+            _ <- gitIn repo ["push", "-q", "origin", "other"]
             _ <- gitIn repo ["checkout", "-q", "topic"]
             _ <- gitIn repo ["merge", "-q", "--no-edit", "main"]
-            merge <- assertRight =<< run (headSha repo)
-            sent <- assertRight =<< run (commitsBeyond repo merge [base, mainWork])
+            mainMerge <- assertRight =<< run (headSha repo)
+            _ <- gitIn repo ["merge", "-q", "--no-edit", "other"]
+            otherMerge <- assertRight =<< run (headSha repo)
+            _ <- gitIn repo ["merge", "-q", "--no-edit", "side"]
+            sideMerge <- assertRight =<< run (headSha repo)
+            sent <- assertRight =<< run (commitsBeyond repo sideMerge)
+            let expected = sort [sideMerge, otherMerge, mainMerge, sideWork, local]
+            assertEqual "the merges, the local and the side commit; not main's or other's" expected (sort $ map (.sha) sent)
             assertEqual
-                "the merge commit and the local commit, and not main's"
-                (sort [merge, local])
-                (sort $ map (.sha) sent)
-            let mergeMessage = listToMaybe [commit.message | commit <- sent, commit.sha == merge]
+                "neither origin branch's commit read"
+                []
+                (filter (`elem` [mainWork, otherWork]) $ map (.sha) sent)
+            let mergeMessage = listToMaybe [commit.message | commit <- sent, commit.sha == mainMerge]
             assertContains "Merge branch" $ fromMaybe "" mergeMessage
+            listed <- assertRight =<< run (subjectsBeyond repo sideMerge)
+            assertEqual "the same commits, every one, listed with subjects" expected (sort $ map (.sha) listed)
+            assertEqual
+                "the side branch's commit by its subject"
+                [RangeCommit sideWork "Side work"]
+                (filter ((== sideWork) . (.sha)) listed)
     , testCase "the push's answer, from git's exit and its porcelain line for the ref, under each mode" $ do
         let porcelain flag = "To /o.git\n" <> flag <> "\trefs/heads/topic:refs/heads/topic\ta..b\nDone\n"
             exitedWith code out = Finished {exit = code, stdout = out, stderr = ""}
@@ -1225,15 +1251,28 @@ updateTests =
             "exit 0 with no line for the ref is declined with no code"
             (Right $ PushDeclined PushDeclinedData {code = Nothing, stderr = "", stdout = "Everything up-to-date\n"})
             declinedZero
+        let (rejected, _) = pushedWith (exitedWith (ExitedNonZero one) (porcelain "!")) Post
+        assertEqual
+            "a rejected ref is declined with git's exit code and its output"
+            (Right $ PushDeclined PushDeclinedData {code = Just one, stderr = "", stdout = porcelain "!"})
+            rejected
         let (dryAnswer, dryRan) = pushedWith (exitedWith (ExitedNonZero one) "") DryRun
         assertEqual "under DryRun no program runs" [] dryRan
         assertEqual "under DryRun the push answers taken" (Right PushTaken) dryAnswer
         let (_, postRan) = pushedWith (exitedWith ExitedZero (porcelain " ")) Post
         assertEqual
-            "under Post the push's argv, porcelain and no tags"
+            "under Post the push's argv, porcelain, no tags and no submodules"
             [ Argv
                 "git"
-                ["-C", "/w", "push", "--porcelain", "--no-follow-tags", "origin", "refs/heads/topic:refs/heads/topic"]
+                [ "-C"
+                , "/w"
+                , "push"
+                , "--porcelain"
+                , "--no-follow-tags"
+                , "--no-recurse-submodules"
+                , "origin"
+                , "refs/heads/topic:refs/heads/topic"
+                ]
             ]
             (map snd postRan)
     , testCase
@@ -1289,6 +1328,7 @@ updateTests =
                             , "push"
                             , "--porcelain"
                             , "--no-follow-tags"
+                            , "--no-recurse-submodules"
                             , "origin"
                             , "refs/heads/topic:refs/heads/topic"
                             ]

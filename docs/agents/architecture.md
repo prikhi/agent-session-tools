@@ -23,12 +23,13 @@ The same three layers at every level:
    design's remaining groups when their tickets land): gather facts
    through the effects, decide with a pure function over the typed facts
    (a plan or a verdict), carry the plan out through effects, return a
-   typed report. A command's reads that its commands share, made through
-   the effects and deciding nothing (`Gate.Internal.Read`,
-   `Checks.Internal.Read`, `Pull.Internal.Read`, and `pr update`'s read
-   of what the base gained, `Pull.Internal.ReadGained`), sit in this
-   layer under the command's Internal tree, imported by the command's
-   modules only.
+   typed report. A command's reads that its commands share, or that one
+   command's module splits out by topic for its size, made through the
+   effects and deciding nothing (`Gate.Internal.Read`,
+   `Checks.Internal.Read` and `Pull.Internal.Read`, shared;
+   `Pull.Internal.ReadGained`, `pr update`'s read of what the base
+   gained, split out of `Pull.Update`), sit in this layer under the
+   command's Internal tree, imported by the command's modules only.
 3. Pure decisions, in modules named for what they decide
    (`<Command>.Internal.*`: the command's own decisions, imported by the
    command's modules only; the pure `GitHub.Internal.Http.*` submodules,
@@ -58,7 +59,9 @@ The same three layers at every level:
    write, the branches its one fetch names, the step each pull request
    takes after the fetch (no merge base, nothing, a merge and a push of
    what was shown, a show), whether a merge git declined was a conflict,
-   the terms a commit's message holds, and what the base gained
+   the terms a commit's message holds, which commits a push would send
+   hold a term, the merges and the push a dry run would make, and what
+   the base gained
    (`Pull.Internal.Update`; which merge states it acts on is
    `GitHub.Types`' `isActedOn`, beside the type), what a show prints and
    how several shows are cut (`Pull.Internal.Shown`), which changed

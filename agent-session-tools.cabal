@@ -186,6 +186,7 @@ library
       AgentSessionTools.Pull.Types
       AgentSessionTools.Pull.Update
       AgentSessionTools.Pull.Update.Gained
+      AgentSessionTools.Pull.Update.Refusal
       AgentSessionTools.Pull.Update.Render
       AgentSessionTools.Pull.Update.Types
       AgentSessionTools.Render

@@ -55,6 +55,7 @@ module AgentSessionTools.Git
     , diffHunks
     , fileAt
     , commitsBeyond
+    , subjectsBeyond
     , mergeRemote
     , fetchBranchesRequests
 
@@ -144,6 +145,7 @@ import AgentSessionTools.Git.Effect
     , stagePaths
     , statusRows
     , statusRowsEachFile
+    , subjectsBeyond
     , trackedFiles
     , worktrees
     )
@@ -402,18 +404,15 @@ runGitProcess = interpret_ $ \case
     -- git-cat-file(1): blob prints the object as stored, no textconv; the
     -- path after the colon is taken as it is.
     FileAt root sha path -> git ReadFileAt root ["cat-file", "blob", sha.unSha <> ":" <> T.pack path]
-    -- git-log(1): --not before the tips excludes every commit they reach
-    -- (gitrevisions(7)); %B and log.showSignature=false as in
-    -- MessageOfCommit, read as CommitsSince's records are.
-    CommitsBeyond root head' tips ->
+    -- The arguments are logBeyondOrigin's; %B as in MessageOfCommit, read
+    -- as CommitsSince's records are.
+    CommitsBeyond root head' ->
         (>>= parsed ReadCommitsBeyond parseCommits)
-            <$> git
-                ReadCommitsBeyond
-                root
-                ( ["-c", "log.showSignature=false", "log", "-z", "--format=%H%n%B", head'.unSha, "--not"]
-                    <> map (.unSha) tips
-                    <> ["--"]
-                )
+            <$> git ReadCommitsBeyond root (logBeyondOrigin "%H%n%B" head')
+    -- The same commits with %s, read as RangeCommits' records are.
+    SubjectsBeyond root head' ->
+        (>>= parsed ReadSubjectsBeyond parseRangeCommits)
+            <$> git ReadSubjectsBeyond root (logBeyondOrigin "%H %s" head')
     -- git-merge(1): --ff fast-forwards where one fits and makes a merge
     -- commit otherwise, over a merge.ff setting that would refuse one;
     -- --commit and --no-squash make that commit over a branch's
@@ -441,6 +440,13 @@ runGitProcess = interpret_ $ \case
     remoteRef branch = "refs/remotes/origin/" <> branch.unBranch
     localRef branch = "refs/heads/" <> branch.unBranch
     refspec branch = "+" <> localRef branch <> ":" <> remoteRef branch
+    -- git-log(1): --not before --remotes=origin excludes every commit a ref
+    -- under refs/remotes/origin/ reaches (--remotes[=<pattern>]: a pattern
+    -- lacking ?, * or [ takes /* at its end); log.showSignature=false as in
+    -- MessageOfCommit.
+    logBeyondOrigin format head' =
+        ["-c", "log.showSignature=false", "log", "-z", "--format=" <> format]
+            <> [head'.unSha, "--not", "--remotes=origin", "--"]
     -- A write's answer, 'writeAnswer'.
     written = fmap writeAnswer
     -- A read that must exit zero: its stdout.

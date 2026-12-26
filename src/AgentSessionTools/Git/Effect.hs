@@ -11,7 +11,8 @@ a pull request's branch makes (the worktrees, a remote-tracking
 branch's tip, whether one commit is an ancestor of another, the merge
 base of two commits, the paths a diff of two commits changes, the
 first-parent commits of a range, a diff's hunks, a file at a commit,
-the commits a head holds beyond some tips, with their messages), and
+the commits a head holds that no remote-tracking ref of @origin@ holds,
+with their messages or their subjects), and
 the fetch of named branches, a read of the remote that writes the
 remote-tracking refs, with the requests it makes
 ('fetchBranchesRequests'); the two writes a commit of chosen paths
@@ -50,6 +51,7 @@ module AgentSessionTools.Git.Effect
     , diffHunks
     , fileAt
     , commitsBeyond
+    , subjectsBeyond
     , mergeRemote
     , fetchBranchesRequests
     ) where
@@ -138,9 +140,12 @@ data Git :: Effect where
     DiffHunks :: FilePath -> Sha -> Sha -> Git m (Either GitFailure [Hunk])
     -- | A file's text at a commit.
     FileAt :: FilePath -> Sha -> FilePath -> Git m (Either GitFailure Text)
-    -- | The commits a head holds that none of the tips holds, with their
-    -- messages.
-    CommitsBeyond :: FilePath -> Sha -> [Sha] -> Git m (Either GitFailure [Commit])
+    -- | The commits a head holds that no remote-tracking ref of @origin@
+    -- holds, with their messages.
+    CommitsBeyond :: FilePath -> Sha -> Git m (Either GitFailure [Commit])
+    -- | The commits a head holds that no remote-tracking ref of @origin@
+    -- holds, each with its subject.
+    SubjectsBeyond :: FilePath -> Sha -> Git m (Either GitFailure [RangeCommit])
     -- | Merge @origin/<branch>@ into @HEAD@.
     MergeRemote :: FilePath -> Branch -> Git m (Either GitFailure GitWriteExit)
 
@@ -337,12 +342,20 @@ fileAt :: (Git :> es) => FilePath -> Sha -> FilePath -> Eff es (Either GitFailur
 fileAt root sha path = send $ FileAt root sha path
 
 
--- | The commits the head reaches that none of the tips reaches, every
--- one and not the first parents alone, newest first, each with its
--- message as git stored it: the commits a push of the head sends when the
--- remote holds the tips.
-commitsBeyond :: (Git :> es) => FilePath -> Sha -> [Sha] -> Eff es (Either GitFailure [Commit])
-commitsBeyond root head' tips = send $ CommitsBeyond root head' tips
+-- | The commits the head reaches that no @refs/remotes/origin/*@ ref
+-- reaches, every one and not the first parents alone, newest first, each
+-- with its message as git stored it: the commits a push of the head sends
+-- that no branch of GitHub's, as fetched here, holds.
+commitsBeyond :: (Git :> es) => FilePath -> Sha -> Eff es (Either GitFailure [Commit])
+commitsBeyond root head' = send $ CommitsBeyond root head'
+
+
+-- | The commits the head reaches that no @refs/remotes/origin/*@ ref
+-- reaches, every one and not the first parents alone (a side branch a
+-- local merge brought in among them), newest first, each with its
+-- subject: the commits a push of the head sends, as a show lists them.
+subjectsBeyond :: (Git :> es) => FilePath -> Sha -> Eff es (Either GitFailure [RangeCommit])
+subjectsBeyond root head' = send $ SubjectsBeyond root head'
 
 
 -- | Merge @origin/<branch>@ into @HEAD@ in the directory's worktree, a

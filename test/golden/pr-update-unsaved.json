@@ -1,0 +1,55 @@
+{
+  "failedSave": 9,
+  "untried": [],
+  "report": {
+    "mode": "Post",
+    "pulls": [
+      {
+        "number": 7,
+        "outcome": {
+          "tag": "Shown",
+          "contents": {
+            "base": "main",
+            "headBranch": "topic",
+            "gained": {
+              "localCommits": [],
+              "remoteCommits": [],
+              "baseCommits": [{"sha": "d100000000000000000000000000000000000001", "subject": "Main moves"}],
+              "files": [
+                {"path": "docs/agents/cli.md", "sides": "BaseAlone"},
+                {"path": "src/a.hs", "sides": "BothSides"},
+                {"path": "README.md", "sides": "BaseAlone"}
+              ],
+              "ruleFiles": {"tag": "RulePathsUnset"},
+              "definitions": {"tag": "DefinitionsUnset"}
+            },
+            "printed": {"tag": "PrintedWhole"}
+          }
+        }
+      },
+      {
+        "number": 9,
+        "outcome": {
+          "tag": "Shown",
+          "contents": {
+            "base": "main",
+            "headBranch": "fix",
+            "gained": {
+              "localCommits": [],
+              "remoteCommits": [],
+              "baseCommits": [{"sha": "d100000000000000000000000000000000000001", "subject": "Main moves"}],
+              "files": [
+                {"path": "docs/agents/cli.md", "sides": "BaseAlone"},
+                {"path": "src/a.hs", "sides": "BaseAlone"},
+                {"path": "README.md", "sides": "BaseAlone"}
+              ],
+              "ruleFiles": {"tag": "RulePathsUnset"},
+              "definitions": {"tag": "DefinitionsUnset"}
+            },
+            "printed": {"tag": "PrintedWhole"}
+          }
+        }
+      }
+    ]
+  }
+}

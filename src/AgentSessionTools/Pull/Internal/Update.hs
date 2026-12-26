@@ -7,7 +7,9 @@ names ('fetchedBranches'), the step a pull request takes after the
 fetch ('updateStep', the first clause that fits winning: no merge base,
 up to date, merge and push what was shown, or show), what a merge
 git declined was ('mergeStopped'), the terms a commit's message holds
-('messageTerms'), and what the base gained
+('messageTerms') and which commits a push would send hold one
+('heldCommits'), the merges and the push a dry run would make
+('dryRunPlan'), and what the base gained
 ('baseGained', the definitions' files read first, 'definitionFiles').
 Pure.
 -}
@@ -23,6 +25,11 @@ module AgentSessionTools.Pull.Internal.Update
     , MergeStop (..)
     , mergeStopped
     , messageTerms
+    , heldCommits
+    , RemoteHeadFacts (..)
+    , DryRunFacts (..)
+    , DryRunPlan (..)
+    , dryRunPlan
     , definitionFiles
     , GainedFacts (..)
     , baseGained
@@ -31,7 +38,7 @@ module AgentSessionTools.Pull.Internal.Update
 import Data.List (find, nub, sortOn)
 import Data.List.NonEmpty (NonEmpty, nonEmpty)
 import Data.Map.Strict (Map)
-import Data.Maybe (listToMaybe)
+import Data.Maybe (isJust, listToMaybe)
 import Data.Text (Text)
 
 import Data.List.NonEmpty qualified as NE
@@ -41,7 +48,8 @@ import Data.Text qualified as T
 
 import AgentSessionTools.Commit.Types (TermOnLine (..))
 import AgentSessionTools.Git
-    ( GitDeclinedData
+    ( Commit (..)
+    , GitDeclinedData
     , Hunk (..)
     , HunkLine (..)
     , InProgress (..)
@@ -67,6 +75,7 @@ import AgentSessionTools.Pull.Update.Types
     , DefinitionLine (..)
     , Definitions (..)
     , GainedFile (..)
+    , HeldCommit (..)
     , MergeLeft (..)
     , RefusedPull (..)
     , RuleFiles (..)
@@ -243,6 +252,71 @@ mergeStopped stop = case nonEmpty [row.path | row <- stop.rows, isUnmerged row] 
 -- terms, it is the trailer on line 3.
 messageTerms :: [Term] -> Text -> Maybe (NonEmpty TermOnLine)
 messageTerms terms message = nonEmpty [TermOnLine {line = hit.line, term = hit.term} | hit <- everyHit terms message]
+
+
+-- | The commits whose messages hold a term, in the order given, each
+-- with its terms ('messageTerms'); 'Nothing' when none holds one. From
+-- two commits, @a@ whose message holds the attribution trailer on line 3
+-- and @b@ whose message holds no term, it is @a@ alone, with that trailer
+-- on line 3.
+heldCommits :: [Term] -> [Commit] -> Maybe (NonEmpty HeldCommit)
+heldCommits terms commits =
+    nonEmpty
+        [ HeldCommit {commit = commit.sha, terms = found}
+        | commit <- commits
+        , Just found <- [messageTerms terms commit.message]
+        ]
+
+
+-- | What a dry run read of the remote head when @HEAD@ lacks its tip.
+data RemoteHeadFacts = RemoteHeadFacts
+    { headBehind :: Bool
+    -- ^ Whether @HEAD@ is an ancestor of the remote head's tip.
+    , baseInRemote :: Bool
+    -- ^ Whether the remote head's tip holds the base's tip.
+    }
+    deriving stock (Eq, Show)
+
+
+-- | What a dry run's merge-and-push step reads.
+data DryRunFacts = DryRunFacts
+    { headBranch :: Branch
+    -- ^ The head branch, merged as @origin/\<head\>@.
+    , base :: Branch
+    -- ^ The base branch, merged as @origin/\<base\>@.
+    , baseInHead :: Bool
+    -- ^ Whether @HEAD@ holds the base's tip.
+    , remoteHead :: Maybe RemoteHeadFacts
+    -- ^ The remote head's facts; 'Nothing' when @HEAD@ holds its tip.
+    }
+    deriving stock (Eq, Show)
+
+
+-- | The merges and the push a dry run would make.
+data DryRunPlan = DryRunPlan
+    { merges :: [Branch]
+    -- ^ The remote branches it would merge, in order.
+    , pushes :: Bool
+    -- ^ Whether a push would follow; not when the merges would
+    -- fast-forward @HEAD@ to the remote head's tip.
+    }
+    deriving stock (Eq, Show)
+
+
+-- | The dry run's plan: the remote head's merge when @HEAD@ lacks its
+-- tip, then the base's when neither @HEAD@ nor the remote head holds the
+-- base's tip; a push unless @HEAD@ is behind the remote head and the
+-- remote head holds the base's tip (a fast-forward alone). From @topic@
+-- into @main@, @HEAD@ holding neither tip and the remote head not holding
+-- the base's, it is the merges @topic@ then @main@, and a push.
+dryRunPlan :: DryRunFacts -> DryRunPlan
+dryRunPlan facts =
+    DryRunPlan
+        { merges = [facts.headBranch | isJust facts.remoteHead] <> [facts.base | not facts.baseInHead, not baseInRemote]
+        , pushes = not $ maybe False (\remote -> remote.headBehind && remote.baseInRemote) facts.remoteHead
+        }
+  where
+    baseInRemote = maybe False (.baseInRemote) facts.remoteHead
 
 
 -- | The files among the hunks that some entry's @files@ pattern matches,

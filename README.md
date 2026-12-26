@@ -168,22 +168,31 @@ Eleven commands exist today:
   branch as origin holds it) and the worktree's `HEAD` unmoved, merges
   `origin/<head>`, then the base, reads the message of every commit the
   push would send for the private and attribution terms, and pushes, the
-  pre-push hook run. A term found holds that pull request's push: the
-  commit stays in `HEAD`, every later call checks it again, and the line
-  names how to mend the message (`git -C '<worktree>' commit --amend`
-  when the commit is `HEAD`) before calling again. A long show is cut
-  at 20,000 characters, each pull request's head part (its rule files,
-  the files both sides changed and the commits to push or merge first)
-  printed whole first; the lines left out are in the state file
-  `updates/<pr>.json`. A conflict stops that pull request with its
-  paths named and the merge left in progress: its line gives the
-  commands, each run in the worktree, to add the resolved paths and end
-  the merge with `git commit --no-edit`, after which `pr update N` shows
-  what is still to merge and the commits to push, and the call after
-  that pushes, or to abort the merge. A base or a `HEAD` that moved
-  since the show is shown again. `--dry-run` runs the reads and the
-  fetch, prints each show without saving it and reports each merge and
-  push it would make, making none.
+  pre-push hook run. A merge git declines otherwise, or a refused push,
+  prints git's output on that pull request's line, which names the next
+  step. A term found holds that pull request's push: the commit stays in
+  `HEAD`, every later push checks it again, the next call showing first
+  when `HEAD` moved, and the line names each commit holding a term and
+  the term, to be reworded by hand before calling again (a term a hook
+  adds comes back until the hook is mended). What the first call prints
+  is its show; a long show is cut at 20,000 characters over the run, the
+  first pull request's head part (its rule files, the files both sides
+  changed, the local commits the push would send and `origin/<head>`'s
+  commits `HEAD` lacks) printed whole whatever its size, each later head
+  part printed whole when it fits and else not printed and not saved, so
+  the next call shows it again; the lines left out of a printed show are
+  in the state file `updates/<pr>.json`, and under `--dry-run`, which
+  saves none, in the report of `pr update N --dry-run --json`. A conflict
+  stops that pull request with its paths named and the merge left in
+  progress: its line gives the commands, each run in the worktree, to add
+  the resolved paths and end the merge with `git commit --no-edit`, after
+  which `pr update N` shows what is still to merge and the commits to
+  push, and the call after that pushes, or to abort the merge. A base or
+  a `HEAD` that moved since the show is shown again. `--dry-run` runs the
+  reads and the fetch, and merges, pushes and saves nothing: a pull
+  request no saved show matches gets its show, printed and not saved, and
+  one a saved show matches is reported with each merge and push it would
+  make.
 - `transcript`: a session's own transcript, read from the jsonl the
   harness keeps and its subagents dir. `transcript usage SESSION` answers
   what the session cost: its tokens per model over its jsonl and every

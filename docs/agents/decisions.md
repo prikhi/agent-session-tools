@@ -10390,8 +10390,9 @@ What was built:
   merges the remote branch, then the base (`git merge --ff --commit
   --no-squash --no-edit`), reads the message of every commit the push
   would send for the private and attribution terms, and pushes (never
-  forced, no tag, the hooks run, its `--porcelain` line for the ref read
-  back) through the push's own posting effect (`AgentSessionTools.Git.Push`).
+  forced, no tag, no submodule, the hooks run, its `--porcelain` line for
+  the ref read back) through the push's own posting effect
+  (`AgentSessionTools.Git.Push`).
   A conflict stops that pull request with its files named and no push.
   `--dry-run` runs the reads, the fetch and the pre-checks and makes no
   merge, no push and no state file, its report naming each merge and
@@ -10417,13 +10418,14 @@ own worktree, the push, one line per pull request) entered the design;
 the `behind` mark per head; the show's printed form cut on a line
 boundary over every show of the run, each head part placed whole first
 (the first whatever its size, review round two), then the tails, the
-whole kept in the state file (review round one dropped the state
-file's twin, the whole under `--json`, since a second call with
+whole kept in the state file (review round one dropped the second place
+a cut line named, the whole under `--json`, since a second call with
 `--json` reads the saved tips and merges, so it shows nothing);
 the show's exit 0 with its next line, never 4, so a loop that calls
 again on 4 cannot merge what it never read; every refusal before the
 fetch, a missing merge base after it an outcome of exit 1; exit 5 for a
-read that fails after a write of the run; `--ff` on both merges (a
+read that fails after a write of the run (review round three narrowed
+it to a merge, a push or a saved state file, below); `--ff` on both merges (a
 reader's spike: under `merge.ff=only` a diverged merge exits 128);
 `GIT_TERMINAL_PROMPT=0` on the fetch and the push, `--no-tags` on the
 fetch; a
@@ -10457,7 +10459,7 @@ ref, read for its flag, is its read-back); "`commit` commits the named
 paths alone, refuses what a commit by path cannot do, and reads the
 commit back" (its Doubt on a term a commit-msg hook adds is met for
 every commit a push sends: before each push the run reads the message
-of each commit on neither remote tip, its merge commits, a hand-made
+of each commit no `origin/*` ref holds, its merge commits, a hand-made
 conflict merge and a local commit among them, for every profile's
 terms and the built-in ones, a hit ending that pull request, exit 1);
 "A branch
@@ -10519,7 +10521,11 @@ at the close's live push; a failed save after another prints the report
 with every show and exits 5, the saves made named, so a saved show was
 always printed, the kill between the save and the print aside (above);
 a remote head with no merge base with the base's tip has its files read
-from `HEAD`'s merge base, a shape no case reaches.
+from `HEAD`'s merge base, a shape a case of `Pull.UpdateTest` pins (an
+orphan commit as `origin/<head>`); an `origin/*` ref this checkout has
+not fetched lately holds fewer commits than GitHub's branch, so a
+commit GitHub already holds there can hold the push, the next fetch of
+that branch clearing it.
 
 Review round two (its dispositions under the run notes) changed the
 behaviour, each change seen red first: a save that fails answers with
@@ -10539,8 +10545,9 @@ origin/<base>`, read whole), before every push, merges or not, in place
 of round one's read of the run's own merge commits, which missed a
 local commit and a hand-made conflict merge; a merge that only
 fast-forwards `HEAD` to `origin/<head>` is up to date with no push (the
-Errors law's unchanged write), and the dry run, which reads whether it
-would, lists the base's merge only when neither `HEAD` nor the remote
+Errors law's unchanged write), and the dry run, which reads whether the
+merges would only fast-forward `HEAD` to `origin/<head>`, lists the
+base's merge only when neither `HEAD` nor the remote
 head holds the base's tip (round one's Doubt on that list closed); a
 worktree git lists whose directory is gone, a locked one included, is
 the `NoWorktree` refusal. The push effect answers a failure sum of its
@@ -10561,4 +10568,61 @@ builds the `pr` commands' inputs from values the wiring read and runs
 no IO, a helper beside `Console.AgentSessionTools.Setup`, not a second
 wiring module of the group, so the wiring limit binds
 `Console.AgentSessionTools.Command.Pull` alone and the law line "one
-wiring module per command group" stands as written.
+wiring module per command group" stands as written. Review round three
+moved `pr body N --current`'s input there too (`currentInput`), since it
+carries the state dir beside the repository and the number, the
+module's own rule for what it holds; that move, and no import form,
+keeps the wiring module under its limit, the second, qualified import
+round two had used for one field gone.
+
+Review round three (its dispositions under the run notes) changed the
+behaviour, each change seen red first. Exit 5 follows a merge, a push or
+a saved state file alone: a failure after the fetch alone, which moves
+the remote-tracking refs and `FETCH_HEAD` and nothing of the user's,
+exits as its failure does (6 for git, `doctor` next), its stop line the
+failure's own. This engages "A write's failure exits by its failure;
+every differing field is named", whose Refused line refused exit 5 for
+a write with no clear answer, the exit table's 6 saying retry: here 5
+follows writes git took or the disk holds, which the next call reads
+(the saved show, a moved `HEAD`), so the hand check comes first, while
+after the fetch alone the retry is safe, the next call fetching again;
+a dry run, which merges, pushes and saves nothing, never exits 5. The
+held-term line names no amend: it names each commit holding a term and
+the term, to be reworded by hand, only commits no `origin/*` ref holds
+being named, so the rewording rewrites nothing pushed. This engages the
+entry "`commit` commits the named paths alone, refuses what a commit by
+path cannot do, and reads the commit back": its Refused line refused an
+amend as the way out after a commit's bad message, and its Doubts
+record that an amend with a commit-msg hook in place kept the hook's
+term; a reader's spike found a bare `git commit --amend` under the
+harness's `GIT_EDITOR=true` keeping the message as it was, so the line
+names the rewording and says a hook's term comes back until the hook is
+mended. A failed save's report opens `FAIL`, naming the save that
+failed and the saves not tried (`UnsavedReport`, its `--json` form a
+golden), and the cut line of a show not saved names no state file. The
+show's local commits are read whole (`git log HEAD --not
+--remotes=origin`), never by first parent, so a side branch merged
+locally is shown before the push sends it. The push passes
+`--no-recurse-submodules` over a `push.recurseSubmodules` setting,
+which would push submodule commits no show named (a reader's spike).
+The term check reads the commits no `origin/*` ref holds (`HEAD --not
+--remotes=origin`), in place of round two's `HEAD --not origin/<head>
+origin/<base>`, so a commit already on another GitHub branch, which no
+rewording may touch, is never held. The dry run's merges and push are a
+pure decision (`dryRunPlan` in `Pull.Internal.Update`, beside
+`heldCommits`); the dry run reads two ancestries a real run does not
+(whether `HEAD` is an ancestor of `origin/<head>`, whether
+`origin/<head>` holds the base's tip), round two's ruling on its plan,
+so its report names no push the real run would not make. The refusal
+types moved by topic to `Pull.Update.Refusal`, re-exported by
+`Pull.Update.Types`, which the failed save's report took past the size
+limit.
+
+Two practice lines of `AGENTS.md` record the splits for size: a group
+may keep its exit lists and request counts in a `Cli.Internal.*` counts
+module the spec module re-exports (`Cli.Internal.PullCounts`, the
+Modules law's derive line and the command artifact line), and a
+command's help text in a `Cli.Internal.*` module
+(`Cli.Internal.PullUpdate`, the command artifact line), since
+`Cli/Pull.hs` passed the size limit with `pr update`'s help and the ties'
+lists, and a split by topic, never a cut of text, met it.

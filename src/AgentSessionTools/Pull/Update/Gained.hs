@@ -28,8 +28,9 @@ import AgentSessionTools.Pull.Types (currentBodyShown)
 -- the state file keeps it.
 data BaseGained = BaseGained
     { localCommits :: [RangeCommit]
-    -- ^ The worktree's commits @origin/\<head\>@ lacks, newest first
-    -- (first parent), which the push sends.
+    -- ^ The worktree's commits no @origin/*@ ref holds, newest first,
+    -- every one (a side branch merged here among them), which the push
+    -- sends.
     , remoteCommits :: [RangeCommit]
     -- ^ The remote head branch's commits @HEAD@ lacks, newest first
     -- (first parent), which merge first.
