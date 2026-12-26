@@ -1,5 +1,6 @@
-{- | A pull request's activity, its conversation alone, or its head's checks alone, as one query yields them:
-the pull request's own facts, its conversation comments within a window,
+{- | A pull request's activity, its conversation, its head's checks or its branches, as one query yields them:
+the pull request's own facts (its merge state among them), its
+conversation comments within a window,
 its submitted reviews, its review threads whole, the timeline items
 since the window and the head commit's checks ('PullActivity'), with
 the reads of a timeline event (the commit it is, 'commitOf'; the force
@@ -7,7 +8,9 @@ push it is, 'forcePushOf'; the login that put the pull request in a
 state, 'stateChangedBy'); the same query's comments, reviews and
 threads whole with no window, the
 timeline and the checks left out ('Conversation'); and the head commit's
-checks with the facts their reader needs, nothing else ('HeadChecks').
+checks with the facts their reader needs, nothing else ('HeadChecks');
+and the pull request's branches and merge state alone, with no
+connection ('PullBranches', where its head is, 'HeadRepository').
 The values these records share with the rest of the GitHub layer
 (logins, commit ids, sites, states) are in
 "AgentSessionTools.GitHub.Types". A comment, a review and a thread
@@ -18,6 +21,8 @@ module AgentSessionTools.GitHub.Activity
     ( PullActivity (..)
     , Conversation (..)
     , HeadChecks (..)
+    , PullBranches (..)
+    , HeadRepository (..)
     , Comment (..)
     , Review (..)
     , ReviewThread (..)
@@ -38,12 +43,13 @@ import Data.Time (UTCTime)
 import GHC.Generics (Generic)
 
 import AgentSessionTools.GitHub.Checks (CheckFacts, CheckName)
-import AgentSessionTools.GitHub.Pull (PullState (..))
+import AgentSessionTools.GitHub.Pull (PullHead, PullState (..))
 import AgentSessionTools.GitHub.Types
     ( Branch
     , CommentSite
     , LineStanding
     , Login
+    , MergeStateStatus
     , MergeableState
     , Readiness
     , ReviewState
@@ -67,6 +73,9 @@ data PullActivity = PullActivity
     -- ^ The branch it merges into.
     , mergeable :: MergeableState
     -- ^ Whether it can be merged, as GitHub last computed it.
+    , mergeState :: MergeStateStatus
+    -- ^ GitHub's merge state: @BEHIND@ when the head is out of date with
+    -- the base, @UNKNOWN@ while GitHub computes it.
     , url :: Url
     -- ^ Its page on the web.
     , comments :: [Comment]
@@ -122,6 +131,33 @@ data HeadChecks = HeadChecks
     -- it, in the rollup's order; empty while the commit has none.
     }
     deriving stock (Eq, Show)
+
+
+-- | A pull request's branches and its merge state, nothing else: what an
+-- update of its branch reads.
+data PullBranches = PullBranches
+    { state :: PullState
+    -- ^ Open, closed or merged.
+    , head :: PullHead
+    -- ^ The head branch, as its own repository names it, and its commit.
+    , headRepository :: HeadRepository
+    -- ^ Whether the head branch is in this repository.
+    , base :: Branch
+    -- ^ The branch the pull request merges into.
+    , mergeState :: MergeStateStatus
+    -- ^ GitHub's merge state, @BEHIND@ and @DIRTY@ among its values.
+    }
+    deriving stock (Eq, Show)
+
+
+-- | Where a pull request's head branch is (@isCrossRepository@ on the
+-- reference's @PullRequest@ object).
+data HeadRepository
+    = -- | In the repository the pull request is in.
+      HeadInThisRepository
+    | -- | In another one: a fork's branch.
+      HeadInAnotherRepository
+    deriving stock (Eq, Show, Bounded, Enum)
 
 
 -- | A comment in the conversation or in a review thread.

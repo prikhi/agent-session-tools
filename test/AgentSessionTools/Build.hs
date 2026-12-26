@@ -189,6 +189,7 @@ import AgentSessionTools.GitHub.Types
     , LineRef
     , LineStanding
     , Login
+    , MergeStateStatus (..)
     , MergeableState (..)
     , NodeId
     , NonZeroExit
@@ -409,9 +410,12 @@ thread path line resolution standing comments =
 -- the url follow it), its state, head and mergeable value, then its
 -- comments (newest first by update time, as the query yields them), its
 -- reviews, its threads, its timeline items (oldest first) and its
--- checks; ready, from a branch into main. Built whole: @comments@,
--- @state@ and @url@ name fields of several activity records, so a record
--- update would be ambiguous.
+-- checks; ready, from a branch into main; its merge state the one its
+-- mergeable value reads with when nothing else is in the way (@CLEAN@
+-- when mergeable, @DIRTY@ when conflicting, @UNKNOWN@ while not
+-- computed), so a case wanting @BEHIND@ updates the field. Built whole:
+-- @comments@, @state@ and @url@ name fields of several activity records,
+-- so a record update of those would be ambiguous.
 pullActivity
     :: Int
     -> PullState
@@ -431,6 +435,10 @@ pullActivity number state headSha mergeable comments reviews reviewThreads timel
         , headSha
         , base = branch "main"
         , mergeable
+        , mergeState = case mergeable of
+            Mergeable -> MergeClean
+            Conflicting -> MergeDirty
+            MergeableUnknown -> MergeUnknown
         , url = Url $ pullPage number
         , comments
         , reviews

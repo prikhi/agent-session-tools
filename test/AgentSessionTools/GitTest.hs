@@ -45,17 +45,21 @@ module AgentSessionTools.GitTest
     ( tests
     ) where
 
+import Data.Foldable (for_)
 import Data.Functor (void)
 import Data.List (sort, sortOn)
 import Data.List.NonEmpty (NonEmpty (..))
-import Data.Maybe (fromMaybe)
+import Data.Maybe (fromMaybe, listToMaybe)
 import Data.Text (Text)
-import Effectful (Eff, IOE, runEff)
+import Effectful (Eff, IOE, runEff, runPureEff)
+import Effectful.Dispatch.Dynamic (interpret_)
+import Effectful.State.Static.Local (State, modify, runState)
 import System.Directory
     ( createDirectory
     , createFileLink
     , getPermissions
     , removeDirectory
+    , removeDirectoryRecursive
     , removeFile
     , setOwnerExecutable
     , setPermissions
@@ -81,52 +85,85 @@ import AgentSessionTools.Git
     , GitOutputUnexpectedData (..)
     , GitRead (..)
     , GitWriteExit (..)
+    , Hunk (..)
+    , HunkLine (..)
     , InProgress (..)
+    , RangeCommit (..)
     , RemoteStanding (..)
     , StatusLetter (..)
     , StatusRow (..)
     , TrackedFile (..)
     , TrackedKind (..)
+    , Worktree (..)
     , addedFilesSince
     , addedLinesSince
     , branchStanding
     , changedFromHead
+    , changedNames
     , checkoutRoot
     , commitOnly
+    , commitsBeyond
     , commitsSince
     , currentBranch
     , defaultBaseRef
     , describeGitFailure
+    , diffHunks
     , directoryPrefix
+    , fetchBranches
+    , fileAt
     , gitFailureExit
     , headSha
+    , isAncestor
     , isStagedLetter
+    , isUnmerged
     , mergeBase
+    , mergeBaseOf
+    , mergeRemote
     , messageOfCommit
     , originUrl
     , parseAddedLines
     , parseCommits
+    , parseHunks
     , parseNulPaths
+    , parseRangeCommits
     , parseStatusRows
     , parseTrackedFiles
     , parseTrackedKind
+    , parseWorktrees
     , partialCommitBlock
     , pathsOfCommit
     , quotedByGit
+    , rangeCommits
+    , remoteTip
     , runGitProcess
     , stagePaths
     , statusLetter
     , statusLetterChar
     , statusRows
     , statusRowsEachFile
+    , subjectsBeyond
     , trackedFiles
     , withoutUserInfo
+    , worktrees
+    )
+import AgentSessionTools.Git.Push
+    ( GitPush
+    , GitPushFailure
+    , PushAnswer (..)
+    , PushDeclinedData (..)
+    , pushBranch
+    , runGitPushFor
+    , runGitPushProcess
     )
 import AgentSessionTools.GitHub.Types (NonZeroExit (unNonZeroExit), Sha (..), parseNonZeroExit)
+import AgentSessionTools.GitHub.Write (WriteMode (..))
 import AgentSessionTools.Process
     ( Argv (..)
-    , Process
+    , EnvironmentEdit (..)
+    , Finished (..)
+    , Process (..)
     , ProcessFailure (..)
+    , ProgramExit (..)
     , ProgramNotStartedData (..)
     , runProcessIO
     , runProgram
@@ -513,6 +550,17 @@ tests =
                     , (ReadCommitPaths, "paths the commit changes")
                     , (ReadCommitMessage, "commit's message")
                     , (ReadChangedFromHead, "named paths that differ from HEAD")
+                    , (ReadWorktrees, "listing the worktrees")
+                    , (ReadFetch, "fetching from origin")
+                    , (ReadRemoteTip, "remote-tracking branch's tip")
+                    , (ReadAncestry, "ancestor of another")
+                    , (ReadMergeBaseOf, "merge base of two commits")
+                    , (ReadChangedNames, "paths a diff of two commits changes")
+                    , (ReadRangeCommits, "commits of a range")
+                    , (ReadHunks, "diff's hunks")
+                    , (ReadFileAt, "file at a commit")
+                    , (ReadCommitsBeyond, "reading the commits a push would send")
+                    , (ReadSubjectsBeyond, "listing the commits a push would send")
                     ]
             map fst naming @?= [minBound .. maxBound]
             mapM_
@@ -524,6 +572,7 @@ tests =
             describes "not installed" notFound
             describes "could not be started: a fault" notStarted
         , testGroup "a commit of chosen paths" commitTests
+        , testGroup "an update of a branch" updateTests
         , testCase "every git failure exits 6, a read the tool could not make, by enumeration" $
             mapM_
                 (\failure -> assertEqual (show failure) Unreachable $ gitFailureExit failure)
@@ -555,6 +604,17 @@ tests =
         ReadCommitPaths -> once $ pathsOfCommit repo base
         ReadCommitMessage -> once $ messageOfCommit repo base
         ReadChangedFromHead -> once $ changedFromHead repo ("HEAD" :| ["MERGE_HEAD"])
+        ReadWorktrees -> once $ worktrees repo
+        ReadFetch -> once $ fetchBranches repo (branch "main" :| [])
+        ReadRemoteTip -> once $ remoteTip repo $ branch "main"
+        ReadAncestry -> once $ isAncestor repo base base
+        ReadMergeBaseOf -> once $ mergeBaseOf repo base base
+        ReadChangedNames -> once $ changedNames repo base base
+        ReadRangeCommits -> once $ rangeCommits repo base base
+        ReadHunks -> once $ diffHunks repo base base
+        ReadFileAt -> once $ fileAt repo base "README.md"
+        ReadCommitsBeyond -> once $ commitsBeyond repo base
+        ReadSubjectsBeyond -> once $ subjectsBeyond repo base
     -- One read's answer as a one-element list, its value dropped.
     once action = pure . void <$> run action
     -- A read that takes a base, with the base and with none.
@@ -572,8 +632,40 @@ tests =
 
 
 -- | The real git interpreter over the real programs.
-run :: Eff '[Git, Process, IOE] a -> IO a
-run = runEff . runProcessIO . runGitProcess
+run :: Eff '[GitPush, Git, Process, IOE] a -> IO a
+run = runEff . runProcessIO . runGitProcess . runGitPushProcess
+
+
+-- | The real git interpreter over a process interpreter that runs
+-- nothing: every program run is recorded with its environment edit, in
+-- order, and answers exit 0 with no output.
+asked :: Eff '[GitPush, Git, Process, State [(EnvironmentEdit, Argv)]] a -> [(EnvironmentEdit, Argv)]
+asked program = reverse $ snd $ runPureEff $ runState [] $ interpret_ record $ runGitProcess $ runGitPushProcess program
+  where
+    record :: Process m r -> Eff '[State [(EnvironmentEdit, Argv)]] r
+    record = \case
+        RunProgram edit argv -> do
+            modify ((edit, argv) :)
+            pure $ Right Finished {exit = ExitedZero, stdout = "", stderr = ""}
+        StartDetached argv _ -> pure $ Left $ ProgramNotFound argv.program
+        RunLogged _ _ -> pure $ Left $ ProgramNotFound "git"
+
+
+-- | The push of @topic@ from @\/w@ through the mode's interpreter
+-- ('runGitPushFor'), over a process interpreter that records every
+-- program run and answers each with the end given: the push's answer and
+-- the runs, in order.
+pushedWith :: Finished -> WriteMode -> (Either GitPushFailure PushAnswer, [(EnvironmentEdit, Argv)])
+pushedWith finished mode = (answer, reverse ran)
+  where
+    (answer, ran) = runPureEff $ runState [] $ interpret_ record $ runGitPushFor mode $ pushBranch "/w" $ branch "topic"
+    record :: Process m r -> Eff '[State [(EnvironmentEdit, Argv)]] r
+    record = \case
+        RunProgram edit argv -> do
+            modify ((edit, argv) :)
+            pure $ Right finished
+        StartDetached argv _ -> pure $ Left $ ProgramNotFound argv.program
+        RunLogged _ _ -> pure $ Left $ ProgramNotFound "git"
 
 
 -- | The reads and the two writes a commit of chosen paths makes, against
@@ -837,6 +929,471 @@ commitTests =
             intendedSha <- assertRight =<< run (headSha repo)
             assertEqual "the commit of g/z alone holds g's removal" (Right ["g", "g/z"])
                 =<< run (pathsOfCommit repo intendedSha)
+    ]
+
+
+-- | The reads and the writes an update of a pull request's branch makes,
+-- against real git: the worktrees, the fetch (a single-branch clone's
+-- @origin/\<base\>@ made and moved by the explicit refspec), a tip, the
+-- ancestry, the merge bases, the names and hunks of a diff, the
+-- first-parent commits of a range, a file at a commit, the merges (a
+-- fast-forward, a merge commit, a conflict) and the pushes (taken, and
+-- refused as no fast-forward), and the parsers of what they print.
+updateTests :: [TestTree]
+updateTests =
+    [ testCase "the worktrees: the main checkout on main, a linked one on its branch, a detached one with none" $
+        withScratchRepo $ \repo -> do
+            _ <- readyForTheTool repo
+            let linked = takeDirectory repo </> "linked"
+                detached = takeDirectory repo </> "detached"
+            _ <- gitIn repo ["worktree", "add", "-q", "-b", "topic", T.pack linked]
+            _ <- gitIn repo ["worktree", "add", "-q", "--detach", T.pack detached]
+            listed <- assertRight =<< run (worktrees repo)
+            assertEqual
+                "the main worktree first, with its branch"
+                (Just (repo, Just $ branch "main"))
+                (listToMaybe [(found.path, found.branch) | found <- listed])
+            assertEqual
+                "each linked worktree with its branch, none when detached"
+                [(detached, Nothing), (linked, Just $ branch "topic")]
+                (sort [(found.path, found.branch) | found <- drop 1 listed])
+    , testCase "a worktree whose directory was removed (git lists it prunable) is not listed" $
+        withScratchRepo $ \repo -> do
+            _ <- readyForTheTool repo
+            let gone = takeDirectory repo </> "gone"
+            _ <- gitIn repo ["worktree", "add", "-q", "-b", "topic", T.pack gone]
+            removeDirectoryRecursive gone
+            listed <- assertRight =<< run (worktrees repo)
+            assertEqual "the main checkout alone: no worktree in a directory that is gone" [repo] (map (.path) listed)
+    , testCase
+        ( "the fetch writes origin/<branch> by its explicit refspec in a single-branch clone, where a plain"
+            <> " fetch never names the base; a branch origin lacks fails with git's line"
+        )
+        $ withScratchRepo
+        $ \repo -> do
+            _ <- readyForTheTool repo
+            _ <- gitIn repo ["checkout", "-q", "-b", "feature"]
+            writeIn repo "f.txt" "f\n"
+            _ <- commitIn repo "Feature"
+            _ <- gitIn repo ["push", "-q", "origin", "feature"]
+            let clone = takeDirectory repo </> "single"
+                origin = takeDirectory repo </> "origin.git"
+            _ <-
+                gitIn
+                    (takeDirectory repo)
+                    [ "clone"
+                    , "-q"
+                    , "--origin"
+                    , "origin"
+                    , "--single-branch"
+                    , "--branch"
+                    , "feature"
+                    , T.pack origin
+                    , T.pack clone
+                    ]
+            _ <- readyForTheTool clone
+            before <- run (remoteTip clone $ branch "main")
+            assertEqual
+                "the single-branch clone has no origin/main before the fetch"
+                True
+                (either (const True) (const False) before)
+            _ <- gitIn repo ["checkout", "-q", "main"]
+            writeIn repo "m.txt" "m\n"
+            moved <- commitIn repo "Main moves"
+            _ <- gitIn repo ["push", "-q", "origin", "main"]
+            run (fetchBranches clone (branch "main" :| [branch "feature"])) >>= (@?= Right ())
+            run (remoteTip clone $ branch "main") >>= (@?= Right moved)
+            refused <- run $ fetchBranches clone (branch "nope" :| [])
+            case refused of
+                Left (GitExited exited) -> do
+                    exited.read @?= ReadFetch
+                    assertContains "couldn't find remote ref" exited.line
+                other -> assertFailure $ "expected the fetch refused, got " <> show other
+    , testCase "a remote tip read; a ref not there fails the read" $
+        withScratchRepo $ \repo -> do
+            _ <- readyForTheTool repo
+            base <- assertRight =<< run (headSha repo)
+            run (remoteTip repo $ branch "main") >>= (@?= Right base)
+            missing <- run $ remoteTip repo $ branch "nope"
+            assertEqual "the read of origin/nope fails as ReadRemoteTip" (Just ReadRemoteTip) $ case missing of
+                Left (GitExited exited) -> Just exited.read
+                _ -> Nothing
+    , testCase "ancestry both ways, the merge base of two commits, and none across unrelated histories" $
+        withScratchRepo $ \repo -> do
+            _ <- readyForTheTool repo
+            base <- assertRight =<< run (headSha repo)
+            writeIn repo "a.txt" "a\n"
+            next <- commitIn repo "Next"
+            run (isAncestor repo base next) >>= (@?= Right True)
+            run (isAncestor repo next base) >>= (@?= Right False)
+            run (isAncestor repo base base) >>= (@?= Right True)
+            run (mergeBaseOf repo next base) >>= (@?= Right (Just base))
+            _ <- gitIn repo ["checkout", "-q", "--orphan", "alone"]
+            _ <- gitIn repo ["rm", "-q", "-rf", "."]
+            writeIn repo "x.txt" "x\n"
+            alone <- commitIn repo "Alone"
+            run (mergeBaseOf repo alone base) >>= (@?= Right Nothing)
+    , testCase
+        ( "a range's first-parent commits, newest first, one per merge; the names a diff of two commits changes;"
+            <> " a file at a commit, and a path it lacks failing the read"
+        )
+        $ withScratchRepo
+        $ \repo -> do
+            _ <- readyForTheTool repo
+            base <- assertRight =<< run (headSha repo)
+            _ <- gitIn repo ["checkout", "-q", "-b", "side"]
+            writeIn repo "s.txt" "s\n"
+            _ <- commitIn repo "Side work"
+            _ <- gitIn repo ["checkout", "-q", "main"]
+            writeIn repo "m.txt" "m\n"
+            mainWork <- commitIn repo "Main work"
+            _ <- gitIn repo ["merge", "-q", "--no-ff", "--no-edit", "side"]
+            merged <- assertRight =<< run (headSha repo)
+            commits <- assertRight =<< run (rangeCommits repo base merged)
+            assertEqual
+                "the merge, then the first parent's own commit; the side's commit left out"
+                [merged, mainWork]
+                (map (.sha) commits)
+            assertEqual "each with its subject" ["Merge branch 'side'", "Main work"] (map (.subject) commits)
+            names <- assertRight =<< run (changedNames repo base merged)
+            sort names @?= ["m.txt", "s.txt"]
+            run (fileAt repo merged "m.txt") >>= (@?= Right "m\n")
+            missing <- run $ fileAt repo base "m.txt"
+            assertEqual "a path the commit lacks fails as ReadFileAt" (Just ReadFileAt) $ case missing of
+                Left (GitExited exited) -> Just exited.read
+                _ -> Nothing
+    , testCase "a diff's hunks: each added line at its number, a removal's hunk with none, a deleted file left out" $
+        withScratchRepo $ \repo -> do
+            _ <- readyForTheTool repo
+            writeIn repo "a.hs" "one\ntwo\nthree\nfour\n"
+            writeIn repo "gone.txt" "gone\n"
+            before <- commitIn repo "Before"
+            writeIn repo "a.hs" "one\nTWO\nthree\n"
+            removeFile $ repo </> "gone.txt"
+            after <- commitIn repo "After"
+            hunks <- assertRight =<< run (diffHunks repo before after)
+            assertEqual
+                ( "a.hs: line 2 replaced, line 4 removed (a removal's hunk starts at the line before the removed one,"
+                    <> " -U0); gone.txt holds no hunk kept"
+                )
+                [("a.hs", 2, 1, [HunkLine 2 "TWO"]), ("a.hs", 3, 0, [])]
+                [(hunk.file, hunk.newStart, hunk.newCount, hunk.added) | hunk <- hunks]
+    , testCase "a diff's hunks stay apart, with no context line, under the repository's diff.interHunkContext" $
+        withScratchRepo $ \repo -> do
+            _ <- readyForTheTool repo
+            _ <- gitIn repo ["config", "diff.interHunkContext", "5"]
+            writeIn repo "a.hs" "1\n2\n3\n4\n5\n"
+            before <- commitIn repo "Before"
+            writeIn repo "a.hs" "ONE\n2\n3\n4\nFIVE\n"
+            after <- commitIn repo "After"
+            hunks <- assertRight =<< run (diffHunks repo before after)
+            assertEqual
+                "two hunks, each its changed line alone, though the config would join them"
+                [("a.hs", 1, 1, [HunkLine 1 "ONE"]), ("a.hs", 5, 1, [HunkLine 5 "FIVE"])]
+                [(hunk.file, hunk.newStart, hunk.newCount, hunk.added) | hunk <- hunks]
+    , testCase "a merge commits over the branch's mergeOptions --no-commit, and over --squash" $
+        withScratchRepo $ \repo -> do
+            _ <- readyForTheTool repo
+            _ <- gitIn repo ["checkout", "-q", "-b", "topic"]
+            writeIn repo "t.txt" "t\n"
+            _ <- commitIn repo "Topic work"
+            let mergeUnder option file = do
+                    _ <- gitIn repo ["checkout", "-q", "main"]
+                    writeIn repo file "m\n"
+                    _ <- commitIn repo "Main moves"
+                    _ <- gitIn repo ["push", "-q", "origin", "main"]
+                    _ <- gitIn repo ["checkout", "-q", "topic"]
+                    _ <- gitIn repo ["config", "branch.topic.mergeOptions", option]
+                    before <- assertRight =<< run (headSha repo)
+                    run (mergeRemote repo $ branch "main") >>= (@?= Right WriteTaken)
+                    after <- assertRight =<< run (headSha repo)
+                    assertEqual ("HEAD moved to the merge commit under " <> T.unpack option) True (after /= before)
+                    inProgress <- run (partialCommitBlock repo)
+                    assertEqual ("no merge left in progress under " <> T.unpack option) (Right Nothing) inProgress
+            mergeUnder "--no-commit" "m.txt"
+            mergeUnder "--squash" "n.txt"
+    , testCase
+        ( "a merge of origin/<b>: a fast-forward, a merge commit with git's message, and a conflict left in"
+            <> " progress with its unmerged rows"
+        )
+        $ withScratchRepo
+        $ \repo -> do
+            _ <- readyForTheTool repo
+            -- origin/main moves ahead: HEAD fast-forwards to it.
+            _ <- gitIn repo ["checkout", "-q", "-b", "topic"]
+            _ <- gitIn repo ["checkout", "-q", "main"]
+            writeIn repo "m.txt" "m\n"
+            ahead <- commitIn repo "Ahead"
+            _ <- gitIn repo ["push", "-q", "origin", "main"]
+            _ <- gitIn repo ["checkout", "-q", "topic"]
+            run (mergeRemote repo $ branch "main") >>= (@?= Right WriteTaken)
+            run (headSha repo) >>= (@?= Right ahead)
+            -- Both sides move: a merge commit, its message git's own.
+            writeIn repo "t.txt" "t\n"
+            _ <- commitIn repo "Topic work"
+            _ <- gitIn repo ["checkout", "-q", "main"]
+            writeIn repo "n.txt" "n\n"
+            _ <- commitIn repo "More main"
+            _ <- gitIn repo ["push", "-q", "origin", "main"]
+            _ <- gitIn repo ["checkout", "-q", "topic"]
+            run (mergeRemote repo $ branch "main") >>= (@?= Right WriteTaken)
+            mergeCommit <- assertRight =<< run (headSha repo)
+            message <- assertRight =<< run (messageOfCommit repo mergeCommit)
+            assertContains "origin/main" message
+            -- The same line changed on both sides: a conflict, left in progress.
+            writeIn repo "README.md" "topic's line\n"
+            _ <- commitIn repo "Topic's readme"
+            _ <- gitIn repo ["checkout", "-q", "main"]
+            writeIn repo "README.md" "main's line\n"
+            _ <- commitIn repo "Main's readme"
+            _ <- gitIn repo ["push", "-q", "origin", "main"]
+            _ <- gitIn repo ["checkout", "-q", "topic"]
+            conflict <- assertRight =<< run (mergeRemote repo $ branch "main")
+            case conflict of
+                WriteDeclined declined -> declined.code.unNonZeroExit @?= 1
+                WriteTaken -> assertFailure "expected the conflicting merge declined"
+            run (partialCommitBlock repo) >>= (@?= Right (Just MergeInProgress))
+            rows <- assertRight =<< run (statusRows repo)
+            assertEqual "README.md is unmerged" ["README.md"] [row.path | row <- rows, isUnmerged row]
+    , testCase "a push: taken, moving origin's branch; a branch behind origin's refused, never forced" $
+        withScratchRepo $ \repo -> do
+            _ <- readyForTheTool repo
+            writeIn repo "a.txt" "a\n"
+            pushedHead <- commitIn repo "To push"
+            run (pushBranch repo $ branch "main") >>= (@?= Right PushTaken)
+            run (fetchBranches repo (branch "main" :| [])) >>= (@?= Right ())
+            run (remoteTip repo $ branch "main") >>= (@?= Right pushedHead)
+            let origin = takeDirectory repo </> "origin.git"
+                originMain = T.strip <$> gitIn origin ["rev-parse", "refs/heads/main"]
+            _ <- gitIn repo ["reset", "-q", "--hard", "HEAD~1"]
+            writeIn repo "b.txt" "b\n"
+            _ <- commitIn repo "Diverged"
+            refused <- assertRight =<< run (pushBranch repo $ branch "main")
+            case refused of
+                PushDeclined declined -> do
+                    assertContains "rejected" declined.stderr
+                    assertContains "!\trefs/heads/main:refs/heads/main" declined.stdout
+                PushTaken -> assertFailure "expected the diverged push refused"
+            originMain >>= assertEqual "origin's own main still the pushed head, never forced" pushedHead.unSha
+    , testCase "a push sends no tag, under a push.followTags setting that would send the annotated ones" $
+        withScratchRepo $ \repo -> do
+            _ <- readyForTheTool repo
+            _ <- gitIn repo ["config", "--local", "push.followTags", "true"]
+            writeIn repo "t.txt" "t\n"
+            _ <- commitIn repo "Tagged"
+            _ <- gitIn repo ["tag", "-a", "-m", "Local tag", "local-only"]
+            run (pushBranch repo $ branch "main") >>= (@?= Right PushTaken)
+            let origin = takeDirectory repo </> "origin.git"
+            tags <- gitIn origin ["tag", "--list"]
+            assertEqual "origin holds no tag after the push" "" (T.strip tags)
+    , testCase
+        ( "the commits a push would send: the local commits, the merges and an unpushed side branch's, never a"
+            <> " commit an origin branch holds"
+        )
+        $ withScratchRepo
+        $ \repo -> do
+            _ <- readyForTheTool repo
+            _ <- gitIn repo ["checkout", "-q", "-b", "topic"]
+            writeIn repo "t.txt" "t\n"
+            local <- commitIn repo "Local work"
+            _ <- gitIn repo ["checkout", "-q", "-b", "side", "main"]
+            writeIn repo "s.txt" "s\n"
+            sideWork <- commitIn repo "Side work"
+            _ <- gitIn repo ["checkout", "-q", "main"]
+            writeIn repo "m.txt" "m\n"
+            mainWork <- commitIn repo "Main work"
+            _ <- gitIn repo ["push", "-q", "origin", "main"]
+            _ <- gitIn repo ["checkout", "-q", "-b", "other"]
+            writeIn repo "o.txt" "o\n"
+            otherWork <- commitIn repo "Other work"
+            _ <- gitIn repo ["push", "-q", "origin", "other"]
+            _ <- gitIn repo ["checkout", "-q", "topic"]
+            _ <- gitIn repo ["merge", "-q", "--no-edit", "main"]
+            mainMerge <- assertRight =<< run (headSha repo)
+            _ <- gitIn repo ["merge", "-q", "--no-edit", "other"]
+            otherMerge <- assertRight =<< run (headSha repo)
+            _ <- gitIn repo ["merge", "-q", "--no-edit", "side"]
+            sideMerge <- assertRight =<< run (headSha repo)
+            sent <- assertRight =<< run (commitsBeyond repo sideMerge)
+            let expected = sort [sideMerge, otherMerge, mainMerge, sideWork, local]
+            assertEqual "the merges, the local and the side commit; not main's or other's" expected (sort $ map (.sha) sent)
+            assertEqual
+                "neither origin branch's commit read"
+                []
+                (filter (`elem` [mainWork, otherWork]) $ map (.sha) sent)
+            let mergeMessage = listToMaybe [commit.message | commit <- sent, commit.sha == mainMerge]
+            assertContains "Merge branch" $ fromMaybe "" mergeMessage
+            listed <- assertRight =<< run (subjectsBeyond repo sideMerge)
+            assertEqual "the same commits, every one, listed with subjects" expected (sort $ map (.sha) listed)
+            assertEqual
+                "the side branch's commit by its subject"
+                [RangeCommit sideWork "Side work"]
+                (filter ((== sideWork) . (.sha)) listed)
+    , testCase "the push's answer, from git's exit and its porcelain line for the ref, under each mode" $ do
+        let porcelain flag = "To /o.git\n" <> flag <> "\trefs/heads/topic:refs/heads/topic\ta..b\nDone\n"
+            exitedWith code out = Finished {exit = code, stdout = out, stderr = ""}
+            one = fromMaybe (error "1 is nonzero") $ parseNonZeroExit 1
+            answers =
+                [ ("a pushed fast-forward", exitedWith ExitedZero (porcelain " "), True)
+                , ("a pushed new ref", exitedWith ExitedZero (porcelain "*"), True)
+                , ("a ref up to date", exitedWith ExitedZero (porcelain "="), True)
+                , ("a rejected ref", exitedWith (ExitedNonZero one) (porcelain "!"), False)
+                , ("a forced update, never asked for", exitedWith ExitedZero (porcelain "+"), False)
+                , ("exit 0 with no line for the ref", exitedWith ExitedZero "Everything up-to-date\n", False)
+                , ("another ref's line", exitedWith ExitedZero " \trefs/heads/x:refs/heads/x\ta..b\n", False)
+                ]
+        for_ answers $ \(name, finished, taken) -> do
+            let (answer, ran) = pushedWith finished Post
+            assertEqual ("one push run for " <> name) 1 (length ran)
+            assertEqual ("taken or not for " <> name) (Right taken) ((== PushTaken) <$> answer)
+        let (declinedZero, _) = pushedWith (exitedWith ExitedZero "Everything up-to-date\n") Post
+        assertEqual
+            "exit 0 with no line for the ref is declined with no code"
+            (Right $ PushDeclined PushDeclinedData {code = Nothing, stderr = "", stdout = "Everything up-to-date\n"})
+            declinedZero
+        let (rejected, _) = pushedWith (exitedWith (ExitedNonZero one) (porcelain "!")) Post
+        assertEqual
+            "a rejected ref is declined with git's exit code and its output"
+            (Right $ PushDeclined PushDeclinedData {code = Just one, stderr = "", stdout = porcelain "!"})
+            rejected
+        let (dryAnswer, dryRan) = pushedWith (exitedWith (ExitedNonZero one) "") DryRun
+        assertEqual "under DryRun no program runs" [] dryRan
+        assertEqual "under DryRun the push answers taken" (Right PushTaken) dryAnswer
+        let (_, postRan) = pushedWith (exitedWith ExitedZero (porcelain " ")) Post
+        assertEqual
+            "under Post the push's argv, porcelain, no tags and no submodules"
+            [ Argv
+                "git"
+                [ "-C"
+                , "/w"
+                , "push"
+                , "--porcelain"
+                , "--no-follow-tags"
+                , "--no-recurse-submodules"
+                , "origin"
+                , "refs/heads/topic:refs/heads/topic"
+                ]
+            ]
+            (map snd postRan)
+    , testCase
+        ( "the argv and environment git is run with: the fetch and the push with git's prompt off, the fetch with"
+            <> " no tag and a refspec per branch, the merge a fast-forward where one fits with git's message and a"
+            <> " commit whatever mergeOptions say, the push unforced, the diff reads every submodule's"
+        )
+        $ do
+            let noPrompt = EnvironmentEdit {removed = [], set = [("GIT_TERMINAL_PROMPT", "0")]}
+                noEdit = EnvironmentEdit {removed = [], set = []}
+                (from, to) = (fullSha "a", fullSha "b")
+                ran =
+                    asked $ do
+                        _ <- fetchBranches "/w" (branch "main" :| [branch "topic"])
+                        _ <- mergeRemote "/w" $ branch "main"
+                        _ <- pushBranch "/w" $ branch "topic"
+                        _ <- changedNames "/w" from to
+                        diffHunks "/w" from to
+            ran
+                @?= [
+                        ( noPrompt
+                        , Argv
+                            "git"
+                            [ "-C"
+                            , "/w"
+                            , "fetch"
+                            , "--no-tags"
+                            , "origin"
+                            , "+refs/heads/main:refs/remotes/origin/main"
+                            , "+refs/heads/topic:refs/remotes/origin/topic"
+                            ]
+                        )
+                    ,
+                        ( noEdit
+                        , Argv
+                            "git"
+                            [ "-C"
+                            , "/w"
+                            , "merge"
+                            , "--ff"
+                            , "--commit"
+                            , "--no-squash"
+                            , "--no-edit"
+                            , "refs/remotes/origin/main"
+                            ]
+                        )
+                    ,
+                        ( noPrompt
+                        , Argv
+                            "git"
+                            [ "-C"
+                            , "/w"
+                            , "push"
+                            , "--porcelain"
+                            , "--no-follow-tags"
+                            , "--no-recurse-submodules"
+                            , "origin"
+                            , "refs/heads/topic:refs/heads/topic"
+                            ]
+                        )
+                    ,
+                        ( noEdit
+                        , Argv
+                            "git"
+                            [ "-C"
+                            , "/w"
+                            , "diff"
+                            , "-z"
+                            , "--name-only"
+                            , "--no-renames"
+                            , "--ignore-submodules=none"
+                            , from.unSha
+                            , to.unSha
+                            , "--"
+                            ]
+                        )
+                    ,
+                        ( noEdit
+                        , Argv
+                            "git"
+                            [ "-C"
+                            , "/w"
+                            , "-c"
+                            , "core.quotePath=false"
+                            , "-c"
+                            , "diff.suppressBlankEmpty=false"
+                            , "diff"
+                            , "-U0"
+                            , "--inter-hunk-context=0"
+                            , "--no-prefix"
+                            , "--no-color"
+                            , "--no-ext-diff"
+                            , "--no-textconv"
+                            , "--no-renames"
+                            , "--submodule=short"
+                            , "--ignore-submodules=none"
+                            , from.unSha
+                            , to.unSha
+                            , "--"
+                            ]
+                        )
+                    ]
+    , testCase "the worktrees' porcelain record, a range's commit line and a -U0 hunk, parsed; bad ones refused" $ do
+        parseWorktrees "worktree /w\0HEAD a\0branch refs/heads/main\0\0worktree /w/t\0HEAD b\0detached\0\0"
+            @?= Right [Worktree "/w" (Just $ branch "main"), Worktree "/w/t" Nothing]
+        parseWorktrees "HEAD a\0\0" @?= Left "not a worktree record: HEAD a"
+        assertEqual
+            "a record git marks prunable is left out"
+            (Right [Worktree "/w" (Just $ branch "main")])
+            ( parseWorktrees $
+                "worktree /w\0HEAD a\0branch refs/heads/main\0\0worktree /gone\0HEAD b\0branch refs/heads/topic\0"
+                    <> "prunable gitdir file points to non-existent location\0\0"
+            )
+        let sha = fullSha "a"
+        parseRangeCommits (sha.unSha <> " Add a\0" <> sha.unSha <> " \0")
+            @?= Right [RangeCommit sha "Add a", RangeCommit sha ""]
+        parseRangeCommits "nonsense here\0" @?= Left "not a full commit id (40 lowercase hex digits): nonsense"
+        parseHunks "diff --git a.hs a.hs\n--- a.hs\n+++ a.hs\n@@ -3 +3,2 @@ f\n-old\n+new\n+more\n@@ -9 +10,0 @@\n-x\n"
+            @?= Right [Hunk "a.hs" 3 2 [HunkLine 3 "new", HunkLine 4 "more"], Hunk "a.hs" 10 0 []]
+        parseHunks "+++ /dev/null\n@@ -1 +0,0 @@\n-gone\n" @?= Right []
+        parseHunks "+++ a.hs\n@@ nonsense @@\n" @?= Left "not a hunk header: @@ nonsense @@"
     ]
 
 

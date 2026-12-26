@@ -8,13 +8,17 @@ the window and edited inside it, a human's old comment, an older one the
 window cuts, an approval and two older reviews, a new thread and a reply
 on a resolved one whose resolver is now named, a plain push of one
 commit, a red required check, an optional red one and a conflict; pull
-request 8 with a force push, a first required check and an uncomputed
-mergeable value. The later world adds pull request 6 reopened, pull
-request 7 closed with its thread resolved and pull request 8 merged.
+request 8 with a force push, a first required check, a first mergeable
+value and a merge state behind its base. The later world adds pull
+request 6 reopened, pull request 7 closed with its thread resolved and
+pull request 8 merged, its mergeable value not computed.
 Cases: the first poll's report and its golden, the state file and its
 golden, the second poll reporting nothing, the later poll's report and
-its golden, @UNKNOWN@ as nothing and never saved over a known value, the
-wait on the fake clock (woken by an approval; the bound with the held
+its golden, the behind item through a push and again (with @UNKNOWN@
+and @CLEAN@ reads between) and from a version-1 file lacking its mark,
+@UNKNOWN@ as nothing and never saved over a known value, the
+wait on the fake clock (woken by an approval, and by the pull request
+going behind its base; the bound with the held
 items, exit 4, the waits' sum, the remainder; every item under @--wake
 all@; nothing open ending the wait at once; a mixed set waiting on; a
 standing red not waking, a second red and a head move waking), @--since@
@@ -24,13 +28,14 @@ poll's, the request counts against the fakes' calls, the failures with
 their exits and what is written, the exit list tied both ways, the
 help's state file tied to the path rule, and the text form (the verdict
 words per ending, the heading, every kind's line, the fold, the cut at
-its boundary, the next line).
+its boundary, the next lines: @pr update N@ after a behind item and a
+@CONFLICTING@ one, under the profile, and the bound's).
 -}
 module AgentSessionTools.WatchTest
     ( tests
     ) where
 
-import Data.Aeson (Value)
+import Data.Aeson (Object, Value)
 import Data.ByteString (ByteString)
 import Data.List (nub)
 import Data.Time (NominalDiffTime, UTCTime (..), addUTCTime, fromGregorian)
@@ -38,9 +43,10 @@ import Effectful (Eff, runPureEff)
 import Effectful.State.Static.Local (State)
 import System.FilePath ((</>))
 import Test.Tasty (TestTree, localOption, mkTimeout, testGroup)
-import Test.Tasty.HUnit (assertFailure, testCase, (@?=))
+import Test.Tasty.HUnit (assertEqual, assertFailure, testCase, (@?=))
 
 import Data.Aeson qualified as Aeson
+import Data.Aeson.KeyMap qualified as KeyMap
 import Data.ByteString.Lazy qualified as LBS
 import Data.List.NonEmpty qualified as NE
 import Data.Map.Strict qualified as Map
@@ -48,7 +54,8 @@ import Data.Text qualified as T
 
 import AgentSessionTools.Assert (assertContains, assertLastLine, assertNotContains, assertRight, assertVerdictAscii)
 import AgentSessionTools.Build
-    ( checkRun
+    ( branch
+    , checkRun
     , closing
     , committed
     , conversationComment
@@ -85,7 +92,7 @@ import AgentSessionTools.Files (FileProblem (..), Files)
 import AgentSessionTools.GitHub.Activity
     ( Check (..)
     , Comment (..)
-    , PullActivity
+    , PullActivity (mergeState)
     , Requirement (..)
     , Review (..)
     , ReviewThread (..)
@@ -106,6 +113,7 @@ import AgentSessionTools.GitHub.Pull (PullState (..))
 import AgentSessionTools.GitHub.Types
     ( LineRef (..)
     , LineStanding (..)
+    , MergeStateStatus (..)
     , MergeableState (..)
     , PullNumber (..)
     , ReviewState (..)
@@ -169,7 +177,7 @@ tests =
 -- | One poll of the main world, and of the later one.
 pollTests :: [TestTree]
 pollTests =
-    [ testCase "the first poll: seven kinds across the two pull requests, in time order; its golden" $ do
+    [ testCase "the first poll: eight kinds across the two pull requests, in time order; its golden" $ do
         let (result, _, _, waits) = watchOn world $ input [7, 8] Nothing PollOnce
         report <- assertRight result
         report.since @?= utc 8 0
@@ -177,12 +185,13 @@ pollTests =
         map (.number) report.pulls @?= [PullNumber 7, PullNumber 8]
         map kindsOf report.pulls
             @?= [ ["head", "edited", "edited", "comment", "comment", "review", "line", "line", "checks", "mergeable"]
-                , ["head", "checks"]
+                , ["head", "checks", "mergeable", "behind"]
                 ]
         map (map (.at) . (.items)) report.pulls
             @?= [ [utc 8 20, utc 8 25, utc 8 35, utc 8 40, utc 8 42, utc 8 45, utc 8 50, utc 8 55, utc 9 0, utc 9 0]
-                , [utc 9 0, utc 9 0]
+                , [utc 9 0, utc 9 0, utc 9 0, utc 9 0]
                 ]
+        [base | PullNews {items} <- report.pulls, NewsItem {event = PullBehind base} <- items] @?= [branch "main"]
         exitCode (watchExit report) @?= exitCode Done
         waits @?= []
         assertGolden "watch.json" report
@@ -216,10 +225,17 @@ pollTests =
         state.headSha @?= Just (fullSha "b")
         map (.name) state.checks @?= [CheckName "check", build]
         state.mergeable @?= Just Conflicting
+        state.behindReportedHead @?= Nothing
         stateFileOn after 7 >>= assertGolden "watch-state.json"
         eight <- stateOn after 8
-        (eight.headSha, eight.mergeable) @?= (Just $ fullSha "d", Nothing)
+        (eight.headSha, eight.mergeable, eight.behindReportedHead)
+            @?= (Just $ fullSha "d", Just Mergeable, Just $ fullSha "d")
         map (.name) eight.checks @?= [CheckName "check"]
+        eightFile <- stateFileOn after 8
+        assertEqual
+            "the mark's stored form when set: the head's sha under behindReportedHead"
+            (Just $ Aeson.toJSON $ fullSha "d")
+            (case eightFile of Aeson.Object whole -> KeyMap.lookup "behindReportedHead" whole; _ -> Nothing)
     , testCase "a later poll of the same world reports nothing: the reported set holds; the file is rewritten" $ do
         let (_, after, _, _) = watchOn world $ input [7, 8] Nothing PollOnce
             (again, after', calls, _) = watchOnAt (utc 10 0) after $ input [7, 8] Nothing PollOnce
@@ -239,6 +255,35 @@ pollTests =
         [by | PullNews {items} <- report.pulls, NewsItem {event = PullMerged by} <- items] @?= [login "example-user"]
         [by | PullNews {items} <- report.pulls, NewsItem {event = PullReopened by} <- items] @?= [login "example-user"]
         assertGolden "watch-later-poll.json" report
+    , testCase "behind, a push, behind again: each behind reported, the mark on its head; UNKNOWN and CLEAN never" $ do
+        let behindOn sha = (pullActivity 9 Open (fullSha sha) Mergeable [] [] [] [] []) {mergeState = MergeBehind}
+            settled sha value = (pullActivity 9 Open (fullSha sha) Mergeable [] [] [] [] []) {mergeState = value}
+            scripted = [behindOn "e", settled "e" MergeUnknown, behindOn "e", settled "f" MergeClean, behindOn "f"]
+            once held = watchOn held $ input [9] Nothing PollOnce
+            (first, afterFirst, _, _) = once $ waitWorld scripted
+            (second, afterSecond, _, _) = once afterFirst
+            (third, afterThird, _, _) = once afterSecond
+            (fourth, afterFourth, _, _) = once afterThird
+            (fifth, afterFifth, _, _) = once afterFourth
+            behindItems result = [base | PullNews {items} <- result.pulls, NewsItem {event = PullBehind base} <- items]
+            reportKinds result = map kindsOf result.pulls
+        reports <- traverse assertRight [first, second, third, fourth, fifth]
+        map behindItems reports @?= [[branch "main"], [], [], [], [branch "main"]]
+        map reportKinds (drop 1 reports) @?= [[], [], [["head"]], [["behind"]]]
+        marks <-
+            traverse (fmap (.behindReportedHead) . (`stateOn` 9)) [afterFirst, afterSecond, afterThird, afterFourth]
+        marks @?= [Just $ fullSha "e", Just $ fullSha "e", Just $ fullSha "e", Just $ fullSha "e"]
+        fifthState <- stateOn afterFifth 9
+        fifthState.behindReportedHead @?= Just (fullSha "f")
+    , testCase "a version-1 state file without behindReportedHead reads as no behind reported: the item prints" $ do
+        whole <- assertRight (Aeson.eitherDecodeStrict (stateBytesOf $ settledState Open "d") :: Either String Object)
+        (KeyMap.lookup "version" whole, KeyMap.member "behindReportedHead" whole) @?= (Just $ Aeson.Number 1, True)
+        let lacking = Aeson.encode $ KeyMap.delete "behindReportedHead" whole
+            held = world {disk = Map.insert (file 8) (LBS.toStrict lacking) world.disk}
+        saved <- stateOn held 8
+        saved.behindReportedHead @?= Nothing
+        report <- assertRight $ resultOf $ watchOn held $ input [8] Nothing PollOnce
+        [base | PullNews {items} <- report.pulls, NewsItem {event = PullBehind base} <- items] @?= [branch "main"]
     , testCase "UNKNOWN mergeable is nothing, and the seen known value stays" $ do
         let (_, after, _, _) = watchOn world $ input [7, 8] Nothing PollOnce
             notComputed = activity7Of newThread Open MergeableUnknown pushes7
@@ -337,6 +382,16 @@ waitTests =
         (report.ending, waits) @?= (Woke, [60])
         [counted.newlyRed | PullNews {items} <- report.pulls, NewsItem {event = ChecksChanged counted} <- items]
             @?= [[CheckName "check"]]
+    , testCase
+        ( "the pull request going behind its base wakes the wait under decisions, at the second poll (mergeable:"
+            <> " the first poll's held item)"
+        )
+        $ do
+            let quiet = pullActivity 9 Open (fullSha "e") Mergeable [] [] [] [] []
+                behind = quiet {mergeState = MergeBehind}
+                (result, _, _, waits) = watchOn (waitWorld [quiet, behind]) $ input [9] Nothing decisions
+            report <- assertRight result
+            (report.ending, waits, map kindsOf report.pulls) @?= (Woke, [60], [["mergeable", "behind"]])
     , testCase "the state and the held items carry across polls: a comment then its edit, each once" $ do
         let botComment updatedAt = editedComment 31 "example-bot[bot]" (utc 8 50) updatedAt "Summary."
             posted = activity9With [botComment $ utc 8 50]
@@ -547,7 +602,7 @@ textTests =
         let text = renderWatch Nothing [PullNumber 7, PullNumber 8] PollOnce report
         assertVerdictAscii text
         take 2 (T.lines text)
-            @?= ["OK: 12 items on 2 pull requests since 2026-12-08T08:00:00Z", "== #7 Pull request 7"]
+            @?= ["OK: 14 items on 2 pull requests since 2026-12-08T08:00:00Z", "== #7 Pull request 7"]
         assertContains "2026-12-08T08:20:00Z  head       a000000 -> b000000  1 commit\n" text
         assertContains ("2026-12-08T08:25:00Z  edited     example-bot[bot]  " <> botLate.url.unUrl <> "\n") text
         assertContains "\n    Checks summary.\n" text
@@ -557,11 +612,33 @@ textTests =
         assertContains "\n    Ship it.\n" text
         assertContains ("2026-12-08T08:50:00Z  line       example-reviewer  src/a.hs:12  " <> rootUrl newThread) text
         assertContains "2026-12-08T09:00:00Z  checks     pass 1 fail 1  red: build  new red: build\n" text
-        assertContains "2026-12-08T09:00:00Z  mergeable  CONFLICTING\n" text
+        assertContains "2026-12-08T09:00:00Z  mergeable  CONFLICTING\nnext: agent-session-tools pr update 7\n" text
         assertContains "== #8 Pull request 8\n2026-12-08T09:00:00Z  head       c000000 -> d000000  force push by " text
         assertContains "2026-12-08T09:00:00Z  checks     pass 1\n" text
-        assertNotContains "next:" text
+        assertContains "2026-12-08T09:00:00Z  mergeable  MERGEABLE\n2026-12-08T09:00:00Z  behind     main\n" text
+        assertContains "  behind     main\nnext: agent-session-tools pr update 8\n" text
+        -- The next lines are the two items' alone: CONFLICTING and behind name pr update; nothing else does.
+        filter ("next:" `T.isPrefixOf`) (T.lines text)
+            @?= ["next: agent-session-tools pr update 7", "next: agent-session-tools pr update 8"]
         assertNotContains "\x1b" text
+    , testCase
+        ( "the pr update line rides --profile; a behind item that woke the wait prints it before the bound's next"
+            <> " line, the ending substituted"
+        )
+        $ do
+            let quiet = pullActivity 9 Open (fullSha "e") MergeableUnknown [] [] [] [] []
+                settings = WaitSettings {bound = Just $ Seconds 60, wake = EveryEvent}
+                heldBehind = quiet {mergeState = MergeBehind}
+            woke <- assertRight $ resultOf $ watchOn (waitWorld [heldBehind]) $ input [9] Nothing (WaitFor settings)
+            let text = renderWatch (Just $ ProfileName "example") [PullNumber 9] (WaitFor settings) woke
+            assertVerdictAscii text
+            assertContains "  behind  main\nnext: agent-session-tools --profile 'example' pr update 9\n" text
+            let bounded = woke {ending = BoundElapsed $ Seconds 60}
+                boundText = renderWatch Nothing [PullNumber 9] (WaitFor settings) bounded
+            filter ("next:" `T.isPrefixOf`) (T.lines boundText)
+                @?= [ "next: agent-session-tools pr update 9"
+                    , "next: agent-session-tools watch 9 --wait --bound 60 --wake all"
+                    ]
     , testCase "the later poll's lines: a thread's site and resolution, the closing, merging and reopening logins" $ do
         report <- assertRight $ resultOf $ watchOn laterWorld $ input [6, 7, 8] Nothing PollOnce
         let text = renderWatch Nothing [PullNumber 6, PullNumber 7, PullNumber 8] PollOnce report
@@ -846,6 +923,7 @@ settledState state sha =
         , headSha = Just $ fullSha sha
         , checks = []
         , mergeable = Nothing
+        , behindReportedHead = Nothing
         }
 
 
@@ -944,17 +1022,22 @@ comments7 :: [Comment]
 comments7 = [longComment, newComment, botEdited, humanEdited, botLate, humanLate, olderComment]
 
 
--- | Pull request 8's activity in the state with the timeline items
--- given: at head @d@, its mergeable value not computed, one required
--- check passed, nothing else.
+-- | Pull request 8's activity in the later world, in the state with the
+-- timeline items given: at head @d@, one required check passed, nothing
+-- else; unlike 'activity8', its mergeable value not computed and its
+-- merge state not behind.
 activity8Of :: PullState -> [TimelineItem] -> PullActivity
 activity8Of state timeline = pullActivity 8 state (fullSha "d") MergeableUnknown [] [] [] timeline [greenCheck]
 
 
 -- | Pull request 8's activity: open, force-pushed from @c@ to @d@ at
--- 08:30 by @example-user@.
+-- 08:30 by @example-user@, mergeable and behind its base @main@, one
+-- required check passed.
 activity8 :: PullActivity
-activity8 = activity8Of Open [forcePushed "example-user" (utc 8 30) (fullSha "c") (fullSha "d")]
+activity8 =
+    (pullActivity 8 Open (fullSha "d") Mergeable [] [] [] [forced] [greenCheck]) {mergeState = MergeBehind}
+  where
+    forced = forcePushed "example-user" (utc 8 30) (fullSha "c") (fullSha "d")
 
 
 -- | Pull request 9's activity with the reviews given: open at head @e@,
@@ -998,6 +1081,7 @@ prior7 =
         , headSha = Just $ fullSha "a"
         , checks = [SeenCheck {name = greenCheck.name, facts = greenCheck.facts}]
         , mergeable = Just Mergeable
+        , behindReportedHead = Nothing
         }
 
 
@@ -1020,6 +1104,7 @@ prior8At since =
         , headSha = Just $ fullSha "c"
         , checks = []
         , mergeable = Nothing
+        , behindReportedHead = Nothing
         }
 
 

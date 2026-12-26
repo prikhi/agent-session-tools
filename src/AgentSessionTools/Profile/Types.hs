@@ -5,7 +5,9 @@ rule (the gate's log dir, the transcript's projects dir and the
 census's notes root). A pattern compiles once, from its source as
 written ('parsePattern') or from a text taken literally
 ('literalPattern'), and answers whether it matches ('patternMatches')
-and where its first match starts ('patternMatchStart'). The eval's
+and where its first match starts ('patternMatchStart'); a
+@definitions@ entry is two of them ('Definition'), and a @rule-paths@
+entry's type and parser are in "AgentSessionTools.RulePaths". The eval's
 marker and first path, and each of an
 allow entry's paths (one or more), are stored as the text the file
 gives, checked non-empty. The parser does not check that an allow path
@@ -14,6 +16,7 @@ is a tracked file; the scan asks git when it runs.
 module AgentSessionTools.Profile.Types
     ( Profile (..)
     , RepositoryProfile (..)
+    , Definition (..)
     , WatchProfile (..)
     , ChecksProfile (..)
     , RecentRuns (..)
@@ -60,6 +63,7 @@ import Text.Regex.TDFA.Text qualified as Regex
 import AgentSessionTools.GitHub.Types (Branch, Login, Repository, Seconds)
 import AgentSessionTools.Private (Term)
 import AgentSessionTools.Process (Argv)
+import AgentSessionTools.RulePaths (RulePath)
 import AgentSessionTools.ScratchFiles (ScratchPattern)
 
 
@@ -98,6 +102,27 @@ data RepositoryProfile = RepositoryProfile
     -- ^ The default base for @pr open@, and the branch @scan@'s merge base
     -- is taken against (@default-base@); without it, @pr open@ needs
     -- @--base@, and @scan@'s merge base falls back to @origin/HEAD@.
+    , rulePaths :: Maybe [RulePath]
+    -- ^ The project's rule files, a path or a directory each
+    -- (@rule-paths@), which @pr update@ marks among the files the base
+    -- changed; without the key that check does not run.
+    , definitions :: Maybe [Definition]
+    -- ^ How a definition looks, per kind of file (@definitions@); @pr
+    -- update@ lists the definitions these entries match among what the
+    -- base gained; without the key that check does not run.
+    }
+    deriving stock (Eq, Show)
+
+
+-- | One @definitions@ entry: which files it reads and which of their
+-- lines start a definition.
+data Definition = Definition
+    { filePattern :: Pattern
+    -- ^ A regex over a file's path from the checkout root (@files@).
+    , linePattern :: Pattern
+    -- ^ A regex over one line of such a file (the key @pattern@); the
+    -- field is not named @pattern@, because hlint's parser takes
+    -- @pattern@ as a keyword.
     }
     deriving stock (Eq, Show)
 
@@ -283,8 +308,9 @@ newtype ProcedureName = ProcedureName {unProcedureName :: Text}
 -- | One procedure row.
 data Procedure = Procedure
     { commandPattern :: Pattern
-    -- ^ What a command line of the procedure looks like (@pattern@; the
-    -- word alone is a keyword to hlint's parser).
+    -- ^ What a command line of the procedure looks like (the key
+    -- @pattern@); the field is not named @pattern@, because hlint's
+    -- parser takes @pattern@ as a keyword.
     , logic :: FilePath
     -- ^ The private file or target the procedure's logic lives in.
     }

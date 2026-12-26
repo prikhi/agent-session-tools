@@ -4,7 +4,14 @@ node that passes; the vendor enums through their spellings; the window
 cut; and, through the fixture server, the paging of one connection on
 its cursor with the first page's count checked, the comments read short
 at the window, and the GraphQL error classification. A decoder takes the
-answer's @data@, as the request path hands it over.
+answer's @data@, as the request path hands it over. The captures held
+none of @mergeStateStatus@, @headRefName@ and @isCrossRepository@: each
+pull request object carries the three with neutral values
+(@mergeStateStatus@ @BLOCKED@ in the full reply, @CLEAN@ in the others,
+beside their @MERGEABLE@), their shape the run's introspection of
+@PullRequest@'s fields (a non-null @MergeStateStatus@, a string of the
+vendor's enum, as a live read of the field showed; a non-null @String@;
+a non-null @Boolean@; the query's haddock).
 -}
 module AgentSessionTools.GitHub.ActivityTest
     ( tests
@@ -104,6 +111,7 @@ import AgentSessionTools.GitHub.Types
     ( CommentSite (..)
     , LineRef (..)
     , LineStanding (..)
+    , MergeStateStatus (..)
     , MergeableState (..)
     , Path (..)
     , PullNumber (..)
@@ -113,7 +121,9 @@ import AgentSessionTools.GitHub.Types
     , ThreadResolution (..)
     , Url (..)
     , ghostLogin
+    , mergeStateStatusName
     , mergeableStateName
+    , parseMergeStateStatus
     , parseMergeableState
     , parseReviewState
     , parseSha
@@ -141,10 +151,15 @@ query :: TestTree
 query =
     testGroup
         "the query"
-        [ testCase "each connection on its own cursor behind its flag; the comments newest first; since nullable" $
-            mapM_
+        [ testCase
+            ( "the facts with the merge state, the head branch and whether it is a fork's; each connection on its"
+                <> " own cursor behind its flag; the comments newest first; since nullable"
+            )
+            $ mapM_
                 (`assertContains` activityQuery)
                 [ "$number: Int!, $since: DateTime, $commentsAfter: String"
+                , "title state isDraft headRefName headRefOid isCrossRepository baseRefName mergeable"
+                    <> " mergeStateStatus url"
                 , "comments(first: 100, after: $commentsAfter, orderBy: {field: UPDATED_AT, direction: DESC})"
                 , "@include(if: $readComments)"
                 , "states: [COMMENTED, APPROVED, CHANGES_REQUESTED, DISMISSED]"
@@ -216,7 +231,7 @@ decoders :: TestTree
 decoders =
     testGroup
         "the captured replies"
-        [ testCase "the pull request's facts: title, open, ready, head, base, mergeable, url" $ do
+        [ testCase "the pull request's facts: title, open, ready, head, base, mergeable, merge state, url" $ do
             reply <- fullReply
             reply.pull
                 @?= PullFacts
@@ -226,6 +241,7 @@ decoders =
                     , headSha = sha "10e4cdf1a8545b17192cbf8363c43700e5db2564"
                     , base = branch "master"
                     , mergeable = Mergeable
+                    , mergeState = MergeBlocked
                     , url = Url pullUrl
                     }
         , testCase "the comments: six, newest first by update time, on one page; the first one whole" $ do
@@ -428,6 +444,15 @@ refusals =
             failsNaming "state: unknown value \"HALF\"" decodeActivityReply $ withState "HALF"
             failsNaming "mergeable: unknown value \"MAYBE\"" decodeActivityReply $
                 editPull [] (KeyMap.insert "mergeable" "MAYBE") full
+        , testCase "the merge state from the vendor's spelling, BEHIND among them; another one, or none, fails" $ do
+            full <- fullData
+            let withMergeState s = editPull [] (KeyMap.insert "mergeStateStatus" s) full
+                mergeStateOf s = (.pull.mergeState) <$> assertRight (parseEither decodeActivityReply $ withMergeState s)
+            mergeStateOf "BEHIND" >>= (@?= MergeBehind)
+            mergeStateOf "DIRTY" >>= (@?= MergeDirty)
+            failsNaming "mergeStateStatus: unknown value \"AHEAD\"" decodeActivityReply $ withMergeState "AHEAD"
+            failsNaming "mergeStateStatus" decodeActivityReply $ editPull [] (KeyMap.delete "mergeStateStatus") full
+            failsNaming "mergeStateStatus" decodeActivityReply $ withMergeState Null
         , testCase "a reply with two head commits is refused; a null pull request fails naming it" $ do
             full <- fullData
             one <- at (pullPath <> ["commits"]) full >>= nodeAt 0
@@ -447,6 +472,14 @@ enums =
             roundTrips checkConclusionName parseCheckConclusion
             roundTrips commitStatusName parseCommitStatus
             roundTrips mergeableStateName parseMergeableState
+            roundTrips mergeStateStatusName parseMergeStateStatus
+        , testCase
+            "the merge state's eight spellings are the vendor enum's values, DRAFT among them though deprecated"
+            $
+            -- The enum's introspection lists DIRTY, UNKNOWN, BLOCKED, BEHIND,
+            -- DRAFT (deprecated), UNSTABLE, HAS_HOOKS and CLEAN.
+            sort (map mergeStateStatusName [minBound .. maxBound])
+                @?= ["BEHIND", "BLOCKED", "CLEAN", "DIRTY", "DRAFT", "HAS_HOOKS", "UNKNOWN", "UNSTABLE"]
         , testCase "a check run's progress: COMPLETED needs a conclusion and every other status refuses one" $ do
             [s | s <- [minBound .. maxBound], progressOf s Nothing /= Right (NotCompleted s)] @?= [CheckCompleted]
             let refused s = Left $ "conclusion: set, yet the status is " <> T.unpack (checkStatusName s)

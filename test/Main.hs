@@ -46,6 +46,7 @@ import AgentSessionTools.ProfileTest qualified
 import AgentSessionTools.Ps.DecisionsTest qualified
 import AgentSessionTools.PsTest qualified
 import AgentSessionTools.Pull.DecisionsTest qualified
+import AgentSessionTools.Pull.UpdateTest qualified
 import AgentSessionTools.PullTest qualified
 import AgentSessionTools.RenderTest qualified
 import AgentSessionTools.ScanTest qualified
@@ -95,6 +96,7 @@ main = withSystemTempDirectory "fake-gh" $ \scripts -> do
                 , AgentSessionTools.Watch.DecisionsTest.tests
                 , AgentSessionTools.WatchTest.tests
                 , AgentSessionTools.Pull.DecisionsTest.tests
+                , AgentSessionTools.Pull.UpdateTest.tests
                 , AgentSessionTools.PullTest.tests
                 , AgentSessionTools.Transcript.WireTest.tests
                 , AgentSessionTools.Transcript.DecisionsTest.tests

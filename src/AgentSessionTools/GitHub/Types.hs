@@ -1,29 +1,33 @@
 {- | GitHub's values and the tool's own scalars: a login, a sha, a branch,
-a pull number, a node id, a URL, the states of a pull request and of a
-review, the repository, the path a request names, and three of the
-tool's own (a next command, seconds, a nonzero exit at 1 to 255); the
-design document's Shared types block, as written. The block's check
-types, its failures, its pull-request records and its writes are the
-four modules beside this one ("AgentSessionTools.GitHub.Checks",
+a pull number, a node id, a URL, the states of a pull request (its
+mergeable state and its merge state) and of a review, the repository,
+and three of the tool's own (a next command, seconds, a nonzero exit at
+1 to 255); the design document's Shared types block, as written, with
+the repository and the path a request names re-exported from their own
+modules ("AgentSessionTools.GitHub.Repository",
+"AgentSessionTools.GitHub.ApiPath"). The block's check types, its
+failures, its pull-request records and its writes are the four modules
+beside this one ("AgentSessionTools.GitHub.Checks",
 "AgentSessionTools.GitHub.Failure", "AgentSessionTools.GitHub.Pull",
 "AgentSessionTools.GitHub.Write"). Every GitHub value is one listed
 constructor; the decoders under "AgentSessionTools.GitHub.Internal.Wire"
 fail on an unlisted string by name, naming the field and the value. A
 value with rules is parsed here, its constructor hidden behind the parser
 ('Sha', 'NonZeroExit', 'Login', 'Branch', 'NodeId'); 'Repository' has its parser
-and keeps its constructor for the tests; 'PullNumber' has its parser for
+beside it and keeps its constructor for the tests; 'PullNumber' has its parser for
 a number typed by hand and keeps its constructor for the decoders, which
 take GitHub's number as given; the other wrappers state a convention,
 not a check. An enum parser returns 'Nothing' for an unlisted spelling,
 and the decoder adds the field's name. Every wrapper derives 'Ord', so
 any of them can key a Map. The values a report carries (among them a
 pull number, a login, a sha, a url, a path, a branch, a comment's site,
-the review enums, the mergeable state, a thread's resolution and the
-tool's own three) encode to JSON, a wrapper as its content and a sum
+the review enums, the mergeable state, the merge state, a thread's
+resolution and the tool's own three) encode to JSON, a wrapper as its content and a sum
 through aeson's generic encoding; the nonzero exit, the login and the
 sha, which a state file holds, decode through their parsers, the url as
 its content, and the mergeable state and the resolution through their
-generic decoding.
+generic decoding. Beside the merge state: which states @pr update@ acts
+on ('isActedOn').
 -}
 module AgentSessionTools.GitHub.Types
     ( -- * Ids and names
@@ -32,6 +36,7 @@ module AgentSessionTools.GitHub.Types
     , numberText
     , Sha (unSha)
     , parseSha
+    , shortSha
     , Login (unLogin)
     , parseLogin
     , ghostLogin
@@ -54,6 +59,10 @@ module AgentSessionTools.GitHub.Types
     , MergeableState (..)
     , mergeableStateName
     , parseMergeableState
+    , MergeStateStatus (..)
+    , mergeStateStatusName
+    , parseMergeStateStatus
+    , isActedOn
 
       -- * Comments and reviews
     , CommentSite (..)
@@ -89,6 +98,16 @@ import Data.Text (Text)
 import GHC.Generics (Generic)
 
 import Data.Text qualified as T
+
+import AgentSessionTools.GitHub.ApiPath (ApiPath (..), ApiSurface (..), apiPath, graphqlPath, renderApiPath)
+import AgentSessionTools.GitHub.Repository
+    ( Repository (..)
+    , RepositoryName (..)
+    , RepositoryOwner (..)
+    , parseRepository
+    , renderRepository
+    , repositorySegments
+    )
 
 
 -- TODO: AgentSessionTools.GitHub.* becomes its own package when a second
@@ -129,6 +148,13 @@ parseSha raw
     | otherwise = Left $ "not a full commit id (40 lowercase hex digits): " <> raw
   where
     lowerHex c = isHexDigit c && not (isUpper c)
+
+
+-- | A commit id as the tool's text prints it short: its first 12 hex
+-- digits. From @a0b1c2d3e4f5@ followed by 28 more digits it is
+-- @a0b1c2d3e4f5@.
+shortSha :: Sha -> Text
+shortSha sha = T.take 12 sha.unSha
 
 
 -- | A commit id through its parser; a file that holds an abbreviation or
@@ -297,6 +323,73 @@ parseMergeableState :: Text -> Maybe MergeableState
 parseMergeableState = fromName mergeableStateName
 
 
+-- | GitHub's merge state of a pull request, its own reading beside the
+-- mergeable state; the wire string is the vendor's value
+-- (@MergeStateStatus@, the GraphQL reference's enums page; the field
+-- @mergeStateStatus@ of @PullRequest@, its objects page). Each
+-- constructor's gloss is the vendor's description.
+data MergeStateStatus
+    = -- | The head ref is out of date.
+      MergeBehind
+    | -- | The merge is blocked.
+      MergeBlocked
+    | -- | Mergeable and passing commit status.
+      MergeClean
+    | -- | The merge commit cannot be cleanly created.
+      MergeDirty
+    | -- | The merge is blocked due to the pull request being a draft; the
+      -- vendor marks the value deprecated and still lists it.
+      MergeDraft
+    | -- | Mergeable with passing commit status and pre-receive hooks.
+      MergeHasHooks
+    | -- | The state cannot currently be determined.
+      MergeUnknown
+    | -- | Mergeable with non-passing commit status.
+      MergeUnstable
+    deriving stock (Eq, Show, Bounded, Enum, Generic)
+
+
+instance ToJSON MergeStateStatus
+
+
+-- | A merge state as GraphQL spells it: @BEHIND@ from 'MergeBehind'.
+mergeStateStatusName :: MergeStateStatus -> Text
+mergeStateStatusName = \case
+    MergeBehind -> "BEHIND"
+    MergeBlocked -> "BLOCKED"
+    MergeClean -> "CLEAN"
+    MergeDirty -> "DIRTY"
+    MergeDraft -> "DRAFT"
+    MergeHasHooks -> "HAS_HOOKS"
+    MergeUnknown -> "UNKNOWN"
+    MergeUnstable -> "UNSTABLE"
+
+
+-- | A merge state from GraphQL's spelling; 'Nothing' for a spelling
+-- GitHub does not list, which the decoder reports by name.
+parseMergeStateStatus :: Text -> Maybe MergeStateStatus
+parseMergeStateStatus = fromName mergeStateStatusName
+
+
+-- | Whether @pr update@ acts on a pull request in this merge state:
+-- @BEHIND@ (behind its base) and @DIRTY@ (in conflict with the base, a
+-- merge GitHub's own update would refuse). Every other state is skipped
+-- with its name: @CLEAN@, @UNSTABLE@, @HAS_HOOKS@ and @DRAFT@, each as its
+-- constructor's gloss says, @BLOCKED@, and @UNKNOWN@ (GitHub cannot
+-- determine it yet); whether @BLOCKED@ can stand for a behind branch is
+-- unchecked.
+isActedOn :: MergeStateStatus -> Bool
+isActedOn = \case
+    MergeBehind -> True
+    MergeDirty -> True
+    MergeBlocked -> False
+    MergeClean -> False
+    MergeDraft -> False
+    MergeHasHooks -> False
+    MergeUnknown -> False
+    MergeUnstable -> False
+
+
 -- | Where an inline comment sits.
 data CommentSite = CommentSite
     { path :: Path
@@ -394,101 +487,6 @@ reviewStateName = \case
 -- GitHub does not list, which the decoder reports by name.
 parseReviewState :: Text -> Maybe ReviewState
 parseReviewState = fromName reviewStateName
-
-
--- | A repository on GitHub, such as @example-org/example-repo@.
-data Repository = Repository
-    { owner :: RepositoryOwner
-    -- ^ The user or organisation that holds it.
-    , name :: RepositoryName
-    -- ^ Its name within the owner.
-    }
-    deriving stock (Eq, Ord, Show)
-
-
--- | The user or organisation that holds a repository (GitHub's path word
--- for it is @owner@).
-newtype RepositoryOwner = RepositoryOwner {unRepositoryOwner :: Text}
-    deriving stock (Eq, Ord, Show)
-
-
--- | A repository's name within its owner.
-newtype RepositoryName = RepositoryName {unRepositoryName :: Text}
-    deriving stock (Eq, Ord, Show)
-
-
--- | A repository from @owner/name@; both parts must be non-empty and hold
--- no further slash. From @example-org/example-repo@ the owner is
--- @example-org@ and the name @example-repo@; @example-repo@ alone is
--- refused.
-parseRepository :: Text -> Either Text Repository
-parseRepository raw = case T.splitOn "/" raw of
-    [owner, name]
-        | not (T.null owner) && not (T.null name) ->
-            Right Repository {owner = RepositoryOwner owner, name = RepositoryName name}
-    _ -> Left $ "not owner/name: " <> raw
-
-
--- | @owner/name@.
-renderRepository :: Repository -> Text
-renderRepository repository = repository.owner.unRepositoryOwner <> "/" <> repository.name.unRepositoryName
-
-
--- | @repos/<owner>/<name>@ as API path segments, the prefix of every
--- repository endpoint: for @example-org/example-repo@ they are
--- @["repos", "example-org", "example-repo"]@.
-repositorySegments :: Repository -> [Text]
-repositorySegments repository =
-    ["repos", repository.owner.unRepositoryOwner, repository.name.unRepositoryName]
-
-
--- | A path on the API: a surface and the segments under it. It holds no
--- host, query or credentials, so it is safe in logs and errors. Built by
--- 'apiPath' or 'graphqlPath'; the constructor is hidden because a GraphQL
--- path carries no segments.
-data ApiPath = ApiPath
-    { surface :: ApiSurface
-    -- ^ Which API the path is on.
-    , segments :: [Text]
-    -- ^ The path's segments below the surface's root.
-    }
-    deriving stock (Eq, Show)
-
-
--- | As its rendered path ('renderApiPath'), the form a report shows an
--- agent: @"/repos/example-org/example-repo"@.
-instance ToJSON ApiPath where
-    toJSON = toJSON . renderApiPath
-
-
--- | Which API a path is on, both under the client's base URL.
-data ApiSurface
-    = -- | The REST API, at the client's base URL.
-      Rest
-    | -- | The GraphQL API, at @graphql@ under the client's base URL.
-      GraphQL
-    deriving stock (Eq, Show, Bounded, Enum)
-
-
--- | A path on the REST API from its segments, such as
--- @["repos", "example-org", "example-repo"]@.
-apiPath :: [Text] -> ApiPath
-apiPath segments = ApiPath {surface = Rest, segments}
-
-
--- | The GraphQL endpoint.
-graphqlPath :: ApiPath
-graphqlPath = ApiPath {surface = GraphQL, segments = []}
-
-
--- | @/repos/example-org/example-repo@ for a path on the REST API;
--- @/graphql@ for GraphQL.
-renderApiPath :: ApiPath -> Text
-renderApiPath path = prefix <> T.concat (map ("/" <>) path.segments)
-  where
-    prefix = case path.surface of
-        Rest -> ""
-        GraphQL -> "/graphql"
 
 
 -- | The value whose spelling is the text, if any; an unknown spelling is

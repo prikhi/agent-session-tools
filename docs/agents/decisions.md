@@ -10343,3 +10343,286 @@ comes back on every commit that hook runs for, the second run after
 place kept the trailer), and the hook's own text is the repository's
 to change, so a session that meets it mends the hook before the second
 run, or stops and asks whose the hook is.
+
+## 2026-12-26: `pr update` merges a behind pull request's base only after showing what the base gained, and `watch` reports `behind` once per head
+
+The issue #14 asked for a command that brings a behind pull request's
+base into its branch, and the issue #28, which it overlaps, asked that
+the agent first see what the base gained since the merge base. A
+repository that requires an up-to-date branch puts every other open pull
+request behind at each merge, and auto-merge then waits for an update no
+one makes; the issue's receipts show sessions doing the update by hand
+five, seven, ten and fifteen times in one sitting, once pushing a merge
+that stopped on two conflicts and once refused as non-fast-forward
+because the remote branch held GitHub's own update merge. The census row
+`git-merge-resolve` (42 sessions) is an upper bound on the procedure,
+since its pattern counts any `git merge`, `conflict` or `--ours`; the
+issue's receipts carry the recurrence.
+
+What was built:
+
+- `watch` reads GitHub's merge state (`mergeStateStatus`, the vendor
+  enum `MergeStateStatus`, eight values, `DRAFT` deprecated and kept)
+  and reports a `behind` item when the state is `BEHIND` and the head
+  read is not the head the last `behind` item was reported at (the mark
+  `behindReportedHead` in `watch/<pr>.json`, which stays version 1, the
+  field optional on read). The mark is per head, so a pull request that
+  goes behind again after an update and a push is reported again; a
+  merge-state baseline would have stayed `BEHIND` across the push and
+  printed nothing, the design round's finding. `--wake decisions` wakes
+  on it, and the item and a `CONFLICTING` one print `pr update N` next.
+- `pr update [N...] [--dry-run]` (none given: the signed-in user's open
+  pull requests) refuses a pull request not open first, then skips one
+  whose merge state is not `BEHIND` or `DIRTY`, then, over the pull
+  requests left, refuses before any write (a head in another
+  repository, no worktree holding the head branch, a worktree with a
+  tracked change or a merge in progress there), fetches the bases and
+  heads by explicit refspecs, and then, per pull request in its own
+  worktree: shows what the base gained (the commits `HEAD` lacks, the
+  files the base changed marked when the branch, in `HEAD` or in
+  `origin/<head>`'s commits `HEAD` lacks, changed them too or a
+  `[repository] rule-paths` entry names them, the definitions the
+  profile's `[repository] definitions` patterns find) and the local
+  commits the push would send, saving the two tips and the `HEAD` it
+  showed to `updates/<pr>.json` once every pull request's step has ended
+  (the run's last writes, and only for a show whose head part the text
+  printed); or, on a later call that reads the same tips and `HEAD`,
+  merges the remote branch, then the base (`git merge --ff --commit
+  --no-squash --no-edit`), reads the message of every commit the push
+  would send for the private and attribution terms, and pushes (never
+  forced, no tag, no submodule, the hooks run, its `--porcelain` line for
+  the ref read back) through the push's own posting effect
+  (`AgentSessionTools.Git.Push`).
+  A conflict stops that pull request with its files named and no push.
+  `--dry-run` runs the reads, the fetch and the pre-checks and makes no
+  merge, no push and no state file, its report naming each merge and
+  push it would make.
+
+The null, refused with its receipts: `watch --wait` (no event for a
+behind branch: `mergeable` reads `MERGEABLE` on one, #14's first
+comment); `gh pr update-branch` (it updates on GitHub's side, shows
+nothing first, refuses a conflict and leaves the local branch behind its
+remote, its help and the non-fast-forward receipts); a hand fetch, merge
+and push (the chain that reached the push with two conflicts). The state
+file's null, a stateless `--shown <sha>` flag: refused, since one flag
+cannot carry a tip per pull request and a caller that repeats a printed
+line blindly repeats a flag as blindly as a bare call, while the state
+file is the tree's own read before a write compared by equality (the
+entry "`pulls/<pr>.json` holds the body verbatim; no hash").
+
+What the design round changed (nine readers, 97 findings, 32
+dispositions under the run notes): the pickup had read #14's comments
+alone (`gh issue view N --comments` prints no body), and the body's asks
+(several pull requests, the merge state as the gate, the pull request's
+own worktree, the push, one line per pull request) entered the design;
+the `behind` mark per head; the show's printed form cut on a line
+boundary over every show of the run, each head part placed whole first
+(the first whatever its size, review round two), then the tails, the
+whole kept in the state file (review round one dropped the second place
+a cut line named, the whole under `--json`, since a second call with
+`--json` reads the saved tips and merges, so it shows nothing);
+the show's exit 0 with its next line, never 4, so a loop that calls
+again on 4 cannot merge what it never read; every refusal before the
+fetch, a missing merge base after it an outcome of exit 1; exit 5 for a
+read that fails after a write of the run (review round three narrowed
+it to a merge, a push or a saved state file, below); `--ff` on both merges (a
+reader's spike: under `merge.ff=only` a diverged merge exits 128);
+`GIT_TERMINAL_PROMPT=0` on the fetch and the push, `--no-tags` on the
+fetch; a
+fork's pull request refused (`isCrossRepository`); the next lines through
+`pullCommandNext`, so `--profile` rides them; the size limits met by
+splits (`GitHub.Repository`, `GitHub.ApiPath`, `Git.Effect`,
+`Git.Internal.Diff`, `Render.Stop.PullUpdate`, `Cli.Internal.PullCounts`,
+`Console.AgentSessionTools.PullInput`), the wiring limit not raised.
+
+The entries engaged: "UNKNOWN decides nothing in watch; the first known
+read is news" (followed: `UNKNOWN` is never a `behind` item); "The watch
+state is `watch/<pr>.json`, lists of records, version 1" (its refusal of
+vendor-spelled JSON followed; the version kept, a field added and none
+changed in meaning); "The pushed-branch check reads git without the
+network" (its refusal was of the network in a pre-check the local refs
+answer; here bringing the remote's tips and pushing are the command's
+purpose, as asking GitHub is `checks`'s, and the `Git` header now says
+the fetch reaches the remote, and `AgentSessionTools.Git.Push`'s the
+push); "`--dry-run` and the printing
+interpreter are for what posts to GitHub" (the push writes to GitHub
+through git, so review round one gave it a posting effect of its own,
+`GitPush` in `AgentSessionTools.Git.Push`, apart from `Git`'s reads and
+local writes, with an interpreter for `--dry-run` that runs nothing, and
+gave `pr update` the flag; the design round's reading, that the show is
+the command's dry run, did not hold where a `HEAD` already holding both
+tips was pushed with no show, the round's finding; the merges and the
+saves under `--dry-run` are skipped by the command on its mode, since
+the merge is a local write with no interpreter of its own, which the
+`WriteMode` haddock now says; the push's `--porcelain` line for its
+ref, read for its flag, is its read-back); "`commit` commits the named
+paths alone, refuses what a commit by path cannot do, and reads the
+commit back" (its Doubt on a term a commit-msg hook adds is met for
+every commit a push sends: before each push the run reads the message
+of each commit no `origin/*` ref holds, its merge commits, a hand-made
+conflict merge and a local commit among them, for every profile's
+terms and the built-in ones, a hit ending that pull request, exit 1);
+"A branch
+that adds a file whose name matches the profile's scratch patterns fails
+`scan` and is refused by `pr open`" (its Doubt on a single-branch clone
+met by the explicit refspecs, with a test; its refusal of raising the
+wiring limit kept); "With no merge base `scan` says so on its verdict
+line and names the fetch of a branch base" (`fetchBaseNext` reused, and
+the outcome is `NoMergeBaseHere`, since `OpenRefusal` holds
+`NoMergeBase`).
+
+What the build leaves out of the ask, with the ground
+(`docs/agents/process.md`, An issue's design, part 3): the wait inside
+the command, since the `Updated` line's next command is `watch N
+--wait`, whose `behind` item fires again on a new base move (what exists
+does it); the shared order of pull requests across lanes, #64's ask,
+and the refusal of an update out of that order, filed as #82 blocked by
+#64, on a ground that is none of the three listed in part 3 of that
+section: the left-out piece waits on another open issue's build, a case
+the pages do not name; `watch`
+printing what the base gained, since it prints `pr update N`, which
+prints it (the null stands: no receipt shows an agent at a `behind`
+item not running the printed line).
+
+Refused: a merge-state baseline for the `behind` news (silent after an
+update and a push); exit 4 for the show (a loop on 4 merges unread); the
+stateless `--shown` flag (above); a refusal after the fetch (a refusal
+comes before any write); raising the wiring limit; `splitDirectories`
+for the `rule-paths` check (`a//b` splits as `["a", "b"]`, filepath
+1.5.5.0's haddock, so the empty component is unseen; the check splits on
+`/` by hand).
+
+Doubts: a live `BEHIND` read is UNCHECKED (the field read `UNKNOWN` on a
+merged pull request with no preview header; the enum's introspection
+lists `BEHIND`), recorded at the first live run of `watch` or `pr
+update` on a behind pull request; whether GitHub reports `BEHIND` rather
+than `BLOCKED` while required checks are pending is UNCHECKED, and a
+pull request it reports `BLOCKED` is skipped with its state named; the
+schema's non-null `headRefName`, `isCrossRepository` and
+`mergeStateStatus` rest on an introspection of `PullRequest`'s fields
+(the run notes' receipt), the reference pages not fetched; an ssh
+passphrase prompt is not covered by `GIT_TERMINAL_PROMPT=0`, and a fetch
+or a push over ssh that asks for one waits on it; a definition the base
+removed is not listed; after a criss-cross merge `git merge-base`
+answers one of two bases, which the file lists use, while the commit
+lists use ranges from `HEAD`; a caller that runs the printed `pr update
+N` line without reading the show merges unread, which no form of the
+gate prevents; a kill between a show's save and the print loses a show
+that the next call then merges, the window being the render alone (the
+saves come after every other step of the run, review round one's
+ruling); a pull request retargeted at another base with its head
+unmoved gets no second `behind` item, the mark being per head, and
+whether GitHub reports `BEHIND` on a closed pull request is UNCHECKED
+(`behindNews` reads no state); a commit held for a term stays in `HEAD`,
+and since every later push checks it again it never leaves unmended;
+the push's `--porcelain` line is git-push(1)'s OUTPUT form for the git
+protocol, local or over ssh, and its form over https is UNCHECKED, read
+at the close's live push; a failed save after another prints the report
+with every show and exits 5, the saves made named, so a saved show was
+always printed, the kill between the save and the print aside (above);
+a remote head with no merge base with the base's tip has its files read
+from `HEAD`'s merge base, a shape a case of `Pull.UpdateTest` pins (an
+orphan commit as `origin/<head>`); an `origin/*` ref this checkout has
+not fetched lately holds fewer commits than GitHub's branch, so a
+commit GitHub already holds there can hold the push, the next fetch of
+that branch clearing it.
+
+Review round two (its dispositions under the run notes) changed the
+behaviour, each change seen red first: a save that fails answers with
+the report, printed before its stop line; the files the branch changed
+are read from each side's own merge base with the base's tip, so a base
+file GitHub's update merge on `origin/<head>` brought in is never marked
+"changed on both sides"; the first show's head part is placed whole
+whatever its size, so a pull request shown alone is always saved and
+can merge on the next call, where round one's cut left such a show out
+on every call; under `--dry-run`, which saves nothing, a cut line names
+the dry run's `--json` in place of the state file; the push is `git push
+--porcelain --no-follow-tags`, its line for the ref read for its flag (a
+missing line or another flag a refused push), so no tag the shows never
+named is pushed under a `push.followTags` setting; the terms are read
+in every commit the push would send (`HEAD --not origin/<head>
+origin/<base>`, read whole), before every push, merges or not, in place
+of round one's read of the run's own merge commits, which missed a
+local commit and a hand-made conflict merge; a merge that only
+fast-forwards `HEAD` to `origin/<head>` is up to date with no push (the
+Errors law's unchanged write), and the dry run, which reads whether the
+merges would only fast-forward `HEAD` to `origin/<head>`, lists the
+base's merge only when neither `HEAD` nor the remote
+head holds the base's tip (round one's Doubt on that list closed); a
+worktree git lists whose directory is gone, a locked one included, is
+the `NoWorktree` refusal. The push effect answers a failure sum of its
+own, `GitPushFailure`, as the Errors law's one sum per effect asks.
+Splits by topic met the size limit, never a cut of text: what git
+answered a write (`Git.Internal.Answer`, from `Git.Internal.Output`),
+the update's text (`Pull.Update.Render`, from `Pull.Render`), its help
+(`Cli.Internal.PullUpdate`, from `Cli.Pull`) and its read of what the
+base gained (`Pull.Internal.ReadGained`, from `Pull.Update`). A practice
+line of `AGENTS.md` changed with them: an effect's operations and its
+real interpreter may sit in two modules when the size limit asks it,
+the interpreter's module re-exporting the operations, as `Git.Effect`
+and `Git` do, since the effect line's "one module" was false of `Git`
+once the first build split it for size.
+
+Review round one's reading of `Console.AgentSessionTools.PullInput`: it
+builds the `pr` commands' inputs from values the wiring read and runs
+no IO, a helper beside `Console.AgentSessionTools.Setup`, not a second
+wiring module of the group, so the wiring limit binds
+`Console.AgentSessionTools.Command.Pull` alone and the law line "one
+wiring module per command group" stands as written. Review round three
+moved `pr body N --current`'s input there too (`currentInput`), since it
+carries the state dir beside the repository and the number, the
+module's own rule for what it holds; that move, and no import form,
+keeps the wiring module under its limit, the second, qualified import
+round two had used for one field gone.
+
+Review round three (its dispositions under the run notes) changed the
+behaviour, each change seen red first. Exit 5 follows a merge, a push or
+a saved state file alone: a failure after the fetch alone, which moves
+the remote-tracking refs and `FETCH_HEAD` and nothing of the user's,
+exits as its failure does (6 for git, `doctor` next), its stop line the
+failure's own. This engages "A write's failure exits by its failure;
+every differing field is named", whose Refused line refused exit 5 for
+a write with no clear answer, the exit table's 6 saying retry: here 5
+follows writes git took or the disk holds, which the next call reads
+(the saved show, a moved `HEAD`), so the hand check comes first, while
+after the fetch alone the retry is safe, the next call fetching again;
+a dry run, which merges, pushes and saves nothing, never exits 5. The
+held-term line names no amend: it names each commit holding a term and
+the term, to be reworded by hand, only commits no `origin/*` ref holds
+being named, so the rewording rewrites nothing pushed. This engages the
+entry "`commit` commits the named paths alone, refuses what a commit by
+path cannot do, and reads the commit back": its Refused line refused an
+amend as the way out after a commit's bad message, and its Doubts
+record that an amend with a commit-msg hook in place kept the hook's
+term; a reader's spike found a bare `git commit --amend` under the
+harness's `GIT_EDITOR=true` keeping the message as it was, so the line
+names the rewording and says a hook's term comes back until the hook is
+mended. A failed save's report opens `FAIL`, naming the save that
+failed and the saves not tried (`UnsavedReport`, its `--json` form a
+golden), and the cut line of a show not saved names no state file. The
+show's local commits are read whole (`git log HEAD --not
+--remotes=origin`), never by first parent, so a side branch merged
+locally is shown before the push sends it. The push passes
+`--no-recurse-submodules` over a `push.recurseSubmodules` setting,
+which would push submodule commits no show named (a reader's spike).
+The term check reads the commits no `origin/*` ref holds (`HEAD --not
+--remotes=origin`), in place of round two's `HEAD --not origin/<head>
+origin/<base>`, so a commit already on another GitHub branch, which no
+rewording may touch, is never held. The dry run's merges and push are a
+pure decision (`dryRunPlan` in `Pull.Internal.Update`, beside
+`heldCommits`); the dry run reads two ancestries a real run does not
+(whether `HEAD` is an ancestor of `origin/<head>`, whether
+`origin/<head>` holds the base's tip), round two's ruling on its plan,
+so its report names no push the real run would not make. The refusal
+types moved by topic to `Pull.Update.Refusal`, re-exported by
+`Pull.Update.Types`, which the failed save's report took past the size
+limit.
+
+Two practice lines of `AGENTS.md` record the splits for size: a group
+may keep its exit lists and request counts in a `Cli.Internal.*` counts
+module the spec module re-exports (`Cli.Internal.PullCounts`, the
+Modules law's derive line and the command artifact line), and a
+command's help text in a `Cli.Internal.*` module
+(`Cli.Internal.PullUpdate`, the command artifact line), since
+`Cli/Pull.hs` passed the size limit with `pr update`'s help and the ties'
+lists, and a split by topic, never a cut of text, met it.

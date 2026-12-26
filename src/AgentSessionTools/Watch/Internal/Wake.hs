@@ -24,8 +24,9 @@ import AgentSessionTools.Watch.Types (CheckSummary (..), NewsEvent (..), ReviewN
 -- item does. Under 'DecisionsOnly' these do, and nothing else: a review
 -- approving or requesting changes; the required checks all passing
 -- ('allPassing') or any newly red; the mergeable value turning
--- @CONFLICTING@; a close; a merge. From 'DecisionsOnly' and a review
--- that approved, true; and a new comment, false.
+-- @CONFLICTING@; the pull request behind its base; a close; a merge.
+-- From 'DecisionsOnly' and a review that approved, true; and a new
+-- comment, false.
 wakes :: WakeRule -> NewsEvent -> Bool
 wakes rule event = case rule of
     EveryEvent -> True
@@ -34,9 +35,10 @@ wakes rule event = case rule of
         ChecksChanged summary -> allPassing summary || not (null summary.newlyRed)
         MergeableChanged Conflicting -> True
         MergeableChanged Mergeable -> False
-        -- Never news: 'AgentSessionTools.Watch.Internal.News.mergeNews'
+        -- Never news: 'AgentSessionTools.Watch.Internal.News.mergeableNews'
         -- drops UNKNOWN; the constructor is matched for the sum's sake.
         MergeableChanged MergeableUnknown -> False
+        PullBehind _ -> True
         PullClosed _ -> True
         PullMerged _ -> True
         PullReopened _ -> False

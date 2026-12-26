@@ -5,9 +5,12 @@
     "title": "A title.",
     "state": "OPEN",
     "isDraft": false,
+    "headRefName": "topic",
     "headRefOid": "4717dfbd8086e62289b0009e7bfef97b0649b717",
+    "isCrossRepository": false,
     "baseRefName": "main",
     "mergeable": "MERGEABLE",
+    "mergeStateStatus": "CLEAN",
     "url": "https://github.test/example-org/example-repo/pull/71",
     "comments": {
      "totalCount": 0,

@@ -20,8 +20,10 @@ data Exit
       -- or vanished, a broken doctor line, a private term that no allow
       -- entry (a profile's [[private.allow]] table) allows, a file the
       -- branch adds whose name a scratch pattern of the profile in use
-      -- matches, or a write git declined (@commit@'s stage or commit: a
-      -- hook failed, or git refused).
+      -- matches, a write git declined (@commit@'s stage or commit: a
+      -- hook failed, or git refused; @pr update@'s merge, on a conflict or
+      -- otherwise, or its push), a commit to push holding a term, or no
+      -- merge base here (@pr update@).
       SubjectFailed
     | -- | The call or the profile is what to fix: a usage or profile error,
       -- an allow entry naming a path that is not a tracked file the scan
@@ -34,8 +36,9 @@ data Exit
     | -- | Not finished: the subject is still running; the state is saved
       -- where the command keeps state.
       NotFinished
-    | -- | Written, but the read-back differs from the plan, or a commit git
-      -- made could not be read back (@commit@).
+    | -- | Written, but the read-back differs from the plan, a commit git
+      -- made could not be read back (@commit@), or a read or a write
+      -- failed after a merge, a push or a saved state file (@pr update@).
       ReadBackDiffers
     | -- | The tool could not reach or read: GitHub, the network, or a file
       -- it was told to read.

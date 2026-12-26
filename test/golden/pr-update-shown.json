@@ -1,0 +1,36 @@
+{
+  "mode": "Post",
+  "pulls": [
+    {
+      "number": 7,
+      "outcome": {
+        "tag": "Shown",
+        "contents": {
+          "base": "main",
+          "headBranch": "topic",
+          "printed": {"tag": "PrintedWhole"},
+          "gained": {
+            "localCommits": [],
+            "remoteCommits": [],
+            "baseCommits": [
+              {"sha": "d100000000000000000000000000000000000001", "subject": "Main moves"}
+            ],
+            "files": [
+              {"path": "docs/agents/cli.md", "sides": "BaseAlone"},
+              {"path": "src/a.hs", "sides": "BothSides"},
+              {"path": "README.md", "sides": "BaseAlone"}
+            ],
+            "ruleFiles": {"tag": "RuleFilesNamed", "contents": ["docs/agents/cli.md"]},
+            "definitions": {
+              "tag": "DefinitionsFound",
+              "contents": [
+                {"path": "src/a.hs", "lineNumber": 2, "text": "f :: Int", "change": "DefinitionBodyChanged"},
+                {"path": "src/b.hs", "lineNumber": 1, "text": "g :: Int", "change": "DefinitionAdded"}
+              ]
+            }
+          }
+        }
+      }
+    }
+  ]
+}

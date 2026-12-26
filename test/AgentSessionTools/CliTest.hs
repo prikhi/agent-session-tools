@@ -78,6 +78,9 @@ import AgentSessionTools.Cli.Pull
     , readyCommand
     , readyExitHelp
     , readyRequests
+    , updateCommand
+    , updateExitHelp
+    , updateRequests
     )
 import AgentSessionTools.Cli.Threads (threadsExitHelp, threadsRequests)
 import AgentSessionTools.Cli.Transcript (turnsExitHelp, turnsRequests, usageExitHelp, usageRequests)
@@ -96,6 +99,7 @@ import AgentSessionTools.Cli.Types
     , RerunOptions (..)
     , Shared (..)
     , ThreadsOptions (..)
+    , UpdateOptions (..)
     , WaitOptions (..)
     , WatchOptions (..)
     )
@@ -264,7 +268,8 @@ lawTests =
         requestsIn <$> helpOf ["pr", "ready"] @?= Just readyRequests
         requestsIn <$> helpOf ["pr", "body"] @?= Just bodyRequests
         requestsIn <$> helpOf ["pr", "files"] @?= Just filesRequests
-        (openRequests, readyRequests, bodyRequests, bodyCurrentRequests) @?= (3, 3, 3, 1)
+        requestsIn <$> helpOf ["pr", "update"] @?= Just updateRequests
+        (openRequests, readyRequests, bodyRequests, bodyCurrentRequests, updateRequests) @?= (3, 3, 3, 1, 3)
         requestsIn <$> helpOf ["transcript", "usage"] @?= Just usageRequests
         requestsIn <$> helpOf ["transcript", "turns"] @?= Just turnsRequests
         (usageRequests, turnsRequests) @?= (0, 0)
@@ -274,8 +279,9 @@ lawTests =
         requestsIn <$> helpOf ["commit"] @?= Just commitRequests
         commitRequests @?= 0
     , testCase "commit's stop lines name the command commit" $ commitCommand @?= "commit"
-    , testCase "the stop lines' command texts are pr then the leaf's word: pr open, pr ready, pr body, pr files" $
-        [openCommand, readyCommand, bodyCommand, filesCommand] @?= ["pr open", "pr ready", "pr body", "pr files"]
+    , testCase "the stop lines' command texts are pr then the leaf's word: pr open, ready, body, files, update" $
+        [openCommand, readyCommand, bodyCommand, filesCommand, updateCommand]
+            @?= ["pr open", "pr ready", "pr body", "pr files", "pr update"]
     , testCase "the stop lines' command texts are census then the leaf's word: census scripts, census commands" $
         [scriptsCommand, commandsCommand] @?= ["census scripts", "census commands"]
     , testCase "the exits each help lists are the one list in the command's spec module, in order" $ do
@@ -297,7 +303,7 @@ lawTests =
         map (codeOf . fst) watchExitHelp @?= [0, 4]
         forM_ prLists $ \(commandWord, list) ->
             assertEqual commandWord (Just $ map (codeOf . fst) list) $ helpOf ["pr", commandWord] >>= codesIn
-        map (map (codeOf . fst) . snd) prLists @?= [[0, 3, 5], [0, 3, 5], [0, 3, 5], [0]]
+        map (map (codeOf . fst) . snd) prLists @?= [[0, 3, 5], [0, 3, 5], [0, 3, 5], [0], [0, 1, 3, 5]]
         forM_ transcriptLists $ \(commandWord, list) ->
             assertEqual commandWord (Just $ map (codeOf . fst) list) $ helpOf ["transcript", commandWord] >>= codesIn
         map (map (codeOf . fst) . snd) transcriptLists @?= [[0], [0]]
@@ -487,20 +493,27 @@ lawTests =
     , testCase "watch's help: when to run it, the hand-offs, its kinds, flags, wake spellings, cost and state file" $ do
         watchHelp <- flatHelp ["watch"]
         assertContains "Run it after a push, before a reply, or instead of polling by hand" watchHelp
-        assertContains "then threads N before a reply, checks classify N on a red check, git merge" watchHelp
-        assertContains "git merge 'origin/<base>' on a conflict (the line checks status N prints)" watchHelp
+        assertContains "then threads N before a reply, checks classify N on a red check, pr update N" watchHelp
+        assertContains "pr update N on a pull request behind its base or in conflict." watchHelp
+        assertContains
+            "a behind item and a CONFLICTING one are each followed by a next line naming pr update N"
+            watchHelp
+        assertNotContains "git merge" watchHelp
         assertContains "none given: the signed-in user's open pull requests of this repository" watchHelp
         assertContains "24 hours back on its first poll" watchHelp
         assertContains "the window starts at TIME when that is earlier than its own start, never later" watchHelp
         assertContains "the next plain call starts at the second before this call's poll" watchHelp
-        assertContains "A pull request's first poll prints the required checks' summary and the mergeable" watchHelp
+        assertContains "A pull request's first poll prints the required checks' summary, the mergeable" watchHelp
         assertContains
-            "value as they stand (every red then newly red), so a wait on settled checks ends on that poll"
+            "value and a BEHIND merge state as they stand (every red then newly red), so a wait on settled checks ends"
             watchHelp
         assertContains "until an item wakes it, no watched pull request is open, or the bound" watchHelp
         assertContains "a verdict first (WARN when the bound elapsed, else OK)" watchHelp
         assertContains "its kind as one word: comment (a new one), edited (a comment by one of the profile's" watchHelp
-        assertContains "mergeable (MERGEABLE or CONFLICTING), closed, merged, reopened" watchHelp
+        assertContains "mergeable (MERGEABLE or CONFLICTING), behind (GitHub's merge state BEHIND, the base" watchHelp
+        assertContains "once per head: a new head still behind is reported again, the same head is not" watchHelp
+        assertContains "a behind item and a CONFLICTING one are each followed by a next line naming pr update" watchHelp
+        assertContains "a conflict, the pull request behind its base, a close or a merge" watchHelp
         assertContains "a body as an indented block cut to 400 characters (whole under --json)" watchHelp
         assertContains "the bound (the table's bound-seconds, or --bound) elapses" watchHelp
         assertContains
@@ -601,14 +614,20 @@ lawTests =
         , ("forget", forgetExitHelp)
         ]
     checksLists = [("status", checksStatusExitHelp), ("classify", classifyExitHelp), ("rerun", rerunExitHelp)]
-    prLists = [("open", openExitHelp), ("ready", readyExitHelp), ("body", bodyExitHelp), ("files", filesExitHelp)]
+    prLists =
+        [ ("open", openExitHelp)
+        , ("ready", readyExitHelp)
+        , ("body", bodyExitHelp)
+        , ("files", filesExitHelp)
+        , ("update", updateExitHelp)
+        ]
     transcriptLists = [("usage", usageExitHelp), ("turns", turnsExitHelp)]
     censusLists = [("scripts", scriptsExitHelp), ("commands", commandsExitHelp)]
 
 
 -- | The pr group's command words, in help order.
 prWords :: [String]
-prWords = ["open", "ready", "body", "files"]
+prWords = ["open", "ready", "body", "files", "update"]
 
 
 -- | The transcript group's command words, in help order.
@@ -801,6 +820,12 @@ table =
         )
     , (["pr", "body", "7", "--current"], plain $ PullBody $ bodyOf 7 CurrentBody)
     , (["pr", "files", "7"], plain $ PullFiles FilesOptions {number = PullNumber 7})
+    , (["pr", "update"], plain $ PullUpdate UpdateOptions {numbers = [], mode = Post})
+    ,
+        ( ["pr", "update", "9", "7"]
+        , plain $ PullUpdate UpdateOptions {numbers = [PullNumber 9, PullNumber 7], mode = Post}
+        )
+    , (["pr", "update", "7", "--dry-run"], plain $ PullUpdate UpdateOptions {numbers = [PullNumber 7], mode = DryRun})
     ,
         ( ["--profile", "p", "--json", "pr", "files", "7"]
         , Invocation (Shared (Just $ ProfileName "p") True) $ PullFiles FilesOptions {number = PullNumber 7}
@@ -1080,6 +1105,11 @@ refusals =
     , refused "pr body refuses an empty FILE" "FILE is the file holding the new body" ["pr", "body", "7", ""] body'
     , refused "pr files needs N" "give N, the pull request's number" ["pr", "files"] ["pr", "files"]
     , refused "pr files takes one N" "8" ["pr", "files", "7", "8"] ["pr", "files"]
+    , refused
+        "pr update's N is a pull request number"
+        "N is a pull request's number, 1 or more, not x"
+        ["pr", "update", "7", "x"]
+        ["pr", "update"]
     , refused "transcript needs a command" "usage" ["transcript"] ["transcript"]
     , refused
         "transcript usage needs SESSION"
@@ -1193,6 +1223,8 @@ invocations = do
             , PullReady <$> (ReadyOptions <$> numbers <*> Gen.element [minBound .. maxBound])
             , PullBody <$> (BodyOptions <$> numbers <*> bodySources)
             , PullFiles . FilesOptions <$> numbers
+            , PullUpdate
+                <$> (UpdateOptions <$> Gen.list (Range.linear 0 3) numbers <*> Gen.element [minBound .. maxBound])
             , TranscriptUsage . UsageOptions <$> sessionRefs
             , TranscriptTurns <$> (TurnsOptions <$> sessionRefs <*> Gen.maybe times <*> Gen.maybe turnCounts)
             , CensusScripts . ScriptsOptions <$> Gen.maybe word
@@ -1306,6 +1338,8 @@ render invocation =
                 FromFile held -> [held.path] <> ["--dry-run" | held.mode == DryRun]
                 CurrentBody -> ["--current"]
         PullFiles options -> ["pr", "files", show options.number.unPullNumber]
+        PullUpdate options ->
+            ["pr", "update"] <> map (show . (.unPullNumber)) options.numbers <> ["--dry-run" | options.mode == DryRun]
         TranscriptUsage options -> ["transcript", "usage", sessionWord options.session]
         TranscriptTurns options ->
             ["transcript", "turns", sessionWord options.session]

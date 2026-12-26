@@ -14,7 +14,7 @@ here, and each says where the repository checks it.
   tool echoes but did not write (a log's tail, a dirty-tree row, a
   process's argv, a body's line, a transcript turn's line, a model's
   name, a subagent's description, a census row's sample or hint, a
-  committed path, a commit's subject, git's output) keeps
+  committed path, a commit's subject, a definition's line, git's output) keeps
   its characters in the text form,
   ASCII or not, except the controls (every one but the tab) and the line
   and paragraph separators, each shown as `?` since it breaks or hides a
@@ -133,7 +133,9 @@ return 2 and 6, so a command's own list shows only the others. `--help`
 lists them, and the request count per run. Checked by derivation: `--help`
 is built from the command's exit list (one list per command, in the
 command's spec module: `doctorExitHelp` in `AgentSessionTools.Cli.Doctor`,
-tied to `doctorExit` by tests) and the count
+tied to `doctorExit` by tests; or, for a group, in its `Cli.Internal.*`
+counts module, which the spec module re-exports: the `pr` lists in
+`AgentSessionTools.Cli.Internal.PullCounts`) and the count
 constant; a test ties the help to the list, and the exits the command's
 reports produce to the same list, both ways; `ExitTest` pins the seven
 codes; the parse-table test reads every command's `--help`.
@@ -141,11 +143,11 @@ codes; the parse-table test reads every command's `--help`.
 | exit | meaning | what the agent does |
 | --- | --- | --- |
 | 0 | done: the report printed, the gate passed, the write landed as planned | continue |
-| 1 | the subject failed: a red required check, a gate that exited nonzero or vanished, a broken doctor line, a private term found that no `[[private.allow]]` entry of the profile in use allows (see Writes, below), a file the branch adds whose name a `[scratch]` pattern of the profile in use matches (`scan`), a stage or a commit git declined after the pre-checks passed (`commit`: a hook failed, or git refused; the report carries git's output) | read the report and fix the subject |
+| 1 | the subject failed: a red required check, a gate that exited nonzero or vanished, a broken doctor line, a private term found that no `[[private.allow]]` entry of the profile in use allows (see Writes, below), a file the branch adds whose name a `[scratch]` pattern of the profile in use matches (`scan`), a stage or a commit git declined after the pre-checks passed (`commit`: a hook failed, or git refused; the report carries git's output), a pull request's outcome that failed (`pr update`: its Writes bullet below) | read the report and fix the subject |
 | 2 | the call or the profile is what to fix: a usage or profile error, an allow entry naming a path that is not a tracked file the scan reads (a regular or executable file git tracks, or a symbolic link), a call naming a pull request GitHub does not have (`pr ready` refuses first with 3: its one search cannot tell a missing number from another's), or a file the call names that is not there; a read may have run, nothing was written | fix the call or the profile, or what the stop line names |
-| 3 | refused before any write, by a pre-check or by GitHub's own refusal of the write (a 401 or 403 on a write, a 409 or a 422, or a mutation answered with `errors`); the message names the next command when one exists | run the next command, or fix what the refusal names |
+| 3 | refused before any write, by a pre-check (`pr update`'s among them: its Writes bullet below) or by GitHub's own refusal of the write (a 401 or 403 on a write, a 409 or a 422, or a mutation answered with `errors`); the message names the next command when one exists | run the next command, or fix what the refusal names |
 | 4 | not finished: the subject is still running (a wait's bound elapsed, or a status read found it pending); state saved where the command keeps state | call again, or wait |
-| 5 | written, but the read-back differs from the plan, or a write landed and could not be read back (`commit`) | check by hand before anything else |
+| 5 | written, but the read-back differs from the plan, or a write landed and could not be read back (`commit`), or a read, a write or a state file failed after a merge, a push or a saved state file of the run (`pr update`: its Writes bullet below) | check by hand before anything else |
 | 6 | the tool could not reach or read (GitHub, the network, a file it was told to read) | when GitHub or the network failed, `doctor` (it checks GitHub's reach and the profile, nothing of a transcript), then retry; a file the tool could not read names itself in the stop line: fix what the line names, then retry; a projects dir that cannot be listed (`ProjectsDirUnlisted`) stops as `the profile's [transcript] projects-dir could not be listed (<dir>); <the disk's own line: it does not exist; check the path>`, the profile key named in the what since the dir is the key's value, so the disk's line, with its next step where it has one, is the whole fix; a directory beneath the projects dir that cannot be listed, or an entry there (a project dir's jsonl included) whose kind cannot be read (`ProjectsPathUnread`; `census commands` with no `SESSION`), stops as `a path under the profile's [transcript] projects-dir could not be read (<path>); <the disk's line>`; a subagents dir that cannot be listed (`SubagentsDirUnlisted`) stops as `the subagents dir could not be listed (<dir>); <the disk's line>`; a file of the session names which it is: the session's jsonl, a subagent's jsonl, a subagent's meta file |
 
 The sum is `Exit` in `AgentSessionTools.Exit`, seven constructors in this
@@ -163,8 +165,11 @@ becomes a process code.
   - `agent-session-tools [--profile PROFILE] watch [N...] --wait [--bound SECS] [--wake all|decisions]`:
     its event is a news item of the kind `--wake` names (`decisions`, the
     default: a review approving or requesting changes, the required
-    checks all passing or skipping, a check newly red, a conflict, a
-    close or a merge; `all`: any item); its state is `watch/<pr>.json`;
+    checks all passing or skipping, a check newly red, a conflict, the
+    pull request behind its base, a close or a merge; `all`: any item);
+    its state is `watch/<pr>.json`; a `behind` item (GitHub's merge
+    state `BEHIND`, once per head) and a `mergeable` item reading
+    `CONFLICTING` each print `pr update N` as their next line;
     news that does not wake it is held (kept unprinted, the window
     unmoved) and prints with the report that ends the wait; a poll that
     finds no watched pull request open ends the wait with exit 0, the
@@ -218,7 +223,9 @@ What a poll of `gate wait` sees, the first row that fits winning:
 - Anything that posts has `--dry-run`, which prints the exact requests and
   exits 0; it runs every pre-check first; and it reads its write back,
   because a remote write has no transaction and the read-back is the
-  receipt. Checked by the parse-table row of every writer with `--dry-run`
+  receipt (`pr update`'s push, a write to GitHub through git, reads back
+  git's `--porcelain` line for the ref it pushed, its flag saying the ref
+  was pushed or up to date, `git-push(1)`, OUTPUT). Checked by the parse-table row of every writer with `--dry-run`
   added (`checks rerun N JOB --dry-run`), and by the read-back case in the
   writer's tests (`checks rerun` polls the run's attempt after its post;
   an attempt that has not moved within the bound exits 5).
@@ -253,7 +260,12 @@ What a poll of `gate wait` sees, the first row that fits winning:
   posting command whose request carries no text of ours runs no such
   pre-check: `checks rerun` posts an empty object to a path built from
   the profile's repository and a job id, so there is no text to scan.
-  `commit`, a local write, refuses the same terms in its message before it
+  `pr update`'s push carries commit messages, and no pre-check can read
+  the merge commits it makes: before each push it reads the message of
+  every commit the push would send (those no `origin/*` ref holds, its
+  merge commits among them) for the same terms, no
+  allow entry applying, a hit holding that pull request (its Writes
+  bullet below). `commit`, a local write, refuses the same terms in its message before it
   commits, no allow entry applying, and runs the same check over the
   message as committed (a hook may rewrite it). Checked by the scan tests
   over the terms built into the tool and the allow entries, by the
@@ -334,7 +346,9 @@ What a poll of `gate wait` sees, the first row that fits winning:
   `[scratch]` table no added file is checked.
   Checked by `ScanTest`, `PullTest`,
   `Pull.DecisionsTest`, `ScratchFilesTest` and the render tests.
-- The `pr` writes (`pr open`, `pr ready`, `pr body N FILE`) run every
+- The `pr` commands that post through GitHub's API (`pr open`, `pr ready`,
+  `pr body N FILE`; `pr update` posts by its push through git, its Writes
+  bullet below) run every
   pre-check first and print every refusal at once, then one next line. A
   body is sent normalized (line ends to `\n`, trailing spaces and tabs
   and the blank lines at both ends dropped) and the read-back compares
@@ -435,7 +449,7 @@ What a poll of `gate wait` sees, the first row that fits winning:
     allowed at `pr open` alone).
 - `commit --message-file FILE PATH...` writes to the checkout, not to
   GitHub, so it has no `--dry-run`: a commit is undone by `git reset
-  --soft HEAD~1` while unpushed, and the tool never pushes (the entry
+  --soft HEAD~1` while unpushed, and `commit` never pushes (the entry
   "`commit` commits the named paths alone, refuses what a commit by path
   cannot do, and reads the commit back" engages the entry "`--dry-run`
   and the printing interpreter are for what posts to GitHub" through its
@@ -508,6 +522,91 @@ What a poll of `gate wait` sees, the first row that fits winning:
   `AgentSessionTools.CommitTest`, `AgentSessionTools.Commit.DecisionsTest`,
   the commit cases of `AgentSessionTools.GitTest` and the stop lines in
   `AgentSessionTools.RenderTest`.
+- `pr update [N...]` writes through git alone, never through the GitHub
+  client: one fetch (`git fetch --no-tags origin` with one explicit
+  refspec per base and head branch, `+refs/heads/<b>:refs/remotes/origin/<b>`,
+  so a single-branch clone's `origin/<base>` moves too; it writes the
+  remote-tracking refs and `FETCH_HEAD` alone), the merges in each pull
+  request's own worktree (`git merge --ff --commit --no-squash --no-edit`,
+  of `origin/<head>` (the pull request's own branch as origin holds it)
+  first, then the base, the hooks run) and the push of its branch (`git
+  push --porcelain --no-follow-tags --no-recurse-submodules origin
+  refs/heads/<b>:refs/heads/<b>`, never forced, no tag sent whatever
+  `push.followTags` says and no submodule whatever
+  `push.recurseSubmodules` says, the pre-push hook run, through the
+  push's posting effect, `AgentSessionTools.Git.Push`), the fetch and the
+  push with git's own terminal prompt off (`GIT_TERMINAL_PROMPT=0`) and
+  no terminal on stdin, though ssh or an askpass program may still
+  prompt; and the state file `updates/<pr>.json`, saved after every pull
+  request's step has ended, the run's last writes. The first call merges
+  and pushes nothing: it shows what the base gained (a show: what the
+  base gained since the merge base and the commits the push would send,
+  every one no `origin/*` ref holds, a locally merged branch's among
+  them, printed), and saves each show whose head part printed (the State
+  list's `updates/<pr>.json` item) with the two tips the fetch read
+  (`origin/<base>` and `origin/<head>`) and the worktree's `HEAD`; a
+  later call merges and pushes only when its fetch reads the same two
+  tips and `HEAD` is the same, so a base or a `HEAD` that moved is shown
+  again, never merged or pushed unread, and a `HEAD` ahead of
+  `origin/<head>` with both tips in it (a conflict resolved and
+  committed) is shown before its push. A merge that only fast-forwards
+  `HEAD` to `origin/<head>` leaves nothing to push: the line says up to
+  date. `--dry-run` runs every read, the fetch and every pre-check, then
+  makes no merge, no push and no state file: a pull request no saved show
+  matches gets its show, printed and not saved, and one a saved show
+  matches is reported with each merge and push it would make (`would
+  update`), the terms of every commit the push would send read as the
+  real run reads them; it exits as the real run would for what it reads:
+  1 for a pull request with no merge base or a commit holding a term, 3
+  for a refusal, a failed read by its failure (6, or 2 for a number
+  GitHub lacks), never 5, since it merges, pushes and saves nothing; its
+  next line is `pr update N...` without the flag over the pull requests
+  it showed or would update, else the base's fetch for the first with no
+  merge base, else none. A pull request that is not open is refused
+  whatever its merge state; a pull request whose merge state is neither
+  `BEHIND` nor `DIRTY` (in conflict with the base) is skipped with
+  GitHub's state named (`UNKNOWN`: GitHub cannot determine it yet; call
+  again later); over the pull requests left the pre-checks run before
+  any write: its head in another repository, no worktree with its branch
+  checked out (one whose directory is gone counting as none), that
+  worktree with a tracked change, or a merge or a cherry-pick in progress
+  there. Every refusal prints at once, a tracked change one stop line per
+  changed file (a row of git's short status), and any refusal stops the
+  whole run, nothing fetched, merged, pushed or saved, exit 3, with no
+  next line. A merge that stops on conflicts ends that pull request with
+  its unmerged paths, the merge left in progress and never pushed; a
+  merge git declines otherwise, or a push refused, prints git's output;
+  before each push the message of every commit the push would send is
+  read for a private or attribution term (every profile's, and the two
+  built into the tool): a hit holds that pull request's push, the commit
+  staying in `HEAD`, and every later push checks it again, the next call
+  showing first when `HEAD` moved; its line names each commit holding a
+  term and the term, to be reworded by hand (only commits no `origin/*`
+  ref holds are named, so the rewording rewrites nothing pushed), and
+  names no amend (the message may be git's own merge message, whose
+  branch names can hold a term, or a hook's, which puts the term back on
+  every rewrite until the hook is mended); each exits 1, as does no
+  merge base here, and each ends that pull request alone, the run going
+  on to the next; each such line names its way out as whole commands run
+  in the worktree (`git -C '<worktree>' ...`, and `agent-session-tools pr
+  update N`, which carries `--profile NAME` when the call named one; the
+  held-term line names the commits to reword and `pr update N` after); a
+  refused push's line says the next call shows again when a tip or
+  `HEAD` moved, else pushes on the show already saved. A read, a write or
+  a state file that fails after a merge, a push or a saved state file of
+  the run exits 5, its stop line naming every write made (the fetch,
+  each merge and each push git took, each state file), a failed save
+  printing the report first, its verdict `FAIL` naming the save that
+  failed and the saves not tried, so every show it saved was printed;
+  then the worktree's `HEAD` against `origin/<head>` and the state file
+  are checked by hand, and the next call fetches again and shows again
+  when a tip or `HEAD` moved, else merges or pushes on the show already
+  saved; a failure after the fetch alone, which writes the
+  remote-tracking refs and `FETCH_HEAD` and nothing of the user's, exits
+  as that failure does (6 for git, with `doctor` next). Checked by `AgentSessionTools.Pull.UpdateTest`
+  (its stop lines among its cases) and the update cases of
+  `AgentSessionTools.GitTest` (the single-branch clone's fetch among
+  them).
 
 ## State
 
@@ -516,7 +615,7 @@ What a poll of `gate wait` sees, the first row that fits winning:
   (`~/.local/state` when the variable is unset; the checkout key is the
   checkout root's path with every `/` as `-`). Each state file is named in
   its command's `--help`. An agent may read them; nothing edits them by
-  hand. Checked by the goldens that pin each state file's shape. The four
+  hand. Checked by the goldens that pin each state file's shape. The five
   so far:
   - `watch/<pr>.json`: two kinds of thing beside the next window's start
     (the whole second before the last poll's start: GitHub dates an item
@@ -525,7 +624,9 @@ What a poll of `gate wait` sees, the first row that fits winning:
     printing twice): the reported marks, written when an item is reported
     and never otherwise, so each item prints once and `--since` can still
     reach an older one (the comments reported with each one's `updatedAt`,
-    the reviews and line comments reported by url), and the seen
+    the reviews and line comments reported by url, and the head the last
+    `behind` item was reported at, `behindReportedHead`, a key a
+    version-1 file may lack), and the seen
     baselines, written at every poll, since a change against them is the
     news (the pull request's state, the threads' last seen resolution, the
     last head, the required checks' vendor facts, never a bucket, and the
@@ -548,6 +649,25 @@ What a poll of `gate wait` sees, the first row that fits winning:
     when a body is saved, `pr body N --current` when none is). A writer
     saves after its read-back, so a read-back that differs leaves the
     file as it was.
+  - `updates/<pr>.json`: the tips of `origin/<base>` and `origin/<head>`
+    and the worktree's `HEAD` the last `pr update` show read, and what
+    the base gained as it showed it, whole (the commits, the files, each
+    marked as changed on both sides or by the base alone, the rule
+    files, the definitions), which `pr update` writes after a show whose
+    head part the text printed (a show's head part: its rule files, the
+    files both sides changed, the local commits the push would send and
+    `origin/<head>`'s commits `HEAD` lacks; the text cuts the shows at
+    20,000 characters over the run, each head part placed whole first,
+    the first whatever its size, then the rest of each show, so a show
+    alone is always saved and a later one whose head part does not fit
+    is not printed, not saved and shown again) and reads to merge and
+    push only when its fetch reads the same two tips and `HEAD` is the
+    same: compared by equality, as `pulls/<pr>.json` is. The text form's
+    cut lines name `updates/<pr>.json` as where the whole of a show is;
+    under `--dry-run`, which saves none, they name `pr update N --dry-run
+    --json`, whose report holds the whole and which merges, pushes and
+    saves nothing; after a failed save, the cut line of a show not saved
+    names no state file.
 - A gate's log is not state: it lives under the profile's `log-dir` as
   `agent-session-tools/<profile>/<checkout-key>/<name>.log`, and holds the
   supervisor's header line (the gate's name, when it started, the

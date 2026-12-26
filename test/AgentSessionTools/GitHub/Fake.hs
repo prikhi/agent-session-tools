@@ -228,7 +228,8 @@ runPullWritesFake = interpret_ $ \case
 -- consuming a scripted read, the last repeating. The activity read cuts
 -- the comments at the window; the conversation read answers the
 -- comments, reviews and threads whole; the checks read answers the facts
--- and the checks. A pull request not held is 'NotFound' at the pull
+-- and the checks; the branches read answers the world's held branches
+-- of the pull request. A pull request not held is 'NotFound' at the pull
 -- request's path, as the real interpreter re-tags GitHub's @NOT_FOUND@.
 runActivityFake :: (FakeState es) => Eff (Activity : es) a -> Eff es a
 runActivityFake = interpret_ $ \case
@@ -254,6 +255,8 @@ runActivityFake = interpret_ $ \case
                         , mergeable = held.mergeable
                         , checks = held.checks
                         }
+    GetBranches repository number -> answer (GotBranches number) $ \world ->
+        maybe (Left $ NotFound $ pullPath repository number) Right $ Map.lookup (repository, number) world.pullBranches
   where
     within = \case
         AllWithin kept -> kept

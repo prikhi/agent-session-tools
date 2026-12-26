@@ -48,6 +48,8 @@ import AgentSessionTools.GitHub.Activity
     , Comment (..)
     , Conversation (..)
     , HeadChecks (..)
+    , HeadRepository (..)
+    , PullBranches (..)
     , Requirement (..)
     , Review (..)
     , ReviewThread (..)
@@ -95,6 +97,7 @@ import AgentSessionTools.GitHub.Internal.Wire
     , readyMutation
     )
 import AgentSessionTools.GitHub.Internal.Wire.Activity (PullFacts (..), atPullRequest, decodeReviewThread)
+import AgentSessionTools.GitHub.Internal.Wire.Branches (decodeBranchesReply)
 import AgentSessionTools.GitHub.Internal.Wire.Checks (ChecksReply (..), decodeChecksReply, headChecksOf)
 import AgentSessionTools.GitHub.Internal.Wire.Conversation
     ( ConversationReply (..)
@@ -125,6 +128,7 @@ import AgentSessionTools.GitHub.Runs (Job (..), JobLog (..), Runner (..), Step (
 import AgentSessionTools.GitHub.Types
     ( LineRef (..)
     , LineStanding (..)
+    , MergeStateStatus (..)
     , MergeableState (..)
     , Path (..)
     , PullNumber (..)
@@ -150,6 +154,7 @@ tests =
         , writes
         , conversation
         , checksReply
+        , branchesReply
         , runs
         , buckets
         ]
@@ -340,7 +345,13 @@ writes =
 -- | The conversation reply: its three connections, the sort its
 -- conversation gets, a thread's resolver, a missing connection refused
 -- by name; the fixtures are the activity captures with the timeline and
--- the checks (the @commits@ object) removed. Every thread node of the
+-- the checks (the @commits@ object) removed, the pull request's facts
+-- kept, which the conversation decoder does not read; every
+-- conversation fixture carries @mergeStateStatus@ @CLEAN@, the full one
+-- included, where @activity-full.json@, its source, carries @BLOCKED@;
+-- their @headRefName@ and @isCrossRepository@ are the activity
+-- fixtures', derived as the header of "AgentSessionTools.GitHub.ActivityTest"
+-- says. Every thread node of the
 -- captures carries @resolvedBy@ (a @{login}@ object, or @null@), which
 -- the thread decoder reads into the resolution (GitHub's GraphQL
 -- reference, the object @PullRequestReviewThread@ on
@@ -416,20 +427,56 @@ conversation =
         ]
 
 
+-- | The branches reply: the pull request's facts with no connection. The
+-- fixture (@pull-branches.json@) is derived from the checks reply's
+-- shape (@checks-reply.json@): its facts alone, its @commits@ object
+-- left out as the read's flags leave every connection out, and two
+-- values changed to a behind branch's: the merge state @BEHIND@ and
+-- @mergeable@ @MERGEABLE@ (the source's @UNKNOWN@).
+branchesReply :: TestTree
+branchesReply =
+    testGroup
+        "the branches reply"
+        [ testCase "the state, the head branch and its commit, the head's repository, the base and the merge state" $ do
+            found <- decodeFile "pull-branches.json" $ atData decodeBranchesReply
+            found
+                @?= PullBranches
+                    { state = Open
+                    , head = PullHead {branch = branch "topic", sha = headOfFixture}
+                    , headRepository = HeadInThisRepository
+                    , base = branch "main"
+                    , mergeState = MergeBehind
+                    }
+        , testCase "a head in another repository; a reply without headRefName or isCrossRepository fails naming it" $ do
+            let at = ["data", "repository", "pullRequest"]
+            forked <- editFile "pull-branches.json" at $ KeyMap.insert "isCrossRepository" (Aeson.Bool True)
+            ((.headRepository) <$> parseEither (atData decodeBranchesReply) forked) @?= Right HeadInAnotherRepository
+            editFile "pull-branches.json" at (KeyMap.delete "headRefName")
+                >>= failsNaming "headRefName" (atData decodeBranchesReply)
+            editFile "pull-branches.json" at (KeyMap.delete "isCrossRepository")
+                >>= failsNaming "isCrossRepository" (atData decodeBranchesReply)
+        ]
+  where
+    headOfFixture = either (error . T.unpack) id $ parseSha "20e4cdf1a8545b17192cbf8363c43700e5db2565"
+
+
 -- | The checks reply: the facts and the rollup's six contexts, and the
 -- head checks built from them. The fixture (@checks-reply.json@) is
 -- derived from the activity captures' shape: the pull request's facts
 -- and its @commits@ object alone, holding six contexts (three required
 -- check runs: success, failure, in progress; an optional skipped one; an
 -- app's check run with no workflow run; a required status context with
--- no target url) and @mergeable@ @UNKNOWN@.
+-- no target url), @mergeable@ @UNKNOWN@ and @mergeStateStatus@
+-- @UNKNOWN@ (the merge state's enum: "The state cannot currently be
+-- determined.").
 checksReply :: TestTree
 checksReply =
     testGroup
         "the checks reply"
         [ testCase "the facts and the six contexts on one page: names, requirements, the app check's missing job" $ do
             reply <- decodeFile "checks-reply.json" $ atData decodeChecksReply
-            (reply.pull.base, reply.pull.mergeable) @?= (branch "main", MergeableUnknown)
+            (reply.pull.base, reply.pull.mergeable, reply.pull.mergeState)
+                @?= (branch "main", MergeableUnknown, MergeUnknown)
             (reply.checks.totalCount, reply.checks.hasNextPage, length reply.checks.nodes) @?= (6, False, 6)
             map (.name) reply.checks.nodes
                 @?= map

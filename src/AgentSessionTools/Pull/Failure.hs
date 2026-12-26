@@ -1,8 +1,11 @@
 {- | Why a @pr@ command stops: why @open@, @ready@, @body@ and @files@
 could not read, write or read back ('PullError'), with the exit
-function beside it, and the next commands a stop line names, spelled
-in full with no placeholder (@pr body N FILE@ and @pr body N
---current@ under the profile the command named). The refusal sums,
+function beside it, and the next commands a stop line or a report
+names, spelled in full with no placeholder (@pr body N FILE@, @pr body
+N --current@, @pr update N...@ and its dry run as JSON, under the
+profile the command named).
+@pr update@'s own error is in "AgentSessionTools.Pull.Update.Types".
+The refusal sums,
 each with its exit function beside it, are
 "AgentSessionTools.Pull.Types".
 -}
@@ -14,8 +17,12 @@ module AgentSessionTools.Pull.Failure
       -- * Next commands
     , pullBodyNext
     , pullBodyCurrentNext
+    , pullUpdateNext
+    , pullUpdateSetNext
+    , pullUpdateDryRunJsonNext
     ) where
 
+import Data.Foldable (toList)
 import Data.List.NonEmpty (NonEmpty)
 import Data.Text (Text)
 
@@ -96,6 +103,32 @@ pullBodyNext profile number file =
 -- one was named.
 pullBodyCurrentNext :: Maybe ProfileName -> PullNumber -> NextCommand
 pullBodyCurrentNext profile number = pullCommandNext profile ["body", numberText number, "--current"]
+
+
+-- | The next command that brings the base into the pull request's
+-- branch: @agent-session-tools pr update N@, under the profile when one
+-- was named. From no profile and pull request 7 it is
+-- @agent-session-tools pr update 7@.
+pullUpdateNext :: Maybe ProfileName -> PullNumber -> NextCommand
+pullUpdateNext profile number = pullUpdateSetNext profile $ pure number
+
+
+-- | 'pullUpdateNext' over several pull requests:
+-- @agent-session-tools pr update N...@, in the order given. From no
+-- profile and pull requests 7 and 9 it is
+-- @agent-session-tools pr update 7 9@.
+pullUpdateSetNext :: Maybe ProfileName -> NonEmpty PullNumber -> NextCommand
+pullUpdateSetNext profile numbers = pullCommandNext profile $ "update" : map numberText (toList numbers)
+
+
+-- | The dry run of 'pullUpdateNext' with its report as JSON, which
+-- merges, pushes and saves nothing (it fetches) and holds every show
+-- whole:
+-- @agent-session-tools pr update N --dry-run --json@, under the profile
+-- when one was named. From no profile and pull request 7 it is
+-- @agent-session-tools pr update 7 --dry-run --json@.
+pullUpdateDryRunJsonNext :: Maybe ProfileName -> PullNumber -> NextCommand
+pullUpdateDryRunJsonNext profile number = pullCommandNext profile ["update", numberText number, "--dry-run", "--json"]
 
 
 -- | A pr command as the agent runs it: the tool, @--profile NAME@ when

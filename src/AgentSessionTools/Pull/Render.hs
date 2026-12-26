@@ -1,15 +1,17 @@
-{- | The text of the @pr@ reports: one verdict line per write carrying
-the same five facts (the number, the readiness, the head's commit, the
-base and the url, through 'writtenWords'); a body left unchanged as one
-line, nothing sent; under @--dry-run@, two lines, the verdict then the
-request; the body read by @--current@ as an indented block after its
-verdict, cut at 'currentBodyShown' with the state file named for the
-rest; the files as aligned columns after their count and line totals. The
-tool's own words are ASCII; what it echoes (a body's line, a path, the
-base branch, the url) goes through 'plainText' (a control that would
-break a line is shown as @?@), and a body's lines through 'bodyLines',
-which drops a line end's carriage return; the JSON form keeps them
-exact. No report here names a next command.
+{- | The text of the @pr@ write and read reports: one verdict line per
+write carrying the same five facts (the number, the readiness, the
+head's commit, the base and the url, through 'writtenWords'); a body
+left unchanged as one line, nothing sent; under @--dry-run@, two lines,
+the verdict then the request; the body read by @--current@ as an
+indented block after its verdict, cut at 'currentBodyShown' with the
+state file named for the rest; the files as aligned columns after their
+count and line totals. The update's text is
+"AgentSessionTools.Pull.Update.Render"'s. The tool's own words are
+ASCII; what it echoes (a body's line, a path, a branch, the url) goes
+through 'plainText' (a control that would break a line is shown as
+@?@), and a body's lines through 'bodyLines', which drops a line end's
+carriage return; the JSON form keeps them exact. None of these reports
+names a next command.
 -}
 module AgentSessionTools.Pull.Render
     ( renderPullOpen
@@ -33,6 +35,7 @@ import AgentSessionTools.GitHub.Types
     , readinessName
     )
 import AgentSessionTools.GitHub.Write (WriteRequest, writeRequestLine)
+import AgentSessionTools.Pull.Internal.Shown (takeWithin)
 import AgentSessionTools.Pull.Types
     ( PullBodyCurrentReport (..)
     , PullBodyReport (..)
@@ -97,7 +100,7 @@ renderPullBodyCurrent report = T.unlines $ verdict : shown <> leftOut
   where
     block = bodyLines report.body
     verdict = "OK: the body of #" <> numberText report.number <> " read, " <> count (length block) "line" <> ", saved"
-    (shown, rest) = takeWithin currentBodyShown block
+    (shown, rest) = takeWithin id currentBodyShown block
     leftOut =
         [ "the "
             <> count (length rest) "line"
@@ -168,20 +171,3 @@ writtenWords written =
         <> plainText written.base.unBranch
         <> " "
         <> plainText written.url.unUrl
-
-
--- | The lines that fit within the limit, counted with their newlines,
--- and the rest: the cut falls before the first line that would carry
--- the total past the limit, the first line like any other. From a
--- limit of 4 and the lines @a@, @b@, @c@ (one character and a newline
--- each) the shown are @a@, @b@ (2, then 4) and the rest is @c@ (6
--- would pass).
-takeWithin :: Int -> [Text] -> ([Text], [Text])
-takeWithin limit = go 0
-  where
-    go _ [] = ([], [])
-    go used (line : rest)
-        | used' <= limit = let (shown, left) = go used' rest in (line : shown, left)
-        | otherwise = ([], line : rest)
-      where
-        used' = used + T.length line + 1

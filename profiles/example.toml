@@ -11,6 +11,20 @@ origin = "example-org/example-repo"
 # The default for `pr open --base`, and the branch the merge base is taken
 # against; without it, origin/HEAD.
 default-base = "master"
+# Optional: the project's rule files, which `pr update` marks among the
+# files the base changed before it merges. Each entry is a path from the
+# checkout root; one ending in / names a directory and every path under
+# it. No leading /, and no empty, . or .. component. Without the key the
+# report says the check did not run.
+rule-paths = ["AGENTS.md", "docs/agents/"]
+# Optional: how a definition looks, per kind of file, which `pr update`
+# lists among what the base gained: `files` a regex over a file's path,
+# `pattern` a regex over one of its lines (regex-tdfa syntax). A line the
+# base added that `pattern` matches is listed, and so is the nearest
+# matching line at or above each hunk the base changed (a definition
+# whose body changed). Without the key the report says the check did not
+# run.
+definitions = [{ files = "\\.hs$", pattern = "^[a-z][A-Za-z0-9_']* ::" }]
 
 [watch]
 # Logins whose edited comments count as news: a review bot edits one comment

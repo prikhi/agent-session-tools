@@ -10,26 +10,36 @@ The same three layers at every level:
 2. Commands over effects (`AgentSessionTools.<Command>`: `Doctor` (the
    gate log dir built by `Gate`'s `logDirectory`), `Scan`,
    `Gate`, `Ps`, `Threads`, `Checks`, `Watch`, the `Pull` group
-   (`Pull.Open`, `Pull.Ready`, `Pull.Body`, `Pull.Files`), `Transcript`
+   (`Pull.Open`, `Pull.Ready`, `Pull.Body`, `Pull.Files`, `Pull.Update`,
+   the last over the GitHub reads, `Git`, `GitPush` and `Files`, the one
+   command that writes a worktree and the remote: a fetch and a merge
+   through `Git`, a push through `GitPush`, the push's posting effect),
+   `Transcript`
    (its two commands, `usage` and `turns`, over `Files` alone), the
    `Census` group (`Census.Scripts`, `Census.Commands`, over `Files`
    alone, the second through `Transcript`'s `sessionCommands`) and
-   `Commit` (over `Git` and `Files` alone, the one command that writes
-   to the checkout through `Git`) today; the
+   `Commit` (over `Git` and `Files` alone, the one command that commits
+   chosen paths through `Git`) today; the
    design's remaining groups when their tickets land): gather facts
    through the effects, decide with a pure function over the typed facts
    (a plan or a verdict), carry the plan out through effects, return a
-   typed report. A command's reads that its commands share, made through
-   the effects and deciding nothing (`Gate.Internal.Read`,
-   `Checks.Internal.Read`, `Pull.Internal.Read`), sit in this layer under
-   the command's Internal tree, imported by the command's modules only.
+   typed report. A command's reads that its commands share, or that one
+   command's module splits out by topic for its size, made through the
+   effects and deciding nothing (`Gate.Internal.Read`,
+   `Checks.Internal.Read` and `Pull.Internal.Read`, shared;
+   `Pull.Internal.ReadGained`, `pr update`'s read of what the base
+   gained, split out of `Pull.Update`), sit in this layer under the
+   command's Internal tree, imported by the command's modules only.
 3. Pure decisions, in modules named for what they decide
    (`<Command>.Internal.*`: the command's own decisions, imported by the
    command's modules only; the pure `GitHub.Internal.Http.*` submodules,
    `Paging`, `RateLimit`, `Retry`, `Spacing`, `Status`, `Transport` and
    `Types`, apart from `Http` and `Http.Request`, which run IO (the request
-   core: `fetchWith`, `waitTurn`, `send`, `sendBare`); `Git.Internal.Output`
-   and `Git.Internal.Status` (the status rows and their letters), the wire
+   core: `fetchWith`, `waitTurn`, `send`, `sendBare`); `Git.Internal.Output`,
+   `Git.Internal.Status` (the status rows and their letters),
+   `Git.Internal.Diff` (a diff's hunks and their added lines) and
+   `Git.Internal.Answer` (what git answered a write, a push's
+   `--porcelain` line among it), the wire
    decoders, `<Command>.Render` composed by `Render`, `Exit`):
    which bucket (gh's word for a check's reading) a check falls in, a
    gate's liveness (whether it is running, passed, failed or vanished) and
@@ -45,7 +55,19 @@ The same three layers at every level:
    (`Pull.Internal.Wrap`), the branch's standing, the open listing and
    the scratch files the branch adds folded into every refusal at once),
    what a read-back compares
-   (`Pull.Internal.ReadBack`), which private-term hits an allow entry of
+   (`Pull.Internal.ReadBack`), what `pr update` refuses before any
+   write, the branches its one fetch names, the step each pull request
+   takes after the fetch (no merge base, nothing, a merge and a push of
+   what was shown, a show), whether a merge git declined was a conflict,
+   the terms a commit's message holds, which commits a push would send
+   hold a term, the merges and the push a dry run would make, and what
+   the base gained
+   (`Pull.Internal.Update`; which merge states it acts on is
+   `GitHub.Types`' `isActedOn`, beside the type), what a show prints and
+   how several shows are cut (`Pull.Internal.Shown`), which changed
+   paths a rule-paths entry names and what a rule path is (`RulePaths`,
+   public, since the profile parses it and `pr update` decides by it),
+   which private-term hits an allow entry of
    the profile in use allows, and which such entries name a path that is
    not a tracked file the scan reads (`Scan.Internal.Allow`), which of
    the files a branch adds a scratch pattern names, by the file's own
@@ -149,8 +171,10 @@ The rules, each with what checks it:
 - Exits: `Exit` is the closed exit sum; each report, refusal and error type
   carries an exit function into it, named `<report>Exit` beside the report
   (`doctorExit`); a command's exit list for `--help` lives in the command's
-  spec module, tied to that function by tests (the help to the list, and
-  the reports' exits to it).
+  spec module, or, for a group, in its `Cli.Internal.*` counts module,
+  which the spec module re-exports (`Cli.Internal.PullCounts`), tied to
+  that function by tests (the help to the list, and the reports' exits
+  to it).
 
 ## The map
 

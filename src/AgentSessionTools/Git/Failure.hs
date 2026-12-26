@@ -1,5 +1,6 @@
 {- | Why git gave no answer: 'GitFailure', a read or a write it could
-not make, with the read it failed on ('GitRead'), its one line
+not make, with the read it failed on ('GitRead', the fetch among them:
+a fetch git refuses is a failure, its line git's own), its one line
 ('describeGitFailure') and its exit ('gitFailureExit').
 -}
 module AgentSessionTools.Git.Failure
@@ -21,8 +22,12 @@ import AgentSessionTools.Process (ProcessFailure, describeProcessFailure)
 import AgentSessionTools.Text (showText)
 
 
--- | Why git gave no answer. A write answers 'GitUnavailable' alone: git
--- declining a write it ran is the write's own answer, not a failure.
+-- | Why git gave no answer. A write to the checkout (a stage, a commit,
+-- a merge) answers 'GitUnavailable' alone (the push's own failure is
+-- "AgentSessionTools.Git.Push"'s @GitPushFailure@): git
+-- declining a write it ran is the write's own answer, not a failure. The
+-- fetch answers as a read does ('ReadFetch'), since what it brings is
+-- what the run reads next.
 data GitFailure
     = -- | git could not run.
       GitUnavailable ProcessFailure
@@ -101,6 +106,31 @@ data GitRead
       ReadCommitMessage
     | -- | The named paths that differ from @HEAD@.
       ReadChangedFromHead
+    | -- | The worktrees of the repository.
+      ReadWorktrees
+    | -- | The fetch of the remote's branches: a read of the remote that
+      -- writes the remote-tracking refs and @FETCH_HEAD@ alone.
+      ReadFetch
+    | -- | A remote-tracking branch's tip.
+      ReadRemoteTip
+    | -- | Whether one commit is an ancestor of another.
+      ReadAncestry
+    | -- | The merge base of two commits.
+      ReadMergeBaseOf
+    | -- | The paths a diff of two commits changes.
+      ReadChangedNames
+    | -- | The first-parent commits of a range.
+      ReadRangeCommits
+    | -- | A diff of two commits, its hunks.
+      ReadHunks
+    | -- | A file's text at a commit.
+      ReadFileAt
+    | -- | The commits and messages a head holds that no remote-tracking
+      -- ref of @origin@ holds.
+      ReadCommitsBeyond
+    | -- | The commits and subjects a head holds that no remote-tracking ref
+      -- of @origin@ holds.
+      ReadSubjectsBeyond
     deriving stock (Eq, Show, Bounded, Enum, Generic)
 
 
@@ -136,6 +166,17 @@ describeGitFailure = \case
         ReadCommitPaths -> "listing the paths the commit changes"
         ReadCommitMessage -> "reading the commit's message"
         ReadChangedFromHead -> "listing the named paths that differ from HEAD"
+        ReadWorktrees -> "listing the worktrees"
+        ReadFetch -> "fetching from origin"
+        ReadRemoteTip -> "reading a remote-tracking branch's tip"
+        ReadAncestry -> "checking whether a commit is an ancestor of another"
+        ReadMergeBaseOf -> "finding the merge base of two commits"
+        ReadChangedNames -> "listing the paths a diff of two commits changes"
+        ReadRangeCommits -> "listing the commits of a range"
+        ReadHunks -> "reading a diff's hunks"
+        ReadFileAt -> "reading a file at a commit"
+        ReadCommitsBeyond -> "reading the commits a push would send"
+        ReadSubjectsBeyond -> "listing the commits a push would send"
 
 
 -- | A git failure is a read or a write the tool could not make, whichever way git

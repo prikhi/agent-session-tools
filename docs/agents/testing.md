@@ -91,12 +91,33 @@
   line's cost is the step: `DoctorTest`'s cost case). The world lives in
   a state effect, so what a program writes it reads back; every GitHub
   call and every program run is logged as a typed `FakeCall`, which the
-  request-count tests read, and so are the fake git's two writes (the
-  stage and the commit), which answer as the checkout scripts them
-  (`stageAnswer`, `commitAnswer`: git that could not run, or its answer;
-  a write asked for at a root other than the scripted checkout's root
-  answers as git's own decline, exit 128) and change nothing the reads
-  answer. The checkout scripts the answers of the status read that
+  request-count tests read, and so are the fake git's two writes of a
+  commit (the stage and the commit), which answer as the checkout scripts
+  them (`stageAnswer`, `commitAnswer`: git that could not run, or its
+  answer; a write asked for at a root other than the scripted checkout's
+  root answers as git's own decline, exit 128) and change nothing the
+  reads answer. The writes of `pr update` (the fetch, a merge, and the
+  push, which `runGitPushFake` answers for the push's own effect) are
+  logged too (`FetchedBranches`, `MergedRemote`, `PushedBranch`; the
+  fetch and the push count as calls to GitHub) and move what the reads
+  after them answer: the checkout holds linked worktrees (`worktrees`,
+  each with its head, its rows and its operation in progress, which the
+  reads of `HEAD`, the status and the operation in progress answer from
+  for a directory in one), a commit graph (`graph`, over which the
+  ancestry, the merge bases and a range's first parents are computed),
+  the remote's own branches (`upstream`), the diffs' names and hunks and
+  the texts at a commit (`namesBetween`, `hunksBetween`, `blobs`, keyed by
+  the pair of commits, a `CommitPair`, or by a commit and a path; a read
+  over a pair of commits with no scripted answer fails), each commit's
+  message (`messagesByCommit`, which the update reads for every commit
+  a push would send, the commits the head reaches that no
+  remote-tracking ref reaches over the graph, a commit with no scripted
+  message read as its subject), and the answers of a merge that is no
+  fast-forward (`mergeReplies`: a merge commit, a conflict on paths, a
+  decline) and of a push (`pushAnswers`); a fetch sets each named
+  branch's remote-tracking ref to the remote's tip (`fetchRefused`
+  refuses it), a merge moves the worktree's head or leaves it in
+  conflict, a push taken moves the remote's branch. The checkout scripts the answers of the status read that
   lists each untracked file (`statusReads`, one consumed per read, the
   last repeating: the rows before a commit, then after it; the rows the
   last such read answered are kept in `statusAnswered`), the operation
@@ -144,7 +165,9 @@
   answer from the next of a pull request's scripted activities (the
   world's `activityReads`, through the fake's `activityFor`), the
   activity read alone consuming it and cutting the held comments at the
-  window; `Runs`, answering jobs, logs,
+  window, and whose branches read (`getBranches` of
+  `GitHub.Effect.Activity`) answers the world's `pullBranches`;
+  `Runs`, answering jobs, logs,
   runs and listings from the
   world's maps, a job held with no log answering nothing as the storage's
   404 does (the entry "A job's log is a redirect to GitHub's storage,
@@ -205,10 +228,16 @@
   `mergeable`) with neutral values; the derivation is named in the parity
   case that reads it (`listOpenPullsFromHead` in `GitHub.EffectsTest`), and
   the live receipt is the by-head listing's haddock in
-  `GitHub.Effect.Pulls`. The twelve:
+  `GitHub.Effect.Pulls`. `pull-branches.json` is the checks reply's
+  facts, every connection left out as the branches read (`getBranches`)
+  leaves them, with `mergeable` and `mergeStateStatus` set to a behind
+  branch's, its derivation the branches group's haddock in
+  `GitHub.WireTest`.
+  The thirteen:
   - `rejected-write.json`
   - `pull-listed.json`
   - `checks-reply.json`
+  - `pull-branches.json`
   - `job-failed.json`
   - `job-skipped.json`
   - `run.json`
@@ -229,8 +258,9 @@
   names `*.patch` cannot keep such a file out of a scratch commit). The
   tool's own reads under test (`runGitProcess`) take no such settings, so
   they still read the machine's git config and ignore file. Its writes
-  (the stage and the commit) read them too, so each of `GitTest`'s
-  commit cases first writes the same values into the repository's own
+  (the stage, the commit, the fetch, the merge and the push) read them
+  too, so each of `GitTest`'s commit and update cases first writes the
+  same values into the repository's own
   config (`readyForTheTool`: the identity, no signing, an empty hooks dir
   beside the checkout, an empty excludes file), which wins over the
   machine's global and system config, one case reading each back with
@@ -247,7 +277,21 @@
   `isolationSettings` list in the environment as git's command-line
   configuration (`GIT_CONFIG_COUNT`, `git-config(1)`), so it runs only
   with the root quoted and its quote escaped, and it gives the clone its
-  merge base.
+  merge base. `GitTest`'s update cases make what an update reads and
+  writes the same way: a linked and a detached worktree; a clone with
+  `--single-branch --branch feature`, which has no `origin/main` until
+  the update's fetch, whose explicit refspec makes it and moves it; a
+  side branch merged with a merge commit, for a range's first parents; a
+  fast-forward, a merge commit and a conflict; a push taken and one
+  refused as no fast-forward, its `--porcelain` line read; a push under
+  `push.followTags` with an annotated tag, which sends none; and the
+  commits a push would send, with messages and with subjects: the local
+  commit, the merge commits and an unpushed side branch's commit, never
+  a commit an `origin/*` branch holds (the base's or another pushed
+  branch's). The push's answer from git's exit and its `--porcelain`
+  line, and the mode's pick of the push interpreter (`runGitPushFor`:
+  under `DryRun` no program runs), run over a recording process
+  interpreter, with no repository.
 - Builders and assertions: `test/AgentSessionTools/Build.hs` makes the
   values tests put in worlds (a repository, a login, a pull request) from
   what the test varies; `test/AgentSessionTools/Assert.hs` holds the
@@ -301,10 +345,12 @@
   fakes through its public surface over two pull requests whose state
   files from an earlier poll lie on the fake disk (so the first poll shows
   edits and head moves) and one never polled: the report and its two
-  goldens (`watch.json` on the first poll, seven kinds;
+  goldens (`watch.json` on the first poll, eight kinds;
   `watch-later-poll.json` on a later poll, the thread change, the close,
-  the merge and the reopening: the eleven kinds across the two), the
+  the merge and the reopening: the twelve kinds across the two), the
   state file's (`watch-state.json`), the second poll reporting nothing,
+  the behind item through a push and again and from a version-1 state
+  file lacking its mark,
   the wait on the fake clock (woken by an approval; the bound with the
   held items, exit 4, the waits' sum; a set with nothing open ending
   after its one poll; a mixed set waiting on; a standing red not waking,
@@ -320,7 +366,7 @@
   covers every clause of the news functions, one case per clause and per
   clause order, the wake rule by enumeration of `NewsEvent` under both
   rules, and the wait's step.
-- The pr group: `AgentSessionTools.PullTest` runs the four commands on the
+- The pr group: `AgentSessionTools.PullTest` runs `open`, `ready`, `body` and `files` on the
   fakes through their public surface over one checkout on a pushed branch,
   a body file on the fake disk and the held pull requests: `open` opened
   and read back (the goldens `pr-open.json`, `pr-open-dry-run.json`; the
@@ -358,6 +404,56 @@
   ready and body plans clause by clause and in order (the open plan's
   scratch-file or no-merge-base refusals last, the latter naming the open's
   base, and neither with no scratch pattern).
+  `AgentSessionTools.Pull.UpdateTest`, named under `Pull.` for the
+  fence, runs `pr update` on the fakes through its public surface over
+  one checkout whose pull request 7 has its branch in a linked worktree
+  and whose remote's base moved past the merge base: the show and its
+  state file (the goldens `pr-update-shown.json`, `updates-state.json`),
+  the merge and the push on the next call (`pr-update.json`), the dry
+  run (`pr-update-dry-run.json`: no merge, no push, no state file), an
+  up-to-date branch, a dirty worktree refused, a conflict, a base or a
+  `HEAD` that moved since the show shown again, the remote branch merged
+  first and its files counted on both sides, a base file GitHub's update
+  merge brought in never counted as changed on both sides, a remote
+  head with no merge base with the base's tip, its files read from
+  `HEAD`'s merge base, a side branch merged into `HEAD` listed among the
+  local commits, a fast-forward to the remote branch alone up to date
+  with no push, and its dry run, a dry run with the remote branch moved,
+  a dry run of a diverged branch (one merge and a push), a merge
+  declined with and without a merge left, a conflict after the remote
+  branch's merge, a commit to push holding a term (the run's merge
+  commit, the remote branch's merge commit, a local commit, two at once,
+  and under `--dry-run`), the call after a hold that merged showing
+  again and the call after it holding again, and a commit holding a
+  term that an `origin/*` branch holds (the base's, `origin/<head>`'s,
+  another branch's), which holds no push, a push refused, a resolved
+  conflict shown and then pushed, no merge base, the refusals at once,
+  the not-open one before the skip and the rest after it, a worktree
+  whose directory is gone, every skipped state with no fetch, `pr
+  update` with no `N` (the search of your open pull requests), every
+  save after every pull request's step, a lone show whose head part is
+  longer than the bound saved and merged on the next call, no state file
+  for a later show whose head part did not print, a failed save
+  answering with the report, its verdict `FAIL` naming the save (the
+  golden `pr-update-unsaved.json`), the failures before and after a
+  write (a failure after the fetch alone exiting by its failure, a
+  declined merge counted as no write), the request count on the fakes,
+  every outcome's and error's exit by enumeration (the ties to the help,
+  its exit list, its count and its state file, are `PullTest`'s, a
+  top-level test module, which the `AgentSessionTools.Cli` fence of
+  `.hlint.yaml` admits); the pure decisions clause by clause (the
+  refusals' order, the merge states by enumeration, the fetch's
+  branches, the step each pull request takes after the fetch
+  (`updateStep`) and its clauses' order, a declined merge and the merges
+  before it, the commits holding a term, the dry run's plan, what the
+  base gained, the definitions found, a path git
+  prints quoted passed over by the definitions, a rule path's two kinds,
+  a directory and an exact path, the cut over several shows, the first
+  head part placed whatever its size); the text forms (the order within
+  a shown block, the cut of several shows, each outcome's line, the cut
+  line under `--dry-run` and after a failed save, the next lines with
+  `--profile`); and its stop
+  lines, every refusal by enumeration.
   `AgentSessionTools.ScratchFilesTest` covers the
   scratch patterns' match: a file's own name at any depth and never a
   directory's, a leading dot taken by `*` and `?`, case, the first
@@ -588,7 +684,8 @@
 - The wiring (`Console.*`) is outside the suite's reach: `test/Main.hs`
   imports no wiring module (`ModuleRulesTest` checks it, since the hlint
   fence admits any module named `Main`), so a line the wiring alone holds
-  is a coverage gap no test closes. Six such lines feed the pr writes,
+  is a coverage gap no test closes. Six such lines feed the pr commands
+  that post through GitHub's API,
   each the wiring's call of a function the suite tests unless it says
   otherwise: the terms the pre-checks scan with (`terms = scanTerms
   setting.profiles` in `located` in `Console.AgentSessionTools.Setup`,
@@ -620,7 +717,24 @@
   ... rm --cached` next line, while a pattern only another profile
   lists stops nothing; and the same refusing dry run started from a
   subdirectory of the checkout prints a next line whose `-C` names the
-  checkout root, not the subdirectory. Two more feed the
+  checkout root, not the subdirectory. Four more feed `pr update`: the
+  profile in use's `[repository] rule-paths` and `definitions`, every
+  profile's terms and the checkout root handed to the command
+  (`updateInput` in `Console.AgentSessionTools.PullInput`); the mode
+  handed to `runGitHubFor` in `Console.AgentSessionTools.Stack`, which
+  installs `runGitPushFor`'s interpreter (that function itself is
+  `GitTest`'s case); `--profile` handed to the renderer and the stops;
+  and the stops' printing (`orStop` with `pullUpdateStop`, `orStops`
+  with `pullUpdateRefusalStops`, a failed save's report printed before
+  them by `reportOfError`). Their live
+  runs at the close, as `Pull.UpdateTest`'s coverage-gap note lists
+  them: `pr update N` under a profile with the two keys, on a pull
+  request behind its base, prints a show naming the profile's rule files
+  and definitions, and without them it says neither check ran; `pr update
+  N --dry-run` after a show reports the merge and the push and leaves the
+  remote branch where it was; a run refused on two pre-checks prints two
+  stop lines; and a show under `--profile P` names `--profile P` in its
+  next line. Two more feed the
   transcript commands, the same way: the `[transcript]` table's
   requirement (`transcriptTableRequired` in
   `Console.AgentSessionTools.Setup`, `tableRequired` over
@@ -752,8 +866,10 @@
 - `AgentSessionTools.ExitTest`: the seven exits through `exitCode`, by
   enumeration. Each command's exit list (`doctorExitHelp`, `scanExitHelp`,
   the six gate lists, `psExitHelp`, `threadsExitHelp`, the three checks
-  lists, `watchExitHelp`, the four pr lists, `usageExitHelp`,
+  lists, `watchExitHelp`, the five pr lists, `usageExitHelp`,
   `turnsExitHelp`, `scriptsExitHelp`, `commandsExitHelp` and
   `commitExitHelp`, in the
-  command's spec module) is tied by tests to the help it prints and to
+  command's spec module, or in its group's counts module, which the spec
+  module re-exports: the pr lists in `Cli.Internal.PullCounts`) is tied
+  by tests to the help it prints and to
   the exits the command's reports produce.

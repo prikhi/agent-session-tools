@@ -1,13 +1,14 @@
 {- | What git prints, parsed: the entries of @git ls-files --stage@, the
 records of @git log@ and the added lines of @git log -p@ (with that
 read's arguments, 'addedLinesArguments', and the commits a log read
-covers, 'logRange'), each with the type it reads into beside it, and a
-NUL-ended listing of paths, read
+covers, 'logRange'), the worktrees of @git worktree list@ and the
+commits of a range with their subjects, each with the type it reads
+into beside it, and a NUL-ended listing of paths, read
 into plain paths (the rows of @git status@ are
-"AgentSessionTools.Git.Internal.Status"); and what a write answered
-('GitWriteExit': taken, or declined with its exit code and its output),
-which operation in progress blocks a commit of chosen paths
-('InProgress'), where a branch stands on the remote ('RemoteStanding'),
+"AgentSessionTools.Git.Internal.Status", and a diff's hunks
+"AgentSessionTools.Git.Internal.Diff", and what a write answered
+"AgentSessionTools.Git.Internal.Answer"); and which operation in
+progress blocks a commit of chosen paths ('InProgress'), where a branch stands on the remote ('RemoteStanding'),
 the origin URL git printed less an http(s) userinfo ('withoutUserInfo')
 and the ref a merge base is taken against ('BaseRef',
 'defaultBaseRef'). Beside the types: 'isFile', which tracked kinds are
@@ -29,8 +30,10 @@ module AgentSessionTools.Git.Internal.Output
     , logRange
     , parseAddedLines
     , parseNulPaths
-    , GitWriteExit (..)
-    , GitDeclinedData (..)
+    , Worktree (..)
+    , parseWorktrees
+    , RangeCommit (..)
+    , parseRangeCommits
     , InProgress (..)
     , RemoteStanding (..)
     , withoutUserInfo
@@ -38,16 +41,16 @@ module AgentSessionTools.Git.Internal.Output
     , defaultBaseRef
     ) where
 
-import Data.Aeson (ToJSON)
+import Control.Applicative ((<|>))
+import Data.Aeson (FromJSON, ToJSON)
 import Data.List (isPrefixOf)
-import Data.Maybe (fromMaybe)
 import Data.Text (Text)
 import GHC.Generics (Generic)
-import Text.Read (readMaybe)
 
 import Data.Text qualified as T
 
-import AgentSessionTools.GitHub.Types (Branch (..), NonZeroExit, Sha (..), parseSha)
+import AgentSessionTools.Git.Internal.Diff (HunkHeader (..), headerPath, hunkHeader)
+import AgentSessionTools.GitHub.Types (Branch (..), Sha (..), parseBranch, parseSha)
 
 
 -- | One entry of git's index: its path and what kind of entry it is.
@@ -272,23 +275,11 @@ patchLines sha = outside Nothing
     outside file = \case
         [] -> Right []
         line : rest
-            | Just header <- T.stripPrefix "+++ " line -> outside (fileOf header) rest
+            | Just header <- T.stripPrefix "+++ " line -> outside (headerPath header) rest
             | "@@ " `T.isPrefixOf` line -> do
                 hunk <- hunkHeader line
                 inHunk file hunk.oldCount hunk.newCount hunk.newStart rest
             | otherwise -> outside file rest
-    -- A +++ header's path, less the tab git ends a spaced path with;
-    -- Nothing for /dev/null.
-    -- TODO: a path git quotes keeps its quotes and escapes here, and
-    -- matchableFile in "AgentSessionTools.Scan.Types" lets no profile's
-    -- [[private.allow]] entry match a line under such a header. When a
-    -- profile first needs an allow entry for a quoted path, C-unquote the
-    -- header here and remove matchableFile's quotedByGit clause in the
-    -- same change (the Doubts of the allow entries' decision in
-    -- docs/agents/decisions.md).
-    fileOf header =
-        let path = fromMaybe header $ T.stripSuffix "\t" header
-         in if path == "/dev/null" then Nothing else Just $ T.unpack path
     -- Inside a hunk: the old and new counts left, and the next new line.
     inHunk file old new next lines'
         | old <= 0 && new <= 0 = outside file lines'
@@ -304,34 +295,70 @@ patchLines sha = outside Nothing
     addedIn file lineNumber text = maybe [] (\found -> [AddedLine {commit = sha, file = found, lineNumber, text}]) file
 
 
--- | A hunk header's counts: where its lines start on the new side, and
--- how many lines each side holds.
-data HunkHeader = HunkHeader
-    { oldCount :: Int
-    -- ^ Lines on the old side.
-    , newStart :: Int
-    -- ^ The first line's number on the new side.
-    , newCount :: Int
-    -- ^ Lines on the new side.
+-- | A worktree of the repository, as @git worktree list@ names it.
+data Worktree = Worktree
+    { path :: FilePath
+    -- ^ Its root, absolute.
+    , branch :: Maybe Branch
+    -- ^ The branch checked out there; 'Nothing' when its @HEAD@ is
+    -- detached, or the entry is a bare repository's.
     }
+    deriving stock (Eq, Show)
 
 
--- | A hunk header read; one that does not parse is refused by name.
-hunkHeader :: Text -> Either Text HunkHeader
-hunkHeader line = maybe (Left $ "not a hunk header: " <> line) Right $ do
-    afterMinus <- T.stripPrefix "@@ -" line
-    let (oldPart, afterOld) = T.breakOn " +" afterMinus
-    afterPlus <- T.stripPrefix " +" afterOld
-    let (newPart, _) = T.breakOn " @@" afterPlus
-    (_, oldCount) <- range oldPart
-    (newStart, newCount) <- range newPart
-    pure HunkHeader {oldCount, newStart, newCount}
+-- | The worktrees of @git worktree list --porcelain -z@: each record is
+-- its attribute fields, each NUL-ended, the record ended by an empty
+-- field; the first field is @worktree <path>@, a branch checked out is
+-- @branch refs/heads/<name>@, and the other fields (@HEAD@, @bare@,
+-- @detached@, @locked@ and any git adds later) are passed over
+-- (@git-worktree(1)@, PORCELAIN FORMAT). A record git marks @prunable@
+-- (its directory gone) is left out, since no git command runs there.
+-- From @worktree \/w\\0HEAD \<sha\>\\0branch refs\/heads\/main\\0\\0@ the
+-- one worktree is @\/w@ on @main@.
+parseWorktrees :: Text -> Either Text [Worktree]
+parseWorktrees raw = traverse record $ filter kept $ records $ T.splitOn "\0" raw
   where
-    range part = case T.splitOn "," part of
-        [start] -> (,1) <$> number start
-        [start, count] -> (,) <$> number start <*> number count
-        _ -> Nothing
-    number = readMaybe . T.unpack
+    records fields = case break T.null fields of
+        (taken, []) -> [taken]
+        (taken, _ : rest) -> taken : records rest
+    kept fields = not (null fields) && not (any ("prunable" `T.isPrefixOf`) fields)
+    record = \case
+        first' : attributes
+            | Just path <- T.stripPrefix "worktree " first'
+            , not (T.null path) -> do
+                branch <- traverse parseBranch $ firstJust (T.stripPrefix "branch refs/heads/") attributes
+                pure Worktree {path = T.unpack path, branch}
+        other -> Left $ "not a worktree record: " <> T.intercalate " " other
+    firstJust pick = foldr (\field found -> pick field <|> found) Nothing
+
+
+-- | A commit of a range, by its id and its subject.
+data RangeCommit = RangeCommit
+    { sha :: Sha
+    -- ^ The commit's id.
+    , subject :: Text
+    -- ^ The message's first paragraph, its lines joined by spaces, as
+    -- git's @%s@ prints it.
+    }
+    deriving stock (Eq, Show, Generic)
+
+
+instance ToJSON RangeCommit
+
+
+instance FromJSON RangeCommit
+
+
+-- | The commits of @git log -z --first-parent --format=%H %s@: each
+-- record is the commit id, a space and the subject, ended by NUL. From
+-- @\<40 digits\> Add a\\0@ the one commit's subject is @Add a@.
+parseRangeCommits :: Text -> Either Text [RangeCommit]
+parseRangeCommits raw = traverse commit $ filter (not . T.null) $ T.splitOn "\0" raw
+  where
+    commit record = do
+        let (idPart, rest) = T.breakOn " " record
+        sha <- parseSha idPart
+        pure RangeCommit {sha, subject = T.drop 1 rest}
 
 
 -- | The paths of a listing whose names git ends each with NUL and prints
@@ -340,38 +367,6 @@ hunkHeader line = maybe (Left $ "not a hunk header: " <> line) Right $ do
 -- the paths are @a.txt@ and @docs/tab\\tq.patch@, the tab kept.
 parseNulPaths :: Text -> [FilePath]
 parseNulPaths = map T.unpack . filter (not . T.null) . T.splitOn "\0"
-
-
--- | What git answered a write it ran: it took the write, or it declined
--- it (it exited nonzero: a hook failed, or git refused).
-data GitWriteExit
-    = -- | git exited zero: the write landed.
-      WriteTaken
-    | -- | git exited nonzero: no commit was made (a declined stage may
-      -- have staged some of its paths).
-      WriteDeclined GitDeclinedData
-    deriving stock (Eq, Show, Generic)
-
-
-instance ToJSON GitWriteExit
-
-
--- | A write git declined.
-data GitDeclinedData = GitDeclinedData
-    { code :: NonZeroExit
-    -- ^ git's exit code.
-    , stderr :: Text
-    -- ^ What git wrote to stderr, whole, decoded leniently: its own
-    -- lines and those of the hooks it ran, whose stdout git sends there
-    -- too.
-    , stdout :: Text
-    -- ^ What git wrote to stdout, whole, decoded leniently: git's own
-    -- reason when it finds nothing to commit.
-    }
-    deriving stock (Eq, Show, Generic)
-
-
-instance ToJSON GitDeclinedData
 
 
 -- | An operation in progress during which git makes no commit of chosen

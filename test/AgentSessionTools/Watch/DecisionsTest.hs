@@ -7,9 +7,10 @@ so the facts satisfy the clause and the one after it, so a swap changes
 the answer (a conversation comment's five clauses, a review's, a line
 comment's and a thread's two, the head's with the push and the count,
 the required checks' with the red and newly red names and the head
-move, the mergeable value's, the pull request's state's three); the
-whole poll's items in time order with their tie order and the state it
-leaves; the merge of held and fresh items; the wake rule by enumeration
+move, the mergeable value's, the merge state's two with every value of
+'MergeStateStatus', the pull request's state's three); the whole poll's
+items in time order with their tie order and the state it leaves, the
+@behind@ mark among it; the merge of held and fresh items; the wake rule by enumeration
 of 'NewsEvent' under both rules, with the all-pass rule; and the wait's
 next step by its clause order.
 -}
@@ -26,7 +27,8 @@ import Data.List.NonEmpty qualified as NE
 import Data.Map.Strict qualified as Map
 
 import AgentSessionTools.Build
-    ( checkRun
+    ( branch
+    , checkRun
     , closing
     , committed
     , conversationComment
@@ -46,6 +48,7 @@ import AgentSessionTools.Build
 import AgentSessionTools.GitHub.Activity
     ( Check (..)
     , Comment (..)
+    , PullActivity (mergeState)
     , Requirement (..)
     , Review (..)
     , ReviewThread (..)
@@ -56,6 +59,7 @@ import AgentSessionTools.GitHub.Types
     ( LineRef (..)
     , LineStanding (..)
     , Login
+    , MergeStateStatus (..)
     , MergeableState (..)
     , PullNumber (..)
     , ReviewState (..)
@@ -65,12 +69,13 @@ import AgentSessionTools.GitHub.Types
     )
 import AgentSessionTools.Watch.Internal.News
     ( PollFacts (..)
+    , behindNews
     , checkSummary
     , checksNews
     , commentNews
     , headNews
     , lineCommentNews
-    , mergeNews
+    , mergeableNews
     , mergedItems
     , newsOf
     , pullStateNews
@@ -114,6 +119,7 @@ tests =
         , testGroup "the head" headTests
         , testGroup "the checks" checksTests
         , testGroup "the mergeable value" mergeTests
+        , testGroup "the merge state" behindTests
         , testGroup "the pull request's state" stateTests
         , testGroup "the poll" pollTests
         , testGroup "the wake rule" wakeTests
@@ -341,21 +347,45 @@ checksTests =
     summaryOf counts redNames newlyRed = CheckSummary {byBucket = Map.fromList counts, red = redNames, newlyRed}
 
 
--- | 'mergeNews': the two clauses.
+-- | 'mergeableNews': the two clauses.
 mergeTests :: [TestTree]
 mergeTests =
     [ testCase "1: a known value with none seen, or differing from the seen one: the value at the poll's time" $ do
-        mergeNews polledAt emptyWatchState Mergeable
+        mergeableNews polledAt emptyWatchState Mergeable
             @?= Just NewsItem {at = polledAt, event = MergeableChanged Mergeable}
-        mergeNews polledAt (seenMergeable Mergeable) Conflicting
+        mergeableNews polledAt (seenMergeable Mergeable) Conflicting
             @?= Just NewsItem {at = polledAt, event = MergeableChanged Conflicting}
     , testCase "2: the seen value again, or UNKNOWN whatever is seen: nothing" $ do
-        mergeNews polledAt (seenMergeable Mergeable) Mergeable @?= Nothing
-        mergeNews polledAt emptyWatchState MergeableUnknown @?= Nothing
-        mergeNews polledAt (seenMergeable Conflicting) MergeableUnknown @?= Nothing
+        mergeableNews polledAt (seenMergeable Mergeable) Mergeable @?= Nothing
+        mergeableNews polledAt emptyWatchState MergeableUnknown @?= Nothing
+        mergeableNews polledAt (seenMergeable Conflicting) MergeableUnknown @?= Nothing
     ]
   where
     seenMergeable value = emptyWatchState {mergeable = Just value}
+
+
+-- | 'behindNews': the two clauses, every merge state through it by
+-- enumeration of 'MergeStateStatus'.
+behindTests :: [TestTree]
+behindTests =
+    [ testCase "1: BEHIND with no head reported, or another head: the base it is behind, at the poll's time" $ do
+        behindNews polledAt emptyWatchState (behindAt b) @?= Just behindItem
+        behindNews polledAt (reportedAt a) (behindAt b) @?= Just behindItem
+    , testCase "2: BEHIND at the head already reported: nothing" $
+        behindNews polledAt (reportedAt b) (behindAt b) @?= Nothing
+    , testCase "every merge state but BEHIND is nothing, UNKNOWN and DIRTY among them, by enumeration" $
+        [ (value, behindNews polledAt emptyWatchState $ (at b) {mergeState = value})
+        | value <- [minBound .. maxBound]
+        ]
+            @?= [(value, if value == MergeBehind then Just behindItem else Nothing) | value <- [minBound .. maxBound]]
+    ]
+  where
+    a = fullSha "a"
+    b = fullSha "b"
+    at sha = pullActivity 7 Open sha Mergeable [] [] [] [] []
+    behindAt sha = (at sha) {mergeState = MergeBehind}
+    reportedAt sha = emptyWatchState {behindReportedHead = Just sha}
+    behindItem = NewsItem {at = polledAt, event = PullBehind $ branch "main"}
 
 
 -- | 'pullStateNews': the three clauses.
@@ -396,7 +426,7 @@ stateTests =
 -- the poll leaves; and 'mergedItems'.
 pollTests :: [TestTree]
 pollTests =
-    [ testCase "items at one time keep the kinds' order: thread, head, checks, mergeable, closed; earlier first" $ do
+    [ testCase "items at one time keep the kinds' order: thread, head, checks, mergeable, behind, closed" $ do
         let (news, _) = newsOf bots seen poll
         map (\item -> (item.at, kindWord item.event)) news.items
             @?= [ (utc 8 50, "comment")
@@ -404,6 +434,7 @@ pollTests =
                 , (polledAt, "head")
                 , (polledAt, "checks")
                 , (polledAt, "mergeable")
+                , (polledAt, "behind")
                 , (polledAt, "closed")
                 ]
         (news.number, news.title) @?= (PullNumber 7, "Pull request 7")
@@ -429,6 +460,12 @@ pollTests =
         (next.since, seen.since) @?= (Just $ utc 8 0, Just $ utc 8 0)
         let (_, unknown) = newsOf bots seen poll {activity = activityWith Closed MergeableUnknown []}
         unknown.mergeable @?= Just Mergeable
+    , testCase "the behind mark: the head read when a behind item is reported, the saved mark kept otherwise" $ do
+        let (_, reported) = newsOf bots seen poll
+        reported.behindReportedHead @?= Just (fullSha "b")
+        let (news, unreported) = newsOf bots seen poll {activity = activityWith Closed MergeableUnknown []}
+        [() | NewsItem {event = PullBehind _} <- news.items] @?= []
+        unreported.behindReportedHead @?= Just (fullSha "a")
     , testCase "the held items and a poll's fresh ones merge in time order, a held item first on a tie" $ do
         let held = [itemAt (utc 9 0) "held", itemAt (utc 9 5) "held later"]
             fresh = [itemAt (utc 8 50) "fresh earlier", itemAt (utc 9 0) "fresh"]
@@ -442,8 +479,10 @@ pollTests =
     activityWith state mergeable timeline =
         pullActivity 7 state (fullSha "b") mergeable [comment] [] [resolved] timeline [green]
     withCommit = activityWith Closed Conflicting [committed (fullSha "b") (utc 8 45)]
-    poll =
-        PollFacts {number = PullNumber 7, activity = activityWith Closed Conflicting [], polledAt, windowStart = window}
+    -- Behind its base at the new head: the tie order's behind item; the
+    -- pull request closed and conflicting only for the tie order.
+    behind = (activityWith Closed Conflicting []) {mergeState = MergeBehind}
+    poll = PollFacts {number = PullNumber 7, activity = behind, polledAt, windowStart = window}
     seen =
         emptyWatchState
             { since = Just $ utc 8 0
@@ -451,6 +490,7 @@ pollTests =
             , threads = [SeenThread {url = root.url, resolution = Unresolved}]
             , headSha = Just $ fullSha "a"
             , mergeable = Just Mergeable
+            , behindReportedHead = Just $ fullSha "a"
             }
     itemAt time body = NewsItem {at = time, event = CommentAdded CommentNews {by = human, body, url = comment.url}}
     bodyOf item = case item.event of
@@ -499,6 +539,7 @@ wakeTests =
         , ("MergeableChanged Conflicting", MergeableChanged Conflicting, True)
         , ("MergeableChanged Mergeable", MergeableChanged Mergeable, False)
         , ("MergeableChanged MergeableUnknown", MergeableChanged MergeableUnknown, False)
+        , ("PullBehind", PullBehind $ branch "main", True)
         , ("PullClosed", PullClosed human, True)
         , ("PullMerged", PullMerged human, True)
         , ("PullReopened", PullReopened human, False)
@@ -560,6 +601,7 @@ reportedComments comments =
         , headSha = Nothing
         , checks = []
         , mergeable = Nothing
+        , behindReportedHead = Nothing
         }
 
 

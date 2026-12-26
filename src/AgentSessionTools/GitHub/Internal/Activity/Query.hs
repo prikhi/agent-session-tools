@@ -40,8 +40,9 @@ activityDocument = Query activityQuery
 -- connection takes its own cursor and is read only when its flag is set,
 -- so a later page of one connection is the same text with that one flag
 -- true and its cursor set, the conversation read is the same text with
--- the timeline's and the checks' flags false, and the checks read the
--- same text with the checks' flag alone true. The fields are GitHub's
+-- the timeline's and the checks' flags false, the checks read the
+-- same text with the checks' flag alone true, and the branches read the
+-- same text with every flag false. The fields are GitHub's
 -- GraphQL reference, objects @PullRequest@, @IssueComment@,
 -- @PullRequestReview@, @PullRequestReviewThread@,
 -- @PullRequestReviewComment@, @PullRequestCommit@,
@@ -50,6 +51,15 @@ activityDocument = Query activityQuery
 -- @CheckSuite@ and @WorkflowRun@
 -- (@docs.github.com/en/graphql/reference/objects@):
 --
+-- * @mergeStateStatus@ is read with no preview header (probed: a live
+--   read answered @UNKNOWN@ on a merged pull request); it is non-null
+--   in the schema, as the run's introspection of @PullRequest@'s fields
+--   read it (the reference page itself not fetched), so its decoder
+--   requires it.
+-- * @headRefName@ (the head branch as its own repository names it) and
+--   @isCrossRepository@ (whether that repository is another one) are
+--   the reference's @PullRequest@ fields the branches read decodes; the
+--   other reads leave them unread.
 -- * @comments@ are ordered newest first by @updatedAt@
 --   (@IssueCommentOrder@), so a window cut can end the listing early.
 -- * @reviews@ asks for the submitted states only: a pending review is
@@ -88,7 +98,8 @@ activityQuery =
             <> "$readChecks: Boolean!) {"
         , "  repository(owner: $owner, name: $name) {"
         , "    pullRequest(number: $number) {"
-        , "      title state isDraft headRefOid baseRefName mergeable url"
+        , "      title state isDraft headRefName headRefOid isCrossRepository baseRefName mergeable "
+            <> "mergeStateStatus url"
         , "      comments(first: 100, after: $commentsAfter, orderBy: {field: UPDATED_AT, direction: DESC}) "
             <> "@include(if: $readComments) {"
         , "        totalCount pageInfo { hasNextPage endCursor }"
@@ -194,6 +205,9 @@ data ActivityRead
     | -- | The head commit's checks alone, with the pull request's own
       -- fields; the four other connections are left out.
       ChecksOnly
+    | -- | The branches read: the pull request's own fields alone, every
+      -- connection left out.
+      BranchesOnly
     deriving stock (Eq, Show)
 
 
@@ -208,16 +222,18 @@ readsConnection = \case
         TimelineConnection -> False
         ChecksConnection -> False
     ChecksOnly -> (== ChecksConnection)
+    BranchesOnly -> const False
 
 
 -- | The window's start a read names, as the @since@ variable: @null@ for
--- the conversation read and the checks read, which leave the timeline
--- out.
+-- the conversation read, the checks read and the branches read, which
+-- leave the timeline out.
 sinceVariable :: ActivityRead -> Value
 sinceVariable = \case
     WholeActivity since -> toJSON since
     ConversationOnly -> Null
     ChecksOnly -> Null
+    BranchesOnly -> Null
 
 
 -- | Which page a request asks for.

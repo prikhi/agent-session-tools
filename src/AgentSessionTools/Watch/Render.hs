@@ -1,7 +1,8 @@
 {- | The text of the @watch@ report: the verdict from the report's own
 ending ('WatchEnding') and counts, then per pull request a heading and
 one line per item in time order, a body as an indented block under its
-line, cut at 'bodyCutLength'; after a wait that ended on its bound, the
+line, cut at 'bodyCutLength', and @pr update N@ as the next command
+after an item that names it; after a wait that ended on its bound, the
 next command. The tool's own words are ASCII; a login, a title, a path,
 a check's name, a url and a body, which it echoes, keep their characters,
 folded by 'plainText' (a control that would break a line is shown as
@@ -19,7 +20,9 @@ import Data.Text qualified as T
 
 import AgentSessionTools.GitHub.Checks (CheckName (..), bucketWord)
 import AgentSessionTools.GitHub.Types
-    ( Login (unLogin)
+    ( Branch (unBranch)
+    , Login (unLogin)
+    , MergeableState (..)
     , NextCommand (..)
     , PullNumber (..)
     , Seconds (..)
@@ -29,6 +32,7 @@ import AgentSessionTools.GitHub.Types
     , reviewStateName
     )
 import AgentSessionTools.Profile (ProfileName)
+import AgentSessionTools.Pull.Failure (pullUpdateNext)
 import AgentSessionTools.Render.Conversation (bodyLines, resolutionWords, siteWords, wholeSeconds)
 import AgentSessionTools.Text (count, plainText, showText)
 import AgentSessionTools.Watch.Types
@@ -61,7 +65,9 @@ import AgentSessionTools.Watch.Types
 -- open@; after a wait that ended on its bound, @WARN: bound of 540 s
 -- elapsed, 2 items held, nothing woke@. Then per pull request @== #N
 -- TITLE@, then one line per item ('itemLines'), the kind column as wide
--- as the longest kind word in the report. After a wait that ended on its
+-- as the longest kind word in the report, each @behind@ item and each
+-- @mergeable@ item reading @CONFLICTING@ followed by its own next line,
+-- @pr update N@ under the profile ('itemNext'). After a wait that ended on its
 -- bound, the next command on its own line: @watch [N...] --wait@ on the
 -- numbers the call named, under the profile. From a report of one new
 -- comment by @example-user@ at 09:10 on pull request 7 titled @Add it@,
@@ -87,7 +93,8 @@ renderWatch profile numbers mode report = T.unlines $ verdict : concatMap pullLi
             "OK: " <> count total "item" <> " on " <> count (length report.pulls) "pull request" <> " since " <> time
     time = wholeSeconds report.since
     kindWidth = maximum $ 1 : [T.length $ kindWord item.event | news <- report.pulls, item <- news.items]
-    pullLines news = heading news : concatMap (itemLines kindWidth) news.items
+    pullLines news = heading news : concatMap (\item -> itemLines kindWidth item <> itemNextLines news item) news.items
+    itemNextLines news item = ["next: " <> next.unNextCommand | Just next <- [itemNext profile news.number item.event]]
     heading news = "== #" <> showText news.number.unPullNumber <> " " <> plainText news.title
     nextLines = case report.ending of
         BoundElapsed _ -> ["next: " <> sameWait.unNextCommand]
@@ -109,7 +116,8 @@ renderWatch profile numbers mode report = T.unlines $ verdict : concatMap pullLi
 -- comment; the site and the resolution for a thread; @from -> to@ (seven
 -- characters each) with the push's words for a head; the buckets
 -- counted and the red names for the checks; the mergeable value as
--- GitHub spells it; the login for a close, a merge or a reopening. A
+-- GitHub spells it; the base for a @behind@ item; the login for a close,
+-- a merge or a reopening. A
 -- body follows as an indented block, cut at 'bodyCutLength'. From a
 -- review by @example-user@ approving at 09:00 with no body, in a column
 -- of 9, the one line @2026-12-08T09:00:00Z  review     example-user
@@ -134,12 +142,36 @@ itemLines kindWidth item = line : bodyBlock
             (T.take 7 move.from.unSha <> " -> " <> T.take 7 move.to.unSha <> "  " <> pushWords move.push, [])
         ChecksChanged summary -> (summaryWords summary, [])
         MergeableChanged value -> (mergeableStateName value, [])
+        PullBehind base -> (plainText base.unBranch, [])
         PullClosed by -> (loginWord by, [])
         PullMerged by -> (loginWord by, [])
         PullReopened by -> (loginWord by, [])
     commentFacts comment = loginWord comment.by <> "  " <> urlWord comment.url
     loginWord by = plainText by.unLogin
     urlWord url = plainText url.unUrl
+
+
+-- | The next command an item names, the first clause that fits winning:
+-- for a @behind@ item, and for a @mergeable@ item reading @CONFLICTING@,
+-- @pr update N@ under the profile ('pullUpdateNext'), which brings the
+-- base into the branch; for any other item, none. From pull request 7,
+-- no profile and a @behind@ item, @agent-session-tools pr update 7@.
+itemNext :: Maybe ProfileName -> PullNumber -> NewsEvent -> Maybe NextCommand
+itemNext profile number = \case
+    PullBehind _ -> Just $ pullUpdateNext profile number
+    MergeableChanged Conflicting -> Just $ pullUpdateNext profile number
+    MergeableChanged Mergeable -> Nothing
+    MergeableChanged MergeableUnknown -> Nothing
+    CommentAdded _ -> Nothing
+    CommentEdited _ -> Nothing
+    Reviewed _ -> Nothing
+    LineCommented _ -> Nothing
+    ThreadChanged _ -> Nothing
+    HeadMoved _ -> Nothing
+    ChecksChanged _ -> Nothing
+    PullClosed _ -> Nothing
+    PullMerged _ -> Nothing
+    PullReopened _ -> Nothing
 
 
 -- | How the head moved, as words: @2 commits@ or @1 commit@ after a plain

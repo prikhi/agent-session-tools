@@ -8,10 +8,11 @@ threads to keep); @checks status@, @classify@ and @rerun@ each with an
 options record (the number and the scope; the number and the job, if
 named; the number, the job and whether to post); @watch@ with an
 options record (the numbers, the window's start if given, and the wait
-with its bound and rule when asked); @pr open@, @ready@, @body@ and
-@files@ each with an options record (the title, the body file, the base
-if given, the readiness and whether to post; the number and whether to
-post; the number and where the body comes from; the number);
+with its bound and rule when asked); @pr open@, @ready@, @body@,
+@files@ and @update@ each with an options record (the title, the body
+file, the base if given, the readiness and whether to post; the number
+and whether to post; the number and where the body comes from; the
+number; the numbers);
 @transcript usage@ and @turns@ each with an options record (the session;
 the session, the time floor if given and how many newest turns if
 given); @census scripts@ and @commands@ each with an options record
@@ -37,6 +38,7 @@ module AgentSessionTools.Cli.Types
     , ReadyOptions (..)
     , BodyOptions (..)
     , FilesOptions (..)
+    , UpdateOptions (..)
     , Parsed (..)
     , CommandLineError (..)
     , commandLineErrorExit
@@ -134,6 +136,10 @@ data Command
       PullBody BodyOptions
     | -- | @pr files N@: every file a pull request changes.
       PullFiles FilesOptions
+    | -- | @pr update [N...]@: the base merged into each pull request's
+      -- branch in its worktree and pushed, after what the base gained was
+      -- shown.
+      PullUpdate UpdateOptions
     | -- | @transcript usage SESSION@: a session's tokens and cost per
       -- model, and each subagent's tokens and cost beneath it.
       TranscriptUsage UsageOptions
@@ -270,6 +276,16 @@ data BodyOptions = BodyOptions
 
 -- | What @pr files@ takes: @N@, the pull request's number.
 newtype FilesOptions = FilesOptions {number :: PullNumber}
+    deriving stock (Eq, Show)
+
+
+-- | What @pr update@ takes: @N...@ and @--dry-run@.
+data UpdateOptions = UpdateOptions
+    { numbers :: [PullNumber]
+    -- ^ The pull requests named; none for the signed-in user's open ones.
+    , mode :: WriteMode
+    -- ^ Merge and push, or report the merges and pushes under @--dry-run@.
+    }
     deriving stock (Eq, Show)
 
 

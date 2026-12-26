@@ -9,7 +9,8 @@ that failed ('gitHubStop') and a state file that could not be used
 ('stateStop'); and the next command @doctor@ under the run's profile
 ('doctorNext'). The @checks@ commands' builders are
 "AgentSessionTools.Render.Stop.Checks", the @pr@ commands'
-"AgentSessionTools.Render.Stop.Pull", the @transcript@ commands'
+"AgentSessionTools.Render.Stop.Pull" (@update@'s
+"AgentSessionTools.Render.Stop.PullUpdate"), the @transcript@ commands'
 "AgentSessionTools.Render.Stop.Transcript" and @commit@'s
 "AgentSessionTools.Render.Stop.Commit".
 -}

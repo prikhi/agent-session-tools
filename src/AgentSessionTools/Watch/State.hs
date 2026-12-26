@@ -7,7 +7,8 @@
 as its @since@. The shape holds three things: the next window's start;
 the reported marks, written when an item is reported and never
 otherwise (the conversation comments, each with its @updatedAt@, the
-reviews and the line comments); and the seen baselines, written at
+reviews, the line comments and the head the last @behind@ item was
+reported at); and the seen baselines, written at
 every poll (the pull request's state, the threads with their
 resolution, the head, the required checks' facts and the known
 mergeable value). The vendor's facts are saved, never a bucket
@@ -76,6 +77,10 @@ data WatchState = WatchState
     , mergeable :: Maybe MergeableState
     -- ^ The last known mergeable value: a poll that reads @UNKNOWN@
     -- keeps the saved value; 'Nothing' until a poll reads a known one.
+    , behindReportedHead :: Maybe Sha
+    -- ^ The head the last @behind@ item was reported at (a mark, written
+    -- when that item is reported and never otherwise); 'Nothing' until
+    -- one is reported, and when the file holds no such key.
     }
     deriving stock (Eq, Show, Generic)
 
@@ -83,6 +88,12 @@ data WatchState = WatchState
 instance ToJSON WatchState
 
 
+-- | The fields by name, through aeson's generic decoding; a 'Maybe'
+-- field absent from the file reads as 'Nothing' (aeson 2.2's
+-- @Data.Aeson@: @defaultOptions@ sets @allowOmittedFields@, which fills
+-- a missing field with its @omittedField@, @Nothing@ for a 'Maybe'), so
+-- a version-1 file without @behindReportedHead@ reads as no @behind@ item
+-- reported.
 instance FromJSON WatchState
 
 
@@ -155,12 +166,14 @@ emptyWatchState =
         , headSha = Nothing
         , checks = []
         , mergeable = Nothing
+        , behindReportedHead = Nothing
         }
 
 
 -- | The state file: version 1, then the state's fields as its JSON form
 -- has them ('recordCodec'). From the empty state the file reads
--- @{"version":1,"since":null,"pullState":null,"comments":[],...}@.
+-- @{"version":1,"since":null,"pullState":null,"comments":[],...}@; a
+-- version-1 file without the optional @behindReportedHead@ reads too.
 watchStateCodec :: StateCodec WatchState
 watchStateCodec = recordCodec 1
 

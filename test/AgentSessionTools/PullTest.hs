@@ -103,6 +103,9 @@ import AgentSessionTools.Cli.Pull
     , pullStateFileHelp
     , readyExitHelp
     , readyRequests
+    , updateExitHelp
+    , updateRequests
+    , updateStateFileHelp
     )
 import AgentSessionTools.Exit (Exit (..), exitCode)
 import AgentSessionTools.Fake
@@ -118,7 +121,16 @@ import AgentSessionTools.Fake
     , runLogCollect
     )
 import AgentSessionTools.Files (FileFailure (..), FileProblem (..), Files)
-import AgentSessionTools.Git (Git, GitExitedData (..), GitFailure (..), GitRead (..), defaultBaseRef)
+import AgentSessionTools.Git
+    ( Git
+    , GitExitedData (..)
+    , GitFailure (..)
+    , GitRead (..)
+    , defaultBaseRef
+    , fetchBranchesRequests
+    )
+import AgentSessionTools.Git.Push (pushBranchRequests)
+import AgentSessionTools.GitHub.Effect.Activity (getBranchesRequests)
 import AgentSessionTools.GitHub.Effect.PullWrites (runPullWritesDryRun)
 import AgentSessionTools.GitHub.Effect.Pulls (Pulls, getFilesRequests, pullFilesPath, pullsPath)
 import AgentSessionTools.GitHub.Failure (ApiFailure (..), RejectedCode (..), RejectedError (..), RejectedWrite)
@@ -126,6 +138,7 @@ import AgentSessionTools.GitHub.Fake (runPullWritesFake, runPullsFake)
 import AgentSessionTools.GitHub.Pull (FileStatus (..), PullFile, PullHead (..), PullRequest (..), PullState (..), Title)
 import AgentSessionTools.GitHub.Types
     ( Branch
+    , MergeStateStatus (..)
     , MergeableState (..)
     , PullNumber (..)
     , Readiness (..)
@@ -135,7 +148,7 @@ import AgentSessionTools.GitHub.Types
     , graphqlPath
     , parseNonZeroExit
     )
-import AgentSessionTools.GitHub.Write (WriteMethod (..), WriteRequest (..), writeRequestLine)
+import AgentSessionTools.GitHub.Write (WriteMethod (..), WriteMode (Post), WriteRequest (..), writeRequestLine)
 import AgentSessionTools.Golden (assertGolden)
 import AgentSessionTools.Log (Log)
 import AgentSessionTools.Private (Hit (..), attributionTrailer, everyTerm)
@@ -145,7 +158,7 @@ import AgentSessionTools.Pull.Failure (PullError (..), pullErrorExit)
 import AgentSessionTools.Pull.Files (FilesInput (..), listFiles)
 import AgentSessionTools.Pull.Open (OpenInput (..), openBase, openPull)
 import AgentSessionTools.Pull.Ready (ReadyInput (..), readyPull)
-import AgentSessionTools.Pull.State (SavedBody (..), pullStateCodec, pullStateFile)
+import AgentSessionTools.Pull.State (SavedBody (..), pullStateCodec, pullStateFile, updateStateFile)
 import AgentSessionTools.Pull.Types
     ( BodyRefusal (..)
     , BranchNotPushedData (..)
@@ -173,6 +186,21 @@ import AgentSessionTools.Pull.Types
     , pullOpenRefusalExit
     , pullReadyExit
     , pullReadyRefusalExit
+    )
+import AgentSessionTools.Pull.Update.Types
+    ( MergeRanData (..)
+    , NoMergeBaseData (NoMergeBaseData)
+    , PullUpdateError (..)
+    , PullUpdateReport (PullUpdateReport)
+    , PullUpdated (PullUpdated)
+    , RefusedPull (RefusedPull)
+    , UpdateFailure (..)
+    , UpdateOutcome (..)
+    , UpdateRefusal (..)
+    , UpdateWrite (..)
+    , pullUpdateErrorExit
+    , pullUpdateExit
+    , pullUpdateRefusalExit
     )
 import AgentSessionTools.Render
     ( renderPullBody
@@ -717,6 +745,30 @@ lawTests =
         "/s" </> relative @?= pullStateFile (StateDir "/s") (PullNumber 7)
     , testCase "the request constants: open 3, ready 3, body 3 and 1 under --current, files 1" $
         (openRequests, readyRequests, bodyRequests, bodyCurrentRequests, filesRequests) @?= (3, 3, 3, 1, 1)
+    , testCase "update's exits are its help's list: an outcome done or failed, a refusal, a failure after a merge" $ do
+        -- Pull.UpdateTest runs the command to each of these; a failure before a merge, a push or a save is the
+        -- universal 2 or 6.
+        let main = branch "main"
+            one outcome = PullUpdateReport Post [PullUpdated (PullNumber 7) outcome]
+            gitLost = UpdateGitFailed $ GitUnavailable $ ProgramNotFound "git"
+            updateExits =
+                [ pullUpdateExit $ one $ Skipped MergeClean
+                , pullUpdateExit $ one $ NoMergeBaseHere $ NoMergeBaseData main "/w"
+                , pullUpdateRefusalExit $ RefusedPull (PullNumber 7) (NoWorktree main) :| []
+                , pullUpdateErrorExit
+                    PullUpdateError
+                        { failure = gitLost
+                        , writes = [FetchRan (main :| []), MergeRan MergeRanData {number = PullNumber 7, branch = main}]
+                        , report = Nothing
+                        }
+                ]
+        map exitCode updateExits @?= map (exitCode . fst) updateExitHelp
+    , testCase "update's state file in the help is the path rule's: updates/<pr>.json under the state dir" $ do
+        let held = updateStateFile (StateDir "/s") (PullNumber 7)
+        held @?= "/s/updates/7.json"
+        "/s" </> T.unpack (T.replace "<pr>" "7" $ T.pack updateStateFileHelp) @?= held
+    , testCase "update's request count: its read, the fetch and the push, the three Pull.UpdateTest counts" $
+        updateRequests @?= getBranchesRequests + fetchBranchesRequests + pushBranchRequests
     , testCase "the body limit is 65536, as community captures of the API's refusal spell it" $
         bodyLimit @?= 65536
     , testCase "the base: --base when given, else the profile's default-base, else nothing" $ do

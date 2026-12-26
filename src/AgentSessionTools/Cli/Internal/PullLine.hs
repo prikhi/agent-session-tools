@@ -1,10 +1,11 @@
 {- | What a @pr@ command line holds as it is read: one record per leaf
-('OpenLine', 'ReadyLine', 'BodyLine', 'FilesLine'), each a line so far
+('OpenLine', 'ReadyLine', 'BodyLine', 'FilesLine', 'UpdateLine'), each a line so far
 (the shared options aside), with a setter per flag or argument.
 'bodySource' says where @body@ takes the body from once its line is
 whole: the file, or GitHub's body under @--current@. The setters rebuild
-each record whole, since the four share field names and a record update
-would be ambiguous.
+each record whole, since the open, ready, body, files and update lines
+share field names (@number@, @mode@, @numbers@ among them) and a record
+update would be ambiguous.
 -}
 module AgentSessionTools.Cli.Internal.PullLine
     ( -- * The lines
@@ -12,6 +13,7 @@ module AgentSessionTools.Cli.Internal.PullLine
     , ReadyLine (..)
     , BodyLine (..)
     , FilesLine (..)
+    , UpdateLine (..)
 
       -- * The setters
     , withTitle
@@ -26,6 +28,8 @@ module AgentSessionTools.Cli.Internal.PullLine
     , withCurrent
     , withBodyDryRun
     , filesNumbered
+    , updateNumbered
+    , withUpdateDryRun
     , bodySource
     ) where
 
@@ -74,6 +78,15 @@ data BodyLine = BodyLine
 
 -- | A @files@ line so far: @N@, once read.
 newtype FilesLine = FilesLine {number :: Maybe PullNumber}
+
+
+-- | An @update@ line so far.
+data UpdateLine = UpdateLine
+    { numbers :: [PullNumber]
+    -- ^ The numbers read, in order.
+    , mode :: WriteMode
+    -- ^ Whether to merge and push, or report under @--dry-run@.
+    }
 
 
 -- | An open line with @--title@ read.
@@ -171,6 +184,16 @@ withBodyDryRun on line =
 -- | A files line with @N@ read.
 filesNumbered :: PullNumber -> FilesLine -> FilesLine
 filesNumbered number _ = FilesLine {number = Just number}
+
+
+-- | An update line with one more @N@ read.
+updateNumbered :: PullNumber -> UpdateLine -> UpdateLine
+updateNumbered number line = UpdateLine {numbers = line.numbers <> [number], mode = line.mode}
+
+
+-- | An update line with @--dry-run@ set or cleared.
+withUpdateDryRun :: Bool -> UpdateLine -> UpdateLine
+withUpdateDryRun on line = UpdateLine {numbers = line.numbers, mode = if on then DryRun else Post}
 
 
 -- | Where @body@ takes the body from, by its line: the file, or GitHub's

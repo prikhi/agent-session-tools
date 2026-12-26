@@ -1,28 +1,32 @@
 {-# LANGUAGE TypeFamilies #-}
 
-{- | Reading a pull request's activity, its conversation or its head's checks:
+{- | Reading a pull request's activity, its conversation, its head's checks or its branches:
 one GraphQL query per pull request, asked whole, or with the timeline
-and the checks left out and no window, or with the checks alone; each
+and the checks left out and no window, or with the checks alone, or
+with no connection (the branches); each
 connection paged on its own cursor and checked against its stated count.
 A function whose effects include 'Activity' and no write effect can only
 read. The query and its variables are
 "AgentSessionTools.GitHub.Internal.Activity.Query"; the reply decoders
 are "AgentSessionTools.GitHub.Internal.Wire.Activity" (the activity and
-the window cut), "AgentSessionTools.GitHub.Internal.Wire.Conversation"
-and "AgentSessionTools.GitHub.Internal.Wire.Checks". The requests each
+the window cut), "AgentSessionTools.GitHub.Internal.Wire.Conversation",
+"AgentSessionTools.GitHub.Internal.Wire.Checks" and
+"AgentSessionTools.GitHub.Internal.Wire.Branches". The requests each
 read makes are a number ('getActivityRequests',
-'getConversationRequests', 'getChecksRequests'), plus one per page past
-the first of any connection.
+'getConversationRequests', 'getChecksRequests', 'getBranchesRequests'),
+plus one per page past the first of any connection.
 -}
 module AgentSessionTools.GitHub.Effect.Activity
     ( Activity (..)
     , getActivity
     , getConversation
     , getChecks
+    , getBranches
     , runActivityGitHub
     , getActivityRequests
     , getConversationRequests
     , getChecksRequests
+    , getBranchesRequests
     ) where
 
 import Data.Aeson (Object, Value (..))
@@ -33,7 +37,7 @@ import Effectful (Dispatch (Dynamic), DispatchOf, Eff, Effect, IOE, (:>))
 import Effectful.Dispatch.Dynamic (interpret_, send)
 
 import AgentSessionTools.Clock (Clock)
-import AgentSessionTools.GitHub.Activity (Conversation, HeadChecks, PullActivity)
+import AgentSessionTools.GitHub.Activity (Conversation, HeadChecks, PullActivity, PullBranches)
 import AgentSessionTools.GitHub.Effect.Pulls (pullPath)
 import AgentSessionTools.GitHub.Failure (ApiFailure (..))
 import AgentSessionTools.GitHub.Internal.Activity.Query
@@ -57,6 +61,7 @@ import AgentSessionTools.GitHub.Internal.Wire.Activity
     , decodeReviewsPage
     , decodeTimelinePage
     )
+import AgentSessionTools.GitHub.Internal.Wire.Branches (decodeBranchesReply)
 import AgentSessionTools.GitHub.Internal.Wire.Checks (ChecksReply (..), decodeChecksReply, headChecksOf)
 import AgentSessionTools.GitHub.Internal.Wire.Conversation
     ( ConversationReply (..)
@@ -77,6 +82,8 @@ data Activity :: Effect where
     -- | One pull request's head checks: the head's rollup whole, with the
     -- pull request's facts the checks' reader needs.
     GetChecks :: Repository -> PullNumber -> Activity m (Either ApiFailure HeadChecks)
+    -- | One pull request's branches and merge state, with no connection.
+    GetBranches :: Repository -> PullNumber -> Activity m (Either ApiFailure PullBranches)
 
 
 type instance DispatchOf Activity = Dynamic
@@ -108,6 +115,15 @@ getChecks :: (Activity :> es) => Repository -> PullNumber -> Eff es (Either ApiF
 getChecks repository number = send $ GetChecks repository number
 
 
+-- | One pull request's branches and merge state: its state, its head
+-- branch and commit, whether that branch is in another repository, its
+-- base and GitHub's merge state; an 'ApiFailure' when GitHub could not be
+-- read, 'NotFound' at the pull request's path for a pull request GitHub
+-- does not have.
+getBranches :: (Activity :> es) => Repository -> PullNumber -> Eff es (Either ApiFailure PullBranches)
+getBranches repository number = send $ GetBranches repository number
+
+
 -- | Answer from GitHub: the query's first page, then each connection
 -- that has a next page followed on its own cursor, the nodes checked
 -- against the first page's stated count. The comments of the activity
@@ -116,13 +132,21 @@ getChecks repository number = send $ GetChecks repository number
 -- conversation read asks the same query with the timeline and the checks
 -- left out and no window, and follows its three connections to their
 -- ends. The checks read asks it with the checks alone and follows that
--- one connection. A pull request GitHub does not have answers
+-- one connection. The branches read asks it with every connection left
+-- out, one request. A pull request GitHub does not have answers
 -- @NOT_FOUND@, which is 'NotFound' at the pull request's path.
 runActivityGitHub :: (IOE :> es, Log :> es, Clock :> es) => Client -> Eff (Activity : es) a -> Eff es a
 runActivityGitHub client = interpret_ $ \case
     GetActivity repository number since -> readActivity client repository number since
     GetConversation repository number -> readConversation client repository number
     GetChecks repository number -> readChecks client repository number
+    GetBranches repository number ->
+        notFoundAtPull repository number
+            <$> postGraphQL
+                client
+                activityDocument
+                (Object $ activityVariables repository number BranchesOnly FirstPage)
+                decodeBranchesReply
 
 
 -- | The requests one 'getActivity' makes while no connection runs past
@@ -151,6 +175,12 @@ getConversationRequests = 1
 -- query on a rollup of 86 contexts.
 getChecksRequests :: Int
 getChecksRequests = 1
+
+
+-- | The requests one 'getBranches' makes: one, since it follows no
+-- connection.
+getBranchesRequests :: Int
+getBranchesRequests = 1
 
 
 -- | The first page, then every connection followed to its end; a
