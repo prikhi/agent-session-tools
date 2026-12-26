@@ -399,7 +399,8 @@ waitTests =
                     { activity = Map.fromList [((repository, PullNumber 8), merged8)]
                     , activityReads = Map.fromList [((repository, PullNumber 9), [activity9Of []])]
                     , disk = Map.fromList [(file 8, stateBytesOf $ settledState Merged "d")]
-                    , callFailures = [Nothing, Just connectionRefused]
+                    , -- The second call, pull request 9's first read, fails.
+                      callFailures = [Nothing, Just connectionRefused]
                     }
             (result, _, _, waits) = watchOn mixed $ input [8, 9] Nothing decisions
         report <- assertRight result
@@ -451,7 +452,7 @@ waitTests =
             notFound = NotFound $ pullPath repository $ PullNumber 99
         result @?= Left (ActivityUnread ActivityUnreadData {number = PullNumber 99, failure = notFound})
         (waits, calls) @?= ([], [GotActivity (PullNumber 99) firstWindowStart])
-    , testCase "a single poll ends on a failure that may pass at once: no wait, no read again" $ do
+    , testCase "a single poll ends at once on a failure that may pass: no wait, no read again" $ do
         let failing = (waitWorld [activity9Of []]) {callFailures = [Just connectionRefused]}
             ((result, _, calls, waits), events) = watchLoggedOn failing $ input [9] Nothing PollOnce
         result @?= Left (ActivityUnread ActivityUnreadData {number = PullNumber 9, failure = NoReply ConnectionRefused})
@@ -468,13 +469,14 @@ waitTests =
         report.ending @?= Woke
         waits @?= [60, 60]
         calls @?= [ListedMyOpenPulls, ListedMyOpenPulls] <> replicate 2 (GotActivity (PullNumber 9) firstWindowStart)
-        take 1 events
+        events
             @?= [ WaitReadFailed
                     WaitReadFailedData
                         { reading = OpenPullsSearch
                         , failure = connectionRefused
                         , afterwards = ReadAgainAtNextPoll
                         }
+                , StateWritten $ file 9
                 ]
     , testCase "a search that fails to the bound ends the wait with its failure: four searches, three waits" $ do
         let failing = world {failOn = serverErrorOn (== ListedMyOpenPulls)}
