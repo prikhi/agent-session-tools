@@ -81,7 +81,8 @@ phases. First it drafts, from the round's findings, the list of fixes it
 will make, each with its site and its text, ending with a `Not fixed`
 section (one line per finding it leaves, with why) and then a
 `Questions` section (each fix whose substance the round's dispositions
-leave open), and the session checks the list, ruling on each question.
+leave open, and a doubted premise of a ruling with its one spike's
+receipt), and the session checks the list, ruling on each question.
 Then the same lane, resumed with the session's check, applies what
 passed; no second agent re-types the first's texts. A fix
 applied by hand that turns the gate red is reverted and goes to a lane; a
@@ -106,7 +107,7 @@ law's revert clause), never by the choice of place alone.
 | law pass | one fresh reader (an agent with no context of the change) per law document the change touches, the list derived when the round starts from the Read-first table of `AGENTS.md`: the paths column of the Read-first table applied to the diff's paths names the documents, and the every-round set (the paragraph under the Read-first table of `AGENTS.md`) is in every list; never kept by hand, never taken from `ls`, and never grepped from the diff's words (a law whose words the diff does not carry was unread under a grep, the Doubts of the entries "Two run tiers, a filing rule for small findings, the theorem read at milestone closes, and a shipped design section stops being patched" and "The re-pass's rows and cap, the readability grain, one brief file per lane, the session's lane duties and the context floor land on the pages, from the first issue run"); the body's cell (section 2) names the documents read and the paths that put each there; each read whole, except `decisions.md`, read by heading: its reader holds the change (its diff) against every entry's Refused and Doubts lines (extracted once by that reader, from the root of the tree it reads, since a heading grep does not yield them, the labels open mid-line in the older entries and the log spells them six ways (`Refused:`, `Refused again:`, `Doubt:`, `Doubts:`, `Doubts, corrected:`, and the first entry's `Left out on purpose:`); the command on one line, pipe-free: `awk '/^## /{t=$0} /Refused:/{p=1} /Refused again:/{p=1} /Doubts?:/{p=1} /Doubts, corrected:/{p=1} /Left out on purpose:/{p=1} /^$/{p=0} p{print t ": " $0}' docs/agents/decisions.md`), read whole, or, when the extract passes about a thousand lines, by the places the change touches (the extracted lines that hold, in their title or their text, one of the diff's paths or one of the identifiers and key words the diff changes, the delta's among them on a re-pass, the words picked by that reader from the diff and listed in its report beside the lines it read), and against the entries whose titles name the places the change touches; its finding is a reason handed to the asking session, not a block |
 | shape check | one line in the pull request body per new shape (a new type, module or abstraction): its consumers, mechanism, null (the simplest alternative), layer, names, the constants it pins |
 | readability | a fresh reader over each changed file with one instruction, or, when the change touches more than ten files, over each file group a reader can read whole (a command group's modules, one directory, the changed pages), the groups named in the body (section 2); a second reader audits each first reader's report (one auditor per file or group); a changed command's `--help`, as rendered, is a changed file to this row, and its reader reads the command's `docs/use/` page with it (one page may serve several commands; where none exists, the finding goes on the page's ticket, filed if none); a "the help does not say" finding is the page's unless it names a flag, an argument's form, an exit, the next command, the request count, a state file or the line that says when to run the command; a help names its page in one line |
-| adversarial | a fresh skeptic over the whole diff, with every premise verified, each fallback a read the diff touches can take (a read: a command of the tool reading git, GitHub or a profile; the fallbacks: no merge base, a shallow clone, no profile in use, no `[scratch]` table in the profile, and for a GitHub read the forge's, no token and a repository not found, which a reader reads in the suite's fakes and never runs, since a read of the forge sends a request), run once per read the diff touches by each adversarial reader, the reads named in the brief by the session (the commands whose modules the diff's paths fall under, and the commands that call a helper the diff's paths change), and none for a diff that touches no read, which the brief says (the reader template's adversarial Scope arm names the reads, the fallbacks and the probes that run them, so the brief carries the duty; the entry "With no merge base `scan` says so on its verdict line and names the fetch of a branch base" added the fallbacks to this row) |
+| adversarial | a fresh skeptic over the whole diff, with every premise verified, each fallback a read the diff touches can take (a read: a command of the tool reading git, GitHub or a profile; the fallbacks: no merge base, a shallow clone, no profile in use, no `[scratch]` table in the profile, and for a GitHub read the forge's, no token and a repository not found, which a reader reads in the suite's fakes and never runs, since a read of the forge sends a request; a read whose first call is GitHub's, as `pr update`'s is, has the kinds it reaches only after that call (no merge base, a shallow clone, no `[scratch]` table) read in the suite's fakes and the command's tests, while its no-profile kind runs live, since the wiring reads the profile before the token and before any request; the reader template's fallback text is the home of that recipe), run once per read the diff touches by each adversarial reader, the reads named in the brief by the session (the commands whose modules the diff's paths fall under, and the commands that call a helper the diff's paths change), and none for a diff that touches no read, which the brief says (the reader template's adversarial Scope arm names the reads, the fallbacks and the probes that run them, so the brief carries the duty; the entry "With no merge base `scan` says so on its verdict line and names the fetch of a branch base" added the fallbacks to this row) |
 | decided scope | each implementation checked against the decision text it serves (the ticket's block, the design document's section while its command is unshipped, the decisions log and the tree's helps after; for a change with neither ticket nor issue, the owner's word, its block, with the session's decisions on it; for a `Sweep:` issue, its lines, less those its pull request body and entry name as left out (An issue's design, part 3); for any other issue, the session's decision text, the issue's body its reason, and the build covering the whole of the filer's ask less the parts a re-scope the decision text records leaves out, each on one of part 3's grounds, or the cancel it records: An issue's design (the session process)); an item routed to the owner quotes the ruling that makes it the owner's |
 | compile the samples | every code block in the ticket's block or, while its command is unshipped, the design document's section compiled |
 | test honesty | every pinned value traced to a specification (the design document while its command is unshipped, the decisions log after, or a vendor's documentation page) or a ruling |
@@ -135,7 +136,7 @@ here:
 | --- | --- | --- | --- | --- | --- | --- |
 | law pass | over the documents the diff's paths name (the row above) | as a ticket run, over the diff | as a ticket run, over the delta's paths | as a ticket run, over the paths the decision text's shape reaches (among them: a module, a type, an effect, a flag, an exit or a state file: `src/`; their fakes and goldens: `test/`; a profile key: `profiles/`), the decisions reader's paragraph read as the reader template's design-round arm says | as a ticket run, over the entry's one path (`docs/agents/decisions.md`): the every-round set (the paragraph under the Read-first table of `AGENTS.md`) | one per document |
 | shape check | when a type, module or abstraction is new | as a ticket run | when the delta adds one | `no trigger: a design round` | `no trigger: no type or module` | the session's own read |
-| readability | a fresh reader per changed file, or per file group above ten files, each with an auditor | one reader per touched file group (a command group's modules, or one directory under `src/` or `test/`), no auditor (the entry "Two run tiers, a filing rule for small findings, the theorem read at milestone closes, and a shipped design section stops being patched" engages the refusal the readers' entry made) | per page or help the delta edits, the pair in a ticket run and one reader in a sweep run, the body's cell (section 2) naming the readers' count; a module or test the delta edits gets none, the law readers' and adversarial's read covering it | `no trigger: a design round` | the pair, over the entry | one per file or group, with its auditor where the column says |
+| readability | a fresh reader per changed file, or per file group above ten files, each with an auditor | one reader per touched file group (a command group's modules, or one directory under `src/` or `test/`), no auditor (the entry "Two run tiers, a filing rule for small findings, the theorem read at milestone closes, and a shipped design section stops being patched" engages the refusal the readers' entry made) | per page or help the delta edits, the pair in a ticket run and one reader in a sweep run, the body's cell (section 2) naming the readers' count; above ten pages and helps in one delta, one reader per group a reader can read whole in a sweep run and the pair per group in a ticket run, as round one's grain, the groups named in the body's cell; a module or test the delta edits gets none, the law readers' and adversarial's read covering it | `no trigger: a design round` | the pair, over the entry | one per file or group, with its auditor where the column says |
 | adversarial | always, over the whole diff | always | always, over the delta | always, over the decision text alone: the null argued, the three tests applied, the whole ask checked (the design round paragraph below) | always | one |
 | decided scope | always | each fix against the sweep line it serves | always, the delta's fixes against the round's dispositions (the re-pass paragraph below) | `no trigger: a design round` | always, the entry against its decision text (the decided-scope row) | the session's own read |
 | compile the samples | when the ticket's block or the design section holds a code block | when a line names a code block | when the delta adds a code block to a block or a design section | `no trigger: a design round` | `no trigger: no code block` | the session's own read |
@@ -193,16 +194,39 @@ argues for the null (do nothing, or use what exists), applies the
 theorem's three tests to the design with receipts, a failed test being a
 finding, and checks that the design covers the whole of the filer's ask
 less the parts a re-scope it records leaves out, each part held against
-one of part 3's three grounds, with every premise verified (a design
+one of part 3's four grounds, with every premise verified (a design
 cancelled before its round runs none). The design round has no re-pass
 and counts in no re-pass's cap: the session rules on each finding in the
 round's findings file under the run notes, amends the decision text
-before the build starts, and the build's round one reads the result. The
+before the build starts, and the build's round one reads the result.
+The text the round's briefs pinned is never rewritten (a text no
+brief has pinned yet, a design narrowed before its round (An issue's
+design, part 3), is amended in place, since no lane has read it): the
+round's result is always the next free file of the decision text's
+series under the run notes (`decision-text-2.md` after a pinned first
+file), the whole decision text as amended, or, for a round ruled
+`unchanged`, a copy of the pinned text with the `rd:` line alone
+changed; every later amendment of any decision text between lanes (a
+question a build lane floated, once ruled; a review round's ruling
+that changes the text) is the next free number, each file the whole
+text as amended and never a delta, so a successor adopts the last
+file alone, written as `decision-text.md` under its own run notes,
+from which its own series counts; the `rd:` line is in the series'
+last file, the body's section 4 holds the last file (its cell under
+The pull request body says so), and the brief of each lane pins the
+file it was given; this paragraph is the series' one home, and A
+lane the session restarts, step 1, points here for a live lane's
+text. The
+reason is the same for an amendment between lanes and for a live
+lane's changed text: a text rewritten in place under several md5s
+leaves the record
+unable to say what each lane was told, and a pinned file kept as it
+was keeps the readers' citations resolving. The
 decision text's `rd:` line then names the round's state (its values: An
 issue's design, part 2), followed by `amended` when the round's rulings
 changed the decision text and `unchanged` when they did not
 (`rd: passed, unchanged`), so the value survives a handoff. A finding on one of
-part 3's three grounds that no amendment within the ask mends makes the
+part 3's four grounds that no amendment within the ask mends makes the
 session re-scope or cancel the issue as part 3 says; the design passes
 its round when every finding is ruled and none on those grounds is ruled
 true. A design that passes the three tests and its design round is the
@@ -210,7 +234,9 @@ session's call, built with no stop for the owner, who reads the merged
 pull request after the merge. The body's review table gives the round a
 column of its own, the column's head reading `rd (amended)` or
 `rd (unchanged)`, as the decision text's `rd:` line says (a re-scope or a
-cancel the rulings made is an amendment), which the sweep run's count
+cancel the rulings made is an amendment, and a split filed by the
+round's rulings is a re-scope the round made, so the line reads
+`rd: re-scoped, amended`), which the sweep run's count
 reads (the readings table's theorem-read row under The two queues); the
 time table gives the round a stage row of its own.
 
@@ -228,11 +254,11 @@ with its reason; the reasons are argued in the first entry of
 
 | step | the practice | why |
 | --- | --- | --- |
-| pickup and claim | the checkout's state read first (`git status --short`, the pickup's first act): with any row in that read (a modified, staged, deleted or renamed file, or an untracked one), the session makes the dirty-tree stop (the stops table below), since no run has started and its run notes have no name yet, and since the gate reads every tracked file as it is on disk and nothing keeps the file out of it, unless the owner's word (a kickoff instruction or a later turn of the owner's: the Words list of `AGENTS.md`) says what to do with it; then a ticket In Progress whose pull request the owner merged is moved to Done first, with no claim; then the next ticket by the project's rule in the tracker, its overlapping issue read first, the session acting as the pickup's-half table under The two queues, below, says (a session whose work is an issue reads this row as the readings table there says); then the session cuts the branch the branch table under The two queues gives (after `git fetch origin`), moves the ticket to In Progress and leaves a first comment naming the block it starts from, the tier, the run notes' directory name, the branch, the issue it claimed, the checkout's state at pickup (the `git status --short` read) and, in a second run, that the run is the session's second (the one list of what the first comment names; the readings table under The two queues says where an issue session puts each); before the first build, the session reads the Refused and Doubts lines of every entry of the decisions log (`docs/agents/decisions.md`) whose title holds a word of the ticket's command or the name of the command's module, as a whole word in any case (the titles by `grep -n '^## ' docs/agents/decisions.md`, grepped once per word with `grep -iw <word>`: for `pr files`, the words `pr`, `files` and `pull`), and every Refused line holding one of the block's next commands; for a sweep ticket, whose lines name a file each, the entries whose titles name a line's file or the command its file serves, and the Refused lines holding a line's fix; a hit is engaged (the change's entry says why it does what the refusal refused), or the ticket's block, or for a sweep ticket its lines, is re-scoped; a session that stops before Done with no hold in force and no doubt hands off as the handoff under The two queues says (the per-queue table's ticket row; the other stops: the stops table below); the pickup takes such a ticket first (the ticket with the earliest handoff comment, with the tickets that comment names as sharing its branch) and removes the label | sessions never meet, so the comment is the only thing that keeps a second session off the same ticket; In Progress says the work is started and the label says a session may take it, so neither the state nor the queue lies; a file changed before the pickup is another hand's, and a claim or a handoff made over it would hand the next session on that machine a tree nobody verified (the commit by pathspec leaves the file out; the label hands it on); a block that declares what an entry refused would otherwise reach the build unseen, and a grep of the Refused lines alone misses a refusal worded without the command's name (the entry "The pickup reads the decisions log by heading for the ticket's command before the first build" holds the case and the reason) |
+| pickup and claim | the checkout's state read first (`git status --short`, the pickup's first act): with any row in that read (a modified, staged, deleted or renamed file, or an untracked one), the session makes the dirty-tree stop (the stops table below), since no run has started and its run notes have no name yet, and since the gate reads every tracked file as it is on disk and nothing keeps the file out of it, unless the owner's word (a kickoff instruction or a later turn of the owner's: the Words list of `AGENTS.md`) says what to do with it; then a ticket In Progress whose pull request the owner merged is moved to Done first, with no claim; then the next ticket by the project's rule in the tracker, each overlapping issue read first, the session acting as the pickup's-half table under The two queues, below, says (a session whose work is an issue reads this row as the readings table there says); then the session cuts the branch the branch table under The two queues gives (after `git fetch origin`), moves the ticket to In Progress and leaves a first comment naming the block it starts from, the tier, the run notes' directory name, the branch, each issue it claimed, the checkout's state at pickup (the `git status --short` read) and, in a second run, that the run is the session's second (the one list of what the first comment names; the readings table under The two queues says where an issue session puts each); before the first build, the session reads the Refused and Doubts lines of every entry of the decisions log (`docs/agents/decisions.md`) whose title holds a word of the ticket's command or the name of the command's module, as a whole word in any case (the titles by `grep -n '^## ' docs/agents/decisions.md`, grepped once per word with `grep -iw <word>`: for `pr files`, the words `pr`, `files` and `pull`), and every Refused line holding one of the block's next commands; for a sweep ticket, whose lines name a file each, the entries whose titles name a line's file or the command its file serves, and the Refused lines holding a line's fix; a hit is engaged (the change's entry says why it does what the refusal refused), or the ticket's block, or for a sweep ticket its lines, is re-scoped; a session that stops before Done with no hold in force and no doubt hands off as the handoff under The two queues says (the per-queue table's ticket row; the other stops: the stops table below); the pickup takes such a ticket first (the ticket with the earliest handoff comment, with the tickets that comment names as sharing its branch) and removes the label | sessions never meet, so the comment is the only thing that keeps a second session off the same ticket; In Progress says the work is started and the label says a session may take it, so neither the state nor the queue lies; a file changed before the pickup is another hand's, and a claim or a handoff made over it would hand the next session on that machine a tree nobody verified (the commit by pathspec leaves the file out; the label hands it on); a block that declares what an entry refused would otherwise reach the build unseen, and a grep of the Refused lines alone misses a refusal worded without the command's name (the entry "The pickup reads the decisions log by heading for the ticket's command before the first build" holds the case and the reason) |
 | work | from the ticket's block and the design document's section (while the command is unshipped; the decisions log and the tree's helps after); the review table filled in the pull request body; a ruling about the repository written in `docs/agents/decisions.md` in the same pull request, dated, as a reason | the next session has only the record; the body and the close comment are the receipts the milestone audit reads |
 | close | the close checklist below, its Census item included (the census's candidates are judged there, never filed by their count alone); findings become tickets or sweep lines (the filing rule in the close checklist), never fixes inside another ticket; a command's or a shape's design section, once its pull request merges, moves to the design's history page, one line at its place in the live design naming the pull request, so the live design holds the theorem, the laws, the process and the blocks not yet shipped, and the tree (the helps, `docs/agents/`, the decisions log) is a shipped command's record | a ticket that grew a second concern cannot be reviewed against its own text; a small fix as a line stays reviewable against that line without a session-sized ticket; a design section kept live after its command shipped is a second record that lags the first and is read by every session that does not need it |
 | one run per session | a session runs one ticket's work (or one sweep run's work: the tiers paragraph of the Review table section) from pickup to one of a run's ends (the Words list of `AGENTS.md`, A run), then ends; the next pickup is a new session, unless the owner's word (a kickoff instruction, or a later turn of the owner's: the Words list of `AGENTS.md`), never the session's own choice, gives the session a second run, which starts once the first run has reached one of its ends (a word given while the first is open waits for that end): where a figure prints, the second run reads the remaining-context figure first, before the pickup's `git status --short` read, and at the floor (the context floor row, below) makes the stop the stops table below names "a second run at the floor"; with no figure it starts; it starts as a pickup does (the `git status --short` read; run notes of its own under `<run>-run-notes`, or, for a second run that takes its first run's handoff, the first run's notes, kept, the second run's rounds continuing the first run's count (`rr<n>` after the first run's last round) and its build lane named `build-b` (the second build lane of those notes, the report item of Every brief in `docs/agents/briefs.md`; `build-2` names a restarted lane), so no file of the second run writes over the first's, and named in its first comment, for a ticket, or in its pull request body, for an issue or a change with neither, the one case `<run>` is shared, the Words' next-free-number rule, written for a second session, not applying; its branch the branch table's under The two queues), takes the work the owner names (its own first run's handoff among it; its own first run's held work is no second run's work: the turn that lifts the hold continues the first run, the owner's line, below), else the next work of the session's own queue (the next ticket by the project's rule for a project session; the next issue by the two queues' order for the owner's own session), and, for a project session, counts as the next run of the Debt cadence (the filing paragraph of the close checklist; the owner's own sessions have none, the readings table under The two queues); a hold the owner gave at kickoff, or in a later turn before it, holds it too, until a turn of the owner's lifts it (the owner's line, below); its lanes are fresh agents, never forks (a fork, the briefs page's word: an agent started with the session's own context, so it would carry the first run's context); and its first comment (a ticket) or its pull request body (an issue or a change with neither) and, at any stop that makes a commit, its last commit's message, else the body's section 8 (the handoff's list under The two queues), say the run is the session's second | the context a finished run leaves behind is sent again on every model call of the next one, and a run that resumes from the durable homes (the Words list) proves those homes are enough; a run started inside the previous run's context skips that proof, which is why the owner's word is needed for it (the session's own steps of the second run still carry the first run's context, a cost that word accepts for the run it names) and why its lanes start clean |
-| a lane | a builder lane or a reader, started from a brief filled from `docs/agents/briefs.md`, counts as running only once the session reads back its launch receipt (its id in the harness's list of agents); a brief a script generated is read by the session before the dispatch as the opening of `docs/agents/briefs.md` says; a change of a builder lane's decision text mid-run goes to the lane as one message, and a second change stops the lane and starts it again from one consolidated brief, as A lane the session restarts, below, says step by step (a reader's decision text does not change while the reader runs: the session holds its edits until the reader returns, as the reader template says); after any stop the session stops the orphans as step 6 of A lane the session restarts says | a lane the session believes running but never launched leaves a round waiting on nothing; a slot a script misfilled reaches every file of the round at once (one round's briefs carried the previous round's diff line count, which no grep for a hash or a time finds), and a script reports success for a replacement that went wrong; a decision text that moved in a message alone leaves the brief's pin false and the record short of what the lane was told; a lane whose decision text moved twice built against two texts, and its partial diff would be audited against a third; an agent a stopped lane started goes on editing the tree under no brief; the subsection's steps carry their own reasons |
+| a lane | a builder lane or a reader, started from a brief filled from `docs/agents/briefs.md`, counts as running only once the session reads back its launch receipt (its id in the harness's list of agents); the session picks the lane's agent kind at dispatch as it picks the model, a kind with a shell and the file-editing tools, which a brief needs (the agent item of Every brief in `docs/agents/briefs.md`); a brief a script generated is read by the session before the dispatch as the opening of `docs/agents/briefs.md` says; a change of a builder lane's decision text mid-run goes to the lane as one message, and a second change stops the lane and starts it again from one consolidated brief, as A lane the session restarts, below, says step by step (a reader's decision text does not change while the reader runs: the session holds its edits until the reader returns, as the reader template says); a slip of the edit rule that a lane's ledger names (a line of the tree edited with `sed` or a script, against the Git and gates law of `AGENTS.md`) is re-made by the session with the edit tools: the slipped lines are reverted and made again before the session's commit of a fix lane's diff; for a build lane, which committed its own, the session re-makes them and commits where the re-made text differs from the committed text, else records the slip alone; the slip and what the re-make found are named in the body's Notes (The pull request body, section 8); after any stop the session stops the orphans as step 6 of A lane the session restarts says | a lane the session believes running but never launched leaves a round waiting on nothing; a slot a script misfilled reaches every file of the round at once (one round's briefs carried the previous round's diff line count, which no grep for a hash or a time finds), and a script reports success for a replacement that went wrong; a decision text that moved in a message alone leaves the brief's pin false and the record short of what the lane was told; a lane whose decision text moved twice built against two texts, and its partial diff would be audited against a third; an agent kind without a shell cannot run a brief's first lines (one run's readers ran as the harness's subagents after a read-only kind could not); a line a script wrote had no edit tool's check, and the law binds the tree, so the session makes the edit the tools would have checked, and a re-make that lands the committed bytes again has nothing to commit (`commit` writes nothing when every named path is unchanged); an agent a stopped lane started goes on editing the tree under no brief; the subsection's steps carry their own reasons |
 | the context floor | after each lane or round the session reads the remaining-context figure the harness or a hook of the owner's prints, where one does (none ships with the tree; a lane ignores such a line, since it speaks of the session's context). A session with no such figure, or none yet (a hook that prints only at its warning), commits what landed after each builder lane and after each text pass (a reader lands nothing): the lane's or the pass's files by pathspec as the handoff's commit does (The two queues, below), the files of a lane still running left out, the message carrying the last commit message's items (the handoff under The two queues), since without a figure any per-lane commit may be the session's last, or, after a lane that committed its own work (a build lane, by the builder template's Commits line in `docs/agents/briefs.md`; a fix lane's diff the session commits itself, as above), the handoff's empty commit, `git commit --allow-empty --only -m <that message>`, so the branch tip says what is next; and pushes the branch once no lane is running (the pre-push scan reads every tracked file as it is on disk, a running lane's edits among them), unless an owner's hold on the push or on the merge is in force, when the commit alone is made (the push comes at the close under a hold on the merge, and at the lift under a hold on the push: the owner's line, below); that push is the handoff's push made early, outside the owner's line's gate for the ready pull request, which stays at the close; a compaction (the harness replacing the session's earlier context with a summary) that no line announced may then lose the lane under way: the session after the compaction, once it has read the user's last turns from its transcript (the Conduct law of `AGENTS.md`), reads the harness's list of agents and the lane's report path, and a lane whose final report is under the run notes finished and is read (a fix lane's final report is its second phase's, `reports/<round>-<lane>.md`; its list of fixes is phase one's), a lane still live is waited out, and a builder lane gone with no final report is started again as A lane the session restarts (below) says, steps 3 to 6 of A lane the session restarts first, then the lane started again under the `-2` names from its brief copied to the `-2` name with every name of its own renamed in the copy (the report item of Every brief in `docs/agents/briefs.md`), or from one consolidated brief where a first change of its decision text went to it as a message (step 1), a fix lane gone with its list and no final report taking the session's check of that list with it, straight into its second phase, while a reader gone with no report is started again the same way, from its brief copied to the `-2` name, since it has no gate, no write set and no agents of its own. At the figure's own warning, or at a tenth of the context left where the line gives a count, the session starts no new lane or round: it writes its handoff (the handoff under The two queues) and stops, or, under an owner's hold, makes the hold's stop in the handoff's place (the stops table below); a close under way at the floor acts as the posts item of the close checklist says for a close at the context floor | a session that runs out mid-lane leaves a ticket with no handoff comment, or a branch whose last commit does not say what is next; a session with no figure cannot see its floor, so the per-lane commit and push keep the tree's work on the remote, not the claim or the comment, which the handoff alone frees, and the empty commit after a lane's own keeps the tip's message saying what is next, the message carrying what a stop's last commit carries, since no figure says which commit is the last; a lane's report under the run notes says it finished, so a restart would redo its work, and a lane gone without one left the tree the restart subsection's discard is for; a close that stops after its posts with the merge not next would leave the work neither Done nor handed off; a tenth is a signal, never a target |
 | change and revert | any practice, limit, row or line of `AGENTS.md` or of `docs/agents/` (this page included) may be changed by any session in its pull request, with its reason in the decisions log; no permission, no waiting; a revert is a change like any other and engages the reason it reverts; a disagreement between two entries becomes a ticket; the owner's read is the last resort | many sessions are not many eyes: the only independence is a different context reading recorded reasons, so the log accumulates the argument instead of the state flipping |
 | incident | a red master or a secret in a commit gives the session in it the authority to revert, rotate or stop first and write the entry after; master takes no red, by its required checks, which no session talks past | reality outranks the record |
@@ -349,10 +375,12 @@ A builder lane's decision text may change while the lane runs. The
 session answers the first change with a message and the second with a
 restart, in this order, each step with its reason.
 
-1. The first change: the session writes the changed decision text to a
-   new file beside the first, `decision-text-2.md` under the run notes
-   (the first file kept, so the record holds every text the lane was
-   told), and sends the live lane one message naming the new file and
+1. The first change: the session writes the changed decision text to
+   the next free file of the decision text's series under the run notes
+   (the next free number of the series the design round paragraph of
+   the Review table section names, its one home), the
+   earlier files kept, so the record holds every text the lane was
+   told, and sends the live lane one message naming the new file and
    its md5; a lane whose brief quotes its decision text gets the changed
    text in the message instead. Reason: a decision text that moved in a
    message alone leaves the brief's pin false and the record short of
@@ -425,7 +453,10 @@ since no claim or handoff carries a session's own words to a public issue
 (nothing checks a comment posted through `gh` for a private term or a
 ticket id); an issue the session files and a sweep issue's lines are its
 own words, bound by the Output law (the readings table's opening
-paragraph). Every other place that names one points here.
+paragraph); a commit message is the session's own words too, read
+before the commit against its rules, whose one home is the durable
+homes item of the Words list of `AGENTS.md`. Every
+other place that names a fixed text points here.
 
 | the text | its words | why it is fixed |
 | --- | --- | --- |
@@ -450,8 +481,8 @@ origin`; every other place that names a branch or its source points here:
 | the successor of held work | the held branch | the held branch, as the owner's line says |
 
 - The claim rule, the same from either queue: a session that takes an
-  issue, alone or with the ticket that overlaps it, claims it in three
-  steps.
+  issue alone, or a ticket with each issue the ticket overlaps, claims
+  each such issue in three steps.
   1. It assigns the issue to the owner's account (`gh issue edit N
      --add-assignee @me`); every session runs as that account, so the
      assignee is the claim's machine-readable half. An issue labelled
@@ -474,10 +505,11 @@ origin`; every other place that names a branch or its source points here:
      assignee cannot tell an earlier claim from a later one, since both
      are the one account; the comments' order can.
 
-- The pickup's-half table: a session taking a ticket reads the ticket's
-  comments for the issue the ticket overlaps, then that issue's state,
-  assignee and labels (`gh issue view N --json state,assignees,labels`),
-  and acts as this table says, the first row that fits winning.
+- The pickup's-half table: a session taking a ticket reads the
+  ticket's comments for each issue the ticket overlaps, then that
+  issue's state, assignee and labels (`gh issue view N --json
+  state,assignees,labels`), and acts as this table says for each, the
+  first row that fits winning.
 
   | the ticket's issue is | the session does |
   | --- | --- |
@@ -492,24 +524,45 @@ origin`; every other place that names a branch or its source points here:
   | closed, nothing of the block left | marks the ticket a duplicate of that pull request's issue, with a comment naming the pull request, since no run of the project built it (the filing rule's own word for a ticket a sweep absorbed) |
   | none: the ticket's comments name no issue | none to claim: it takes the ticket as the pickup row says |
 
+  A ticket with several overlapping issues: every issue's row is read
+  before any claim is made, and a row that skips the ticket wins, the
+  ticket skipped before any claim; a lost recheck on one issue after
+  a claim on another skips the ticket as that issue's row says and
+  hands off each issue already claimed, by the per-queue table's
+  issue row below (the label `handed-off`, the handoff comment, the
+  assignment removed last), so no issue stays claimed by a session
+  that holds nothing.
+
 - The handoff, for every queue, at a stop before Done or the merge with no
   hold in force and no doubt (the stops table; an open pull request from
   the branch is part of what landed), by a session that holds the work
   (for an issue, its live claim: its own claim comment, the earliest after
   the last handoff comment), in this order. First the commit of what
-  landed, its message carrying the items below, in two calls, one each:
-  `git add --
-  <the files it created>`, since git does not know a new file until it is
-  added and a pathspec commit that names one fails whole (one reader's
-  spike: `error: pathspec 'new.txt' did not match any file(s) known to
-  git`, exit 1, nothing committed), then `git commit -- <the files it
-  changed or created>` (a commit names its files, never the whole index,
-  the Git and gates law, so a file another hand left staged stays out of
-  it); when the session changed no file of its own, `git commit
-  --allow-empty --only -m <the message>` in the two calls' place, an empty
-  commit that leaves the index alone (the lane's spike: with a foreign
-  file staged it exited 0, the commit empty, the file still staged, where
-  a bare `git commit --allow-empty` committed that file). Every other
+  landed, its message carrying the items below, by the command the
+  pathspec bullet of the Git and gates law of `AGENTS.md` names:
+  through the tool's own `commit` where the installed tool has it
+  (`agent-session-tools commit --help` exits 0), the message written
+  to a file under the run notes, then `agent-session-tools commit
+  --message-file <file> -- <the files it changed or created>` (what it
+  stages, a new path among it, refuses and reads back: the `commit`
+  bullet under Writes of `docs/agents/cli.md`; the message's rules:
+  the fixed texts table above); where the installed tool lacks it, by
+  hand in two calls, one each: `git add -- <the files it created>`,
+  since git does not know a new file until it is added and a pathspec
+  commit that names one fails whole (one reader's spike: `error:
+  pathspec 'new.txt' did not match any file(s) known to git`, exit 1,
+  nothing committed), then `git commit -F <file> -- <the files it
+  changed or created>`, the pathspec bullet's hand form (a commit
+  names its files, never the whole index, so a file another hand left
+  staged stays out of it); when the session changed no file of its
+  own, `git commit --allow-empty --only -m <the message>` in their
+  place, an empty commit that leaves the index alone, made by git
+  whether or not the installed tool has `commit`, which has no empty
+  form (the lane's spike: with a foreign file staged it exited 0, the
+  commit empty, the file still staged, where a bare `git commit
+  --allow-empty` committed that file). A lane's diff the session
+  commits itself (a fix lane's) goes the same way (that pathspec
+  bullet). Every other
   place that commits at a stop, or after a lane where no context figure
   prints (a per-lane commit under the context floor), makes this commit,
   with the same message, since any of them may be the last the session
@@ -529,9 +582,10 @@ origin`; every other place that names a branch or its source points here:
     or a change with neither ticket nor issue (never a path: a private
     path reaches no issue); a ticket's run notes are named on the ticket
     alone, as the Words list of `AGENTS.md` (the run notes) says;
-  - for an issue, its decision text whole (An issue's design, below,
-    part 2; a `Sweep:` issue has its lines instead), since run notes
-    stay on one machine;
+  - for an issue, its decision text whole, the last file of its series
+    (An issue's design, below, part 2; the series: the design round
+    paragraph of the Review table section; a `Sweep:` issue has its
+    lines instead), since run notes stay on one machine;
   - for a change with neither ticket nor issue, the owner's word
     verbatim, its block, except a term the Output law bars, replaced by
     its kind in brackets (`[a ticket id]`) and named as replaced, the
@@ -553,7 +607,7 @@ origin`; every other place that names a branch or its source points here:
 
   | the queue | after the push |
   | --- | --- |
-  | a ticket | a handoff comment on the ticket (what landed, the branch, what is next, the run notes' directory name, for a bundled pull request the other tickets sharing the branch, and, at a stop at the close with posts left, the posts left, in the session's own words), the label `Handed off`, the ticket left In Progress; its claimed issue stays assigned, since a ticket's handoff is the ticket's, never the issue's |
+  | a ticket | a handoff comment on the ticket (what landed, the branch, what is next, the run notes' directory name, for a bundled pull request the other tickets sharing the branch, and, at a stop at the close with posts left, the posts left, in the session's own words), the label `Handed off`, the ticket left In Progress; each issue it claimed stays assigned, since a ticket's handoff is the ticket's, never the issue's |
   | an issue | the label `handed-off`, then the handoff comment (the fixed texts table above), and last the assignment removed (`gh issue edit N --remove-assignee @me`), so a handoff cut short leaves the issue held, never free with a live claim |
   | a change with neither ticket nor issue | nothing: no label, no comment, no assignment, since no queue holds the work, and the next session finds the branch by the owner's word that names it |
 
@@ -571,8 +625,12 @@ origin`; every other place that names a branch or its source points here:
   branch the branch table gives it (above), and reads the rows and the
   items as the readings table below says for a session whose work is an
   issue, with no issue of its own to claim, to label or to comment on;
-  the open, unassigned issue the change overlaps it claims by the claim
-  rule, as a ticket's overlapping issue is claimed; an issue the
+  each open, unassigned issue the change overlaps (found by part 1's
+  read of An issue's design, run at its pickup to a file under /tmp
+  as part 1 says, since the owner's word names no issue) it claims by
+  the claim rule, as a ticket's overlapping issues are claimed, every
+  such issue read before any claim as the pickup's-half table's last
+  paragraph says; an issue the
   handed-off branch's session claimed stays claimed. Its handoff is the
   handoff above, its row of the per-queue table. Its pull request body
   holds what the readings table sends there for an issue (The pull
@@ -589,7 +647,7 @@ posts; no command checks a text posted to an issue.
 | --- | --- |
 | a ticket In Progress whose pull request the owner merged is moved to Done first | nothing: no tracker |
 | the next ticket by the project's rule in the tracker | the issue the session was given; else the pick of An issue's design (below): the handed-off issue updated longest ago, else the first by the triage rule; no comment is read to pick an issue, and the claim's recheck reads the claimed issue's comments |
-| its overlapping issue read first, the skip and the lost recheck | no overlapping issue to read: the issue is the work, and the claim rule's own recheck decides |
+| each overlapping issue read first, the skip and the lost recheck | no overlapping issue to read at the pick: the issue is the work, and the claim rule's own recheck decides. A second open issue whose ask, whole or in part, the decision text comes to cover (found in the pick's file of part 1, or, for an issue the session was given, by part 1's command, run then to a file under /tmp as part 1 says) is not claimed: the text names it as an overlap, `#M` beside the session's own issue `#N` in the issue item of An issue's design, part 2, with the part of `#M`'s ask the build covers, and the body's section 4 quotes the text, so the merged pull request names `#M`; `#M`'s state in that file decides which rule applies: with `#M` unassigned and not labelled `handed-off`, the need the two asks share is built as the first issue's own ask (what the build covers of `#M`'s ask beyond that need is a widening, part 3); with `#M` assigned or labelled `handed-off` (a build under way), the part that needs the shared thing is the fourth ground's (part 3: a split filed `blocked by #M`), not this row's; the second issue is left to its own session, which judges `#M` by part 3's first ground, reading the tree (what exists already does it); before the first issue's merge no read shows the overlap to a session that picks `#M`, a gap the entry "A reader names its repository by `-C`, a lane mends a red its edit raised on an older line, the design round fills every slot and keeps its reviewed text, a split that waits on another issue is a fourth ground, a second issue an issue session's text covers is an overlap claimed by no rule, its shared need built as the first issue's own ask, the handoff commits through `commit`, and the merge law runs through `pr update`" accepts in the place of a claim rule for a second issue; no `Closes #M` is written (a ticket or a change with neither claims each open, unassigned issue it overlaps: the Process law of `AGENTS.md`) |
 | move it to In Progress and leave the first comment (the pickup row's list) | the claim rule above; the tier, the run notes' directory name and a second run's marker go in the pull request body (section 1), the block it starts from is the decision text (section 4), the issue it claimed is `Closes #N` (section 1), and the branch is the branch table's, the pull request's head, named nowhere else; the checkout's state at pickup goes in the body's Notes section (The pull request body, section 8) and in the run notes' log, never in the claim comment, whose text is fixed; any status row at pickup is the dirty-tree stop (the stops table of the session process), before the claim |
 | the tier, read at pickup from the ticket, and the first comment that names it | the issue's title (`Sweep:` is a sweep run); the pull request body names the tier |
 | the ticket's block and the design document's section | for a `Sweep:` issue, its lines are the block, and the pickup's read of the decisions log takes the words of each line's file or of the command its file serves, as the pickup row says for a sweep ticket; for any other issue, the decision text the session writes at pickup, which is the design (An issue's design, below), the pickup's read of the decisions log taking its words from the body and from that text (the commands they name and each such command's module, as the pickup row says for a ticket's command), and a Refused hit engaged or the decision text changed within the filer's ask; there is no design document |
@@ -602,7 +660,7 @@ posts; no command checks a text posted to an issue.
 | the tracker, in the Census item | the repository's issues |
 | a ticket that already covers the procedure takes a comment with the row's counts, in the Census item | the pull request body names the covering issue as `#N` with the row's counts; no comment on the issue |
 | every ticket of the repository, in the theorem read | every open issue, at a sweep run's close; a finding goes in the sweep run's pull request body (section 7), which names the issue as `#N`, never in an issue comment; a split is a new issue; each issue judged as that subsection's part 2 judges one (the three tests a feature issue's alone, its recurrence as the theorem read's recurrence test says; a fix, a test or a page judged by whether it mends what the tree holds), so an issue that no census row names is not by that alone a re-scope; the read acts on no issue: it names in the sweep run's pull request body each issue it would re-scope or cancel, and the ground, a record for the owner, and the session that later picks such an issue judges it afresh (An issue's design, below, part 3); the sweep run's close also reads the design round's column heads, `rd (amended)` or `rd (unchanged)` (the design round paragraph of the Review table section), of the pull requests merged since the last sweep run (the window and its commands: the paragraph after this table); its own body records the line `Design rounds: <n> since #<M>, <k> amended` (`<n>` the heads read, `<k>` those that say `amended`, `#<M>` the last sweep run's pull request, or `none`); when its window and the last sweep run's (that run's own `Design rounds:` line) each held one or more design rounds and neither held one that amended, it retires the design round in its own pull request, the reason and those pull requests in its decisions entry, as the milestone audit retires a review row that never fires, two windows deciding and not one (the entry "The first milestone audit, one ticket late") |
-| a milestone, in the Debt item's TODO age | the previous sweep run |
+| a milestone, in the Debt item's TODO age | the previous sweep run's merge, or `none yet` when no sweep run has merged, which the body's line for the Debt item then says |
 | the design item, the milestone item, the milestone audit, the pickup's Debt cadence | the project's sessions' alone; the architecture conformance row names the four, each with `no tracker` |
 
 The three reads of merged pull request bodies, the candidate list's (the
@@ -670,14 +728,14 @@ heading:
 
 | section | what it holds |
 | --- | --- |
-| 1. What this changes | the change in words; the tier and what set it (the ticket, or the issue's title); for an issue or a change with neither ticket nor issue, the run notes' directory name and, in a second run, that the run is the session's second; for a change with neither, the owner's word verbatim, its block, except a term the Output law bars, replaced by its kind in brackets (`[a ticket id]`) and named as replaced, the verbatim word kept under the run notes; the commits above the base, each by hash with the stage of the time table that made it; `Closes #N` for each issue the work claimed (its own, or the overlapping issue a ticket or a change with neither claimed) |
+| 1. What this changes | the change in words; the tier and what set it (the ticket, or the issue's title); for an issue or a change with neither ticket nor issue, the run notes' directory name and, in a second run, that the run is the session's second; for a change with neither, the owner's word verbatim, its block, except a term the Output law bars, replaced by its kind in brackets (`[a ticket id]`) and named as replaced, the verbatim word kept under the run notes; the commits above the base, each by hash with the stage of the time table that made it; `Closes #N` for each issue the work claimed (its own, or each overlapping issue a ticket or a change with neither claimed) |
 | 2. Review table | the table with a cell in every row, a column per round and one for the design round where one ran (its head `rd (amended)` or `rd (unchanged)`), the readers' model and reasoning-effort setting once per model used, the law pass cell's paths that put each document there, the readability groups by name and the readers' counts, the readers started per row on a large diff, and the red seen first for each behaviour fix (the miss loop and test honesty rows), and the line under the table saying what stopped the re-passes and that the last pass followed |
 | 3. Shape lines | one line per new shape, as the shape-check row says, or that there is none |
-| 4. Decisions and deviations | for an issue, the decision text whole (An issue's design, part 2), with a re-scope's or a cancel's reason and what the ask held that the build leaves out; a `Sweep:` issue's triage counts and each sweep line left out with why; for a ticket, the session's choices beyond the block, each named in the entry; for a change with neither, the session's choices beyond the owner's word; an item routed to the owner with the ruling it quotes |
-| 5. Close checklist | the architecture conformance row's log: each item of the close checklist with its result, the filings (tickets, issues and sweep lines, an issue as `#N`), and each dropped `Not fixed` line with its reason |
+| 4. Decisions and deviations | for an issue, the decision text whole, the last file of its series (An issue's design, part 2; the series: the design round paragraph of the Review table section), with a re-scope's or a cancel's reason and what the ask held that the build leaves out; a `Sweep:` issue's triage counts and each sweep line left out with why; for a ticket, the session's choices beyond the block, each named in the entry; for a change with neither, the session's choices beyond the owner's word; an item routed to the owner with the ruling it quotes |
+| 5. Close checklist | the architecture conformance row's log: each item of the close checklist with its result, the filings (tickets, issues and sweep lines, an issue as `#N`), and each dropped `Not fixed` line with its reason; for an issue or a change with neither ticket nor issue, the four tracker items the readings table under The two queues leaves to the project's sessions (that table's last row), each written `no tracker`, and the TODO age's anchor (that table's row "a milestone, in the Debt item's TODO age") |
 | 6. Time table | the time table with its check-to-green row (written after green) and the named change for the next run (the time table item of the close checklist) |
 | 7. Census | the two verdict lines and each candidate with its verdict (the Census item); for a sweep run, the theorem read's findings, each issue as `#N`, and the `Design rounds:` line |
-| 8. Notes | the checkout's state at pickup, for an issue or a change with neither, always (a clean read written `no row`); the friction list; a hold or a doubt in force; what is next and the posts left, where the close's end made no commit (the message list's items go here then); a second run's marker for every queue (section 1 for an issue or a change with neither); a successor's note that the body was written again from the branch; an issue session's note that the tracker's close comments are out of its reach; any other note the close has, the section present for a ticket only when it has a note |
+| 8. Notes | the checkout's state at pickup, for an issue or a change with neither, always (a clean read written `no row`); the friction list; a hold or a doubt in force; what is next and the posts left, where the close's end made no commit (the message list's items go here then); a second run's marker for every queue (section 1 for an issue or a change with neither); a successor's note that the body was written again from the branch; an issue session's note that the tracker's close comments are out of its reach; a lane's slip of the edit rule, with the lines the session re-made or found equal (the row `a lane` of the session process); any other note the close has, the section present for a ticket only when it has a note |
 
 ### An issue's design
 
@@ -688,13 +746,18 @@ session decides what is built, in three parts, each with its reason.
 
 1. The pick. The session reads the open issues once, whole, to a file of
    its own (`gh issue list --state open --limit 200 --json
-   number,title,body,labels,assignees,updatedAt > <file>`): a file of its
-   own, since the run notes are named for the issue the pick finds; read
+   number,title,body,labels,assignees,updatedAt > <file>`): a file of the
+   session's own under /tmp, since the run notes, named for the issue
+   the pick finds, do not exist yet; read
    whole, since the pick needs the bodies, the labels and the assignees
    together. It reads them again after a lost recheck, since the file
    then no longer shows the lost issue's assignee. Until the run notes
    exist, the first of the two commands under The two queues' readings
-   table writes its file beside that one. From the file: the issue
+   table writes its file beside that one; once they exist, the session
+   runs that command once more to `<run notes>/merged.json`, the file
+   the close's reads take, and again at the close's friction read (the
+   time table item), since a pull request merged during the run is
+   outside the pick-time file. From the file: the issue
    labelled `handed-off` with no assignee updated longest ago; else,
    among the issues with no assignee and no `handed-off` label, the
    first by the triage rule, which passes over an issue whose body says
@@ -719,12 +782,21 @@ session decides what is built, in three parts, each with its reason.
 2. The decision text, which is the design. Written at pickup under the
    run notes, it holds:
    - the issue, cited as `#N` alone, its body and title never quoted,
-     since the text leaves the machine in commit messages the pre-push
+     and an overlapping second issue as `#M` beside it, the same way,
+     with the part of `#M`'s ask the build covers (the shared need;
+     what beyond it is a widening, part 3), read from `#M`'s body in
+     the pick's file (the readings table's overlap row under The two
+     queues), since
+     the text leaves the machine in commit messages the pre-push
      scan reads and in bodies the `pr` commands' pre-checks read, and a
      body may hold another project's terms;
-   - the filer's ask, read from the body and the issue's comments: the
-     need stated and the behaviour asked of the tool, never the shape
-     proposed;
+   - the filer's ask, read from the body (the pick's own file, part
+     1's, which holds the bodies; for an issue the session was given,
+     which runs no pick, `gh issue view N --json body`) and from the
+     issue's comments, read apart (`gh issue view N --comments`, which
+     in a shell with no terminal prints the comments and not the body:
+     two readers' spikes): the need stated and the behaviour asked of
+     the tool, never the shape proposed;
    - the triage counts;
    - for a feature issue, the class of procedure the ask stands for and
      the theorem's three tests applied to it: recurrence as the theorem
@@ -740,7 +812,9 @@ session decides what is built, in three parts, each with its reason.
    - for a feature issue, the design round's state: `rd: not run`,
      `rd: passed`, `rd: re-scoped` or `rd: cancelled` (part 3), a run
      state followed by `amended` or `unchanged` (the design round
-     paragraph of the Review table section), naming its findings file.
+     paragraph of the Review table section), naming its findings file
+     by the run notes' name and the file's, since run notes stay on
+     one machine.
 
    A fix's text holds the four items not marked for a feature issue
    (the issue, the ask, the triage counts, the entries) and, when it
@@ -772,7 +846,7 @@ session decides what is built, in three parts, each with its reason.
    text and the entry, and the round does not run again (it has no
    re-pass). The session re-scopes or cancels the
    issue itself, as a project session re-scopes or cancels a ticket,
-   when it finds one of three things and no amendment within the ask
+   when it finds one of four things and no amendment within the ask
    mends it:
    - a part of the ask needs no build: what exists already does it, or,
      for a fix, a test or a page, it mends nothing the tree holds wrong
@@ -780,7 +854,16 @@ session decides what is built, in three parts, each with its reason.
      the next two grounds);
    - a feature issue's design fails one of the three tests;
    - the null holds: the simplest alternative (do nothing, or use what
-     exists) stands unrefuted.
+     exists) stands unrefuted;
+   - a part of the ask needs another open issue's build first (a part
+     that needs a command another open issue builds, or a read such a
+     command would give; a need shared with an open issue that is
+     assigned or labelled `handed-off`, a build under way, is this
+     ground's, where one shared with an unassigned issue with no such
+     label is the overlap row's of the readings table, built now): it
+     is left out as a
+     split, filed `blocked by #M`, the decision text naming the issue
+     it waits on.
 
    It may find it at the design or at any point before the merge, a
    fix's build included. It cancels when nothing of the ask is left to
@@ -823,7 +906,7 @@ session decides what is built, in three parts, each with its reason.
    naming. A sweep run leaves a line of its own sweep issue out of its
    build on a Refused hit at the pickup that it does not engage (the
    pickup and claim row of the session process's table), or on one of
-   the three grounds above at any point before the merge, its pull request
+   the four grounds above at any point before the merge, its pull request
    body and entry naming the line and why; a line still worth building is
    filed as an issue of its own, since the merge closes the sweep issue.
    Reason: a project session re-scopes or cancels a ticket itself, with the
@@ -938,9 +1021,11 @@ queues (above) says.
       close comment of the ticket whose pull request that merge is (posted
       seconds before its merge), for a ticket session, and the bodies of
       the pull requests merged at or after that time, read from the file
-      the two commands under The two queues' readings table save (the
-      bodies whose `mergedAt` is at or after that time, newest first,
-      their Notes sections), for either. A close without the table is not
+      the two commands under The two queues' readings table save, the
+      first command run again at this read so the pull requests merged
+      during the run are in it (the bodies whose `mergedAt` is at or
+      after that time, newest first, their Notes sections), for either.
+      A close without the table is not
       a close.
 - [ ] Census: run `census commands` with no `SESSION` (every session the
       harness recorded, in one call; a run's subagents count under the
