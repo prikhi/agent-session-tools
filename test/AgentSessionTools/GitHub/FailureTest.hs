@@ -1,8 +1,9 @@
 {- | The one line of every GitHub failure, by enumeration through its
 describer: every 'ApiFailure' constructor and every 'PagingProblem'
-constructor, each line ASCII and naming its cause; and the exit every
+constructor, each line ASCII and naming its cause; the exit every
 'ApiFailure' constructor stands for, by enumeration through
-'apiFailureExit'.
+'apiFailureExit'; and whether each may pass on its own, by enumeration
+through 'transientFailure'.
 -}
 module AgentSessionTools.GitHub.FailureTest
     ( tests
@@ -32,6 +33,7 @@ import AgentSessionTools.GitHub.Failure
     , parseRejectedCode
     , rejectedCodeName
     , rejectedWords
+    , transientFailure
     , writeFailureClass
     )
 import AgentSessionTools.GitHub.Types (Seconds (..), apiPath)
@@ -108,6 +110,28 @@ tests =
                   (Undecodable "field", WriteUnanswered)
                 , (DownloadFailed 403, WriteUnanswered)
                 , (PagingBroken EmptyPageWithNext, WriteUnanswered)
+                ]
+        , testCase "whether each failure may pass on its own, by enumeration: no reply, a 5xx, a cut listing" $
+            mapM_
+                (\(failure, expected) -> assertEqual (show failure) expected $ transientFailure failure)
+                [ (NoReply ConnectionRefused, True)
+                , (NoReply ResponseTimedOut, True)
+                , (ServerError 502, True)
+                , (NotFound path, False)
+                , (RateLimited $ Seconds 9, False)
+                , (Challenged, False)
+                , (Undecodable "field", False)
+                , (UnexpectedStatus 302, False)
+                , (DownloadFailed 403, False)
+                , (PagingBroken SearchIncomplete, True)
+                , (PagingBroken EmptyPageWithNext, False)
+                , (PagingBroken $ CountMismatch EntryCounts {stated = 4, collected = 3}, True)
+                , (PagingBroken $ PageCountMismatch PageCounts {named = 4, walked = 3}, True)
+                , (PagingBroken $ ForeignLink "https://elsewhere.test/x", False)
+                , (PagingBroken $ RepeatedLink "c1", False)
+                , (PagingBroken NextPageWithoutCursor, False)
+                , (GraphQLErrors ["m1"], False)
+                , (Rejected rejected, False)
                 ]
         , testCase "every rejection code round-trips through the page's spelling; an unlisted one is nothing" $ do
             [code | code <- [minBound .. maxBound], parseRejectedCode (rejectedCodeName code) /= Just code] @?= []

@@ -16,8 +16,8 @@ below).
 
 The command here fails on purpose after eight seconds, so the page shows
 both a wait that hits its bound and a wait that sees the failure. In a
-session the bound is 540 (the first rule below); here it is 2, so the
-first wait returns before the command ends.
+session the foreground bound is 540 (the first rule below); here it is
+2, so the first wait returns before the command ends.
 
 Start the gate: `gate launch NAME -- CMD ARGS...` (here NAME is `build`
 and CMD is `sh`). NAME is letters, digits, dot, underscore and dash. CMD
@@ -132,13 +132,22 @@ exit: 0
 
 ## The three rules under a tool timeout
 
-1. Set the tool call's timeout to 600000 ms, then wait with `--bound 540`
-   (60 s under the 600 s timeout; a bound at or over 600 is refused, exit
-   2). Exit 4 means the gate still runs: call the `next:` line, whole.
+1. In the foreground, set the tool call's timeout to 600000 ms, then wait
+   with `--bound 540` (60 s under the 600 s timeout). Exit 4 means the
+   gate still runs: call the `next:` line, whole, the same way.
    `gate wait NAME` with no `--bound` waits the profile's
    `[gate] bound-seconds` (540 in the example profile), so the `next:`
    line, which names no bound, stays under the timeout while that key is
    540 or less.
+   For a build that runs longer than 540 s, one call can wait it out
+   instead, in the background: `--bound` from 600 to 7200 (more is
+   refused, exit 2), run as a Bash call with `run_in_background` (no
+   timeout of its own needed) or as a REPL command given a timeout of a
+   few seconds, past which the harness moves it to the background. The
+   harness tells the session when it ends, and the wait's report and its
+   exit are in that command's output, its verdict on the first line. Its
+   `next:` line names no bound, so run it in the background again with
+   the `--bound` added.
 2. Run `gate status` before any launch when a session resumes: a gate from
    before the pause may still run, and a launch under a running gate's
    name is refused (exit 3). Run `ps` before a pause and at a resume to see

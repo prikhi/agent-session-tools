@@ -164,8 +164,8 @@
   (`Pulls`; `Activity`, whose activity, conversation and checks reads all
   answer from the next of a pull request's scripted activities (the
   world's `activityReads`, through the fake's `activityFor`), the
-  activity read alone consuming it and cutting the held comments at the
-  window, and whose branches read (`getBranches` of
+  activity read alone consuming it, and only when it answers, and cutting
+  the held comments at the window, and whose branches read (`getBranches` of
   `GitHub.Effect.Activity`) answers the world's `pullBranches`;
   `Runs`, answering jobs, logs,
   runs and listings from the
@@ -184,10 +184,25 @@
   payload does; `Draft` for a payload that still shows a draft); a
   replaced body replaces the held one; a pull request read after a write
   answers from the world's `pullReads` when scripted, so a read-back can
-  differ) are
+  differ, a read consuming one only when it answers) are
   `test/AgentSessionTools/GitHub/Fake.hs`, inside the GitHub fence, so the
   window cut and the conversation's sort are reached as the real
-  interpreter reaches them.
+  interpreter reaches them. A scripted list (`activityReads`,
+  `pullReads`) repeats its last entry, and a pull request with no list,
+  or an empty one, answers from the held record (`activity`, `pulls`). A
+  call these fakes answer may fail before it answers, by three fields of
+  the world, the first that fails it winning: `blockedBy` fails every
+  call; the call's entry of `callFailures`, which gives the successive
+  calls their entries in order, one each and taken by the call whether
+  it fails or not (an entry `Nothing` leaves the call to `failOn` and the
+  world, a failure fails it; once spent, it fails none), which is how a
+  test makes one read fail and the next answer; and `failOn`, which fails
+  every call it matches, by the call and its arguments, each time. A
+  failed call is still logged and changes nothing else the world holds; a
+  record the world does not hold answers `NotFound`, and a listing that
+  holds none answers empty. The fake git's fetch and push take none of
+  the three: their answers are the fake checkout's own fields
+  (`fetchRefused`, `pushAnswers`), fixed for the run.
 - The fixture server (`test/AgentSessionTools/Fixture.hs`): a local warp
   server the real request layer talks to; each test gives a handler, and the
   server records every request it receives with its body, so a test checks
@@ -354,15 +369,21 @@
   the wait on the fake clock (woken by an approval; the bound with the
   held items, exit 4, the waits' sum; a set with nothing open ending
   after its one poll; a mixed set waiting on; a standing red not waking,
-  a second red and a head move waking), `--since`, the saved start the
-  whole second before the poll's, the request counts, the failures
-  writing no file, the exit list tied both ways and the text form; the
+  a second red and a head move waking; a read that fails for a reason
+  that may pass read again at the next poll, logged, its held items kept,
+  never taken for a close, and ending the wait at the bound, the first of
+  two failing reads in number order; a wake beside a failed read; a later
+  lasting failure, the step timed from the end of the reads, the search
+  read again), `--since`, the saved start the whole second before the
+  start of the last poll that read the pull request, the request counts,
+  the failures that end a run writing no file, the exit list tied both
+  ways and the text form; the
   whole group runs under the tasty timeout `groupTimeout` (the test
   `Fake`'s, shared with the checks' rerun group), since every case that
   runs the command may wait. The world's `activityReads` scripts what
-  each successive activity
-  read of a pull request answers, the last repeating, so an activity can
-  change between two polls of one run. `AgentSessionTools.Watch.DecisionsTest`
+  each successive activity read of a pull request that answers gives, the
+  last repeating, so an activity can change between two polls of one run;
+  the world's `callFailures` makes a read fail once. `AgentSessionTools.Watch.DecisionsTest`
   covers every clause of the news functions, one case per clause and per
   clause order, the wake rule by enumeration of `NewsEvent` under both
   rules, and the wait's step.

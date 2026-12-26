@@ -11461,3 +11461,163 @@ overlapping issue, which hands off each issue the ticket claimed
 before it, costs more than the order buys (a handoff comment per
 claimed issue, each read by the next pick, where a ticket with two or
 more overlapping issues has run in this change alone).
+
+## 2026-12-26: A wait's read that fails for the network is read again at its next poll, and `--bound` takes up to two hours for a background call
+
+The issue #25 asked for one wait on a pull request that runs past the
+600 s foreground ceiling, from a background command, until a decision,
+a close or a merge, in place of the loop sessions typed around
+`watch --wait` (the census row `bounded-poll-loop`, 44 sessions, the
+largest row an open issue covers); its comments added that the loops
+broke: a red read from the printed text missed one red and read a
+branch name and a title as red, a failed read was taken for a merge, and
+a short network outage ended two waits in seconds.
+
+What was built:
+
+- `--bound SECS`, the one parse `gate wait` and `watch` share
+  (`parseBoundFlag`), takes 1 to 7200 (`longestBound`, two hours, a cap
+  on a mistyped bound, set at the longest the harness's REPL tool awaits
+  one shell command: its `$` documents a timeout of at most 7200000 ms).
+  A bound at or over the 600 s ceiling is for a background command,
+  which the tool cannot tell from a foreground one, so `--bound`'s help,
+  `--wait`'s and the Waiting rule of `docs/agents/cli.md` carry the
+  rule, with the two background forms. The profile's `bound-seconds`
+  keys keep the ceiling (`parseBound`), since a call with no `--bound`
+  runs as a foreground command. `gate wait` takes the same range, a
+  widening: the parse is one, and a long build's wait has the same need;
+  its next line names no bound, as before, which its page and the
+  Waiting rule now say.
+- Under `--wait`, a read that fails for a reason that may pass
+  (`transientFailure`, beside `ApiFailure`: `NoReply`, `ServerError`,
+  and three `PagingBroken` problems: `SearchIncomplete`, GitHub's own
+  search timeout, and `CountMismatch` and `PageCountMismatch`, a
+  listing that changed while it was walked, which the entry "A
+  listing's count is checked against the API's stated total" says, in
+  its Doubts, is run again), after the request layer's own retries where it makes them,
+  does not end the wait. A pull request's activity read that so fails
+  leaves the pull request as it was before the poll (its carried state,
+  its last answered read with the items held and its title) and is read
+  again at the next poll. Each such failure reaches stderr once, logged
+  (`WaitReadFailed`, a new `LogEvent` constructor, with
+  `AfterFailedRead`: read again at the next poll, or the wait ended
+  first) at the step, or when a later read of the same poll fails for a
+  reason that will not pass and ends the run, but the one the run ends
+  with, which is the stop line. The step (`nextWatchStep`) takes the
+  failed reads as a fact (`WaitFacts`'s `failedRead`, the failed pull
+  requests' reads in number order) and carries them in
+  `ReportFailedRead`, so no branch is unreachable: an item that wakes the
+  wait wins, the failed reads beside it logged; nothing read open with a
+  read failed is no `ReportNothingOpen`, since a failed read is never
+  taken for a close; and the bound reached with a read failed at that
+  poll ends the run with the first failed pull request's failure in
+  number order (`ActivityUnread`, exit 6), the others logged. The
+  search (no number given) is read again the same way, after the wait
+  `untilNextPoll` gives, until the bound. Any other failure, and any
+  failure of a single poll, ends the run at once, as before. A run that
+  ends with a failed read prints and writes nothing, as before (a failed
+  state write leaves the files before it written); a later call reads
+  the pull requests again from the state saved before.
+- The step is timed from the end of the poll's reads (`WaitClock`, its
+  `steppedAt` read from the clock after the reads), and the wait before
+  the next poll has one pure rule (`untilNextPoll`), which the step and
+  the search's read again both follow, so a slow or failing read
+  shortens the next wait and the last poll still falls at the bound; the
+  entry "The wait holds its news, keeps its window, and exits 4 on the
+  bound" had this as a doubt (the reads' own duration not counted),
+  which a failed read made real: a read that gets no reply takes the
+  request layer's timeouts and retries (about 91 s, round one's
+  adversarial reader's reading of the code), and under a 540 s bound
+  timed from each poll's start the poll after the fourth started past
+  600 s.
+- A state file is written with its `since` the whole second before the
+  start of the last poll that read its pull request (`LastRead` on
+  `WatchedPull`, which holds the title and the items held, so an item
+  cannot be held without a read that answered), and a pull request no
+  poll of the run read keeps its file: saving at the last poll of the
+  run would move the window past a poll whose read failed, and an item
+  of that span would fall before every later window. `Polled` no longer
+  holds the title (that entry named `Polled` as the pull request, the
+  title and the fresh items), since a failed read has no title of its
+  own to hold.
+- The fakes: `callFailures` on `World`, the successive calls the GitHub
+  fakes answer failing or answering in order, and a scripted read
+  (`activityReads`, `pullReads`) consumed only by a read that
+  answered, one rule for both.
+
+What exists already does the rest of the ask, so it was not built (An
+issue's design, part 3, its first ground): red is read from the typed
+check states (`wakes` over `CheckSummary`); behind and conflict wake
+the wait (the entry "`pr update` merges a behind pull request's base
+only after showing what the base gained, and `watch` reports `behind`
+once per head"); a cancelled run of a superseded head is never read,
+since the checks are the head commit's rollup alone, `commits(last:
+1)`, read in the query that reads the head
+(`GitHub/Internal/Activity/Query.hs`, the haddock at its lines 88-89);
+the tool reads nothing of how it was started, so both backgrounding
+forms run it alike; and the report names every item with its kind and,
+for a `behind` or `CONFLICTING` item, its next command, where an exit
+per kind of wake would give exit 0 several meanings.
+
+The entry "The waiting rule is settled by a spike" said a harness that
+changes the ceiling changes that entry; the ceiling on a foreground
+command is unchanged, and the harness now runs a command past the
+ceiling in the background (its Bash tool's `run_in_background`; its
+REPL tool moves a command to the background once the command's own
+timeout passes), so a bound past the ceiling serves that call, the
+foreground rule standing for the foreground call, and its refusal of the
+monitor tool is not engaged, the tool's wait staying the mechanism. The
+entry "A request's read/write kind, not its verb, decides retry, the
+rate-limit wait and the spacing" stands: the request layer's retries are
+unchanged, and the wait's read at its next poll is a second layer, over
+reads alone.
+
+Refused: a flag such as `--until-done` that loops past the bound (a
+second bound beside `--bound`, for the one need a longer `--bound`
+meets); a flag declaring the call a background one (the tool cannot
+check it, so it would only restate the caller's word, which the help
+already asks for); an exit code per kind of wake (exit 0 would mean
+several things, against the exit table); a rate limit read again at the
+next poll, which round one built and round two's adversarial reader
+found asks GitHub every poll until the reset (GitHub's pages "Best
+practices for using the REST API", section "Handle rate limit errors
+appropriately", and "Rate limits for the REST API", section "Exceeding
+the rate limit": a client is not to retry before the limit's reset, and
+"Continuing to make requests while you are rate limited may result in
+the banning of your integration."), so a limit the request layer does
+not wait out ends the wait, its stop line naming GitHub's wait; waiting
+out GitHub's stated reset inside the wait (a reset can be up to an hour
+away, past every foreground bound, and the request layer already waits
+out a short limit; for a background wait it would serve, a change of its
+own); a GraphQL error, or a page GitHub should not have sent
+(`ForeignLink`, `RepeatedLink`, `EmptyPageWithNext`,
+`NextPageWithoutCursor`: a link off the API, a link repeated, an empty
+page that names a next, a next page with no cursor), read again (each
+says the query or the listing is wrong, which a read a minute later
+does not change); the read again inside the poll, before the step (the
+poll would stop on one pull request's failed read while the others wait
+their turn, and the step would still have to be timed from the end of
+the poll's reads); saving the state of the pull requests that were read before a
+failure's exit 6 (a held item's mark is in the carried state, so a save
+without the report's print would mark the item reported unseen); no cap
+past the ceiling (a mistyped bound would hold a background call for
+hours with no end the tool names).
+
+Doubts: a bound past the ceiling given to a foreground call is not
+refused, since the tool cannot see the call's form; the harness then
+moves the command to the background (its REPL tool does so) or stops it
+at its timeout (UNCHECKED for its Bash tool: no run of this change
+passed that timeout in the foreground; the first foreground call that
+does records it), and a stopped wait writes no state, so its held news
+prints at the next call; a poll's reads run past the bound when the last
+poll starts near it: about 91 s for each pull request read in turn that
+gets no reply, and up to two rate-limit waits of two minutes each for
+each request the request layer waits out (a paged read makes several), so a foreground wait whose bound sits
+within that of the ceiling can still be stopped by the harness, which
+the pages answer with "leave room for the last poll's reads", not a
+number; `ServerError` is every 5xx, a 500 among them, and a `NoReply`
+that lasts (a broken proxy setting) is read again until the bound, one
+logged line per failed read; whether GitHub can answer a head's rollup and its
+`headRefOid` from two different moments is UNCHECKED, the query reading
+both in one request (the first wait whose report shows a check of an
+older head records it).

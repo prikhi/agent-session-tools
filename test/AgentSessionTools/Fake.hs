@@ -142,10 +142,12 @@ data World = World
     -- threads, and the checks read from the same facts and checks.
     , activityReads :: Map (Repository, PullNumber) [PullActivity]
     -- ^ What the successive activity reads of a pull request answer, in
-    -- order, each read consuming one and the last repeating: a pull
-    -- request whose activity changes between two polls of one run. A
-    -- pull request not here, or whose list is empty, answers from
-    -- 'activity'.
+    -- order, each read that answers consuming one (a failed read leaves
+    -- it for the next) and the last repeating: a pull request whose
+    -- activity changes between two polls of one run. The conversation
+    -- and checks reads answer from the same next entry and consume
+    -- none. A pull request not here, or whose list is empty, answers
+    -- from 'activity'.
     , pullBranches :: Map (Repository, PullNumber) PullBranches
     -- ^ What the branches read answers per pull request: its state, its
     -- head, where the head is, its base and its merge state.
@@ -169,8 +171,9 @@ data World = World
     -- one.
     , pullReads :: Map (Repository, PullNumber) [PullRequest]
     -- ^ What the successive reads of a pull request answer, in order,
-    -- each read consuming one and the last repeating: a pull request
-    -- read back after a write as something other than what was written.
+    -- each read that answers consuming one (a failed read leaves it for
+    -- the next) and the last repeating: a pull request read back after a
+    -- write as something other than what was written.
     -- A pull request not here, or whose list is empty, answers from
     -- 'pulls'.
     , readyAnswer :: Readiness
@@ -227,9 +230,17 @@ data World = World
     -- ^ The one checkout the fake git knows; a directory outside it is no
     -- checkout.
     , blockedBy :: Maybe ApiFailure
-    -- ^ Every GitHub call fails so.
+    -- ^ Every call the GitHub fakes answer fails so (the fake git's
+    -- fetch and push have their own answers, 'fetchRefused' and
+    -- 'pushAnswers').
     , failOn :: FakeCall -> Maybe ApiFailure
-    -- ^ One kind of call failing while the rest answer.
+    -- ^ One kind of call the GitHub fakes answer failing while the rest
+    -- answer.
+    , callFailures :: [Maybe ApiFailure]
+    -- ^ What the successive calls the GitHub fakes answer do, in order,
+    -- each call taking one: 'Nothing' answers as the rest of the world
+    -- says, a failure fails the call; once the list is spent every call
+    -- answers as the rest of the world says.
     }
 
 
@@ -275,6 +286,7 @@ emptyWorld =
         , checkout = Nothing
         , blockedBy = Nothing
         , failOn = const Nothing
+        , callFailures = []
         }
 
 
@@ -657,13 +669,21 @@ runFake world program = do
     pure (result, world', reverse calls)
 
 
--- | Log the call, then answer from the world unless it is blocked or that
--- call fails.
+-- | Log the call and take its entry of 'callFailures', then answer from
+-- the world unless it is blocked, that entry fails it, or that call
+-- fails.
 answer :: (FakeState es) => FakeCall -> (World -> Either ApiFailure a) -> Eff es (Either ApiFailure a)
 answer call reply = do
     modify (call :)
     world :: World <- get
-    pure $ maybe (maybe (reply world) Left $ world.failOn call) Left world.blockedBy
+    let (scripted, rest) = case world.callFailures of
+            next : later -> (next, later)
+            [] -> (Nothing, [])
+    modify $ \held -> held {callFailures = rest}
+    pure $ case (world.blockedBy, scripted) of
+        (Just failure, _) -> Left failure
+        (Nothing, Just failure) -> Left failure
+        (Nothing, Nothing) -> maybe (reply world) Left $ world.failOn call
 
 
 -- | The world's local disk.

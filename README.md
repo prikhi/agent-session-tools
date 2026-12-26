@@ -121,11 +121,29 @@ Eleven commands exist today:
   requesting changes, the required checks all passing or skipping, a check
   newly red, a conflict, the pull request behind its base, a close or a
   merge) or any item (`--wake all`),
-  under a bound (`--bound SECS`), exits 4 on the bound with the news held
-  so far, and ends at once, exit 0, when no watched pull request is open.
-  Call a wait as the gate's wait is called, one foreground command with the
-  tool timeout at its ceiling:
-  [docs/use/gate-and-ps.md](docs/use/gate-and-ps.md#the-three-rules-under-a-tool-timeout).
+  under a bound (`--bound SECS`, else the profile's `[watch]
+  bound-seconds`), exits 0 when an item wakes it (a newly red check among
+  them), exits 4 on the bound with the news held so far (run the printed
+  `next:` line to go on), and ends at once, exit 0, when no watched pull
+  request is open; a read that fails for the network, a server error, a
+  search GitHub cut short or a listing that changed while read is read
+  again at the next poll, and ends the wait (exit 6, its stop line saying
+  what failed) only if it is still failing when the bound comes; any
+  other failure ends the wait at once (exit 2 for a pull request GitHub
+  does not have, else 6), as any failure of a single poll does; after a
+  rate limit the request layer did not wait out, call again once the wait
+  its stop line names has passed, and after exit 6 call again when what
+  the stop line names is mended. Call a wait as the gate's wait is called,
+  one foreground command with the tool timeout at its ceiling (600000 ms)
+  and no `--bound` or one under 600 that leaves room for the last poll's
+  reads (the example's 540 leaves 60 s, room for reads that answer, not
+  for one that gets no reply):
+  [docs/use/gate-and-ps.md](docs/use/gate-and-ps.md#the-three-rules-under-a-tool-timeout);
+  for a pull request whose checks run longer, give `--bound` from 600 to
+  7200 and run the call as one background command (a Bash call with
+  `run_in_background`, or a REPL command with a timeout of a few seconds
+  of its own, which moves it to the background), whose end the harness
+  reports; its `next:` line keeps the `--bound`, so run it the same way.
 - `pr`: the pull request writes, each after its pre-checks; `open`,
   `ready` and `body` post to GitHub through its API, and `update` pushes
   through git, each reading its write back after.

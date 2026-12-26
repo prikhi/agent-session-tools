@@ -54,6 +54,7 @@ import AgentSessionTools.GitHub.Activity
     , ReviewThread (..)
     )
 import AgentSessionTools.GitHub.Checks (Bucket (..), CheckConclusion (..), CheckName (..), CheckRunProgress (..))
+import AgentSessionTools.GitHub.Failure (ApiFailure (..))
 import AgentSessionTools.GitHub.Pull (PullState (..))
 import AgentSessionTools.GitHub.Types
     ( LineRef (..)
@@ -82,7 +83,15 @@ import AgentSessionTools.Watch.Internal.News
     , reviewNews
     , threadNews
     )
-import AgentSessionTools.Watch.Internal.Wake (WaitFacts (..), WatchNext (..), allPassing, nextWatchStep, wakes)
+import AgentSessionTools.Watch.Internal.Wake
+    ( WaitClock (..)
+    , WaitFacts (..)
+    , WatchNext (..)
+    , allPassing
+    , nextWatchStep
+    , untilNextPoll
+    , wakes
+    )
 import AgentSessionTools.Watch.Internal.Window (reportSince, secondBefore, windowStart)
 import AgentSessionTools.Watch.State
     ( ReportedComment (..)
@@ -92,7 +101,8 @@ import AgentSessionTools.Watch.State
     , emptyWatchState
     )
 import AgentSessionTools.Watch.Types
-    ( CheckSummary (..)
+    ( ActivityUnreadData (..)
+    , CheckSummary (..)
     , CommentNews (..)
     , HeadNews (..)
     , LineNews (..)
@@ -553,30 +563,53 @@ wakeTests =
     summaryOf counts redNames newlyRed = CheckSummary {byBucket = Map.fromList counts, red = redNames, newlyRed}
 
 
--- | 'nextWatchStep': the four clauses and their order.
+-- | 'nextWatchStep': the five clauses and their order, a failed read
+-- carried as a unit (the step carries it whole); and 'untilNextPoll',
+-- the wait before the next poll.
 stepTests :: [TestTree]
 stepTests =
     [ testCase "1: an item woke the wait: report, even at the bound and with nothing open (before both clauses)" $ do
         nextWatchStep (facts began True True) @?= ReportWoke
         nextWatchStep (facts (addUTCTime 180 began) True False) @?= ReportWoke
+        nextWatchStep (facts (addUTCTime 180 began) True True) {failedRead = Just unreadOne} @?= ReportWoke
     , testCase "2: no watched pull request is open: report, even before the bound (before the bound clause)" $ do
         nextWatchStep (facts began False False) @?= ReportNothingOpen
         nextWatchStep (facts (addUTCTime 180 began) False False) @?= ReportNothingOpen
-    , testCase "3: the time waited reached the bound: report on the bound" $ do
+    , testCase "2, with a read failed: never taken for a close, so nothing read open beside it waits on" $ do
+        nextWatchStep (facts began False False) {failedRead = Just unreadOne} @?= PollAfter 60
+        nextWatchStep (facts (addUTCTime 180 began) False False) {failedRead = Just unreadOne}
+            @?= ReportFailedRead unreadOne
+    , testCase "3: the bound reached with a read failed: end with that failure, not the bound's report" $ do
+        nextWatchStep (facts (addUTCTime 180 began) False True) {failedRead = Just unreadOne}
+            @?= ReportFailedRead unreadOne
+        nextWatchStep (facts (addUTCTime 181 began) False True) {failedRead = Just unreadOne}
+            @?= ReportFailedRead unreadOne
+    , testCase "4: the time waited reached the bound: report on the bound" $ do
         nextWatchStep (facts (addUTCTime 180 began) False True) @?= ReportBound
         nextWatchStep (facts (addUTCTime 181 began) False True) @?= ReportBound
-    , testCase "4: else poll again after the interval, or after what is left to the bound when that is shorter" $ do
+    , testCase "5: else poll again after the interval, or after what is left to the bound when that is shorter" $ do
         nextWatchStep (facts began False True) @?= PollAfter 60
         nextWatchStep (facts (addUTCTime 120 began) False True) @?= PollAfter 60
         nextWatchStep (facts (addUTCTime 121 began) False True) @?= PollAfter 59
-        nextWatchStep (facts began False True) {bound = Seconds 30} @?= PollAfter 30
-    , testCase "a first poll started after the wait began still waits: the remainder, never a report at once" $
-        nextWatchStep (facts (addUTCTime 1 began) False True) {bound = Seconds 60} @?= PollAfter 59
+        nextWatchStep (facts began False True) {clock = (clockAt began) {bound = Seconds 30}} @?= PollAfter 30
+        nextWatchStep (facts (addUTCTime 121 began) False True) {failedRead = Just unreadOne} @?= PollAfter 59
+    , testCase "a first step after the wait began still waits: the remainder, never a report at once" $
+        let late = addUTCTime 1 began
+         in nextWatchStep (facts late False True) {clock = (clockAt late) {bound = Seconds 60}} @?= PollAfter 59
+    , testCase "untilNextPoll: the interval, else the remainder to the bound, none at or past it" $ do
+        untilNextPoll (clockAt began) @?= Just 60
+        untilNextPoll (clockAt $ addUTCTime 121 began) @?= Just 59
+        untilNextPoll (clockAt $ addUTCTime 180 began) @?= Nothing
+        untilNextPoll (clockAt $ addUTCTime 181 began) @?= Nothing
     ]
   where
     began = utc 9 0
+    facts :: UTCTime -> Bool -> Bool -> WaitFacts
     facts time woke anyOpen =
-        WaitFacts {bound = Seconds 180, interval = Seconds 60, began, polledAt = time, woke, anyOpen}
+        WaitFacts {clock = clockAt time, woke, anyOpen, failedRead = Nothing}
+    clockAt time = WaitClock {bound = Seconds 180, interval = Seconds 60, began, steppedAt = time}
+    -- One pull request's read failed for a reason that may pass.
+    unreadOne = ActivityUnreadData {number = PullNumber 9, failure = ServerError 502} NE.:| []
 
 
 -- | A review by the human in the state, for the wake rule.

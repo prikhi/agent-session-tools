@@ -8,8 +8,8 @@ as its @since@. The shape holds three things: the next window's start;
 the reported marks, written when an item is reported and never
 otherwise (the conversation comments, each with its @updatedAt@, the
 reviews, the line comments and the head the last @behind@ item was
-reported at); and the seen baselines, written at
-every poll (the pull request's state, the threads with their
+reported at); and the seen baselines, taken at every poll that read the
+pull request and written at the run's end (the pull request's state, the threads with their
 resolution, the head, the required checks' facts and the known
 mergeable value). The vendor's facts are saved, never a bucket
 ('AgentSessionTools.GitHub.Checks.Bucket'), since a bucket is computed
@@ -51,7 +51,7 @@ import AgentSessionTools.State (StateCodec, StateDir, recordCodec, stateFilePath
 data WatchState = WatchState
     { since :: Maybe UTCTime
     -- ^ The window start the next call begins at: the whole second
-    -- before the last poll's start
+    -- before the start of the last poll that read the pull request
     -- ('AgentSessionTools.Watch.Internal.Window.secondBefore');
     -- 'Nothing' before the first poll.
     , pullState :: Maybe PullState

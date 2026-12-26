@@ -502,7 +502,7 @@ lawTests =
         assertContains "none given: the signed-in user's open pull requests of this repository" watchHelp
         assertContains "24 hours back on its first poll" watchHelp
         assertContains "the window starts at TIME when that is earlier than its own start, never later" watchHelp
-        assertContains "the next plain call starts at the second before this call's poll" watchHelp
+        assertContains "the next plain call starts at the second before this call's last poll that read the" watchHelp
         assertContains "A pull request's first poll prints the required checks' summary, the mergeable" watchHelp
         assertContains
             "value and a BEHIND merge state as they stand (every red then newly red), so a wait on settled checks ends"
@@ -533,12 +533,18 @@ lawTests =
         waitHelp <- T.unwords . T.words <$> shownHelp ["watch", "--help"]
         assertContains "(exit 4 on the bound; call again); a poll that finds no watched pull request open" waitHelp
         assertContains "ends it at once, exit 0. Call it as one foreground command with your command timeout" waitHelp
-        assertContains "at the ceiling (600000 ms)" waitHelp
-        assertContains "(the second before the last poll's, or 24 hours back on a first poll)" waitHelp
-        assertContains "instead of the profile's [watch] bound-seconds, exit 4. SECS is under 600 (600 s:" waitHelp
+        assertContains "at the ceiling (600000 ms) and a bound that leaves room for the last poll's reads" waitHelp
+        assertContains "or, with --bound at or over 600, as one background command (a Bash call with" waitHelp
+        assertContains "Any other failure, a rate limit the request layer did not wait out among them" waitHelp
+        assertContains "ends the wait at once, exit 2 for a pull request GitHub does not have, else 6" waitHelp
+        assertContains "a server error (5xx), a search GitHub cut short or a listing that changed while read" waitHelp
+        assertContains "if the read is still failing when the bound comes, the wait ends with that failure" waitHelp
+        assertContains "(the second before the start of the last poll that read the pull request, or 24 hours" waitHelp
+        assertContains "[watch] bound-seconds, exit 4. SECS is at most 7200; from 600 up, run the call as a" waitHelp
+        assertContains "is the most one foreground tool call may run under the agent's harness), with room" waitHelp
         assertContains "Without --wait it is refused as a usage error, exit 2" waitHelp
         gateWaitHelp <- T.unwords . T.words <$> shownHelp ["gate", "wait", "--help"]
-        assertContains "instead of the profile's [gate] bound-seconds, exit 4. SECS is under 600 (600 s:" gateWaitHelp
+        assertContains "[gate] bound-seconds, exit 4. SECS is at most 7200; from 600 up, run the call as a" gateWaitHelp
     , testCase "each transcript help opens with when to run it, names SESSION, its flags, its exits and its cost" $ do
         groupHelp <- flatHelp ["transcript"]
         assertContains "transcript usage SESSION at a run's close, for the run's cost" groupHelp
@@ -743,6 +749,14 @@ table =
         ( ["gate", "wait", "--bound=5", "demo"]
         , plain $ GateWait WaitOptions {name = gateName "demo", bound = Just $ Seconds 5}
         )
+    ,
+        ( ["gate", "wait", "demo", "--bound", "600"]
+        , plain $ GateWait WaitOptions {name = gateName "demo", bound = Just $ Seconds 600}
+        )
+    ,
+        ( ["gate", "wait", "demo", "--bound", "7200"]
+        , plain $ GateWait WaitOptions {name = gateName "demo", bound = Just $ Seconds 7200}
+        )
     , (["gate", "status"], plain GateStatus)
     , (["gate", "status", "--json"], Invocation (Shared Nothing True) GateStatus)
     , (["gate", "log", "demo"], plain $ GateLog $ gateName "demo")
@@ -794,6 +808,10 @@ table =
     ,
         ( ["watch", "4", "--wait", "--bound", "30"]
         , plain $ Watch $ watchOf [4] Nothing $ waitWith (Just $ Seconds 30) DecisionsOnly
+        )
+    ,
+        ( ["watch", "4", "--wait", "--bound", "3600"]
+        , plain $ Watch $ watchOf [4] Nothing $ waitWith (Just $ Seconds 3600) DecisionsOnly
         )
     , (["watch", "--wait", "--wake", "all", "4"], plain $ Watch $ watchOf [4] Nothing $ waitWith Nothing EveryEvent)
     ,
@@ -1000,7 +1018,7 @@ refusals =
     , refused "wait needs NAME" "NAME" ["gate", "wait"] ["gate", "wait"]
     , refused "log needs NAME" "NAME" ["gate", "log", "--json"] ["gate", "log"]
     , refused "forget needs NAME" "NAME" ["gate", "forget"] ["gate", "forget"]
-    , refused "--bound at the ceiling" "600" ["gate", "wait", "demo", "--bound", "600"] ["gate", "wait"]
+    , refused "--bound over 7200 s" "at most 7200 s" ["gate", "wait", "demo", "--bound", "7201"] ["gate", "wait"]
     , refused "--bound zero" "--bound" ["gate", "wait", "demo", "--bound", "0"] ["gate", "wait"]
     , refused "--bound not a number" "--bound" ["gate", "wait", "demo", "--bound", "soon"] ["gate", "wait"]
     , refused "--bound empty" "--bound: give a value, not an empty one" ["gate", "wait", "demo", "--bound="] gateWait
@@ -1050,7 +1068,7 @@ refusals =
     , refused "--since needs a zone" "TIME is RFC 3339 with a zone" ["watch", "--since", "2026-12-08T03:00:00"] watch'
     , refused "--since refuses a bare date" "--since: TIME is RFC 3339" ["watch", "--since", "2026-12-08"] watch'
     , refused "--since empty" "--since" ["watch", "--since="] watch'
-    , refused "--bound at the ceiling" "600" ["watch", "4", "--wait", "--bound", "600"] watch'
+    , refused "--bound over 7200 s" "at most 7200 s" ["watch", "4", "--wait", "--bound", "7201"] watch'
     , refused "--bound not a number" "--bound" ["watch", "4", "--wait", "--bound", "soon"] watch'
     , refused
         "--wake refuses a third spelling"
@@ -1209,7 +1227,7 @@ invocations = do
             , pure Scan
             , GateLaunch <$> gateCommand
             , GateRun <$> gateCommand
-            , GateWait <$> (WaitOptions <$> gateNames <*> Gen.maybe (Seconds <$> Gen.int (Range.linear 1 599)))
+            , GateWait <$> (WaitOptions <$> gateNames <*> Gen.maybe (Seconds <$> Gen.int (Range.linear 1 7200)))
             , pure GateStatus
             , GateLog <$> gateNames
             , GateForget <$> gateNames
@@ -1241,7 +1259,7 @@ invocations = do
         mode <- Gen.choice [pure PollOnce, WaitFor <$> waitSettings]
         pure WatchOptions {numbers = watched, since, mode}
     waitSettings = do
-        bound <- Gen.maybe $ Seconds <$> Gen.int (Range.linear 1 599)
+        bound <- Gen.maybe $ Seconds <$> Gen.int (Range.linear 1 7200)
         wake <- Gen.element [minBound .. maxBound]
         pure WaitSettings {bound, wake}
     gateCommand = do

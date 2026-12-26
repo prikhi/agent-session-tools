@@ -204,9 +204,11 @@ Words these docs use, each defined once:
 - News: what `watch` reports of a pull request, one item per change, of the
   kinds the type `NewsEvent` lists, each printed once. A wake: a news item
   that ends a wait, under the rule `--wake` names (the type `WakeRule`).
-  Held: the news a wait found that did not wake it, kept with the window
-  unmoved and printed with the report that ends the wait, on the wake, on
-  the bound, or when no watched pull request is open.
+  Held: the news a wait found that did not wake it, kept unprinted and
+  printed with the report that ends the wait, on the wake, on the bound,
+  or when a poll whose every read answered finds no watched pull request
+  open; a wait that ends with a failed read prints none, and a later call
+  reads the pull requests again from the state saved before.
 - A mark: the watch state's record that an item was reported (a
   conversation comment's url with the `updatedAt` it was reported with; a
   review's or a line comment's url; the head the last `behind` item was
@@ -214,7 +216,9 @@ Words these docs use, each defined once:
   never otherwise, so each item prints once. A baseline: what the watch
   state last saw of a pull request (its state, the threads' resolutions,
   the head, the required checks' facts, the known mergeable value),
-  written at every poll, since a change against it is the news.
+  taken at every poll that read the pull request and written to the file
+  at the end of a run that ended without a failed read, since a change
+  against it is the news.
 - The conversation: a pull request's review threads, submitted reviews and
   conversation comments, whole (the type `Conversation`). The conversation
   read: the activity query with the timeline and the checks left out and no

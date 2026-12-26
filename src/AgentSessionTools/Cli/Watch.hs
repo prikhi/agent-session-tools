@@ -4,7 +4,8 @@ choices here: the numbers are the spec's rest argument (watch has no
 positional one), zero or more, each through the shared pull number
 parser; @--since TIME@ is RFC 3339 with a zone (@Z@ or an offset),
 through the shared @--since@ parse ("AgentSessionTools.Cli.Internal.Spec");
-@--bound@ goes through the bound rule every wait shares; @--bound@ or
+@--bound@ goes through the bound rule every wait shares (at most
+'AgentSessionTools.Cli.Internal.Spec.longestBound'); @--bound@ or
 @--wake@ without @--wait@ is refused, naming @--wait@.
 -}
 module AgentSessionTools.Cli.Watch
@@ -61,12 +62,13 @@ watch =
                     <> "checks classify N on a red check, pr update N on a pull request behind its base or in "
                     <> "conflict. Print what changed on the pull requests N... (none "
                     <> "given: the signed-in "
-                    <> "user's open pull requests of this repository) since each one's last poll, "
+                    <> "user's open pull requests of this repository) since each one's last poll that read it, "
                     <> show firstWindowHours
                     <> " hours back on its first poll, or since TIME (--since: RFC 3339 with a zone, "
                     <> sinceForms
                     <> "; the window starts at TIME when that is earlier than its own start, never later, and the "
-                    <> "next plain call starts at the second before this call's poll): a verdict first (WARN when "
+                    <> "next plain call starts at the second before this call's last poll that read the pull "
+                    <> "request): a verdict first (WARN when "
                     <> "the bound elapsed, else OK), then per pull request a '== #N TITLE' heading and one line per "
                     <> "item in time order, "
                     <> "its kind as one word: comment (a new one), edited (a comment by one of the profile's [watch] "
@@ -106,7 +108,7 @@ watch =
                     ["since"]
                     "TIME"
                     ( "Start a window at TIME when that is earlier than its own start (the second before the "
-                        <> "last poll's, or "
+                        <> "start of the last poll that read the pull request, or "
                         <> show firstWindowHours
                         <> " hours back on a first poll); a later TIME leaves the window as it is. RFC 3339 with a "
                         <> "zone, "
@@ -121,7 +123,17 @@ watch =
                         <> "poll that finds no watched pull request open ends it at once, exit 0. Call it as one "
                         <> "foreground command with your command timeout at the ceiling ("
                         <> show (harnessCeiling.unSeconds * 1000)
-                        <> " ms)"
+                        <> " ms) and a bound that leaves room for the last poll's reads, or, with --bound at or over "
+                        <> show harnessCeiling.unSeconds
+                        <> ", as one background command (a Bash call with run_in_background, or a REPL command with "
+                        <> "a timeout of a few seconds, past which the harness moves it to the background), whose end "
+                        <> "the harness reports. Under --wait a read that fails for the network, a server "
+                        <> "error (5xx), a search GitHub cut short or a listing that changed while read is read again "
+                        <> "at the next poll; if the read is still failing when the bound comes, the wait ends with "
+                        <> "that failure, exit 6, printing and saving nothing, and a later call reads again from the "
+                        <> "state saved before. Any other failure, a rate limit the request layer did not wait out "
+                        <> "among them (its stop line names GitHub's wait), ends the wait at once, exit 2 for a pull "
+                        <> "request GitHub does not have, else 6, printing and saving nothing"
                     )
                     withWait
                 , valued
