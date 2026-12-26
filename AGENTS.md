@@ -140,11 +140,11 @@ Words these docs use, each defined once:
   user's message in: a user record, a queued-command attachment, an
   enqueue. A subagent: an agent the session delegated to, whose
   transcript lies under the session's `subagents/` dir.
-- The durable homes: this repository, a commit message (its subject
-  rule is the Git and gates law's; the terms `commit` refuses in it are
-  the ones its help names; the handoff under The two queues of
-  `docs/agents/process.md` says which command makes the commit) and
-  the pull request body, for every queue, and the tracker for a ticket, where a
+- The durable homes: this repository, a commit message (its rules: the
+  commit bullet of the Git and gates law below, `commit`'s help for the
+  terms it refuses, and the nothing-internal bullet of the Output law)
+  and the pull request body, for every queue, and the tracker for a
+  ticket, where a
   ruling lands and a run resumes from; an issue itself carries its body,
   the assignment, the fixed comments and the labels alone (the fixed
   texts table of `docs/agents/process.md`, The two queues); the run
@@ -484,7 +484,16 @@ Checked by: the suite; review.
   commit during a merge (one reader's spike: `git commit -m Merge -- a.txt`
   during a merge printed `fatal: cannot do a partial commit during a
   merge.`), so `git status --short` is read before it and only the merge's
-  own files are staged.
+  own files are staged. A session's commit of its own work (a lane's
+  diff it commits, the handoff's commit) goes through the tool's own
+  `commit` where the installed tool has it, `agent-session-tools commit
+  --message-file <file> -- <paths>`, which commits by pathspec and
+  refuses what a commit by path cannot do; where the installed tool
+  lacks it, by hand, `git add -- <each new file>` first, then `git
+  commit -F <file> -- <paths>`. What `commit` stages, refuses and reads
+  back is said once, in the handoff under The two queues of
+  `docs/agents/process.md`; the empty commit a handoff makes stays
+  git's.
 - A commit subject is Title Case with no ticket id.
 - Destructive git is never chained: commit, verify, merge, verify, then
   remove the branch or worktree, each a separate call.
@@ -503,44 +512,73 @@ Checked by: the suite; review.
   edit.
 - A diff stat is read after a structural edit; an unexpected deletion is
   investigated.
-- A merge from the base runs through `pr update` where the command
-  serves: a pull request open and reported behind its base or in
-  conflict, its branch checked out in the checkout or in one of its
-  worktrees (the main checkout is one), and no tracked change there (a
-  tracked change is committed or stashed first); the one home of the
-  command's conditions, its skips and its refusals is the `pr update`
-  bullet under Writes of `docs/agents/cli.md`. The invocation is
+- A merge from the base runs through `pr update` for an open pull
+  request the command acts on (which states it acts on, skips or
+  refuses: the `pr update` bullet under Writes of `docs/agents/cli.md`,
+  the one home of that list), its branch checked out in a worktree of
+  the repository (`git worktree list` lists them, the main checkout
+  among them) with no tracked change there: a tracked change is
+  committed first, a lane's diff the session holds among them, so the
+  lane's commit comes before the update. The invocation is
   `agent-session-tools pr update N`: the first call shows what the base
-  gained, and the next call merges `origin/<head>` (the pull request's
+  gained, and a later call merges `origin/<head>` (the pull request's
   branch as the remote holds it), then the base, and pushes after a
-  clean merge. A merge the command skips or refuses (another merge
-  state, a head in another repository, no worktree holding the branch),
-  and a merge outside a pull request, is made by hand: `git fetch
-  origin`, then `git merge origin/<base>`, `<base>` the profile's
-  default base. A clean merge the command pushed ran no gate, so the
-  session's gate after the update is this law's gate line, as for any
-  change the tree took. Either merge is read both ways: what of theirs
-  breaks ours, and what our branch added that their new code should now
-  use. The first direction is read in the command's show, or, for a
-  hand merge, in `git log <merge base>..origin/<base>` (`git merge-base
-  HEAD origin/<base>` gives the merge base); the second in the branch's
-  own diff against the merged base. A change needed either way goes in
-  a commit after the merge, under either path, named in that commit's
-  message: the command's merge commit is git's own, and a hand merge's
-  commit takes git's own merge message and stages only the merge's own
-  files (the pathspec bullet above). Conflict markers are counted by
-  grep, never eyeballed, in this order. Every step below applies to a
-  hand merge. Under `pr update` the steps apply after the command's
-  conflict stop alone: the session resolves each path and commits the
-  merge by the next-command line the stop prints (`git -C <worktree>
-  add -- <paths>`, then `git -C <worktree> commit --no-edit`), which is
-  step 1; then it runs steps 2 to 5 over that merge commit (a merge of
-  `origin/<head>` the command made before the stop is already committed
-  and clean); and step 6's push is the command's: `pr update N` called
-  again shows what is left to merge and the commits to push, and the
-  call after it merges the rest and pushes. A clean merge the command
-  made needs no count, since git writes a marker only where a merge
-  stops:
+  clean merge (when a call shows and when it merges: that bullet); the
+  command's own line says which it did. A refusal for the worktree's
+  state (a tracked change, a merge or a cherry-pick in progress there)
+  is cleared first and the command called again; a pull request skipped
+  as `UNKNOWN` waits for a later call, as that bullet says; a branch the
+  command reports up to date needs no merge. A merge the command does
+  not make (a pull request it skips for a state other than `UNKNOWN`
+  whose branch the base has moved past, or no worktree holding the
+  branch; a head in another repository is left to that repository's
+  own session) and a merge outside a pull request are made by hand,
+  `<base>` being the pull request's base as GitHub reports it, else the
+  profile's `default-base`: the branch checked out first
+  (`git checkout <head>`, or `git worktree add <path> <head>` for a
+  worktree of its own, git-worktree(1)); the fetch by its explicit
+  refspec, `git fetch origin
+  '+refs/heads/<base>:refs/remotes/origin/<base>'`, so a
+  single-branch clone's `origin/<base>` moves too (the form the `pr
+  update` bullet and the printed fetch of `docs/agents/cli.md` use),
+  and for a pull request's branch `origin/<head>` fetched the same way
+  and merged first where it holds commits `HEAD` lacks, as the command
+  does; then the first direction's read below; then `git merge
+  origin/<base>`; then the push, `git push origin <head>`, never forced.
+  Either merge is read both ways: what of theirs breaks ours, and what
+  our branch added that their new code should now use. The first
+  direction is read in the command's show, or, for a hand merge, after
+  the fetch and before the merge, in
+  `git log <merge base>..origin/<base>` (`git merge-base HEAD
+  origin/<base>` gives the merge base; after the merge `origin/<base>`
+  is under `HEAD` and the log prints nothing); the second, after the
+  merge, in `git diff origin/<base> HEAD`, the branch's own additions
+  over the base it now holds. A change needed either way goes in a commit of its own after
+  the merge's push (step 6 below), named in that commit's message, and
+  that commit goes out with the branch's next push: the merge commit
+  itself is git's own, with git's merge message, under either path,
+  and a hand merge's merge commit stages only the merge's own files
+  (the pathspec bullet above). The gate after either merge is the one
+  the bullet "The gate matches what the diff can break" names, over
+  the files the merge brought (`git diff --name-only HEAD^1 HEAD`):
+  before the push by hand, and after `pr update`'s push, as for any
+  change the tree took, since a clean merge the command pushed ran no
+  gate. A clean merge needs no marker count under either path, since
+  git writes a marker only where a merge stops on a conflict; a clean
+  `git merge` is then step 1 done, with no step after it. A merge that
+  stops on a conflict takes the steps below, the markers counted by
+  grep, never eyeballed. Under `pr update`, the session resolves each
+  path and commits the merge with the two git commands that pull
+  request's line of the report prints (`git -C <worktree> add --
+  <paths>`, then `git -C <worktree> commit --no-edit`), which is step
+  1 (a merge of `origin/<head>` the command made before it is already
+  committed and clean); it runs steps 2 to 5 over that merge commit;
+  step 6's push is the command's: `pr update N` called again shows
+  what is left to merge and the commits to push, and the call after it
+  merges the rest and pushes. By hand, the conflict is resolved and
+  committed the same way (`git add -- <paths>`, then `git commit
+  --no-edit`), which is step 1, and step 6's push is the hand push
+  above. The steps, in this order:
   1. the merge is committed (the one commit that takes no pathspec,
      above);
   2. each file the merge commit touched and still holds is listed:
@@ -553,16 +591,20 @@ Checked by: the suite; review.
      underline of exactly seven `=` is a known false hit;
   4. a count above zero is read in place (the same pattern with `-n`);
   5. a marker found is mended by an amend of that unpushed merge:
-     `git status --short` is read first, so only the mended files are
-     staged, then `git add -- <the mended files>`, then `git commit
-     --amend --no-edit` (a merge's commit, which takes no pathspec);
-     this amend of an unpushed merge commit is the one amend this law
-     makes, and the "never a bare `git commit --amend`" of the `commit`
-     bullet of `docs/agents/cli.md` and of the README speaks of a
-     commit `commit` made (the recovery after `commit`'s exit 5), so
-     this law and that line do not conflict; then the list of step 2
-     is run again on the amended merge and every file it lists is counted
-     again;
+     `git status --short` is read first, and a staged file that is not
+     a mended one is taken out of the index by path (`git restore
+     --staged -- <file>`), so only the mended files are staged, then
+     `git add -- <the mended files>`, then `git commit --amend
+     --no-edit` (a merge's commit, which takes no pathspec); this amend
+     rewrites an unpushed merge commit, which the first bullet of this
+     law leaves free, as it leaves the rewording of an unpushed commit
+     `pr update` holds (the attribution bullet of the Output law), and
+     the "never a bare `git commit --amend`" of `commit`'s help, of the
+     `commit` bullet of `docs/agents/cli.md` and of the README speaks
+     of a commit `commit` made (the recovery after `commit`'s exit 5),
+     so this law and that line do not conflict; then the list of step 2
+     is run again on the amended merge and every file it lists is
+     counted again;
   6. the merge is pushed only after every count reads zero or is the known
      false hit, read in place (pushed history is never rewritten, so the
      amend comes before the push).
@@ -622,18 +664,20 @@ The rules in full, with the exit table, are in `docs/agents/cli.md`.
 - The exit codes in every `--help`.
 - Every timed wait goes through the `Clock` effect.
 - No AI attribution trailer or attribution line anywhere: not in a commit, a
-  pull request or a file. Each check says it by its own word: the scan
-  reports a hit as its verdict (exit 1; the pre-push hook then refuses
-  the push); the pull-request pre-checks (the checks a writing command
-  runs before it posts) refuse (exit 3, before any write); `pr update`'s
-  check reads, before each push, the commits on `HEAD` that no
-  `origin/*` ref holds and makes no push on a hit (exit 1; under
-  `--dry-run`, and in a run that merges nothing, the fetch is the only
-  write before it, else the merges come before it; its line names the
-  commits to reword by hand: the `pr update` bullet of
-  `docs/agents/cli.md`); `commit`'s pre-checks refuse a message holding
-  either (exit 3), and its read-back reports either one found in the
-  committed message (exit 5). The
+  pull request or a file. Each check that finds one says so in its own
+  words: the scan prints `FAIL` on a hit (exit 1; the pre-push hook
+  then stops the push); the pull-request pre-checks (the checks a
+  writing command runs before it posts) refuse (exit 3, before any
+  write); `pr update`'s check reads, before each push, the commits on
+  `HEAD` that no `origin/*` ref holds and makes no push for that pull
+  request on a hit (exit 1; the other pull requests' pushes of the run
+  are unaffected; its line names the commits to reword by hand, as the
+  `pr update` bullet of `docs/agents/cli.md` says: `git commit --amend`
+  of an unpushed tip, or a `git rebase` that rewords the unpushed
+  commits below it, a rewrite of unpushed history, which the Git and
+  gates law leaves free); `commit`'s pre-checks refuse a message
+  holding either (exit 3), and its read-back reports either one found
+  in the committed message (exit 5). The
   terms for both are built into the tool (their text lives in
   `AgentSessionTools.Private`, not in a profile). An allow entry, a `[[private.allow]]` table of the
   profile in use, allows one of that profile's own terms in the tracked
@@ -655,7 +699,7 @@ Checked by: the render tests; one test case per output law; `scan`.
 - A practice changes in the pull request that changes it, with its reason in
   the decisions log; a revert engages the reason it reverts, and so does a
   change that does a thing an entry refused.
-- At pickup the issue the work is, or the open, unassigned issue it
+- At pickup the issue the work is, or each open, unassigned issue it
   overlaps, is claimed by the claim rule, then, for a ticket, the ticket;
   at a stop before Done or the merge the session makes the stop the stops
   table gives for it, the work staying claimed under a hold or a doubt;
