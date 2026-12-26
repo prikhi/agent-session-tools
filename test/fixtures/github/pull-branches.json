@@ -1,0 +1,18 @@
+{
+  "data": {
+    "repository": {
+      "pullRequest": {
+        "title": "A title.",
+        "state": "OPEN",
+        "isDraft": false,
+        "headRefName": "topic",
+        "headRefOid": "20e4cdf1a8545b17192cbf8363c43700e5db2565",
+        "isCrossRepository": false,
+        "baseRefName": "main",
+        "mergeable": "MERGEABLE",
+        "mergeStateStatus": "BEHIND",
+        "url": "https://github.test/example-org/example-repo/pull/7"
+      }
+    }
+  }
+}

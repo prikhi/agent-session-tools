@@ -1,0 +1,157 @@
+{- | The @pr update@ stop builders: why @update@ could not read, before a
+write of the run or after one ('pullUpdateStop'), and why it refused
+before any write ('pullUpdateRefusalStops'), each in the one stop-line
+form of "AgentSessionTools.Render.Stop". After a write the stop names
+every write made, with no next command; a refusal names no next
+command, since each fix is the agent's call.
+-}
+module AgentSessionTools.Render.Stop.PullUpdate
+    ( pullUpdateStop
+    , pullUpdateRefusalStops
+    ) where
+
+import Data.List.NonEmpty (NonEmpty)
+import Data.Text (Text)
+
+import Data.List.NonEmpty qualified as NE
+import Data.Text qualified as T
+
+import AgentSessionTools.Git
+    ( GitExitedData (..)
+    , GitFailure (..)
+    , GitRead (ReadFetch)
+    , InProgress (..)
+    , StatusRow (..)
+    , describeGitFailure
+    , statusLetterChar
+    )
+import AgentSessionTools.GitHub.Pull (PullState (..))
+import AgentSessionTools.GitHub.Types (Branch (unBranch), numberText)
+import AgentSessionTools.Profile (ProfileName)
+import AgentSessionTools.Pull.Update.Types
+    ( AfterWritesData (..)
+    , MergeRanData (..)
+    , PullUpdateError (..)
+    , RefusedPull (..)
+    , UpdateFailure (..)
+    , UpdateRefusal (..)
+    , UpdateWrite (..)
+    , WorktreeBusyData (..)
+    , WorktreeChangedData (..)
+    )
+import AgentSessionTools.Render.Stop (Stop (..), doctorNext, gitHubStop, stateStop)
+
+
+-- | @update@ could not read, for the command (as the stop prints it: @pr
+-- update@) under the profile: GitHub, git (a fetch git refused among
+-- them, with @doctor@ next), or a state file. After a write of the run
+-- the what says so and the why ends naming every write made, in order,
+-- with no next command: the run wrote and could not finish, so the
+-- writes are checked by hand.
+pullUpdateStop :: Text -> Maybe ProfileName -> PullUpdateError -> Stop
+pullUpdateStop command profile = \case
+    UpdateFailedBeforeWrites failure -> failureStop failure
+    UpdateFailedAfterWrites after ->
+        let stop = failureStop after.failure
+         in stop
+                { what = "the run wrote, then " <> stop.what
+                , why = stop.why <> "; written so far: " <> T.intercalate "; " (map writeWords $ NE.toList after.writes)
+                , next = Nothing
+                }
+  where
+    failureStop = \case
+        UpdateGitHubUnread failure -> gitHubStop command "GitHub could not be read" profile failure
+        UpdateGitFailed failure ->
+            Stop
+                { command
+                , what = if fetchFailed failure then "the fetch from origin failed" else "git could not answer"
+                , site = "the checkout"
+                , why = describeGitFailure failure
+                , next = Just $ doctorNext profile
+                }
+        UpdateStateUnusable failure -> stateStop command failure
+    -- A fetch git refused: git exited nonzero on it; its output is not
+    -- parsed, so no other failure names it.
+    fetchFailed = \case
+        GitExited exited -> exited.read == ReadFetch
+        GitOutputUnexpected _ -> False
+        GitUnavailable _ -> False
+    writeWords = \case
+        FetchRan branches -> "the fetch of " <> T.intercalate ", " (map (.unBranch) $ NE.toList branches)
+        MergeRan ran ->
+            "the merge of origin/" <> ran.branch.unBranch <> " in the worktree of #" <> numberText ran.number
+        PushRan number -> "the push of #" <> numberText number
+        ShowSaved number -> "the state file of #" <> numberText number
+
+
+-- | @update@ refused, one line per refusal in the order found, for the
+-- command (as the stop prints it: @pr update@), with no next command:
+-- each fix is the agent's call (commit or stash, a @git worktree add@,
+-- a merge or a cherry-pick finished or aborted). A pull request not open
+-- names its state; a head in another repository names its branch; no
+-- worktree names the branch to check out; a worktree with tracked
+-- changes names its path and its rows, as git's short status prints
+-- them; a merge or a cherry-pick in progress names the worktree.
+pullUpdateRefusalStops :: Text -> NonEmpty RefusedPull -> NonEmpty Stop
+pullUpdateRefusalStops command = fmap $ \refused ->
+    let pull = "#" <> numberText refused.number
+     in case refused.refusal of
+            PullNotOpen state ->
+                Stop
+                    { command
+                    , what = pull <> " is not open"
+                    , site = "GitHub"
+                    , why =
+                        "it is " <> stateWord state <> "; an update brings the base into an open pull request's branch"
+                    , next = Nothing
+                    }
+            ForkHead branch ->
+                Stop
+                    { command
+                    , what = pull <> "'s head is in another repository"
+                    , site = "GitHub"
+                    , why =
+                        "its branch "
+                            <> branch.unBranch
+                            <> " is a fork's, which this checkout's origin does not hold;"
+                            <> " update it from a clone of the fork"
+                    , next = Nothing
+                    }
+            NoWorktree branch ->
+                Stop
+                    { command
+                    , what = "no worktree here has " <> pull <> "'s branch " <> branch.unBranch <> " checked out"
+                    , site = "the checkout"
+                    , why =
+                        "the update merges in the pull request's own worktree;"
+                            <> " check the branch out in one (git worktree add)"
+                    , next = Nothing
+                    }
+            WorktreeChanged changed ->
+                Stop
+                    { command
+                    , what = pull <> "'s worktree has tracked changes"
+                    , site = T.pack changed.worktree
+                    , why =
+                        "the rows: "
+                            <> T.intercalate ", " (map rowWords $ NE.toList changed.rows)
+                            <> "; commit or stash them, then update again"
+                    , next = Nothing
+                    }
+            WorktreeBusy busy ->
+                Stop
+                    { command
+                    , what = busyWords busy.inProgress <> " is in progress in " <> pull <> "'s worktree"
+                    , site = T.pack busy.worktree
+                    , why = "finish it or abort it first, then update again"
+                    , next = Nothing
+                    }
+  where
+    stateWord = \case
+        Open -> "open"
+        Closed -> "closed"
+        Merged -> "merged"
+    rowWords row = T.pack [statusLetterChar row.index, statusLetterChar row.workTree] <> " " <> T.pack row.path
+    busyWords = \case
+        MergeInProgress -> "a merge"
+        CherryPickInProgress -> "a cherry-pick"

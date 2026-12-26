@@ -149,13 +149,14 @@ query =
     testGroup
         "the query"
         [ testCase
-            ( "the facts with the merge state; each connection on its own cursor behind its flag; the comments"
-                <> " newest first; since nullable"
+            ( "the facts with the merge state, the head branch and whether it is a fork's; each connection on its"
+                <> " own cursor behind its flag; the comments newest first; since nullable"
             )
             $ mapM_
                 (`assertContains` activityQuery)
                 [ "$number: Int!, $since: DateTime, $commentsAfter: String"
-                , "title state isDraft headRefOid baseRefName mergeable mergeStateStatus url"
+                , "title state isDraft headRefName headRefOid isCrossRepository baseRefName mergeable"
+                    <> " mergeStateStatus url"
                 , "comments(first: 100, after: $commentsAfter, orderBy: {field: UPDATED_AT, direction: DESC})"
                 , "@include(if: $readComments)"
                 , "states: [COMMENTED, APPROVED, CHANGES_REQUESTED, DISMISSED]"

@@ -33,6 +33,7 @@ import AgentSessionTools.Profile
     ( AllowEntry (..)
     , CensusProfile (..)
     , ChecksProfile (..)
+    , Definition (..)
     , DiagramProfile (..)
     , EvalProfile (..)
     , GateProfile (..)
@@ -77,6 +78,7 @@ import AgentSessionTools.Profile
     , profileNamed
     , readProfiles
     )
+import AgentSessionTools.RulePaths (parseRulePath, renderRulePath)
 import AgentSessionTools.ScratchFiles (parseScratchPattern, renderScratchPattern)
 
 
@@ -87,7 +89,9 @@ tests =
         "Profile"
         [ testCase "the example profile parses to every key's value" $ do
             profile <- assertRight . parseProfile =<< T.readFile "profiles/example.toml"
-            profile.repository @?= RepositoryProfile {origin = repository, defaultBase = Just $ branch "master"}
+            (profile.repository.origin, profile.repository.defaultBase) @?= (repository, Just $ branch "master")
+            fmap (map renderRulePath) profile.repository.rulePaths @?= Just ["AGENTS.md", "docs/agents/"]
+            fmap (map definitionSources) profile.repository.definitions @?= Just [("\\.hs$", "^[a-z][A-Za-z0-9_']* ::")]
             profile.watch
                 @?= Just
                     WatchProfile
@@ -125,7 +129,13 @@ tests =
                 @?= Just ["msg*.txt", "*.patch", "review.diff"]
         , testCase "the smallest profile is [repository] with origin; every other table is absent, the default base too" $ do
             profile <- assertRight $ parseProfile minimal
-            profile.repository @?= RepositoryProfile {origin = repository, defaultBase = Nothing}
+            profile.repository
+                @?= RepositoryProfile
+                    { origin = repository
+                    , defaultBase = Nothing
+                    , rulePaths = Nothing
+                    , definitions = Nothing
+                    }
             (profile.watch, profile.checks, profile.gate, profile.transcript) @?= (Nothing, Nothing, Nothing, Nothing)
             (profile.census, profile.eval, profile.diagram, profile.private) @?= (Nothing, Nothing, Nothing, Nothing)
             profile.scratch @?= Nothing
@@ -144,6 +154,32 @@ tests =
                 assertContains "unclosed [] in pattern" =<< assertLeft (parseScratchPattern "[")
                 assertContains "holds no /" =<< assertLeft (parseScratchPattern "a/b")
                 assertContains "not an empty one" =<< assertLeft (parseScratchPattern "")
+        , testCase
+            ( "[repository] rule-paths: a path or a directory (a closing /); empty, absolute, ./x, a//b, a/./b and"
+                <> " ../x refused by key; definitions: files and pattern regexes, both required"
+            )
+            $ do
+                listed <- assertRight $ parseProfile $ minimal <> "rule-paths = [\"AGENTS.md\", \"docs/\", \"a/b\"]\n"
+                assertEqual
+                    "each entry kept as written, a directory with its slash"
+                    (Just ["AGENTS.md", "docs/", "a/b"])
+                    (fmap (map renderRulePath) listed.repository.rulePaths)
+                none <- assertRight $ parseProfile $ minimal <> "rule-paths = []\n"
+                assertEqual "an empty list: a check naming nothing" (Just 0) (fmap length none.repository.rulePaths)
+                for_ ["", "/abs", "./x", "a//b", "a/./b", "../x", "a/..", "docs//"] $ \bad ->
+                    refusedWith "rule-paths" $ minimal <> "rule-paths = [\"" <> bad <> "\"]\n"
+                assertContains "no leading /" =<< assertLeft (parseRulePath "/abs")
+                assertContains "no empty, . or .. component" =<< assertLeft (parseRulePath "a//b")
+                assertContains "not an empty one" =<< assertLeft (parseRulePath "")
+                entries <-
+                    assertRight $ parseProfile $ minimal <> "definitions = [{ files = \"[.]hs$\", pattern = \"::\" }]\n"
+                assertEqual
+                    "an entry's two regexes, as written"
+                    (Just [("[.]hs$", "::")])
+                    (fmap (map definitionSources) entries.repository.definitions)
+                refusedWith "files" $ minimal <> "definitions = [{ pattern = \"::\" }]\n"
+                refusedWith "pattern" $ minimal <> "definitions = [{ files = \"x\" }]\n"
+                refusedWith "pattern" $ minimal <> "definitions = [{ files = \"x\", pattern = \"(\" }]\n"
         , testCase "a wrong type, an unknown key, an unknown table and a missing required key are refused by name" $ do
             refusedWith "poll-seconds" $ withTable "[watch]\nbots = []\npoll-seconds = \"60\"\nbound-seconds = 540\n"
             refusedWith "typo" $ minimal <> "typo = 1\n"
@@ -389,6 +425,12 @@ tests =
 -- | A valid file with only the required keys.
 minimal :: Text
 minimal = "[repository]\norigin = \"example-org/example-repo\"\n"
+
+
+-- | A definitions entry's two regexes, as written: @files@, then
+-- @pattern@.
+definitionSources :: Definition -> (Text, Text)
+definitionSources entry = (patternSource entry.filePattern, patternSource entry.linePattern)
 
 
 -- | 'minimal' with a table after it.

@@ -47,6 +47,7 @@ import AgentSessionTools.Profile.Types
     ( AllowEntry (..)
     , CensusProfile (..)
     , ChecksProfile (..)
+    , Definition (..)
     , DiagramProfile (..)
     , EvalProfile (..)
     , GateProfile (..)
@@ -69,6 +70,7 @@ import AgentSessionTools.Profile.Types
     , parseProjectsDir
     , parseRecentRuns
     )
+import AgentSessionTools.RulePaths (parseRulePath)
 import AgentSessionTools.ScratchFiles (parseScratchPattern)
 import AgentSessionTools.Text (showText)
 
@@ -110,12 +112,26 @@ profileTable = do
 
 
 -- | @[repository]@: @origin@ as @owner/name@, @default-base@ a branch
--- name.
+-- name, @rule-paths@ a list of rule paths ('parseRulePath') and
+-- @definitions@ a list of inline tables, each a @files@ and a @pattern@
+-- regex ('parsePattern'). With @rule-paths = ["docs/"]@ the one entry is
+-- the directory @docs/@; @rule-paths = ["../x"]@ is refused, naming the
+-- key.
 repositoryTable :: ParseTable l RepositoryProfile
 repositoryTable = do
     origin <- reqKeyOf "origin" $ validated "origin" parseRepository
     defaultBase <- optKeyOf "default-base" $ validated "default-base" parseBranch
-    pure RepositoryProfile {origin, defaultBase}
+    rulePaths <- optKeyOf "rule-paths" $ validatedList "rule-paths" parseRulePath
+    definitions <- optKeyOf "definitions" $ listOf $ \_ -> parseTableFromValue definitionTable
+    pure RepositoryProfile {origin, defaultBase, rulePaths, definitions}
+
+
+-- | One @definitions@ entry: @files@ and @pattern@, both regexes.
+definitionTable :: ParseTable l Definition
+definitionTable = do
+    filePattern <- reqKeyOf "files" $ validated "files" parsePattern
+    linePattern <- reqKeyOf "pattern" $ validated "pattern" parsePattern
+    pure Definition {filePattern, linePattern}
 
 
 -- | The @poll-seconds@ key, which @[watch]@ and @[gate]@ both read.

@@ -11,7 +11,10 @@ path's end ('followed'), so a program that follows a link reads what
 the link's target holds. The world lives in a state
 effect, so what a program writes it can read back, and every GitHub call
 and every program run is logged as a typed 'FakeCall', as are the fake
-git's two writes (the stage and the commit). A detached start
+git's writes (the stage and the commit, which change nothing its reads
+answer; the fetch, the merge and the push of an update, which move the
+remote-tracking refs, a worktree's head and the remote's branch, so
+the reads after them see the move). A detached start
 and a logged run append what their scripts say to the log they were
 given, as the real children would. The GitHub fakes themselves are
 "AgentSessionTools.GitHub.Fake", inside the GitHub fence.
@@ -30,6 +33,10 @@ module AgentSessionTools.Fake
     , CommittedOnlyData (..)
     , ListedWorkflowRunsData (..)
     , ListedOpenPullsFromHeadData (..)
+    , GitWriteAtData (..)
+    , FakeWorktree (..)
+    , FakeCommit (..)
+    , MergeReply (..)
     , isGitHubCall
     , FakeState
     , runFake
@@ -43,10 +50,10 @@ module AgentSessionTools.Fake
     , groupTimeout
     ) where
 
-import Control.Monad (unless)
+import Control.Monad (unless, when)
 import Data.Bifunctor (bimap, first)
 import Data.ByteString (ByteString)
-import Data.List (isPrefixOf, isSuffixOf, nub, sort, sortOn, stripPrefix)
+import Data.List (find, isPrefixOf, isSuffixOf, nub, sort, sortOn, stripPrefix)
 import Data.List.NonEmpty (NonEmpty (..), nonEmpty)
 import Data.Map.Strict (Map)
 import Data.Maybe (fromMaybe, mapMaybe)
@@ -72,19 +79,22 @@ import AgentSessionTools.Git
     , GitFailure (..)
     , GitRead (..)
     , GitWriteExit (..)
-    , InProgress
+    , Hunk
+    , InProgress (..)
+    , RangeCommit (..)
     , RemoteStanding (..)
-    , StatusLetter (Untracked)
+    , StatusLetter (Unmerged, Untracked)
     , StatusRow (..)
     , TrackedFile
+    , Worktree (..)
     )
-import AgentSessionTools.GitHub.Activity (PullActivity)
+import AgentSessionTools.GitHub.Activity (PullActivity, PullBranches)
 import AgentSessionTools.GitHub.Checks (JobId, RunId, WorkflowId)
 import AgentSessionTools.GitHub.Failure (ApiFailure)
 import AgentSessionTools.GitHub.Pull (PullFile, PullRequest, PullSummary)
 import AgentSessionTools.GitHub.Runs (Job, JobLog, WorkflowRun)
 import AgentSessionTools.GitHub.Types
-    ( Branch
+    ( Branch (..)
     , Login
     , NodeId
     , PullNumber
@@ -131,6 +141,9 @@ data World = World
     -- request whose activity changes between two polls of one run. A
     -- pull request not here, or whose list is empty, answers from
     -- 'activity'.
+    , pullBranches :: Map (Repository, PullNumber) PullBranches
+    -- ^ What the branches read answers per pull request: its state, its
+    -- head, where the head is, its base and its merge state.
     , jobs :: Map (Repository, JobId) Job
     -- ^ The workflow jobs the fake GitHub holds, by id.
     , jobLogs :: Map (Repository, JobId) JobLog
@@ -225,6 +238,7 @@ emptyWorld =
         , pullFiles = Map.empty
         , activity = Map.empty
         , activityReads = Map.empty
+        , pullBranches = Map.empty
         , jobs = Map.empty
         , jobLogs = Map.empty
         , runs = Map.empty
@@ -315,7 +329,71 @@ data FakeCheckout = FakeCheckout
     -- answered. The fake keeps them itself; no case scripts them. The read
     -- of the paths that differ from @HEAD@ answers from them, as git's
     -- answers from the index and @HEAD@ that those rows show.
+    , worktrees :: [FakeWorktree]
+    -- ^ The linked worktrees, after the main one (the checkout itself,
+    -- at its root with its head, branch, status and operation in
+    -- progress). A directory at or under one is answered from it by the
+    -- reads of @HEAD@, the status and the operation in progress, and the
+    -- merges and the pushes run there move it.
+    , graph :: Map Sha FakeCommit
+    -- ^ The commits the update's reads walk, by id: the ancestry, the
+    -- merge bases and the ranges are computed over their parents.
+    , upstream :: Map Branch Sha
+    -- ^ The remote's own branches, which a fetch copies into
+    -- 'remoteBranches' and a push moves.
+    , fetchRefused :: Maybe Text
+    -- ^ git's line when the fetch is refused; 'Nothing' takes it.
+    , namesBetween :: Map (Sha, Sha) [FilePath]
+    -- ^ The paths a diff from the first commit to the second changes; a
+    -- pair not here fails the read.
+    , hunksBetween :: Map (Sha, Sha) [Hunk]
+    -- ^ The hunks of a diff from the first commit to the second; a pair
+    -- not here fails the read.
+    , blobs :: Map (Sha, FilePath) Text
+    -- ^ A file's text at a commit; one not here fails the read.
+    , mergeReplies :: Map Branch MergeReply
+    -- ^ What a merge of @origin/\<branch\>@ that is no fast-forward does;
+    -- a branch not here is declined with exit 128.
+    , pushAnswers :: Map Branch GitWriteExit
+    -- ^ What a push of the branch answers; a branch not here is taken.
     }
+
+
+-- | A linked worktree the fake git knows.
+data FakeWorktree = FakeWorktree
+    { path :: FilePath
+    -- ^ Its root.
+    , branch :: Maybe Branch
+    -- ^ The branch checked out there.
+    , head :: Sha
+    -- ^ Its @HEAD@.
+    , rows :: [StatusRow]
+    -- ^ Its status rows.
+    , busy :: Maybe InProgress
+    -- ^ The operation in progress there.
+    }
+
+
+-- | A commit of the fake's graph.
+data FakeCommit = FakeCommit
+    { parents :: [Sha]
+    -- ^ Its parents, the first parent first.
+    , subject :: Text
+    -- ^ Its subject.
+    }
+
+
+-- | What a merge that is no fast-forward does.
+data MergeReply
+    = -- | git takes it, making this merge commit, whose parents are @HEAD@
+      -- and the merged tip.
+      MergeMakes Sha
+    | -- | git stops on conflicts in these paths: each an unmerged row, a
+      -- merge in progress, exit 1.
+      MergeConflicts [FilePath]
+    | -- | git declines it with this answer, leaving a merge in progress
+      -- when the flag says so.
+      MergeDeclines GitDeclinedData Bool
 
 
 -- | A checkout at the root with the origin and a head, nothing else.
@@ -341,6 +419,15 @@ fakeCheckout root origin headSha =
         , commitAnswer = Right WriteTaken
         , workTreeAsHead = []
         , statusAnswered = []
+        , worktrees = []
+        , graph = Map.empty
+        , upstream = Map.empty
+        , fetchRefused = Nothing
+        , namesBetween = Map.empty
+        , hunksBetween = Map.empty
+        , blobs = Map.empty
+        , mergeReplies = Map.empty
+        , pushAnswers = Map.empty
         }
 
 
@@ -448,6 +535,24 @@ data FakeCall
       StagedPaths (NonEmpty FilePath)
     | -- | The named paths committed alone, with the message file.
       CommittedOnly CommittedOnlyData
+    | -- | One pull request's branches read.
+      GotBranches PullNumber
+    | -- | The named branches fetched from @origin@.
+      FetchedBranches (NonEmpty Branch)
+    | -- | @origin/\<branch\>@ merged in a worktree.
+      MergedRemote GitWriteAtData
+    | -- | A branch pushed from a worktree.
+      PushedBranch GitWriteAtData
+    deriving stock (Eq, Show)
+
+
+-- | A merge or a push asked for: where, and which branch.
+data GitWriteAtData = GitWriteAtData
+    { worktree :: FilePath
+    -- ^ The directory git ran in.
+    , branch :: Branch
+    -- ^ The branch merged or pushed.
+    }
     deriving stock (Eq, Show)
 
 
@@ -507,6 +612,11 @@ isGitHubCall = \case
     RanLogged _ _ -> False
     StagedPaths _ -> False
     CommittedOnly _ -> False
+    GotBranches _ -> True
+    -- The fetch and the push ask GitHub through git.
+    FetchedBranches _ -> True
+    MergedRemote _ -> False
+    PushedBranch _ -> True
 
 
 -- | The state every fake shares: the world and the calls so far (newest
@@ -747,17 +857,26 @@ runProcessFake = interpret $ \environment -> \case
                 pure $ Right Logged {atStart, exit = reply.exit}
 
 
--- | The world's one checkout: a directory under its root is answered
--- from it; any other directory is no repository, as git says it (exit
--- 128). The two writes are logged as 'StagedPaths' and 'CommittedOnly'
--- and answer as the checkout scripts them (outside the checkout, git's
--- decline with exit 128); they change nothing the reads answer, which the
--- checkout scripts too.
+-- | The world's one checkout: a directory under its root or one of its
+-- linked worktrees is answered from it (@HEAD@, the status and the
+-- operation in progress from the worktree it is in); any other directory
+-- is no repository, as git says it (exit 128). The commit's two writes
+-- are logged as 'StagedPaths' and 'CommittedOnly' and answer as the
+-- checkout scripts them (outside the checkout, git's decline with exit
+-- 128); they change nothing the reads answer, which the checkout scripts
+-- too. An update's reads walk the checkout's commit graph (the ancestry,
+-- the merge bases, a range's first parents) or answer from its scripted
+-- diffs and texts; its writes are logged ('FetchedBranches',
+-- 'MergedRemote', 'PushedBranch') and move what the reads after them
+-- answer: a fetch sets each named branch's remote-tracking ref to the
+-- remote's tip, a merge moves the worktree's head (a fast-forward, or the
+-- merge commit its reply names) or leaves it in conflict, a push taken
+-- moves the remote's branch and its remote-tracking ref to the head.
 runGitFake :: (FakeState es) => Eff (Git : es) a -> Eff es a
 runGitFake = interpret_ $ \case
     CheckoutRoot cwd -> inCheckout cwd ReadRoot $ \held -> held.root
     OriginUrl root -> inCheckout root ReadOrigin $ \held -> held.origin
-    HeadSha root -> inCheckout root ReadHead $ \held -> held.headSha
+    HeadSha root -> inCheckout root ReadHead $ (.head) . viewAt root
     CurrentBranch root -> inCheckout root ReadBranch $ \held -> held.currentBranch
     BranchStanding root branch sha -> inCheckout root ReadStanding $ \held ->
         case Map.lookup branch held.remoteBranches of
@@ -765,7 +884,7 @@ runGitFake = interpret_ $ \case
             Just remote
                 | remote == sha -> PushedAtCommit
                 | otherwise -> PushedElsewhere remote
-    StatusRows root -> inCheckout root ReadStatus $ \held -> held.status
+    StatusRows root -> inCheckout root ReadStatus $ (.rows) . viewAt root
     -- The next of the scripted reads, the last repeating; the rows it
     -- answers are kept as the read's last answer.
     StatusRowsEachFile root -> do
@@ -794,7 +913,7 @@ runGitFake = interpret_ $ \case
     -- root, with a closing slash below it.
     DirectoryPrefix directory -> inCheckout directory ReadPrefix $ \held ->
         maybe "" (<> "/") $ stripPrefix (held.root <> "/") directory
-    PartialCommitBlock root -> inCheckout root ReadInProgress $ \held -> held.inProgress
+    PartialCommitBlock root -> inCheckout root ReadInProgress $ (.busy) . viewAt root
     PathsOfCommit root sha -> do
         answered <- inCheckout root ReadCommitPaths $ \held -> Map.lookup sha held.pathsByCommit
         pure $ answered >>= maybe (Left $ noCommit ReadCommitPaths sha) Right
@@ -815,7 +934,114 @@ runGitFake = interpret_ $ \case
     AddedFilesSince root base -> do
         answered <- inCheckout root ReadAddedFiles $ \held -> Map.lookup base held.addedFiles
         pure $ answered >>= maybe (Left $ unknown base) Right
+    -- The main worktree first, then the linked ones, each with its branch.
+    Worktrees root -> inCheckout root ReadWorktrees $ \held ->
+        Worktree {path = held.root, branch = held.currentBranch}
+            : [Worktree {path = linked.path, branch = linked.branch} | linked <- held.worktrees]
+    -- Each branch's remote-tracking ref set to the remote's own tip; a
+    -- branch the remote lacks fails the fetch, as git's does.
+    FetchBranches root branches -> do
+        modify (FetchedBranches branches :)
+        answered <- inCheckout root ReadFetch id
+        case answered of
+            Left failure -> pure $ Left failure
+            Right held -> case (held.fetchRefused, traverse (tipOn held) branches) of
+                (Just line, _) -> pure $ Left $ GitExited GitExitedData {read = ReadFetch, code = code128, line}
+                (Nothing, Nothing) ->
+                    pure $ Left $ GitExited GitExitedData {read = ReadFetch, code = code128, line = noRemoteRef}
+                (Nothing, Just tips) -> do
+                    let fetchedTips = Map.fromList $ NE.toList tips
+                    changeCheckout $ \checkout ->
+                        checkout {remoteBranches = Map.union fetchedTips checkout.remoteBranches}
+                    pure $ Right ()
+    RemoteTip root branch -> do
+        answered <- inCheckout root ReadRemoteTip $ \held -> Map.lookup branch held.remoteBranches
+        pure $ answered >>= maybe (Left $ failedAs ReadRemoteTip noRevision) Right
+    IsAncestor root ancestor descendant -> inCheckout root ReadAncestry $ \held ->
+        ancestor `elem` ancestorsIn held.graph descendant
+    MergeBaseOf root one other -> inCheckout root ReadMergeBaseOf $ \held ->
+        find (`elem` ancestorsIn held.graph other) $ ancestorsIn held.graph one
+    ChangedNames root from to -> heldOr ReadChangedNames root $ \held -> Map.lookup (from, to) held.namesBetween
+    -- The first-parent chain from the second commit, up to the first the
+    -- first commit reaches.
+    RangeCommits root from to -> inCheckout root ReadRangeCommits $ \held ->
+        [ RangeCommit {sha, subject = maybe "" (.subject) $ Map.lookup sha held.graph}
+        | sha <- takeWhile (`notElem` ancestorsIn held.graph from) $ firstParents held.graph to
+        ]
+    DiffHunks root from to -> heldOr ReadHunks root $ \held -> Map.lookup (from, to) held.hunksBetween
+    FileAt root sha path -> heldOr ReadFileAt root $ \held -> Map.lookup (sha, path) held.blobs
+    -- A tip HEAD holds takes nothing; a fast-forward moves HEAD; any other
+    -- merge does what the checkout's reply for the branch says.
+    MergeRemote root branch -> do
+        modify (MergedRemote GitWriteAtData {worktree = root, branch} :)
+        world :: World <- get
+        case world.checkout of
+            Just held | inside root held -> do
+                let ours = (.head) $ viewAt root held
+                    remote = "origin/" <> branch.unBranch
+                case Map.lookup branch held.remoteBranches of
+                    Nothing -> pure $ Right $ declined 1 "merge: not something we can merge"
+                    Just theirs
+                        | theirs `elem` ancestorsIn held.graph ours -> pure $ Right WriteTaken
+                        | ours `elem` ancestorsIn held.graph theirs -> do
+                            changeWorktree root $ \view -> view {head = theirs}
+                            pure $ Right WriteTaken
+                        | otherwise -> case Map.lookup branch held.mergeReplies of
+                            Just (MergeMakes made) -> do
+                                let commit = FakeCommit {parents = [ours, theirs], subject = "Merge " <> remote}
+                                changeCheckout $ \checkout -> checkout {graph = Map.insert made commit checkout.graph}
+                                changeWorktree root $ \view -> view {head = made}
+                                pure $ Right WriteTaken
+                            Just (MergeConflicts paths) -> do
+                                changeWorktree root $ \view ->
+                                    view {rows = view.rows <> map unmergedRow paths, busy = Just MergeInProgress}
+                                pure $ Right $ declined 1 "Automatic merge failed; fix conflicts."
+                            Just (MergeDeclines output leavesMerge) -> do
+                                when leavesMerge $ changeWorktree root $ \view -> view {busy = Just MergeInProgress}
+                                pure $ Right $ WriteDeclined output
+                            Nothing -> pure $ Right $ declined 128 $ "fatal: the fake holds no merge of " <> remote
+            _ -> pure $ Right $ declined 128 notARepository
+    -- Taken unless the checkout scripts the branch's answer; a push taken
+    -- moves the remote's branch and its remote-tracking ref to HEAD.
+    PushBranch root branch -> do
+        modify (PushedBranch GitWriteAtData {worktree = root, branch} :)
+        world :: World <- get
+        case world.checkout of
+            Just held | inside root held -> do
+                let pushedHead = (.head) $ viewAt root held
+                    pushAnswer = Map.findWithDefault WriteTaken branch held.pushAnswers
+                case pushAnswer of
+                    WriteTaken ->
+                        changeCheckout $ \checkout ->
+                            checkout
+                                { upstream = Map.insert branch pushedHead checkout.upstream
+                                , remoteBranches = Map.insert branch pushedHead checkout.remoteBranches
+                                }
+                    WriteDeclined _ -> pure ()
+                pure $ Right pushAnswer
+            _ -> pure $ Right $ declined 128 notARepository
   where
+    -- A read whose answer the checkout holds or lacks: one it lacks fails,
+    -- with a line naming the read.
+    heldOr which root reply = do
+        answered <- inCheckout root which reply
+        pure $ answered >>= maybe (Left $ failedAs which "fatal: the fake holds no answer") Right
+    -- A read failed with git's exit 128 and the line.
+    failedAs which line = GitExited GitExitedData {read = which, code = code128, line}
+    -- A branch with the remote's own tip of it, if the remote has it.
+    tipOn held one = (one,) <$> Map.lookup one held.upstream
+    declined code line =
+        WriteDeclined
+            GitDeclinedData
+                { code = fromMaybe (error "nonzero") $ parseNonZeroExit code
+                , stderr = line <> "\n"
+                , stdout = ""
+                }
+    unmergedRow path = StatusRow {index = Unmerged, workTree = Unmerged, path, renamedFrom = Nothing}
+    noRemoteRef = "fatal: couldn't find remote ref"
+    noRevision = "fatal: Needed a single revision"
+    changeCheckout change = modify $ \world -> world {checkout = change <$> world.checkout}
+    changeWorktree root change = changeCheckout $ withWorktree root change
     -- A write's answer as the real interpreter gives it: git that could
     -- not run is the write's one failure, and a directory outside the
     -- checkout is git's own decline (exit 128), never a read's failure.
@@ -841,11 +1067,74 @@ runGitFake = interpret_ $ \case
     inCheckout directory which reply = do
         world :: World <- get
         pure $ case world.checkout of
-            Just held | directory == held.root || (held.root <> "/") `isPrefixOf` directory -> Right $ reply held
+            Just held | inside directory held -> Right $ reply held
             _ -> Left $ GitExited GitExitedData {read = which, code = code128, line = notARepository}
     notARepository :: Text
     notARepository = "fatal: not a git repository (or any of the parent directories): .git"
     code128 = fromMaybe (error "128 is nonzero") $ parseNonZeroExit 128
+
+
+-- | Whether a directory is the checkout's: at or under its root, or at
+-- or under one of its linked worktrees.
+inside :: FilePath -> FakeCheckout -> Bool
+inside directory held = atOrUnder held.root || any (atOrUnder . (.path)) held.worktrees
+  where
+    atOrUnder top = directory == top || (top <> "/") `isPrefixOf` directory
+
+
+-- | The linked worktree a directory is at or under, if any.
+linkedAt :: FilePath -> FakeCheckout -> Maybe FakeWorktree
+linkedAt directory held = find atOrUnder held.worktrees
+  where
+    atOrUnder linked = directory == linked.path || (linked.path <> "/") `isPrefixOf` directory
+
+
+-- | The worktree a directory is in: a linked one, else the main one, read
+-- from the checkout's own head, branch, status and operation in progress.
+viewAt :: FilePath -> FakeCheckout -> FakeWorktree
+viewAt directory held = fromMaybe (mainWorktree held) $ linkedAt directory held
+
+
+-- | The main worktree as the checkout's own fields hold it.
+mainWorktree :: FakeCheckout -> FakeWorktree
+mainWorktree held =
+    FakeWorktree
+        { path = held.root
+        , branch = held.currentBranch
+        , head = held.headSha
+        , rows = held.status
+        , busy = held.inProgress
+        }
+
+
+-- | The checkout with the worktree a directory is in changed: a linked
+-- one in its list, else the checkout's own fields.
+withWorktree :: FilePath -> (FakeWorktree -> FakeWorktree) -> FakeCheckout -> FakeCheckout
+withWorktree directory change held = case linkedAt directory held of
+    Just found ->
+        held {worktrees = [if linked.path == found.path then change linked else linked | linked <- held.worktrees]}
+    Nothing ->
+        let changed = change $ mainWorktree held
+         in held {headSha = changed.head, status = changed.rows, inProgress = changed.busy}
+
+
+-- | Every commit a commit reaches through its parents, itself first, each
+-- once, nearest first.
+ancestorsIn :: Map Sha FakeCommit -> Sha -> [Sha]
+ancestorsIn graph start = go [start] []
+  where
+    go [] seen = reverse seen
+    go (next : queue) seen
+        | next `elem` seen = go queue seen
+        | otherwise = go (queue <> maybe [] (.parents) (Map.lookup next graph)) (next : seen)
+
+
+-- | A commit's first-parent chain, itself first.
+firstParents :: Map Sha FakeCommit -> Sha -> [Sha]
+firstParents graph sha =
+    sha : case (.parents) <$> Map.lookup sha graph of
+        Just (parent : _) -> firstParents graph parent
+        _ -> []
 
 
 -- | 'runClockFakeStepping' at a step of 0: a clock that never waits,

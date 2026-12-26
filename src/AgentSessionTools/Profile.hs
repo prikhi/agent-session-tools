@@ -20,6 +20,7 @@ module AgentSessionTools.Profile
     ( -- * The profile
       Profile (..)
     , RepositoryProfile (..)
+    , Definition (..)
     , WatchProfile (..)
     , ChecksProfile (..)
     , RecentRuns (..)
@@ -110,6 +111,7 @@ import AgentSessionTools.Profile.Types
     ( AllowEntry (..)
     , CensusProfile (..)
     , ChecksProfile (..)
+    , Definition (..)
     , DiagramProfile (..)
     , EvalProfile (..)
     , GateProfile (..)

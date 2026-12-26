@@ -1,0 +1,11 @@
+{
+  "pulls": [
+    {
+      "number": 7,
+      "outcome": {
+        "tag": "Updated",
+        "contents": {"head": "e100000000000000000000000000000000000001", "merged": ["main"]}
+      }
+    }
+  ]
+}

@@ -1,7 +1,8 @@
 {- | The @pr@ commands' stop builders: why @open@, @ready@, @body@ and
 @files@ could not read, write or read back ('pullStop'), and why
 @open@, @ready@ and @body@ refused, each in the one stop-line form of
-"AgentSessionTools.Render.Stop". Several refusals at once are one line
+"AgentSessionTools.Render.Stop" (@update@'s are
+"AgentSessionTools.Render.Stop.PullUpdate"). Several refusals at once are one line
 each, with one next command on the last: after the refusal of a pull
 request already open from the branch, @pr body N FILE@ when its body
 was read here, else @pr body N --current@; after a body never read, or

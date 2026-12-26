@@ -91,12 +91,27 @@
   line's cost is the step: `DoctorTest`'s cost case). The world lives in
   a state effect, so what a program writes it reads back; every GitHub
   call and every program run is logged as a typed `FakeCall`, which the
-  request-count tests read, and so are the fake git's two writes (the
-  stage and the commit), which answer as the checkout scripts them
-  (`stageAnswer`, `commitAnswer`: git that could not run, or its answer;
-  a write asked for at a root other than the scripted checkout's root
-  answers as git's own decline, exit 128) and change nothing the reads
-  answer. The checkout scripts the answers of the status read that
+  request-count tests read, and so are the fake git's two writes of a
+  commit (the stage and the commit), which answer as the checkout scripts
+  them (`stageAnswer`, `commitAnswer`: git that could not run, or its
+  answer; a write asked for at a root other than the scripted checkout's
+  root answers as git's own decline, exit 128) and change nothing the
+  reads answer. The writes of `pr update` (the fetch, a merge, a push)
+  are logged too (`FetchedBranches`, `MergedRemote`, `PushedBranch`; the
+  fetch and the push count as calls to GitHub) and move what the reads
+  after them answer: the checkout holds linked worktrees (`worktrees`,
+  each with its head, its rows and its operation in progress, which the
+  reads of `HEAD`, the status and the operation in progress answer from
+  for a directory in one), a commit graph (`graph`, over which the
+  ancestry, the merge bases and a range's first parents are computed),
+  the remote's own branches (`upstream`), the diffs' names and hunks and
+  the texts at a commit (`namesBetween`, `hunksBetween`, `blobs`, a pair
+  not held failing its read), and the answers of a merge that is no
+  fast-forward (`mergeReplies`: a merge commit, a conflict on paths, a
+  decline) and of a push (`pushAnswers`); a fetch sets each named
+  branch's remote-tracking ref to the remote's tip (`fetchRefused`
+  refuses it), a merge moves the worktree's head or leaves it in
+  conflict, a push taken moves the remote's branch. The checkout scripts the answers of the status read that
   lists each untracked file (`statusReads`, one consumed per read, the
   last repeating: the rows before a commit, then after it; the rows the
   last such read answered are kept in `statusAnswered`), the operation
@@ -144,7 +159,8 @@
   answer from the next of a pull request's scripted activities (the
   world's `activityReads`, through the fake's `activityFor`), the
   activity read alone consuming it and cutting the held comments at the
-  window; `Runs`, answering jobs, logs,
+  window, and whose branches read answers the world's `pullBranches`;
+  `Runs`, answering jobs, logs,
   runs and listings from the
   world's maps, a job held with no log answering nothing as the storage's
   404 does (the entry "A job's log is a redirect to GitHub's storage,
@@ -205,10 +221,14 @@
   `mergeable`) with neutral values; the derivation is named in the parity
   case that reads it (`listOpenPullsFromHead` in `GitHub.EffectsTest`), and
   the live receipt is the by-head listing's haddock in
-  `GitHub.Effect.Pulls`. The twelve:
+  `GitHub.Effect.Pulls`. `pull-branches.json` is the checks reply's
+  facts alone, every connection left out as the branches read leaves
+  them, its derivation the branches group's haddock in `GitHub.WireTest`.
+  The thirteen:
   - `rejected-write.json`
   - `pull-listed.json`
   - `checks-reply.json`
+  - `pull-branches.json`
   - `job-failed.json`
   - `job-skipped.json`
   - `run.json`
@@ -247,7 +267,13 @@
   `isolationSettings` list in the environment as git's command-line
   configuration (`GIT_CONFIG_COUNT`, `git-config(1)`), so it runs only
   with the root quoted and its quote escaped, and it gives the clone its
-  merge base.
+  merge base. `GitTest`'s update cases make what an update reads and
+  writes the same way: a linked and a detached worktree; a clone with
+  `--single-branch --branch feature`, which has no `origin/main` until
+  the update's fetch, whose explicit refspec makes it and moves it; a
+  side branch merged with a merge commit, for a range's first parents; a
+  fast-forward, a merge commit and a conflict; a push taken and one
+  refused as no fast-forward.
 - Builders and assertions: `test/AgentSessionTools/Build.hs` makes the
   values tests put in worlds (a repository, a login, a pull request) from
   what the test varies; `test/AgentSessionTools/Assert.hs` holds the
@@ -360,6 +386,26 @@
   ready and body plans clause by clause and in order (the open plan's
   scratch-file or no-merge-base refusals last, the latter naming the open's
   base, and neither with no scratch pattern).
+  `AgentSessionTools.Pull.UpdateTest`, named under `Pull.` for the
+  fence, runs `pr update` on the fakes through its public surface over
+  one checkout whose pull request 7 has its branch in a linked worktree
+  and whose remote's base moved past the merge base: the show and its
+  state file (the goldens `pr-update-shown.json`, `updates-state.json`),
+  the merge and the push on the next call (`pr-update.json`), an
+  up-to-date branch, a dirty worktree refused, a conflict, a base that
+  moved since the show shown again, the remote branch merged first, a
+  merge declined with and without a merge left, a push refused, a
+  resolved conflict pushed, no merge base, every refusal at once, the
+  skips with no fetch, the search with no number, the failures before
+  and after a write, the request count on the fakes, every outcome's and
+  error's exit by enumeration (the ties to the help, its exit list, its
+  count and its state file, are `PullTest`'s, top-level for the command
+  line's fence); the pure decisions clause
+  by clause (the refusals' order, the merge states by enumeration, the
+  fetch's branches, the step and its clauses' order, a declined merge,
+  what the base gained, the definitions found); the text forms (the
+  block's order, the cut, the next lines with `--profile`); and its stop
+  lines.
   `AgentSessionTools.ScratchFilesTest` covers the
   scratch patterns' match: a file's own name at any depth and never a
   directory's, a leading dot taken by `*` and `?`, case, the first
@@ -622,7 +668,13 @@
   ... rm --cached` next line, while a pattern only another profile
   lists stops nothing; and the same refusing dry run started from a
   subdirectory of the checkout prints a next line whose `-C` names the
-  checkout root, not the subdirectory. Two more feed the
+  checkout root, not the subdirectory. One more feeds `pr update`: the
+  profile in use's `[repository] rule-paths` and `definitions` and the
+  checkout root handed to the command (`updateInput` in
+  `Console.AgentSessionTools.PullInput`); its live run, as
+  `Pull.UpdateTest`'s coverage-gap note lists it: under a profile with
+  the two keys, a show names the profile's rule files and definitions,
+  and without them it says neither check ran. Two more feed the
   transcript commands, the same way: the `[transcript]` table's
   requirement (`transcriptTableRequired` in
   `Console.AgentSessionTools.Setup`, `tableRequired` over
@@ -754,7 +806,7 @@
 - `AgentSessionTools.ExitTest`: the seven exits through `exitCode`, by
   enumeration. Each command's exit list (`doctorExitHelp`, `scanExitHelp`,
   the six gate lists, `psExitHelp`, `threadsExitHelp`, the three checks
-  lists, `watchExitHelp`, the four pr lists, `usageExitHelp`,
+  lists, `watchExitHelp`, the five pr lists, `usageExitHelp`,
   `turnsExitHelp`, `scriptsExitHelp`, `commandsExitHelp` and
   `commitExitHelp`, in the
   command's spec module) is tied by tests to the help it prints and to

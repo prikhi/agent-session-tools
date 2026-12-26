@@ -67,13 +67,21 @@ import AgentSessionTools.Fixture
     , testClient
     , withFixture
     )
-import AgentSessionTools.GitHub.Activity (Comment (..), Conversation (..), HeadChecks (..), PullActivity (..))
+import AgentSessionTools.GitHub.Activity
+    ( Comment (..)
+    , Conversation (..)
+    , HeadChecks (..)
+    , PullActivity (..)
+    , PullBranches (..)
+    )
 import AgentSessionTools.GitHub.Checks (JobId (..), RunAttempt (..), RunId (..), WorkflowId (..))
 import AgentSessionTools.GitHub.Client (Client)
 import AgentSessionTools.GitHub.Effect.Activity
     ( Activity
     , getActivity
     , getActivityRequests
+    , getBranches
+    , getBranchesRequests
     , getChecks
     , getChecksRequests
     , getConversation
@@ -152,6 +160,7 @@ import AgentSessionTools.GitHub.Internal.Wire
     , readyMutation
     )
 import AgentSessionTools.GitHub.Internal.Wire.Activity (ActivityReply (..), activityOf, decodeActivityReply)
+import AgentSessionTools.GitHub.Internal.Wire.Branches (decodeBranchesReply)
 import AgentSessionTools.GitHub.Internal.Wire.Checks (ChecksReply (..), decodeChecksReply)
 import AgentSessionTools.GitHub.Internal.Wire.Conversation (ConversationReply (..), decodeConversationReply)
 import AgentSessionTools.GitHub.Internal.Wire.Runs
@@ -173,6 +182,7 @@ import AgentSessionTools.GitHub.Pull
 import AgentSessionTools.GitHub.Runs (Job (..), JobLog (..), WorkflowRun (..))
 import AgentSessionTools.GitHub.Types
     ( ApiPath
+    , MergeStateStatus (..)
     , MergeableState (..)
     , Path (..)
     , PullNumber (..)
@@ -581,6 +591,29 @@ tests =
                 calls @?= [GotChecks (PullNumber 7), GotChecks (PullNumber 13)]
                 length seen @?= 2 * getChecksRequests
                 map (variableOf "readChecks" . (.body)) seen @?= [Just $ Bool True, Just $ Bool True]
+                map (variableOf "readComments" . (.body)) seen @?= [Just $ Bool False, Just $ Bool False]
+                map (variableOf "since" . (.body)) seen @?= [Just Null, Just Null]
+        , testCase
+            ( "getBranches: the facts alone, every connection's flag false and since null, then missing as NotFound"
+                <> " at the pull request's path; one request each"
+            )
+            $ do
+                raw <- gh "pull-branches.json"
+                held <- decoded (atData decodeBranchesReply) raw
+                let world = emptyWorld {pullBranches = Map.fromList [((repository, PullNumber 7), held)]}
+                    handler request = pure $ case (request.path, numberOf request.body) of
+                        (["graphql"], Just 7) -> ok raw
+                        (["graphql"], _) -> noPullRequest
+                        _ -> missing
+                    program :: (Activity :> es) => Eff es [Either ApiFailure PullBranches]
+                    program = sequence [getBranches repository (PullNumber 7), getBranches repository (PullNumber 13)]
+                (real, seen) <- viaServer handler $ \client -> runActivityGitHub client program
+                let (onFake, calls) = fake world $ runActivityFake program
+                real @?= onFake
+                map (fmap (.mergeState)) real @?= [Right MergeBehind, Left $ NotFound $ pullPath repository $ PullNumber 13]
+                calls @?= [GotBranches (PullNumber 7), GotBranches (PullNumber 13)]
+                length seen @?= 2 * getBranchesRequests
+                map (variableOf "readChecks" . (.body)) seen @?= [Just $ Bool False, Just $ Bool False]
                 map (variableOf "readComments" . (.body)) seen @?= [Just $ Bool False, Just $ Bool False]
                 map (variableOf "since" . (.body)) seen @?= [Just Null, Just Null]
         , testCase "getJob and getRun: found, and missing as NotFound at the same path; one request each" $ do

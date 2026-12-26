@@ -2,7 +2,8 @@
 could not read, write or read back ('PullError'), with the exit
 function beside it, and the next commands a stop line or a report
 names, spelled in full with no placeholder (@pr body N FILE@, @pr body
-N --current@ and @pr update N@ under the profile the command named).
+N --current@ and @pr update N...@ under the profile the command named).
+@pr update@'s own error is in "AgentSessionTools.Pull.Update.Types".
 The refusal sums,
 each with its exit function beside it, are
 "AgentSessionTools.Pull.Types".
@@ -16,8 +17,10 @@ module AgentSessionTools.Pull.Failure
     , pullBodyNext
     , pullBodyCurrentNext
     , pullUpdateNext
+    , pullUpdateSetNext
     ) where
 
+import Data.Foldable (toList)
 import Data.List.NonEmpty (NonEmpty)
 import Data.Text (Text)
 
@@ -105,7 +108,15 @@ pullBodyCurrentNext profile number = pullCommandNext profile ["body", numberText
 -- was named. From no profile and pull request 7 it is
 -- @agent-session-tools pr update 7@.
 pullUpdateNext :: Maybe ProfileName -> PullNumber -> NextCommand
-pullUpdateNext profile number = pullCommandNext profile ["update", numberText number]
+pullUpdateNext profile number = pullUpdateSetNext profile $ pure number
+
+
+-- | 'pullUpdateNext' over several pull requests:
+-- @agent-session-tools pr update N...@, in the order given. From no
+-- profile and pull requests 7 and 9 it is
+-- @agent-session-tools pr update 7 9@.
+pullUpdateSetNext :: Maybe ProfileName -> NonEmpty PullNumber -> NextCommand
+pullUpdateSetNext profile numbers = pullCommandNext profile $ "update" : map numberText (toList numbers)
 
 
 -- | A pr command as the agent runs it: the tool, @--profile NAME@ when

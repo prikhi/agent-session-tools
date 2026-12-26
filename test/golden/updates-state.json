@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "baseTip": "d100000000000000000000000000000000000001",
+  "headTip": "c100000000000000000000000000000000000001",
+  "gained": {
+    "remoteCommits": [],
+    "baseCommits": [
+      {"sha": "d100000000000000000000000000000000000001", "subject": "Main moves"}
+    ],
+    "files": [
+      {"path": "docs/agents/cli.md", "sides": "BaseAlone"},
+      {"path": "src/a.hs", "sides": "BothSides"},
+      {"path": "README.md", "sides": "BaseAlone"}
+    ],
+    "ruleFiles": {"tag": "RuleFilesNamed", "contents": ["docs/agents/cli.md"]},
+    "definitions": {
+      "tag": "DefinitionsFound",
+      "contents": [
+        {"path": "src/a.hs", "lineNumber": 2, "text": "f :: Int", "change": "DefinitionBodyChanged"},
+        {"path": "src/b.hs", "lineNumber": 1, "text": "g :: Int", "change": "DefinitionAdded"}
+      ]
+    }
+  }
+}

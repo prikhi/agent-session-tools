@@ -21,8 +21,8 @@ not a check. An enum parser returns 'Nothing' for an unlisted spelling,
 and the decoder adds the field's name. Every wrapper derives 'Ord', so
 any of them can key a Map. The values a report carries (among them a
 pull number, a login, a sha, a url, a path, a branch, a comment's site,
-the review enums, the mergeable state, a thread's resolution and the
-tool's own three) encode to JSON, a wrapper as its content and a sum
+the review enums, the mergeable state, the merge state, a thread's
+resolution and the tool's own three) encode to JSON, a wrapper as its content and a sum
 through aeson's generic encoding; the nonzero exit, the login and the
 sha, which a state file holds, decode through their parsers, the url as
 its content, and the mergeable state and the resolution through their
@@ -336,7 +336,10 @@ data MergeStateStatus
       MergeUnknown
     | -- | Mergeable with non-passing commit status.
       MergeUnstable
-    deriving stock (Eq, Show, Bounded, Enum)
+    deriving stock (Eq, Show, Bounded, Enum, Generic)
+
+
+instance ToJSON MergeStateStatus
 
 
 -- | A merge state as GraphQL spells it: @BEHIND@ from 'MergeBehind'.

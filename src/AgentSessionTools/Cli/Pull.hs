@@ -1,15 +1,17 @@
-{- | The @pr@ group's specs: @open@, @ready@, @body@ and @files@, each
-with its help, its exit list and its request count; each command's words
-as one text ('openCommand', 'readyCommand', 'bodyCommand',
-'filesCommand'; 'openCommandWords', the words of @pr open@ as a list);
-and the state file @open@ and @body@ keep, as the help names it
-('pullStateFileHelp'). The choices here: @--title@ parses at the command
-line (one line, trimmed, not empty: 'parseTitle' is the rule); @N@ goes
-through the shared pull number argument; @FILE@ is @body@'s second
-positional, and @--current@ its other form, which posts nothing, so with
-@--dry-run@ it is a usage error ('bodySource' refuses it). A name ending
-in @Requests@ is a request count, the effects' convention. The command
-lines as they are read, and their setters, are
+{- | The @pr@ group's specs: @open@, @ready@, @body@, @files@ and
+@update@, each with its help, its exit list and its request count (both
+in "AgentSessionTools.Cli.Internal.PullCounts", re-exported here); each
+command's words as one text ('openCommand', 'readyCommand',
+'bodyCommand', 'filesCommand', 'updateCommand'; 'openCommandWords', the
+words of @pr open@ as a list); and the state files @open@ and @body@,
+and @update@, keep, as the helps name them ('pullStateFileHelp',
+'updateStateFileHelp'). The choices here: @--title@ parses at the
+command line (one line, trimmed, not empty: 'parseTitle' is the rule);
+@N@ goes through the shared pull number argument, and @update@'s
+@N...@ are its rest argument, as @watch@'s are; @FILE@ is @body@'s
+second positional, and @--current@ its other form, which posts nothing,
+so with @--dry-run@ it is a usage error ('bodySource' refuses it). The
+command lines as they are read, and their setters, are
 "AgentSessionTools.Cli.Internal.PullLine".
 -}
 module AgentSessionTools.Cli.Pull
@@ -19,16 +21,20 @@ module AgentSessionTools.Cli.Pull
     , readyCommand
     , bodyCommand
     , filesCommand
+    , updateCommand
     , openRequests
     , readyRequests
     , bodyRequests
     , bodyCurrentRequests
     , filesRequests
+    , updateRequests
     , pullStateFileHelp
+    , updateStateFileHelp
     , openExitHelp
     , readyExitHelp
     , bodyExitHelp
     , filesExitHelp
+    , updateExitHelp
     ) where
 
 import Data.Bifunctor (first)
@@ -37,15 +43,30 @@ import System.Console.CmdArgs.Explicit (Arg (..))
 
 import Data.Text qualified as T
 
+import AgentSessionTools.Cli.Internal.PullCounts
+    ( bodyCurrentRequests
+    , bodyExitHelp
+    , bodyRequests
+    , filesExitHelp
+    , filesRequests
+    , openExitHelp
+    , openRequests
+    , readyExitHelp
+    , readyRequests
+    , updateExitHelp
+    , updateRequests
+    )
 import AgentSessionTools.Cli.Internal.PullLine
     ( BodyLine (..)
     , FilesLine (..)
     , OpenLine (..)
     , ReadyLine (..)
+    , UpdateLine (..)
     , bodyNumbered
     , bodySource
     , filesNumbered
     , readyNumbered
+    , updateNumbered
     , withBase
     , withBodyDryRun
     , withBodyFile
@@ -56,7 +77,7 @@ import AgentSessionTools.Cli.Internal.PullLine
     , withReadyDryRun
     , withTitle
     )
-import AgentSessionTools.Cli.Internal.PullNumber (numberArgument, numberOf)
+import AgentSessionTools.Cli.Internal.PullNumber (numberArgument, numberOf, parsePullNumberRaw)
 import AgentSessionTools.Cli.Internal.Spec (Node, Parse, Spec (..), group, leaf, nonEmptyText, switch, valued)
 import AgentSessionTools.Cli.Types
     ( BodyOptions (..)
@@ -64,22 +85,17 @@ import AgentSessionTools.Cli.Types
     , FilesOptions (..)
     , OpenOptions (..)
     , ReadyOptions (..)
+    , UpdateOptions (..)
     )
-import AgentSessionTools.Exit (Exit (..))
-import AgentSessionTools.GitHub.Effect.PullWrites (createPullRequests, markReadyRequests, replaceBodyRequests)
-import AgentSessionTools.GitHub.Effect.Pulls
-    ( getFilesRequests
-    , getPullRequests
-    , listMyOpenPullsRequests
-    , listOpenPullsFromHeadRequests
-    )
+import AgentSessionTools.GitHub.Effect.Pulls (getPullRequests)
 import AgentSessionTools.GitHub.Pull (Title, parseTitle)
 import AgentSessionTools.GitHub.Types (Branch, Readiness (..), parseBranch)
 import AgentSessionTools.GitHub.Write (WriteMode (..))
 import AgentSessionTools.Pull.Types (bodyLimit, currentBodyShown)
+import AgentSessionTools.Pull.Update.Types (gainedShown)
 
 
--- | @pr@: the four commands.
+-- | @pr@: the five commands.
 pr :: Node
 pr =
     group
@@ -90,13 +106,15 @@ pr =
             <> "draft, named by the profile's [scratch] patterns) added; for ready: ours, and a draft) and read "
             <> "back after the write; the file list past "
             <> "gh pr view's 100-file "
-            <> "cut. Typical use: pr open "
+            <> "cut; the base merged into a pull request's branch only after what the base gained was shown. "
+            <> "Typical use: pr open "
             <> "--title T --body FILE after the push; pr ready N when a draft is ready for review; pr body N "
             <> "--current then pr body N FILE to replace a body; pr files N before writing a body that lists the "
-            <> "files. One command's flags: pr COMMAND --help."
+            <> "files; pr update N, twice, when watch prints a behind or a CONFLICTING item. One command's flags: "
+            <> "pr COMMAND --help."
         )
-        "give a command (open, ready, body, files)"
-        [open, ready, body, files]
+        "give a command (open, ready, body, files, update)"
+        [open, ready, body, files, update]
 
 
 -- | The group's word.
@@ -156,6 +174,16 @@ bodyWord = "body"
 -- | @files@'s word.
 filesWord :: String
 filesWord = "files"
+
+
+-- | @pr update@ as one text, the form the stop lines name a command in.
+updateCommand :: Text
+updateCommand = prCommand updateWord
+
+
+-- | @update@'s word.
+updateWord :: String
+updateWord = "update"
 
 
 -- | @pr open --title T --body FILE [--base B] [--draft] [--dry-run]@.
@@ -336,10 +364,75 @@ files =
             }
 
 
+-- | @pr update [N...]@.
+update :: Node
+update =
+    leaf
+        Spec
+            { name = updateWord
+            , help =
+                "Run it when watch prints a behind or a CONFLICTING item, on pull requests N... (none given: the "
+                    <> "signed-in user's open pull requests of this repository), to bring each one's base into its "
+                    <> "branch by a local merge in its own worktree, run twice: the first call shows what the base "
+                    <> "gained, the second merges it. GitHub's merge state is read first, and a state other than "
+                    <> "BEHIND or DIRTY is skipped (UNKNOWN: GitHub is still computing it; call again later). Every "
+                    <> "pre-check runs before any write and every refusal prints at once: the pull request open, its "
+                    <> "head in this repository, a worktree here with its head branch checked out, and that worktree "
+                    <> "with no tracked change and no merge or cherry-pick in progress. Then one git fetch --no-tags "
+                    <> "of every base and head branch left, each into origin/<branch> by an explicit refspec (so a "
+                    <> "single-branch clone's too), with no prompt. In each worktree: with no merge base with "
+                    <> "origin/<base> it stops, the next command the fetch that mends a shallow clone; with HEAD "
+                    <> "holding both origin/<base> and origin/<head> and ahead of origin/<head> (a conflict resolved "
+                    <> "and committed) it pushes; holding both and at origin/<head>, it is up to date here. Else, "
+                    <> "unless the state file holds the two tips the fetch read, it prints what the base gained since "
+                    <> "the merge base, saves it with the two tips in the state file and merges nothing: the remote "
+                    <> "branch's commits HEAD lacks, the base's commits HEAD lacks (first parent, newest first), "
+                    <> "every file the base changed, each marked when the branch changed it too and when the "
+                    <> "profile's [repository] rule-paths names it, and the definitions the base added or changed in "
+                    <> "the files the profile's [repository] definitions name (without either key the report says "
+                    <> "that check did not run), the blocks cut at "
+                    <> show gainedShown
+                    <> " characters on a line boundary, the whole in the state file and under --json. Read it, then "
+                    <> "run the next command, pr update N...: with the same two tips fetched it merges origin/<head> "
+                    <> "first when HEAD lacks it, then origin/<base> (git merge --ff --no-edit, the hooks run), and "
+                    <> "pushes the branch, never forced, the pre-push hook run; a base that moved since is shown "
+                    <> "again, never merged unread. A merge that stops on a conflict names the unmerged paths and "
+                    <> "leaves the merge in progress, never pushed: resolve each path, git add it and git commit, "
+                    <> "then pr update N again to push; or git merge --abort. After a push the next command is watch "
+                    <> "N --wait. One line per pull request: updated, up to date, skipped with the state, shown, a "
+                    <> "conflict with its paths, a merge declined or a push refused with git's output, or no merge "
+                    <> "base. Nothing posts through GitHub's API; the fetch and the push are git's, so the show is "
+                    <> "the dry run. The request count per run below is one pull request named, merged and pushed: "
+                    <> "its read, the fetch and the push; a skipped one costs its read alone, a shown one its read "
+                    <> "and the fetch; each further one adds its read and its push; none named adds 1 per 100 open "
+                    <> "pull requests."
+            , exits = updateExitHelp
+            , requests = updateRequests
+            , stateFiles = updateStateFileHelp
+            , start = UpdateLine {numbers = []}
+            , flags = []
+            , arguments = ([], Just numbersArgument)
+            , finish = \_ line -> Right $ PullUpdate UpdateOptions {numbers = line.numbers}
+            }
+  where
+    numbersArgument =
+        Arg
+            { argValue = \raw line -> (`updateNumbered` line) <$> parsePullNumberRaw raw
+            , argType = "[N...]"
+            , argRequire = False
+            }
+
+
 -- | The state file @open@ and @body@ keep, as the help names it; the
 -- suite ties it to the path rule 'AgentSessionTools.Pull.State.pullStateFile'.
 pullStateFileHelp :: String
 pullStateFileHelp = "pulls/<pr>.json"
+
+
+-- | The state file @update@ keeps, as the help names it; the suite ties
+-- it to the path rule 'AgentSessionTools.Pull.State.updateStateFile'.
+updateStateFileHelp :: String
+updateStateFileHelp = "updates/<pr>.json"
 
 
 -- | @T@ through 'parseTitle'; refused in the parser's words.
@@ -371,98 +464,3 @@ fileArgument set =
         }
   where
     noFile = "FILE is the file holding the new body, not an empty name"
-
-
--- | The requests one @open@ run makes: the listing of open pull
--- requests from the branch (one request, never paged: one at most is
--- open from a head into a base), the post and the read-back.
-openRequests :: Int
-openRequests = listOpenPullsFromHeadRequests + createPullRequests + getPullRequests
-
-
--- | The requests one @ready@ run makes: the search (its argument is a
--- match count: one match, so one page, which holds up to 100 of the
--- user's open pull requests), the mutation and the read-back.
-readyRequests :: Int
-readyRequests = listMyOpenPullsRequests 1 + markReadyRequests + getPullRequests
-
-
--- | The requests one @body N FILE@ run makes when it posts: the read,
--- the replace and the read-back; the read alone when the body is
--- unchanged.
-bodyRequests :: Int
-bodyRequests = getPullRequests + replaceBodyRequests + getPullRequests
-
-
--- | The requests one @body N --current@ run makes: the read.
-bodyCurrentRequests :: Int
-bodyCurrentRequests = getPullRequests
-
-
--- | The requests one @files@ run makes on a pull request of up to 100
--- files: one page (its argument is a file count: one file, so one
--- page); each further 100 adds one.
-filesRequests :: Int
-filesRequests = getFilesRequests 1
-
-
--- | @open@'s exits with what each means here: every exit
--- 'AgentSessionTools.Pull.Types.pullOpenExit',
--- 'AgentSessionTools.Pull.Types.pullOpenRefusalExit' and, for a write
--- GitHub refused or a read-back that differs,
--- 'AgentSessionTools.Pull.Failure.pullErrorExit' produce is in this
--- list.
-openExitHelp :: [(Exit, String)]
-openExitHelp =
-    writeExitHelp "the pull request opened and read back as planned, or a dry run reported the request" ""
-
-
--- | @ready@'s exits with what each means here: every exit
--- 'AgentSessionTools.Pull.Types.pullReadyExit',
--- 'AgentSessionTools.Pull.Types.pullReadyRefusalExit' and
--- 'AgentSessionTools.Pull.Failure.pullErrorExit' produce is in this
--- list.
-readyExitHelp :: [(Exit, String)]
-readyExitHelp =
-    writeExitHelp "the draft marked ready and read back as ready, or a dry run reported the request" $
-        ": not ours, not open, or no such pull request (the one search cannot tell a missing number from "
-            <> "another's; no read of the number asks GitHub)"
-
-
--- | @body@'s exits with what each means here: every exit
--- 'AgentSessionTools.Pull.Types.pullBodyExit',
--- 'AgentSessionTools.Pull.Types.pullBodyCurrentExit',
--- 'AgentSessionTools.Pull.Types.pullBodyRefusalExit' and
--- 'AgentSessionTools.Pull.Failure.pullErrorExit' produce is in this
--- list.
-bodyExitHelp :: [(Exit, String)]
-bodyExitHelp =
-    writeExitHelp
-        ( "the body replaced and read back as planned, unchanged with nothing sent, read under --current, or a dry "
-            <> "run reported the request"
-        )
-        ""
-
-
--- | @files@'s exits with what each means here: the one exit
--- 'AgentSessionTools.Pull.Types.pullFilesExit' produces is in this list.
-filesExitHelp :: [(Exit, String)]
-filesExitHelp = [(Done, "the files printed")]
-
-
--- | The exits a writing command shares, with what done means for it and
--- the clause its refusal adds (empty for none).
-writeExitHelp :: String -> String -> [(Exit, String)]
-writeExitHelp done refused =
-    [ (Done, done)
-    ,
-        ( Refused
-        , "a pre-check refused before any write (the stop line names each"
-            <> refused
-            <> "), or GitHub refused the write; the stop line names the next command when one exists"
-        )
-    ,
-        ( ReadBackDiffers
-        , "written, but the read-back differs from the plan in the fields named: check the pull request by hand"
-        )
-    ]

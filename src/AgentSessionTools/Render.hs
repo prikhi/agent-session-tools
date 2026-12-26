@@ -9,6 +9,7 @@ the stop lines ("AgentSessionTools.Render.Stop" and, for the @checks@,
 @pr@, @transcript@, @census@ and @commit@ commands,
 "AgentSessionTools.Render.Stop.Checks",
 "AgentSessionTools.Render.Stop.Pull",
+"AgentSessionTools.Render.Stop.PullUpdate",
 "AgentSessionTools.Render.Stop.Transcript",
 "AgentSessionTools.Render.Stop.Census" and
 "AgentSessionTools.Render.Stop.Commit") and the JSON form of a report
@@ -36,6 +37,7 @@ module AgentSessionTools.Render
     , renderPullBody
     , renderPullBodyCurrent
     , renderPullFiles
+    , renderPullUpdate
     , renderUsage
     , renderTurns
     , renderScripts
@@ -67,6 +69,8 @@ module AgentSessionTools.Render
     , pullOpenRefusalStop
     , pullReadyRefusalStop
     , pullBodyRefusalStop
+    , pullUpdateStop
+    , pullUpdateRefusalStops
     , transcriptStop
     , scriptsStop
     , commandsStop
@@ -92,6 +96,7 @@ import AgentSessionTools.Pull.Render
     , renderPullFiles
     , renderPullOpen
     , renderPullReady
+    , renderPullUpdate
     )
 import AgentSessionTools.Render.Stop
     ( Stop (..)
@@ -124,6 +129,7 @@ import AgentSessionTools.Render.Stop.Pull
     , pullReadyRefusalStop
     , pullStop
     )
+import AgentSessionTools.Render.Stop.PullUpdate (pullUpdateRefusalStops, pullUpdateStop)
 import AgentSessionTools.Render.Stop.Transcript (transcriptStop)
 import AgentSessionTools.Scan.Render (renderScan)
 import AgentSessionTools.Threads.Render (renderThreads)

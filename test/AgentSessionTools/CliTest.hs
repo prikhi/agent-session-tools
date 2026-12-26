@@ -78,6 +78,9 @@ import AgentSessionTools.Cli.Pull
     , readyCommand
     , readyExitHelp
     , readyRequests
+    , updateCommand
+    , updateExitHelp
+    , updateRequests
     )
 import AgentSessionTools.Cli.Threads (threadsExitHelp, threadsRequests)
 import AgentSessionTools.Cli.Transcript (turnsExitHelp, turnsRequests, usageExitHelp, usageRequests)
@@ -96,6 +99,7 @@ import AgentSessionTools.Cli.Types
     , RerunOptions (..)
     , Shared (..)
     , ThreadsOptions (..)
+    , UpdateOptions (..)
     , WaitOptions (..)
     , WatchOptions (..)
     )
@@ -264,7 +268,8 @@ lawTests =
         requestsIn <$> helpOf ["pr", "ready"] @?= Just readyRequests
         requestsIn <$> helpOf ["pr", "body"] @?= Just bodyRequests
         requestsIn <$> helpOf ["pr", "files"] @?= Just filesRequests
-        (openRequests, readyRequests, bodyRequests, bodyCurrentRequests) @?= (3, 3, 3, 1)
+        requestsIn <$> helpOf ["pr", "update"] @?= Just updateRequests
+        (openRequests, readyRequests, bodyRequests, bodyCurrentRequests, updateRequests) @?= (3, 3, 3, 1, 3)
         requestsIn <$> helpOf ["transcript", "usage"] @?= Just usageRequests
         requestsIn <$> helpOf ["transcript", "turns"] @?= Just turnsRequests
         (usageRequests, turnsRequests) @?= (0, 0)
@@ -274,8 +279,9 @@ lawTests =
         requestsIn <$> helpOf ["commit"] @?= Just commitRequests
         commitRequests @?= 0
     , testCase "commit's stop lines name the command commit" $ commitCommand @?= "commit"
-    , testCase "the stop lines' command texts are pr then the leaf's word: pr open, pr ready, pr body, pr files" $
-        [openCommand, readyCommand, bodyCommand, filesCommand] @?= ["pr open", "pr ready", "pr body", "pr files"]
+    , testCase "the stop lines' command texts are pr then the leaf's word: pr open, ready, body, files, update" $
+        [openCommand, readyCommand, bodyCommand, filesCommand, updateCommand]
+            @?= ["pr open", "pr ready", "pr body", "pr files", "pr update"]
     , testCase "the stop lines' command texts are census then the leaf's word: census scripts, census commands" $
         [scriptsCommand, commandsCommand] @?= ["census scripts", "census commands"]
     , testCase "the exits each help lists are the one list in the command's spec module, in order" $ do
@@ -297,7 +303,7 @@ lawTests =
         map (codeOf . fst) watchExitHelp @?= [0, 4]
         forM_ prLists $ \(commandWord, list) ->
             assertEqual commandWord (Just $ map (codeOf . fst) list) $ helpOf ["pr", commandWord] >>= codesIn
-        map (map (codeOf . fst) . snd) prLists @?= [[0, 3, 5], [0, 3, 5], [0, 3, 5], [0]]
+        map (map (codeOf . fst) . snd) prLists @?= [[0, 3, 5], [0, 3, 5], [0, 3, 5], [0], [0, 1, 3, 5]]
         forM_ transcriptLists $ \(commandWord, list) ->
             assertEqual commandWord (Just $ map (codeOf . fst) list) $ helpOf ["transcript", commandWord] >>= codesIn
         map (map (codeOf . fst) . snd) transcriptLists @?= [[0], [0]]
@@ -605,14 +611,20 @@ lawTests =
         , ("forget", forgetExitHelp)
         ]
     checksLists = [("status", checksStatusExitHelp), ("classify", classifyExitHelp), ("rerun", rerunExitHelp)]
-    prLists = [("open", openExitHelp), ("ready", readyExitHelp), ("body", bodyExitHelp), ("files", filesExitHelp)]
+    prLists =
+        [ ("open", openExitHelp)
+        , ("ready", readyExitHelp)
+        , ("body", bodyExitHelp)
+        , ("files", filesExitHelp)
+        , ("update", updateExitHelp)
+        ]
     transcriptLists = [("usage", usageExitHelp), ("turns", turnsExitHelp)]
     censusLists = [("scripts", scriptsExitHelp), ("commands", commandsExitHelp)]
 
 
 -- | The pr group's command words, in help order.
 prWords :: [String]
-prWords = ["open", "ready", "body", "files"]
+prWords = ["open", "ready", "body", "files", "update"]
 
 
 -- | The transcript group's command words, in help order.
@@ -805,6 +817,8 @@ table =
         )
     , (["pr", "body", "7", "--current"], plain $ PullBody $ bodyOf 7 CurrentBody)
     , (["pr", "files", "7"], plain $ PullFiles FilesOptions {number = PullNumber 7})
+    , (["pr", "update"], plain $ PullUpdate UpdateOptions {numbers = []})
+    , (["pr", "update", "9", "7"], plain $ PullUpdate UpdateOptions {numbers = [PullNumber 9, PullNumber 7]})
     ,
         ( ["--profile", "p", "--json", "pr", "files", "7"]
         , Invocation (Shared (Just $ ProfileName "p") True) $ PullFiles FilesOptions {number = PullNumber 7}
@@ -1084,6 +1098,8 @@ refusals =
     , refused "pr body refuses an empty FILE" "FILE is the file holding the new body" ["pr", "body", "7", ""] body'
     , refused "pr files needs N" "give N, the pull request's number" ["pr", "files"] ["pr", "files"]
     , refused "pr files takes one N" "8" ["pr", "files", "7", "8"] ["pr", "files"]
+    , refused "pr update's N is a pull request number" "N" ["pr", "update", "7", "x"] ["pr", "update"]
+    , refused "pr update takes no --dry-run" "dry-run" ["pr", "update", "7", "--dry-run"] ["pr", "update"]
     , refused "transcript needs a command" "usage" ["transcript"] ["transcript"]
     , refused
         "transcript usage needs SESSION"
@@ -1197,6 +1213,7 @@ invocations = do
             , PullReady <$> (ReadyOptions <$> numbers <*> Gen.element [minBound .. maxBound])
             , PullBody <$> (BodyOptions <$> numbers <*> bodySources)
             , PullFiles . FilesOptions <$> numbers
+            , PullUpdate . UpdateOptions <$> Gen.list (Range.linear 0 3) numbers
             , TranscriptUsage . UsageOptions <$> sessionRefs
             , TranscriptTurns <$> (TurnsOptions <$> sessionRefs <*> Gen.maybe times <*> Gen.maybe turnCounts)
             , CensusScripts . ScriptsOptions <$> Gen.maybe word
@@ -1310,6 +1327,7 @@ render invocation =
                 FromFile held -> [held.path] <> ["--dry-run" | held.mode == DryRun]
                 CurrentBody -> ["--current"]
         PullFiles options -> ["pr", "files", show options.number.unPullNumber]
+        PullUpdate options -> ["pr", "update"] <> map (show . (.unPullNumber)) options.numbers
         TranscriptUsage options -> ["transcript", "usage", sessionWord options.session]
         TranscriptTurns options ->
             ["transcript", "turns", sessionWord options.session]

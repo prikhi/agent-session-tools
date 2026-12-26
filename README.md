@@ -110,14 +110,17 @@ Eleven commands exist today:
 - `watch`: what changed on the pull requests you follow since the last
   poll, each item once: new comments, a review bot's edited comment, reviews,
   line comments, threads resolved or unresolved, the head moved, the
-  required checks' summary, the mergeable value, a close, a merge, a reopen;
+  required checks' summary, the mergeable value, the pull request behind
+  its base (once per head, followed by the `pr update N` line, as a
+  conflict is), a close, a merge, a reopen;
   a pull request's first poll prints the required checks' summary and the
   mergeable value as they stand. `watch N...` polls the pull requests
   named; `watch` alone polls your open pull requests; `watch N --since TIME`
   widens the window back to TIME, never forward; `watch N --wait` polls
   until a decision (`--wake decisions`, the default: a review approving or
   requesting changes, the required checks all passing or skipping, a check
-  newly red, a conflict, a close or a merge) or any item (`--wake all`),
+  newly red, a conflict, the pull request behind its base, a close or a
+  merge) or any item (`--wake all`),
   under a bound (`--bound SECS`), exits 4 on the bound with the news held
   so far, and ends at once, exit 0, when no watched pull request is open.
   Call a wait as the gate's wait is called, one foreground command with the
@@ -147,7 +150,18 @@ Eleven commands exist today:
   added and deleted, past the 100-file cut of `gh pr view --json files` (on
   a pull request of more than 100 files, `gh pr view N --json files --jq
   '.files | length'` prints 100). Every refusal prints at once; `--dry-run`
-  reports the exact request.
+  reports the exact request. `pr update [N...]` brings each pull request's
+  base into its branch (none named: your open pull requests) when GitHub
+  reads it behind its base or in conflict, by a local merge in the
+  worktree that has its branch checked out, never a rebase and never a
+  force: the first call fetches the base and the head and prints what the
+  base gained since the merge base (the commits, the files both sides
+  changed, the rule files and the definitions the profile's
+  `[repository] rule-paths` and `definitions` name) and merges nothing;
+  the next call, with the same tips fetched, merges the remote branch,
+  then the base, and pushes, the pre-push hook run. A conflict stops that
+  pull request with its paths named and the merge left for you; a base
+  that moved since the show is shown again.
 - `transcript`: a session's own transcript, read from the jsonl the
   harness keeps and its subagents dir. `transcript usage SESSION` answers
   what the session cost: its tokens per model over its jsonl and every

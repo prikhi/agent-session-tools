@@ -48,6 +48,8 @@ import AgentSessionTools.GitHub.Activity
     , Comment (..)
     , Conversation (..)
     , HeadChecks (..)
+    , HeadRepository (..)
+    , PullBranches (..)
     , Requirement (..)
     , Review (..)
     , ReviewThread (..)
@@ -95,6 +97,7 @@ import AgentSessionTools.GitHub.Internal.Wire
     , readyMutation
     )
 import AgentSessionTools.GitHub.Internal.Wire.Activity (PullFacts (..), atPullRequest, decodeReviewThread)
+import AgentSessionTools.GitHub.Internal.Wire.Branches (decodeBranchesReply)
 import AgentSessionTools.GitHub.Internal.Wire.Checks (ChecksReply (..), decodeChecksReply, headChecksOf)
 import AgentSessionTools.GitHub.Internal.Wire.Conversation
     ( ConversationReply (..)
@@ -151,6 +154,7 @@ tests =
         , writes
         , conversation
         , checksReply
+        , branchesReply
         , runs
         , buckets
         ]
@@ -417,6 +421,38 @@ conversation =
             noReviews <- editFile "conversation.json" ["data", "repository", "pullRequest"] $ KeyMap.delete "reviews"
             failsNaming "reviews" (atData decodeConversationReply) noReviews
         ]
+
+
+-- | The branches reply: the pull request's facts with no connection. The
+-- fixture (@pull-branches.json@) is derived from the checks reply's
+-- shape (@checks-reply.json@): its facts alone, its @commits@ object
+-- left out as the read's flags leave every connection out, the merge
+-- state @BEHIND@.
+branchesReply :: TestTree
+branchesReply =
+    testGroup
+        "the branches reply"
+        [ testCase "the state, the head branch and its commit, the head's repository, the base and the merge state" $ do
+            found <- decodeFile "pull-branches.json" $ atData decodeBranchesReply
+            found
+                @?= PullBranches
+                    { state = Open
+                    , head = PullHead {branch = branch "topic", sha = headOfFixture}
+                    , headRepository = HeadInThisRepository
+                    , base = branch "main"
+                    , mergeState = MergeBehind
+                    }
+        , testCase "a head in another repository; a reply without headRefName or isCrossRepository fails naming it" $ do
+            let at = ["data", "repository", "pullRequest"]
+            forked <- editFile "pull-branches.json" at $ KeyMap.insert "isCrossRepository" (Aeson.Bool True)
+            ((.headRepository) <$> parseEither (atData decodeBranchesReply) forked) @?= Right HeadInAnotherRepository
+            editFile "pull-branches.json" at (KeyMap.delete "headRefName")
+                >>= failsNaming "headRefName" (atData decodeBranchesReply)
+            editFile "pull-branches.json" at (KeyMap.delete "isCrossRepository")
+                >>= failsNaming "isCrossRepository" (atData decodeBranchesReply)
+        ]
+  where
+    headOfFixture = either (error . T.unpack) id $ parseSha "20e4cdf1a8545b17192cbf8363c43700e5db2565"
 
 
 -- | The checks reply: the facts and the rollup's six contexts, and the

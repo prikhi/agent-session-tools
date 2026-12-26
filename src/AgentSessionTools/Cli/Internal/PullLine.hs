@@ -1,5 +1,5 @@
 {- | What a @pr@ command line holds as it is read: one record per leaf
-('OpenLine', 'ReadyLine', 'BodyLine', 'FilesLine'), each a line so far
+('OpenLine', 'ReadyLine', 'BodyLine', 'FilesLine', 'UpdateLine'), each a line so far
 (the shared options aside), with a setter per flag or argument.
 'bodySource' says where @body@ takes the body from once its line is
 whole: the file, or GitHub's body under @--current@. The setters rebuild
@@ -12,6 +12,7 @@ module AgentSessionTools.Cli.Internal.PullLine
     , ReadyLine (..)
     , BodyLine (..)
     , FilesLine (..)
+    , UpdateLine (..)
 
       -- * The setters
     , withTitle
@@ -26,6 +27,7 @@ module AgentSessionTools.Cli.Internal.PullLine
     , withCurrent
     , withBodyDryRun
     , filesNumbered
+    , updateNumbered
     , bodySource
     ) where
 
@@ -74,6 +76,10 @@ data BodyLine = BodyLine
 
 -- | A @files@ line so far: @N@, once read.
 newtype FilesLine = FilesLine {number :: Maybe PullNumber}
+
+
+-- | An @update@ line so far: the numbers read, in order.
+newtype UpdateLine = UpdateLine {numbers :: [PullNumber]}
 
 
 -- | An open line with @--title@ read.
@@ -171,6 +177,11 @@ withBodyDryRun on line =
 -- | A files line with @N@ read.
 filesNumbered :: PullNumber -> FilesLine -> FilesLine
 filesNumbered number _ = FilesLine {number = Just number}
+
+
+-- | An update line with one more @N@ read.
+updateNumbered :: PullNumber -> UpdateLine -> UpdateLine
+updateNumbered number line = UpdateLine {numbers = line.numbers <> [number]}
 
 
 -- | Where @body@ takes the body from, by its line: the file, or GitHub's
