@@ -407,10 +407,15 @@ boundHelp table =
         <> "; from "
         <> ceiling'
         <> " up, run the call as a background command, a Bash call with run_in_background or a REPL "
-        <> "command with a timeout of a few seconds ("
+        <> "command with a timeout of a few seconds, past which the harness moves it to the background "
+        <> "and reports its end; under "
         <> ceiling'
-        <> " s is the most one foreground tool call may run under the agent's harness, and a foreground "
-        <> "bound leaves room for the last poll's reads); more than "
+        <> ", as one foreground command with the command timeout at "
+        <> show (harnessCeiling.unSeconds * 1000)
+        <> " ms ("
+        <> ceiling'
+        <> " s is the most one foreground tool call may run under the agent's harness), with room left "
+        <> "for the wait's last read; more than "
         <> longest
         <> " is a usage error, exit 2."
   where

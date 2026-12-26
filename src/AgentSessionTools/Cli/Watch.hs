@@ -126,11 +126,14 @@ watch =
                         <> " ms) and a bound that leaves room for the last poll's reads, or, with --bound at or over "
                         <> show harnessCeiling.unSeconds
                         <> ", as one background command (a Bash call with run_in_background, or a REPL command with "
-                        <> "a timeout of a few seconds). Under --wait a read that fails for the network, a server "
+                        <> "a timeout of a few seconds, past which the harness moves it to the background), whose end "
+                        <> "the harness reports. Under --wait a read that fails for the network, a server "
                         <> "error (5xx), a search GitHub cut short or a listing that changed while read is read again "
                         <> "at the next poll; if the read is still failing when the bound comes, the wait ends with "
                         <> "that failure, exit 6, printing and saving nothing, and a later call reads again from the "
-                        <> "state saved before. Any other failure, a rate limit among them, ends the wait at once"
+                        <> "state saved before. Any other failure, a rate limit the request layer did not wait out "
+                        <> "among them (its stop line names GitHub's wait), ends the wait at once, exit 2 for a pull "
+                        <> "request GitHub does not have, else 6, printing and saving nothing"
                     )
                     withWait
                 , valued

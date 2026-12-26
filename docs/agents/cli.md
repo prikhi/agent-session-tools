@@ -189,12 +189,16 @@ becomes a process code.
     bound comes with a read still failing, the wait ends with that failure
     (exit 6: the search's, or the first failed pull request's in number
     order), and when an item wakes it beside a failed read, it ends on the
-    wake. Any other failure, a rate limit among them (GitHub asks a client
-    not to read again before the limit's reset), ends the wait at once,
-    and so does any failure under a single poll (no `--wait`), each with
-    its exit (2 for a pull request GitHub does not have, else 6). A wait
-    that ends with a failure prints and writes nothing; a later call reads
-    the pull requests again from the state saved before.
+    wake. Any other failure ends the wait at once, and so does any
+    failure under a single poll (no `--wait`), each with its exit (2 for
+    a pull request GitHub does not have, else 6). A rate limit is such a
+    failure: the request layer waits out a short one, and a longer one
+    ends the wait, its stop line naming the wait GitHub stated, after
+    which the next call is made (GitHub's page "Best practices for using
+    the REST API", section "Handle rate limit errors appropriately": no
+    retry before the reset). A wait that ends with a failed read prints
+    and writes nothing; a later call reads the pull requests again from
+    the state saved before.
 - A wait names the event it waits for, has a bound (`--bound SECS`, else
   the profile's `bound-seconds` in the command's table, `[gate]` or
   `[watch]`), ends on the event, and on the bound exits 4 with the state
@@ -217,8 +221,12 @@ becomes a process code.
 - The agent calls a waiting command as one foreground command with the
   harness's command timeout at 600000 ms and no `--bound` (the profile's
   bound, 540 in the example profile) or one under 600 that leaves room
-  for the last poll's reads (a read that gets no reply runs about 90 s
-  before it fails), and calls again on 4. Settled by a spike; its
+  for the last poll's reads, and calls again on 4. The example's 540
+  leaves 60 s, room for reads that answer; a read at the last poll that
+  gets no reply (about 90 s before it fails) or waits out a rate limit
+  (up to two minutes, twice) can carry the call past the ceiling, where
+  the harness stops it, nothing saved, and the next call reads again from
+  the state saved before. Settled by a spike; its
   receipts are the entry "The waiting rule is settled by a spike" in
   `docs/agents/decisions.md`. With `--bound` at or over 600 it calls the
   command as one background command instead, whose end the harness
@@ -667,13 +675,13 @@ What a poll of `gate wait` sees, the first row that fits winning:
     the reviews and line comments reported by url, and the head the last
     `behind` item was reported at, `behindReportedHead`, a key a
     version-1 file may lack), and the seen
-    baselines, written at every poll that read the pull request, since a
+    baselines, taken at every poll that read the pull request, since a
     change against them is the news (the pull request's state, the
     threads' last seen resolution, the last head, the required checks'
     vendor facts, never a bucket, and the last known mergeable value);
-    written whole at the end of every run that ended without a failure,
-    for each pull request a poll of the run read (one whose every read
-    failed keeps its file as it was).
+    written whole at the end of every run that ended without a failed
+    read, for each pull request a poll of the run read (one whose every
+    read failed keeps its file as it was).
   - `gates/<name>.json`: a gate's launch record, which the supervisor
     writes and every gate command reads.
   - `checks/<pr>.json`: a pull request's saved classifications (one per

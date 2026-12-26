@@ -383,6 +383,11 @@ waitTests =
             ((result, _, _, waits), events) = watchLoggedOn mixed $ input [8, 9] Nothing decisions
         result @?= Left (ActivityUnread ActivityUnreadData {number = PullNumber 9, failure = Challenged})
         (waits, events) @?= ([], [failedOf 8 connectionRefused WaitEndedFirst])
+    , testCase "the search read again waits what is left to the bound: a bound no multiple of the poll" $ do
+        let failing = world {failOn = serverErrorOn (== ListedMyOpenPulls)}
+            hundred = WaitFor WaitSettings {bound = Just $ Seconds 100, wake = DecisionsOnly}
+            (result, _, calls, waits) = watchOn failing $ input [] Nothing hundred
+        (result, waits, length calls) @?= (Left $ OpenPullsUnlisted $ ServerError 502, [60, 40], 3)
     , testCase "a search failing under --wait for a reason that will not pass ends the wait at once" $ do
         let refusedSearch = world {failOn = \call -> if call == ListedMyOpenPulls then Just Challenged else Nothing}
             (result, _, calls, waits) = watchOn refusedSearch $ input [] Nothing decisions

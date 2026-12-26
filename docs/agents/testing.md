@@ -187,17 +187,22 @@
   differ, a read consuming one only when it answers) are
   `test/AgentSessionTools/GitHub/Fake.hs`, inside the GitHub fence, so the
   window cut and the conversation's sort are reached as the real
-  interpreter reaches them. A call these fakes answer may fail before it
-  answers, by three fields of the world: `blockedBy` fails every call,
-  `failOn` fails every call of the kinds it names, each time, and
-  `callFailures` gives the successive calls their entries in order, one
-  each (an entry `Nothing` leaves the call to the other two fields and
-  the world, a failure fails it; once spent, it fails none), which is how
-  a test makes one read fail and the next answer; a failed call is still
-  logged and changes nothing the world holds, and a record the world does
-  not hold answers `NotFound`. The fake git's fetch and push take none of
-  the three: their answers are their own fields (`fetchRefused`,
-  `pushAnswers`), fixed for the run.
+  interpreter reaches them. A scripted list (`activityReads`,
+  `pullReads`) repeats its last entry, and a pull request with no list,
+  or an empty one, answers from the held record (`activity`, `pulls`). A
+  call these fakes answer may fail before it answers, by three fields of
+  the world, the first that fails it winning: `blockedBy` fails every
+  call; the call's entry of `callFailures`, which gives the successive
+  calls their entries in order, one each and taken by the call whether
+  it fails or not (an entry `Nothing` leaves the call to `failOn` and the
+  world, a failure fails it; once spent, it fails none), which is how a
+  test makes one read fail and the next answer; and `failOn`, which fails
+  every call it matches, by the call and its arguments, each time. A
+  failed call is still logged and changes nothing else the world holds; a
+  record the world does not hold answers `NotFound`, and a listing that
+  holds none answers empty. The fake git's fetch and push take none of
+  the three: their answers are the fake checkout's own fields
+  (`fetchRefused`, `pushAnswers`), fixed for the run.
 - The fixture server (`test/AgentSessionTools/Fixture.hs`): a local warp
   server the real request layer talks to; each test gives a handler, and the
   server records every request it receives with its body, so a test checks
@@ -366,7 +371,8 @@
   after its one poll; a mixed set waiting on; a standing red not waking,
   a second red and a head move waking; a read that fails for a reason
   that may pass read again at the next poll, logged, its held items kept,
-  never taken for a close, and ending the wait at the bound; a later
+  never taken for a close, and ending the wait at the bound, the first of
+  two failing reads in number order; a wake beside a failed read; a later
   lasting failure, the step timed from the end of the reads, the search
   read again), `--since`, the saved start the whole second before the
   start of the last poll that read the pull request, the request counts,

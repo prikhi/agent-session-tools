@@ -168,10 +168,10 @@ data Polled = Polled
 -- fails for a reason that will not pass, or under 'PollOnce', ends the
 -- run at once ('OpenPullsUnlisted', 'ActivityUnread'), the reads of
 -- that poll that failed before it logged first. A run that ends with a
--- failure prints nothing and writes nothing, since a held item's mark is
--- in the carried state and a write without the print would mark it
--- reported unseen; a later call reads the pull requests again from the
--- state saved before. The window does not advance within the run; the
+-- failed read prints nothing and writes nothing, since a held item's
+-- mark is in the carried state and a write without the print would mark
+-- it reported unseen; a later call reads the pull requests again from
+-- the state saved before. The window does not advance within the run; the
 -- record of reported items, not the window, stops a repeat. Every state
 -- file of a pull request read in the run is written whole at the end,
 -- its @since@ the whole second before the start of the last poll that

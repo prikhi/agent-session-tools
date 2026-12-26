@@ -243,8 +243,9 @@ apiFailureExit = \case
 -- later may answer: the network gave no reply ('NoReply'), GitHub's
 -- server failed ('ServerError', a 5xx), GitHub's search timed out
 -- ('SearchIncomplete', which its reply marks), or a listing changed
--- while it was walked ('CountMismatch', 'PageCountMismatch': its pages
--- held more or fewer entries than GitHub stated). Every other failure
+-- while it was walked ('CountMismatch': its pages held another count of
+-- entries than GitHub stated; 'PageCountMismatch': another count of
+-- pages than its first reply named). Every other failure
 -- says something a read again does not change: the path, the token, the
 -- reply's shape, a link GitHub should not have sent, or a write GitHub
 -- refused; and a rate limit ('RateLimited') is not to be read again

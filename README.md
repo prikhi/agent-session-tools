@@ -129,18 +129,21 @@ Eleven commands exist today:
   search GitHub cut short or a listing that changed while read is read
   again at the next poll, and ends the wait (exit 6, its stop line saying
   what failed) only if it is still failing when the bound comes; any
-  other failure, a rate limit among them, ends the wait at once (exit 2
-  for a pull request GitHub does not have, else 6), as any failure of a
-  single poll does. Call a wait as the gate's wait is called, one
-  foreground command with the tool timeout at its ceiling (600000 ms) and
-  no `--bound` or one under 600 that leaves room for the last poll's
-  reads:
+  other failure ends the wait at once (exit 2 for a pull request GitHub
+  does not have, else 6), as any failure of a single poll does; after a
+  rate limit the request layer did not wait out, call again once the wait
+  its stop line names has passed, and after exit 6 call again when what
+  the stop line names is mended. Call a wait as the gate's wait is called,
+  one foreground command with the tool timeout at its ceiling (600000 ms)
+  and no `--bound` or one under 600 that leaves room for the last poll's
+  reads (the example's 540 leaves 60 s, room for reads that answer, not
+  for one that gets no reply):
   [docs/use/gate-and-ps.md](docs/use/gate-and-ps.md#the-three-rules-under-a-tool-timeout);
   for a pull request whose checks run longer, give `--bound` from 600 to
   7200 and run the call as one background command (a Bash call with
   `run_in_background`, or a REPL command with a timeout of a few seconds
   of its own, which moves it to the background), whose end the harness
-  reports.
+  reports; its `next:` line keeps the `--bound`, so run it the same way.
 - `pr`: the pull request writes, each after its pre-checks; `open`,
   `ready` and `body` post to GitHub through its API, and `update` pushes
   through git, each reading its write back after.

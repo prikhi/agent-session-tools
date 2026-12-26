@@ -32,10 +32,11 @@ definitions = [{ files = "\\.hs$", pattern = "^[a-z][A-Za-z0-9_']* ::" }]
 bots = ["example-bot[bot]"]
 # Seconds between polls under --wait, and the default bound, which must be
 # under 600, the harness's ceiling (its Bash tool documents its timeout
-# parameter as at most 600000 ms for a foreground command), with room left
-# for the last poll's reads. One call of watch --wait may give --bound in its
-# place, 600 to 7200 for a call run as a background command. The state
-# carries the window across calls.
+# parameter as at most 600000 ms for a foreground command); 540 leaves 60 s
+# for the last poll's reads that answer, not for one that gets no reply. A
+# call of watch --wait may give --bound (1 to 7200) in its place, 600 or
+# more only for a call run as a background command. The state carries the
+# window across calls.
 poll-seconds = 60
 bound-seconds = 540
 
