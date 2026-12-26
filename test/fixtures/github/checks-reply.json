@@ -8,6 +8,7 @@
         "headRefOid": "20e4cdf1a8545b17192cbf8363c43700e5db2565",
         "baseRefName": "main",
         "mergeable": "UNKNOWN",
+        "mergeStateStatus": "UNKNOWN",
         "url": "https://github.test/example-org/example-repo/pull/7",
         "commits": {
           "nodes": [

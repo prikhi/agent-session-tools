@@ -301,10 +301,12 @@
   fakes through its public surface over two pull requests whose state
   files from an earlier poll lie on the fake disk (so the first poll shows
   edits and head moves) and one never polled: the report and its two
-  goldens (`watch.json` on the first poll, seven kinds;
+  goldens (`watch.json` on the first poll, eight kinds;
   `watch-later-poll.json` on a later poll, the thread change, the close,
-  the merge and the reopening: the eleven kinds across the two), the
+  the merge and the reopening: the twelve kinds across the two), the
   state file's (`watch-state.json`), the second poll reporting nothing,
+  the behind item through a push and again and from a version-1 state
+  file lacking its mark,
   the wait on the fake clock (woken by an approval; the bound with the
   held items, exit 4, the waits' sum; a set with nothing open ending
   after its one poll; a mixed set waiting on; a standing red not waking,

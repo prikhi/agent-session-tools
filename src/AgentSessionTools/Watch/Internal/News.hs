@@ -2,7 +2,8 @@
 facts ('PollFacts', what the poll saw) are news against the state saved,
 and the state the poll leaves ('newsOf'); one function per kind of news
 (a conversation comment, a review, a line comment, a thread, the head,
-the required checks, the mergeable value, the pull request's state),
+the required checks, the mergeable value, the merge state, the pull
+request's state),
 each a classification as ordered alternatives, the first clause that
 fits winning; the required checks' summary against those seen
 ('checkSummary'); and the merge of a wait's held items with a poll's
@@ -20,6 +21,7 @@ module AgentSessionTools.Watch.Internal.News
     , headNews
     , checksNews
     , mergeNews
+    , behindNews
     , pullStateNews
     , checkSummary
     ) where
@@ -48,6 +50,7 @@ import AgentSessionTools.GitHub.Checks (bucketOf, isRed)
 import AgentSessionTools.GitHub.Pull (PullState (..))
 import AgentSessionTools.GitHub.Types
     ( Login
+    , MergeStateStatus (..)
     , MergeableState (..)
     , PullNumber
     , ThreadResolution (..)
@@ -102,7 +105,8 @@ data PollFacts = PollFacts
 -- @[watch] bots@. The state left: the reported marks (a comment's url
 -- with its @updatedAt@, a review's or a line comment's url) of every
 -- comment, review and line comment this poll reports added, a comment's
--- mark replaced when it is reported again; the baselines (the pull
+-- mark replaced when it is reported again, and the head read as the
+-- @behind@ mark when this poll reports a @behind@ item; the baselines (the pull
 -- request's state, every thread's resolution, the head, the required
 -- checks' facts, a known mergeable value) as seen now; the poll's start
 -- left for the caller to set ('AgentSessionTools.Watch.State.withSince').
@@ -130,7 +134,9 @@ newsOf bots saved poll = (PullNews {number = poll.number, title = activity.title
                 <> maybeToList (headNews poll.polledAt saved activity)
                 <> maybeToList (checksNews poll.polledAt saved activity)
                 <> maybeToList (mergeNews poll.polledAt saved activity.mergeable)
+                <> maybeToList behind
                 <> maybeToList (pullStateNews poll.polledAt saved activity)
+    behind = behindNews poll.polledAt saved activity
     next =
         WatchState
             { since = saved.since
@@ -148,6 +154,7 @@ newsOf bots saved poll = (PullNews {number = poll.number, title = activity.title
             , mergeable = case activity.mergeable of
                 MergeableUnknown -> saved.mergeable
                 known -> Just known
+            , behindReportedAt = maybe saved.behindReportedAt (const $ Just activity.headSha) behind
             }
     markOf comment = ReportedComment {url = comment.url, updatedAt = comment.updatedAt}
     seenThread thread = SeenThread {url = rootUrl thread, resolution = thread.resolution}
@@ -325,6 +332,24 @@ mergeNews polledAt saved = \case
     known
         | Just known /= saved.mergeable -> Just NewsItem {at = polledAt, event = MergeableChanged known}
         | otherwise -> Nothing
+
+
+-- | The merge state as news, the first clause that fits winning: @BEHIND@
+-- read at a head that is not the one the last @behind@ item was reported
+-- at (none reported, or another head), the base it is behind at the
+-- poll's time, since GitHub dates no merge state; any other read
+-- (@UNKNOWN@ among them, GitHub still computing it), or @BEHIND@ at the
+-- head already reported, nothing. The caller marks the head reported
+-- when this is news and keeps the mark otherwise. From nothing reported
+-- and @BEHIND@ read at head @b@ on base @main@, a @behind@ item naming
+-- @main@; from @b@ reported and @BEHIND@ at @b@, nothing; from @b@
+-- reported and @BEHIND@ at @c@, the item again.
+behindNews :: UTCTime -> WatchState -> PullActivity -> Maybe NewsItem
+behindNews polledAt saved activity = case activity.mergeState of
+    MergeBehind
+        | saved.behindReportedAt /= Just activity.headSha ->
+            Just NewsItem {at = polledAt, event = PullBehind activity.base}
+    _ -> Nothing
 
 
 -- | The pull request's state as news, the first clause that fits

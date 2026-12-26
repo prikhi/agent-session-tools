@@ -1,5 +1,6 @@
 {- | A pull request's activity, its conversation alone, or its head's checks alone, as one query yields them:
-the pull request's own facts, its conversation comments within a window,
+the pull request's own facts (its merge state among them), its
+conversation comments within a window,
 its submitted reviews, its review threads whole, the timeline items
 since the window and the head commit's checks ('PullActivity'), with
 the reads of a timeline event (the commit it is, 'commitOf'; the force
@@ -44,6 +45,7 @@ import AgentSessionTools.GitHub.Types
     , CommentSite
     , LineStanding
     , Login
+    , MergeStateStatus
     , MergeableState
     , Readiness
     , ReviewState
@@ -67,6 +69,9 @@ data PullActivity = PullActivity
     -- ^ The branch it merges into.
     , mergeable :: MergeableState
     -- ^ Whether it can be merged, as GitHub last computed it.
+    , mergeState :: MergeStateStatus
+    -- ^ GitHub's merge state: @BEHIND@ when the head is out of date with
+    -- the base, @UNKNOWN@ while GitHub computes it.
     , url :: Url
     -- ^ Its page on the web.
     , comments :: [Comment]

@@ -125,6 +125,7 @@ import AgentSessionTools.GitHub.Runs (Job (..), JobLog (..), Runner (..), Step (
 import AgentSessionTools.GitHub.Types
     ( LineRef (..)
     , LineStanding (..)
+    , MergeStateStatus (..)
     , MergeableState (..)
     , Path (..)
     , PullNumber (..)
@@ -340,7 +341,9 @@ writes =
 -- | The conversation reply: its three connections, the sort its
 -- conversation gets, a thread's resolver, a missing connection refused
 -- by name; the fixtures are the activity captures with the timeline and
--- the checks (the @commits@ object) removed. Every thread node of the
+-- the checks (the @commits@ object) removed, the pull request's facts
+-- kept (their @mergeStateStatus@ the activity fixtures' neutral
+-- @CLEAN@), which the conversation decoder does not read. Every thread node of the
 -- captures carries @resolvedBy@ (a @{login}@ object, or @null@), which
 -- the thread decoder reads into the resolution (GitHub's GraphQL
 -- reference, the object @PullRequestReviewThread@ on
@@ -422,14 +425,15 @@ conversation =
 -- and its @commits@ object alone, holding six contexts (three required
 -- check runs: success, failure, in progress; an optional skipped one; an
 -- app's check run with no workflow run; a required status context with
--- no target url) and @mergeable@ @UNKNOWN@.
+-- no target url), @mergeable@ @UNKNOWN@ and @mergeStateStatus@
+-- @UNKNOWN@, as GitHub reads both while it computes them.
 checksReply :: TestTree
 checksReply =
     testGroup
         "the checks reply"
         [ testCase "the facts and the six contexts on one page: names, requirements, the app check's missing job" $ do
             reply <- decodeFile "checks-reply.json" $ atData decodeChecksReply
-            (reply.pull.base, reply.pull.mergeable) @?= (branch "main", MergeableUnknown)
+            (reply.pull.base, reply.pull.mergeable, reply.pull.mergeState) @?= (branch "main", MergeableUnknown, MergeUnknown)
             (reply.checks.totalCount, reply.checks.hasNextPage, length reply.checks.nodes) @?= (6, False, 6)
             map (.name) reply.checks.nodes
                 @?= map

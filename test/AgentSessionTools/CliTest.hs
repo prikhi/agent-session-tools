@@ -487,20 +487,24 @@ lawTests =
     , testCase "watch's help: when to run it, the hand-offs, its kinds, flags, wake spellings, cost and state file" $ do
         watchHelp <- flatHelp ["watch"]
         assertContains "Run it after a push, before a reply, or instead of polling by hand" watchHelp
-        assertContains "then threads N before a reply, checks classify N on a red check, git merge" watchHelp
-        assertContains "git merge 'origin/<base>' on a conflict (the line checks status N prints)" watchHelp
+        assertContains "then threads N before a reply, checks classify N on a red check, pr update N" watchHelp
+        assertContains "pr update N on a pull request behind its base or in conflict (the next line the item" watchHelp
+        assertNotContains "git merge" watchHelp
         assertContains "none given: the signed-in user's open pull requests of this repository" watchHelp
         assertContains "24 hours back on its first poll" watchHelp
         assertContains "the window starts at TIME when that is earlier than its own start, never later" watchHelp
         assertContains "the next plain call starts at the second before this call's poll" watchHelp
-        assertContains "A pull request's first poll prints the required checks' summary and the mergeable" watchHelp
+        assertContains "A pull request's first poll prints the required checks' summary, the mergeable" watchHelp
         assertContains
-            "value as they stand (every red then newly red), so a wait on settled checks ends on that poll"
+            "value and a BEHIND merge state as they stand (every red then newly red), so a wait on settled checks ends"
             watchHelp
         assertContains "until an item wakes it, no watched pull request is open, or the bound" watchHelp
         assertContains "a verdict first (WARN when the bound elapsed, else OK)" watchHelp
         assertContains "its kind as one word: comment (a new one), edited (a comment by one of the profile's" watchHelp
-        assertContains "mergeable (MERGEABLE or CONFLICTING), closed, merged, reopened" watchHelp
+        assertContains "mergeable (MERGEABLE or CONFLICTING), behind (GitHub's merge state BEHIND, the base" watchHelp
+        assertContains "once per head, so again after a push), closed, merged, reopened" watchHelp
+        assertContains "a behind item and a CONFLICTING one are each followed by a next line naming pr update" watchHelp
+        assertContains "a conflict, the pull request behind its base, a close or a merge" watchHelp
         assertContains "a body as an indented block cut to 400 characters (whole under --json)" watchHelp
         assertContains "the bound (the table's bound-seconds, or --bound) elapses" watchHelp
         assertContains

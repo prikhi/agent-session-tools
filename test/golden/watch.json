@@ -167,6 +167,20 @@
             },
             "tag": "ChecksChanged"
           }
+        },
+        {
+          "at": "2026-12-08T09:00:00Z",
+          "event": {
+            "contents": "Mergeable",
+            "tag": "MergeableChanged"
+          }
+        },
+        {
+          "at": "2026-12-08T09:00:00Z",
+          "event": {
+            "contents": "main",
+            "tag": "PullBehind"
+          }
         }
       ],
       "number": 8,

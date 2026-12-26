@@ -121,6 +121,7 @@ library
       AgentSessionTools.Git.Internal.Output
       AgentSessionTools.Git.Internal.Status
       AgentSessionTools.GitHub.Activity
+      AgentSessionTools.GitHub.ApiPath
       AgentSessionTools.GitHub.Checks
       AgentSessionTools.GitHub.Checks.Names
       AgentSessionTools.GitHub.Client
@@ -146,6 +147,7 @@ library
       AgentSessionTools.GitHub.Internal.Wire.Conversation
       AgentSessionTools.GitHub.Internal.Wire.Runs
       AgentSessionTools.GitHub.Pull
+      AgentSessionTools.GitHub.Repository
       AgentSessionTools.GitHub.Runs
       AgentSessionTools.GitHub.Types
       AgentSessionTools.GitHub.Write

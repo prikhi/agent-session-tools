@@ -8,6 +8,7 @@
     "headRefOid": "10e4cdf1a8545b17192cbf8363c43700e5db2564",
     "baseRefName": "master",
     "mergeable": "MERGEABLE",
+    "mergeStateStatus": "BLOCKED",
     "url": "https://github.test/example-org/example-repo/pull/102190",
     "comments": {
      "totalCount": 6,

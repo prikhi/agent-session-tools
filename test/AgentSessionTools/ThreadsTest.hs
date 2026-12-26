@@ -45,6 +45,7 @@ import AgentSessionTools.GitHub.Types
     ( CommentSite (..)
     , LineRef (..)
     , LineStanding (..)
+    , MergeStateStatus (..)
     , MergeableState (..)
     , Path (..)
     , PullNumber (..)
@@ -270,6 +271,7 @@ activityWithThreads reviewThreads =
         , headSha = fullSha "a"
         , base = branch "main"
         , mergeable = Mergeable
+        , mergeState = MergeClean
         , url = Url "https://github.test/example-org/example-repo/pull/7"
         , comments = [third, second, first]
         , reviews = [changesRequested, commented, dismissed, approved]

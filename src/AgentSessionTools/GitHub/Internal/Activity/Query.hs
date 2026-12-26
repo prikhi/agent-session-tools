@@ -50,6 +50,9 @@ activityDocument = Query activityQuery
 -- @CheckSuite@ and @WorkflowRun@
 -- (@docs.github.com/en/graphql/reference/objects@):
 --
+-- * @mergeStateStatus@ is read with no preview header (probed: a live
+--   read answered @UNKNOWN@ on a merged pull request); it is non-null
+--   on the reference's @PullRequest@ object, so its decoder requires it.
 -- * @comments@ are ordered newest first by @updatedAt@
 --   (@IssueCommentOrder@), so a window cut can end the listing early.
 -- * @reviews@ asks for the submitted states only: a pending review is
@@ -88,7 +91,7 @@ activityQuery =
             <> "$readChecks: Boolean!) {"
         , "  repository(owner: $owner, name: $name) {"
         , "    pullRequest(number: $number) {"
-        , "      title state isDraft headRefOid baseRefName mergeable url"
+        , "      title state isDraft headRefOid baseRefName mergeable mergeStateStatus url"
         , "      comments(first: 100, after: $commentsAfter, orderBy: {field: UPDATED_AT, direction: DESC}) "
             <> "@include(if: $readComments) {"
         , "        totalCount pageInfo { hasNextPage endCursor }"

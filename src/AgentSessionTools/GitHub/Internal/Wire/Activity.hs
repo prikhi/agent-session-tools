@@ -92,6 +92,7 @@ import AgentSessionTools.GitHub.Types
     , LineRef (..)
     , LineStanding (..)
     , Login (unLogin)
+    , MergeStateStatus
     , MergeableState
     , Path (..)
     , Readiness
@@ -100,6 +101,7 @@ import AgentSessionTools.GitHub.Types
     , Url (..)
     , ghostLogin
     , parseLogin
+    , parseMergeStateStatus
     , parseMergeableState
     , parseReviewState
     )
@@ -138,6 +140,8 @@ data PullFacts = PullFacts
     -- ^ The branch it merges into.
     , mergeable :: MergeableState
     -- ^ Whether it can be merged, as GitHub last computed it.
+    , mergeState :: MergeStateStatus
+    -- ^ GitHub's merge state, @BEHIND@ among its values.
     , url :: Url
     -- ^ Its page on the web.
     }
@@ -168,6 +172,7 @@ activityOf facts comments reviews reviewThreads timeline checks =
         , headSha = facts.headSha
         , base = facts.base
         , mergeable = facts.mergeable
+        , mergeState = facts.mergeState
         , url = facts.url
         , comments
         , reviews
@@ -212,7 +217,10 @@ atPullRequest decode =
 
 -- | The pull request's own fields. @state@ is @OPEN@, @CLOSED@ or
 -- @MERGED@ (@PullRequestState@); @mergeable@ is @UNKNOWN@ while GitHub
--- computes it.
+-- computes it; @mergeStateStatus@ is one of the eight values of
+-- @MergeStateStatus@, required, an unlisted one failing by name. From
+-- @{"mergeable": "MERGEABLE", "mergeStateStatus": "BEHIND", ...}@ the
+-- facts carry 'Mergeable' and 'MergeBehind'.
 decodePullFacts :: Object -> Parser PullFacts
 decodePullFacts pullRequest = do
     title <- pullRequest .: "title"
@@ -221,8 +229,9 @@ decodePullFacts pullRequest = do
     headSha <- pullRequest .: "headRefOid" >>= decodeSha
     base <- pullRequest .: "baseRefName" >>= decodeBranch
     mergeable <- pullRequest .: "mergeable" >>= vendorValue "mergeable" parseMergeableState
+    mergeState <- pullRequest .: "mergeStateStatus" >>= vendorValue "mergeStateStatus" parseMergeStateStatus
     url <- Url <$> pullRequest .: "url"
-    pure PullFacts {title, state, readiness, headSha, base, mergeable, url}
+    pure PullFacts {title, state, readiness, headSha, base, mergeable, mergeState, url}
 
 
 -- | The @comments@ connection of a pull request object.

@@ -62,7 +62,8 @@ import AgentSessionTools.Exit (Exit (..))
 import AgentSessionTools.GitHub.Checks (Bucket, CheckName)
 import AgentSessionTools.GitHub.Failure (ApiFailure, apiFailureExit)
 import AgentSessionTools.GitHub.Types
-    ( CommentSite
+    ( Branch
+    , CommentSite
     , Login
     , MergeableState
     , NextCommand (..)
@@ -142,7 +143,8 @@ data PullNews = PullNews
     -- ^ The items in time order, ties in the order their deciders run
     -- ('AgentSessionTools.Watch.Internal.News': the comments, the
     -- reviews, the line comments, the threads, the head, the checks, the
-    -- mergeable value, the pull request's state); within a wait, the
+    -- mergeable value, the merge state, the pull request's state); within
+    -- a wait, the
     -- items held before a poll's on a tie; each reported once across
     -- polls.
     }
@@ -158,7 +160,8 @@ data NewsItem = NewsItem
     -- ^ The event's time where GitHub dates it (a comment's creation or
     -- edit, a review's submission, a commit's committed date, a closing's
     -- time), else the poll's time (a thread's resolution, the checks, the
-    -- mergeable value, a head whose commit the timeline lacks).
+    -- mergeable value, the merge state, a head whose commit the timeline
+    -- lacks).
     , event :: NewsEvent
     -- ^ What happened.
     }
@@ -193,6 +196,10 @@ data NewsEvent
     | -- | GitHub's mergeable value, the first time it is known or when it
       -- changed from the known value saved: @UNKNOWN@ is never news.
       MergeableChanged MergeableState
+    | -- | GitHub's merge state reads @BEHIND@ (the head is out of date with
+      -- the base, the branch named) at a head no @behind@ item was
+      -- reported at: once per head, so it is news again after a push.
+      PullBehind Branch
     | -- | The pull request was closed without merging, by the login.
       PullClosed Login
     | -- | The pull request was merged, by the login.
@@ -209,8 +216,9 @@ instance ToJSON NewsEvent
 -- (a new conversation comment), @edited@ (a bot's comment edited),
 -- @review@, @line@ (a line comment), @thread@ (a thread resolved or
 -- unresolved), @head@ (the head moved), @checks@ (the required checks'
--- summary), @mergeable@ (the mergeable value), @closed@, @merged@,
--- @reopened@. From a 'Reviewed' item it is @review@.
+-- summary), @mergeable@ (the mergeable value), @behind@ (behind the
+-- base), @closed@, @merged@, @reopened@. From a 'Reviewed' item it is
+-- @review@.
 kindWord :: NewsEvent -> Text
 kindWord = \case
     CommentAdded _ -> "comment"
@@ -221,6 +229,7 @@ kindWord = \case
     HeadMoved _ -> "head"
     ChecksChanged _ -> "checks"
     MergeableChanged _ -> "mergeable"
+    PullBehind _ -> "behind"
     PullClosed _ -> "closed"
     PullMerged _ -> "merged"
     PullReopened _ -> "reopened"
@@ -382,13 +391,14 @@ wakeRuleName = \case
 
 -- | The items a wake rule ends a wait on, as the help says them: under
 -- @decisions@ a review approving or requesting changes, the required
--- checks all passing or skipping, a check newly red, a conflict, a close
--- or a merge; under @all@ any item.
+-- checks all passing or skipping, a check newly red, a conflict, the
+-- pull request behind its base, a close or a merge; under @all@ any
+-- item.
 wakeRuleHelp :: WakeRule -> Text
 wakeRuleHelp = \case
     DecisionsOnly ->
         "a review approving or requesting changes, the required checks all passing or skipping, a check newly red, "
-            <> "a conflict, a close or a merge"
+            <> "a conflict, the pull request behind its base, a close or a merge"
     EveryEvent -> "any item"
 
 

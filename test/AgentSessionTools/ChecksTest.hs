@@ -165,7 +165,8 @@ import AgentSessionTools.GitHub.Fake (runActivityFake, runRunWritesFake, runRuns
 import AgentSessionTools.GitHub.Pull (PullState (..))
 import AgentSessionTools.GitHub.Runs (Job (..), JobLog (..), Runner (..), WorkflowRun)
 import AgentSessionTools.GitHub.Types
-    ( MergeableState (..)
+    ( MergeStateStatus (..)
+    , MergeableState (..)
     , NonZeroExit
     , PullNumber (..)
     , Readiness (..)
@@ -911,6 +912,7 @@ checksWith mergeable checks =
         , headSha = fullSha "a"
         , base = branch "main"
         , mergeable
+        , mergeState = MergeUnknown
         , url = Url "https://github.test/example-org/example-repo/pull/7"
         , comments = []
         , reviews = []

@@ -1,8 +1,9 @@
 {- | Why a @pr@ command stops: why @open@, @ready@, @body@ and @files@
 could not read, write or read back ('PullError'), with the exit
-function beside it, and the next commands a stop line names, spelled
-in full with no placeholder (@pr body N FILE@ and @pr body N
---current@ under the profile the command named). The refusal sums,
+function beside it, and the next commands a stop line or a report
+names, spelled in full with no placeholder (@pr body N FILE@, @pr body
+N --current@ and @pr update N@ under the profile the command named).
+The refusal sums,
 each with its exit function beside it, are
 "AgentSessionTools.Pull.Types".
 -}
@@ -14,6 +15,7 @@ module AgentSessionTools.Pull.Failure
       -- * Next commands
     , pullBodyNext
     , pullBodyCurrentNext
+    , pullUpdateNext
     ) where
 
 import Data.List.NonEmpty (NonEmpty)
@@ -96,6 +98,14 @@ pullBodyNext profile number file =
 -- one was named.
 pullBodyCurrentNext :: Maybe ProfileName -> PullNumber -> NextCommand
 pullBodyCurrentNext profile number = pullCommandNext profile ["body", numberText number, "--current"]
+
+
+-- | The next command that brings the base into the pull request's
+-- branch: @agent-session-tools pr update N@, under the profile when one
+-- was named. From no profile and pull request 7 it is
+-- @agent-session-tools pr update 7@.
+pullUpdateNext :: Maybe ProfileName -> PullNumber -> NextCommand
+pullUpdateNext profile number = pullCommandNext profile ["update", numberText number]
 
 
 -- | A pr command as the agent runs it: the tool, @--profile NAME@ when

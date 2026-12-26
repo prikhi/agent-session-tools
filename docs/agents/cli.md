@@ -163,8 +163,11 @@ becomes a process code.
   - `agent-session-tools [--profile PROFILE] watch [N...] --wait [--bound SECS] [--wake all|decisions]`:
     its event is a news item of the kind `--wake` names (`decisions`, the
     default: a review approving or requesting changes, the required
-    checks all passing or skipping, a check newly red, a conflict, a
-    close or a merge; `all`: any item); its state is `watch/<pr>.json`;
+    checks all passing or skipping, a check newly red, a conflict, the
+    pull request behind its base, a close or a merge; `all`: any item);
+    its state is `watch/<pr>.json`; a `behind` item (GitHub's merge
+    state `BEHIND`, once per head) and a `mergeable` item reading
+    `CONFLICTING` each print `pr update N` as their next line;
     news that does not wake it is held (kept unprinted, the window
     unmoved) and prints with the report that ends the wait; a poll that
     finds no watched pull request open ends the wait with exit 0, the
@@ -525,7 +528,8 @@ What a poll of `gate wait` sees, the first row that fits winning:
     printing twice): the reported marks, written when an item is reported
     and never otherwise, so each item prints once and `--since` can still
     reach an older one (the comments reported with each one's `updatedAt`,
-    the reviews and line comments reported by url), and the seen
+    the reviews and line comments reported by url, and the head the last
+    `behind` item was reported at, a key a version-1 file may lack), and the seen
     baselines, written at every poll, since a change against them is the
     news (the pull request's state, the threads' last seen resolution, the
     last head, the required checks' vendor facts, never a bucket, and the
