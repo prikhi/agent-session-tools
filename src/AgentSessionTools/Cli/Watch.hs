@@ -59,8 +59,7 @@ watch =
             , help =
                 "Run it after a push, before a reply, or instead of polling by hand; then threads N before a reply, "
                     <> "checks classify N on a red check, pr update N on a pull request behind its base or in "
-                    <> "conflict (a behind or a CONFLICTING item is followed by a next: line giving that command). "
-                    <> "Print what changed on the pull requests N... (none "
+                    <> "conflict. Print what changed on the pull requests N... (none "
                     <> "given: the signed-in "
                     <> "user's open pull requests of this repository) since each one's last poll, "
                     <> show firstWindowHours

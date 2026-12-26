@@ -6,8 +6,8 @@ beside the type), which branches the one fetch
 names ('fetchedBranches'), the step a pull request takes after the
 fetch ('updateStep', the first clause that fits winning: no merge base,
 up to date, merge and push what was shown, or show), what a merge
-git declined was ('mergeStopped'), the terms a merge commit's message
-holds ('messageTerms'), and what the base gained
+git declined was ('mergeStopped'), the terms a commit's message holds
+('messageTerms'), and what the base gained
 ('baseGained', the definitions' files read first, 'definitionFiles').
 Pure.
 -}
@@ -237,7 +237,7 @@ mergeStopped stop = case nonEmpty [row.path | row <- stop.rows, isUnmerged row] 
                 }
 
 
--- | The terms a merge commit's message holds, each with its line, in the
+-- | The terms a commit's message holds, each with its line, in the
 -- message's order; 'Nothing' when it holds none. From the message @Merge
 -- x@, a blank line and the attribution trailer's line, under the built-in
 -- terms, it is the trailer on line 3.
@@ -267,8 +267,10 @@ data GainedFacts = GainedFacts
     , baseFiles :: [FilePath]
     -- ^ The files the base changed since the merge base.
     , branchFiles :: [FilePath]
-    -- ^ The files the branch changed since the merge base, in @HEAD@ or
-    -- in the remote head's commits @HEAD@ lacks.
+    -- ^ The files the branch changed: in @HEAD@ since its merge base with
+    -- the base's tip, or in the remote head since the remote head's own
+    -- merge base with the base's tip, so a base file an update merge on
+    -- the remote head brought in is not the branch's.
     , rulePaths :: Maybe [RulePath]
     -- ^ The profile's @rule-paths@, if it has the key.
     , definitions :: Maybe [Definition]

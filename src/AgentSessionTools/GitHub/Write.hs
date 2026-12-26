@@ -27,17 +27,19 @@ import AgentSessionTools.GitHub.Types (ApiPath, renderApiPath)
 
 
 -- | Whether a posting command records its write and reads it back, or
--- does neither: the one decision the command itself holds. The post
--- belongs to the write effect's interpreter, which the wiring installs
--- by the mode; under @--dry-run@ it installs the one that sends
--- nothing, so the dry run's guarantee is the interpreter's, never a
--- branch in the command.
+-- does neither. What posts to GitHub belongs to its effect's
+-- interpreter, which the wiring installs by the mode; under @--dry-run@
+-- it installs the one that sends nothing, so nothing posts whatever the
+-- command does. A local write with no interpreter of its own (@pr
+-- update@'s merges and state files) is skipped by the command itself on
+-- the mode.
 data WriteMode
     = -- | Record nothing and read nothing back; the interpreter installed
       -- with it posts nothing: a pull write answers the request it would
-      -- have sent, which the report carries, and the run write
+      -- have sent, which the report carries, the run write
       -- ("AgentSessionTools.GitHub.Effect.RunWrites") answers as if it
-      -- had landed: @--dry-run@.
+      -- had landed, and the push ("AgentSessionTools.Git.Push") runs
+      -- nothing and answers as taken: @--dry-run@.
       DryRun
     | -- | Post the request, record it and read it back.
       Post

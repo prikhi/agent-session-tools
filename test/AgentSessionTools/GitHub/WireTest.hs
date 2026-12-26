@@ -430,8 +430,9 @@ conversation =
 -- | The branches reply: the pull request's facts with no connection. The
 -- fixture (@pull-branches.json@) is derived from the checks reply's
 -- shape (@checks-reply.json@): its facts alone, its @commits@ object
--- left out as the read's flags leave every connection out, the merge
--- state @BEHIND@.
+-- left out as the read's flags leave every connection out, and two
+-- values changed to a behind branch's: the merge state @BEHIND@ and
+-- @mergeable@ @MERGEABLE@ (the source's @UNKNOWN@).
 branchesReply :: TestTree
 branchesReply =
     testGroup

@@ -1,5 +1,5 @@
-{- | What the base gained, as a @pr update@ show prints it and the state
-file keeps it: 'BaseGained' (the commits each side holds that the other
+{- | What the base gained: as a @pr update@ show prints it and the state
+file keeps it, 'BaseGained' (the commits each side holds that the other
 lacks, every file the base changed with the sides that changed it, the
 rule files and the definitions among them) and the bound its text form
 is cut at ('gainedShown'). "AgentSessionTools.Pull.Update.Types"

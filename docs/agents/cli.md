@@ -224,7 +224,8 @@ What a poll of `gate wait` sees, the first row that fits winning:
   exits 0; it runs every pre-check first; and it reads its write back,
   because a remote write has no transaction and the read-back is the
   receipt (`pr update`'s push, a write to GitHub through git, reads back
-  git's answer, which names the remote ref it updated). Checked by the parse-table row of every writer with `--dry-run`
+  git's `--porcelain` line for the ref it pushed, its flag saying the ref
+  was pushed or up to date, `git-push(1)`, OUTPUT). Checked by the parse-table row of every writer with `--dry-run`
   added (`checks rerun N JOB --dry-run`), and by the read-back case in the
   writer's tests (`checks rerun` polls the run's attempt after its post;
   an attempt that has not moved within the bound exits 5).
@@ -259,7 +260,12 @@ What a poll of `gate wait` sees, the first row that fits winning:
   posting command whose request carries no text of ours runs no such
   pre-check: `checks rerun` posts an empty object to a path built from
   the profile's repository and a job id, so there is no text to scan.
-  `commit`, a local write, refuses the same terms in its message before it
+  `pr update`'s push carries commit messages, and no pre-check can read
+  the merge commits it makes: before each push it reads the message of
+  every commit the push would send (those on neither `origin/<head>` nor
+  `origin/<base>`, its merge commits among them) for the same terms, no
+  allow entry applying, a hit holding that pull request (its Writes
+  bullet below). `commit`, a local write, refuses the same terms in its message before it
   commits, no allow entry applying, and runs the same check over the
   message as committed (a hook may rewrite it). Checked by the scan tests
   over the terms built into the tool and the allow entries, by the
@@ -340,7 +346,9 @@ What a poll of `gate wait` sees, the first row that fits winning:
   `[scratch]` table no added file is checked.
   Checked by `ScanTest`, `PullTest`,
   `Pull.DecisionsTest`, `ScratchFilesTest` and the render tests.
-- The `pr` commands that post (`pr open`, `pr ready`, `pr body N FILE`) run every
+- The `pr` commands that post through GitHub's API (`pr open`, `pr ready`,
+  `pr body N FILE`; `pr update` posts by its push through git, its Writes
+  bullet below) run every
   pre-check first and print every refusal at once, then one next line. A
   body is sent normalized (line ends to `\n`, trailing spaces and tabs
   and the blank lines at both ends dropped) and the read-back compares
@@ -520,45 +528,64 @@ What a poll of `gate wait` sees, the first row that fits winning:
   so a single-branch clone's `origin/<base>` moves too; it writes the
   remote-tracking refs and `FETCH_HEAD` alone), the merges in each pull
   request's own worktree (`git merge --ff --commit --no-squash --no-edit`,
-  the remote head branch first, then the base, the hooks run) and the
-  push of its branch (`git push origin refs/heads/<b>:refs/heads/<b>`,
-  never forced, the pre-push hook run, through the push's posting effect,
+  of `origin/<head>` (the pull request's own branch as origin holds it)
+  first, then the base, the hooks run) and the push of its branch (`git
+  push --porcelain --no-follow-tags origin refs/heads/<b>:refs/heads/<b>`,
+  never forced, no tag sent whatever `push.followTags` says, the pre-push
+  hook run, through the push's posting effect,
   `AgentSessionTools.Git.Push`), the fetch and the push with git's own
   terminal prompt off (`GIT_TERMINAL_PROMPT=0`) and no terminal on stdin,
   though ssh or an askpass program may still prompt; and the state file
   `updates/<pr>.json`, saved after every pull request's step has ended,
   the run's last writes. The first call merges and pushes nothing: it
-  prints what the base gained since the merge base and the commits the
-  push would send, and saves them with the two tips the fetch read
-  (`origin/<base>` and `origin/<head>`, the pull request's own branch as
-  origin holds it) and the worktree's `HEAD`; a later call merges and
+  shows what the base gained (a show: what the base gained since the
+  merge base and the commits the push would send, printed), and saves
+  each show whose head part printed (the State list's `updates/<pr>.json`
+  item) with the two tips the fetch read (`origin/<base>` and
+  `origin/<head>`) and the worktree's `HEAD`; a later call merges and
   pushes only when its fetch reads the same two tips and `HEAD` is the
   same, so a base or a `HEAD` that moved is shown again, never merged or
   pushed unread, and a `HEAD` ahead of `origin/<head>` with both tips in
-  it (a conflict resolved and committed) is shown before its push.
-  `--dry-run` runs every read, the fetch and every pre-check, then makes
-  no merge, no push and no state file: its report names each show it
-  would print and each merge and push it would make (`would update`),
-  exit 0, its next line the same call without the flag. The pull
-  request not open is refused first; then a pull request whose merge
-  state is neither `BEHIND` nor `DIRTY` (in conflict with the base) is
-  skipped, its line naming the state (`UNKNOWN`: GitHub cannot determine
-  it yet; call again later); over the pull requests left the pre-checks
-  run before any write and every refusal prints at once, exit 3, with no
-  next line (its head in another repository, no worktree with its branch
-  checked out, that worktree with a tracked change, one stop line per
-  row, or a merge or a cherry-pick in progress). A merge that stops on
-  conflicts ends that pull request with its unmerged paths, the merge
-  left in progress and never pushed; a merge git declines otherwise, or
-  a push refused, prints git's output; a merge commit whose message holds
-  a private or attribution term (every profile's, and the two built into
-  the tool, read back before the push) stops before the push; each
-  exits 1, as does no merge base here; each such line names its way out
+  it (a conflict resolved and committed) is shown before its push. A
+  merge that only fast-forwards `HEAD` to `origin/<head>` leaves nothing
+  to push: the line says up to date. `--dry-run` runs every read, the
+  fetch and every pre-check, then makes no merge, no push and no state
+  file: its report prints each show and names each merge and push it
+  would make (`would update`); it exits 0 unless a pull request has no
+  merge base (1) or a pre-check refused (3), and its next line is `pr
+  update N...` without the flag over the pull requests it showed or
+  would update, none when every one was skipped. A pull request that is
+  not open is refused whatever its merge state; a pull request whose
+  merge state is neither `BEHIND` nor `DIRTY` (in conflict with the
+  base) is skipped with GitHub's state named (`UNKNOWN`: GitHub cannot
+  determine it yet; call again later); over the pull requests left the
+  pre-checks run before any write; every refusal prints at once and any
+  refusal stops the whole run, nothing fetched, merged, pushed or saved,
+  exit 3, with no next line (its head in another repository, no worktree
+  with its branch checked out, one whose directory is gone counting as
+  none, that worktree with a tracked change, one stop line per changed
+  file, a row of git's short status, or a merge or a cherry-pick in
+  progress). A merge that stops on conflicts ends that pull request with
+  its unmerged paths, the merge left in progress and never pushed; a
+  merge git declines otherwise, or a push refused, prints git's output;
+  before each push the message of every commit the push would send is
+  read for a private or attribution term (every profile's, and the two
+  built into the tool): a hit holds that pull request's push, the commit
+  staying in `HEAD` and every later call checking it again, and its line
+  names `git -C '<worktree>' commit --amend` when the commit is `HEAD`,
+  else asks for those commits to be reworded first (the message may be
+  git's own merge message, whose branch names can hold a term); each
+  exits 1, as does no merge base here, and each ends that pull request
+  alone, the run going on to the next; each such line names its way out
   as whole commands run in the worktree (`git -C '<worktree>' ...`, and
-  `agent-session-tools pr update N` under `--profile`). A read, a write
-  or a state file that fails after a write of the run exits 5, its stop
-  line naming every write made (the fetch, each merge and each push git
-  took, each state file). Checked by `AgentSessionTools.Pull.UpdateTest`
+  `agent-session-tools pr update N`, which carries `--profile NAME` when
+  the call named one). A read, a write or a state file that fails after
+  a write of the run exits 5, its stop line naming every write made (the
+  fetch, each merge and each push git took, each state file), a failed
+  save printing the report first, so every show it saved was printed;
+  then the worktree's `HEAD` against `origin/<head>` and the state file
+  are checked by hand, and a rerun is safe, since it fetches again and
+  shows what moved before any merge or push. Checked by `AgentSessionTools.Pull.UpdateTest`
   (its stop lines among its cases) and the update cases of
   `AgentSessionTools.GitTest` (the single-branch clone's fetch among
   them).
@@ -609,10 +636,17 @@ What a poll of `gate wait` sees, the first row that fits winning:
     the base gained as it showed it, whole (the commits, the files, each
     marked as changed on both sides or by the base alone, the rule
     files, the definitions), which `pr update` writes after a show whose
-    head part the text printed and reads to merge and push only when its
-    fetch reads the same two tips and `HEAD` is the same: compared by
-    equality, as `pulls/<pr>.json` is. The text form's cut lines name it
-    as where the whole of a show is.
+    head part the text printed (a show's head part: its rule files, the
+    files both sides changed and the commits to push or merge first; the
+    text cuts the shows at 20,000 characters over the run, each head part
+    placed whole first, the first whatever its size, then the rest of
+    each block, so a show alone is always saved and a later one whose
+    head part does not fit is shown again) and reads to merge and push
+    only when its fetch reads the same two tips and `HEAD` is the same:
+    compared by equality, as `pulls/<pr>.json` is. The text form's cut
+    lines name it as where the whole of a show is; under `--dry-run`,
+    which saves none, they name `pr update N --dry-run --json`, whose
+    report holds the whole and which writes nothing.
 - A gate's log is not state: it lives under the profile's `log-dir` as
   `agent-session-tools/<profile>/<checkout-key>/<name>.log`, and holds the
   supervisor's header line (the gate's name, when it started, the

@@ -36,6 +36,7 @@ module AgentSessionTools.GitHub.Types
     , numberText
     , Sha (unSha)
     , parseSha
+    , shortSha
     , Login (unLogin)
     , parseLogin
     , ghostLogin
@@ -147,6 +148,13 @@ parseSha raw
     | otherwise = Left $ "not a full commit id (40 lowercase hex digits): " <> raw
   where
     lowerHex c = isHexDigit c && not (isUpper c)
+
+
+-- | A commit id as the tool's text prints it short: its first 12 hex
+-- digits. From @a0b1c2d3e4f5@ followed by 28 more digits it is
+-- @a0b1c2d3e4f5@.
+shortSha :: Sha -> Text
+shortSha sha = T.take 12 sha.unSha
 
 
 -- | A commit id through its parser; a file that holds an abbreviation or
@@ -365,11 +373,11 @@ parseMergeStateStatus = fromName mergeStateStatusName
 
 -- | Whether @pr update@ acts on a pull request in this merge state:
 -- @BEHIND@ (behind its base) and @DIRTY@ (in conflict with the base, a
--- merge GitHub's own update would refuse). Every other state is skipped:
--- GitHub reads the branch as not behind (@CLEAN@, @UNSTABLE@,
--- @HAS_HOOKS@, @BLOCKED@, @DRAFT@, each as its constructor's gloss says)
--- or cannot determine it yet (@UNKNOWN@); whether @BLOCKED@ can stand for
--- a behind branch is unchecked.
+-- merge GitHub's own update would refuse). Every other state is skipped
+-- with its name: @CLEAN@, @UNSTABLE@, @HAS_HOOKS@ and @DRAFT@, each as its
+-- constructor's gloss says, @BLOCKED@, and @UNKNOWN@ (GitHub cannot
+-- determine it yet); whether @BLOCKED@ can stand for a behind branch is
+-- unchecked.
 isActedOn :: MergeStateStatus -> Bool
 isActedOn = \case
     MergeBehind -> True

@@ -107,10 +107,12 @@
   ancestry, the merge bases and a range's first parents are computed),
   the remote's own branches (`upstream`), the diffs' names and hunks and
   the texts at a commit (`namesBetween`, `hunksBetween`, `blobs`, keyed by
-  the pair of commits, a `CommitPair`, or by a commit and a path; a pair
-  of commits the fake holds no scripted answer for failing its read),
-  each merge commit's message (`messagesByCommit`, which the update reads
-  back), and the answers of a merge that is no
+  the pair of commits, a `CommitPair`, or by a commit and a path; a read
+  over a pair of commits with no scripted answer fails), each commit's
+  message (`messagesByCommit`, which the update reads for every commit
+  a push would send, the commits the head reaches that neither remote
+  tip reaches over the graph, a commit with no message held read by its
+  subject), and the answers of a merge that is no
   fast-forward (`mergeReplies`: a merge commit, a conflict on paths, a
   decline) and of a push (`pushAnswers`); a fetch sets each named
   branch's remote-tracking ref to the remote's tip (`fetchRefused`
@@ -227,9 +229,10 @@
   case that reads it (`listOpenPullsFromHead` in `GitHub.EffectsTest`), and
   the live receipt is the by-head listing's haddock in
   `GitHub.Effect.Pulls`. `pull-branches.json` is the checks reply's
-  facts alone, every connection left out as the branches read
-  (`getBranches`) leaves them, its derivation the branches group's
-  haddock in `GitHub.WireTest`.
+  facts, every connection left out as the branches read (`getBranches`)
+  leaves them, with `mergeable` and `mergeStateStatus` set to a behind
+  branch's, its derivation the branches group's haddock in
+  `GitHub.WireTest`.
   The thirteen:
   - `rejected-write.json`
   - `pull-listed.json`
@@ -280,7 +283,13 @@
   the update's fetch, whose explicit refspec makes it and moves it; a
   side branch merged with a merge commit, for a range's first parents; a
   fast-forward, a merge commit and a conflict; a push taken and one
-  refused as no fast-forward.
+  refused as no fast-forward, its `--porcelain` line read; a push under
+  `push.followTags` with an annotated tag, which sends none; and the
+  commits a push would send, a local commit and a merge commit, never
+  the base's. The push's answer from git's exit and its `--porcelain`
+  line, and the mode's pick of the push interpreter (`runGitPushFor`:
+  under `DryRun` no program runs), run over a recording process
+  interpreter, with no repository.
 - Builders and assertions: `test/AgentSessionTools/Build.hs` makes the
   values tests put in worlds (a repository, a login, a pull request) from
   what the test varies; `test/AgentSessionTools/Assert.hs` holds the
@@ -402,26 +411,36 @@
   run (`pr-update-dry-run.json`: no merge, no push, no state file), an
   up-to-date branch, a dirty worktree refused, a conflict, a base or a
   `HEAD` that moved since the show shown again, the remote branch merged
-  first and its files counted on both sides, a merge declined with and
-  without a merge left, a merge commit holding a term, a push refused, a
-  resolved conflict shown and then pushed, no merge base, the refusals
-  at once, the not-open one before the skip and the rest after it, every
-  skipped state with no fetch, `pr update` with no `N` (the search of
-  your open pull requests), the saves last and none for a show whose
-  head part did not print, the failures before and after a write (a
-  declined merge no write among them), the request count on the fakes,
+  first and its files counted on both sides, a base file GitHub's update
+  merge brought in never both sides, a fast-forward to the remote branch
+  alone up to date with no push, and its dry run, a dry run with the
+  remote branch moved, a merge declined with and without a merge left, a
+  conflict after the remote branch's merge, a commit to push holding a
+  term (the run's merge commit, the remote branch's merge commit, a
+  local commit, and under `--dry-run`) and a base commit holding one
+  holding nothing, a push refused, a resolved conflict shown and then
+  pushed, no merge base, the refusals at once, the not-open one before
+  the skip and the rest after it, a worktree whose directory is gone,
+  every skipped state with no fetch, `pr update` with no `N` (the search
+  of your open pull requests), the saves last, a lone show whose head
+  part passes the bound saved and merged on the next call, none for a
+  later show whose head part did not print, a failed save answering with
+  the report, the failures before and after a write (a declined merge
+  counted as no write), the request count on the fakes,
   every outcome's and error's exit by enumeration (the ties to the help,
   its exit list, its count and its state file, are `PullTest`'s, a
   top-level test module, which the `AgentSessionTools.Cli` fence of
   `.hlint.yaml` admits); the pure decisions clause by clause (the
   refusals' order, the merge states by enumeration, the fetch's
   branches, the step each pull request takes after the fetch
-  (`updateStep`) and its clauses' order, a declined merge, what the base
-  gained, the definitions found, a quoted path passed over, the rule
-  paths' two kinds, the cut over several shows); the text forms (the
-  order within a shown block, the cut of several shows, each outcome's
-  line, the next lines with `--profile`); and its stop lines, every
-  refusal by enumeration.
+  (`updateStep`) and its clauses' order, a declined merge and the merges
+  before it, what the base gained, the definitions found, a path git
+  prints quoted passed over by the definitions, a rule path's two kinds,
+  a directory and an exact path, the cut over several shows, the first
+  head part placed whatever its size); the text forms (the order within
+  a shown block, the cut of several shows, each outcome's line, the cut
+  line under `--dry-run`, the next lines with `--profile`); and its stop
+  lines, every refusal by enumeration.
   `AgentSessionTools.ScratchFilesTest` covers the
   scratch patterns' match: a file's own name at any depth and never a
   directory's, a leading dot taken by `*` and `?`, case, the first
@@ -652,7 +671,8 @@
 - The wiring (`Console.*`) is outside the suite's reach: `test/Main.hs`
   imports no wiring module (`ModuleRulesTest` checks it, since the hlint
   fence admits any module named `Main`), so a line the wiring alone holds
-  is a coverage gap no test closes. Six such lines feed the pr commands that post,
+  is a coverage gap no test closes. Six such lines feed the pr commands
+  that post through GitHub's API,
   each the wiring's call of a function the suite tests unless it says
   otherwise: the terms the pre-checks scan with (`terms = scanTerms
   setting.profiles` in `located` in `Console.AgentSessionTools.Setup`,
@@ -687,11 +707,13 @@
   checkout root, not the subdirectory. Four more feed `pr update`: the
   profile in use's `[repository] rule-paths` and `definitions`, every
   profile's terms and the checkout root handed to the command
-  (`updateInput` in `Console.AgentSessionTools.PullInput`); the mode's
-  push interpreter (`runGitPushFor` through `runGitHubFor` in
-  `Console.AgentSessionTools.Stack`); `--profile` handed to the renderer
-  and the stops; and the stops' printing (`orStop` with
-  `pullUpdateStop`, `orStops` with `pullUpdateRefusalStops`). Their live
+  (`updateInput` in `Console.AgentSessionTools.PullInput`); the mode
+  handed to `runGitHubFor` in `Console.AgentSessionTools.Stack`, which
+  installs `runGitPushFor`'s interpreter (that function itself is
+  `GitTest`'s case); `--profile` handed to the renderer and the stops;
+  and the stops' printing (`orStop` with `pullUpdateStop`, `orStops`
+  with `pullUpdateRefusalStops`, a failed save's report printed before
+  them by `reportOfError`). Their live
   runs at the close, as `Pull.UpdateTest`'s coverage-gap note lists
   them: `pr update N` under a profile with the two keys, on a pull
   request behind its base, prints a show naming the profile's rule files
@@ -834,5 +856,7 @@
   lists, `watchExitHelp`, the five pr lists, `usageExitHelp`,
   `turnsExitHelp`, `scriptsExitHelp`, `commandsExitHelp` and
   `commitExitHelp`, in the
-  command's spec module) is tied by tests to the help it prints and to
+  command's spec module, or in its group's counts module, which the spec
+  module re-exports: the pr lists in `Cli.Internal.PullCounts`) is tied
+  by tests to the help it prints and to
   the exits the command's reports produce.

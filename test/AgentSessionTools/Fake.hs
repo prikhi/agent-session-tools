@@ -91,7 +91,7 @@ import AgentSessionTools.Git
     , TrackedFile
     , Worktree (..)
     )
-import AgentSessionTools.Git.Push (GitPush (..))
+import AgentSessionTools.Git.Push (GitPush (..), PushAnswer (..), PushDeclinedData (..))
 import AgentSessionTools.GitHub.Activity (PullActivity, PullBranches)
 import AgentSessionTools.GitHub.Checks (JobId, RunId, WorkflowId)
 import AgentSessionTools.GitHub.Failure (ApiFailure)
@@ -359,7 +359,7 @@ data FakeCheckout = FakeCheckout
     , mergeReplies :: Map Branch MergeReply
     -- ^ What a merge of @origin/\<branch\>@ that is no fast-forward does;
     -- a branch not here is declined with exit 128.
-    , pushAnswers :: Map Branch GitWriteExit
+    , pushAnswers :: Map Branch PushAnswer
     -- ^ What a push of the branch answers; a branch not here is taken.
     }
 
@@ -996,6 +996,14 @@ runGitFake = interpret_ $ \case
         ]
     DiffHunks root from to -> heldOr ReadHunks root $ \held -> Map.lookup (CommitPair from to) held.hunksBetween
     FileAt root sha path -> heldOr ReadFileAt root $ \held -> Map.lookup (sha, path) held.blobs
+    -- Every commit the head reaches that no tip reaches, each with its
+    -- message from messagesByCommit, else its subject.
+    CommitsBeyond root head' tips -> inCheckout root ReadCommitsBeyond $ \held ->
+        [ Commit {sha, message = fromMaybe (maybe "" (.subject) $ Map.lookup sha held.graph) message}
+        | sha <- ancestorsIn held.graph head'
+        , all ((sha `notElem`) . ancestorsIn held.graph) tips
+        , let message = Map.lookup sha held.messagesByCommit
+        ]
     -- A tip HEAD holds takes nothing; a fast-forward moves HEAD; any other
     -- merge does what the checkout's reply for the branch says.
     MergeRemote root branch -> do
@@ -1096,9 +1104,9 @@ runGitPushFake = interpret_ $ \case
         case world.checkout of
             Just held | inside root held -> do
                 let pushedHead = (.head) $ viewAt root held
-                    pushAnswer = Map.findWithDefault WriteTaken branch held.pushAnswers
+                    pushAnswer = Map.findWithDefault PushTaken branch held.pushAnswers
                 case pushAnswer of
-                    WriteTaken ->
+                    PushTaken ->
                         modify $ \changed ->
                             changed
                                 { checkout =
@@ -1110,14 +1118,14 @@ runGitPushFake = interpret_ $ \case
                                     )
                                         <$> changed.checkout
                                 }
-                    WriteDeclined _ -> pure ()
+                    PushDeclined _ -> pure ()
                 pure $ Right pushAnswer
             _ ->
                 pure $
                     Right $
-                        WriteDeclined
-                            GitDeclinedData
-                                { code = fromMaybe (error "128 is nonzero") $ parseNonZeroExit 128
+                        PushDeclined
+                            PushDeclinedData
+                                { code = parseNonZeroExit 128
                                 , stderr = "fatal: not a git repository (or any of the parent directories): .git\n"
                                 , stdout = ""
                                 }

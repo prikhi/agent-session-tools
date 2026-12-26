@@ -23,7 +23,8 @@ import AgentSessionTools.Text (showText)
 
 
 -- | Why git gave no answer. A write to the checkout (a stage, a commit,
--- a merge) or to the remote (a push) answers 'GitUnavailable' alone: git
+-- a merge) answers 'GitUnavailable' alone (the push's own failure is
+-- "AgentSessionTools.Git.Push"'s @GitPushFailure@): git
 -- declining a write it ran is the write's own answer, not a failure. The
 -- fetch answers as a read does ('ReadFetch'), since what it brings is
 -- what the run reads next.
@@ -124,6 +125,9 @@ data GitRead
       ReadHunks
     | -- | A file's text at a commit.
       ReadFileAt
+    | -- | The commits and messages a head holds that none of some tips
+      -- holds.
+      ReadCommitsBeyond
     deriving stock (Eq, Show, Bounded, Enum, Generic)
 
 
@@ -168,6 +172,7 @@ describeGitFailure = \case
         ReadRangeCommits -> "listing the commits of a range"
         ReadHunks -> "reading a diff's hunks"
         ReadFileAt -> "reading a file at a commit"
+        ReadCommitsBeyond -> "reading the commits a push would send"
 
 
 -- | A git failure is a read or a write the tool could not make, whichever way git

@@ -3,7 +3,8 @@ the git interpreter ('runGitProcess') of the operations of
 "AgentSessionTools.Git.Effect" (the checkout's reads, a commit of chosen
 paths, and an update of a pull request's branch: the worktrees, the
 tips, the ancestry, the merge bases, the diffs, a file at a commit, the
-fetch and the merge), all re-exported here. All through the @git@
+commits a push would send, the fetch and the merge), all re-exported
+here. All through the @git@
 program run as an argv over the 'Process' effect; the fetch alone
 touches the network, with git's own terminal prompt off
 (@GIT_TERMINAL_PROMPT=0@, @git(1)@, ENVIRONMENT) and no terminal on
@@ -11,8 +12,9 @@ stdin, though ssh or an askpass program may still prompt; every other
 operation is local. The push, a write to GitHub, is the effect of its
 own "AgentSessionTools.Git.Push". The remote is the one named @origin@. What git
 prints is parsed by "AgentSessionTools.Git.Internal.Output",
-"AgentSessionTools.Git.Internal.Status" and
-"AgentSessionTools.Git.Internal.Diff" and re-exported here; from the
+"AgentSessionTools.Git.Internal.Status",
+"AgentSessionTools.Git.Internal.Diff" and, for a write's answer,
+"AgentSessionTools.Git.Internal.Answer", and re-exported here; from the
 same modules, 'isFile' says which tracked kinds are files the scan
 reads, 'allowEntryMayName' which kinds an allow entry may name,
 'quotedByGit' whether git quoted a path it printed, 'isStagedLetter'
@@ -52,6 +54,7 @@ module AgentSessionTools.Git
     , rangeCommits
     , diffHunks
     , fileAt
+    , commitsBeyond
     , mergeRemote
     , fetchBranchesRequests
 
@@ -119,6 +122,7 @@ import AgentSessionTools.Git.Effect
     , changedNames
     , checkoutRoot
     , commitOnly
+    , commitsBeyond
     , commitsSince
     , currentBranch
     , diffHunks
@@ -151,13 +155,17 @@ import AgentSessionTools.Git.Failure
     , describeGitFailure
     , gitFailureExit
     )
+import AgentSessionTools.Git.Internal.Answer
+    ( GitDeclinedData (..)
+    , GitWriteExit (..)
+    , unpromptedEnvironment
+    , writeAnswer
+    )
 import AgentSessionTools.Git.Internal.Diff (Hunk (..), HunkLine (..), hunksArguments, parseHunks)
 import AgentSessionTools.Git.Internal.Output
     ( AddedLine (..)
     , BaseRef (..)
     , Commit (..)
-    , GitDeclinedData (..)
-    , GitWriteExit (..)
     , InProgress (..)
     , RangeCommit (..)
     , RemoteStanding (..)
@@ -177,9 +185,7 @@ import AgentSessionTools.Git.Internal.Output
     , parseTrackedKind
     , parseWorktrees
     , quotedByGit
-    , unpromptedEnvironment
     , withoutUserInfo
-    , writeAnswer
     )
 import AgentSessionTools.Git.Internal.Status
     ( StatusLetter (..)
@@ -396,6 +402,18 @@ runGitProcess = interpret_ $ \case
     -- git-cat-file(1): blob prints the object as stored, no textconv; the
     -- path after the colon is taken as it is.
     FileAt root sha path -> git ReadFileAt root ["cat-file", "blob", sha.unSha <> ":" <> T.pack path]
+    -- git-log(1): --not before the tips excludes every commit they reach
+    -- (gitrevisions(7)); %B and log.showSignature=false as in
+    -- MessageOfCommit, read as CommitsSince's records are.
+    CommitsBeyond root head' tips ->
+        (>>= parsed ReadCommitsBeyond parseCommits)
+            <$> git
+                ReadCommitsBeyond
+                root
+                ( ["-c", "log.showSignature=false", "log", "-z", "--format=%H%n%B", head'.unSha, "--not"]
+                    <> map (.unSha) tips
+                    <> ["--"]
+                )
     -- git-merge(1): --ff fast-forwards where one fits and makes a merge
     -- commit otherwise, over a merge.ff setting that would refuse one;
     -- --commit and --no-squash make that commit over a branch's

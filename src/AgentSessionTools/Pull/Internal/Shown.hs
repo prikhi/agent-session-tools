@@ -4,8 +4,9 @@ both sides changed, the local commits the push would send and the remote
 head's commits that merge first) and its tail ('showTail': the base's
 commits, the other files, the definitions), and the cut over the run's
 shows at a bound ('cutShows'): every head part placed whole first, in
-number order, a head part that does not fit left out whole; then the
-tails in number order, each cut on a line boundary. A line counts with
+number order, the first whatever its size and a later one that does
+not fit left out whole; then the tails in number order, each cut on a
+line boundary. A line counts with
 its newline, as 'takeWithin' counts it, which @pr body N --current@'s
 cut reads by too. Every echoed value goes through 'plainText'. Pure.
 -}
@@ -22,7 +23,7 @@ import Data.Text (Text)
 import Data.Text qualified as T
 
 import AgentSessionTools.Git (RangeCommit (..))
-import AgentSessionTools.GitHub.Types (Branch (unBranch), PullNumber, Sha (unSha), numberText)
+import AgentSessionTools.GitHub.Types (Branch (unBranch), PullNumber, numberText, shortSha)
 import AgentSessionTools.Pull.Update.Types
     ( BaseGained (..)
     , ChangedSides (..)
@@ -32,7 +33,7 @@ import AgentSessionTools.Pull.Update.Types
     , GainedFile (..)
     , RuleFiles (..)
     , ShowPrinted (..)
-    , ShownData (..)
+    , ShowRead (..)
     )
 import AgentSessionTools.Text (plainText, showText)
 
@@ -45,7 +46,7 @@ import AgentSessionTools.Text (plainText, showText)
 -- request 7 into @main@ with one rule file @docs/x.md@ and nothing else
 -- of the head part it is @== #7 what origin/main gained@, @  rule
 -- files:@, @    docs/x.md@.
-showHead :: PullNumber -> ShownData -> [Text]
+showHead :: PullNumber -> ShowRead -> [Text]
 showHead number shownData =
     ("== #" <> numberText number <> " what origin/" <> plainText shownData.base.unBranch <> " gained")
         : concat
@@ -71,7 +72,7 @@ showHead number shownData =
 -- moves@ and nothing else, with no definitions key, it is @  commits on
 -- origin/main:@, @    \<12 digits\>  Main moves@, @  definitions: not
 -- checked (no definitions in the profile)@.
-showTail :: ShownData -> [Text]
+showTail :: ShowRead -> [Text]
 showTail shownData =
     concat
         [ section ("commits on origin/" <> plainText shownData.base.unBranch) $ map commitLine gained.baseCommits
@@ -98,20 +99,25 @@ showTail shownData =
 
 
 -- | How much of each show the text prints, in the shows' order, within
--- the bound over them all: each head part whole, in order, while it fits
--- what is left, else left out whole ('HeadLeftOut'); then each placed
--- show's tail, in order, cut on a line boundary within what the heads
--- left ('PrintedWhole' when it all fits, else 'TailCut' with the lines
--- left out). From a bound of 100 and two shows whose head parts take 40
--- each and whose tails take 30 each, the first prints whole and the
--- second's tail is cut.
-cutShows :: Int -> [(PullNumber, ShownData)] -> [ShowPrinted]
+-- the bound over them all: each head part whole, in order, the first
+-- whatever its size (so a show alone always prints its head part and is
+-- saved) and a later one while it fits what is left, else left out whole
+-- ('HeadLeftOut'); then each placed show's tail, in order, cut on a line
+-- boundary within what the heads left ('PrintedWhole' when it all fits,
+-- else 'TailCut' with the lines left out). From a bound of 100 and two
+-- shows whose head parts take 20 each and whose tails take 40 each, the
+-- first prints whole and the second's tail is cut; from a bound of 10
+-- and one show whose head part takes 30, its head part prints and its
+-- tail is cut whole.
+cutShows :: Int -> [(PullNumber, ShowRead)] -> [ShowPrinted]
 cutShows bound runShows = snd $ mapAccumL cutTail afterHeads $ zip placed runShows
   where
-    (afterHeads, placed) = mapAccumL placeHead bound runShows
-    placeHead left (number, shownData) =
-        let cost = linesCost $ showHead number shownData
-         in if cost <= left then (left - cost, True) else (left, False)
+    (afterHeads, placed) = mapAccumL placeHead bound $ zip (True : repeat False) runShows
+    placeHead left (isFirst, (number, shownData))
+        | isFirst || cost <= left = (max 0 (left - cost), True)
+        | otherwise = (left, False)
+      where
+        cost = linesCost $ showHead number shownData
     cutTail left = \case
         (False, _) -> (left, HeadLeftOut)
         (True, (_, shownData)) ->
@@ -153,7 +159,7 @@ section heading = \case
 
 -- | A commit by its first 12 hex digits and its subject.
 commitLine :: RangeCommit -> Text
-commitLine commit = T.take 12 commit.sha.unSha <> "  " <> plainText commit.subject
+commitLine commit = shortSha commit.sha <> "  " <> plainText commit.subject
 
 
 -- | A path, echoed.

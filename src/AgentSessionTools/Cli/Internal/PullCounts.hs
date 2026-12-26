@@ -136,8 +136,8 @@ updateExitHelp =
         )
     ,
         ( SubjectFailed
-        , "a pull request's merge stopped on a conflict, git declined a merge, a merge commit holds a term, a push "
-            <> "was refused, or HEAD has no merge base with the base here: its line says what to do"
+        , "a pull request's merge stopped on a conflict, git declined a merge, a commit the push would send holds "
+            <> "a term, a push was refused, or HEAD has no merge base with the base here: its line says what to do"
         )
     ,
         ( Refused
@@ -148,7 +148,9 @@ updateExitHelp =
     ,
         ( ReadBackDiffers
         , "a read, a write or a state file failed after a write of the run (the writes: the fetch, a merge, a "
-            <> "push, a state file): the stop line names every write made; check them by hand"
+            <> "push, a state file; a failed save prints the report first): the stop line names every write made; "
+            <> "check by hand the worktree's HEAD against origin/<head> and the state file; a rerun is safe, since it "
+            <> "fetches again and shows what moved before any merge or push"
         )
     ]
 

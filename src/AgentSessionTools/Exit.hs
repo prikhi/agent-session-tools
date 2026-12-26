@@ -22,7 +22,7 @@ data Exit
       -- branch adds whose name a scratch pattern of the profile in use
       -- matches, a write git declined (@commit@'s stage or commit: a
       -- hook failed, or git refused; @pr update@'s merge, on a conflict or
-      -- otherwise, or its push), a merge commit holding a term, or no
+      -- otherwise, or its push), a commit to push holding a term, or no
       -- merge base here (@pr update@).
       SubjectFailed
     | -- | The call or the profile is what to fix: a usage or profile error,

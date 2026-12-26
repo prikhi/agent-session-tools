@@ -6,10 +6,9 @@ commits of a range with their subjects, each with the type it reads
 into beside it, and a NUL-ended listing of paths, read
 into plain paths (the rows of @git status@ are
 "AgentSessionTools.Git.Internal.Status", and a diff's hunks
-"AgentSessionTools.Git.Internal.Diff"); and what a write answered
-('GitWriteExit', read by 'writeAnswer'), the environment of a run that
-reaches the remote ('unpromptedEnvironment'), which operation in progress blocks a commit of chosen paths
-('InProgress'), where a branch stands on the remote ('RemoteStanding'),
+"AgentSessionTools.Git.Internal.Diff", and what a write answered
+"AgentSessionTools.Git.Internal.Answer"); and which operation in
+progress blocks a commit of chosen paths ('InProgress'), where a branch stands on the remote ('RemoteStanding'),
 the origin URL git printed less an http(s) userinfo ('withoutUserInfo')
 and the ref a merge base is taken against ('BaseRef',
 'defaultBaseRef'). Beside the types: 'isFile', which tracked kinds are
@@ -35,10 +34,6 @@ module AgentSessionTools.Git.Internal.Output
     , parseWorktrees
     , RangeCommit (..)
     , parseRangeCommits
-    , GitWriteExit (..)
-    , GitDeclinedData (..)
-    , writeAnswer
-    , unpromptedEnvironment
     , InProgress (..)
     , RemoteStanding (..)
     , withoutUserInfo
@@ -56,9 +51,7 @@ import GHC.Generics (Generic)
 import Data.Text qualified as T
 
 import AgentSessionTools.Git.Internal.Diff (HunkHeader (..), hunkHeader)
-import AgentSessionTools.GitHub.Types (Branch (..), NonZeroExit, Sha (..), parseBranch, parseSha)
-import AgentSessionTools.Process (EnvironmentEdit (..), Finished (..), ProgramExit (..))
-import AgentSessionTools.Text (decodeLenient)
+import AgentSessionTools.GitHub.Types (Branch (..), Sha (..), parseBranch, parseSha)
 
 
 -- | One entry of git's index: its path and what kind of entry it is.
@@ -387,58 +380,6 @@ parseRangeCommits raw = traverse commit $ filter (not . T.null) $ T.splitOn "\0"
 -- the paths are @a.txt@ and @docs/tab\\tq.patch@, the tab kept.
 parseNulPaths :: Text -> [FilePath]
 parseNulPaths = map T.unpack . filter (not . T.null) . T.splitOn "\0"
-
-
--- | What git answered a write it ran: it took the write, or it declined
--- it (it exited nonzero: a hook failed, or git refused).
-data GitWriteExit
-    = -- | git exited zero: the write landed.
-      WriteTaken
-    | -- | git exited nonzero. A declined stage may have staged some of its
-      -- paths and a declined commit made no commit; a declined merge may
-      -- leave the merge in progress (@MERGE_HEAD@); a declined push left
-      -- the remote as it was.
-      WriteDeclined GitDeclinedData
-    deriving stock (Eq, Show, Generic)
-
-
-instance ToJSON GitWriteExit
-
-
--- | A write git declined.
-data GitDeclinedData = GitDeclinedData
-    { code :: NonZeroExit
-    -- ^ git's exit code.
-    , stderr :: Text
-    -- ^ What git wrote to stderr, whole, decoded leniently: its own
-    -- lines, and those of the hooks a commit or a merge ran, whose stdout
-    -- git sends there too.
-    , stdout :: Text
-    -- ^ What git wrote to stdout, whole, decoded leniently: its reason
-    -- when it finds nothing to commit, and a pre-push hook's output
-    -- (git's refusal of the push is on stderr); a reader reads both.
-    }
-    deriving stock (Eq, Show, Generic)
-
-
-instance ToJSON GitDeclinedData
-
-
--- | git's answer to a write from how it exited: taken at exit 0, else
--- declined with its exit code and its output. From exit 1 it is
--- 'WriteDeclined' with code 1.
-writeAnswer :: Finished -> GitWriteExit
-writeAnswer finished = case finished.exit of
-    ExitedZero -> WriteTaken
-    ExitedNonZero code ->
-        WriteDeclined
-            GitDeclinedData {code, stderr = decodeLenient finished.stderr, stdout = decodeLenient finished.stdout}
-
-
--- | A git run that reaches the remote: git's own prompt off (@GIT_TERMINAL_PROMPT=0@,
--- @git(1)@, ENVIRONMENT); ssh, or an askpass program git runs, may still prompt.
-unpromptedEnvironment :: EnvironmentEdit
-unpromptedEnvironment = EnvironmentEdit {removed = [], set = [("GIT_TERMINAL_PROMPT", "0")]}
 
 
 -- | An operation in progress during which git makes no commit of chosen

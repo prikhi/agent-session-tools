@@ -2,7 +2,8 @@
 could not read, write or read back ('PullError'), with the exit
 function beside it, and the next commands a stop line or a report
 names, spelled in full with no placeholder (@pr body N FILE@, @pr body
-N --current@ and @pr update N...@ under the profile the command named).
+N --current@, @pr update N...@ and its dry run as JSON, under the
+profile the command named).
 @pr update@'s own error is in "AgentSessionTools.Pull.Update.Types".
 The refusal sums,
 each with its exit function beside it, are
@@ -18,6 +19,7 @@ module AgentSessionTools.Pull.Failure
     , pullBodyCurrentNext
     , pullUpdateNext
     , pullUpdateSetNext
+    , pullUpdateDryRunJsonNext
     ) where
 
 import Data.Foldable (toList)
@@ -117,6 +119,15 @@ pullUpdateNext profile number = pullUpdateSetNext profile $ pure number
 -- @agent-session-tools pr update 7 9@.
 pullUpdateSetNext :: Maybe ProfileName -> NonEmpty PullNumber -> NextCommand
 pullUpdateSetNext profile numbers = pullCommandNext profile $ "update" : map numberText (toList numbers)
+
+
+-- | The dry run of 'pullUpdateNext' with its report as JSON, which
+-- writes nothing and holds every show whole:
+-- @agent-session-tools pr update N --dry-run --json@, under the profile
+-- when one was named. From no profile and pull request 7 it is
+-- @agent-session-tools pr update 7 --dry-run --json@.
+pullUpdateDryRunJsonNext :: Maybe ProfileName -> PullNumber -> NextCommand
+pullUpdateDryRunJsonNext profile number = pullCommandNext profile ["update", numberText number, "--dry-run", "--json"]
 
 
 -- | A pr command as the agent runs it: the tool, @--profile NAME@ when

@@ -494,8 +494,9 @@ lawTests =
         watchHelp <- flatHelp ["watch"]
         assertContains "Run it after a push, before a reply, or instead of polling by hand" watchHelp
         assertContains "then threads N before a reply, checks classify N on a red check, pr update N" watchHelp
+        assertContains "pr update N on a pull request behind its base or in conflict." watchHelp
         assertContains
-            "pr update N on a pull request behind its base or in conflict (a behind or a CONFLICTING item is followed"
+            "a behind item and a CONFLICTING one are each followed by a next line naming pr update N"
             watchHelp
         assertNotContains "git merge" watchHelp
         assertContains "none given: the signed-in user's open pull requests of this repository" watchHelp

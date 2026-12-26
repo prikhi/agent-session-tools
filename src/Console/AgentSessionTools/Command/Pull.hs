@@ -6,7 +6,8 @@ paths and definitions, the command under the GitHub stack, print, exit;
 number are "Console.AgentSessionTools.PullInput"'s. Each chain reads the
 command's answer (an @Either@ error of an @Either@ refusals of the
 report) in order, the error through 'orStop', the refusals through
-'orStops', the report through 'reportAndFinish'; the stop builders take
+'orStops', the report through 'reportAndFinish' (@update@'s failed
+save prints its report first, 'reportOfError'); the stop builders take
 the command's words ("AgentSessionTools.Cli.Pull") and the profile the
 next commands carry.
 -}
@@ -48,6 +49,7 @@ import AgentSessionTools.Pull.Types
     )
 import AgentSessionTools.Pull.Update (updatePulls)
 import AgentSessionTools.Pull.Update.Types (pullUpdateErrorExit, pullUpdateExit, pullUpdateRefusalExit)
+import AgentSessionTools.Pull.Update.Types qualified as Update (PullUpdateError (report))
 import AgentSessionTools.Render
     ( pullBodyRefusalStop
     , pullOpenRefusalStop
@@ -63,7 +65,7 @@ import AgentSessionTools.Render
     , renderPullUpdate
     )
 import Console.AgentSessionTools.Finish (orStop, orStops)
-import Console.AgentSessionTools.Print (reportAndFinish)
+import Console.AgentSessionTools.Print (reportAndFinish, reportOfError)
 import Console.AgentSessionTools.PullInput (bodyInput, openInput, updateInput)
 import Console.AgentSessionTools.Setup (GitHubSetting (..), Located (..), baseRequired, gitHubSetting, repositoryInUse)
 import Console.AgentSessionTools.Stack (runGitHub, runGitHubFor, runLocal)
@@ -134,12 +136,14 @@ runFiles shared options = do
 
 -- | Run @pr update@: the profile's rule paths and definitions, the state
 -- files under the state dir, the reads, the fetch, the merges and the
--- pushes under the GitHub stack in the mode @--dry-run@ picks.
+-- pushes under the GitHub stack in the mode @--dry-run@ picks; a failed
+-- save prints the report before its stop.
 runUpdate :: Shared -> UpdateOptions -> IO ()
 runUpdate shared options = do
     setting <- runLocal $ gitHubSetting updateCommand shared
     runGitHubFor options.mode setting.client $
         updatePulls (updateInput setting options)
+            >>= liftIO . reportOfError shared (renderPullUpdate shared.profile) (.report)
             >>= orStop (pullUpdateStop updateCommand shared.profile) pullUpdateErrorExit
             >>= orStops (pullUpdateRefusalStops updateCommand) pullUpdateRefusalExit
             >>= liftIO . reportAndFinish shared (renderPullUpdate shared.profile) pullUpdateExit

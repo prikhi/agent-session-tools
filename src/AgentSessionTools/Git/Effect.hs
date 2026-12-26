@@ -10,8 +10,9 @@ since it, one commit's paths and its message); the reads an update of
 a pull request's branch makes (the worktrees, a remote-tracking
 branch's tip, whether one commit is an ancestor of another, the merge
 base of two commits, the paths a diff of two commits changes, the
-first-parent commits of a range, a diff's hunks, a file at a commit),
-and the fetch of named branches, a read of the remote that writes the
+first-parent commits of a range, a diff's hunks, a file at a commit,
+the commits a head holds beyond some tips, with their messages), and
+the fetch of named branches, a read of the remote that writes the
 remote-tracking refs, with the requests it makes
 ('fetchBranchesRequests'); the two writes a commit of chosen paths
 makes; and the merge of a remote-tracking branch, an update's local
@@ -48,6 +49,7 @@ module AgentSessionTools.Git.Effect
     , rangeCommits
     , diffHunks
     , fileAt
+    , commitsBeyond
     , mergeRemote
     , fetchBranchesRequests
     ) where
@@ -58,12 +60,12 @@ import Effectful (Dispatch (Dynamic), DispatchOf, Eff, Effect, (:>))
 import Effectful.Dispatch.Dynamic (send)
 
 import AgentSessionTools.Git.Failure (GitFailure)
+import AgentSessionTools.Git.Internal.Answer (GitWriteExit)
 import AgentSessionTools.Git.Internal.Diff (Hunk)
 import AgentSessionTools.Git.Internal.Output
     ( AddedLine
     , BaseRef
     , Commit
-    , GitWriteExit
     , InProgress
     , RangeCommit
     , RemoteStanding
@@ -136,6 +138,9 @@ data Git :: Effect where
     DiffHunks :: FilePath -> Sha -> Sha -> Git m (Either GitFailure [Hunk])
     -- | A file's text at a commit.
     FileAt :: FilePath -> Sha -> FilePath -> Git m (Either GitFailure Text)
+    -- | The commits a head holds that none of the tips holds, with their
+    -- messages.
+    CommitsBeyond :: FilePath -> Sha -> [Sha] -> Git m (Either GitFailure [Commit])
     -- | Merge @origin/<branch>@ into @HEAD@.
     MergeRemote :: FilePath -> Branch -> Git m (Either GitFailure GitWriteExit)
 
@@ -330,6 +335,14 @@ diffHunks root from to = send $ DiffHunks root from to
 -- a path the commit does not hold fails the read.
 fileAt :: (Git :> es) => FilePath -> Sha -> FilePath -> Eff es (Either GitFailure Text)
 fileAt root sha path = send $ FileAt root sha path
+
+
+-- | The commits the head reaches that none of the tips reaches, every
+-- one and not the first parents alone, newest first, each with its
+-- message as git stored it: the commits a push of the head sends when the
+-- remote holds the tips.
+commitsBeyond :: (Git :> es) => FilePath -> Sha -> [Sha] -> Eff es (Either GitFailure [Commit])
+commitsBeyond root head' tips = send $ CommitsBeyond root head' tips
 
 
 -- | Merge @origin/<branch>@ into @HEAD@ in the directory's worktree, a

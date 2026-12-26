@@ -25,6 +25,7 @@ import AgentSessionTools.Git
     , describeGitFailure
     , statusLetterChar
     )
+import AgentSessionTools.Git.Push (describeGitPushFailure)
 import AgentSessionTools.GitHub.Pull (PullState (..))
 import AgentSessionTools.GitHub.Types (Branch (unBranch), numberText)
 import AgentSessionTools.Profile (ProfileName)
@@ -43,7 +44,8 @@ import AgentSessionTools.Render.Stop (Stop (..), doctorNext, gitHubStop, stateSt
 
 -- | @update@ could not read, for the command (as the stop prints it: @pr
 -- update@) under the profile: GitHub, git (a fetch git refused among
--- them, with @doctor@ next), or a state file. After a write of the run
+-- them, with @doctor@ next), a state file, or git that could not run the
+-- push (@doctor@ next). After a write of the run
 -- the what says so and the why ends naming every write made, in order,
 -- with no next command: the run wrote and could not finish, so the
 -- writes are checked by hand.
@@ -69,6 +71,14 @@ pullUpdateStop command profile stopped = case stopped.writes of
                 , next = Just $ doctorNext profile
                 }
         UpdateStateUnusable failure -> stateStop command failure
+        UpdatePushFailed failure ->
+            Stop
+                { command
+                , what = "git could not run the push"
+                , site = "a pull request's worktree"
+                , why = describeGitPushFailure failure
+                , next = Just $ doctorNext profile
+                }
     -- A fetch git refused: git exited nonzero on it; its output is not
     -- parsed, so no other failure names it.
     fetchFailed = \case
@@ -135,7 +145,8 @@ pullUpdateRefusalStops command = (>>= stopsOf)
                             , why =
                                 "the update merges in the pull request's own worktree;"
                                     <> " check the branch out in one (git worktree add); a worktree whose directory"
-                                    <> " is gone counts as none (git worktree prune drops it)"
+                                    <> " is gone counts as none (git worktree prune drops it; a locked one only after"
+                                    <> " git worktree unlock)"
                             , next = Nothing
                             }
                 WorktreeChanged changed ->

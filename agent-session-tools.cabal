@@ -93,6 +93,7 @@ library
       AgentSessionTools.Cli.Internal.PullCounts
       AgentSessionTools.Cli.Internal.PullLine
       AgentSessionTools.Cli.Internal.PullNumber
+      AgentSessionTools.Cli.Internal.PullUpdate
       AgentSessionTools.Cli.Internal.Spec
       AgentSessionTools.Cli.Pull
       AgentSessionTools.Cli.Threads
@@ -121,6 +122,7 @@ library
       AgentSessionTools.Git
       AgentSessionTools.Git.Effect
       AgentSessionTools.Git.Failure
+      AgentSessionTools.Git.Internal.Answer
       AgentSessionTools.Git.Internal.Diff
       AgentSessionTools.Git.Internal.Output
       AgentSessionTools.Git.Internal.Status
@@ -173,6 +175,7 @@ library
       AgentSessionTools.Pull.Internal.Prechecks
       AgentSessionTools.Pull.Internal.Read
       AgentSessionTools.Pull.Internal.ReadBack
+      AgentSessionTools.Pull.Internal.ReadGained
       AgentSessionTools.Pull.Internal.Shown
       AgentSessionTools.Pull.Internal.Update
       AgentSessionTools.Pull.Internal.Wrap
@@ -183,6 +186,7 @@ library
       AgentSessionTools.Pull.Types
       AgentSessionTools.Pull.Update
       AgentSessionTools.Pull.Update.Gained
+      AgentSessionTools.Pull.Update.Render
       AgentSessionTools.Pull.Update.Types
       AgentSessionTools.Render
       AgentSessionTools.Render.Conversation

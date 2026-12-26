@@ -1,6 +1,7 @@
 {- | The @pr@ group's specs: @open@, @ready@, @body@, @files@ and
 @update@, each with its help, its exit list and its request count (both
-in "AgentSessionTools.Cli.Internal.PullCounts", re-exported here); each
+in "AgentSessionTools.Cli.Internal.PullCounts", re-exported here;
+@update@'s help in "AgentSessionTools.Cli.Internal.PullUpdate"); each
 command's words as one text ('openCommand', 'readyCommand',
 'bodyCommand', 'filesCommand', 'updateCommand'; 'openCommandWords', the
 words of @pr open@ as a list); and the state files @open@ and @body@,
@@ -79,6 +80,7 @@ import AgentSessionTools.Cli.Internal.PullLine
     , withUpdateDryRun
     )
 import AgentSessionTools.Cli.Internal.PullNumber (numberArgument, numberOf, parsePullNumberRaw)
+import AgentSessionTools.Cli.Internal.PullUpdate (updateHelp)
 import AgentSessionTools.Cli.Internal.Spec (Node, Parse, Spec (..), group, leaf, nonEmptyText, switch, valued)
 import AgentSessionTools.Cli.Types
     ( BodyOptions (..)
@@ -93,7 +95,6 @@ import AgentSessionTools.GitHub.Pull (Title, parseTitle)
 import AgentSessionTools.GitHub.Types (Branch, Readiness (..), parseBranch)
 import AgentSessionTools.GitHub.Write (WriteMode (..))
 import AgentSessionTools.Pull.Types (bodyLimit, currentBodyShown)
-import AgentSessionTools.Pull.Update.Types (gainedShown)
 
 
 -- | @pr@: the five commands.
@@ -372,57 +373,7 @@ update =
     leaf
         Spec
             { name = updateWord
-            , help =
-                "Run it when watch prints a behind or a CONFLICTING item, on pull requests N... (none given: the "
-                    <> "signed-in user's open pull requests of this repository), to bring each one's base into its "
-                    <> "branch by a local merge in its own worktree, run twice: the first call, which prints what the "
-                    <> "base gained and the commits to push, merges and pushes nothing; the second merges and pushes. "
-                    <> "A pull request not open is refused first. Then GitHub's merge state is read, and a pull "
-                    <> "request whose merge state is neither BEHIND nor DIRTY (in conflict with the base) is skipped: "
-                    <> "GitHub reads it as not behind, or, at UNKNOWN, cannot determine it yet (call again later). "
-                    <> "Over the pull requests left, every pre-check runs before any write and every refusal prints "
-                    <> "at once: the head in this repository, a worktree here with the head branch checked out, and "
-                    <> "that worktree with no tracked change and no merge or cherry-pick in progress. Then one git "
-                    <> "fetch --no-tags of every base and head branch left, each into origin/<branch> by an explicit "
-                    <> "refspec, so a single-branch clone's origin/<branch> moves as well, with git's own terminal "
-                    <> "prompt off (ssh or an askpass program may still prompt). In each worktree: with no merge "
-                    <> "base with origin/<base> it stops, its line naming the fetch that deepens a shallow clone; "
-                    <> "with HEAD holding both origin/<base> and origin/<head> and at origin/<head>, it is up to "
-                    <> "date here. Else, unless the state file holds the two tips the fetch read (origin/<base> and "
-                    <> "origin/<head>) and the worktree's HEAD, it prints what the base gained since the merge base "
-                    <> "and saves it with the tips and HEAD, merging and pushing nothing: the commits on HEAD that "
-                    <> "origin/<head> lacks (which the push sends), origin/<head>'s commits HEAD lacks, the base's "
-                    <> "commits HEAD lacks (first parent, newest first), every file the base changed, each marked "
-                    <> "when the branch (HEAD or origin/<head>) changed it too and when the profile's [repository] "
-                    <> "rule-paths names it, and the definitions the base added or changed in the files the "
-                    <> "profile's [repository] definitions name (a definition the base removed is not listed; a "
-                    <> "removal alone marks the nearest definition above it; without either key the report says that "
-                    <> "check did not run). The printed lists of what the base gained are cut at "
-                    <> show gainedShown
-                    <> " characters on a line boundary over every pull request: each one's head part (its rule "
-                    <> "files, the files both sides changed and the commits to push or merge first) prints whole "
-                    <> "first, the rest after; the lines left out are in the state file, and a pull request whose "
-                    <> "head part does not fit is not saved and is shown again. Read it, then run the next command, "
-                    <> "pr update N...: with the same tips and HEAD it merges origin/<head> first when HEAD lacks "
-                    <> "it, then origin/<base> (git merge --ff --commit --no-squash --no-edit, the hooks run), reads "
-                    <> "each merge commit's message back for every profile's private terms and the attribution terms "
-                    <> "(a hit stops that pull request before its push), and pushes the branch, never forced, the "
-                    <> "pre-push hook run; a base or a HEAD that moved since is shown again, never merged or pushed "
-                    <> "unread. A merge that stops on a conflict names the unmerged paths and leaves the merge in "
-                    <> "progress, never pushed: resolve each path, git -C <worktree> add -- <path> and git -C "
-                    <> "<worktree> commit --no-edit end the merge, and pr update N then shows what is left and the "
-                    <> "commits to push; or git -C <worktree> merge --abort; the line prints each command whole. "
-                    <> "After a push the next command is watch N --wait, when no show or missing merge base comes "
-                    <> "first. One line per pull request: updated, up to date, skipped with the state, shown, a "
-                    <> "conflict with its paths, a merge declined or a push refused with git's output, a term in a "
-                    <> "merge commit, or no merge base. Nothing posts through GitHub's API; the push is git's. "
-                    <> "--dry-run runs every read, the fetch (it writes the remote-tracking refs alone) and every "
-                    <> "pre-check, then merges nothing, pushes nothing and saves no state file: the report names each "
-                    <> "show it would print and each merge and push it would make. The request count per run below "
-                    <> "is one pull request named, merged and pushed: its read, the fetch and the push; a skipped one "
-                    <> "costs its read alone, a shown one its read and the fetch; each further one adds its read "
-                    <> "and, when pushed, its push; under --dry-run the push makes no request; none named adds 1 per "
-                    <> "100 open pull requests."
+            , help = updateHelp
             , exits = updateExitHelp
             , requests = updateRequests
             , stateFiles = updateStateFileHelp

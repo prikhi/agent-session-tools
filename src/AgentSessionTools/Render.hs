@@ -3,7 +3,8 @@ per-command renderers ("AgentSessionTools.Doctor.Render",
 "AgentSessionTools.Scan.Render", "AgentSessionTools.Gate.Render",
 "AgentSessionTools.Ps.Render", "AgentSessionTools.Threads.Render",
 "AgentSessionTools.Checks.Render", "AgentSessionTools.Watch.Render",
-"AgentSessionTools.Pull.Render", "AgentSessionTools.Transcript.Render",
+"AgentSessionTools.Pull.Render", "AgentSessionTools.Pull.Update.Render",
+"AgentSessionTools.Transcript.Render",
 "AgentSessionTools.Census.Render", "AgentSessionTools.Commit.Render"),
 the stop lines ("AgentSessionTools.Render.Stop" and, for the @checks@,
 @pr@, @transcript@, @census@ and @commit@ commands,
@@ -96,8 +97,8 @@ import AgentSessionTools.Pull.Render
     , renderPullFiles
     , renderPullOpen
     , renderPullReady
-    , renderPullUpdate
     )
+import AgentSessionTools.Pull.Update.Render (renderPullUpdate)
 import AgentSessionTools.Render.Stop
     ( Stop (..)
     , checkoutStop

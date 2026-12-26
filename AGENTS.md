@@ -353,8 +353,9 @@ Checked by: the types themselves; review.
   Report`, and the wiring renders the failure once, as the stop line and the
   exit.
 - One failure sum per effect, named `<Effect>Failure`, its constructors
-  naming the operation and why (`GitFailure`, `FileFailure`,
-  `ProcessFailure`; `ApiFailure` for the GitHub effects); a problem below
+  naming the operation and why (`GitFailure`, `GitPushFailure`,
+  `FileFailure`, `ProcessFailure`; `ApiFailure` for the GitHub effects);
+  a problem below
   the effect (the transport, the paging, the file system) is its own sum,
   named `<Thing>Problem`, wrapped by the failure.
 - One error sum per command, named `<Command>Error`, wrapping the failures
@@ -436,7 +437,8 @@ a header's first line is its map entry) are in `docs/agents/architecture.md`.
   carries none.
 - Derive before hand-keeping: `--help` is built from the command's spec; the
   exit codes it lists are one list per command in the command's spec
-  module, tied to the report's exit function by tests (the help to the
+  module, or in its group's counts module, which the spec module
+  re-exports, tied to the report's exit function by tests (the help to the
   list, and the reports' exits to it); a state file a help names is tied
   by a test to the function that builds its path; a request count (API
   requests per run) is a constant with a test against the call count in
@@ -578,7 +580,8 @@ The rules in full, with the exit table, are in `docs/agents/cli.md`.
 - Every timed wait goes through the `Clock` effect.
 - No AI attribution trailer or attribution line anywhere: not in a commit, a
   pull request or a file; the scan, the pull-request pre-checks (the
-  checks a writing command runs before it posts) and `commit`'s
+  checks a writing command runs before it posts), `pr update`'s check of
+  every commit its push would send, before each push, and `commit`'s
   pre-checks of its message refuse both, and `commit`'s read-back
   reports either one found in the message as committed (exit 5). The
   terms for both are built into the tool (their text lives in
@@ -710,13 +713,16 @@ leaves are under `Pull`).
 - An effect: one module, under `AgentSessionTools.GitHub.Effect` for a
   GitHub effect, or `AgentSessionTools.<Name>` for a local one (`Files`, `Log`,
   `Clock`, `Process`, `Git`; `State` is a codec over `Files`, not an
-  effect), or, for the push through git, a write to GitHub over
-  `Process`, `AgentSessionTools.Git.Push` (`GitPush`, a posting effect),
-  with its real interpreter and its fake;
-  `Console.AgentSessionTools.Stack` is the one place it is wired. A posting
-  effect (a write to GitHub) is its own effect, apart from the reads, so a
-  command that only reads GitHub cannot post; it gets an interpreter for
-  `--dry-run` that posts nothing, and the report carries the request. A
+  effect), with its real interpreter and its fake;
+  `Console.AgentSessionTools.Stack` is the one place it is wired. An
+  effect's operations and its real interpreter may sit in two modules
+  when the size limit asks it, the interpreter's module re-exporting the
+  operations (`AgentSessionTools.Git.Effect` and `AgentSessionTools.Git`).
+  A posting effect (a write to GitHub) is its own effect, apart from the
+  reads, so a command that only reads GitHub cannot post; it gets an
+  interpreter for `--dry-run` that posts nothing, and the report carries
+  the request. The push through git is one: `GitPush`, in
+  `AgentSessionTools.Git.Push`, run over `Process`. A
   local effect (`Files`, `Process`, `Git`) holds its reads and its writes
   together.
 - A profile key: the keys are closed, so the table parser in

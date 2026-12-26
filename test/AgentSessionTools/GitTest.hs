@@ -45,6 +45,7 @@ module AgentSessionTools.GitTest
     ( tests
     ) where
 
+import Data.Foldable (for_)
 import Data.Functor (void)
 import Data.List (sort, sortOn)
 import Data.List.NonEmpty (NonEmpty (..))
@@ -101,6 +102,7 @@ import AgentSessionTools.Git
     , changedNames
     , checkoutRoot
     , commitOnly
+    , commitsBeyond
     , commitsSince
     , currentBranch
     , defaultBaseRef
@@ -143,8 +145,17 @@ import AgentSessionTools.Git
     , withoutUserInfo
     , worktrees
     )
-import AgentSessionTools.Git.Push (GitPush, pushBranch, runGitPushProcess)
+import AgentSessionTools.Git.Push
+    ( GitPush
+    , GitPushFailure
+    , PushAnswer (..)
+    , PushDeclinedData (..)
+    , pushBranch
+    , runGitPushFor
+    , runGitPushProcess
+    )
 import AgentSessionTools.GitHub.Types (NonZeroExit (unNonZeroExit), Sha (..), parseNonZeroExit)
+import AgentSessionTools.GitHub.Write (WriteMode (..))
 import AgentSessionTools.Process
     ( Argv (..)
     , EnvironmentEdit (..)
@@ -547,6 +558,7 @@ tests =
                     , (ReadRangeCommits, "commits of a range")
                     , (ReadHunks, "diff's hunks")
                     , (ReadFileAt, "file at a commit")
+                    , (ReadCommitsBeyond, "commits a push would send")
                     ]
             map fst naming @?= [minBound .. maxBound]
             mapM_
@@ -599,6 +611,7 @@ tests =
         ReadRangeCommits -> once $ rangeCommits repo base base
         ReadHunks -> once $ diffHunks repo base base
         ReadFileAt -> once $ fileAt repo base "README.md"
+        ReadCommitsBeyond -> once $ commitsBeyond repo base [base]
     -- One read's answer as a one-element list, its value dropped.
     once action = pure . void <$> run action
     -- A read that takes a base, with the base and with none.
@@ -631,6 +644,23 @@ asked program = reverse $ snd $ runPureEff $ runState [] $ interpret_ record $ r
         RunProgram edit argv -> do
             modify ((edit, argv) :)
             pure $ Right Finished {exit = ExitedZero, stdout = "", stderr = ""}
+        StartDetached argv _ -> pure $ Left $ ProgramNotFound argv.program
+        RunLogged _ _ -> pure $ Left $ ProgramNotFound "git"
+
+
+-- | The push of @topic@ from @\/w@ through the mode's interpreter
+-- ('runGitPushFor'), over a process interpreter that records every
+-- program run and answers each with the end given: the push's answer and
+-- the runs, in order.
+pushedWith :: Finished -> WriteMode -> (Either GitPushFailure PushAnswer, [(EnvironmentEdit, Argv)])
+pushedWith finished mode = (answer, reverse ran)
+  where
+    (answer, ran) = runPureEff $ runState [] $ interpret_ record $ runGitPushFor mode $ pushBranch "/w" $ branch "topic"
+    record :: Process m r -> Eff '[State [(EnvironmentEdit, Argv)]] r
+    record = \case
+        RunProgram edit argv -> do
+            modify ((edit, argv) :)
+            pure $ Right finished
         StartDetached argv _ -> pure $ Left $ ProgramNotFound argv.program
         RunLogged _ _ -> pure $ Left $ ProgramNotFound "git"
 
@@ -978,6 +1008,7 @@ updateTests =
                 other -> assertFailure $ "expected the fetch refused, got " <> show other
     , testCase "a remote tip read; a ref not there fails the read" $
         withScratchRepo $ \repo -> do
+            _ <- readyForTheTool repo
             base <- assertRight =<< run (headSha repo)
             run (remoteTip repo $ branch "main") >>= (@?= Right base)
             missing <- run $ remoteTip repo $ branch "nope"
@@ -1126,7 +1157,7 @@ updateTests =
             _ <- readyForTheTool repo
             writeIn repo "a.txt" "a\n"
             pushedHead <- commitIn repo "To push"
-            run (pushBranch repo $ branch "main") >>= (@?= Right WriteTaken)
+            run (pushBranch repo $ branch "main") >>= (@?= Right PushTaken)
             run (fetchBranches repo (branch "main" :| [])) >>= (@?= Right ())
             run (remoteTip repo $ branch "main") >>= (@?= Right pushedHead)
             let origin = takeDirectory repo </> "origin.git"
@@ -1136,9 +1167,75 @@ updateTests =
             _ <- commitIn repo "Diverged"
             refused <- assertRight =<< run (pushBranch repo $ branch "main")
             case refused of
-                WriteDeclined declined -> assertContains "rejected" declined.stderr
-                WriteTaken -> assertFailure "expected the diverged push refused"
+                PushDeclined declined -> do
+                    assertContains "rejected" declined.stderr
+                    assertContains "!\trefs/heads/main:refs/heads/main" declined.stdout
+                PushTaken -> assertFailure "expected the diverged push refused"
             originMain >>= assertEqual "origin's own main still the pushed head, never forced" pushedHead.unSha
+    , testCase "a push sends no tag, under a push.followTags setting that would send the annotated ones" $
+        withScratchRepo $ \repo -> do
+            _ <- readyForTheTool repo
+            _ <- gitIn repo ["config", "--local", "push.followTags", "true"]
+            writeIn repo "t.txt" "t\n"
+            _ <- commitIn repo "Tagged"
+            _ <- gitIn repo ["tag", "-a", "-m", "Local tag", "local-only"]
+            run (pushBranch repo $ branch "main") >>= (@?= Right PushTaken)
+            let origin = takeDirectory repo </> "origin.git"
+            tags <- gitIn origin ["tag", "--list"]
+            assertEqual "origin holds no tag after the push" "" (T.strip tags)
+    , testCase "the commits a push would send: the local commit and the merge commit, never the base's own" $
+        withScratchRepo $ \repo -> do
+            _ <- readyForTheTool repo
+            base <- assertRight =<< run (headSha repo)
+            _ <- gitIn repo ["checkout", "-q", "-b", "topic"]
+            writeIn repo "t.txt" "t\n"
+            local <- commitIn repo "Local work"
+            _ <- gitIn repo ["checkout", "-q", "main"]
+            writeIn repo "m.txt" "m\n"
+            mainWork <- commitIn repo "Main work"
+            _ <- gitIn repo ["checkout", "-q", "topic"]
+            _ <- gitIn repo ["merge", "-q", "--no-edit", "main"]
+            merge <- assertRight =<< run (headSha repo)
+            sent <- assertRight =<< run (commitsBeyond repo merge [base, mainWork])
+            assertEqual
+                "the merge commit and the local commit, and not main's"
+                (sort [merge, local])
+                (sort $ map (.sha) sent)
+            let mergeMessage = listToMaybe [commit.message | commit <- sent, commit.sha == merge]
+            assertContains "Merge branch" $ fromMaybe "" mergeMessage
+    , testCase "the push's answer, from git's exit and its porcelain line for the ref, under each mode" $ do
+        let porcelain flag = "To /o.git\n" <> flag <> "\trefs/heads/topic:refs/heads/topic\ta..b\nDone\n"
+            exitedWith code out = Finished {exit = code, stdout = out, stderr = ""}
+            one = fromMaybe (error "1 is nonzero") $ parseNonZeroExit 1
+            answers =
+                [ ("a pushed fast-forward", exitedWith ExitedZero (porcelain " "), True)
+                , ("a pushed new ref", exitedWith ExitedZero (porcelain "*"), True)
+                , ("a ref up to date", exitedWith ExitedZero (porcelain "="), True)
+                , ("a rejected ref", exitedWith (ExitedNonZero one) (porcelain "!"), False)
+                , ("a forced update, never asked for", exitedWith ExitedZero (porcelain "+"), False)
+                , ("exit 0 with no line for the ref", exitedWith ExitedZero "Everything up-to-date\n", False)
+                , ("another ref's line", exitedWith ExitedZero " \trefs/heads/x:refs/heads/x\ta..b\n", False)
+                ]
+        for_ answers $ \(name, finished, taken) -> do
+            let (answer, ran) = pushedWith finished Post
+            assertEqual ("one push run for " <> name) 1 (length ran)
+            assertEqual ("taken or not for " <> name) (Right taken) ((== PushTaken) <$> answer)
+        let (declinedZero, _) = pushedWith (exitedWith ExitedZero "Everything up-to-date\n") Post
+        assertEqual
+            "exit 0 with no line for the ref is declined with no code"
+            (Right $ PushDeclined PushDeclinedData {code = Nothing, stderr = "", stdout = "Everything up-to-date\n"})
+            declinedZero
+        let (dryAnswer, dryRan) = pushedWith (exitedWith (ExitedNonZero one) "") DryRun
+        assertEqual "under DryRun no program runs" [] dryRan
+        assertEqual "under DryRun the push answers taken" (Right PushTaken) dryAnswer
+        let (_, postRan) = pushedWith (exitedWith ExitedZero (porcelain " ")) Post
+        assertEqual
+            "under Post the push's argv, porcelain and no tags"
+            [ Argv
+                "git"
+                ["-C", "/w", "push", "--porcelain", "--no-follow-tags", "origin", "refs/heads/topic:refs/heads/topic"]
+            ]
+            (map snd postRan)
     , testCase
         ( "the argv and environment git is run with: the fetch and the push with git's prompt off, the fetch with"
             <> " no tag and a refspec per branch, the merge a fast-forward where one fits with git's message and a"
@@ -1173,9 +1270,29 @@ updateTests =
                         ( noEdit
                         , Argv
                             "git"
-                            ["-C", "/w", "merge", "--ff", "--commit", "--no-squash", "--no-edit", "refs/remotes/origin/main"]
+                            [ "-C"
+                            , "/w"
+                            , "merge"
+                            , "--ff"
+                            , "--commit"
+                            , "--no-squash"
+                            , "--no-edit"
+                            , "refs/remotes/origin/main"
+                            ]
                         )
-                    , (noPrompt, Argv "git" ["-C", "/w", "push", "origin", "refs/heads/topic:refs/heads/topic"])
+                    ,
+                        ( noPrompt
+                        , Argv
+                            "git"
+                            [ "-C"
+                            , "/w"
+                            , "push"
+                            , "--porcelain"
+                            , "--no-follow-tags"
+                            , "origin"
+                            , "refs/heads/topic:refs/heads/topic"
+                            ]
+                        )
                     ,
                         ( noEdit
                         , Argv

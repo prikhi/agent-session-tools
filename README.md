@@ -127,7 +127,8 @@ Eleven commands exist today:
   tool timeout at its ceiling:
   [docs/use/gate-and-ps.md](docs/use/gate-and-ps.md#the-three-rules-under-a-tool-timeout).
 - `pr`: the pull request writes, each after its pre-checks; `open`,
-  `ready` and `body` post to GitHub and read their write back after.
+  `ready` and `body` post to GitHub through its API, and `update` pushes
+  through git, each reading its write back after.
   `pr open --title T --body FILE [--base B] [--draft] [--dry-run]`
   opens a pull request from the current branch once the title and the
   body hold no private term or attribution line, the body is within the
@@ -165,15 +166,24 @@ Eleven commands exist today:
   merges and pushes nothing; the next call, with the same two tips
   fetched (`origin/<base>` and `origin/<head>`, the pull request's own
   branch as origin holds it) and the worktree's `HEAD` unmoved, merges
-  `origin/<head>`, then the base, reads the merge commits' messages back
-  for the private and attribution terms, and pushes, the pre-push hook
-  run. A conflict stops that pull request with its paths named and the
-  merge left in progress: its line gives the commands, each run in the
-  worktree, to add the resolved paths and end the merge with `git commit
-  --no-edit`, after which `pr update N` shows what is left and the
-  commits to push, or to abort the merge. A base or a `HEAD` that moved
+  `origin/<head>`, then the base, reads the message of every commit the
+  push would send for the private and attribution terms, and pushes, the
+  pre-push hook run. A term found holds that pull request's push: the
+  commit stays in `HEAD`, every later call checks it again, and the line
+  names how to mend the message (`git -C '<worktree>' commit --amend`
+  when the commit is `HEAD`) before calling again. A long show is cut
+  at 20,000 characters, each pull request's head part (its rule files,
+  the files both sides changed and the commits to push or merge first)
+  printed whole first; the lines left out are in the state file
+  `updates/<pr>.json`. A conflict stops that pull request with its
+  paths named and the merge left in progress: its line gives the
+  commands, each run in the worktree, to add the resolved paths and end
+  the merge with `git commit --no-edit`, after which `pr update N` shows
+  what is still to merge and the commits to push, and the call after
+  that pushes, or to abort the merge. A base or a `HEAD` that moved
   since the show is shown again. `--dry-run` runs the reads and the
-  fetch and reports each merge and push it would make, making none.
+  fetch, prints each show without saving it and reports each merge and
+  push it would make, making none.
 - `transcript`: a session's own transcript, read from the jsonl the
   harness keeps and its subagents dir. `transcript usage SESSION` answers
   what the session cost: its tokens per model over its jsonl and every

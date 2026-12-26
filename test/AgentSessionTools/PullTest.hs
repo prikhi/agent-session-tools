@@ -753,7 +753,8 @@ lawTests =
                 [ pullUpdateExit $ one $ Skipped MergeClean
                 , pullUpdateExit $ one $ NoMergeBaseHere $ NoMergeBaseData main "/w"
                 , pullUpdateRefusalExit $ RefusedPull (PullNumber 7) (NoWorktree main) :| []
-                , pullUpdateErrorExit PullUpdateError {failure = gitLost, writes = [FetchRan (main :| [])]}
+                , pullUpdateErrorExit
+                    PullUpdateError {failure = gitLost, writes = [FetchRan (main :| [])], report = Nothing}
                 ]
         map exitCode updateExits @?= map (exitCode . fst) updateExitHelp
     , testCase "update's state file in the help is the path rule's: updates/<pr>.json under the state dir" $ do
