@@ -11461,3 +11461,108 @@ overlapping issue, which hands off each issue the ticket claimed
 before it, costs more than the order buys (a handoff comment per
 claimed issue, each read by the next pick, where a ticket with two or
 more overlapping issues has run in this change alone).
+
+## 2026-12-26: A wait's read that fails for the network is read again at its next poll, and `--bound` takes up to two hours for a background call
+
+The issue #25 asked for one wait on a pull request that runs past the
+600 s foreground ceiling, from a background command, until a decision,
+a close or a merge, in place of the loop sessions typed around
+`watch --wait` (the census row `bounded-poll-loop`, 44 sessions, the
+largest row an open issue covers); its comments added that the loops
+broke: a red read from the printed text missed one red and read a
+branch name and a title as red, a failed read was taken for a merge, and
+a short network outage ended two waits in seconds.
+
+What was built:
+
+- `--bound SECS`, the one parse `gate wait` and `watch` share
+  (`parseBoundFlag`), takes 1 to 7200 (`longestBound`, two hours, the
+  longest the harness's REPL tool awaits one shell command: its `$`
+  documents a timeout of at most 7200000 ms). A bound at or over the
+  600 s ceiling is for a background command, which the tool cannot tell
+  from a foreground one, so `--bound`'s help, `--wait`'s and the Waiting
+  rule of `docs/agents/cli.md` carry the rule. The profile's
+  `bound-seconds` keys keep the ceiling (`parseBound`), since the bound
+  a plain call takes is a foreground call's. `gate wait` takes the same
+  range, a widening: the parse is one, and a long build's wait has the
+  same need.
+- Under `--wait`, a read that fails for a reason that may pass
+  (`transientFailure`, beside `ApiFailure`: `NoReply` and
+  `ServerError`, after the request layer's own two retries) does not
+  end the wait. A pull request's activity read that so fails leaves the
+  pull request as it was before the poll (its carried state, its held
+  items, its title), is logged (`ReadAgain`, a new `LogEvent`
+  constructor, one line per read made again) and is read again at the
+  next poll. The step (`nextWatchStep`) gains the fact `unread` and
+  the constructor `ReportUnread`: nothing read open with a read failed
+  is no `ReportNothingOpen`, since a failed read is never taken for a
+  close, and the bound reached with a read failed at that poll ends the
+  run with that failure (`ActivityUnread`, exit 6, nothing written),
+  since exit 4 would say the state was read and saved. The search (no
+  number given) is read again the same way, after the step's wait, until
+  the bound. Any other failure, and any failure of a single poll, ends
+  the run at once, as before.
+- A state file is written with its `since` the whole second before the
+  start of the last poll that read its pull request (`LastRead` on
+  `WatchedPull`, which holds the title too), and a pull request no poll
+  of the run read keeps its file: saving at the last poll of the run
+  would move the window past a poll whose read failed, and an item of
+  that span would fall before every later window. `Polled` no longer
+  holds the title (the entry "The wait holds its news, keeps its window,
+  and exits 4 on the bound" named `Polled` as the pull request, the
+  title and the fresh items), since a failed read has no title of its
+  own to hold.
+- The fakes: `callFailures` on `World`, the successive GitHub calls'
+  failures in order, and the activity fake's scripted reads consumed
+  only by a read that answered.
+
+What exists already does the rest of the ask, so it was not built (An
+issue's design, part 3, its first ground): red is read from the typed
+check states (`wakes` over `CheckSummary`); behind and conflict wake
+the wait (the entry "`pr update` merges a behind pull request's base
+only after showing what the base gained, and `watch` reports `behind`
+once per head"); a cancelled run of a superseded head is never read,
+since the checks are the head commit's rollup alone, `commits(last:
+1)`, read in the query that reads the head
+(`GitHub/Internal/Activity/Query.hs`, the haddock at its lines 88-89);
+the tool reads nothing of how it was started, so both backgrounding
+forms run it alike; and the report names every item with its kind and,
+for a `behind` or `CONFLICTING` item, its next command, where an exit
+per kind of wake would give exit 0 several meanings.
+
+The entry "The waiting rule is settled by a spike" said a harness that
+changes the ceiling changes it: the harness now runs a command past the
+ceiling in the background (its Bash tool's `run_in_background`; its
+REPL tool moves a command to the background once the command's own
+timeout passes), so a bound past the ceiling serves that call, the
+foreground rule standing for the foreground call, and its refusal of the
+monitor tool is not engaged, the tool's wait staying the mechanism. The
+entry "A request's read/write kind, not its verb, decides retry, the
+rate-limit wait and the spacing" stands: the request layer's retries are
+unchanged, and the wait's read at its next poll is a second layer, over
+reads alone.
+
+Refused: a flag such as `--until-done` that loops past the bound (a
+second bound beside `--bound`, for the one need a longer `--bound`
+meets); a flag declaring the call a background one (the tool cannot
+check it, so it would only restate the caller's word, which the help
+already asks for); an exit code per kind of wake (exit 0 would mean
+several things, against the exit table); a rate limit, a GraphQL error
+or a paging problem read again (each says something a read a minute
+later does not change, or the request layer has waited it out already);
+the read again inside the poll, before the step (the poll's start would
+no longer be the step's clock, and a wait with a 540 s bound could pass
+the 600 s ceiling by up to one interval); no cap past the ceiling (a
+mistyped bound would hold a background call for hours with no end the
+tool names).
+
+Doubts: a bound past the ceiling given to a foreground call is not
+refused, since the tool cannot see the call's form; the harness then
+moves the command to the background (its REPL tool does so) or stops it
+at its timeout (UNCHECKED for its Bash tool: no run of this change
+passed that timeout in the foreground), and a stopped wait writes no
+state, so its held news prints at the next call;
+`ServerError` is every 5xx, a 500 among them, which a read at the next
+poll may meet again until the bound; whether GitHub can answer a head's
+rollup and its `headRefOid` from two different moments is UNCHECKED, the
+query reading both in one request.
