@@ -195,14 +195,15 @@ the brief.
   over its stopped self's, whose logs on a second resume carry
   `-resumed` already. The logs with no step word take the same names
   with their own word in the step's place and no `-mend`:
-  `receipts/<round>-<lane>-red-first-<n>.log` for the `<n>`th bug
-  fix's pre-fix red and `receipts/<round>-<lane>-flip-<n>.log` for the
+  `receipts/<round>-<lane>-red-first-<n>.log` for the pre-fix red of
+  the `<n>`th bug fix, `<n>` the bug fix's ordinal among the list's
+  bug fixes, from 1, and `receipts/<round>-<lane>-flip-<n>.log` for the
   `<n>`th decision clause flipped, each with `-resumed` before `.log`
   for a resumed lane the same way, and
   `receipts/<round>-<lane>-build-untouched.log` for the BLOCKED line's
   build of the untouched tree, which a resumed lane does not make (its
   tree holds its stopped self's edits, and its stopped self's log is
-  the baseline), so that name takes no `-resumed`
+  the untouched tree's receipt), so that name takes no `-resumed`
   (`receipts/<lane>-red-first-<n>.log`, `receipts/<lane>-flip-<n>.log`
   and `receipts/<lane>-build-untouched.log` for a build lane). The agent
   returns at most twenty lines (the counts, the top items, the file's
@@ -395,8 +396,8 @@ its dispatch (the lines a fix lane wrote in either of its phases; the
 work of a lane resumed after a stop before it stopped, which is its
 own), or when a compile-time check or lint (a warning as error,
 hpack's `.cabal` check) names in its message a thing this lane's diff
-added or changed (a name, a module or a file), in any file, an older
-line or a test file among them (a warning an added import raises on
+added or changed (a name, a module or a file), wherever the red lands,
+an older line or a test file included (a warning an added import raises on
 an older line; `-Werror=ambiguous-fields` on a record update this lane
 never touched, after its edit of the record; the `.cabal` check naming
 a module this lane added and `hpack` has not listed), read beside
@@ -416,9 +417,12 @@ lane), then launch the gate again under the same name and wait it the
 same way, the mend an entry in your ledger (the red, the line, the
 edit); a red of any step of the mend's loop (its `-mend` log the
 receipt, nothing copied), a red on the mend's gate, a red elsewhere (a
-test this lane did not write that fails when run, a run-time red; a
-check whose message names nothing this lane's diff added or changed),
-or an exit of 6 (the log is not this launch's) is a stop
+test this lane neither wrote nor changed, failing when run, a run-time
+red; a check whose message names nothing this lane's diff added or
+changed; a red naming a thing of the lane's beside one not the lane's,
+in one check's message or across its checks, a mixed red, since a red
+is the lane's to mend only when every failing check fits one of the
+two cases above), or an exit of 6 (the log is not this launch's) is a stop
 with a report, the gate's log copied where a gate ran, since the lane
 fixes nothing it was not briefed for; `gate wait`'s exit of 2 or 3 is
 the call's or a missing gate's: fix the call and wait again while the
@@ -428,7 +432,8 @@ name), else stop with a report; then `agent-session-tools gate forget
 Never stop with the gate still running: wait it out in bounded waits.
 Red first: <for a bug fix: the pre-fix red against the current tree, to
 its log `receipts/<round>-<lane>-red-first-<n>.log` per bug fix, `<n>`
-counting the fixes (`receipts/<lane>-red-first-<n>.log` for a build
+the bug fix's ordinal among the list's bug fixes, from 1, the same
+count as the report item's (`receipts/<lane>-red-first-<n>.log` for a build
 lane) | none: no bug fix>; for every decision clause (a condition the
 decision text decides: a skip's reason, an order, a next command's form):
 flip it (the clause inverted or removed), watch the test fail, flip it back
@@ -459,7 +464,8 @@ Commits: <gate, then commit: one commit, the message written to
 `receipts/<round>-<lane>-commit-message.txt` first
 (`receipts/<lane>-commit-message.txt` for a build lane), through the
 tool's own `commit` where the installed tool has it
-(`agent-session-tools commit --message-file <file> -- <paths>`; what it
+(`agent-session-tools commit --help` exits 0 there;
+`agent-session-tools commit --message-file <file> -- <paths>`; what it
 stages, refuses and reads back: the `commit` bullet under Writes of
 `docs/agents/cli.md`), else by hand, `git add -- <each new file>`
 first, then `git commit -F <file> -- <paths>`; by explicit pathspec
@@ -595,7 +601,10 @@ Each line, with its reason:
   GitHub need, and a lane never pushes; the untouched tree building to a
   log before the first edit, since a lane that improvises around a broken
   machine builds against a tree nobody verified, and the log is the
-  receipt that the red came with the lane's edits or before them.
+  receipt that the red came with the lane's edits or before them; a
+  lane the session resumes after a stop makes no such build, since its
+  tree already holds its stopped self's edits and its stopped self's
+  log is the untouched tree's receipt (the report item of Every brief).
 - The gate runs through the gate commands because `nix flake check -L`
   outruns the harness's foreground ceiling (the Words list: 600 s on one
   command), the supervisor keeps the log whole with its exit, and a
@@ -616,22 +625,24 @@ Each line, with its reason:
   diff), so the lane mends it once per dispatch; so is a red of a
   compile-time check or lint (a warning as error, hpack's `.cabal`
   check) whose message names a thing the lane's diff added or changed,
-  in any file (a warning an added import raises on an older line;
-  `-Werror=ambiguous-fields` on a record update the lane never
+  wherever the red lands (a warning an added import raises on an older
+  line; `-Werror=ambiguous-fields` on a record update the lane never
   touched, after its edit of the record; the `.cabal` check naming a
   module the lane added), since the message ties the red to the lane's
-  edit, read beside that diff, so the cause is the lane's edit and the
-  mend is inside its brief (two runs mended such a red under earlier
-  words of this line, which made it a stop, and their sessions
-  ratified the mend); while a red elsewhere (a test the lane did not
-  write that fails when run, a run-time red; a check whose message
-  names nothing the lane's diff added or changed) is a defect it was
-  not briefed for (the BLOCKED line's build of the untouched tree,
-  `cabal build all --enable-tests`, compiles every test file and runs
-  none, so a compile-time red in a test file has its receipt there,
-  and a run-time red of a test the lane did not write has none, even
-  where the lane's edit looks like the cause: a red the lane cannot
-  tie to its own edit by a receipt is not its own), and a red of any
+  edit, read beside that diff, which is the one receipt the mend rests
+  on (the untouched tree's dev build is no receipt for it: that build
+  runs without `-Werror`, so an older line that warned before the edit
+  built green there), so the cause is the lane's edit and the mend is
+  inside its brief (two runs mended such a red under earlier words of
+  this line, which made it a stop, and their sessions ratified the
+  mend); while a red elsewhere (a test the lane neither wrote nor
+  changed, failing when run, a run-time red, which no receipt ties to
+  the lane's edit even where the edit looks like the cause; a check
+  whose message names nothing the lane's diff added or changed; a red
+  naming a thing of the lane's beside one not the lane's, in one
+  check's message or across its checks, a mixed red, since a red is
+  the lane's only when every failing check fits one of the two cases
+  above) is a defect it was not briefed for, and a red of any
   step of the mend's loop, a second red on the gate, or one its mend
   caused, is a lane that cannot see its own
   defect, so each of those is a stop, the gate's log copied where a
@@ -708,7 +719,8 @@ Each line, with its reason:
 - Dependencies: a package is a flake change the decision text did not
   make, so it is the session's decision, never the lane's.
 - One commit by explicit pathspec, the subject in Title Case with no
-  ticket id, no attribution line: the Git and gates law and the Output
+  ticket id, no attribution trailer or attribution line: the Git and
+  gates law and the Output
   law; through the tool's own `commit` where the installed tool has it,
   since the hand recipe is the procedure the census row `git-commit`
   counts (a row of the procedure table: the Words list of `AGENTS.md`,
@@ -765,20 +777,21 @@ empty file `<your dir>/empty`, which the reader makes first (a file, not
 a slot: `<your dir>` is the session's). The template's fixed text holds
 placeholders the reader fills from its own reads, which the session's
 read of a filled brief before the dispatch takes as the reader's to
-fill and not as a misfill: `<base branch>` where a quoted fallback
-recipe names it (the example profile's `default-base`, `master`,
-whatever the session's base is, since the reader runs under
-`--profile example`; the no-merge-base shape names its own base
-branch; a fill of every `<base branch>` with one value is no misfill
-only where the session's base is `master` too), `<the copy's path>`,
-`<the probe repository's path>`, `<the base hash>` in the provenance
-command (the BASE hash the first line of the brief gives, the one
-value the session's BASE slot takes, so a whole-slot fill of both is
-no misfill), and `<its path>` and `<the run>` in a `cd` chain (the
-directory a run of the built binary starts in, and the command line
-of that run with its settings); the `<the reviewed hash>`,
-`<base branch>` and `<base>` of the first line's commands (the
-merge-base, archive and diff commands) are the session's slots. A
+fill and not as a misfill: `<the example base branch>` where a quoted
+fallback recipe names it (the no-merge-base shape, the one recipe that
+does), one value at every place, the example profile's `default-base`,
+`master`, whatever the session's base is, since the reader runs under
+`--profile example` and the tool takes its merge base against
+`origin/<default-base>` (the `base` of `ScanInput`);
+`<the copy's path>`, `<the probe repository's path>`, `<the base hash>`
+in the provenance command (the BASE hash the first line of the brief
+gives, the one value the session's BASE slot takes, so a whole-slot
+fill of both is no misfill), and `<its path>` and `<the run>` in a
+`cd` chain (the directory a run of the built binary starts in, and
+the command line of that run with its settings); the
+`<the reviewed hash>`, `<base branch>` and `<the base hash>` of the
+first line's commands (the merge-base, archive and diff commands) are
+the session's slots, each name one owner's. A
 slot or placeholder name a generator replaces as one token (`<lane>`,
 `<run notes>`, `<your dir>`, `<the copy's path>`) is never split by a
 wrap, in both templates; a descriptive slot (one whose brackets hold
@@ -797,9 +810,10 @@ words and giving the whole replacement:
   will start from, and the merge-base command beside BASE and the
   `git diff` command beside the diff slot are deleted from the filled
   brief, since no diff exists;
-- the diff slot, with the fixed words "beside the snapshot, never
-  inside it" and the `git diff` command after it, reads `the diff is
-  none: a design round, no diff`; the Re-pass slot is `none`; the
+- the diff slot, with the fixed words after it, "beside the snapshot,
+  never inside it" and the `git diff` command, reads `none: a design
+  round, no diff`, so the filled line reads "the diff is none: a
+  design round, no diff"; the Re-pass slot is `none`; the
   run-notes artifacts are the decision text's file, pinned by its md5
   as any run-notes artifact is;
 - in the Seed slot, the builder's report, with its parenthesis "(its
@@ -808,9 +822,10 @@ words and giving the whole replacement:
   text" reads `the decision text alone`; the settled-decisions slot,
   with the clause after it, "a finding that one of them rests on a
   false premise is still yours to make, with the premise named",
-  reads `settled decisions you do not re-litigate: none: this round
-  reviews the session's decisions`, since the decision text is under
-  review and no entry exists yet; and the sentence opening "For a
+  reads `none: this round reviews the session's decisions`, after the
+  fixed words "settled decisions you do not re-litigate:", which
+  stay, since the decision text is under review and no entry exists
+  yet; and the sentence opening "For a
   reader given a row the table gives no reader of its own" and the
   sentence opening "For a readability read", its second-reader clause
   included, are replaced together by the one sentence `none: a design
@@ -829,10 +844,11 @@ words and giving the whole replacement:
   identifiers and key words the diff changes" reads `one of the
   paths, identifiers and key words the decision text names`, "picked
   by that reader from the diff" reads `picked by that reader from the
-  decision text`, and "the entries whose titles name the places the
-  change touches", there and in the Law slot's own words, reads `the
-  entries whose titles name the places the decision text names`; the
-  rest of that paragraph stays as it is;
+  decision text`, "by the places the change touches" reads `by the
+  places the decision text names`, and "the entries whose titles name
+  the places the change touches", there and in the Law slot's own
+  words, reads `the entries whose titles name the places the decision
+  text names`; the rest of that paragraph stays as it is;
 - the Scope slot is `the decision text <path>, whole, for a design
   round`, and for the coherence reader `the decision text <path>,
   whole, for a design round, read against the pages the Law slot
@@ -855,13 +871,16 @@ words and giving the whole replacement:
   contradicts it is the finding", is dropped from a design-round
   brief, with the sentence `no read: the change is not built yet, so
   no fallback probe runs` in its place; the Findings line's clause
-  opening "the Scope line's fallback probes stand apart", to the
-  close of its parenthesis, reads `the copy for a help read is no
-  spike`; the Stop sentence and the sentence after it, from "Stop at
-  two consecutive tool failures" to "is a reading, not a tool
-  failure.", read `Stop at two consecutive tool failures, or at any
-  experiment beyond the one spike per finding and the copy for a help
-  read, and report.`, since no fallback runs; the READ-ONLY line
+  opening "the Scope line's fallback probes stand apart", up to and
+  not including the `)` that closes the parenthesis opened at "(a
+  spike:", which stays, reads `the copy for a help read is no spike`;
+  the Stop sentence, one sentence from "Stop at two consecutive tool
+  failures" to "is a reading, not a tool failure.", reads `Stop at two
+  consecutive tool failures, or at any experiment beyond the one spike
+  per finding and the copy (for a help read, or for a spike that runs
+  the binary under the READ-ONLY line's recipe, whose build, profile
+  copy and `doctor` run are that spike's own stage, not experiments),
+  and report.`, since no fallback runs; the READ-ONLY line
   stands, since a design-round reader may still build the binary at
   REVIEWED from the copy and read a help there, and a spike that runs
   it with a write runs under the line's own recipe (the profile copy
@@ -886,7 +905,7 @@ every reader, so no tree state;
 a plain archive under the run notes would be walked by `census scripts`),
 never the installed tool and never the checkout, except the read-only
 `git -C <checkout>` reads this brief names; the diff is <path>, beside the
-snapshot, never inside it (`git diff <base>..<the reviewed hash>`).
+snapshot, never inside it (`git diff <the base hash>..<the reviewed hash>`).
 Re-pass: <none | for a round after a fix: the delta <path> (`git diff
 <the previous round's hash>..<the reviewed hash>`) read first, the
 previous rounds'
@@ -1154,11 +1173,11 @@ run, the report saying so with the check's output. The no-merge-base
 shape has the base ref present and no shared history: a bare repository
 under your dir holding two branches with no commit in common, one named
 as the base branch, and the probe cloned from it with `--branch` naming
-the other, so `origin/<base branch>` exists and shares nothing with
-HEAD; its check is
-`git -C <the probe repository's path> rev-parse --verify origin/<base branch>`
+the other, so `origin/<the example base branch>` exists and shares
+nothing with HEAD; its check is
+`git -C <the probe repository's path> rev-parse --verify origin/<the example base branch>`
 exiting 0 and
-`git -C <the probe repository's path> merge-base HEAD origin/<base branch>`
+`git -C <the probe repository's path> merge-base HEAD origin/<the example base branch>`
 exiting exactly 1, printing nothing (an exit of 128 is a missing ref,
 the tool's other path, which you may run as a second shape of this kind
 and name as such). The shallow shape is a clone of the copy with
