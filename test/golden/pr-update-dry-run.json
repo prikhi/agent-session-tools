@@ -1,0 +1,15 @@
+{
+  "mode": "DryRun",
+  "pulls": [
+    {
+      "number": 7,
+      "outcome": {
+        "tag": "WouldUpdate",
+        "contents": {
+          "merges": ["main"],
+          "push": {"worktree": "/wt/topic", "branch": "topic"}
+        }
+      }
+    }
+  ]
+}

@@ -198,7 +198,8 @@ data NewsEvent
       MergeableChanged MergeableState
     | -- | GitHub's merge state reads @BEHIND@ (the head is out of date with
       -- the base, the branch named) at a head no @behind@ item was
-      -- reported at: once per head, so it is news again after a push.
+      -- reported at: once per head, so a new head still behind (after a
+      -- push) is news again and the same head is not.
       PullBehind Branch
     | -- | The pull request was closed without merging, by the login.
       PullClosed Login

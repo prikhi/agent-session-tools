@@ -113,8 +113,8 @@ Eleven commands exist today:
   required checks' summary, the mergeable value, the pull request behind
   its base (once per head, followed by the `pr update N` line, as a
   conflict is), a close, a merge, a reopen;
-  a pull request's first poll prints the required checks' summary and the
-  mergeable value as they stand. `watch N...` polls the pull requests
+  a pull request's first poll prints the required checks' summary, the
+  mergeable value and a `BEHIND` merge state as they stand. `watch N...` polls the pull requests
   named; `watch` alone polls your open pull requests; `watch N --since TIME`
   widens the window back to TIME, never forward; `watch N --wait` polls
   until a decision (`--wake decisions`, the default: a review approving or
@@ -126,8 +126,9 @@ Eleven commands exist today:
   Call a wait as the gate's wait is called, one foreground command with the
   tool timeout at its ceiling:
   [docs/use/gate-and-ps.md](docs/use/gate-and-ps.md#the-three-rules-under-a-tool-timeout).
-- `pr`: the pull request writes, each after its pre-checks and read back
-  after. `pr open --title T --body FILE [--base B] [--draft] [--dry-run]`
+- `pr`: the pull request writes, each after its pre-checks; `open`,
+  `ready` and `body` post to GitHub and read their write back after.
+  `pr open --title T --body FILE [--base B] [--draft] [--dry-run]`
   opens a pull request from the current branch once the title and the
   body hold no private term or attribution line, the body is within the
   size limit with one line per paragraph, the branch is pushed at `HEAD`,
@@ -149,19 +150,30 @@ Eleven commands exist today:
   lists every file the pull request changes with its status and its lines
   added and deleted, past the 100-file cut of `gh pr view --json files` (on
   a pull request of more than 100 files, `gh pr view N --json files --jq
-  '.files | length'` prints 100). Every refusal prints at once; `--dry-run`
-  reports the exact request. `pr update [N...]` brings each pull request's
-  base into its branch (none named: your open pull requests) when GitHub
-  reads it behind its base or in conflict, by a local merge in the
-  worktree that has its branch checked out, never a rebase and never a
-  force: the first call fetches the base and the head and prints what the
-  base gained since the merge base (the commits, the files both sides
-  changed, the rule files and the definitions the profile's
-  `[repository] rule-paths` and `definitions` name) and merges nothing;
-  the next call, with the same tips fetched, merges the remote branch,
-  then the base, and pushes, the pre-push hook run. A conflict stops that
-  pull request with its paths named and the merge left for you; a base
-  that moved since the show is shown again.
+  '.files | length'` prints 100). Every refusal prints at once; the
+  `--dry-run` of `open`, `ready` and `body` reports the exact request.
+  `pr update [N...] [--dry-run]` brings each pull request's base into its
+  branch (none named: your open pull requests) when GitHub reads it
+  behind its base or in conflict, by a local merge in the worktree that
+  has its branch checked out, never a rebase and never a force: the
+  first call fetches the base and the head and prints what the base
+  gained since the merge base (the commits, the files both sides
+  changed, the rule files the profile's `[repository] rule-paths` name,
+  and the definitions: the lines the profile's `[repository]
+  definitions` patterns match per kind of file, as
+  `profiles/example.toml` shows) and the commits the push would send, and
+  merges and pushes nothing; the next call, with the same two tips
+  fetched (`origin/<base>` and `origin/<head>`, the pull request's own
+  branch as origin holds it) and the worktree's `HEAD` unmoved, merges
+  `origin/<head>`, then the base, reads the merge commits' messages back
+  for the private and attribution terms, and pushes, the pre-push hook
+  run. A conflict stops that pull request with its paths named and the
+  merge left in progress: its line gives the commands, each run in the
+  worktree, to add the resolved paths and end the merge with `git commit
+  --no-edit`, after which `pr update N` shows what is left and the
+  commits to push, or to abort the merge. A base or a `HEAD` that moved
+  since the show is shown again. `--dry-run` runs the reads and the
+  fetch and reports each merge and push it would make, making none.
 - `transcript`: a session's own transcript, read from the jsonl the
   harness keeps and its subagents dir. `transcript usage SESSION` answers
   what the session cost: its tokens per model over its jsonl and every

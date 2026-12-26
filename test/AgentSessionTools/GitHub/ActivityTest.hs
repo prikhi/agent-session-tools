@@ -5,10 +5,13 @@ cut; and, through the fixture server, the paging of one connection on
 its cursor with the first page's count checked, the comments read short
 at the window, and the GraphQL error classification. A decoder takes the
 answer's @data@, as the request path hands it over. The captures held
-no @mergeStateStatus@: each pull request object carries it with a
-neutral value (@BLOCKED@ in the full reply, @CLEAN@ in the others,
-beside their @MERGEABLE@), in the form a live read of the field showed
-(a string of the vendor's enum, the query's haddock).
+none of @mergeStateStatus@, @headRefName@ and @isCrossRepository@: each
+pull request object carries the three with neutral values
+(@mergeStateStatus@ @BLOCKED@ in the full reply, @CLEAN@ in the others,
+beside their @MERGEABLE@), their shape the run's introspection of
+@PullRequest@'s fields (a non-null @MergeStateStatus@, a string of the
+vendor's enum, as a live read of the field showed; a non-null @String@;
+a non-null @Boolean@; the query's haddock).
 -}
 module AgentSessionTools.GitHub.ActivityTest
     ( tests
@@ -470,7 +473,9 @@ enums =
             roundTrips commitStatusName parseCommitStatus
             roundTrips mergeableStateName parseMergeableState
             roundTrips mergeStateStatusName parseMergeStateStatus
-        , testCase "the merge state's eight spellings are the vendor enum's values, DRAFT among them though deprecated" $
+        , testCase
+            "the merge state's eight spellings are the vendor enum's values, DRAFT among them though deprecated"
+            $
             -- The enum's introspection lists DIRTY, UNKNOWN, BLOCKED, BEHIND,
             -- DRAFT (deprecated), UNSTABLE, HAS_HOOKS and CLEAN.
             sort (map mergeStateStatusName [minBound .. maxBound])

@@ -1,13 +1,12 @@
 {- | The @pr update@ types: the report ('PullUpdateReport', one
 'PullUpdated' per pull request with its 'UpdateOutcome'), what the base
-gained that a show prints and saves ('BaseGained': the commits @HEAD@
-lacks, the files the base changed, the rule files and the definitions
-among them), why a run refused before any write ('UpdateRefusal', one
-'RefusedPull' per refusal) and why it stopped ('PullUpdateError': a
-read before any write, or a read after one, which names the writes
-made, 'UpdateWrite'), each with its exit function beside it, and the
-bound the text form of what the base gained is cut at ('gainedShown').
-The stop lines are "AgentSessionTools.Render.Stop.Pull"'s, the text
+gained that a show prints and saves ("AgentSessionTools.Pull.Update.Gained",
+re-exported here) and how much of a show the text printed
+('ShowPrinted'), why a run refused before any write ('UpdateRefusal',
+one 'RefusedPull' per refusal) and why it stopped ('PullUpdateError': a
+read or a write that failed, with the writes made before it,
+'UpdateWrite'), each with its exit function beside it. The stop lines
+are "AgentSessionTools.Render.Stop.PullUpdate"'s, the text
 "AgentSessionTools.Pull.Render"'s.
 -}
 module AgentSessionTools.Pull.Update.Types
@@ -18,11 +17,14 @@ module AgentSessionTools.Pull.Update.Types
     , UpdateOutcome (..)
     , UpdatedData (..)
     , ShownData (..)
+    , ShowPrinted (..)
     , ConflictData (..)
     , DeclinedMergeData (..)
     , MergeLeft (..)
     , PushRefusedData (..)
     , NoMergeBaseData (..)
+    , WouldUpdateData (..)
+    , TermInMergeData (..)
 
       -- * What the base gained
     , BaseGained (..)
@@ -44,30 +46,44 @@ module AgentSessionTools.Pull.Update.Types
       -- * The errors
     , PullUpdateError (..)
     , UpdateFailure (..)
-    , AfterWritesData (..)
     , UpdateWrite (..)
     , MergeRanData (..)
     , pullUpdateErrorExit
     ) where
 
-import Data.Aeson (FromJSON, ToJSON)
+import Data.Aeson (ToJSON)
 import Data.List.NonEmpty (NonEmpty)
-import Data.Text (Text)
 import GHC.Generics (Generic)
 
+import AgentSessionTools.Commit.Types (TermOnLine)
 import AgentSessionTools.Exit (Exit (..))
-import AgentSessionTools.Git (GitDeclinedData, GitFailure, InProgress, RangeCommit, StatusRow, gitFailureExit)
+import AgentSessionTools.Git (GitDeclinedData, GitFailure, InProgress, StatusRow, gitFailureExit)
+import AgentSessionTools.Git.Push (PushRequest)
 import AgentSessionTools.GitHub.Failure (ApiFailure, apiFailureExit)
 import AgentSessionTools.GitHub.Pull (PullState)
 import AgentSessionTools.GitHub.Types (Branch, MergeStateStatus, PullNumber, Sha)
-import AgentSessionTools.Pull.Types (currentBodyShown)
+import AgentSessionTools.GitHub.Write (WriteMode)
+import AgentSessionTools.Pull.Update.Gained
+    ( BaseGained (..)
+    , ChangedSides (..)
+    , DefinitionChange (..)
+    , DefinitionLine (..)
+    , Definitions (..)
+    , GainedFile (..)
+    , RuleFiles (..)
+    , gainedShown
+    )
 import AgentSessionTools.State (StateFailure)
 
 
--- | What @pr update@ did: one entry per pull request, in number order;
--- none when no number was given and the signed-in user has no open pull
--- request here.
-newtype PullUpdateReport = PullUpdateReport {pulls :: [PullUpdated]}
+-- | What @pr update@ did.
+data PullUpdateReport = PullUpdateReport
+    { mode :: WriteMode
+    -- ^ Whether it merged and pushed, or reported under @--dry-run@.
+    , pulls :: [PullUpdated]
+    -- ^ One entry per pull request, in number order; none when no number
+    -- was given and the signed-in user has no open pull request here.
+    }
     deriving stock (Eq, Show, Generic)
 
 
@@ -75,8 +91,9 @@ instance ToJSON PullUpdateReport
 
 
 -- | The subject failed when any pull request's merge stopped (a
--- conflict, a merge git declined), its push was refused, or it has no
--- merge base here; else done, whatever else the entries hold.
+-- conflict, a merge git declined), a merge commit holds a term, its push
+-- was refused, or it has no merge base here; else done, whatever else
+-- the entries hold.
 pullUpdateExit :: PullUpdateReport -> Exit
 pullUpdateExit report
     | any (failed . (.outcome)) report.pulls = SubjectFailed
@@ -87,8 +104,10 @@ pullUpdateExit report
         UpToDate _ -> False
         Skipped _ -> False
         Shown _ -> False
+        WouldUpdate _ -> False
         Conflicted _ -> True
         MergeDeclined _ -> True
+        MergeMessageHeld _ -> True
         PushRefused _ -> True
         NoMergeBaseHere _ -> True
 
@@ -118,14 +137,20 @@ data UpdateOutcome
     | -- | The merge state is neither @BEHIND@ nor @DIRTY@: left untouched,
       -- the state read.
       Skipped MergeStateStatus
-    | -- | What the base gained was shown and saved with the two tips;
-      -- nothing merged.
+    | -- | What the base gained was shown, and saved with the tips when the
+      -- text printed its head part; nothing merged or pushed.
       Shown ShownData
+    | -- | Under @--dry-run@: the merges and the push the run would make,
+      -- none made.
+      WouldUpdate WouldUpdateData
     | -- | A merge stopped on conflicts, left in progress, nothing pushed.
       Conflicted ConflictData
     | -- | git declined a merge otherwise (a hook, an untracked file it
       -- would overwrite), nothing pushed.
       MergeDeclined DeclinedMergeData
+    | -- | A merge commit's message holds a private or attribution term,
+      -- nothing pushed.
+      MergeMessageHeld TermInMergeData
     | -- | git or the remote refused the push; the merges stay local.
       PushRefused PushRefusedData
     | -- | @HEAD@ shares no history with the base's tip here.
@@ -142,7 +167,8 @@ data UpdatedData = UpdatedData
     -- ^ The head pushed, @HEAD@ after the merges.
     , merged :: [Branch]
     -- ^ The remote branches merged into @HEAD@ before the push, in order
-    -- (each @origin/\<branch\>@); none when a merge made before is pushed.
+    -- (each @origin/\<branch\>@); none when @HEAD@ held both tips and its
+    -- shown local commits alone were pushed.
     }
     deriving stock (Eq, Show, Generic)
 
@@ -150,7 +176,7 @@ data UpdatedData = UpdatedData
 instance ToJSON UpdatedData
 
 
--- | What a show printed.
+-- | What a show read, and how much of it the text printed.
 data ShownData = ShownData
     { base :: Branch
     -- ^ The base branch, read as @origin/\<base\>@.
@@ -158,11 +184,31 @@ data ShownData = ShownData
     -- ^ The head branch, read as @origin/\<head\>@.
     , gained :: BaseGained
     -- ^ What the base gained, whole.
+    , printed :: ShowPrinted
+    -- ^ How much of it the text form prints, which decides whether it is
+    -- saved.
     }
     deriving stock (Eq, Show, Generic)
 
 
 instance ToJSON ShownData
+
+
+-- | How much of a show the text form prints, within 'gainedShown' over
+-- every show of the run.
+data ShowPrinted
+    = -- | The whole block printed.
+      PrintedWhole
+    | -- | The head part and part of the tail printed: the tail's lines left
+      -- out.
+      TailCut Int
+    | -- | The head part did not fit: nothing of the block printed, so
+      -- nothing saved, and the next call shows it again.
+      HeadLeftOut
+    deriving stock (Eq, Show, Generic)
+
+
+instance ToJSON ShowPrinted
 
 
 -- | A merge that stopped on conflicts.
@@ -203,7 +249,8 @@ instance ToJSON DeclinedMergeData
 
 -- | Whether a declined merge left @MERGE_HEAD@ behind.
 data MergeLeft
-    = -- | A merge is in progress: @git merge --abort@ ends it.
+    = -- | A merge is in progress: a commit ends it, @git merge --abort@
+      -- drops it.
       MergeLeftInProgress
     | -- | No merge is in progress.
       NoMergeLeft
@@ -211,6 +258,23 @@ data MergeLeft
 
 
 instance ToJSON MergeLeft
+
+
+-- | A merge commit whose message holds a term.
+data TermInMergeData = TermInMergeData
+    { commit :: Sha
+    -- ^ The merge commit.
+    , worktree :: FilePath
+    -- ^ The worktree it was made in.
+    , merged :: [Branch]
+    -- ^ The remote branches merged, the last one this commit's.
+    , terms :: NonEmpty TermOnLine
+    -- ^ Each term found, with its line of the message.
+    }
+    deriving stock (Eq, Show, Generic)
+
+
+instance ToJSON TermInMergeData
 
 
 -- | A push git or the remote refused.
@@ -221,6 +285,8 @@ data PushRefusedData = PushRefusedData
     -- ^ The remote branches merged before it, which stay local.
     , output :: GitDeclinedData
     -- ^ git's exit and output.
+    , worktree :: FilePath
+    -- ^ The worktree the push ran from.
     }
     deriving stock (Eq, Show, Generic)
 
@@ -241,134 +307,18 @@ data NoMergeBaseData = NoMergeBaseData
 instance ToJSON NoMergeBaseData
 
 
--- | What the base gained since the merge base, as a show prints it and
--- the state file keeps it.
-data BaseGained = BaseGained
-    { remoteCommits :: [RangeCommit]
-    -- ^ The remote head branch's commits @HEAD@ lacks, newest first
-    -- (first parent), which merge first.
-    , baseCommits :: [RangeCommit]
-    -- ^ The base's commits @HEAD@ lacks, newest first (first parent).
-    , files :: [GainedFile]
-    -- ^ Every file the base changed since the merge base, in git's order.
-    , ruleFiles :: RuleFiles
-    -- ^ Which of those files a rule path names.
-    , definitions :: Definitions
-    -- ^ The definitions the base added or changed.
+-- | What a merge-and-push step would make under @--dry-run@.
+data WouldUpdateData = WouldUpdateData
+    { merges :: [Branch]
+    -- ^ The remote branches it would merge, in order: the remote head's
+    -- when @HEAD@ lacks it, then the base's when @HEAD@ lacks it.
+    , push :: PushRequest
+    -- ^ The push it would make.
     }
     deriving stock (Eq, Show, Generic)
 
 
-instance ToJSON BaseGained
-
-
-instance FromJSON BaseGained
-
-
--- | A file the base changed.
-data GainedFile = GainedFile
-    { path :: FilePath
-    -- ^ From the checkout root, raw.
-    , sides :: ChangedSides
-    -- ^ Whether the branch changed it too.
-    }
-    deriving stock (Eq, Show, Generic)
-
-
-instance ToJSON GainedFile
-
-
-instance FromJSON GainedFile
-
-
--- | Which sides changed a file since the merge base.
-data ChangedSides
-    = -- | The base alone.
-      BaseAlone
-    | -- | The base and the branch both.
-      BothSides
-    deriving stock (Eq, Show, Bounded, Enum, Generic)
-
-
-instance ToJSON ChangedSides
-
-
-instance FromJSON ChangedSides
-
-
--- | The rule files among the files the base changed.
-data RuleFiles
-    = -- | The profile has no @rule-paths@: the check did not run.
-      RulePathsUnset
-    | -- | The files a rule path names, in the files' order.
-      RuleFilesNamed [FilePath]
-    deriving stock (Eq, Show, Generic)
-
-
-instance ToJSON RuleFiles
-
-
-instance FromJSON RuleFiles
-
-
--- | The definitions the base added or changed.
-data Definitions
-    = -- | The profile has no @definitions@: the check did not run.
-      DefinitionsUnset
-    | -- | The definition lines found, by path, then line.
-      DefinitionsFound [DefinitionLine]
-    deriving stock (Eq, Show, Generic)
-
-
-instance ToJSON Definitions
-
-
-instance FromJSON Definitions
-
-
--- | A line of the base's tip that a definition pattern matches.
-data DefinitionLine = DefinitionLine
-    { path :: FilePath
-    -- ^ The file, from the checkout root.
-    , lineNumber :: Int
-    -- ^ The line's number in the base's tip, counted from 1.
-    , text :: Text
-    -- ^ The line.
-    , change :: DefinitionChange
-    -- ^ How the base changed it.
-    }
-    deriving stock (Eq, Show, Generic)
-
-
-instance ToJSON DefinitionLine
-
-
-instance FromJSON DefinitionLine
-
-
--- | How the base changed a definition.
-data DefinitionChange
-    = -- | The base added the line.
-      DefinitionAdded
-    | -- | The line is the nearest one at or above a hunk the base
-      -- changed: a definition whose body changed.
-      DefinitionBodyChanged
-    deriving stock (Eq, Show, Bounded, Enum, Generic)
-
-
-instance ToJSON DefinitionChange
-
-
-instance FromJSON DefinitionChange
-
-
--- | The most characters of the shows' blocks the text form prints,
--- counted over the lines as printed: 'currentBodyShown', for the same
--- bound (the harness keeps an output past about 30 KB in a file and
--- hands the agent a short preview in its place); the whole is in each
--- state file and under @--json@.
-gainedShown :: Int
-gainedShown = currentBodyShown
+instance ToJSON WouldUpdateData
 
 
 -- | One refusal, for one pull request.
@@ -425,17 +375,19 @@ pullUpdateRefusalExit :: NonEmpty RefusedPull -> Exit
 pullUpdateRefusalExit _ = Refused
 
 
--- | Why @pr update@ stopped: a read that failed before any write of the
--- run, or one that failed after one, the writes made named.
-data PullUpdateError
-    = -- | A read failed, nothing written (a fetch git refused among them).
-      UpdateFailedBeforeWrites UpdateFailure
-    | -- | A read or a state file failed after a write of the run.
-      UpdateFailedAfterWrites AfterWritesData
+-- | Why @pr update@ stopped: a read, a write or a state file that failed,
+-- and every write the run made before it.
+data PullUpdateError = PullUpdateError
+    { failure :: UpdateFailure
+    -- ^ What failed (a fetch git refused among them).
+    , writes :: [UpdateWrite]
+    -- ^ Every write the run made before it, the fetch first; none when it
+    -- failed before any write.
+    }
     deriving stock (Eq, Show)
 
 
--- | Why a read of the run failed.
+-- | Why a read or a write of the run failed.
 data UpdateFailure
     = -- | GitHub could not be read: the listing or a pull request.
       UpdateGitHubUnread ApiFailure
@@ -446,23 +398,13 @@ data UpdateFailure
     deriving stock (Eq, Show)
 
 
--- | A failure after writes, and the writes made so far, in order.
-data AfterWritesData = AfterWritesData
-    { failure :: UpdateFailure
-    -- ^ What failed.
-    , writes :: NonEmpty UpdateWrite
-    -- ^ Every write the run made before it, the fetch first.
-    }
-    deriving stock (Eq, Show)
-
-
 -- | A write of the run.
 data UpdateWrite
     = -- | The fetch of these branches into their remote-tracking refs.
       FetchRan (NonEmpty Branch)
-    | -- | A merge git ran in a pull request's worktree, taken or not.
+    | -- | A merge git took in a pull request's worktree.
       MergeRan MergeRanData
-    | -- | A push git ran for a pull request, taken or refused.
+    | -- | A push git took for a pull request.
       PushRan PullNumber
     | -- | A pull request's state file saved after its show.
       ShowSaved PullNumber
@@ -479,15 +421,15 @@ data MergeRanData = MergeRanData
     deriving stock (Eq, Show)
 
 
--- | A read before any write exits as the read's own failure does: a
+-- | A failure before any write exits as the read's own failure does: a
 -- GitHub read through 'apiFailureExit' (a number GitHub does not have is
 -- the caller's to fix), a git read or a refused fetch through
 -- 'gitFailureExit', a state file unreachable; any failure after a write
--- is 'ReadBackDiffers': written, and not read back.
+-- is 'ReadBackDiffers': written, and not finished.
 pullUpdateErrorExit :: PullUpdateError -> Exit
-pullUpdateErrorExit = \case
-    UpdateFailedBeforeWrites failure -> case failure of
+pullUpdateErrorExit stopped
+    | null stopped.writes = case stopped.failure of
         UpdateGitHubUnread unread -> apiFailureExit unread
         UpdateGitFailed git -> gitFailureExit git
         UpdateStateUnusable _ -> Unreachable
-    UpdateFailedAfterWrites _ -> ReadBackDiffers
+    | otherwise = ReadBackDiffers

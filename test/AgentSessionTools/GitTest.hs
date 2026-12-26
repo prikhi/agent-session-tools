@@ -58,6 +58,7 @@ import System.Directory
     , createFileLink
     , getPermissions
     , removeDirectory
+    , removeDirectoryRecursive
     , removeFile
     , setOwnerExecutable
     , setPermissions
@@ -129,7 +130,6 @@ import AgentSessionTools.Git
     , parseWorktrees
     , partialCommitBlock
     , pathsOfCommit
-    , pushBranch
     , quotedByGit
     , rangeCommits
     , remoteTip
@@ -143,6 +143,7 @@ import AgentSessionTools.Git
     , withoutUserInfo
     , worktrees
     )
+import AgentSessionTools.Git.Push (GitPush, pushBranch, runGitPushProcess)
 import AgentSessionTools.GitHub.Types (NonZeroExit (unNonZeroExit), Sha (..), parseNonZeroExit)
 import AgentSessionTools.Process
     ( Argv (..)
@@ -615,15 +616,15 @@ tests =
 
 
 -- | The real git interpreter over the real programs.
-run :: Eff '[Git, Process, IOE] a -> IO a
-run = runEff . runProcessIO . runGitProcess
+run :: Eff '[GitPush, Git, Process, IOE] a -> IO a
+run = runEff . runProcessIO . runGitProcess . runGitPushProcess
 
 
 -- | The real git interpreter over a process interpreter that runs
 -- nothing: every program run is recorded with its environment edit, in
 -- order, and answers exit 0 with no output.
-asked :: Eff '[Git, Process, State [(EnvironmentEdit, Argv)]] a -> [(EnvironmentEdit, Argv)]
-asked program = reverse $ snd $ runPureEff $ runState [] $ interpret_ record $ runGitProcess program
+asked :: Eff '[GitPush, Git, Process, State [(EnvironmentEdit, Argv)]] a -> [(EnvironmentEdit, Argv)]
+asked program = reverse $ snd $ runPureEff $ runState [] $ interpret_ record $ runGitProcess $ runGitPushProcess program
   where
     record :: Process m r -> Eff '[State [(EnvironmentEdit, Argv)]] r
     record = \case
@@ -898,8 +899,6 @@ commitTests =
     ]
 
 
--- | Add the bare origin beside the checkout as the submodule @m@ and
--- commit it.
 -- | The reads and the writes an update of a pull request's branch makes,
 -- against real git: the worktrees, the fetch (a single-branch clone's
 -- @origin/\<base\>@ made and moved by the explicit refspec), a tip, the
@@ -925,6 +924,14 @@ updateTests =
                 "each linked worktree with its branch, none when detached"
                 [(detached, Nothing), (linked, Just $ branch "topic")]
                 (sort [(found.path, found.branch) | found <- drop 1 listed])
+    , testCase "a worktree whose directory was removed (git lists it prunable) is not listed" $
+        withScratchRepo $ \repo -> do
+            _ <- readyForTheTool repo
+            let gone = takeDirectory repo </> "gone"
+            _ <- gitIn repo ["worktree", "add", "-q", "-b", "topic", T.pack gone]
+            removeDirectoryRecursive gone
+            listed <- assertRight =<< run (worktrees repo)
+            assertEqual "the main checkout alone: no worktree in a directory that is gone" [repo] (map (.path) listed)
     , testCase
         ( "the fetch writes origin/<branch> by its explicit refspec in a single-branch clone, where a plain"
             <> " fetch never names the base; a branch origin lacks fails with git's line"
@@ -951,6 +958,7 @@ updateTests =
                     , T.pack origin
                     , T.pack clone
                     ]
+            _ <- readyForTheTool clone
             before <- run (remoteTip clone $ branch "main")
             assertEqual
                 "the single-branch clone has no origin/main before the fetch"
@@ -1031,9 +1039,45 @@ updateTests =
             after <- commitIn repo "After"
             hunks <- assertRight =<< run (diffHunks repo before after)
             assertEqual
-                "a.hs: line 2 replaced, line 4 removed; gone.txt holds no hunk kept"
+                ( "a.hs: line 2 replaced, line 4 removed (a removal's hunk starts at the line before the removed one,"
+                    <> " -U0); gone.txt holds no hunk kept"
+                )
                 [("a.hs", 2, 1, [HunkLine 2 "TWO"]), ("a.hs", 3, 0, [])]
                 [(hunk.file, hunk.newStart, hunk.newCount, hunk.added) | hunk <- hunks]
+    , testCase "a diff's hunks stay apart, with no context line, under the repository's diff.interHunkContext" $
+        withScratchRepo $ \repo -> do
+            _ <- readyForTheTool repo
+            _ <- gitIn repo ["config", "diff.interHunkContext", "5"]
+            writeIn repo "a.hs" "1\n2\n3\n4\n5\n"
+            before <- commitIn repo "Before"
+            writeIn repo "a.hs" "ONE\n2\n3\n4\nFIVE\n"
+            after <- commitIn repo "After"
+            hunks <- assertRight =<< run (diffHunks repo before after)
+            assertEqual
+                "two hunks, each its changed line alone, though the config would join them"
+                [("a.hs", 1, 1, [HunkLine 1 "ONE"]), ("a.hs", 5, 1, [HunkLine 5 "FIVE"])]
+                [(hunk.file, hunk.newStart, hunk.newCount, hunk.added) | hunk <- hunks]
+    , testCase "a merge commits over the branch's mergeOptions --no-commit, and over --squash" $
+        withScratchRepo $ \repo -> do
+            _ <- readyForTheTool repo
+            _ <- gitIn repo ["checkout", "-q", "-b", "topic"]
+            writeIn repo "t.txt" "t\n"
+            _ <- commitIn repo "Topic work"
+            let mergeUnder option file = do
+                    _ <- gitIn repo ["checkout", "-q", "main"]
+                    writeIn repo file "m\n"
+                    _ <- commitIn repo "Main moves"
+                    _ <- gitIn repo ["push", "-q", "origin", "main"]
+                    _ <- gitIn repo ["checkout", "-q", "topic"]
+                    _ <- gitIn repo ["config", "branch.topic.mergeOptions", option]
+                    before <- assertRight =<< run (headSha repo)
+                    run (mergeRemote repo $ branch "main") >>= (@?= Right WriteTaken)
+                    after <- assertRight =<< run (headSha repo)
+                    assertEqual ("HEAD moved to the merge commit under " <> T.unpack option) True (after /= before)
+                    inProgress <- run (partialCommitBlock repo)
+                    assertEqual ("no merge left in progress under " <> T.unpack option) (Right Nothing) inProgress
+            mergeUnder "--no-commit" "m.txt"
+            mergeUnder "--squash" "n.txt"
     , testCase
         ( "a merge of origin/<b>: a fast-forward, a merge commit with git's message, and a conflict left in"
             <> " progress with its unmerged rows"
@@ -1083,8 +1127,10 @@ updateTests =
             writeIn repo "a.txt" "a\n"
             pushedHead <- commitIn repo "To push"
             run (pushBranch repo $ branch "main") >>= (@?= Right WriteTaken)
-            _ <- run $ fetchBranches repo (branch "main" :| [])
+            run (fetchBranches repo (branch "main" :| [])) >>= (@?= Right ())
             run (remoteTip repo $ branch "main") >>= (@?= Right pushedHead)
+            let origin = takeDirectory repo </> "origin.git"
+                originMain = T.strip <$> gitIn origin ["rev-parse", "refs/heads/main"]
             _ <- gitIn repo ["reset", "-q", "--hard", "HEAD~1"]
             writeIn repo "b.txt" "b\n"
             _ <- commitIn repo "Diverged"
@@ -1092,19 +1138,23 @@ updateTests =
             case refused of
                 WriteDeclined declined -> assertContains "rejected" declined.stderr
                 WriteTaken -> assertFailure "expected the diverged push refused"
-            run (remoteTip repo $ branch "main") >>= (@?= Right pushedHead)
+            originMain >>= assertEqual "origin's own main still the pushed head, never forced" pushedHead.unSha
     , testCase
-        ( "the argv and environment git is run with: the fetch and the push with no prompt, the fetch with no tag"
-            <> " and a refspec per branch, the merge a fast-forward where one fits with git's message, the push"
-            <> " unforced"
+        ( "the argv and environment git is run with: the fetch and the push with git's prompt off, the fetch with"
+            <> " no tag and a refspec per branch, the merge a fast-forward where one fits with git's message and a"
+            <> " commit whatever mergeOptions say, the push unforced, the diff reads every submodule's"
         )
         $ do
             let noPrompt = EnvironmentEdit {removed = [], set = [("GIT_TERMINAL_PROMPT", "0")]}
+                noEdit = EnvironmentEdit {removed = [], set = []}
+                (from, to) = (fullSha "a", fullSha "b")
                 ran =
                     asked $ do
                         _ <- fetchBranches "/w" (branch "main" :| [branch "topic"])
                         _ <- mergeRemote "/w" $ branch "main"
-                        pushBranch "/w" $ branch "topic"
+                        _ <- pushBranch "/w" $ branch "topic"
+                        _ <- changedNames "/w" from to
+                        diffHunks "/w" from to
             ran
                 @?= [
                         ( noPrompt
@@ -1120,15 +1170,65 @@ updateTests =
                             ]
                         )
                     ,
-                        ( EnvironmentEdit {removed = [], set = []}
-                        , Argv "git" ["-C", "/w", "merge", "--ff", "--no-edit", "refs/remotes/origin/main"]
+                        ( noEdit
+                        , Argv
+                            "git"
+                            ["-C", "/w", "merge", "--ff", "--commit", "--no-squash", "--no-edit", "refs/remotes/origin/main"]
                         )
                     , (noPrompt, Argv "git" ["-C", "/w", "push", "origin", "refs/heads/topic:refs/heads/topic"])
+                    ,
+                        ( noEdit
+                        , Argv
+                            "git"
+                            [ "-C"
+                            , "/w"
+                            , "diff"
+                            , "-z"
+                            , "--name-only"
+                            , "--no-renames"
+                            , "--ignore-submodules=none"
+                            , from.unSha
+                            , to.unSha
+                            , "--"
+                            ]
+                        )
+                    ,
+                        ( noEdit
+                        , Argv
+                            "git"
+                            [ "-C"
+                            , "/w"
+                            , "-c"
+                            , "core.quotePath=false"
+                            , "-c"
+                            , "diff.suppressBlankEmpty=false"
+                            , "diff"
+                            , "-U0"
+                            , "--inter-hunk-context=0"
+                            , "--no-prefix"
+                            , "--no-color"
+                            , "--no-ext-diff"
+                            , "--no-textconv"
+                            , "--no-renames"
+                            , "--submodule=short"
+                            , "--ignore-submodules=none"
+                            , from.unSha
+                            , to.unSha
+                            , "--"
+                            ]
+                        )
                     ]
     , testCase "the worktrees' porcelain record, a range's commit line and a -U0 hunk, parsed; bad ones refused" $ do
         parseWorktrees "worktree /w\0HEAD a\0branch refs/heads/main\0\0worktree /w/t\0HEAD b\0detached\0\0"
             @?= Right [Worktree "/w" (Just $ branch "main"), Worktree "/w/t" Nothing]
         parseWorktrees "HEAD a\0\0" @?= Left "not a worktree record: HEAD a"
+        assertEqual
+            "a record git marks prunable is left out"
+            (Right [Worktree "/w" (Just $ branch "main")])
+            ( parseWorktrees $
+                "worktree /w\0HEAD a\0branch refs/heads/main\0\0worktree /gone\0HEAD b\0branch refs/heads/topic\0"
+                    <> "prunable gitdir file points to non-existent location\0\0"
+            )
         let sha = fullSha "a"
         parseRangeCommits (sha.unSha <> " Add a\0" <> sha.unSha <> " \0")
             @?= Right [RangeCommit sha "Add a", RangeCommit sha ""]
@@ -1140,6 +1240,8 @@ updateTests =
     ]
 
 
+-- | Add the bare origin beside the checkout as the submodule @m@ and
+-- commit it.
 submoduleAdded :: FilePath -> IO ()
 submoduleAdded repo = do
     let source = takeDirectory repo </> "origin.git"

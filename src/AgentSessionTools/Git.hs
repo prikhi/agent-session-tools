@@ -1,13 +1,15 @@
-{- | Asking git about a checkout, and the writes made to it and to its
-remote: the git interpreter ('runGitProcess') of the operations of
+{- | Asking git about a checkout, and writing to it:
+the git interpreter ('runGitProcess') of the operations of
 "AgentSessionTools.Git.Effect" (the checkout's reads, a commit of chosen
 paths, and an update of a pull request's branch: the worktrees, the
 tips, the ancestry, the merge bases, the diffs, a file at a commit, the
-fetch, the merge and the push), all re-exported here. All through the
-@git@ program run as an argv over the 'Process' effect; the fetch and
-the push alone touch the network, with no prompt (@GIT_TERMINAL_PROMPT=0@,
-@git(1)@, ENVIRONMENT, and no terminal on stdin), and every other
-operation is local. The remote is the one named @origin@. What git
+fetch and the merge), all re-exported here. All through the @git@
+program run as an argv over the 'Process' effect; the fetch alone
+touches the network, with git's own terminal prompt off
+(@GIT_TERMINAL_PROMPT=0@, @git(1)@, ENVIRONMENT) and no terminal on
+stdin, though ssh or an askpass program may still prompt; every other
+operation is local. The push, a write to GitHub, is the effect of its
+own "AgentSessionTools.Git.Push". The remote is the one named @origin@. What git
 prints is parsed by "AgentSessionTools.Git.Internal.Output",
 "AgentSessionTools.Git.Internal.Status" and
 "AgentSessionTools.Git.Internal.Diff" and re-exported here; from the
@@ -51,9 +53,7 @@ module AgentSessionTools.Git
     , diffHunks
     , fileAt
     , mergeRemote
-    , pushBranch
     , fetchBranchesRequests
-    , pushBranchRequests
 
       -- * What the reads and the writes answer
     , RemoteStanding (..)
@@ -96,6 +96,8 @@ module AgentSessionTools.Git
     , GitRead (..)
     , describeGitFailure
     , gitFailureExit
+
+      -- * The interpreter
     , runGitProcess
     ) where
 
@@ -133,8 +135,6 @@ import AgentSessionTools.Git.Effect
     , originUrl
     , partialCommitBlock
     , pathsOfCommit
-    , pushBranch
-    , pushBranchRequests
     , rangeCommits
     , remoteTip
     , stagePaths
@@ -151,7 +151,7 @@ import AgentSessionTools.Git.Failure
     , describeGitFailure
     , gitFailureExit
     )
-import AgentSessionTools.Git.Internal.Diff (Hunk (..), HunkLine (..), parseHunks)
+import AgentSessionTools.Git.Internal.Diff (Hunk (..), HunkLine (..), hunksArguments, parseHunks)
 import AgentSessionTools.Git.Internal.Output
     ( AddedLine (..)
     , BaseRef (..)
@@ -177,7 +177,9 @@ import AgentSessionTools.Git.Internal.Output
     , parseTrackedKind
     , parseWorktrees
     , quotedByGit
+    , unpromptedEnvironment
     , withoutUserInfo
+    , writeAnswer
     )
 import AgentSessionTools.Git.Internal.Status
     ( StatusLetter (..)
@@ -191,7 +193,6 @@ import AgentSessionTools.Git.Internal.Status
 import AgentSessionTools.GitHub.Types (Branch (..), NonZeroExit (unNonZeroExit), Sha (..), parseBranch, parseSha)
 import AgentSessionTools.Process
     ( Argv (..)
-    , EnvironmentEdit (..)
     , Finished (..)
     , Process
     , ProgramExit (..)
@@ -283,8 +284,8 @@ runGitProcess = interpret_ $ \case
     -- symbolic-ref, merge-base) did, and so did the added files'
     -- ls-tree, which takes its tree-ish first and paths after it
     -- (git-ls-tree(1)); the update's reads that take no path (worktree,
-    -- rev-parse --verify, merge-base, cat-file) are GitTest's
-    -- enumeration case's beside those files.
+    -- rev-parse --verify, merge-base, cat-file) are run beside such files
+    -- by GitTest's case over every read.
     CommitsSince root base ->
         (>>= parsed ReadCommits parseCommits)
             <$> git ReadCommits root ["log", "-z", "--format=%H%n%B", logRange base, "--"]
@@ -352,7 +353,7 @@ runGitProcess = interpret_ $ \case
     -- only inside its refspec, after the +, so a name beginning with - is
     -- never an option; --no-tags fetches no tag.
     FetchBranches root branches ->
-        void <$> gitQuiet ReadFetch root (["fetch", "--no-tags", "origin"] <> map refspec (NE.toList branches))
+        void <$> gitUnprompted ReadFetch root (["fetch", "--no-tags", "origin"] <> map refspec (NE.toList branches))
     -- The ref with ^{commit} after it names the commit it points at;
     -- --verify fails, exit 128, on a ref that is not there
     -- (git-rev-parse(1)).
@@ -373,9 +374,9 @@ runGitProcess = interpret_ $ \case
                 root
                 ["diff", "-z", "--name-only", "--no-renames", "--ignore-submodules=none", from.unSha, to.unSha, "--"]
     -- git-log(1): --first-parent follows the first parent of each merge,
-    -- so a branch that merges with merge commits shows one commit per
-    -- merge; %s is the subject; log.showSignature=false as in
-    -- MessageOfCommit.
+    -- so each commit on the second commit's first-parent line is listed,
+    -- a merge standing for every commit it brought in; %s is the subject;
+    -- log.showSignature=false as in MessageOfCommit.
     RangeCommits root from to ->
         (>>= parsed ReadRangeCommits parseRangeCommits)
             <$> git
@@ -390,43 +391,19 @@ runGitProcess = interpret_ $ \case
                 , from.unSha <> ".." <> to.unSha
                 , "--"
                 ]
-    -- git-diff(1): -U0 prints no context line; --no-prefix, --no-color,
-    -- --no-ext-diff and --no-textconv keep the patch git's own over a
-    -- config that changes it; --submodule=short keeps a submodule's
-    -- default form; core.quotePath=false prints a non-ASCII path raw, as
-    -- the added lines' read does.
-    DiffHunks root from to ->
-        (>>= parsed ReadHunks parseHunks)
-            <$> git
-                ReadHunks
-                root
-                [ "-c"
-                , "core.quotePath=false"
-                , "diff"
-                , "-U0"
-                , "--no-prefix"
-                , "--no-color"
-                , "--no-ext-diff"
-                , "--no-textconv"
-                , "--no-renames"
-                , "--submodule=short"
-                , "--ignore-submodules=none"
-                , from.unSha
-                , to.unSha
-                , "--"
-                ]
+    -- The arguments, each with its reason, are hunksArguments.
+    DiffHunks root from to -> (>>= parsed ReadHunks parseHunks) <$> git ReadHunks root (hunksArguments from to)
     -- git-cat-file(1): blob prints the object as stored, no textconv; the
     -- path after the colon is taken as it is.
     FileAt root sha path -> git ReadFileAt root ["cat-file", "blob", sha.unSha <> ":" <> T.pack path]
     -- git-merge(1): --ff fast-forwards where one fits and makes a merge
     -- commit otherwise, over a merge.ff setting that would refuse one;
-    -- --no-edit takes git's own message. The full ref names the
-    -- remote-tracking branch even beside a local branch named origin/<b>.
-    MergeRemote root branch -> written <$> run root ["merge", "--ff", "--no-edit", remoteRef branch]
-    -- No + and no --force: a push the remote would take only by force is
-    -- refused (git-push(1)).
-    PushBranch root branch ->
-        written <$> runQuiet root ["push", "origin", localRef branch <> ":" <> localRef branch]
+    -- --commit and --no-squash make that commit over a branch's
+    -- mergeOptions that would stop before it or squash it; --no-edit
+    -- takes git's own message. The full ref names the remote-tracking
+    -- branch even beside a local branch named origin/<b>.
+    MergeRemote root branch ->
+        written <$> run root ["merge", "--ff", "--commit", "--no-squash", "--no-edit", remoteRef branch]
   where
     addedFilesArguments = \case
         Just sha ->
@@ -446,17 +423,13 @@ runGitProcess = interpret_ $ \case
     remoteRef branch = "refs/remotes/origin/" <> branch.unBranch
     localRef branch = "refs/heads/" <> branch.unBranch
     refspec branch = "+" <> localRef branch <> ":" <> remoteRef branch
-    -- A write's answer: git took it (exit 0), or declined it, with its
-    -- exit code, its stderr and its stdout whole.
-    written = fmap $ \finished -> case finished.exit of
-        ExitedZero -> WriteTaken
-        ExitedNonZero code ->
-            WriteDeclined
-                GitDeclinedData {code, stderr = decodeLenient finished.stderr, stdout = decodeLenient finished.stdout}
+    -- A write's answer, 'writeAnswer'.
+    written = fmap writeAnswer
     -- A read that must exit zero: its stdout.
     git which root arguments = mustExitZero which <$> run root arguments
-    -- 'git' with no prompt: for the reads that reach the remote.
-    gitQuiet which root arguments = mustExitZero which <$> runQuiet root arguments
+    -- 'git' with git's own prompt off: for the fetch, which reaches the
+    -- remote.
+    gitUnprompted which root arguments = mustExitZero which <$> runUnprompted root arguments
     mustExitZero which = \case
         Left failure -> Left failure
         Right finished -> case finished.exit of
@@ -481,13 +454,10 @@ runGitProcess = interpret_ $ \case
             | otherwise -> Left $ exited which code finished.stderr
     run root arguments =
         first GitUnavailable <$> runProgram Argv {program = "git", arguments = "-C" : T.pack root : arguments}
-    -- A run that reaches the remote: git never prompts for a credential
-    -- (git(1), ENVIRONMENT, GIT_TERMINAL_PROMPT), and stdin is no terminal.
-    runQuiet root arguments =
+    -- A run that reaches the remote, in 'unpromptedEnvironment'.
+    runUnprompted root arguments =
         first GitUnavailable
-            <$> runProgramIn
-                EnvironmentEdit {removed = [], set = [("GIT_TERMINAL_PROMPT", "0")]}
-                Argv {program = "git", arguments = "-C" : T.pack root : arguments}
+            <$> runProgramIn unpromptedEnvironment Argv {program = "git", arguments = "-C" : T.pack root : arguments}
     parsed which parse = first (\why -> GitOutputUnexpected GitOutputUnexpectedData {read = which, why}) . parse
     exited which code err = GitExited GitExitedData {read = which, code, line = errorLine err}
     errorLine out = case filter (not . T.null) $ T.lines $ decodeLenient out of

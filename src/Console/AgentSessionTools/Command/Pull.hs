@@ -27,7 +27,7 @@ import AgentSessionTools.Cli.Types
     , OpenOptions (..)
     , ReadyOptions (..)
     , Shared (..)
-    , UpdateOptions
+    , UpdateOptions (..)
     )
 import AgentSessionTools.Pull.Body (CurrentInput (..), currentBody, replacePullBody)
 import AgentSessionTools.Pull.Failure (pullErrorExit)
@@ -134,11 +134,11 @@ runFiles shared options = do
 
 -- | Run @pr update@: the profile's rule paths and definitions, the state
 -- files under the state dir, the reads, the fetch, the merges and the
--- pushes under the GitHub stack.
+-- pushes under the GitHub stack in the mode @--dry-run@ picks.
 runUpdate :: Shared -> UpdateOptions -> IO ()
 runUpdate shared options = do
     setting <- runLocal $ gitHubSetting updateCommand shared
-    runGitHub setting.client $
+    runGitHubFor options.mode setting.client $
         updatePulls (updateInput setting options)
             >>= orStop (pullUpdateStop updateCommand shared.profile) pullUpdateErrorExit
             >>= orStops (pullUpdateRefusalStops updateCommand) pullUpdateRefusalExit

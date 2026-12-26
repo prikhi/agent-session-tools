@@ -124,6 +124,7 @@ library
       AgentSessionTools.Git.Internal.Diff
       AgentSessionTools.Git.Internal.Output
       AgentSessionTools.Git.Internal.Status
+      AgentSessionTools.Git.Push
       AgentSessionTools.GitHub.Activity
       AgentSessionTools.GitHub.ApiPath
       AgentSessionTools.GitHub.Checks
@@ -172,6 +173,7 @@ library
       AgentSessionTools.Pull.Internal.Prechecks
       AgentSessionTools.Pull.Internal.Read
       AgentSessionTools.Pull.Internal.ReadBack
+      AgentSessionTools.Pull.Internal.Shown
       AgentSessionTools.Pull.Internal.Update
       AgentSessionTools.Pull.Internal.Wrap
       AgentSessionTools.Pull.Open
@@ -180,6 +182,7 @@ library
       AgentSessionTools.Pull.State
       AgentSessionTools.Pull.Types
       AgentSessionTools.Pull.Update
+      AgentSessionTools.Pull.Update.Gained
       AgentSessionTools.Pull.Update.Types
       AgentSessionTools.Render
       AgentSessionTools.Render.Conversation

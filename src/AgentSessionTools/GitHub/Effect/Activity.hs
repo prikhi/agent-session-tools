@@ -145,7 +145,7 @@ runActivityGitHub client = interpret_ $ \case
             <$> postGraphQL
                 client
                 activityDocument
-                (Object $ activityVariables repository number FactsOnly FirstPage)
+                (Object $ activityVariables repository number BranchesOnly FirstPage)
                 decodeBranchesReply
 
 

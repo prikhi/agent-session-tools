@@ -1,40 +1,52 @@
 {- | @pr update@ on the fakes through its public surface, its pure
-decisions ("AgentSessionTools.Pull.Internal.Update", inside the fence:
-the module sits under @Pull.@) and its stop lines. The world holds one
-checkout at @\/w@ on @main@ and pull request 7 from @topic@ into @main@,
-behind, its branch checked out in the linked worktree @\/wt\/topic@ at
-@c1...@; the remote's @main@ moved to @d1...@ (@Main moves@) past the
-merge base @b0...@, which the checkout's @origin/main@ has not fetched
-yet; the base changed a rule file, a file the branch changed too, and a
-file of neither, and its diff carries a hunk in a definitions file whose
-body changed and an added definition. Cases: the body's four (a behind
-branch shown, then merged and pushed; one up to date, untouched; a
-dirty worktree refused, nothing fetched; a conflict stopped with its
+decisions ("AgentSessionTools.Pull.Internal.Update" and
+"AgentSessionTools.Pull.Internal.Shown", inside the fence: the module
+sits under @Pull.@) and its stop lines. The world holds one checkout at
+@\/w@ on @main@ and pull request 7 from @topic@ into @main@, behind, its
+branch checked out in the linked worktree @\/wt\/topic@ at @c1...@; the
+remote's @main@ moved to @d1...@ (@Main moves@) past the merge base
+@b0...@, which the checkout's @origin/main@ has not fetched yet; the base
+changed a rule file, a file the branch changed too, and a file of
+neither, and its diff carries a hunk in a definitions file whose body
+changed and an added definition. Cases: the four the issue asks for (a
+behind branch shown, then merged and pushed; one up to date, untouched;
+a dirty worktree refused, nothing fetched; a conflict stopped with its
 paths named, nothing pushed); the show and its state file (the goldens
-@pr-update-shown.json@ and @updates-state.json@) and the merge's report
-(@pr-update.json@); a base that moved since the show, shown again; the
-remote branch merged first; a merge declined, with and without a merge
-left in progress; a push refused; a resolved conflict pushed with no
-merge; no merge base; a fork, a closed pull request, no worktree and a
-cherry-pick in progress refused, several at once; a skip by state with
-no fetch; no number named (the search); the fetch refused, a number
-GitHub lacks, and a read after a write failing (the writes named); the
-request count against the fakes' calls; every outcome's and error's
-exit by enumeration (the ties to the help, its exit list, its request
-count and its state file, are in "AgentSessionTools.PullTest", a
-top-level module the command line's fence admits); the state file's
-round trip; the text forms (the order
-of a show's block, the cut, the next lines, the profile riding them, an
-echoed control as @?@).
+@pr-update-shown.json@ and @updates-state.json@), the merge's report
+(@pr-update.json@) and the dry run's (@pr-update-dry-run.json@); a base
+or a @HEAD@ that moved since the show, shown again; the remote branch
+merged first, its files counted on both sides; a merge declined, with
+and without a merge left in progress; a merge commit holding a term; a
+push refused; a resolved conflict shown, then pushed; no merge base; the
+refusals at once, the not-open one before the skip and the rest after
+it; a skip by state with no fetch; no number named (the search); the
+saves last, and none for a show whose head part did not print; the
+fetch refused, a number GitHub lacks, a state file that does not
+decode, and a read after a write failing (the writes named, a declined
+merge not among them); the request count against the fakes' calls;
+every outcome's and error's exit by enumeration (the ties to the help,
+its exit list, its request count and its state file, are in
+"AgentSessionTools.PullTest", a top-level module the command line's
+fence admits); the state file's round trip; the text forms (the order
+of a show's head part and tail, the cut over several shows, each
+outcome's line, the next lines, the profile riding them, an echoed
+control as @?@).
 
 Coverage gap: the wiring ("Console.AgentSessionTools.Command.Pull"'s
 @runUpdate@ and "Console.AgentSessionTools.PullInput"'s @updateInput@:
-the profile in use's @[repository] rule-paths@ and @definitions@ handed
-to the command, the checkout root as the directory the worktrees are
-listed from) is outside the suite's reach; its live run at the close:
-@pr update N@ under a profile with the two keys, on a pull request
-behind its base, prints a show whose rule files and definitions are
-the profile's, and without the keys prints that neither check ran.
+the profile in use's @[repository] rule-paths@ and @definitions@ and
+every profile's terms handed to the command, the checkout root as the
+directory the worktrees are listed from, the mode's push interpreter
+(@runGitPushFor@ through @runGitHubFor@), @--profile@ handed to the
+renderer and to the stops, and the stops' printing, @orStop@ with
+@pullUpdateStop@ and @orStops@ with @pullUpdateRefusalStops@) is outside
+the suite's reach; its live runs at the close: @pr update N@ under a
+profile with the two keys, on a pull request behind its base, prints a
+show whose rule files and definitions are the profile's, and without the
+keys prints that neither check ran; @pr update N --dry-run@ after a show
+reports the merge and the push and leaves the remote branch where it
+was; a run refused on two pre-checks prints two stop lines; a show under
+@--profile P@ names @--profile P@ in its next line.
 -}
 module AgentSessionTools.Pull.UpdateTest
     ( tests
@@ -60,9 +72,12 @@ import Data.Text qualified as T
 
 import AgentSessionTools.Assert (assertContains, assertLastLine, assertRight, assertVerdictAscii)
 import AgentSessionTools.Build (branch, fullSha, repository, summary, utc)
+import AgentSessionTools.Commit.Types (TermOnLine (..))
 import AgentSessionTools.Exit (Exit (..), exitCode)
 import AgentSessionTools.Fake
-    ( FakeCall (..)
+    ( CommitPair (..)
+    , DeclinesData (..)
+    , FakeCall (..)
     , FakeCheckout (..)
     , FakeCommit (..)
     , FakeWorktree (..)
@@ -75,6 +90,7 @@ import AgentSessionTools.Fake
     , runFake
     , runFilesFake
     , runGitFake
+    , runGitPushFake
     , runLogCollect
     )
 import AgentSessionTools.Git
@@ -91,8 +107,8 @@ import AgentSessionTools.Git
     , StatusRow (..)
     , Worktree (..)
     , fetchBranchesRequests
-    , pushBranchRequests
     )
+import AgentSessionTools.Git.Push (PushRequest (..), pushBranchRequests, runGitPushDryRun)
 import AgentSessionTools.GitHub.Activity (HeadRepository (..), PullBranches (..))
 import AgentSessionTools.GitHub.Effect.Activity (getBranchesRequests)
 import AgentSessionTools.GitHub.Effect.Pulls (pullPath)
@@ -107,11 +123,15 @@ import AgentSessionTools.GitHub.Types
     , PullNumber (..)
     , Repository
     , Sha (..)
+    , isActedOn
     , parseNonZeroExit
     )
+import AgentSessionTools.GitHub.Write (WriteMode (..))
 import AgentSessionTools.Golden (assertGolden)
+import AgentSessionTools.Private (Term, attributionTrailer, everyTerm)
 import AgentSessionTools.Process (ProcessFailure (..))
-import AgentSessionTools.Profile (Definition (..), ProfileName (..), parsePattern)
+import AgentSessionTools.Profile (Definition (..), Pattern, ProfileName (..), parsePattern)
+import AgentSessionTools.Pull.Internal.Shown (cutShows, showHead, showTail)
 import AgentSessionTools.Pull.Internal.Update
     ( GainedFacts (..)
     , MergeStop (..)
@@ -122,7 +142,6 @@ import AgentSessionTools.Pull.Internal.Update
     , baseGained
     , definitionFiles
     , fetchedBranches
-    , isActedOn
     , mergeStopped
     , updateRefusals
     , updateStep
@@ -131,8 +150,7 @@ import AgentSessionTools.Pull.Internal.Update
 import AgentSessionTools.Pull.State (SavedShow (..), updateStateCodec, updateStateFile)
 import AgentSessionTools.Pull.Update (UpdateInput (..), updatePulls)
 import AgentSessionTools.Pull.Update.Types
-    ( AfterWritesData (..)
-    , BaseGained (..)
+    ( BaseGained (..)
     , ChangedSides (..)
     , ConflictData (..)
     , DeclinedMergeData (..)
@@ -149,7 +167,9 @@ import AgentSessionTools.Pull.Update.Types
     , PushRefusedData (..)
     , RefusedPull (..)
     , RuleFiles (..)
+    , ShowPrinted (..)
     , ShownData (..)
+    , TermInMergeData (..)
     , UpdateFailure (..)
     , UpdateOutcome (..)
     , UpdateRefusal (..)
@@ -157,14 +177,15 @@ import AgentSessionTools.Pull.Update.Types
     , UpdatedData (..)
     , WorktreeBusyData (..)
     , WorktreeChangedData (..)
+    , WouldUpdateData (..)
     , gainedShown
     , pullUpdateErrorExit
     , pullUpdateExit
     , pullUpdateRefusalExit
     )
 import AgentSessionTools.Render (Stop (..), pullUpdateRefusalStops, pullUpdateStop, renderPullUpdate, renderStops)
-import AgentSessionTools.RulePaths (RulePath, parseRulePath)
-import AgentSessionTools.State (StateDir (..), decodeStateFile, encodeStateFile)
+import AgentSessionTools.RulePaths (RulePath, parseRulePath, ruleFilesAmong)
+import AgentSessionTools.State (StateDir (..), StateFailure (..), StateProblem (..), decodeStateFile, encodeStateFile)
 
 
 -- | The checks.
@@ -173,6 +194,7 @@ tests =
     testGroup
         "pr update"
         [ testGroup "the command" commandTests
+        , testGroup "the command's order and saves" orderTests
         , testGroup "the command's failures and counts" failureTests
         , testGroup "the decisions" decisionTests
         , testGroup "the text" textTests
@@ -186,17 +208,17 @@ commandTests =
     [ testCase "a behind branch: the first call shows what the base gained, saved with the tips; nothing merged" $ do
         let (result, after, calls) = updateOn world7 input7
         report <- reportOf result
-        report @?= PullUpdateReport [PullUpdated (PullNumber 7) $ Shown shown7]
+        report @?= single (Shown shown7)
         assertGolden "pr-update-shown.json" report
         saved <- savedOn after
-        saved @?= SavedShow {baseTip = mainTip, headTip = topicHead, gained = gained7}
+        saved @?= SavedShow {baseTip = mainTip, headTip = topicHead, localHead = topicHead, gained = gained7}
         stateFileOn after >>= assertGolden "updates-state.json"
         assertEqual "the fetch names the base, then the head, once" [main :| [topic]] (fetches calls)
         assertEqual "nothing merged or pushed" [] (merges calls <> pushes calls)
         assertEqual "the requests: the read and the fetch" 2 (length $ filter isGitHubCall calls)
         shellCode (pullUpdateExit report) @?= 0
     , testCase "a behind branch merged and pushed: the second call, the same tips fetched, merges and pushes" $ do
-        let (result, after, calls) = updateOn (afterShow world7 input7) input7
+        let (result, after, calls) = updateOn shownWorld7 input7
         report <- reportOf result
         report @?= single (Updated UpdatedData {head = merged, merged = [main]})
         assertGolden "pr-update.json" report
@@ -208,8 +230,10 @@ commandTests =
             (getBranchesRequests + fetchBranchesRequests + pushBranchRequests)
             (length $ filter isGitHubCall calls)
     , testCase "an up-to-date one is untouched: HEAD holds both tips and is origin/topic; nothing merged or pushed" $ do
-        let updated = afterShow (afterShow world7 input7) input7
-            (result, _, calls) = updateOn updated input7
+        -- The world after the merge and the push: GitHub's merge state is
+        -- the fake's scripted one, never read again, so it still says BEHIND.
+        let mergedWorld = afterRun shownWorld7 input7
+            (result, _, calls) = updateOn mergedWorld input7
         reportOf result >>= (@?= single (UpToDate MergeBehind))
         assertEqual "nothing merged or pushed" [] (merges calls <> pushes calls)
     , testCase "a dirty worktree is refused before any write: the tracked rows named, nothing fetched; exit 3" $ do
@@ -220,7 +244,7 @@ commandTests =
         shellCode (pullUpdateRefusalExit refusals) @?= 3
         assertEqual "nothing fetched" [] (fetches calls)
     , testCase "a conflict stops that pull request, its paths named, the merge left in progress, nothing pushed" $ do
-        let conflicting = withReplies (Map.fromList [(main, MergeConflicts ["src/a.hs"])]) $ afterShow world7 input7
+        let conflicting = withReplies (Map.fromList [(main, MergeConflicts ["src/a.hs"])]) shownWorld7
             (result, after, calls) = updateOn conflicting input7
         report <- reportOf result
         report @?= single (conflictOn "src/a.hs")
@@ -230,7 +254,7 @@ commandTests =
     , testCase "a base that moved since the show is shown again, never merged unread" $ do
         let moved =
                 withCheckout (\held -> held {upstream = Map.insert main mainLater held.upstream}) $
-                    afterShow world7 inputUnset
+                    afterRun world7 inputUnset
             (result, after, calls) = updateOn moved inputUnset
         report <- reportOf result
         fmap (.baseCommits) (shownGained report)
@@ -238,17 +262,18 @@ commandTests =
         assertEqual "nothing merged" [] (merges calls)
         saved <- savedOn after
         saved.baseTip @?= mainLater
+    , testCase "a HEAD that moved since the show (a commit made there) is shown again, its local commit named" $ do
+        let moved =
+                withTopicTree (treeWith localWork [] Nothing) $
+                    withCommit localWork (FakeCommit [topicHead] "Local work") shownWorld7Unset
+            (result, _, calls) = updateOn moved inputUnset
+        report <- reportOf result
+        fmap (.localCommits) (shownGained report) @?= Just [RangeCommit localWork "Local work"]
+        assertEqual "nothing merged or pushed" [] (merges calls <> pushes calls)
     , testCase "the remote branch merged first: origin/topic moved on, merged before origin/main, both named" $ do
-        let remoteMoved =
-                withReplies (Map.fromList [(main, MergeMakes mergedTwice)]) $
-                    withCheckout
-                        ( \held ->
-                            held
-                                { upstream = Map.insert topic remoteExtra held.upstream
-                                , graph = Map.insert remoteExtra (FakeCommit [topicHead] "Someone's commit") held.graph
-                                }
-                        )
-                        world7
+        -- The merge of origin/topic fast-forwards to remoteExtra and takes
+        -- no reply; the merge of origin/main then makes mergedTwice.
+        let remoteMoved = withReplies (Map.fromList [(main, MergeMakes mergedTwice)]) $ withRemoteExtra world7
             (shownResult, shownWorld, _) = updateOn remoteMoved inputUnset
         shownReport <- reportOf shownResult
         fmap (.remoteCommits) (shownGained shownReport) @?= Just [RangeCommit remoteExtra "Someone's commit"]
@@ -258,37 +283,62 @@ commandTests =
             "origin/topic merged, then origin/main"
             [GitWriteAtData topicTree topic, GitWriteAtData topicTree main]
             (merges calls)
+    , testCase "a file the remote branch's new commits changed and the base changed too is marked both sides" $ do
+        let (result, _, _) = updateOn (withRemoteExtra world7) inputUnset
+        report <- reportOf result
+        assertEqual
+            "README.md changed by origin/topic's commit and by the base: both sides"
+            ( Just
+                [ GainedFile "docs/agents/cli.md" BaseAlone
+                , GainedFile "src/a.hs" BothSides
+                , GainedFile "README.md" BothSides
+                ]
+            )
+            (fmap (.files) (shownGained report))
     , testCase "GitHub's update on origin/topic: merged first, the ancestry read again, origin/main not merged" $ do
         let updatedOnGitHub =
                 withCommit githubMerge (FakeCommit [topicHead, mainTip] "Merge branch 'main' into topic") $
                     withCheckout (\held -> held {upstream = Map.insert topic githubMerge held.upstream}) world7
-            (result, _, calls) = updateOn (afterShow updatedOnGitHub inputUnset) inputUnset
+            (result, _, calls) = updateOn (afterRun updatedOnGitHub inputUnset) inputUnset
         reportOf result >>= (@?= single (Updated UpdatedData {head = githubMerge, merged = [topic]}))
         assertEqual "origin/topic alone merged: it holds origin/main" [GitWriteAtData topicTree topic] (merges calls)
     , testCase "a merge git declines otherwise is its own outcome with git's output, naming a merge left or none" $ do
-        let declining leaves =
-                withReplies (Map.fromList [(main, MergeDeclines overwritten leaves)]) $ afterShow world7 input7
-            outcomeOf leaves = case updateOn (declining leaves) input7 of
+        let declining left =
+                withReplies (Map.fromList [(main, MergeDeclines DeclinesData {output = overwritten, left})]) shownWorld7
+            declinedOutcome left = case updateOn (declining left) input7 of
                 (Right (Right PullUpdateReport {pulls = [one]}), _, _) -> Just one.outcome
                 _ -> Nothing
-        outcomeOf False @?= Just (MergeDeclined $ declinedWith NoMergeLeft)
-        outcomeOf True @?= Just (MergeDeclined $ declinedWith MergeLeftInProgress)
+        declinedOutcome NoMergeLeft @?= Just (MergeDeclined $ declinedWith NoMergeLeft)
+        declinedOutcome MergeLeftInProgress @?= Just (MergeDeclined $ declinedWith MergeLeftInProgress)
+    , testCase "a merge commit whose message holds an attribution term stops before the push; exit 1" $ do
+        let messages = Map.fromList [(merged, attributed)]
+            held = withCheckout (\checkout -> checkout {messagesByCommit = messages}) shownWorld7
+            (result, _, calls) = updateOn held input7
+        report <- reportOf result
+        report @?= single (MergeMessageHeld heldMerge7)
+        shellCode (pullUpdateExit report) @?= 1
+        assertEqual "nothing pushed" [] (pushes calls)
     , testCase "a push git refuses is the outcome PushRefused with git's output and the merges made; exit 1" $ do
-        let refusing =
-                withCheckout (\held -> held {pushAnswers = Map.fromList [(topic, WriteDeclined rejectedPush)]}) $
-                    afterShow world7 input7
+        let answers = Map.fromList [(topic, WriteDeclined rejectedPush)]
+            refusing = withCheckout (\held -> held {pushAnswers = answers}) shownWorld7
             (result, after, _) = updateOn refusing input7
         report <- reportOf result
-        report @?= single (PushRefused PushRefusedData {branch = topic, merged = [main], output = rejectedPush})
+        report @?= single (PushRefused pushRefused7)
         shellCode (pullUpdateExit report) @?= 1
         assertEqual "the remote's topic stays" (Just topicHead) (Map.lookup topic . (.upstream) =<< after.checkout)
-    , testCase "a conflict resolved and committed (HEAD holds both tips, ahead of origin/topic): pushed, no merge" $ do
+    , testCase "a resolved conflict committed (HEAD has both tips, ahead of origin/topic): shown, then pushed" $ do
         let resolvedWorld =
-                withCommit resolved (FakeCommit [topicHead, mainTip] "Resolved") $
-                    withTopicTree (treeWith resolved [] Nothing) world7
-            (result, _, calls) = updateOn resolvedWorld input7
+                withNames [(CommitPair mainTip mainTip, []), (CommitPair mainTip resolved, [])] $
+                    withCommit resolved (FakeCommit [topicHead, mainTip] "Resolved") $
+                        withTopicTree (treeWith resolved [] Nothing) world7
+            (firstResult, shownResolved, firstCalls) = updateOn resolvedWorld inputUnset
+        firstReport <- reportOf firstResult
+        fmap (.localCommits) (shownGained firstReport) @?= Just [RangeCommit resolved "Resolved"]
+        assertEqual "the first call pushes nothing" [] (pushes firstCalls)
+        let (result, _, calls) = updateOn shownResolved inputUnset
         reportOf result >>= (@?= single (Updated UpdatedData {head = resolved, merged = []}))
         assertEqual "nothing merged" [] (merges calls)
+        assertEqual "topic pushed from its worktree on the second call" [GitWriteAtData topicTree topic] (pushes calls)
     , testCase "no merge base with origin/main: the outcome names the base; exit 1; nothing merged" $ do
         let unrelated = withTopicTree (treeWith orphan [] Nothing) $ withCommit orphan (FakeCommit [] "Alone") world7
             (result, _, calls) = updateOn unrelated input7
@@ -296,9 +346,9 @@ commandTests =
         report @?= single (NoMergeBaseHere NoMergeBaseData {base = main, worktree = topicTree})
         shellCode (pullUpdateExit report) @?= 1
         assertEqual "nothing merged" [] (merges calls)
-    , testCase "every refusal at once, in number order: not open, a fork's head, no worktree, a cherry-pick" $ do
+    , testCase "the refusals at once, in number order: not open, a fork's head, no worktree, a change and a pick" $ do
         let refusing =
-                withTopicTree (treeWith topicHead [] $ Just CherryPickInProgress) $
+                withTopicTree (treeWith topicHead [modifiedRow] $ Just CherryPickInProgress) $
                     world7
                         { pullBranches =
                             Map.fromList
@@ -314,14 +364,17 @@ commandTests =
             @?= [ RefusedPull (PullNumber 3) $ PullNotOpen Closed
                 , RefusedPull (PullNumber 4) $ ForkHead topic
                 , RefusedPull (PullNumber 5) $ NoWorktree elsewhere
+                , RefusedPull (PullNumber 7) changed7
                 , RefusedPull (PullNumber 7) $
                     WorktreeBusy WorktreeBusyData {worktree = topicTree, inProgress = CherryPickInProgress}
                 ]
         assertEqual "nothing fetched" [] (fetches calls)
-    , testCase "a merge state other than BEHIND or DIRTY is skipped, the state named; with none left, no fetch" $ do
+    , testCase "every merge state but BEHIND and DIRTY is skipped, the state named; with none left, no fetch" $ do
         let settled state =
                 world7 {pullBranches = Map.fromList [heldAs 7 $ branchesWith Open topic HeadInThisRepository state]}
-        for_ [MergeClean, MergeUnknown, MergeBlocked] $ \state -> do
+            skippedStates = filter (not . isActedOn) [minBound .. maxBound]
+        assertEqual "the six states skipped" 6 (length skippedStates)
+        for_ skippedStates $ \state -> do
             let (result, _, calls) = updateOn (settled state) input7
             reportOf result >>= (@?= single (Skipped state))
             assertEqual "no fetch" [] (fetches calls)
@@ -336,13 +389,102 @@ commandTests =
                     , pullBranches =
                         Map.insert
                             (repository, PullNumber 9)
-                            (branchesWith Open topic HeadInThisRepository MergeClean)
+                            (branchesWith Open elsewhere HeadInThisRepository MergeClean)
                             world7.pullBranches
                     }
             (result, _, calls) = updateOn searched $ inputFor []
         report <- reportOf result
         map (.number) report.pulls @?= [PullNumber 7, PullNumber 9]
         take 3 calls @?= [ListedMyOpenPulls, GotBranches (PullNumber 7), GotBranches (PullNumber 9)]
+    , testCase "under --dry-run the merge-and-push step merges, pushes and saves nothing: the report names both" $ do
+        let (result, after, calls) = updateOn shownWorld7 dryInput7
+        report <- reportOf result
+        report
+            @?= PullUpdateReport
+                { mode = DryRun
+                , pulls =
+                    [PullUpdated (PullNumber 7) $ WouldUpdate wouldUpdate7]
+                }
+        assertGolden "pr-update-dry-run.json" report
+        shellCode (pullUpdateExit report) @?= 0
+        assertEqual "the fetch ran" [main :| [topic]] (fetches calls)
+        assertEqual "nothing merged or pushed" [] (merges calls <> pushes calls)
+        assertEqual "the remote's topic stays" (Just topicHead) (Map.lookup topic . (.upstream) =<< after.checkout)
+        assertEqual "the requests: the read and the fetch" 2 (length $ filter isGitHubCall calls)
+    , testCase "under --dry-run a show prints and saves nothing" $ do
+        let (result, after, _) = updateOn world7 dryInput7
+        report <- reportOf result
+        report @?= PullUpdateReport {mode = DryRun, pulls = [PullUpdated (PullNumber 7) $ Shown shown7]}
+        assertEqual "no state file" Nothing (Map.lookup stateFile7 after.disk)
+    ]
+
+
+-- | The command's order of refusals and skips, and of its saves.
+orderTests :: [TestTree]
+orderTests =
+    [ testCase "a skipped pull request with no worktree, or a dirty one, refuses nothing: its line says skipped" $ do
+        let fixTree =
+                FakeWorktree {path = "/wt/fix", branch = Just fix, head = fixHead, rows = [modifiedRow], busy = Nothing}
+            mixed =
+                withCheckout (\held -> held {worktrees = held.worktrees <> [fixTree]}) $
+                    world7
+                        { pullBranches =
+                            Map.fromList
+                                [ heldAs 7 branches7
+                                , heldAs 8 $ branchesWith Open fix HeadInThisRepository MergeUnstable
+                                , heldAs 9 $ branchesWith Open elsewhere HeadInThisRepository MergeClean
+                                ]
+                        }
+            (result, _, _) = updateOn mixed $ inputFor $ map PullNumber [7, 8, 9]
+        report <- reportOf result
+        assertEqual
+            "7 shown, 8 and 9 skipped"
+            [PullUpdated (PullNumber 7) $ Shown shown7, skippedAs 8 MergeUnstable, skippedAs 9 MergeClean]
+            report.pulls
+    , testCase "a merged pull request reading UNKNOWN is refused as not open, never skipped" $ do
+        let mergedUnknown = branchesWith Merged topic HeadInThisRepository MergeUnknown
+            mergedOne = world7 {pullBranches = Map.fromList [heldAs 7 mergedUnknown]}
+            (result, _, _) = updateOn mergedOne input7
+        refusals <- refusalsOf result
+        refusals @?= RefusedPull (PullNumber 7) (PullNotOpen Merged) :| []
+    , testCase "a later pull request's read failing saves no show: the fetch alone written; a rerun shows 7 again" $ do
+        -- The world holds no diff names from the merge base to fix's head,
+        -- so pull request 9's read of its branch's files fails.
+        let failing = withFix world7
+            (result, after, _) = updateOn failing unset79
+        failure <- failureOf result
+        failure.writes @?= [FetchRan (main :| [topic, fix])]
+        case failure.failure of
+            UpdateGitFailed (GitExited exited) -> exited.read @?= ReadChangedNames
+            other -> assertFailure $ "expected the names read to fail, got " <> show other
+        assertEqual "no state file of 7" Nothing (Map.lookup stateFile7 after.disk)
+        let mended = withNames [(CommitPair base0 fixHead, ["src/f.hs"])] after
+            (rerun, _, calls) = updateOn mended unset79
+        rerunReport <- reportOf rerun
+        assertEqual "7 shown again, nothing merged" (Just True) (isShown <$> outcomeOf 7 rerunReport)
+        assertEqual "nothing merged" [] (merges calls)
+    , testCase "a declined merge is no write: a later read failing names the fetch alone" $ do
+        let declining =
+                withReplies (Map.fromList [(main, MergeDeclines declinesNone)]) $ withFix shownWorld7Unset
+            declinesNone = DeclinesData {output = overwritten, left = NoMergeLeft}
+            (result, _, _) = updateOn declining unset79
+        failure <- failureOf result
+        failure.writes @?= [FetchRan (main :| [topic, fix])]
+    , testCase "a refused push is no write: a later read failing names the fetch and the merge alone" $ do
+        let answers = Map.fromList [(topic, WriteDeclined rejectedPush)]
+            refusing = withCheckout (\held -> held {pushAnswers = answers}) $ withFix shownWorld7Unset
+            (result, _, _) = updateOn refusing unset79
+        failure <- failureOf result
+        failure.writes
+            @?= [FetchRan (main :| [topic, fix]), MergeRan MergeRanData {number = PullNumber 7, branch = main}]
+    , testCase "a show whose head part does not fit the bound is not saved, and its line says it shows again" $ do
+        let manyRules = ["docs/agents/r" <> show n <> ".md" | n <- [1 .. 3000 :: Int]]
+            ruled = withNames [(CommitPair base0 mainTip, manyRules)] world7
+            (result, after, _) = updateOn ruled inputRules
+        report <- reportOf result
+        assertEqual "the head part left out" (Just HeadLeftOut) (printedOf7 report)
+        assertEqual "no state file" Nothing (Map.lookup stateFile7 after.disk)
+        assertContains "so it was not saved and the next call shows it again" $ renderPullUpdate Nothing report
     ]
 
 
@@ -355,46 +497,31 @@ failureTests =
             (result, _, _) = updateOn refused input7
         failure <- failureOf result
         let refusedFetch = GitExited GitExitedData {read = ReadFetch, code = code128, line}
-        failure @?= UpdateFailedBeforeWrites (UpdateGitFailed refusedFetch)
+        failure @?= PullUpdateError {failure = UpdateGitFailed refusedFetch, writes = []}
         shellCode (pullUpdateErrorExit failure) @?= 6
     , testCase "a number GitHub does not have stops the run before any write; exit 2" $ do
         let (result, _, _) = updateOn world7 $ inputFor [PullNumber 9]
         failure <- failureOf result
-        failure @?= UpdateFailedBeforeWrites (UpdateGitHubUnread $ NotFound $ pullPath repository $ PullNumber 9)
+        failure @?= beforeWrites (UpdateGitHubUnread $ NotFound $ pullPath repository $ PullNumber 9)
         shellCode (pullUpdateErrorExit failure) @?= 2
     , testCase "a read that fails after the fetch stops the run naming every write made; exit 5" $ do
         let lost = withCheckout (\held -> held {blobs = Map.empty}) world7
             (result, _, _) = updateOn lost input7
         failure <- failureOf result
-        case failure of
-            UpdateFailedAfterWrites after -> do
-                after.writes @?= FetchRan (main :| [topic]) :| []
-                case after.failure of
-                    UpdateGitFailed (GitExited exited) -> exited.read @?= ReadFileAt
-                    other -> assertFailure $ "expected the file read to fail, got " <> show other
-            other -> assertFailure $ "expected a failure after writes, got " <> show other
+        failure.writes @?= [FetchRan (main :| [topic])]
+        case failure.failure of
+            UpdateGitFailed (GitExited exited) -> exited.read @?= ReadFileAt
+            other -> assertFailure $ "expected the file read to fail, got " <> show other
         shellCode (pullUpdateErrorExit failure) @?= 5
-    , testCase "a later pull request's read failing names the writes before it, in order: the fetch, 7's state" $ do
-        let fixTree = FakeWorktree {path = "/wt/fix", branch = Just fix, head = fixHead, rows = [], busy = Nothing}
-            fixBranches =
-                PullBranches
-                    { state = Open
-                    , head = PullHead fix fixHead
-                    , headRepository = HeadInThisRepository
-                    , base = main
-                    , mergeState = MergeBehind
-                    }
-            withFix held =
-                held {worktrees = held.worktrees <> [fixTree], upstream = Map.insert fix fixHead held.upstream}
-            twoPulls =
-                withCommit fixHead (FakeCommit [base0] "Fix work") $
-                    withCheckout withFix world7 {pullBranches = Map.fromList [heldAs 7 branches7, heldAs 9 fixBranches]}
-            (result, _, _) = updateOn twoPulls inputUnset {numbers = [PullNumber 7, PullNumber 9]}
+    , testCase "a state file that does not decode stops the run after the fetch, the file named; exit 5" $ do
+        let garbled = world7 {disk = Map.insert stateFile7 "not json" world7.disk}
+            (result, _, _) = updateOn garbled input7
         failure <- failureOf result
-        case failure of
-            UpdateFailedAfterWrites after ->
-                after.writes @?= FetchRan (main :| [topic, fix]) :| [ShowSaved (PullNumber 7)]
-            other -> assertFailure $ "expected a failure after writes, got " <> show other
+        failure.writes @?= [FetchRan (main :| [topic])]
+        case failure.failure of
+            UpdateStateUnusable unusable -> unusable.path @?= stateFile7
+            other -> assertFailure $ "expected the state file unusable, got " <> show other
+        shellCode (pullUpdateErrorExit failure) @?= 5
     , testCase "every outcome's exit, by enumeration through pullUpdateExit" $
         mapM_
             (\(outcome, expected) -> assertEqual (show outcome) expected $ pullUpdateExit $ single outcome)
@@ -402,20 +529,24 @@ failureTests =
             , (UpToDate MergeBehind, Done)
             , (Skipped MergeClean, Done)
             , (Shown shown7, Done)
+            , (WouldUpdate wouldUpdate7, Done)
             , (conflictOn "a", SubjectFailed)
             , (MergeDeclined $ declinedWith NoMergeLeft, SubjectFailed)
-            , (PushRefused PushRefusedData {branch = topic, merged = [], output = rejectedPush}, SubjectFailed)
+            , (MergeMessageHeld heldMerge7, SubjectFailed)
+            , (PushRefused pushRefused7, SubjectFailed)
             , (NoMergeBaseHere NoMergeBaseData {base = main, worktree = topicTree}, SubjectFailed)
             ]
     , testCase "every error's exit, by enumeration through pullUpdateErrorExit" $
         mapM_
             (\(failure, expected) -> assertEqual (show failure) expected $ shellCode $ pullUpdateErrorExit failure)
-            [ (UpdateFailedBeforeWrites $ UpdateGitHubUnread $ NotFound $ pullPath repository $ PullNumber 9, 2)
-            , (UpdateFailedBeforeWrites gitLost, 6)
-            , (UpdateFailedAfterWrites AfterWritesData {failure = gitLost, writes = FetchRan (main :| []) :| []}, 5)
+            [ (beforeWrites $ UpdateGitHubUnread $ NotFound $ pullPath repository $ PullNumber 9, 2)
+            , (beforeWrites gitLost, 6)
+            , (beforeWrites stateLost, 6)
+            , (PullUpdateError {failure = gitLost, writes = [FetchRan (main :| [])]}, 5)
+            , (PullUpdateError {failure = stateLost, writes = [FetchRan (main :| [])]}, 5)
             ]
     , testCase "the state file round-trips through its codec, version 1" $ do
-        let saved = SavedShow {baseTip = mainTip, headTip = topicHead, gained = gained7}
+        let saved = SavedShow {baseTip = mainTip, headTip = topicHead, localHead = topicHead, gained = gained7}
         decodeStateFile updateStateCodec (encodeStateFile updateStateCodec saved) @?= Right saved
     ]
 
@@ -464,15 +595,18 @@ decisionTests =
                     , mergeBase = Just base0
                     , saved = Nothing
                     }
-            savedAt baseTip headTip = Just SavedShow {baseTip, headTip, gained = gained7}
-            shownTips = savedAt mainTip topicHead
+            savedAt baseTip headTip localHead = Just SavedShow {baseTip, headTip, localHead, gained = gained7}
+            shownTips = savedAt mainTip topicHead topicHead
         updateStep facts @?= ShowGained base0
         updateStep facts {mergeBase = Nothing, baseInHead = True, saved = shownTips} @?= StopNoMergeBase
-        updateStep facts {baseInHead = True, headNow = resolved, saved = shownTips} @?= PushMergedHead
         updateStep facts {baseInHead = True, saved = shownTips} @?= AlreadyUpToDate
+        updateStep facts {baseInHead = True, headNow = resolved} @?= ShowGained base0
+        updateStep facts {baseInHead = True, headNow = resolved, saved = savedAt mainTip topicHead resolved}
+            @?= MergeShown
         updateStep facts {saved = shownTips} @?= MergeShown
-        updateStep facts {saved = savedAt base0 topicHead} @?= ShowGained base0
-        updateStep facts {saved = savedAt mainTip remoteExtra} @?= ShowGained base0
+        updateStep facts {saved = savedAt base0 topicHead topicHead} @?= ShowGained base0
+        updateStep facts {saved = savedAt mainTip remoteExtra topicHead} @?= ShowGained base0
+        updateStep facts {saved = savedAt mainTip topicHead localWork} @?= ShowGained base0
         updateStep facts {headTipInHead = False, baseInHead = True, saved = shownTips} @?= MergeShown
     , testCase "a declined merge: a conflict when a row is unmerged, else declined naming the merge left or none" $ do
         let stop rows inProgress =
@@ -482,6 +616,19 @@ decisionTests =
         mergeStopped (stop [] Nothing) @?= MergeDeclined (declinedWith NoMergeLeft)
     , testCase "the definitions' files: those an entry's files pattern matches, once each, in the hunks' order" $
         definitionFiles [haskellDefinitions] (hunks7 <> take 1 hunks7) @?= ["src/a.hs", "src/b.hs"]
+    , testCase "the definitions' files pass over a path git quoted, whose text no read could name" $ do
+        let unanchored = Definition {filePattern = regexOf "\\.hs", linePattern = regexOf "::"}
+            quotedPath = "\"src/q\\ta.hs\""
+        assertEqual
+            "the quoted path left out, the plain one kept"
+            ["src/b.hs"]
+            (definitionFiles [unanchored] [Hunk quotedPath 1 1 [HunkLine 1 "x :: y"], Hunk "src/b.hs" 1 1 []])
+    , testCase "the rule paths: an exact path names itself alone; a directory every path under it, not its twin" $ do
+        let named = ruleFilesAmong [rulePath "AGENTS.md", rulePath "docs/agents/"]
+        assertEqual
+            "AGENTS.md and docs/agents/x.md named; docs/agentsx and AGENTS.md.bak not"
+            ["AGENTS.md", "docs/agents/x.md"]
+            (named ["AGENTS.md", "AGENTS.md.bak", "docs/agents/x.md", "docs/agentsx/y.md", "src/a.hs"])
     , testCase "what the base gained: both sides marked, the rule files named, an added and a changed definition" $
         baseGained (factsWith input7.rulePaths input7.definitions hunks7 texts7Read) @?= gained7
     , testCase "without rule-paths or definitions, each check did not run" $ do
@@ -497,6 +644,24 @@ decisionTests =
             @?= DefinitionsFound [DefinitionLine "src/a.hs" 3 "g :: Int" DefinitionAdded]
         found (Hunk "src/a.hs" 0 0 []) @?= DefinitionsFound []
         found (Hunk "README.md" 2 1 [HunkLine 2 "x :: y"]) @?= DefinitionsFound []
+    , testCase "the cut over several shows: every head part first, then the tails in number order" $ do
+        let printed = cutShows gainedShown [(PullNumber 7, manyShown), (PullNumber 9, shown7)]
+        -- After both head parts (30 and 105 characters with their
+        -- newlines), 19865 remain: 7's tail keeps its three heading and
+        -- commit lines (70), files f1 to f1493 (12879 for the first 999,
+        -- then 494 lines of 14), exactly 19865; 1510 of its 3006 lines are
+        -- left out, and 9's tail of 7 lines gets none.
+        printed @?= [TailCut 1510, TailCut 7]
+        let cost = sum . map ((+ 1) . T.length)
+            headCost = cost $ showHead (PullNumber 7) manyShown <> showHead (PullNumber 9) shown7
+            tailCost = cost $ take (length (showTail manyShown) - 1510) (showTail manyShown)
+        assertEqual "the kept lines fill the bound exactly" gainedShown (headCost + tailCost)
+        assertEqual "one more line would pass it" True (headCost + tailCost + 14 > gainedShown)
+    , testCase "the cut leaves out a head part that does not fit, whole, and places the next one" $ do
+        let rules = ["docs/r" <> show n <> ".md" | n <- [1 .. 3000 :: Int]]
+            manyRules = gainedWith [GainedFile rule BaseAlone | rule <- rules] (RuleFilesNamed rules) DefinitionsUnset
+        cutShows gainedShown [(PullNumber 7, shownWith manyRules), (PullNumber 9, shown7)]
+            @?= [HeadLeftOut, PrintedWhole]
     ]
 
 
@@ -524,15 +689,34 @@ textTests =
                 , "    src/b.hs:1  added  g :: Int"
                 , "next: agent-session-tools pr update 7"
                 ]
+    , testCase "a head part: a rule file changed on both sides keeps the mark; the commits to push and merge" $ do
+        let both =
+                gained7
+                    { files = [GainedFile "docs/agents/cli.md" BothSides]
+                    , localCommits = [RangeCommit localWork "Local work"]
+                    , remoteCommits = [RangeCommit remoteExtra "Someone's commit"]
+                    }
+        showHead (PullNumber 7) (shownWith both)
+            @?= [ "== #7 what origin/main gained"
+                , "  rule files:"
+                , "    docs/agents/cli.md  (changed on both sides)"
+                , "  commits on HEAD to push (origin/topic lacks them):"
+                , "    " <> T.take 12 localWork.unSha <> "  Local work"
+                , "  commits on origin/topic to merge first:"
+                , "    " <> T.take 12 remoteExtra.unSha <> "  Someone's commit"
+                ]
+        assertContains
+            "what origin/main gained: 1 local commit to push, 1 commit on origin/topic to merge first, 1 commit,"
+            (renderPullUpdate Nothing $ single $ Shown $ shownWith both)
     , testCase "the next line rides --profile; over several shows it names each" $ do
-        let two = PullUpdateReport [PullUpdated (PullNumber number) $ Shown shown7 | number <- [7, 9]]
+        let two = PullUpdateReport Post [PullUpdated (PullNumber number) $ Shown shown7 | number <- [7, 9]]
         assertLastLine "next: agent-session-tools --profile 'p q' pr update 7 9" $
             renderPullUpdate (Just $ ProfileName "p q") two
     , testCase "the next line, the first that fits: a show's pr update, a missing merge base's fetch, watch" $ do
         let updated = PullUpdated (PullNumber 7) $ Updated UpdatedData {head = merged, merged = [main]}
             missing = PullUpdated (PullNumber 8) $ NoMergeBaseHere NoMergeBaseData {base = main, worktree = topicTree}
             shown = PullUpdated (PullNumber 9) $ Shown shown7
-            lastOf = last . T.lines . renderPullUpdate Nothing . PullUpdateReport
+            lastOf = last . T.lines . renderPullUpdate Nothing . PullUpdateReport Post
         lastOf [updated, missing, shown] @?= "next: agent-session-tools pr update 9"
         lastOf [updated, missing]
             @?= "next: git -C '/wt/topic' fetch --deepen=2147483647 origin '+refs/heads/main:refs/remotes/origin/main'"
@@ -543,95 +727,204 @@ textTests =
                 , "#7  updated  pushed " <> merged.unSha <> ", merged origin/main"
                 , "next: agent-session-tools watch 7 --wait"
                 ]
-    , testCase "a conflict: FAIL, its line with the way out, the paths indented, a control as ?; no next line" $ do
+    , testCase "an update with no merge: the shown local commits pushed" $
+        assertContains
+            ("#7  updated  pushed " <> resolved.unSha <> ", the shown local commits; nothing merged")
+            (renderPullUpdate Nothing $ single $ Updated UpdatedData {head = resolved, merged = []})
+    , testCase "up to date: HEAD holds the base's tip and is the remote branch's tip; GitHub has not caught up" $
+        assertContains
+            ( "#7  up to date  HEAD holds the base's tip and is the remote branch's tip; GitHub's merge state BEHIND"
+                <> " has not caught up"
+            )
+            (renderPullUpdate Nothing $ single $ UpToDate MergeBehind)
+    , testCase "a conflict: FAIL, each command of its line whole in the worktree, the paths indented; no next" $ do
         let text =
-                renderPullUpdate Nothing $
+                renderPullUpdate (Just $ ProfileName "p q") $
                     PullUpdateReport
+                        Post
                         [ PullUpdated (PullNumber 7) $ conflictOn "src/a\rb.hs"
                         , PullUpdated (PullNumber 9) $ Skipped MergeUnknown
                         ]
         assertVerdictAscii text
         T.lines text
             @?= [ "FAIL: 1 skipped, 1 conflict"
-                , "#7  conflict  merging origin/main stopped on 1 unmerged path in /wt/topic; resolve each path,"
-                    <> " git add it and git commit to end the merge, then run pr update 7 again to push;"
-                    <> " or git merge --abort"
+                , "#7  conflict  merging origin/main stopped on 1 unmerged path in /wt/topic; resolve each path, then"
+                    <> " git -C '/wt/topic' add -- 'src/a\rb.hs' and git -C '/wt/topic' commit --no-edit end the merge;"
+                    <> " agent-session-tools --profile 'p q' pr update 7 then shows what is left to merge and"
+                    <> " the commits to push; or git -C '/wt/topic' merge --abort"
                 , "    src/a?b.hs"
-                , "#9  skipped   merge state UNKNOWN: GitHub is computing it; call again later"
+                , "#9  skipped   merge state UNKNOWN: GitHub cannot determine it yet; call again later"
                 ]
-    , testCase "no merge base: the fetch of the base is the next line, in the worktree"
-        $ assertLastLine
+    , testCase "no merge base: the line names the fetch, the shallow check and the merge, each in the worktree" $ do
+        let text = renderPullUpdate Nothing $ single $ NoMergeBaseHere missingBase7
+        assertContains
+            ( "#7  no merge base  HEAD in /wt/topic has no merge base with origin/main: git -C '/wt/topic' fetch"
+                <> " --deepen=2147483647 origin '+refs/heads/main:refs/remotes/origin/main' deepens a shallow clone;"
+                <> " while git -C '/wt/topic' rev-parse --is-shallow-repository prints true, fetch the history whole"
+                <> " from the remote it came from and never merge; once it prints false, the branch shares no history"
+                <> " with its base and git -C '/wt/topic' merge --allow-unrelated-histories 'origin/main' gives it one;"
+                <> " then agent-session-tools pr update 7"
+            )
+            text
+        assertLastLine
             "next: git -C '/wt/topic' fetch --deepen=2147483647 origin '+refs/heads/main:refs/remotes/origin/main'"
-        $ renderPullUpdate Nothing
-        $ single
-        $ NoMergeBaseHere NoMergeBaseData {base = main, worktree = topicTree}
-    , testCase "a declined merge and a refused push print git's output under their line" $ do
+            text
+    , testCase "a declined merge and a refused push print git's output under their line and their way out" $ do
         let text =
                 renderPullUpdate Nothing $
                     PullUpdateReport
+                        Post
                         [ PullUpdated (PullNumber 7) $ MergeDeclined $ declinedWith MergeLeftInProgress
-                        , PullUpdated (PullNumber 9) $
-                            PushRefused PushRefusedData {branch = topic, merged = [main], output = rejectedPush}
+                        , PullUpdated (PullNumber 8) $ MergeDeclined $ declinedWith NoMergeLeft
+                        , PullUpdated (PullNumber 9) $ PushRefused pushRefused7
                         ]
-        assertContains "a merge is left in progress: git merge --abort ends it" text
+        assertContains
+            ( "a merge is left in progress: mend what git's output names, then git -C '/wt/topic' commit --no-edit"
+                <> " ends it and agent-session-tools pr update 7 shows what is left; or git -C '/wt/topic' merge"
+                <> " --abort"
+            )
+            text
+        assertContains
+            "no merge is in progress: mend what git's output names in /wt/topic, then agent-session-tools pr update 8"
+            text
         assertContains "    error: untracked files would be overwritten" text
-        assertContains "the push of topic was refused (exit 1); merged here and not pushed: origin/main" text
+        assertContains
+            ( "the push of topic from /wt/topic was refused (exit 1); merged here and not pushed: origin/main; read"
+                <> " git's output below, then agent-session-tools pr update 9 fetches again and shows what moved"
+            )
+            text
         assertContains "     ! [rejected] topic -> topic (fetch first)" text
+    , testCase "a term in a merge commit: the commit, the term and its line, the way out" $
+        assertContains
+            ( "#7  term in merge  the merge commit "
+                <> T.take 12 merged.unSha
+                <> " in /wt/topic holds term "
+                <> trailerSpelling
+                <> " on line 3; nothing pushed; mend the commit-msg hook that added it and the message, then"
+                <> " agent-session-tools pr update 7"
+            )
+            (renderPullUpdate Nothing $ single $ MergeMessageHeld heldMerge7)
+    , testCase "a dry run: its verdict, the merge and the push it would make, the next call without the flag" $
+        T.lines
+            ( renderPullUpdate
+                Nothing
+                PullUpdateReport {mode = DryRun, pulls = [PullUpdated (PullNumber 7) $ WouldUpdate wouldUpdate7]}
+            )
+            @?= [ "OK: dry run, nothing merged, pushed or saved; 1 would update"
+                , "#7  would update  merge origin/main, then push: git -C '/wt/topic' push origin"
+                    <> " 'refs/heads/topic:refs/heads/topic'"
+                , "next: agent-session-tools pr update 7"
+                ]
     , testCase "without rule-paths or definitions the line and the block say the checks did not run" $ do
         let unset = shownWith $ gainedWith gained7.files RulePathsUnset DefinitionsUnset
             text = renderPullUpdate Nothing $ single $ Shown unset
         assertContains "rule files not checked (no rule-paths in the profile)" text
         assertContains "  definitions: not checked (no definitions in the profile)" text
-    , testCase "the blocks are cut on a line boundary at the bound, the lines left out named with the state file" $ do
-        let manyFiles = [GainedFile ("f" <> show n <> ".txt") BaseAlone | n <- [1 .. 3000 :: Int]]
-            many = shownWith $ gainedWith manyFiles gained7.ruleFiles gained7.definitions
-            text = renderPullUpdate Nothing $ single $ Shown many
-            blockLines = drop 2 $ takeWhile (not . T.isPrefixOf "the ") $ T.lines text
-        assertEqual "the block fits the bound" True (sum (map ((+ 1) . T.length) blockLines) <= gainedShown)
-        assertContains "lines left out are in updates/7.json under the state dir, and under --json" text
-        assertLastLine "next: agent-session-tools pr update 7" text
+    , testCase "the cut over two shows: each head part whole, the tails cut, each cut line naming its state file" $ do
+        let printed = cutShows gainedShown [(PullNumber 7, manyShown), (PullNumber 9, shown7)]
+            report =
+                PullUpdateReport
+                    Post
+                    [ PullUpdated (PullNumber number) $ Shown shownData {printed = cut}
+                    | (number, shownData, cut) <- zip3 [7, 9] [manyShown, shown7] printed
+                    ]
+            printedLines = T.lines $ renderPullUpdate Nothing report
+            -- The verdict and the two pull request lines come first.
+            blockLines = drop 3 printedLines
+        assertEqual
+            "7's head, 7's kept tail and cut line, then 9's head and its cut line, then the next line"
+            ( showHead (PullNumber 7) manyShown
+                <> take (length (showTail manyShown) - 1510) (showTail manyShown)
+                <> ["the 1510 lines left out of #7's block are in updates/7.json under the state dir"]
+                <> showHead (PullNumber 9) shown7
+                <> ["the 7 lines left out of #9's block are in updates/9.json under the state dir"]
+                <> ["next: agent-session-tools pr update 7 9"]
+            )
+            blockLines
     , testCase "no pull request to update" $
-        renderPullUpdate Nothing (PullUpdateReport []) @?= "OK: no pull request to update\n"
+        renderPullUpdate Nothing (PullUpdateReport Post []) @?= "OK: no pull request to update\n"
     ]
 
 
 -- | The stop lines.
 stopTests :: [TestTree]
 stopTests =
-    [ testCase "the refusals: one line each, no next line" $
+    [ testCase "the refusals: one line each, no next line, by enumeration of the refusals" $
         renderStops
             ( pullUpdateRefusalStops "pr update" $
-                RefusedPull (PullNumber 7) changed7 :| [RefusedPull (PullNumber 9) $ PullNotOpen Merged]
+                RefusedPull (PullNumber 7) changed7
+                    :| [ RefusedPull (PullNumber 9) $ PullNotOpen Merged
+                       , RefusedPull (PullNumber 3) $ PullNotOpen Closed
+                       , RefusedPull (PullNumber 4) $ ForkHead topic
+                       , RefusedPull (PullNumber 5) $ NoWorktree elsewhere
+                       , RefusedPull (PullNumber 6) $ busyWith MergeInProgress
+                       , RefusedPull (PullNumber 8) $ busyWith CherryPickInProgress
+                       ]
             )
             @?= T.unlines
-                [ "agent-session-tools: pr update: #7's worktree has tracked changes (/wt/topic); the rows:"
-                    <> "  M src/a.hs; commit or stash them, then update again."
+                [ "agent-session-tools: pr update: #7's worktree has a tracked change (/wt/topic); the row  M src/a.hs;"
+                    <> " commit or stash it, then update again."
                 , "agent-session-tools: pr update: #9 is not open (GitHub); it is merged; an update brings the base"
                     <> " into an open pull request's branch."
+                , "agent-session-tools: pr update: #3 is not open (GitHub); it is closed; an update brings the base"
+                    <> " into an open pull request's branch."
+                , "agent-session-tools: pr update: #4's head is in another repository (GitHub); its branch topic is a"
+                    <> " fork's, which this checkout's origin does not hold; update it from a clone of the fork."
+                , "agent-session-tools: pr update: no worktree here has #5's branch elsewhere checked out (the"
+                    <> " checkout); the update merges in the pull request's own worktree; check the branch out in one"
+                    <> " (git worktree add); a worktree whose directory is gone counts as none (git worktree"
+                    <> " prune drops it)."
+                , "agent-session-tools: pr update: a merge is in progress in #6's worktree (/wt/topic); finish it or"
+                    <> " abort it first, then update again."
+                , "agent-session-tools: pr update: a cherry-pick is in progress in #8's worktree (/wt/topic); finish it"
+                    <> " or abort it first, then update again."
+                ]
+    , testCase "a worktree with several tracked changes: one stop line per row, the worktree in each" $
+        renderStops
+            ( pullUpdateRefusalStops "pr update" $
+                RefusedPull
+                    (PullNumber 7)
+                    (WorktreeChanged WorktreeChangedData {worktree = topicTree, rows = modifiedRow :| [stagedRow]})
+                    :| []
+            )
+            @?= T.unlines
+                [ "agent-session-tools: pr update: #7's worktree has a tracked change (/wt/topic); the row  M src/a.hs;"
+                    <> " commit or stash it, then update again."
+                , "agent-session-tools: pr update: #7's worktree has a tracked change (/wt/topic); the row M  src/b.hs;"
+                    <> " commit or stash it, then update again."
                 ]
     , testCase "a fetch refused: its what, git's line, doctor next" $ do
         let stop =
                 pullUpdateStop "pr update" Nothing $
-                    UpdateFailedBeforeWrites $
+                    beforeWrites $
                         UpdateGitFailed $
                             GitExited GitExitedData {read = ReadFetch, code = code128, line = "fatal: nope"}
         stop.what @?= "the fetch from origin failed"
         fmap (.unNextCommand) stop.next @?= Just "agent-session-tools doctor"
+    , testCase "GitHub unread: GitHub's stop, its site GitHub" $ do
+        let notFound = NotFound $ pullPath repository $ PullNumber 9
+            stop = pullUpdateStop "pr update" Nothing $ beforeWrites $ UpdateGitHubUnread notFound
+        (stop.what, stop.site, stop.next) @?= ("GitHub could not be read", "GitHub", Nothing)
+    , testCase "a state file that does not decode: the file named, its removal next" $ do
+        let stop = pullUpdateStop "pr update" Nothing $ beforeWrites stateLost
+        (stop.what, stop.site) @?= ("the state file could not be used", T.pack stateFile7)
+        fmap (.unNextCommand) stop.next @?= Just ("rm -f '" <> T.pack stateFile7 <> "'")
     , testCase "a failure after writes names every write made, in order, and no next command" $ do
         let stop =
-                pullUpdateStop "pr update" Nothing $
-                    UpdateFailedAfterWrites
-                        AfterWritesData
-                            { failure =
-                                UpdateGitFailed $
-                                    GitExited GitExitedData {read = ReadFileAt, code = code128, line = "fatal: gone"}
-                            , writes =
-                                FetchRan (main :| [topic])
-                                    :| [ MergeRan MergeRanData {number = PullNumber 7, branch = main}
-                                       , PushRan (PullNumber 7)
-                                       , ShowSaved (PullNumber 9)
-                                       ]
-                            }
+                pullUpdateStop
+                    "pr update"
+                    Nothing
+                    PullUpdateError
+                        { failure =
+                            UpdateGitFailed $
+                                GitExited GitExitedData {read = ReadFileAt, code = code128, line = "fatal: gone"}
+                        , writes =
+                            [ FetchRan (main :| [topic])
+                            , MergeRan MergeRanData {number = PullNumber 7, branch = main}
+                            , PushRan (PullNumber 7)
+                            , ShowSaved (PullNumber 9)
+                            ]
+                        }
         stop.what @?= "the run wrote, then git could not answer"
         assertContains
             ( "written so far: the fetch of main, topic; the merge of origin/main in the worktree of #7; the push of"
@@ -642,20 +935,27 @@ stopTests =
     ]
 
 
--- | Run the update on a world, on every fake it uses: what it answered,
--- the world after it, and the calls it made.
+-- | Run the update on a world, on every fake it uses, the push through
+-- the fake git under 'Post' and through 'runGitPushDryRun' under
+-- 'DryRun', as the stack picks them: what it answered, the world after
+-- it, and the calls it made.
 updateOn :: World -> UpdateInput -> (Answer, World, [FakeCall])
-updateOn held input =
-    let ((result, _), after, calls) =
-            runPureEff $
-                runFake held $
-                    runFilesFake $
-                        runGitFake $
-                            runPullsFake $
-                                runActivityFake $
-                                    runLogCollect $
-                                        updatePulls input
-     in (result, after, calls)
+updateOn held input = case input.mode of
+    Post -> runWith runGitPushFake
+    DryRun -> runWith runGitPushDryRun
+  where
+    runWith pushWith =
+        let ((result, _), after, calls) =
+                runPureEff $
+                    runFake held $
+                        runFilesFake $
+                            runGitFake $
+                                pushWith $
+                                    runPullsFake $
+                                        runActivityFake $
+                                            runLogCollect $
+                                                updatePulls input
+         in (result, after, calls)
 
 
 -- | What a run of the update answers.
@@ -663,8 +963,19 @@ type Answer = Either PullUpdateError (Either (NonEmpty RefusedPull) PullUpdateRe
 
 
 -- | The world after a run of the update.
-afterShow :: World -> UpdateInput -> World
-afterShow held input = let (_, after, _) = updateOn held input in after
+afterRun :: World -> UpdateInput -> World
+afterRun held input = let (_, after, _) = updateOn held input in after
+
+
+-- | The world after 7's show with the profile's two keys: the next run
+-- merges and pushes.
+shownWorld7 :: World
+shownWorld7 = afterRun world7 input7
+
+
+-- | The world after 7's show with neither key.
+shownWorld7Unset :: World
+shownWorld7Unset = afterRun world7 inputUnset
 
 
 -- | The report of a run, or the case fails.
@@ -680,6 +991,11 @@ refusalsOf result = assertRight result >>= either pure (assertFailure . ("expect
 -- | The error of a run, or the case fails.
 failureOf :: Answer -> IO PullUpdateError
 failureOf = either pure (assertFailure . ("expected an error, got " <>) . show)
+
+
+-- | A failure before any write.
+beforeWrites :: UpdateFailure -> PullUpdateError
+beforeWrites failure = PullUpdateError {failure, writes = []}
 
 
 -- | Pull request 7's state file's path.
@@ -702,19 +1018,62 @@ heldAs :: Int -> PullBranches -> ((Repository, PullNumber), PullBranches)
 heldAs number branches = ((repository, PullNumber number), branches)
 
 
+-- | A pull request skipped at a merge state.
+skippedAs :: Int -> MergeStateStatus -> PullUpdated
+skippedAs number state = PullUpdated (PullNumber number) $ Skipped state
+
+
 -- | The world with a commit added to its graph.
 withCommit :: Sha -> FakeCommit -> World -> World
 withCommit sha commit = withCheckout $ \held -> held {graph = Map.insert sha commit held.graph}
 
 
+-- | The world with more diff names scripted.
+withNames :: [(CommitPair, [FilePath])] -> World -> World
+withNames names = withCheckout $ \held -> held {namesBetween = Map.union (Map.fromList names) held.namesBetween}
+
+
+-- | The world where origin/topic moved on to remoteExtra, another's
+-- commit on topic's head that changed @src/a.hs@ and @README.md@.
+withRemoteExtra :: World -> World
+withRemoteExtra =
+    withCheckout $ \held ->
+        held
+            { upstream = Map.insert topic remoteExtra held.upstream
+            , graph = Map.insert remoteExtra (FakeCommit [topicHead] "Someone's commit") held.graph
+            }
+
+
+-- | The world with pull request 9 from fix into main, behind, in the
+-- worktree @\/wt\/fix@ at fix's head; no diff names from the merge base
+-- to fix's head are scripted.
+withFix :: World -> World
+withFix held =
+    withCommit fixHead (FakeCommit [base0] "Fix work") $
+        withCheckout withFixTree held {pullBranches = withPull9 held.pullBranches}
+  where
+    withPull9 = Map.insert (repository, PullNumber 9) fixBranches
+    withFixTree checkout =
+        checkout {worktrees = checkout.worktrees <> [fixTree], upstream = Map.insert fix fixHead checkout.upstream}
+    fixTree = FakeWorktree {path = "/wt/fix", branch = Just fix, head = fixHead, rows = [], busy = Nothing}
+    fixBranches =
+        PullBranches
+            { state = Open
+            , head = PullHead fix fixHead
+            , headRepository = HeadInThisRepository
+            , base = main
+            , mergeState = MergeBehind
+            }
+
+
 -- | A show of main into topic, with what the base gained given.
 shownWith :: BaseGained -> ShownData
-shownWith gained = ShownData {base = main, headBranch = topic, gained}
+shownWith gained = ShownData {base = main, headBranch = topic, gained, printed = PrintedWhole}
 
 
 -- | A report of pull request 7 alone.
 single :: UpdateOutcome -> PullUpdateReport
-single outcome = PullUpdateReport [PullUpdated (PullNumber 7) outcome]
+single outcome = PullUpdateReport Post [PullUpdated (PullNumber 7) outcome]
 
 
 -- | The branches each fetch named.
@@ -753,6 +1112,25 @@ shownGained report = case report.pulls of
     _ -> Nothing
 
 
+-- | How much of 7's show the text prints, if 7 was shown.
+printedOf7 :: PullUpdateReport -> Maybe ShowPrinted
+printedOf7 report = case outcomeOf 7 report of
+    Just (Shown shownData) -> Just shownData.printed
+    _ -> Nothing
+
+
+-- | A pull request's outcome in the report.
+outcomeOf :: Int -> PullUpdateReport -> Maybe UpdateOutcome
+outcomeOf number report = (.outcome) <$> find ((== PullNumber number) . (.number)) report.pulls
+
+
+-- | Whether the outcome is a show.
+isShown :: UpdateOutcome -> Bool
+isShown = \case
+    Shown _ -> True
+    _ -> False
+
+
 -- | The world with its checkout changed.
 withCheckout :: (FakeCheckout -> FakeCheckout) -> World -> World
 withCheckout change held = held {checkout = change <$> held.checkout}
@@ -765,7 +1143,7 @@ withReplies replies = withCheckout $ \held -> held {mergeReplies = replies}
 
 -- | The world with topic's worktree replaced.
 withTopicTree :: FakeWorktree -> World -> World
-withTopicTree tree = withCheckout $ \held -> held {worktrees = [tree]}
+withTopicTree tree = withCheckout $ \held -> held {worktrees = tree : drop 1 held.worktrees}
 
 
 -- | Topic's worktree at a head, with its rows and its operation in
@@ -781,7 +1159,10 @@ topicTreeOf held = find ((== topicTree) . (.path)) . (.worktrees) =<< held.check
 
 -- | The world: the checkout at @/w@ on main, pull request 7 from topic
 -- into main, behind, topic checked out at @/wt/topic@; the remote's main
--- moved past the checkout's origin/main.
+-- moved past the checkout's origin/main. The diff names held are each
+-- pair's whole change over the graph: from the merge base to main's tip
+-- the three files main's commit changed, to mainLater those and the file
+-- its own commit added.
 world7 :: World
 world7 =
     emptyWorld
@@ -796,14 +1177,21 @@ world7 =
                     , graph = commits
                     , namesBetween =
                         Map.fromList
-                            [ ((base0, mainTip), ["docs/agents/cli.md", "src/a.hs", "README.md"])
-                            , ((base0, topicHead), ["src/a.hs"])
-                            , ((base0, mainLater), ["docs/agents/cli.md"])
-                            , ((base0, remoteExtra), ["src/a.hs"])
+                            [ (CommitPair base0 mainTip, ["docs/agents/cli.md", "src/a.hs", "README.md"])
+                            , (CommitPair base0 topicHead, ["src/a.hs"])
+                            , (CommitPair base0 mainLater, ["docs/agents/cli.md", "src/a.hs", "README.md", "src/c.hs"])
+                            , (CommitPair base0 remoteExtra, ["src/a.hs", "README.md"])
+                            , (CommitPair base0 localWork, ["src/a.hs", "src/l.hs"])
+                            , (CommitPair base0 githubMerge, ["docs/agents/cli.md", "src/a.hs", "README.md"])
                             ]
-                    , hunksBetween = Map.fromList [((base0, mainTip), hunks7)]
+                    , hunksBetween = Map.fromList [(CommitPair base0 mainTip, hunks7)]
                     , blobs = texts7
                     , mergeReplies = Map.fromList [(main, MergeMakes merged)]
+                    , messagesByCommit =
+                        Map.fromList
+                            [ (merged, "Merge remote-tracking branch 'origin/main' into topic")
+                            , (mergedTwice, "Merge remote-tracking branch 'origin/main' into topic")
+                            ]
                     }
         }
 
@@ -837,30 +1225,53 @@ input7 = inputFor [PullNumber 7]
 
 
 -- | The run's input for the numbers, with the rule paths and the
--- definitions.
+-- definitions, merging and pushing.
 inputFor :: [PullNumber] -> UpdateInput
-inputFor numbers =
-    UpdateInput
-        { repository
-        , root = "/w"
-        , numbers
-        , rulePaths = Just [rulePath "docs/agents/"]
-        , definitions = Just [haskellDefinitions]
-        , stateDir
-        }
+inputFor = inputWith (Just [rulePath "docs/agents/"]) (Just [haskellDefinitions]) Post
 
 
--- | The input with neither profile key.
+-- | The input with neither profile key: the world scripts no hunks for
+-- the tips those cases fetch, which the definitions would read.
 inputUnset :: UpdateInput
-inputUnset =
-    UpdateInput
-        { repository
-        , root = "/w"
-        , numbers = [PullNumber 7]
-        , rulePaths = Nothing
-        , definitions = Nothing
-        , stateDir
-        }
+inputUnset = inputWith Nothing Nothing Post [PullNumber 7]
+
+
+-- | 'inputUnset' over pull requests 7 and 9.
+unset79 :: UpdateInput
+unset79 = inputWith Nothing Nothing Post [PullNumber 7, PullNumber 9]
+
+
+-- | The input with the rule paths alone.
+inputRules :: UpdateInput
+inputRules = inputWith (Just [rulePath "docs/agents/"]) Nothing Post [PullNumber 7]
+
+
+-- | 'input7' under @--dry-run@.
+dryInput7 :: UpdateInput
+dryInput7 = inputWith (Just [rulePath "docs/agents/"]) (Just [haskellDefinitions]) DryRun [PullNumber 7]
+
+
+-- | The run's input from the profile's two keys, the mode and the
+-- numbers, with every built-in term.
+inputWith :: Maybe [RulePath] -> Maybe [Definition] -> WriteMode -> [PullNumber] -> UpdateInput
+inputWith rulePaths definitions mode numbers =
+    UpdateInput {repository, root = "/w", numbers, rulePaths, definitions, terms, mode, stateDir}
+
+
+-- | The terms the runs check merge messages with: the built-in ones.
+terms :: [Term]
+terms = everyTerm []
+
+
+-- | A merge message holding the attribution trailer on its third line,
+-- spelled in pieces so the scan over this tree does not find it here.
+attributed :: Text
+attributed = "Merge remote-tracking branch 'origin/main' into topic\n\n" <> trailerSpelling <> " x"
+
+
+-- | The attribution trailer's key as the tool spells it.
+trailerSpelling :: Text
+trailerSpelling = T.intercalate "-" ["Co", "Authored", "By"] <> ":"
 
 
 -- | The diff's hunks from the merge base to main's tip.
@@ -891,7 +1302,8 @@ texts7Read = Map.fromList [(path, text) | ((_, path), text) <- Map.toList texts7
 factsWith :: Maybe [RulePath] -> Maybe [Definition] -> [Hunk] -> Map FilePath Text -> GainedFacts
 factsWith rulePaths definitions hunks texts =
     GainedFacts
-        { remoteCommits = []
+        { localCommits = []
+        , remoteCommits = []
         , baseCommits = [RangeCommit mainTip "Main moves"]
         , baseFiles = ["docs/agents/cli.md", "src/a.hs", "README.md"]
         , branchFiles = ["src/a.hs"]
@@ -919,12 +1331,61 @@ gained7 =
 -- files and the definitions given.
 gainedWith :: [GainedFile] -> RuleFiles -> Definitions -> BaseGained
 gainedWith files ruleFiles definitions =
-    BaseGained {remoteCommits = [], baseCommits = [RangeCommit mainTip "Main moves"], files, ruleFiles, definitions}
+    BaseGained
+        { localCommits = []
+        , remoteCommits = []
+        , baseCommits = [RangeCommit mainTip "Main moves"]
+        , files
+        , ruleFiles
+        , definitions
+        }
 
 
 -- | Pull request 7's show.
 shown7 :: ShownData
-shown7 = ShownData {base = main, headBranch = topic, gained = gained7}
+shown7 = shownWith gained7
+
+
+-- | A show of 3000 files the base alone changed, gained7's rule files
+-- and definitions kept.
+manyShown :: ShownData
+manyShown =
+    shownWith $
+        gainedWith
+            [GainedFile ("f" <> show n <> ".txt") BaseAlone | n <- [1 .. 3000 :: Int]]
+            gained7.ruleFiles
+            gained7.definitions
+
+
+-- | A merge or a cherry-pick in progress in topic's worktree.
+busyWith :: InProgress -> UpdateRefusal
+busyWith inProgress = WorktreeBusy WorktreeBusyData {worktree = topicTree, inProgress}
+
+
+-- | 7's worktree with no merge base with origin/main.
+missingBase7 :: NoMergeBaseData
+missingBase7 = NoMergeBaseData {base = main, worktree = topicTree}
+
+
+-- | 7's merge and push under @--dry-run@.
+wouldUpdate7 :: WouldUpdateData
+wouldUpdate7 = WouldUpdateData {merges = [main], push = PushRequest {worktree = topicTree, branch = topic}}
+
+
+-- | 7's merge commit holding the attribution trailer on line 3.
+heldMerge7 :: TermInMergeData
+heldMerge7 =
+    TermInMergeData
+        { commit = merged
+        , worktree = topicTree
+        , merged = [main]
+        , terms = TermOnLine {line = 3, term = attributionTrailer} :| []
+        }
+
+
+-- | 7's push refused after the merge of origin/main.
+pushRefused7 :: PushRefusedData
+pushRefused7 = PushRefusedData {branch = topic, merged = [main], output = rejectedPush, worktree = topicTree}
 
 
 -- | The merge of origin/main declined with git's output, the merge left
@@ -935,9 +1396,12 @@ declinedWith left = DeclinedMergeData {stopped = main, merged = [], output = ove
 
 -- | The definitions entry over Haskell files.
 haskellDefinitions :: Definition
-haskellDefinitions = Definition {filePattern = regex "\\.hs$", linePattern = regex "::"}
-  where
-    regex = either (error . T.unpack) id . parsePattern
+haskellDefinitions = Definition {filePattern = regexOf "\\.hs$", linePattern = regexOf "::"}
+
+
+-- | A pattern from a literal.
+regexOf :: Text -> Pattern
+regexOf = either (error . T.unpack) id . parsePattern
 
 
 -- | A rule path from a literal.
@@ -956,8 +1420,8 @@ elsewhere = branch "elsewhere"
 -- | The commits: the merge base, topic's head, main's tip and a later
 -- one, the merge made, a merge made after the remote branch's, a
 -- resolved conflict, another's commit on the remote topic, a commit
--- with no history shared, GitHub's own merge of main into topic, and
--- fix's head.
+-- with no history shared, GitHub's own merge of main into topic, fix's
+-- head, and a commit made in topic's worktree after a show.
 base0, topicHead, mainTip, mainLater, merged, mergedTwice, resolved, remoteExtra, orphan, githubMerge, fixHead :: Sha
 base0 = fullSha "b0"
 topicHead = fullSha "c1"
@@ -972,6 +1436,11 @@ githubMerge = fullSha "f1"
 fixHead = fullSha "c3"
 
 
+-- | A commit made in topic's worktree after a show.
+localWork :: Sha
+localWork = fullSha "c4"
+
+
 -- | Topic's worktree.
 topicTree :: FilePath
 topicTree = "/wt/topic"
@@ -983,8 +1452,9 @@ stateDir = StateDir "/state"
 
 
 -- | The status rows the cases use.
-modifiedRow, untrackedRow, ignoredRow, conflictRow :: StatusRow
+modifiedRow, stagedRow, untrackedRow, ignoredRow, conflictRow :: StatusRow
 modifiedRow = StatusRow {index = Unmodified, workTree = Modified, path = "src/a.hs", renamedFrom = Nothing}
+stagedRow = StatusRow {index = Modified, workTree = Unmodified, path = "src/b.hs", renamedFrom = Nothing}
 untrackedRow = StatusRow {index = Untracked, workTree = Untracked, path = "notes.txt", renamedFrom = Nothing}
 ignoredRow = StatusRow {index = Ignored, workTree = Ignored, path = "dist", renamedFrom = Nothing}
 conflictRow = StatusRow {index = Unmerged, workTree = Unmerged, path = "src/a.hs", renamedFrom = Nothing}
@@ -1003,6 +1473,11 @@ rejectedPush = GitDeclinedData {code = code1, stderr = " ! [rejected] topic -> t
 -- | git that could not run, a failure the run stops on.
 gitLost :: UpdateFailure
 gitLost = UpdateGitFailed $ GitUnavailable $ ProgramNotFound "git"
+
+
+-- | 7's state file not decoding.
+stateLost :: UpdateFailure
+stateLost = UpdateStateUnusable StateFailure {path = stateFile7, problem = StateUndecodable "not json"}
 
 
 -- | The process code an exit stands for, as the shell's @$?@ shows it.

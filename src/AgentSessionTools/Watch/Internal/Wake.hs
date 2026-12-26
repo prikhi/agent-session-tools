@@ -35,7 +35,7 @@ wakes rule event = case rule of
         ChecksChanged summary -> allPassing summary || not (null summary.newlyRed)
         MergeableChanged Conflicting -> True
         MergeableChanged Mergeable -> False
-        -- Never news: 'AgentSessionTools.Watch.Internal.News.mergeNews'
+        -- Never news: 'AgentSessionTools.Watch.Internal.News.mergeableNews'
         -- drops UNKNOWN; the constructor is matched for the sum's sake.
         MergeableChanged MergeableUnknown -> False
         PullBehind _ -> True

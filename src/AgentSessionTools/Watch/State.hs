@@ -77,10 +77,10 @@ data WatchState = WatchState
     , mergeable :: Maybe MergeableState
     -- ^ The last known mergeable value: a poll that reads @UNKNOWN@
     -- keeps the saved value; 'Nothing' until a poll reads a known one.
-    , behindReportedAt :: Maybe Sha
+    , behindReportedHead :: Maybe Sha
     -- ^ The head the last @behind@ item was reported at (a mark, written
-    -- when that item is reported and never otherwise); 'Nothing' while
-    -- none was, and when the file holds no such key.
+    -- when that item is reported and never otherwise); 'Nothing' until
+    -- one is reported, and when the file holds no such key.
     }
     deriving stock (Eq, Show, Generic)
 
@@ -92,7 +92,7 @@ instance ToJSON WatchState
 -- field absent from the file reads as 'Nothing' (aeson 2.2's
 -- @Data.Aeson@: @defaultOptions@ sets @allowOmittedFields@, which fills
 -- a missing field with its @omittedField@, @Nothing@ for a 'Maybe'), so
--- a version-1 file without @behindReportedAt@ reads as no @behind@ item
+-- a version-1 file without @behindReportedHead@ reads as no @behind@ item
 -- reported.
 instance FromJSON WatchState
 
@@ -166,14 +166,14 @@ emptyWatchState =
         , headSha = Nothing
         , checks = []
         , mergeable = Nothing
-        , behindReportedAt = Nothing
+        , behindReportedHead = Nothing
         }
 
 
 -- | The state file: version 1, then the state's fields as its JSON form
 -- has them ('recordCodec'). From the empty state the file reads
 -- @{"version":1,"since":null,"pullState":null,"comments":[],...}@; a
--- version-1 file without the optional @behindReportedAt@ reads too.
+-- version-1 file without the optional @behindReportedHead@ reads too.
 watchStateCodec :: StateCodec WatchState
 watchStateCodec = recordCodec 1
 

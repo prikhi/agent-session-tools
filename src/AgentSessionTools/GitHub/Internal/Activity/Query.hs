@@ -53,7 +53,9 @@ activityDocument = Query activityQuery
 --
 -- * @mergeStateStatus@ is read with no preview header (probed: a live
 --   read answered @UNKNOWN@ on a merged pull request); it is non-null
---   on the reference's @PullRequest@ object, so its decoder requires it.
+--   in the schema, as the run's introspection of @PullRequest@'s fields
+--   read it (the reference page itself not fetched), so its decoder
+--   requires it.
 -- * @headRefName@ (the head branch as its own repository names it) and
 --   @isCrossRepository@ (whether that repository is another one) are
 --   the reference's @PullRequest@ fields the branches read decodes; the
@@ -203,9 +205,9 @@ data ActivityRead
     | -- | The head commit's checks alone, with the pull request's own
       -- fields; the four other connections are left out.
       ChecksOnly
-    | -- | The pull request's own fields alone: every connection is left
-      -- out.
-      FactsOnly
+    | -- | The branches read: the pull request's own fields alone, every
+      -- connection left out.
+      BranchesOnly
     deriving stock (Eq, Show)
 
 
@@ -220,18 +222,18 @@ readsConnection = \case
         TimelineConnection -> False
         ChecksConnection -> False
     ChecksOnly -> (== ChecksConnection)
-    FactsOnly -> const False
+    BranchesOnly -> const False
 
 
 -- | The window's start a read names, as the @since@ variable: @null@ for
--- the conversation read, the checks read and the facts read, which leave
--- the timeline out.
+-- the conversation read, the checks read and the branches read, which
+-- leave the timeline out.
 sinceVariable :: ActivityRead -> Value
 sinceVariable = \case
     WholeActivity since -> toJSON since
     ConversationOnly -> Null
     ChecksOnly -> Null
-    FactsOnly -> Null
+    BranchesOnly -> Null
 
 
 -- | Which page a request asks for.

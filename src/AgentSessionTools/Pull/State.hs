@@ -5,9 +5,10 @@ codec ('pullStateCodec'). A later replace compares GitHub's current
 body with the saved one by equality, refusing a body that moved under
 another writer; no hash is kept: the thing compared is the thing saved.
 @updates/\<pr\>.json@: where it lies ('updateStateFile'), its shape
-('SavedShow': the two tips @pr update@ last showed, and what the base
-gained, whole) and its codec ('updateStateCodec'). A later update
-merges only when the tips it fetched are the saved ones, by equality.
+('SavedShow': the two tips @pr update@ last showed, the worktree's
+@HEAD@ it read, and what the base gained, whole) and its codec
+('updateStateCodec'). A later update merges and pushes only when the
+tips it fetched and the @HEAD@ it read are the saved ones, by equality.
 -}
 module AgentSessionTools.Pull.State
     ( SavedBody (..)
@@ -56,14 +57,17 @@ pullStateCodec = recordCodec 1
 
 
 -- | The state file @updates/\<pr\>.json@: the tips of the base and of
--- the remote head branch that the last show read, and what the base
--- gained as it showed it, whole. The next update merges only when its
--- fetch reads the same two tips.
+-- the remote head branch that the last show read, the worktree's @HEAD@
+-- it read, and what the base gained as it showed it, whole. The next
+-- update merges and pushes only when its fetch reads the same two tips
+-- and the worktree's @HEAD@ is the same.
 data SavedShow = SavedShow
     { baseTip :: Sha
     -- ^ @origin/\<base\>@ as the show read it.
     , headTip :: Sha
     -- ^ @origin/\<head\>@ as the show read it.
+    , localHead :: Sha
+    -- ^ The worktree's @HEAD@ as the show read it.
     , gained :: BaseGained
     -- ^ What the base gained, as shown.
     }
@@ -83,8 +87,9 @@ updateStateFile :: StateDir -> PullNumber -> FilePath
 updateStateFile stateDir number = stateFilePath stateDir $ "updates" </> (show number.unPullNumber <> ".json")
 
 
--- | The state file: version 1, then the tips and what the base gained
--- ('recordCodec'). From the tips @a...@ and @b...@ the file reads
--- @{"version":1,"baseTip":"a...","headTip":"b...","gained":{...}}@.
+-- | The state file: version 1, then the tips, @HEAD@ and what the base
+-- gained ('recordCodec'). From the tips @a...@ and @b...@ and @HEAD@
+-- @c...@ the file reads
+-- @{"version":1,"baseTip":"a...","headTip":"b...","localHead":"c...","gained":{...}}@.
 updateStateCodec :: StateCodec SavedShow
 updateStateCodec = recordCodec 1

@@ -1,4 +1,5 @@
 {
+  "mode": "Post",
   "pulls": [
     {
       "number": 7,
@@ -7,7 +8,9 @@
         "contents": {
           "base": "main",
           "headBranch": "topic",
+          "printed": {"tag": "PrintedWhole"},
           "gained": {
+            "localCommits": [],
             "remoteCommits": [],
             "baseCommits": [
               {"sha": "d100000000000000000000000000000000000001", "subject": "Main moves"}

@@ -10,12 +10,13 @@ since it, one commit's paths and its message); the reads an update of
 a pull request's branch makes (the worktrees, a remote-tracking
 branch's tip, whether one commit is an ancestor of another, the merge
 base of two commits, the paths a diff of two commits changes, the
-first-parent commits of a range, a diff's hunks, a file at a commit);
-the two writes a commit of chosen paths makes; and the writes an update
-makes (the fetch of named branches, the merge of a remote-tracking
-branch, the push of a branch), with the requests the two that reach the
-remote make ('fetchBranchesRequests', 'pushBranchRequests'). The
-interpreter is "AgentSessionTools.Git"'s, which re-exports all of this.
+first-parent commits of a range, a diff's hunks, a file at a commit),
+and the fetch of named branches, a read of the remote that writes the
+remote-tracking refs, with the requests it makes
+('fetchBranchesRequests'); the two writes a commit of chosen paths
+makes; and the merge of a remote-tracking branch, an update's local
+write. The push is "AgentSessionTools.Git.Push"'s. The interpreter is
+"AgentSessionTools.Git"'s, which re-exports all of this.
 -}
 module AgentSessionTools.Git.Effect
     ( Git (..)
@@ -48,9 +49,7 @@ module AgentSessionTools.Git.Effect
     , diffHunks
     , fileAt
     , mergeRemote
-    , pushBranch
     , fetchBranchesRequests
-    , pushBranchRequests
     ) where
 
 import Data.List.NonEmpty (NonEmpty)
@@ -75,8 +74,8 @@ import AgentSessionTools.Git.Internal.Status (StatusRow)
 import AgentSessionTools.GitHub.Types (Branch, Sha)
 
 
--- | The git reads, and the writes of a commit of chosen paths and of an
--- update of a branch.
+-- | The git reads, and the local writes of a commit of chosen paths and
+-- of an update of a branch.
 data Git :: Effect where
     -- | The checkout root of a directory.
     CheckoutRoot :: FilePath -> Git m (Either GitFailure FilePath)
@@ -139,8 +138,6 @@ data Git :: Effect where
     FileAt :: FilePath -> Sha -> FilePath -> Git m (Either GitFailure Text)
     -- | Merge @origin/<branch>@ into @HEAD@.
     MergeRemote :: FilePath -> Branch -> Git m (Either GitFailure GitWriteExit)
-    -- | Push a branch to @origin@ under its own name.
-    PushBranch :: FilePath -> Branch -> Git m (Either GitFailure GitWriteExit)
 
 
 type instance DispatchOf Git = Dynamic
@@ -281,8 +278,9 @@ worktrees = send . Worktrees
 
 
 -- | Fetch each named branch from @origin@ into @origin/<branch>@,
--- whatever fetch refspec the clone has, with no tag and no prompt: the
--- one read here that reaches the network. It writes the remote-tracking
+-- whatever fetch refspec the clone has, with no tag, git's own terminal
+-- prompt off and no terminal on stdin (ssh or an askpass program may
+-- still prompt): the one read here that reaches the network. It writes the remote-tracking
 -- refs and @FETCH_HEAD@ alone, never a branch, an index or a tree; a
 -- fetch git refuses is a failure with git's line.
 fetchBranches :: (Git :> es) => FilePath -> NonEmpty Branch -> Eff es (Either GitFailure ())
@@ -314,15 +312,16 @@ changedNames :: (Git :> es) => FilePath -> Sha -> Sha -> Eff es (Either GitFailu
 changedNames root from to = send $ ChangedNames root from to
 
 
--- | The commits the second commit reaches along its first parents and
--- the first does not, newest first, each with its subject: one per
--- merge on a branch that merges with merge commits.
+-- | The commits on the second commit's first-parent line that the first
+-- does not reach, newest first, each with its subject, a merge standing
+-- for every commit it brought in.
 rangeCommits :: (Git :> es) => FilePath -> Sha -> Sha -> Eff es (Either GitFailure [RangeCommit])
 rangeCommits root from to = send $ RangeCommits root from to
 
 
 -- | The hunks of a diff from the first commit to the second, with no
--- context line, each with the lines it adds.
+-- context line and each change its own hunk whatever the checkout's
+-- @diff.interHunkContext@ says, each with the lines it adds.
 diffHunks :: (Git :> es) => FilePath -> Sha -> Sha -> Eff es (Either GitFailure [Hunk])
 diffHunks root from to = send $ DiffHunks root from to
 
@@ -334,7 +333,8 @@ fileAt root sha path = send $ FileAt root sha path
 
 
 -- | Merge @origin/<branch>@ into @HEAD@ in the directory's worktree, a
--- fast-forward where one fits, git's own message, the hooks run. A
+-- fast-forward where one fits, else a merge commit with git's own
+-- message, whatever the branch's @mergeOptions@ say, the hooks run. A
 -- write: 'AgentSessionTools.Git.Failure.GitUnavailable' is its one
 -- failure, and git declining it (a conflict, a hook, an untracked file it
 -- would overwrite) is an answer, not a failure.
@@ -342,20 +342,8 @@ mergeRemote :: (Git :> es) => FilePath -> Branch -> Eff es (Either GitFailure Gi
 mergeRemote root branch = send $ MergeRemote root branch
 
 
--- | Push the branch to @origin@ under its own name, never forced, with
--- no prompt, the hooks run (the pre-push hook among them). A write:
--- 'AgentSessionTools.Git.Failure.GitUnavailable' is its one failure, and
--- git or the remote declining it is an answer, not a failure.
-pushBranch :: (Git :> es) => FilePath -> Branch -> Eff es (Either GitFailure GitWriteExit)
-pushBranch root branch = send $ PushBranch root branch
-
-
--- | The requests one 'fetchBranches' makes of GitHub: one, whatever the
--- branches named.
+-- | The requests one 'fetchBranches' makes of GitHub, whatever the
+-- branches named: one program run that reaches the remote, whatever
+-- HTTP requests the transport makes.
 fetchBranchesRequests :: Int
 fetchBranchesRequests = 1
-
-
--- | The requests one 'pushBranch' makes of GitHub: one.
-pushBranchRequests :: Int
-pushBranchRequests = 1

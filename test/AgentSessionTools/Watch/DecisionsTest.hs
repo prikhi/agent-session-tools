@@ -75,7 +75,7 @@ import AgentSessionTools.Watch.Internal.News
     , commentNews
     , headNews
     , lineCommentNews
-    , mergeNews
+    , mergeableNews
     , mergedItems
     , newsOf
     , pullStateNews
@@ -347,18 +347,18 @@ checksTests =
     summaryOf counts redNames newlyRed = CheckSummary {byBucket = Map.fromList counts, red = redNames, newlyRed}
 
 
--- | 'mergeNews': the two clauses.
+-- | 'mergeableNews': the two clauses.
 mergeTests :: [TestTree]
 mergeTests =
     [ testCase "1: a known value with none seen, or differing from the seen one: the value at the poll's time" $ do
-        mergeNews polledAt emptyWatchState Mergeable
+        mergeableNews polledAt emptyWatchState Mergeable
             @?= Just NewsItem {at = polledAt, event = MergeableChanged Mergeable}
-        mergeNews polledAt (seenMergeable Mergeable) Conflicting
+        mergeableNews polledAt (seenMergeable Mergeable) Conflicting
             @?= Just NewsItem {at = polledAt, event = MergeableChanged Conflicting}
     , testCase "2: the seen value again, or UNKNOWN whatever is seen: nothing" $ do
-        mergeNews polledAt (seenMergeable Mergeable) Mergeable @?= Nothing
-        mergeNews polledAt emptyWatchState MergeableUnknown @?= Nothing
-        mergeNews polledAt (seenMergeable Conflicting) MergeableUnknown @?= Nothing
+        mergeableNews polledAt (seenMergeable Mergeable) Mergeable @?= Nothing
+        mergeableNews polledAt emptyWatchState MergeableUnknown @?= Nothing
+        mergeableNews polledAt (seenMergeable Conflicting) MergeableUnknown @?= Nothing
     ]
   where
     seenMergeable value = emptyWatchState {mergeable = Just value}
@@ -384,7 +384,7 @@ behindTests =
     b = fullSha "b"
     at sha = pullActivity 7 Open sha Mergeable [] [] [] [] []
     behindAt sha = (at sha) {mergeState = MergeBehind}
-    reportedAt sha = emptyWatchState {behindReportedAt = Just sha}
+    reportedAt sha = emptyWatchState {behindReportedHead = Just sha}
     behindItem = NewsItem {at = polledAt, event = PullBehind $ branch "main"}
 
 
@@ -462,10 +462,10 @@ pollTests =
         unknown.mergeable @?= Just Mergeable
     , testCase "the behind mark: the head read when a behind item is reported, the saved mark kept otherwise" $ do
         let (_, reported) = newsOf bots seen poll
-        reported.behindReportedAt @?= Just (fullSha "b")
+        reported.behindReportedHead @?= Just (fullSha "b")
         let (news, unreported) = newsOf bots seen poll {activity = activityWith Closed MergeableUnknown []}
         [() | NewsItem {event = PullBehind _} <- news.items] @?= []
-        unreported.behindReportedAt @?= Just (fullSha "a")
+        unreported.behindReportedHead @?= Just (fullSha "a")
     , testCase "the held items and a poll's fresh ones merge in time order, a held item first on a tie" $ do
         let held = [itemAt (utc 9 0) "held", itemAt (utc 9 5) "held later"]
             fresh = [itemAt (utc 8 50) "fresh earlier", itemAt (utc 9 0) "fresh"]
@@ -479,7 +479,8 @@ pollTests =
     activityWith state mergeable timeline =
         pullActivity 7 state (fullSha "b") mergeable [comment] [] [resolved] timeline [green]
     withCommit = activityWith Closed Conflicting [committed (fullSha "b") (utc 8 45)]
-    -- Behind its base at the new head: the tie order's behind item.
+    -- Behind its base at the new head: the tie order's behind item; the
+    -- pull request closed and conflicting only for the tie order.
     behind = (activityWith Closed Conflicting []) {mergeState = MergeBehind}
     poll = PollFacts {number = PullNumber 7, activity = behind, polledAt, windowStart = window}
     seen =
@@ -489,7 +490,7 @@ pollTests =
             , threads = [SeenThread {url = root.url, resolution = Unresolved}]
             , headSha = Just $ fullSha "a"
             , mergeable = Just Mergeable
-            , behindReportedAt = Just $ fullSha "a"
+            , behindReportedHead = Just $ fullSha "a"
             }
     itemAt time body = NewsItem {at = time, event = CommentAdded CommentNews {by = human, body, url = comment.url}}
     bodyOf item = case item.event of
@@ -600,7 +601,7 @@ reportedComments comments =
         , headSha = Nothing
         , checks = []
         , mergeable = Nothing
-        , behindReportedAt = Nothing
+        , behindReportedHead = Nothing
         }
 
 

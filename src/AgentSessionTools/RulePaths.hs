@@ -3,13 +3,8 @@
 under it, with its parser) and which of a list of changed paths they
 name ('ruleFilesAmong'). A rule file is a file of the project's rules
 (an agents' page, a decision record, an architecture page) whose change
-on the base an update shows before it merges. The parse is a check by
-hand over the text, split on each @/@: no library models a relative
-path prefix with these refusals (@filepath@'s @isRelative@ and
-@normalise@ were read, and @normalise@ turns @a\/\/b@ into @a\/b@ where
-the profile refuses it), and @splitDirectories@ drops an empty
-component too (filepath 1.5.5.0's haddock: @splitDirectories
-\"\/test\/\/\/file\" == [\"\/\",\"test\",\"file\"]@). Pure.
+on the base an update shows before it merges. The parse splits the
+entry on each @/@ by hand, so an empty component is refused. Pure.
 -}
 module AgentSessionTools.RulePaths
     ( RulePath
@@ -31,8 +26,8 @@ data RulePath
     = -- | An entry ending in @/@: every path under the directory, as
       -- written with its closing slash.
       RuleDirectory FilePath
-    | -- | Any other entry: that one path.
-      RuleFile FilePath
+    | -- | Any other entry: that one path, exactly.
+      RuleExactPath FilePath
     deriving stock (Eq, Show)
 
 
@@ -48,7 +43,7 @@ parseRulePath raw
     | any badComponent components =
         Left $ "a rule path has no empty, . or .. component: " <> raw
     | "/" `T.isSuffixOf` raw = Right $ RuleDirectory $ T.unpack raw
-    | otherwise = Right $ RuleFile $ T.unpack raw
+    | otherwise = Right $ RuleExactPath $ T.unpack raw
   where
     -- The components between the slashes, the one closing slash of a
     -- directory dropped first, so that slash is no empty component.
@@ -61,7 +56,7 @@ parseRulePath raw
 renderRulePath :: RulePath -> Text
 renderRulePath = \case
     RuleDirectory directory -> T.pack directory
-    RuleFile path -> T.pack path
+    RuleExactPath path -> T.pack path
 
 
 -- | The paths an entry names, in the paths' order: a directory entry
@@ -74,4 +69,4 @@ ruleFilesAmong entries = filter (\path -> any (`names` path) entries)
   where
     names entry path = case entry of
         RuleDirectory directory -> directory `isPrefixOf` path
-        RuleFile file -> file == path
+        RuleExactPath exact -> exact == path

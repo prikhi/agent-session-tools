@@ -26,7 +26,8 @@ resolution and the tool's own three) encode to JSON, a wrapper as its content an
 through aeson's generic encoding; the nonzero exit, the login and the
 sha, which a state file holds, decode through their parsers, the url as
 its content, and the mergeable state and the resolution through their
-generic decoding.
+generic decoding. Beside the merge state: which states @pr update@ acts
+on ('isActedOn').
 -}
 module AgentSessionTools.GitHub.Types
     ( -- * Ids and names
@@ -60,6 +61,7 @@ module AgentSessionTools.GitHub.Types
     , MergeStateStatus (..)
     , mergeStateStatusName
     , parseMergeStateStatus
+    , isActedOn
 
       -- * Comments and reviews
     , CommentSite (..)
@@ -332,7 +334,7 @@ data MergeStateStatus
       MergeDraft
     | -- | Mergeable with passing commit status and pre-receive hooks.
       MergeHasHooks
-    | -- | The state cannot currently be determined: GitHub is computing it.
+    | -- | The state cannot currently be determined.
       MergeUnknown
     | -- | Mergeable with non-passing commit status.
       MergeUnstable
@@ -359,6 +361,25 @@ mergeStateStatusName = \case
 -- GitHub does not list, which the decoder reports by name.
 parseMergeStateStatus :: Text -> Maybe MergeStateStatus
 parseMergeStateStatus = fromName mergeStateStatusName
+
+
+-- | Whether @pr update@ acts on a pull request in this merge state:
+-- @BEHIND@ (behind its base) and @DIRTY@ (in conflict with the base, a
+-- merge GitHub's own update would refuse). Every other state is skipped:
+-- GitHub reads the branch as not behind (@CLEAN@, @UNSTABLE@,
+-- @HAS_HOOKS@, @BLOCKED@, @DRAFT@, each as its constructor's gloss says)
+-- or cannot determine it yet (@UNKNOWN@); whether @BLOCKED@ can stand for
+-- a behind branch is unchecked.
+isActedOn :: MergeStateStatus -> Bool
+isActedOn = \case
+    MergeBehind -> True
+    MergeDirty -> True
+    MergeBlocked -> False
+    MergeClean -> False
+    MergeDraft -> False
+    MergeHasHooks -> False
+    MergeUnknown -> False
+    MergeUnstable -> False
 
 
 -- | Where an inline comment sits.

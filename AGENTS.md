@@ -203,7 +203,8 @@ Words these docs use, each defined once:
   the bound, or when no watched pull request is open.
 - A mark: the watch state's record that an item was reported (a
   conversation comment's url with the `updatedAt` it was reported with; a
-  review's or a line comment's url), written when the item is reported and
+  review's or a line comment's url; the head the last `behind` item was
+  reported at), written when the item is reported and
   never otherwise, so each item prints once. A baseline: what the watch
   state last saw of a pull request (its state, the threads' resolutions,
   the head, the required checks' facts, the known mergeable value),
@@ -678,7 +679,10 @@ leaves are under `Pull`).
   - the command's cmdargs spec in the group's `AgentSessionTools.Cli.<Group>`
     module: its help text, its flags and arguments, its exit list, tied to
     the report's exit function by tests, the request count (API requests
-    per run) as a constant with a test against the fakes' call count;
+    per run) as a constant with a test against the fakes' call count (a
+    group may keep its exit lists and counts in a `Cli.Internal.*` counts
+    module the spec module re-exports, as `pr`'s
+    `Cli.Internal.PullCounts`);
   - the group listed in `AgentSessionTools.Cli`'s program (the cmdargs
     program);
   - a module `AgentSessionTools.<Command>` (for such a group, one per leaf
@@ -706,7 +710,9 @@ leaves are under `Pull`).
 - An effect: one module, under `AgentSessionTools.GitHub.Effect` for a
   GitHub effect, or `AgentSessionTools.<Name>` for a local one (`Files`, `Log`,
   `Clock`, `Process`, `Git`; `State` is a codec over `Files`, not an
-  effect), with its real interpreter and its fake;
+  effect), or, for the push through git, a write to GitHub over
+  `Process`, `AgentSessionTools.Git.Push` (`GitPush`, a posting effect),
+  with its real interpreter and its fake;
   `Console.AgentSessionTools.Stack` is the one place it is wired. A posting
   effect (a write to GitHub) is its own effect, apart from the reads, so a
   command that only reads GitHub cannot post; it gets an interpreter for

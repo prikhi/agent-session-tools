@@ -29,8 +29,7 @@ import AgentSessionTools.GitHub.Pull (PullState (..))
 import AgentSessionTools.GitHub.Types (Branch (unBranch), numberText)
 import AgentSessionTools.Profile (ProfileName)
 import AgentSessionTools.Pull.Update.Types
-    ( AfterWritesData (..)
-    , MergeRanData (..)
+    ( MergeRanData (..)
     , PullUpdateError (..)
     , RefusedPull (..)
     , UpdateFailure (..)
@@ -49,13 +48,13 @@ import AgentSessionTools.Render.Stop (Stop (..), doctorNext, gitHubStop, stateSt
 -- with no next command: the run wrote and could not finish, so the
 -- writes are checked by hand.
 pullUpdateStop :: Text -> Maybe ProfileName -> PullUpdateError -> Stop
-pullUpdateStop command profile = \case
-    UpdateFailedBeforeWrites failure -> failureStop failure
-    UpdateFailedAfterWrites after ->
-        let stop = failureStop after.failure
+pullUpdateStop command profile stopped = case stopped.writes of
+    [] -> failureStop stopped.failure
+    writes ->
+        let stop = failureStop stopped.failure
          in stop
                 { what = "the run wrote, then " <> stop.what
-                , why = stop.why <> "; written so far: " <> T.intercalate "; " (map writeWords $ NE.toList after.writes)
+                , why = stop.why <> "; written so far: " <> T.intercalate "; " (map writeWords writes)
                 , next = Nothing
                 }
   where
@@ -65,7 +64,7 @@ pullUpdateStop command profile = \case
             Stop
                 { command
                 , what = if fetchFailed failure then "the fetch from origin failed" else "git could not answer"
-                , site = "the checkout"
+                , site = "the checkout or a pull request's worktree"
                 , why = describeGitFailure failure
                 , next = Just $ doctorNext profile
                 }
@@ -84,69 +83,82 @@ pullUpdateStop command profile = \case
         ShowSaved number -> "the state file of #" <> numberText number
 
 
--- | @update@ refused, one line per refusal in the order found, for the
--- command (as the stop prints it: @pr update@), with no next command:
--- each fix is the agent's call (commit or stash, a @git worktree add@,
--- a merge or a cherry-pick finished or aborted). A pull request not open
--- names its state; a head in another repository names its branch; no
--- worktree names the branch to check out; a worktree with tracked
--- changes names its path and its rows, as git's short status prints
--- them; a merge or a cherry-pick in progress names the worktree.
+-- | @update@ refused, one line per refusal in the order found, a worktree
+-- with several tracked changes one line per row, for the command (as the
+-- stop prints it: @pr update@), with no next command: each fix is the
+-- agent's call (commit or stash, a @git worktree add@, a merge or a
+-- cherry-pick finished or aborted). A pull request not open names its
+-- state; a head in another repository names its branch; no worktree
+-- names the branch to check out; a worktree with a tracked change names
+-- its path and the row, as git's short status prints it; a merge or a
+-- cherry-pick in progress names the worktree. From pull request 7's
+-- worktree @\/wt@ with the rows @ M a@ and @M  b@ it is two lines, the
+-- why of the first @the row  M a; commit or stash it, then update again@.
 pullUpdateRefusalStops :: Text -> NonEmpty RefusedPull -> NonEmpty Stop
-pullUpdateRefusalStops command = fmap $ \refused ->
-    let pull = "#" <> numberText refused.number
-     in case refused.refusal of
-            PullNotOpen state ->
-                Stop
-                    { command
-                    , what = pull <> " is not open"
-                    , site = "GitHub"
-                    , why =
-                        "it is " <> stateWord state <> "; an update brings the base into an open pull request's branch"
-                    , next = Nothing
-                    }
-            ForkHead branch ->
-                Stop
-                    { command
-                    , what = pull <> "'s head is in another repository"
-                    , site = "GitHub"
-                    , why =
-                        "its branch "
-                            <> branch.unBranch
-                            <> " is a fork's, which this checkout's origin does not hold;"
-                            <> " update it from a clone of the fork"
-                    , next = Nothing
-                    }
-            NoWorktree branch ->
-                Stop
-                    { command
-                    , what = "no worktree here has " <> pull <> "'s branch " <> branch.unBranch <> " checked out"
-                    , site = "the checkout"
-                    , why =
-                        "the update merges in the pull request's own worktree;"
-                            <> " check the branch out in one (git worktree add)"
-                    , next = Nothing
-                    }
-            WorktreeChanged changed ->
-                Stop
-                    { command
-                    , what = pull <> "'s worktree has tracked changes"
-                    , site = T.pack changed.worktree
-                    , why =
-                        "the rows: "
-                            <> T.intercalate ", " (map rowWords $ NE.toList changed.rows)
-                            <> "; commit or stash them, then update again"
-                    , next = Nothing
-                    }
-            WorktreeBusy busy ->
-                Stop
-                    { command
-                    , what = busyWords busy.inProgress <> " is in progress in " <> pull <> "'s worktree"
-                    , site = T.pack busy.worktree
-                    , why = "finish it or abort it first, then update again"
-                    , next = Nothing
-                    }
+pullUpdateRefusalStops command = (>>= stopsOf)
   where
+    stopsOf refused =
+        let pull = "#" <> numberText refused.number
+         in case refused.refusal of
+                PullNotOpen state ->
+                    pure
+                        Stop
+                            { command
+                            , what = pull <> " is not open"
+                            , site = "GitHub"
+                            , why =
+                                "it is "
+                                    <> stateWord state
+                                    <> "; an update brings the base into an open pull request's branch"
+                            , next = Nothing
+                            }
+                ForkHead branch ->
+                    pure
+                        Stop
+                            { command
+                            , what = pull <> "'s head is in another repository"
+                            , site = "GitHub"
+                            , why =
+                                "its branch "
+                                    <> branch.unBranch
+                                    <> " is a fork's, which this checkout's origin does not hold;"
+                                    <> " update it from a clone of the fork"
+                            , next = Nothing
+                            }
+                NoWorktree branch ->
+                    pure
+                        Stop
+                            { command
+                            , what =
+                                "no worktree here has " <> pull <> "'s branch " <> branch.unBranch <> " checked out"
+                            , site = "the checkout"
+                            , why =
+                                "the update merges in the pull request's own worktree;"
+                                    <> " check the branch out in one (git worktree add); a worktree whose directory"
+                                    <> " is gone counts as none (git worktree prune drops it)"
+                            , next = Nothing
+                            }
+                WorktreeChanged changed ->
+                    fmap
+                        ( \row ->
+                            Stop
+                                { command
+                                , what = pull <> "'s worktree has a tracked change"
+                                , site = T.pack changed.worktree
+                                , why = "the row " <> rowWords row <> "; commit or stash it, then update again"
+                                , next = Nothing
+                                }
+                        )
+                        changed.rows
+                WorktreeBusy busy ->
+                    pure
+                        Stop
+                            { command
+                            , what = busyWords busy.inProgress <> " is in progress in " <> pull <> "'s worktree"
+                            , site = T.pack busy.worktree
+                            , why = "finish it or abort it first, then update again"
+                            , next = Nothing
+                            }
     stateWord = \case
         Open -> "open"
         Closed -> "closed"

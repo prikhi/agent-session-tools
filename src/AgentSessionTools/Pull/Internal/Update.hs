@@ -1,10 +1,13 @@
 {- | What @pr update@ decides: which worktree holds a pull request's
 branch ('worktreeOf'), what a run refuses before any write
-('updateRefusals', over each pull request's 'UpdateCandidate'), which
-merge states it acts on ('isActedOn'), which branches the one fetch
+('updateRefusals', over each pull request's 'UpdateCandidate'; which
+merge states it acts on is 'AgentSessionTools.GitHub.Types.isActedOn',
+beside the type), which branches the one fetch
 names ('fetchedBranches'), the step a pull request takes after the
-fetch ('updateStep', the first clause that fits winning), what a merge
-git declined was ('mergeStopped'), and what the base gained
+fetch ('updateStep', the first clause that fits winning: no merge base,
+up to date, merge and push what was shown, or show), what a merge
+git declined was ('mergeStopped'), the terms a merge commit's message
+holds ('messageTerms'), and what the base gained
 ('baseGained', the definitions' files read first, 'definitionFiles').
 Pure.
 -}
@@ -13,13 +16,13 @@ module AgentSessionTools.Pull.Internal.Update
     , UpdateCandidate (..)
     , WorktreeFacts (..)
     , updateRefusals
-    , isActedOn
     , fetchedBranches
     , StepFacts (..)
     , UpdateStep (..)
     , updateStep
     , MergeStop (..)
     , mergeStopped
+    , messageTerms
     , definitionFiles
     , GainedFacts (..)
     , baseGained
@@ -36,6 +39,7 @@ import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
 import Data.Text qualified as T
 
+import AgentSessionTools.Commit.Types (TermOnLine (..))
 import AgentSessionTools.Git
     ( GitDeclinedData
     , Hunk (..)
@@ -46,10 +50,12 @@ import AgentSessionTools.Git
     , StatusRow (..)
     , Worktree (..)
     , isUnmerged
+    , quotedByGit
     )
 import AgentSessionTools.GitHub.Activity (HeadRepository (..), PullBranches (..))
 import AgentSessionTools.GitHub.Pull (PullHead (..), PullState (..))
-import AgentSessionTools.GitHub.Types (Branch, MergeStateStatus (..), PullNumber, Sha)
+import AgentSessionTools.GitHub.Types (Branch, PullNumber, Sha)
+import AgentSessionTools.Private (Hit (..), Term, everyHit)
 import AgentSessionTools.Profile (Definition (..), patternMatches)
 import AgentSessionTools.Pull.State (SavedShow (..))
 import AgentSessionTools.Pull.Update.Types
@@ -130,22 +136,6 @@ updateRefusals = nonEmpty . concatMap refusalsOf
     tracked row = row.index `notElem` [Untracked, Ignored]
 
 
--- | Whether the run acts on a pull request in this merge state: @BEHIND@
--- (behind its base) and @DIRTY@ (a conflict GitHub's own update would
--- refuse); every other state is skipped, @UNKNOWN@ among them, GitHub
--- still computing it.
-isActedOn :: MergeStateStatus -> Bool
-isActedOn = \case
-    MergeBehind -> True
-    MergeDirty -> True
-    MergeBlocked -> False
-    MergeClean -> False
-    MergeDraft -> False
-    MergeHasHooks -> False
-    MergeUnknown -> False
-    MergeUnstable -> False
-
-
 -- | The branches the one fetch names: each pull request's base, then
 -- its head, each branch once, in that order. From @topic@ into @main@
 -- and @fix@ into @main@ it is @main@, @topic@, @fix@.
@@ -177,37 +167,37 @@ data StepFacts = StepFacts
 data UpdateStep
     = -- | No merge base: stop, naming the base.
       StopNoMergeBase
-    | -- | Both tips in @HEAD@ and @HEAD@ ahead of the remote head: push,
-      -- with nothing to merge or show.
-      PushMergedHead
     | -- | Both tips in @HEAD@ and @HEAD@ at the remote head: nothing to do.
       AlreadyUpToDate
-    | -- | The tips are the ones the last show saved: merge, then push.
+    | -- | The tips and @HEAD@ are the ones the last show saved: merge what
+      -- @HEAD@ lacks (nothing when it holds both tips), then push.
       MergeShown
     | -- | Show what the base gained since the merge base (the commit
-      -- carried), and save it with the tips.
+      -- carried) and the commits the push would send, and save it with the
+      -- tips and @HEAD@.
       ShowGained Sha
     deriving stock (Eq, Show)
 
 
 -- | The step, the first clause that fits winning: no merge base; both
--- tips in @HEAD@ and @HEAD@ not the remote head's tip (so ahead of it: a
--- conflict resolved and committed, or a merge not yet pushed); both tips
--- in @HEAD@ (so @HEAD@ is the remote head's tip); the saved tips equal to
--- the fetched ones; else a show since the merge base. So a base that
--- moved since the show is shown again, never merged unread. From a merge
--- base @m@, the base's tip not in @HEAD@ and no state file it is
+-- tips in @HEAD@ and @HEAD@ the remote head's tip; the saved tips and
+-- @HEAD@ equal to the read ones; else a show since the merge base. So
+-- nothing reaches the remote unshown: a base or a @HEAD@ that moved since
+-- the show is shown again, never merged or pushed unread, and a @HEAD@
+-- ahead of the remote head with both tips in it (a conflict resolved and
+-- committed, a merge not yet pushed) is shown before its push. From a
+-- merge base @m@, the base's tip not in @HEAD@ and no state file it is
 -- 'ShowGained' @m@.
 updateStep :: StepFacts -> UpdateStep
 updateStep facts = case facts.mergeBase of
     Nothing -> StopNoMergeBase
     Just since
-        | bothInHead && facts.headNow /= facts.headTip -> PushMergedHead
-        | bothInHead -> AlreadyUpToDate
-        | Just saved <- facts.saved, saved.baseTip == facts.baseTip && saved.headTip == facts.headTip -> MergeShown
+        | facts.baseInHead && facts.headTipInHead && facts.headNow == facts.headTip -> AlreadyUpToDate
+        | Just saved <- facts.saved, savedAsRead saved -> MergeShown
         | otherwise -> ShowGained since
   where
-    bothInHead = facts.baseInHead && facts.headTipInHead
+    savedAsRead saved =
+        saved.baseTip == facts.baseTip && saved.headTip == facts.headTip && saved.localHead == facts.headNow
 
 
 -- | A merge git declined, with what the worktree read after it.
@@ -247,24 +237,38 @@ mergeStopped stop = case nonEmpty [row.path | row <- stop.rows, isUnmerged row] 
                 }
 
 
+-- | The terms a merge commit's message holds, each with its line, in the
+-- message's order; 'Nothing' when it holds none. From the message @Merge
+-- x@, a blank line and the attribution trailer's line, under the built-in
+-- terms, it is the trailer on line 3.
+messageTerms :: [Term] -> Text -> Maybe (NonEmpty TermOnLine)
+messageTerms terms message = nonEmpty [TermOnLine {line = hit.line, term = hit.term} | hit <- everyHit terms message]
+
+
 -- | The files among the hunks that some entry's @files@ pattern matches,
 -- each once, in the hunks' order: the files whose text at the base's tip
--- a show reads. From an entry over @\\.hs$@ and hunks in @a.hs@, @b.md@
--- and @a.hs@ it is @a.hs@.
+-- a show reads. A path git quoted (a quote, a backslash or a control in
+-- its name, 'quotedByGit') is passed over, since no read names the file
+-- by its quoted form. From an entry over @\\.hs$@ and hunks in @a.hs@,
+-- @b.md@ and @a.hs@ it is @a.hs@.
 definitionFiles :: [Definition] -> [Hunk] -> [FilePath]
-definitionFiles entries hunks = nub [hunk.file | hunk <- hunks, not $ null $ entriesFor entries hunk.file]
+definitionFiles entries hunks =
+    nub [hunk.file | hunk <- hunks, not $ quotedByGit hunk.file, not $ null $ entriesFor entries hunk.file]
 
 
 -- | What a show read, from which 'baseGained' builds what the base gained.
 data GainedFacts = GainedFacts
-    { remoteCommits :: [RangeCommit]
+    { localCommits :: [RangeCommit]
+    -- ^ The worktree's commits the remote head lacks.
+    , remoteCommits :: [RangeCommit]
     -- ^ The remote head's commits @HEAD@ lacks.
     , baseCommits :: [RangeCommit]
     -- ^ The base's commits @HEAD@ lacks.
     , baseFiles :: [FilePath]
     -- ^ The files the base changed since the merge base.
     , branchFiles :: [FilePath]
-    -- ^ The files the branch changed since the merge base.
+    -- ^ The files the branch changed since the merge base, in @HEAD@ or
+    -- in the remote head's commits @HEAD@ lacks.
     , rulePaths :: Maybe [RulePath]
     -- ^ The profile's @rule-paths@, if it has the key.
     , definitions :: Maybe [Definition]
@@ -283,13 +287,16 @@ data GainedFacts = GainedFacts
 -- added, in a file an entry's @files@ matches, that the entry's
 -- @pattern@ matches; or, for each hunk of such a file, the nearest line
 -- of the base's tip at or above the hunk's first line that a pattern
--- matches. From a hunk of @a.hs@ at line 5 adding @  y = 2@, and the tip's
+-- matches. A definition the base removed is not listed: a hunk that only
+-- removes lines marks the nearest definition above it as its body
+-- changed. From a hunk of @a.hs@ at line 5 adding @  y = 2@, and the tip's
 -- line 3 @f ::@ under a pattern @::@, the one definition is line 3, its
 -- body changed.
 baseGained :: GainedFacts -> BaseGained
 baseGained facts =
     BaseGained
-        { remoteCommits = facts.remoteCommits
+        { localCommits = facts.localCommits
+        , remoteCommits = facts.remoteCommits
         , baseCommits = facts.baseCommits
         , files = [GainedFile {path, sides = sidesOf path} | path <- facts.baseFiles]
         , ruleFiles = maybe RulePathsUnset (RuleFilesNamed . (`ruleFilesAmong` facts.baseFiles)) facts.rulePaths

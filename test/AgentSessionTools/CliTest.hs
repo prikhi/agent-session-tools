@@ -494,7 +494,9 @@ lawTests =
         watchHelp <- flatHelp ["watch"]
         assertContains "Run it after a push, before a reply, or instead of polling by hand" watchHelp
         assertContains "then threads N before a reply, checks classify N on a red check, pr update N" watchHelp
-        assertContains "pr update N on a pull request behind its base or in conflict (the next line the item" watchHelp
+        assertContains
+            "pr update N on a pull request behind its base or in conflict (a behind or a CONFLICTING item is followed"
+            watchHelp
         assertNotContains "git merge" watchHelp
         assertContains "none given: the signed-in user's open pull requests of this repository" watchHelp
         assertContains "24 hours back on its first poll" watchHelp
@@ -508,7 +510,7 @@ lawTests =
         assertContains "a verdict first (WARN when the bound elapsed, else OK)" watchHelp
         assertContains "its kind as one word: comment (a new one), edited (a comment by one of the profile's" watchHelp
         assertContains "mergeable (MERGEABLE or CONFLICTING), behind (GitHub's merge state BEHIND, the base" watchHelp
-        assertContains "once per head, so again after a push), closed, merged, reopened" watchHelp
+        assertContains "once per head: a new head still behind is reported again, the same head is not" watchHelp
         assertContains "a behind item and a CONFLICTING one are each followed by a next line naming pr update" watchHelp
         assertContains "a conflict, the pull request behind its base, a close or a merge" watchHelp
         assertContains "a body as an indented block cut to 400 characters (whole under --json)" watchHelp
@@ -817,8 +819,12 @@ table =
         )
     , (["pr", "body", "7", "--current"], plain $ PullBody $ bodyOf 7 CurrentBody)
     , (["pr", "files", "7"], plain $ PullFiles FilesOptions {number = PullNumber 7})
-    , (["pr", "update"], plain $ PullUpdate UpdateOptions {numbers = []})
-    , (["pr", "update", "9", "7"], plain $ PullUpdate UpdateOptions {numbers = [PullNumber 9, PullNumber 7]})
+    , (["pr", "update"], plain $ PullUpdate UpdateOptions {numbers = [], mode = Post})
+    ,
+        ( ["pr", "update", "9", "7"]
+        , plain $ PullUpdate UpdateOptions {numbers = [PullNumber 9, PullNumber 7], mode = Post}
+        )
+    , (["pr", "update", "7", "--dry-run"], plain $ PullUpdate UpdateOptions {numbers = [PullNumber 7], mode = DryRun})
     ,
         ( ["--profile", "p", "--json", "pr", "files", "7"]
         , Invocation (Shared (Just $ ProfileName "p") True) $ PullFiles FilesOptions {number = PullNumber 7}
@@ -1098,8 +1104,11 @@ refusals =
     , refused "pr body refuses an empty FILE" "FILE is the file holding the new body" ["pr", "body", "7", ""] body'
     , refused "pr files needs N" "give N, the pull request's number" ["pr", "files"] ["pr", "files"]
     , refused "pr files takes one N" "8" ["pr", "files", "7", "8"] ["pr", "files"]
-    , refused "pr update's N is a pull request number" "N" ["pr", "update", "7", "x"] ["pr", "update"]
-    , refused "pr update takes no --dry-run" "dry-run" ["pr", "update", "7", "--dry-run"] ["pr", "update"]
+    , refused
+        "pr update's N is a pull request number"
+        "N is a pull request's number, 1 or more, not x"
+        ["pr", "update", "7", "x"]
+        ["pr", "update"]
     , refused "transcript needs a command" "usage" ["transcript"] ["transcript"]
     , refused
         "transcript usage needs SESSION"
@@ -1213,7 +1222,8 @@ invocations = do
             , PullReady <$> (ReadyOptions <$> numbers <*> Gen.element [minBound .. maxBound])
             , PullBody <$> (BodyOptions <$> numbers <*> bodySources)
             , PullFiles . FilesOptions <$> numbers
-            , PullUpdate . UpdateOptions <$> Gen.list (Range.linear 0 3) numbers
+            , PullUpdate
+                <$> (UpdateOptions <$> Gen.list (Range.linear 0 3) numbers <*> Gen.element [minBound .. maxBound])
             , TranscriptUsage . UsageOptions <$> sessionRefs
             , TranscriptTurns <$> (TurnsOptions <$> sessionRefs <*> Gen.maybe times <*> Gen.maybe turnCounts)
             , CensusScripts . ScriptsOptions <$> Gen.maybe word
@@ -1327,7 +1337,8 @@ render invocation =
                 FromFile held -> [held.path] <> ["--dry-run" | held.mode == DryRun]
                 CurrentBody -> ["--current"]
         PullFiles options -> ["pr", "files", show options.number.unPullNumber]
-        PullUpdate options -> ["pr", "update"] <> map (show . (.unPullNumber)) options.numbers
+        PullUpdate options ->
+            ["pr", "update"] <> map (show . (.unPullNumber)) options.numbers <> ["--dry-run" | options.mode == DryRun]
         TranscriptUsage options -> ["transcript", "usage", sessionWord options.session]
         TranscriptTurns options ->
             ["transcript", "turns", sessionWord options.session]

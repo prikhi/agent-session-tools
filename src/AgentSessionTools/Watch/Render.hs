@@ -67,7 +67,7 @@ import AgentSessionTools.Watch.Types
 -- TITLE@, then one line per item ('itemLines'), the kind column as wide
 -- as the longest kind word in the report, each @behind@ item and each
 -- @mergeable@ item reading @CONFLICTING@ followed by its own next line,
--- @pr update N@ under the profile ('updateNext'). After a wait that ended on its
+-- @pr update N@ under the profile ('itemNext'). After a wait that ended on its
 -- bound, the next command on its own line: @watch [N...] --wait@ on the
 -- numbers the call named, under the profile. From a report of one new
 -- comment by @example-user@ at 09:10 on pull request 7 titled @Add it@,
@@ -93,8 +93,8 @@ renderWatch profile numbers mode report = T.unlines $ verdict : concatMap pullLi
             "OK: " <> count total "item" <> " on " <> count (length report.pulls) "pull request" <> " since " <> time
     time = wholeSeconds report.since
     kindWidth = maximum $ 1 : [T.length $ kindWord item.event | news <- report.pulls, item <- news.items]
-    pullLines news = heading news : concatMap (\item -> itemLines kindWidth item <> updateLines news item) news.items
-    updateLines news item = ["next: " <> next.unNextCommand | Just next <- [updateNext profile news.number item.event]]
+    pullLines news = heading news : concatMap (\item -> itemLines kindWidth item <> itemNextLines news item) news.items
+    itemNextLines news item = ["next: " <> next.unNextCommand | Just next <- [itemNext profile news.number item.event]]
     heading news = "== #" <> showText news.number.unPullNumber <> " " <> plainText news.title
     nextLines = case report.ending of
         BoundElapsed _ -> ["next: " <> sameWait.unNextCommand]
@@ -156,8 +156,8 @@ itemLines kindWidth item = line : bodyBlock
 -- @pr update N@ under the profile ('pullUpdateNext'), which brings the
 -- base into the branch; for any other item, none. From pull request 7,
 -- no profile and a @behind@ item, @agent-session-tools pr update 7@.
-updateNext :: Maybe ProfileName -> PullNumber -> NewsEvent -> Maybe NextCommand
-updateNext profile number = \case
+itemNext :: Maybe ProfileName -> PullNumber -> NewsEvent -> Maybe NextCommand
+itemNext profile number = \case
     PullBehind _ -> Just $ pullUpdateNext profile number
     MergeableChanged Conflicting -> Just $ pullUpdateNext profile number
     MergeableChanged Mergeable -> Nothing

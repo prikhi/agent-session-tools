@@ -43,7 +43,7 @@ import Effectful (Eff, runPureEff)
 import Effectful.State.Static.Local (State)
 import System.FilePath ((</>))
 import Test.Tasty (TestTree, localOption, mkTimeout, testGroup)
-import Test.Tasty.HUnit (assertFailure, testCase, (@?=))
+import Test.Tasty.HUnit (assertEqual, assertFailure, testCase, (@?=))
 
 import Data.Aeson qualified as Aeson
 import Data.Aeson.KeyMap qualified as KeyMap
@@ -225,12 +225,17 @@ pollTests =
         state.headSha @?= Just (fullSha "b")
         map (.name) state.checks @?= [CheckName "check", build]
         state.mergeable @?= Just Conflicting
-        state.behindReportedAt @?= Nothing
+        state.behindReportedHead @?= Nothing
         stateFileOn after 7 >>= assertGolden "watch-state.json"
         eight <- stateOn after 8
-        (eight.headSha, eight.mergeable, eight.behindReportedAt)
+        (eight.headSha, eight.mergeable, eight.behindReportedHead)
             @?= (Just $ fullSha "d", Just Mergeable, Just $ fullSha "d")
         map (.name) eight.checks @?= [CheckName "check"]
+        eightFile <- stateFileOn after 8
+        assertEqual
+            "the mark's stored form when set: the head's sha under behindReportedHead"
+            (Just $ Aeson.toJSON $ fullSha "d")
+            (case eightFile of Aeson.Object whole -> KeyMap.lookup "behindReportedHead" whole; _ -> Nothing)
     , testCase "a later poll of the same world reports nothing: the reported set holds; the file is rewritten" $ do
         let (_, after, _, _) = watchOn world $ input [7, 8] Nothing PollOnce
             (again, after', calls, _) = watchOnAt (utc 10 0) after $ input [7, 8] Nothing PollOnce
@@ -261,21 +266,22 @@ pollTests =
             (fourth, afterFourth, _, _) = once afterThird
             (fifth, afterFifth, _, _) = once afterFourth
             behindItems result = [base | PullNews {items} <- result.pulls, NewsItem {event = PullBehind base} <- items]
-            kindsAfterFirst result = map kindsOf result.pulls
+            reportKinds result = map kindsOf result.pulls
         reports <- traverse assertRight [first, second, third, fourth, fifth]
         map behindItems reports @?= [[branch "main"], [], [], [], [branch "main"]]
-        map kindsAfterFirst (drop 1 reports) @?= [[], [], [["head"]], [["behind"]]]
-        marks <- traverse (fmap (.behindReportedAt) . (`stateOn` 9)) [afterFirst, afterSecond, afterThird, afterFourth]
+        map reportKinds (drop 1 reports) @?= [[], [], [["head"]], [["behind"]]]
+        marks <-
+            traverse (fmap (.behindReportedHead) . (`stateOn` 9)) [afterFirst, afterSecond, afterThird, afterFourth]
         marks @?= [Just $ fullSha "e", Just $ fullSha "e", Just $ fullSha "e", Just $ fullSha "e"]
         fifthState <- stateOn afterFifth 9
-        fifthState.behindReportedAt @?= Just (fullSha "f")
-    , testCase "a version-1 state file without behindReportedAt reads as no behind reported: the item prints" $ do
+        fifthState.behindReportedHead @?= Just (fullSha "f")
+    , testCase "a version-1 state file without behindReportedHead reads as no behind reported: the item prints" $ do
         whole <- assertRight (Aeson.eitherDecodeStrict (stateBytesOf $ settledState Open "d") :: Either String Object)
-        (KeyMap.lookup "version" whole, KeyMap.member "behindReportedAt" whole) @?= (Just $ Aeson.Number 1, True)
-        let lacking = Aeson.encode $ KeyMap.delete "behindReportedAt" whole
+        (KeyMap.lookup "version" whole, KeyMap.member "behindReportedHead" whole) @?= (Just $ Aeson.Number 1, True)
+        let lacking = Aeson.encode $ KeyMap.delete "behindReportedHead" whole
             held = world {disk = Map.insert (file 8) (LBS.toStrict lacking) world.disk}
         saved <- stateOn held 8
-        saved.behindReportedAt @?= Nothing
+        saved.behindReportedHead @?= Nothing
         report <- assertRight $ resultOf $ watchOn held $ input [8] Nothing PollOnce
         [base | PullNews {items} <- report.pulls, NewsItem {event = PullBehind base} <- items] @?= [branch "main"]
     , testCase "UNKNOWN mergeable is nothing, and the seen known value stays" $ do
@@ -376,12 +382,16 @@ waitTests =
         (report.ending, waits) @?= (Woke, [60])
         [counted.newlyRed | PullNews {items} <- report.pulls, NewsItem {event = ChecksChanged counted} <- items]
             @?= [[CheckName "check"]]
-    , testCase "the pull request going behind its base wakes the wait under decisions, at the second poll" $ do
-        let quiet = pullActivity 9 Open (fullSha "e") Mergeable [] [] [] [] []
-            behind = quiet {mergeState = MergeBehind}
-            (result, _, _, waits) = watchOn (waitWorld [quiet, behind]) $ input [9] Nothing decisions
-        report <- assertRight result
-        (report.ending, waits, map kindsOf report.pulls) @?= (Woke, [60], [["mergeable", "behind"]])
+    , testCase
+        ( "the pull request going behind its base wakes the wait under decisions, at the second poll (mergeable:"
+            <> " the first poll's held item)"
+        )
+        $ do
+            let quiet = pullActivity 9 Open (fullSha "e") Mergeable [] [] [] [] []
+                behind = quiet {mergeState = MergeBehind}
+                (result, _, _, waits) = watchOn (waitWorld [quiet, behind]) $ input [9] Nothing decisions
+            report <- assertRight result
+            (report.ending, waits, map kindsOf report.pulls) @?= (Woke, [60], [["mergeable", "behind"]])
     , testCase "the state and the held items carry across polls: a comment then its edit, each once" $ do
         let botComment updatedAt = editedComment 31 "example-bot[bot]" (utc 8 50) updatedAt "Summary."
             posted = activity9With [botComment $ utc 8 50]
@@ -611,20 +621,24 @@ textTests =
         filter ("next:" `T.isPrefixOf`) (T.lines text)
             @?= ["next: agent-session-tools pr update 7", "next: agent-session-tools pr update 8"]
         assertNotContains "\x1b" text
-    , testCase "the pr update line rides --profile, and a held behind item prints it before the bound's next line" $ do
-        let quiet = pullActivity 9 Open (fullSha "e") MergeableUnknown [] [] [] [] []
-            settings = WaitSettings {bound = Just $ Seconds 60, wake = EveryEvent}
-            heldBehind = quiet {mergeState = MergeBehind}
-        woke <- assertRight $ resultOf $ watchOn (waitWorld [heldBehind]) $ input [9] Nothing (WaitFor settings)
-        let text = renderWatch (Just $ ProfileName "example") [PullNumber 9] (WaitFor settings) woke
-        assertVerdictAscii text
-        assertContains "  behind  main\nnext: agent-session-tools --profile 'example' pr update 9\n" text
-        let bounded = woke {ending = BoundElapsed $ Seconds 60}
-            boundText = renderWatch Nothing [PullNumber 9] (WaitFor settings) bounded
-        filter ("next:" `T.isPrefixOf`) (T.lines boundText)
-            @?= [ "next: agent-session-tools pr update 9"
-                , "next: agent-session-tools watch 9 --wait --bound 60 --wake all"
-                ]
+    , testCase
+        ( "the pr update line rides --profile; a behind item that woke the wait prints it before the bound's next"
+            <> " line, the ending substituted"
+        )
+        $ do
+            let quiet = pullActivity 9 Open (fullSha "e") MergeableUnknown [] [] [] [] []
+                settings = WaitSettings {bound = Just $ Seconds 60, wake = EveryEvent}
+                heldBehind = quiet {mergeState = MergeBehind}
+            woke <- assertRight $ resultOf $ watchOn (waitWorld [heldBehind]) $ input [9] Nothing (WaitFor settings)
+            let text = renderWatch (Just $ ProfileName "example") [PullNumber 9] (WaitFor settings) woke
+            assertVerdictAscii text
+            assertContains "  behind  main\nnext: agent-session-tools --profile 'example' pr update 9\n" text
+            let bounded = woke {ending = BoundElapsed $ Seconds 60}
+                boundText = renderWatch Nothing [PullNumber 9] (WaitFor settings) bounded
+            filter ("next:" `T.isPrefixOf`) (T.lines boundText)
+                @?= [ "next: agent-session-tools pr update 9"
+                    , "next: agent-session-tools watch 9 --wait --bound 60 --wake all"
+                    ]
     , testCase "the later poll's lines: a thread's site and resolution, the closing, merging and reopening logins" $ do
         report <- assertRight $ resultOf $ watchOn laterWorld $ input [6, 7, 8] Nothing PollOnce
         let text = renderWatch Nothing [PullNumber 6, PullNumber 7, PullNumber 8] PollOnce report
@@ -909,7 +923,7 @@ settledState state sha =
         , headSha = Just $ fullSha sha
         , checks = []
         , mergeable = Nothing
-        , behindReportedAt = Nothing
+        , behindReportedHead = Nothing
         }
 
 
@@ -1008,9 +1022,10 @@ comments7 :: [Comment]
 comments7 = [longComment, newComment, botEdited, humanEdited, botLate, humanLate, olderComment]
 
 
--- | Pull request 8's activity in the state with the timeline items
--- given: at head @d@, its mergeable value not computed, one required
--- check passed, nothing else.
+-- | Pull request 8's activity in the later world, in the state with the
+-- timeline items given: at head @d@, one required check passed, nothing
+-- else; unlike 'activity8', its mergeable value not computed and its
+-- merge state not behind.
 activity8Of :: PullState -> [TimelineItem] -> PullActivity
 activity8Of state timeline = pullActivity 8 state (fullSha "d") MergeableUnknown [] [] [] timeline [greenCheck]
 
@@ -1066,7 +1081,7 @@ prior7 =
         , headSha = Just $ fullSha "a"
         , checks = [SeenCheck {name = greenCheck.name, facts = greenCheck.facts}]
         , mergeable = Just Mergeable
-        , behindReportedAt = Nothing
+        , behindReportedHead = Nothing
         }
 
 
@@ -1089,7 +1104,7 @@ prior8At since =
         , headSha = Just $ fullSha "c"
         , checks = []
         , mergeable = Nothing
-        , behindReportedAt = Nothing
+        , behindReportedHead = Nothing
         }
 
 

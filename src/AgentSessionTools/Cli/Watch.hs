@@ -59,7 +59,8 @@ watch =
             , help =
                 "Run it after a push, before a reply, or instead of polling by hand; then threads N before a reply, "
                     <> "checks classify N on a red check, pr update N on a pull request behind its base or in "
-                    <> "conflict (the next line the item prints). Print what changed on the pull requests N... (none "
+                    <> "conflict (a behind or a CONFLICTING item is followed by a next: line giving that command). "
+                    <> "Print what changed on the pull requests N... (none "
                     <> "given: the signed-in "
                     <> "user's open pull requests of this repository) since each one's last poll, "
                     <> show firstWindowHours
@@ -73,7 +74,8 @@ watch =
                     <> "bots, edited; a human's edit is not an item), review, line (a line comment), thread "
                     <> "(resolved or unresolved), head (the head moved), checks (the required checks' summary), "
                     <> "mergeable (MERGEABLE or CONFLICTING), behind (GitHub's merge state BEHIND, the base named; "
-                    <> "once per head, so again after a push), closed, merged, reopened; a behind item and a "
+                    <> "once per head: a new head still behind is reported again, the same head is not, so a second "
+                    <> "--wait on it neither prints the item nor wakes), closed, merged, reopened; a behind item and a "
                     <> "CONFLICTING one are each followed by a next line naming pr update N; a body as an indented "
                     <> "block cut to "
                     <> show bodyCutLength

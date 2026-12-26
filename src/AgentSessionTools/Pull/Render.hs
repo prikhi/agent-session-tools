@@ -25,15 +25,19 @@ module AgentSessionTools.Pull.Render
 
 import Control.Applicative ((<|>))
 import Data.Foldable (toList)
-import Data.List (nub, sortOn)
+import Data.Function (on)
+import Data.List (sortOn)
 import Data.List.NonEmpty (nonEmpty)
 import Data.Maybe (listToMaybe)
 import Data.Text (Text)
 
+import Data.List.NonEmpty qualified as NE
 import Data.Text qualified as T
 
+import AgentSessionTools.Commit.Types (TermOnLine (..))
 import AgentSessionTools.Exit (Exit (Done))
-import AgentSessionTools.Git (GitDeclinedData (..), RangeCommit (..))
+import AgentSessionTools.Git (GitDeclinedData (..))
+import AgentSessionTools.Git.Push (pushCommand)
 import AgentSessionTools.GitHub.Pull (PullFile (..), fileStatusName)
 import AgentSessionTools.GitHub.Types
     ( Branch (unBranch)
@@ -41,17 +45,18 @@ import AgentSessionTools.GitHub.Types
     , NextCommand (..)
     , NonZeroExit (unNonZeroExit)
     , Path (..)
-    , PullNumber
     , Sha (unSha)
     , Url (..)
     , mergeStateStatusName
     , numberText
     , readinessName
     )
-import AgentSessionTools.GitHub.Write (WriteRequest, writeRequestLine)
-import AgentSessionTools.GitNextCommand (fetchBaseNext)
+import AgentSessionTools.GitHub.Write (WriteMode (..), WriteRequest, writeRequestLine)
+import AgentSessionTools.GitNextCommand (fetchBaseNext, gitNextCommand)
+import AgentSessionTools.Private (renderTerm)
 import AgentSessionTools.Profile (ProfileName)
-import AgentSessionTools.Pull.Failure (pullUpdateSetNext)
+import AgentSessionTools.Pull.Failure (pullUpdateNext, pullUpdateSetNext)
+import AgentSessionTools.Pull.Internal.Shown (showHead, showTail, takeWithin)
 import AgentSessionTools.Pull.Types
     ( PullBodyCurrentReport (..)
     , PullBodyReport (..)
@@ -66,8 +71,6 @@ import AgentSessionTools.Pull.Update.Types
     , ChangedSides (..)
     , ConflictData (..)
     , DeclinedMergeData (..)
-    , DefinitionChange (..)
-    , DefinitionLine (..)
     , Definitions (..)
     , GainedFile (..)
     , MergeLeft (..)
@@ -76,14 +79,17 @@ import AgentSessionTools.Pull.Update.Types
     , PullUpdated (..)
     , PushRefusedData (..)
     , RuleFiles (..)
+    , ShowPrinted (..)
     , ShownData (..)
+    , TermInMergeData (..)
     , UpdateOutcome (..)
     , UpdatedData (..)
+    , WouldUpdateData (..)
     , gainedShown
     , pullUpdateExit
     )
 import AgentSessionTools.Render.Conversation (bodyLines)
-import AgentSessionTools.Text (count, plainText, quoted, showText)
+import AgentSessionTools.Text (count, plainText, showText)
 import AgentSessionTools.Watch.Types (WaitSettings (..), WakeRule (DecisionsOnly), watchWaitSetNext)
 
 
@@ -188,30 +194,35 @@ renderPullFiles report = T.unlines $ verdict : map fileLine report.files
 
 
 -- | The update report as text: the verdict (@FAIL@ when a pull request's
--- merge stopped, its push was refused or it has no merge base here, else
--- @OK@, then the count of each outcome), one line per pull request in
--- aligned columns (its number, its outcome's word, what happened), the
--- unmerged paths and git's output indented under their line, then a
--- block per show of what the base gained (the rule files, the files both
--- sides changed, the commits, the other files, the definitions), the
--- blocks cut on a line boundary at 'gainedShown' with the state files
--- named for the rest, then the next line, the first that fits: @pr
--- update N...@ over the pull requests shown; the fetch of the base for
--- one with no merge base; @watch N... --wait@ over the ones updated; none.
--- From one pull request 7 skipped at @CLEAN@ the text is
--- @OK: 1 skipped@, then @#7  skipped  merge state CLEAN@.
+-- merge stopped, a merge commit holds a term, its push was refused or it
+-- has no merge base here, else @OK@; under @--dry-run@ the words
+-- @dry run, nothing merged, pushed or saved@; then the count of each
+-- outcome), one line per pull request in aligned columns (its number,
+-- its outcome's word, what happened, with each next step as a whole
+-- command run in its worktree), the unmerged paths and git's output
+-- indented under their line, then a block per show of what the base
+-- gained as its 'ShowPrinted' says ('showHead', then 'showTail', a cut
+-- tail ending in one line naming its state file), then the next line,
+-- the first that fits: @pr update N...@ over the pull requests shown (and
+-- under @--dry-run@ those it would update), without @--dry-run@; the
+-- fetch of the base for one with no merge base; @watch N... --wait@ over
+-- the ones updated; none. From one pull request 7 skipped at @CLEAN@ the
+-- text is @OK: 1 skipped@, then @#7  skipped  merge state CLEAN@.
 renderPullUpdate :: Maybe ProfileName -> PullUpdateReport -> Text
-renderPullUpdate profile report = T.unlines $ verdict : pullLines <> map snd shown <> leftOut <> nextLine
+renderPullUpdate profile report = T.unlines $ verdict : pullLines <> blocks <> nextLine
   where
     outcomes = map (.outcome) report.pulls
     verdict = case report.pulls of
         [] -> "OK: no pull request to update"
         _ ->
             (if pullUpdateExit report == Done then "OK: " else "FAIL: ")
-                <> T.intercalate ", " [showText (kindCount word) <> " " <> word | word <- kinds]
-    kindCount word = length $ filter ((== word) . kindWord) outcomes
-    -- The words of the outcomes found, in the verdict's order.
-    kinds = nub $ map kindWord $ sortOn kindRank outcomes
+                <> dryRunWords
+                <> T.intercalate ", " [showText (length kind) <> " " <> kindWord (NE.head kind) | kind <- kinds]
+    dryRunWords = case report.mode of
+        DryRun -> "dry run, nothing merged, pushed or saved; "
+        Post -> ""
+    -- The outcomes found, one group per kind, in the verdict's order.
+    kinds = NE.groupBy ((==) `on` kindRank) $ sortOn kindRank outcomes
     numberWidth = foldl' max 0 [T.length $ "#" <> numberText one.number | one <- report.pulls]
     kindWidth = foldl' max 0 $ map (T.length . kindWord) outcomes
     pullLines = concatMap pullLine report.pulls
@@ -223,35 +234,59 @@ renderPullUpdate profile report = T.unlines $ verdict : pullLines <> map snd sho
             <> detail one.number one.outcome
         )
             : map ("    " <>) (indented one.outcome)
-    blocks = [(one.number, gainedLines one.number shownData) | one <- report.pulls, Shown shownData <- [one.outcome]]
-    (shown, rest) = takeWithin snd gainedShown [(number, line) | (number, lines') <- blocks, line <- lines']
-    leftOutNumbers = nub $ map fst rest
-    leftOut =
-        [ "the "
-            <> count (length rest) "line"
-            <> " left out "
-            <> (if length rest == 1 then "is" else "are")
-            <> " in "
-            <> T.intercalate ", " ["updates/" <> numberText number <> ".json" | number <- leftOutNumbers]
-            <> " under the state dir, and under --json"
-        | not $ null rest
-        ]
+    blocks = concat [blockLines one.number shownData | one <- report.pulls, Shown shownData <- [one.outcome]]
+    -- A show's lines as its printed part says.
+    blockLines number shownData = case shownData.printed of
+        PrintedWhole -> showHead number shownData <> showTail shownData
+        TailCut left ->
+            let tailLines = showTail shownData
+             in showHead number shownData
+                    <> take (length tailLines - left) tailLines
+                    <> [ "the "
+                            <> count left "line"
+                            <> " left out of #"
+                            <> numberText number
+                            <> "'s block "
+                            <> (if left == 1 then "is" else "are")
+                            <> " in updates/"
+                            <> numberText number
+                            <> ".json under the state dir"
+                       ]
+        HeadLeftOut -> []
     nextLine = maybe [] (\next -> ["next: " <> next.unNextCommand]) $ nextOf profile report
+    -- A whole command, as it runs.
+    run command = command.unNextCommand
+    again number = run $ pullUpdateNext profile number
+    inWorktree worktree gitWords values = run $ gitNextCommand worktree gitWords values
     -- The words of the line after the kind.
     detail number = \case
         Updated updated ->
             "pushed "
                 <> updated.head.unSha
-                <> (if null updated.merged then ", a merge made here before" else ", merged " <> remotes updated.merged)
+                <> ( if null updated.merged
+                        then ", the shown local commits; nothing merged"
+                        else ", merged " <> remotes updated.merged
+                   )
         UpToDate state ->
-            "HEAD holds the base's tip and is the remote branch's; GitHub's merge state "
+            "HEAD holds the base's tip and is the remote branch's tip; GitHub's merge state "
                 <> mergeStateStatusName state
                 <> " has not caught up"
         Skipped state ->
             "merge state "
                 <> mergeStateStatusName state
-                <> (if state == MergeUnknown then ": GitHub is computing it; call again later" else "")
-        Shown shownData -> "what origin/" <> plainText shownData.base.unBranch <> " gained: " <> gainedCounts shownData
+                <> (if state == MergeUnknown then ": GitHub cannot determine it yet; call again later" else "")
+        Shown shownData ->
+            "what origin/"
+                <> plainText shownData.base.unBranch
+                <> " gained: "
+                <> gainedCounts shownData
+                <> case shownData.printed of
+                    HeadLeftOut ->
+                        "; its block did not fit the "
+                            <> showText gainedShown
+                            <> " characters printed, so it was not saved and the next call shows it again"
+                    PrintedWhole -> ""
+                    TailCut _ -> ""
         Conflicted conflict ->
             "merging origin/"
                 <> plainText conflict.stopped.unBranch
@@ -260,9 +295,14 @@ renderPullUpdate profile report = T.unlines $ verdict : pullLines <> map snd sho
                 <> " in "
                 <> plainText (T.pack conflict.worktree)
                 <> mergedBefore conflict.merged
-                <> "; resolve each path, git add it and git commit to end the merge, then run pr update "
-                <> numberText number
-                <> " again to push; or git merge --abort"
+                <> "; resolve each path, then "
+                <> inWorktree conflict.worktree ["add", "--"] (map T.pack $ toList conflict.unmerged)
+                <> " and "
+                <> inWorktree conflict.worktree ["commit", "--no-edit"] []
+                <> " end the merge; "
+                <> again number
+                <> " then shows what is left to merge and the commits to push; or "
+                <> inWorktree conflict.worktree ["merge", "--abort"] []
         MergeDeclined declined ->
             "git declined merging origin/"
                 <> plainText declined.stopped.unBranch
@@ -273,24 +313,64 @@ renderPullUpdate profile report = T.unlines $ verdict : pullLines <> map snd sho
                 <> ")"
                 <> mergedBefore declined.merged
                 <> case declined.left of
-                    MergeLeftInProgress -> "; a merge is left in progress: git merge --abort ends it"
-                    NoMergeLeft -> "; no merge is in progress"
+                    MergeLeftInProgress ->
+                        "; a merge is left in progress: mend what git's output names, then "
+                            <> inWorktree declined.worktree ["commit", "--no-edit"] []
+                            <> " ends it and "
+                            <> again number
+                            <> " shows what is left; or "
+                            <> inWorktree declined.worktree ["merge", "--abort"] []
+                    NoMergeLeft ->
+                        "; no merge is in progress: mend what git's output names in "
+                            <> plainText (T.pack declined.worktree)
+                            <> ", then "
+                            <> again number
         PushRefused refused ->
             "the push of "
                 <> plainText refused.branch.unBranch
+                <> " from "
+                <> plainText (T.pack refused.worktree)
                 <> " was refused (exit "
                 <> showText refused.output.code.unNonZeroExit
                 <> ")"
                 <> (if null refused.merged then "" else "; merged here and not pushed: " <> remotes refused.merged)
+                <> "; read git's output below, then "
+                <> again number
+                <> " fetches again and shows what moved"
+        WouldUpdate would ->
+            (if null would.merges then "" else "merge " <> remotes would.merges <> ", then ")
+                <> "push: "
+                <> (pushCommand would.push).unNextCommand
+        MergeMessageHeld held ->
+            "the merge commit "
+                <> T.take 12 held.commit.unSha
+                <> " in "
+                <> plainText (T.pack held.worktree)
+                <> " holds "
+                <> T.intercalate
+                    ", "
+                    [ "term " <> plainText (renderTerm found.term) <> " on line " <> showText found.line
+                    | found <- toList held.terms
+                    ]
+                <> "; nothing pushed; mend the commit-msg hook that added it and the message, then "
+                <> again number
         NoMergeBaseHere missing ->
-            "HEAD has no merge base with origin/"
+            "HEAD in "
+                <> plainText (T.pack missing.worktree)
+                <> " has no merge base with origin/"
                 <> plainText missing.base.unBranch
-                <> " here; the next command fetches the base and deepens the history, which mends a shallow clone;"
-                <> " a branch with no history shared with the base needs git merge --allow-unrelated-histories "
-                <> plainText (quoted $ "origin/" <> missing.base.unBranch)
-                <> ", then pr update "
-                <> numberText number
-                <> " again"
+                <> ": "
+                <> run (fetchBaseNext missing.worktree missing.base)
+                <> " deepens a shallow clone; while "
+                <> inWorktree missing.worktree ["rev-parse", "--is-shallow-repository"] []
+                <> " prints true, fetch the history whole from the remote it came from and never merge; once it"
+                <> " prints false, the branch shares no history with its base and "
+                <> inWorktree
+                    missing.worktree
+                    ["merge", "--allow-unrelated-histories"]
+                    ["origin/" <> missing.base.unBranch]
+                <> " gives it one; then "
+                <> again number
     -- The lines echoed under a pull request's line.
     indented = \case
         Conflicted conflict -> map (plainText . T.pack) $ toList conflict.unmerged
@@ -307,10 +387,12 @@ kindWord :: UpdateOutcome -> Text
 kindWord = \case
     Updated _ -> "updated"
     Shown _ -> "shown"
+    WouldUpdate _ -> "would update"
     UpToDate _ -> "up to date"
     Skipped _ -> "skipped"
     Conflicted _ -> "conflict"
     MergeDeclined _ -> "merge declined"
+    MergeMessageHeld _ -> "term in merge"
     PushRefused _ -> "push refused"
     NoMergeBaseHere _ -> "no merge base"
 
@@ -320,23 +402,27 @@ kindRank :: UpdateOutcome -> Int
 kindRank = \case
     Updated _ -> 0
     Shown _ -> 1
-    UpToDate _ -> 2
-    Skipped _ -> 3
-    Conflicted _ -> 4
-    MergeDeclined _ -> 5
-    PushRefused _ -> 6
-    NoMergeBaseHere _ -> 7
+    WouldUpdate _ -> 2
+    UpToDate _ -> 3
+    Skipped _ -> 4
+    Conflicted _ -> 5
+    MergeDeclined _ -> 6
+    MergeMessageHeld _ -> 7
+    PushRefused _ -> 8
+    NoMergeBaseHere _ -> 9
 
 
--- | The counts of what the base gained, as a show's line prints them.
--- From one commit, two files, one of them on both sides, no rule paths
--- and no definition found it is @1 commit, 2 files, 1 changed on both
--- sides, rule files not checked (no rule-paths in the profile), 0
--- definitions@.
+-- | The counts of what the base gained, as a show's line prints them:
+-- the local commits to push and the remote head's commits to merge first
+-- when there are any, then the base's. From one commit, two files, one
+-- of them on both sides, no rule paths and no definition found it is @1
+-- commit, 2 files, 1 changed on both sides, rule files not checked (no
+-- rule-paths in the profile), 0 definitions@.
 gainedCounts :: ShownData -> Text
-gainedCounts shownData = T.intercalate ", " $ remoteCount <> baseCounts
+gainedCounts shownData = T.intercalate ", " $ localCount <> remoteCount <> baseCounts
   where
     gained = shownData.gained
+    localCount = [count (length gained.localCommits) "local commit" <> " to push" | not $ null gained.localCommits]
     remoteCount =
         [ count (length gained.remoteCommits) "commit"
             <> " on origin/"
@@ -357,62 +443,15 @@ gainedCounts shownData = T.intercalate ", " $ remoteCount <> baseCounts
         ]
 
 
--- | A show's block: its heading, then the rule files, the files both
--- sides changed (the rule files aside), the remote head's commits, the
--- base's commits, the other files and the definitions, each under its
--- heading when it holds any; every echoed value through 'plainText'. A
--- commit prints by its first 12 hex digits and its subject; a
--- definition by its path, its line, how it changed and its line.
-gainedLines :: PullNumber -> ShownData -> [Text]
-gainedLines number shownData =
-    ("== #" <> numberText number <> " what origin/" <> plainText shownData.base.unBranch <> " gained")
-        : concat
-            [ section "rule files" ruleSection
-            , section "changed on both sides" [plainPath file.path | file <- bothSides]
-            , section ("commits on origin/" <> plainText shownData.headBranch.unBranch <> " to merge first") $
-                map commitLine gained.remoteCommits
-            , section ("commits on origin/" <> plainText shownData.base.unBranch) $ map commitLine gained.baseCommits
-            , section "other files" [plainPath file.path | file <- others]
-            , definitionSection
-            ]
-  where
-    gained = shownData.gained
-    ruleNamed = case gained.ruleFiles of
-        RulePathsUnset -> []
-        RuleFilesNamed named -> named
-    ruleSection = case gained.ruleFiles of
-        RulePathsUnset -> []
-        RuleFilesNamed named -> map plainPath named
-    bothSides = [file | file <- gained.files, file.sides == BothSides, file.path `notElem` ruleNamed]
-    others = [file | file <- gained.files, file.sides == BaseAlone, file.path `notElem` ruleNamed]
-    definitionSection = case gained.definitions of
-        DefinitionsUnset -> ["  definitions: not checked (no definitions in the profile)"]
-        DefinitionsFound found -> section "definitions" $ map definitionLine found
-    section heading = \case
-        [] -> []
-        items -> ("  " <> heading <> ":") : map ("    " <>) items
-    commitLine commit = T.take 12 commit.sha.unSha <> "  " <> plainText commit.subject
-    definitionLine found =
-        plainPath found.path
-            <> ":"
-            <> showText found.lineNumber
-            <> "  "
-            <> changeWord found.change
-            <> "  "
-            <> plainText found.text
-    changeWord = \case
-        DefinitionAdded -> "added"
-        DefinitionBodyChanged -> "body changed"
-    plainPath = plainText . T.pack
-
-
 -- | The update's next line, the first that fits: @pr update N...@ over the
--- pull requests shown, which merges what was shown; the fetch of the base
--- for the first with no merge base; @watch N... --wait@ over the ones
--- updated, the wait after the push; none.
+-- pull requests shown, which merges what was shown, and over the ones a
+-- dry run would update, never with @--dry-run@; the fetch of the base for
+-- the first with no merge base; @watch N... --wait@ over the ones
+-- updated, the wait after the push; none. From 7 shown and 9 updated it
+-- is @agent-session-tools pr update 7@.
 nextOf :: Maybe ProfileName -> PullUpdateReport -> Maybe NextCommand
 nextOf profile report =
-    (pullUpdateSetNext profile <$> nonEmpty [one.number | one <- report.pulls, Shown _ <- [one.outcome]])
+    (pullUpdateSetNext profile <$> nonEmpty [one.number | one <- report.pulls, againAfter one.outcome])
         <|> listToMaybe
             [ fetchBaseNext missing.worktree missing.base
             | one <- report.pulls
@@ -423,6 +462,17 @@ nextOf profile report =
             )
   where
     nonEmptyList numbers = if null numbers then Nothing else Just numbers
+    againAfter = \case
+        Shown _ -> True
+        WouldUpdate _ -> True
+        Updated _ -> False
+        UpToDate _ -> False
+        Skipped _ -> False
+        Conflicted _ -> False
+        MergeDeclined _ -> False
+        MergeMessageHeld _ -> False
+        PushRefused _ -> False
+        NoMergeBaseHere _ -> False
 
 
 -- | The two lines of a dry run: the verdict, then the request.
@@ -447,20 +497,3 @@ writtenWords written =
         <> plainText written.base.unBranch
         <> " "
         <> plainText written.url.unUrl
-
-
--- | The items whose lines (each read by the function given) fit within
--- the limit, counted with their newlines, and the rest: the cut falls
--- before the first line that would carry the total past the limit, the
--- first line like any other. From a limit of 4 and the lines @a@, @b@,
--- @c@ (one character and a newline each) the shown are @a@, @b@ (2, then
--- 4) and the rest is @c@ (6 would pass).
-takeWithin :: (item -> Text) -> Int -> [item] -> ([item], [item])
-takeWithin lineOf limit = go 0
-  where
-    go _ [] = ([], [])
-    go used (item : rest)
-        | used' <= limit = let (shown, left) = go used' rest in (item : shown, left)
-        | otherwise = ([], item : rest)
-      where
-        used' = used + T.length (lineOf item) + 1

@@ -610,7 +610,8 @@ tests =
                 (real, seen) <- viaServer handler $ \client -> runActivityGitHub client program
                 let (onFake, calls) = fake world $ runActivityFake program
                 real @?= onFake
-                map (fmap (.mergeState)) real @?= [Right MergeBehind, Left $ NotFound $ pullPath repository $ PullNumber 13]
+                map (fmap (.mergeState)) real
+                    @?= [Right MergeBehind, Left $ NotFound $ pullPath repository $ PullNumber 13]
                 calls @?= [GotBranches (PullNumber 7), GotBranches (PullNumber 13)]
                 length seen @?= 2 * getBranchesRequests
                 map (variableOf "readChecks" . (.body)) seen @?= [Just $ Bool False, Just $ Bool False]

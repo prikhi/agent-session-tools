@@ -22,7 +22,8 @@ module AgentSessionTools.Cli.Internal.PullCounts
     ) where
 
 import AgentSessionTools.Exit (Exit (..))
-import AgentSessionTools.Git (fetchBranchesRequests, pushBranchRequests)
+import AgentSessionTools.Git (fetchBranchesRequests)
+import AgentSessionTools.Git.Push (pushBranchRequests)
 import AgentSessionTools.GitHub.Effect.Activity (getBranchesRequests)
 import AgentSessionTools.GitHub.Effect.PullWrites (createPullRequests, markReadyRequests, replaceBodyRequests)
 import AgentSessionTools.GitHub.Effect.Pulls
@@ -70,8 +71,8 @@ filesRequests = getFilesRequests 1
 -- merged and pushed: its read, the fetch and the push (the two git
 -- calls that ask GitHub). A pull request skipped costs its read alone,
 -- one shown its read and the fetch; each further one adds its read and,
--- when pushed, its push; none named adds the search, one request per
--- 100 open pull requests.
+-- when pushed, its push; under @--dry-run@ the push makes none; none
+-- named adds the search, one request per 100 open pull requests.
 updateRequests :: Int
 updateRequests = getBranchesRequests + fetchBranchesRequests + pushBranchRequests
 
@@ -129,13 +130,14 @@ updateExitHelp :: [(Exit, String)]
 updateExitHelp =
     [
         ( Done
-        , "every pull request updated (pushed), up to date, skipped, or shown (what the base gained printed and "
-            <> "saved; the next command merges it)"
+        , "every pull request updated (pushed), up to date, skipped, or shown (what the base gained printed and, "
+            <> "when its head part printed, saved; the next command merges and pushes it), or under --dry-run "
+            <> "reported"
         )
     ,
         ( SubjectFailed
-        , "a pull request's merge stopped on a conflict, git declined a merge, a push was refused, or HEAD has no "
-            <> "merge base with the base here: its line says what to do"
+        , "a pull request's merge stopped on a conflict, git declined a merge, a merge commit holds a term, a push "
+            <> "was refused, or HEAD has no merge base with the base here: its line says what to do"
         )
     ,
         ( Refused
@@ -145,8 +147,8 @@ updateExitHelp =
         )
     ,
         ( ReadBackDiffers
-        , "a read failed after the run wrote (the fetch, a merge, a push, a state file): the stop line names every "
-            <> "write made; check them by hand"
+        , "a read, a write or a state file failed after a write of the run (the writes: the fetch, a merge, a "
+            <> "push, a state file): the stop line names every write made; check them by hand"
         )
     ]
 

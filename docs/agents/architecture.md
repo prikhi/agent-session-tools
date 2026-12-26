@@ -11,14 +11,15 @@ The same three layers at every level:
    gate log dir built by `Gate`'s `logDirectory`), `Scan`,
    `Gate`, `Ps`, `Threads`, `Checks`, `Watch`, the `Pull` group
    (`Pull.Open`, `Pull.Ready`, `Pull.Body`, `Pull.Files`, `Pull.Update`,
-   the last over the GitHub reads, `Git` and `Files`, the one command
-   that writes a worktree and the remote through `Git`: a fetch, a
-   merge, a push), `Transcript`
+   the last over the GitHub reads, `Git`, `GitPush` and `Files`, the one
+   command that writes a worktree and the remote: a fetch and a merge
+   through `Git`, a push through `GitPush`, the push's posting effect),
+   `Transcript`
    (its two commands, `usage` and `turns`, over `Files` alone), the
    `Census` group (`Census.Scripts`, `Census.Commands`, over `Files`
    alone, the second through `Transcript`'s `sessionCommands`) and
    `Commit` (over `Git` and `Files` alone, the one command that commits
-   to the checkout through `Git`) today; the
+   chosen paths through `Git`) today; the
    design's remaining groups when their tickets land): gather facts
    through the effects, decide with a pure function over the typed facts
    (a plan or a verdict), carry the plan out through effects, return a
@@ -50,10 +51,13 @@ The same three layers at every level:
    the scratch files the branch adds folded into every refusal at once),
    what a read-back compares
    (`Pull.Internal.ReadBack`), what `pr update` refuses before any
-   write, which merge states it acts on, the branches its one fetch
-   names, the step each pull request takes after the fetch (no merge
-   base, a push, nothing, a merge, a show), what a merge git declined
-   was and what the base gained (`Pull.Internal.Update`), which changed
+   write, the branches its one fetch names, the step each pull request
+   takes after the fetch (no merge base, nothing, a merge and a push of
+   what was shown, a show), whether a merge git declined was a conflict,
+   the terms a merge commit's message holds, and what the base gained
+   (`Pull.Internal.Update`; which merge states it acts on is
+   `GitHub.Types`' `isActedOn`, beside the type), what a show prints and
+   how several shows are cut (`Pull.Internal.Shown`), which changed
    paths a rule-paths entry names and what a rule path is (`RulePaths`,
    public, since the profile parses it and `pr update` decides by it),
    which private-term hits an allow entry of
@@ -160,8 +164,10 @@ The rules, each with what checks it:
 - Exits: `Exit` is the closed exit sum; each report, refusal and error type
   carries an exit function into it, named `<report>Exit` beside the report
   (`doctorExit`); a command's exit list for `--help` lives in the command's
-  spec module, tied to that function by tests (the help to the list, and
-  the reports' exits to it).
+  spec module, or, for a group, in its `Cli.Internal.*` counts module,
+  which the spec module re-exports (`Cli.Internal.PullCounts`), tied to
+  that function by tests (the help to the list, and the reports' exits
+  to it).
 
 ## The map
 

@@ -68,8 +68,10 @@ data Exit
       -- or vanished, a broken doctor line, a private term that no allow
       -- entry (a profile's [[private.allow]] table) allows, a file the
       -- branch adds whose name a scratch pattern of the profile in use
-      -- matches, or a write git declined (@commit@'s stage or commit: a
-      -- hook failed, or git refused).
+      -- matches, a write git declined (@commit@'s stage or commit: a
+      -- hook failed, or git refused; @pr update@'s merge, on a conflict or
+      -- otherwise, or its push), a merge commit holding a term, or no
+      -- merge base here (@pr update@).
       SubjectFailed
 ```
 

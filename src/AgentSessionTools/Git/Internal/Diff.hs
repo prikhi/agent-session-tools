@@ -1,12 +1,14 @@
 {- | What a diff of two commits prints, parsed: the hunks of @git diff
--U0@ ('Hunk', each with the lines it adds, 'parseHunks'), and a hunk
-header's counts ('HunkHeader', 'hunkHeader'), which the added lines of
-@git log -p@ ("AgentSessionTools.Git.Internal.Output") read by too.
-Pure.
+-U0@ ('Hunk', each with the lines it adds, 'parseHunks', the read's
+arguments 'hunksArguments' beside it), and a hunk header's counts
+('HunkHeader', 'hunkHeader'), which the added-lines parser of @git log
+-p@ ("AgentSessionTools.Git.Internal.Output") reads hunk headers with
+too. Pure.
 -}
 module AgentSessionTools.Git.Internal.Diff
     ( Hunk (..)
     , HunkLine (..)
+    , hunksArguments
     , parseHunks
     , HunkHeader (..)
     , hunkHeader
@@ -17,6 +19,42 @@ import Data.Text (Text)
 import Text.Read (readMaybe)
 
 import Data.Text qualified as T
+
+import AgentSessionTools.GitHub.Types (Sha (..))
+
+
+-- | The arguments of the hunks read of a diff from the first commit to
+-- the second, after @git -C <root>@, as 'parseHunks' reads it
+-- (@git-diff(1)@): @-U0@ and @--inter-hunk-context=0@ print no context
+-- line and keep each change its own hunk, over a @diff.interHunkContext@
+-- that would join them; @diff.suppressBlankEmpty@ set to git's default,
+-- as the added lines' read sets it; @--no-prefix@, @--no-color@,
+-- @--no-ext-diff@ and @--no-textconv@ keep the patch git's own over a
+-- config that changes it; @--submodule=short@ keeps a submodule's
+-- default form; @core.quotePath=false@ prints a non-ASCII path raw; the
+-- closing @--@ is the rule of the comment above @CommitsSince@ in
+-- "AgentSessionTools.Git". From the commits @a...@ and @b...@ they end
+-- @a... b... --@.
+hunksArguments :: Sha -> Sha -> [Text]
+hunksArguments from to =
+    [ "-c"
+    , "core.quotePath=false"
+    , "-c"
+    , "diff.suppressBlankEmpty=false"
+    , "diff"
+    , "-U0"
+    , "--inter-hunk-context=0"
+    , "--no-prefix"
+    , "--no-color"
+    , "--no-ext-diff"
+    , "--no-textconv"
+    , "--no-renames"
+    , "--submodule=short"
+    , "--ignore-submodules=none"
+    , from.unSha
+    , to.unSha
+    , "--"
+    ]
 
 
 -- | One hunk of a diff of two commits: where it sits in the second
@@ -47,13 +85,15 @@ data HunkLine = HunkLine
     deriving stock (Eq, Show)
 
 
--- | The hunks of @git -c core.quotePath=false diff -U0 --no-prefix
--- --no-color --no-ext-diff --no-textconv@ between two commits: a @diff
--- --git@ line per file, its header lines, then its hunks, each a @\@\@
--- -<start>[,<count>] +<start>[,<count>] \@\@@ line followed by the lines
--- it removes (@-@) and adds (@+@), counted against the two counts, with
--- no context line (@-U0@); a @\\ No newline at end of file@ line counts
--- for neither. The file is the @+++@ header's path, less the tab git
+-- | The hunks of the diff 'hunksArguments' runs between two commits: a
+-- @diff --git@ line per file, its header lines, then its hunks, each a
+-- @\@\@ -<start>[,<count>]
+-- +<start>[,<count>] \@\@@ line followed by the lines it removes (@-@)
+-- and adds (@+@), counted against the two counts, with no context line
+-- (@-U0@ and @--inter-hunk-context=0@); a @\\ No newline at end of file@
+-- line counts for neither. A line outside the four prefixes, or the
+-- text's end, ends a hunk with no error, so a hunk's count and its added
+-- lines can disagree with the patch. The file is the @+++@ header's path, less the tab git
 -- ends a spaced path with; a @+++ /dev/null@ header (a deletion) holds
 -- no hunk this keeps. A binary file prints no hunk. From @+++ a.hs@,
 -- @\@\@ -3 +3,2 \@\@@, @-old@, @+new@ and @+more@ the one hunk is at line

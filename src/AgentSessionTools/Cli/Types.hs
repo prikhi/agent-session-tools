@@ -279,9 +279,13 @@ newtype FilesOptions = FilesOptions {number :: PullNumber}
     deriving stock (Eq, Show)
 
 
--- | What @pr update@ takes: @N...@, the pull requests to update; none
--- for the signed-in user's open pull requests.
-newtype UpdateOptions = UpdateOptions {numbers :: [PullNumber]}
+-- | What @pr update@ takes: @N...@ and @--dry-run@.
+data UpdateOptions = UpdateOptions
+    { numbers :: [PullNumber]
+    -- ^ The pull requests named; none for the signed-in user's open ones.
+    , mode :: WriteMode
+    -- ^ Merge and push, or report the merges and pushes under @--dry-run@.
+    }
     deriving stock (Eq, Show)
 
 

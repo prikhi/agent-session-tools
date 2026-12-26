@@ -7,8 +7,8 @@ into beside it, and a NUL-ended listing of paths, read
 into plain paths (the rows of @git status@ are
 "AgentSessionTools.Git.Internal.Status", and a diff's hunks
 "AgentSessionTools.Git.Internal.Diff"); and what a write answered
-('GitWriteExit': taken, or declined with its exit code and its output),
-which operation in progress blocks a commit of chosen paths
+('GitWriteExit', read by 'writeAnswer'), the environment of a run that
+reaches the remote ('unpromptedEnvironment'), which operation in progress blocks a commit of chosen paths
 ('InProgress'), where a branch stands on the remote ('RemoteStanding'),
 the origin URL git printed less an http(s) userinfo ('withoutUserInfo')
 and the ref a merge base is taken against ('BaseRef',
@@ -37,6 +37,8 @@ module AgentSessionTools.Git.Internal.Output
     , parseRangeCommits
     , GitWriteExit (..)
     , GitDeclinedData (..)
+    , writeAnswer
+    , unpromptedEnvironment
     , InProgress (..)
     , RemoteStanding (..)
     , withoutUserInfo
@@ -55,6 +57,8 @@ import Data.Text qualified as T
 
 import AgentSessionTools.Git.Internal.Diff (HunkHeader (..), hunkHeader)
 import AgentSessionTools.GitHub.Types (Branch (..), NonZeroExit, Sha (..), parseBranch, parseSha)
+import AgentSessionTools.Process (EnvironmentEdit (..), Finished (..), ProgramExit (..))
+import AgentSessionTools.Text (decodeLenient)
 
 
 -- | One entry of git's index: its path and what kind of entry it is.
@@ -326,16 +330,18 @@ data Worktree = Worktree
 -- its attribute fields, each NUL-ended, the record ended by an empty
 -- field; the first field is @worktree <path>@, a branch checked out is
 -- @branch refs/heads/<name>@, and the other fields (@HEAD@, @bare@,
--- @detached@, @locked@, @prunable@ and any git adds later) are passed
--- over (@git-worktree(1)@, PORCELAIN FORMAT). From
--- @worktree \/w\\0HEAD \<sha\>\\0branch refs\/heads\/main\\0\\0@ the one
--- worktree is @\/w@ on @main@.
+-- @detached@, @locked@ and any git adds later) are passed over
+-- (@git-worktree(1)@, PORCELAIN FORMAT). A record git marks @prunable@
+-- (its directory gone) is left out, since no git command runs there.
+-- From @worktree \/w\\0HEAD \<sha\>\\0branch refs\/heads\/main\\0\\0@ the
+-- one worktree is @\/w@ on @main@.
 parseWorktrees :: Text -> Either Text [Worktree]
-parseWorktrees raw = traverse record $ filter (not . null) $ records $ T.splitOn "\0" raw
+parseWorktrees raw = traverse record $ filter kept $ records $ T.splitOn "\0" raw
   where
     records fields = case break T.null fields of
         (taken, []) -> [taken]
         (taken, _ : rest) -> taken : records rest
+    kept fields = not (null fields) && not (any ("prunable" `T.isPrefixOf`) fields)
     record = \case
         first' : attributes
             | Just path <- T.stripPrefix "worktree " first'
@@ -351,7 +357,8 @@ data RangeCommit = RangeCommit
     { sha :: Sha
     -- ^ The commit's id.
     , subject :: Text
-    -- ^ The message's first line, as git's @%s@ joins it.
+    -- ^ The message's first paragraph, its lines joined by spaces, as
+    -- git's @%s@ prints it.
     }
     deriving stock (Eq, Show, Generic)
 
@@ -387,8 +394,10 @@ parseNulPaths = map T.unpack . filter (not . T.null) . T.splitOn "\0"
 data GitWriteExit
     = -- | git exited zero: the write landed.
       WriteTaken
-    | -- | git exited nonzero: no commit was made (a declined stage may
-      -- have staged some of its paths).
+    | -- | git exited nonzero. A declined stage may have staged some of its
+      -- paths and a declined commit made no commit; a declined merge may
+      -- leave the merge in progress (@MERGE_HEAD@); a declined push left
+      -- the remote as it was.
       WriteDeclined GitDeclinedData
     deriving stock (Eq, Show, Generic)
 
@@ -402,16 +411,34 @@ data GitDeclinedData = GitDeclinedData
     -- ^ git's exit code.
     , stderr :: Text
     -- ^ What git wrote to stderr, whole, decoded leniently: its own
-    -- lines and those of the hooks it ran, whose stdout git sends there
-    -- too.
+    -- lines, and those of the hooks a commit or a merge ran, whose stdout
+    -- git sends there too.
     , stdout :: Text
-    -- ^ What git wrote to stdout, whole, decoded leniently: git's own
-    -- reason when it finds nothing to commit.
+    -- ^ What git wrote to stdout, whole, decoded leniently: its reason
+    -- when it finds nothing to commit, and a pre-push hook's output
+    -- (git's refusal of the push is on stderr); a reader reads both.
     }
     deriving stock (Eq, Show, Generic)
 
 
 instance ToJSON GitDeclinedData
+
+
+-- | git's answer to a write from how it exited: taken at exit 0, else
+-- declined with its exit code and its output. From exit 1 it is
+-- 'WriteDeclined' with code 1.
+writeAnswer :: Finished -> GitWriteExit
+writeAnswer finished = case finished.exit of
+    ExitedZero -> WriteTaken
+    ExitedNonZero code ->
+        WriteDeclined
+            GitDeclinedData {code, stderr = decodeLenient finished.stderr, stdout = decodeLenient finished.stdout}
+
+
+-- | A git run that reaches the remote: git's own prompt off (@GIT_TERMINAL_PROMPT=0@,
+-- @git(1)@, ENVIRONMENT); ssh, or an askpass program git runs, may still prompt.
+unpromptedEnvironment :: EnvironmentEdit
+unpromptedEnvironment = EnvironmentEdit {removed = [], set = [("GIT_TERMINAL_PROMPT", "0")]}
 
 
 -- | An operation in progress during which git makes no commit of chosen

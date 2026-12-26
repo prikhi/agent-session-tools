@@ -10365,26 +10365,36 @@ What was built:
   enum `MergeStateStatus`, eight values, `DRAFT` deprecated and kept)
   and reports a `behind` item when the state is `BEHIND` and the head
   read is not the head the last `behind` item was reported at (the mark
-  `behindReportedAt` in `watch/<pr>.json`, which stays version 1, the
+  `behindReportedHead` in `watch/<pr>.json`, which stays version 1, the
   field optional on read). The mark is per head, so a pull request that
   goes behind again after an update and a push is reported again; a
   merge-state baseline would have stayed `BEHIND` across the push and
   printed nothing, the design round's finding. `--wake decisions` wakes
   on it, and the item and a `CONFLICTING` one print `pr update N` next.
-- `pr update [N...]` (none given: the signed-in user's open pull
-  requests) skips a pull request whose merge state is not `BEHIND` or
-  `DIRTY`, refuses before any write (a closed pull request, a head in
-  another repository, no worktree holding the head branch, a worktree
-  with a tracked change or a merge in progress there), fetches the bases
-  and heads by explicit refspecs, and then, per pull request in its own
+- `pr update [N...] [--dry-run]` (none given: the signed-in user's open
+  pull requests) refuses a pull request not open first, then skips one
+  whose merge state is not `BEHIND` or `DIRTY`, then, over the pull
+  requests left, refuses before any write (a head in another
+  repository, no worktree holding the head branch, a worktree with a
+  tracked change or a merge in progress there), fetches the bases and
+  heads by explicit refspecs, and then, per pull request in its own
   worktree: shows what the base gained (the commits `HEAD` lacks, the
-  files the base changed marked when the branch changed them too or a
+  files the base changed marked when the branch, in `HEAD` or in
+  `origin/<head>`'s commits `HEAD` lacks, changed them too or a
   `[repository] rule-paths` entry names them, the definitions the
-  profile's `[repository] definitions` patterns find), saving the two
-  tips it showed to `updates/<pr>.json`; or, on a later call that reads
-  the same tips, merges the remote branch, then the base (`git merge
-  --ff --no-edit`), and pushes (never forced, the hooks run). A conflict
-  stops that pull request with its files named and no push.
+  profile's `[repository] definitions` patterns find) and the local
+  commits the push would send, saving the two tips and the `HEAD` it
+  showed to `updates/<pr>.json` once every pull request's step has ended
+  (the run's last writes, and only for a show whose head part the text
+  printed); or, on a later call that reads the same tips and `HEAD`,
+  merges the remote branch, then the base (`git merge --ff --commit
+  --no-squash --no-edit`), reads each merge commit's message back for
+  the private and attribution terms, and pushes (never forced, the hooks
+  run) through the push's own posting effect (`AgentSessionTools.Git.Push`).
+  A conflict stops that pull request with its files named and no push.
+  `--dry-run` runs the reads, the fetch and the pre-checks and makes no
+  merge, no push and no state file, its report naming each merge and
+  push it would make.
 
 The null, refused with its receipts: `watch --wait` (no event for a
 behind branch: `mergeable` reads `MERGEABLE` on one, #14's first
@@ -10404,13 +10414,16 @@ alone (`gh issue view N --comments` prints no body), and the body's asks
 (several pull requests, the merge state as the gate, the pull request's
 own worktree, the push, one line per pull request) entered the design;
 the `behind` mark per head; the show's printed form cut as `pr body N
---current` cuts, the whole kept in the state file and under `--json`;
+--current` cuts, the whole kept in the state file (review round one
+dropped "and under `--json`": a second call with `--json` reads the
+saved tips and merges, so it shows nothing);
 the show's exit 0 with its next line, never 4, so a loop that calls
 again on 4 cannot merge what it never read; every refusal before the
 fetch, a missing merge base after it an outcome of exit 1; exit 5 for a
 read that fails after a write of the run; `--ff` on both merges (a
 reader's spike: under `merge.ff=only` a diverged merge exits 128);
-`GIT_TERMINAL_PROMPT=0` and `--no-tags` on the fetch and the push; a
+`GIT_TERMINAL_PROMPT=0` on the fetch and the push, `--no-tags` on the
+fetch; a
 fork's pull request refused (`isCrossRepository`); the next lines through
 `pullCommandNext`, so `--profile` rides them; the size limits met by
 splits (`GitHub.Repository`, `GitHub.ApiPath`, `Git.Effect`,
@@ -10427,8 +10440,21 @@ answer; here bringing the remote's tips and pushing are the command's
 purpose, as asking GitHub is `checks`'s, and the `Git` header now says
 the fetch and the push reach the remote); "`--dry-run` and the printing
 interpreter are for what posts to GitHub" (the push writes to GitHub
-through git; the show is the command's dry run, printing what the base
-gained before any merge, and the next call makes the writes); "A branch
+through git, so review round one gave it a posting effect of its own,
+`GitPush` in `AgentSessionTools.Git.Push`, apart from `Git`'s reads and
+local writes, with an interpreter for `--dry-run` that runs nothing, and
+gave `pr update` the flag; the design round's reading, that the show is
+the command's dry run, did not hold where a `HEAD` already holding both
+tips was pushed with no show, the round's finding; the merges and the
+saves under `--dry-run` are skipped by the command on its mode, since
+the merge is a local write with no interpreter of its own, a branch in
+the command where the `WriteMode` haddock speaks of the interpreter's
+guarantee alone; git's answer naming the remote ref is the push's
+read-back); "`commit` commits the named paths alone, refuses what a
+commit by path cannot do, and reads the commit back" (its Doubt on a
+term a commit-msg hook adds is met for the merge commits: each one the
+run makes is read back for every profile's terms and the built-in ones
+before the push, a hit ending that pull request, exit 1); "A branch
 that adds a file whose name matches the profile's scratch patterns fails
 `scan` and is refused by `pr open`" (its Doubt on a single-branch clone
 met by the explicit refspecs, with a test; its refusal of raising the
@@ -10437,13 +10463,14 @@ line and names the fetch of a branch base" (`fetchBaseNext` reused, and
 the outcome is `NoMergeBaseHere`, since `OpenRefusal` holds
 `NoMergeBase`).
 
-What the build leaves out of the ask, with the ground (An issue's
-design, part 3): the wait inside the command, since the `Updated` line's
-next command is `watch N --wait`, whose `behind` item fires again on a
-new base move (what exists does it); the shared order of pull requests
-across lanes, #64's ask, and the refusal of an update out of that order,
-filed as #82 blocked by #64, on no ground of the three (the part waits
-on another open issue's build, a case the pages do not name); `watch`
+What the build leaves out of the ask, with the ground
+(`docs/agents/process.md`, An issue's design, part 3): the wait inside
+the command, since the `Updated` line's next command is `watch N
+--wait`, whose `behind` item fires again on a new base move (what exists
+does it); the shared order of pull requests across lanes, #64's ask,
+and the refusal of an update out of that order, filed as #82 blocked by
+#64, on none of the three grounds that part names (the part waits on
+another open issue's build, a case the pages do not name); `watch`
 printing what the base gained, since it prints `pr update N`, which
 prints it (the null stands: no receipt shows an agent at a `behind`
 item not running the printed line).
@@ -10471,4 +10498,22 @@ removed is not listed; after a criss-cross merge `git merge-base`
 answers one of two bases, which the file lists use, while the commit
 lists use ranges from `HEAD`; a caller that runs the printed `pr update
 N` line without reading the show merges unread, which no form of the
-gate prevents.
+gate prevents; a kill between a show's save and the print loses a show
+that the next call then merges, the window being the render alone (the
+saves come after every other step of the run, review round one's
+ruling); a pull request retargeted at another base with its head
+unmoved gets no second `behind` item, the mark being per head, and
+whether GitHub reports `BEHIND` on a closed pull request is UNCHECKED
+(`behindNews` reads no state); a merge commit held for a term stays in
+`HEAD`, so the next call shows it among the commits to push and the one
+after pushes it unless the message was mended, its read-back being of
+the run's own merges alone; under `--dry-run` the base's merge is listed
+when `HEAD` lacks the base's tip, read before the head's merge, which
+may bring it in.
+
+Review round one's reading of `Console.AgentSessionTools.PullInput`: it
+builds the `pr` commands' inputs from values the wiring read and runs
+no IO, a helper beside `Console.AgentSessionTools.Setup`, not a second
+wiring module of the group, so the wiring limit binds
+`Console.AgentSessionTools.Command.Pull` alone and the law line "one
+wiring module per command group" stands as written.

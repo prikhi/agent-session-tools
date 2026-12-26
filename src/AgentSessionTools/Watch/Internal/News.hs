@@ -20,7 +20,7 @@ module AgentSessionTools.Watch.Internal.News
     , threadNews
     , headNews
     , checksNews
-    , mergeNews
+    , mergeableNews
     , behindNews
     , pullStateNews
     , checkSummary
@@ -133,7 +133,7 @@ newsOf bots saved poll = (PullNews {number = poll.number, title = activity.title
                 <> mapMaybe (threadNews poll.polledAt saved) activity.reviewThreads
                 <> maybeToList (headNews poll.polledAt saved activity)
                 <> maybeToList (checksNews poll.polledAt saved activity)
-                <> maybeToList (mergeNews poll.polledAt saved activity.mergeable)
+                <> maybeToList (mergeableNews poll.polledAt saved activity.mergeable)
                 <> maybeToList behind
                 <> maybeToList (pullStateNews poll.polledAt saved activity)
     behind = behindNews poll.polledAt saved activity
@@ -154,7 +154,7 @@ newsOf bots saved poll = (PullNews {number = poll.number, title = activity.title
             , mergeable = case activity.mergeable of
                 MergeableUnknown -> saved.mergeable
                 known -> Just known
-            , behindReportedAt = maybe saved.behindReportedAt (const $ Just activity.headSha) behind
+            , behindReportedHead = maybe saved.behindReportedHead (const $ Just activity.headSha) behind
             }
     markOf comment = ReportedComment {url = comment.url, updatedAt = comment.updatedAt}
     seenThread thread = SeenThread {url = rootUrl thread, resolution = thread.resolution}
@@ -326,8 +326,8 @@ checkSummary seen required =
 -- saves a known value and keeps the seen one under @UNKNOWN@. From
 -- nothing seen and @MERGEABLE@ read, the value; from @MERGEABLE@ seen and
 -- @UNKNOWN@ read, nothing.
-mergeNews :: UTCTime -> WatchState -> MergeableState -> Maybe NewsItem
-mergeNews polledAt saved = \case
+mergeableNews :: UTCTime -> WatchState -> MergeableState -> Maybe NewsItem
+mergeableNews polledAt saved = \case
     MergeableUnknown -> Nothing
     known
         | Just known /= saved.mergeable -> Just NewsItem {at = polledAt, event = MergeableChanged known}
@@ -338,16 +338,21 @@ mergeNews polledAt saved = \case
 -- read at a head that is not the one the last @behind@ item was reported
 -- at (none reported, or another head), the base it is behind at the
 -- poll's time, since GitHub dates no merge state; any other read
--- (@UNKNOWN@ among them, GitHub still computing it), or @BEHIND@ at the
--- head already reported, nothing. The caller marks the head reported
--- when this is news and keeps the mark otherwise. From nothing reported
--- and @BEHIND@ read at head @b@ on base @main@, a @behind@ item naming
--- @main@; from @b@ reported and @BEHIND@ at @b@, nothing; from @b@
--- reported and @BEHIND@ at @c@, the item again.
+-- (@UNKNOWN@ among them: the state cannot currently be determined), or
+-- @BEHIND@ at the head already reported, nothing. The caller marks the
+-- head reported when this is news and keeps the mark otherwise. The mark
+-- is per head: a pull request retargeted at another base with its head
+-- unmoved gets no second item. A conflict is reported from the mergeable
+-- value alone ('mergeableNews'), so @DIRTY@ is not read here. No pull
+-- request state is read: whether GitHub reports @BEHIND@ on a closed one
+-- is unchecked. From nothing reported and @BEHIND@ read at head @b@ on
+-- base @main@, a @behind@ item naming @main@; from @b@ reported and
+-- @BEHIND@ at @b@, nothing; from @b@ reported and @BEHIND@ at @c@, the
+-- item again.
 behindNews :: UTCTime -> WatchState -> PullActivity -> Maybe NewsItem
 behindNews polledAt saved activity = case activity.mergeState of
     MergeBehind
-        | saved.behindReportedAt /= Just activity.headSha ->
+        | saved.behindReportedHead /= Just activity.headSha ->
             Just NewsItem {at = polledAt, event = PullBehind activity.base}
     _ -> Nothing
 

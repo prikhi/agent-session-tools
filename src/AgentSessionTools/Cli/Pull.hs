@@ -76,6 +76,7 @@ import AgentSessionTools.Cli.Internal.PullLine
     , withOpenDryRun
     , withReadyDryRun
     , withTitle
+    , withUpdateDryRun
     )
 import AgentSessionTools.Cli.Internal.PullNumber (numberArgument, numberOf, parsePullNumberRaw)
 import AgentSessionTools.Cli.Internal.Spec (Node, Parse, Spec (..), group, leaf, nonEmptyText, switch, valued)
@@ -106,7 +107,8 @@ pr =
             <> "draft, named by the profile's [scratch] patterns) added; for ready: ours, and a draft) and read "
             <> "back after the write; the file list past "
             <> "gh pr view's 100-file "
-            <> "cut; the base merged into a pull request's branch only after what the base gained was shown. "
+            <> "cut; the base merged into a pull request's branch, and the branch pushed, only after what the base "
+            <> "gained and the commits to push were shown. "
             <> "Typical use: pr open "
             <> "--title T --body FILE after the push; pr ready N when a draft is ready for review; pr body N "
             <> "--current then pr body N FILE to replace a body; pr files N before writing a body that lists the "
@@ -373,46 +375,68 @@ update =
             , help =
                 "Run it when watch prints a behind or a CONFLICTING item, on pull requests N... (none given: the "
                     <> "signed-in user's open pull requests of this repository), to bring each one's base into its "
-                    <> "branch by a local merge in its own worktree, run twice: the first call shows what the base "
-                    <> "gained, the second merges it. GitHub's merge state is read first, and a state other than "
-                    <> "BEHIND or DIRTY is skipped (UNKNOWN: GitHub is still computing it; call again later). Every "
-                    <> "pre-check runs before any write and every refusal prints at once: the pull request open, its "
-                    <> "head in this repository, a worktree here with its head branch checked out, and that worktree "
-                    <> "with no tracked change and no merge or cherry-pick in progress. Then one git fetch --no-tags "
-                    <> "of every base and head branch left, each into origin/<branch> by an explicit refspec (so a "
-                    <> "single-branch clone's too), with no prompt. In each worktree: with no merge base with "
-                    <> "origin/<base> it stops, the next command the fetch that mends a shallow clone; with HEAD "
-                    <> "holding both origin/<base> and origin/<head> and ahead of origin/<head> (a conflict resolved "
-                    <> "and committed) it pushes; holding both and at origin/<head>, it is up to date here. Else, "
-                    <> "unless the state file holds the two tips the fetch read, it prints what the base gained since "
-                    <> "the merge base, saves it with the two tips in the state file and merges nothing: the remote "
-                    <> "branch's commits HEAD lacks, the base's commits HEAD lacks (first parent, newest first), "
-                    <> "every file the base changed, each marked when the branch changed it too and when the "
-                    <> "profile's [repository] rule-paths names it, and the definitions the base added or changed in "
-                    <> "the files the profile's [repository] definitions name (without either key the report says "
-                    <> "that check did not run), the blocks cut at "
+                    <> "branch by a local merge in its own worktree, run twice: the first call, which prints what the "
+                    <> "base gained and the commits to push, merges and pushes nothing; the second merges and pushes. "
+                    <> "A pull request not open is refused first. Then GitHub's merge state is read, and a pull "
+                    <> "request whose merge state is neither BEHIND nor DIRTY (in conflict with the base) is skipped: "
+                    <> "GitHub reads it as not behind, or, at UNKNOWN, cannot determine it yet (call again later). "
+                    <> "Over the pull requests left, every pre-check runs before any write and every refusal prints "
+                    <> "at once: the head in this repository, a worktree here with the head branch checked out, and "
+                    <> "that worktree with no tracked change and no merge or cherry-pick in progress. Then one git "
+                    <> "fetch --no-tags of every base and head branch left, each into origin/<branch> by an explicit "
+                    <> "refspec, so a single-branch clone's origin/<branch> moves as well, with git's own terminal "
+                    <> "prompt off (ssh or an askpass program may still prompt). In each worktree: with no merge "
+                    <> "base with origin/<base> it stops, its line naming the fetch that deepens a shallow clone; "
+                    <> "with HEAD holding both origin/<base> and origin/<head> and at origin/<head>, it is up to "
+                    <> "date here. Else, unless the state file holds the two tips the fetch read (origin/<base> and "
+                    <> "origin/<head>) and the worktree's HEAD, it prints what the base gained since the merge base "
+                    <> "and saves it with the tips and HEAD, merging and pushing nothing: the commits on HEAD that "
+                    <> "origin/<head> lacks (which the push sends), origin/<head>'s commits HEAD lacks, the base's "
+                    <> "commits HEAD lacks (first parent, newest first), every file the base changed, each marked "
+                    <> "when the branch (HEAD or origin/<head>) changed it too and when the profile's [repository] "
+                    <> "rule-paths names it, and the definitions the base added or changed in the files the "
+                    <> "profile's [repository] definitions name (a definition the base removed is not listed; a "
+                    <> "removal alone marks the nearest definition above it; without either key the report says that "
+                    <> "check did not run). The printed lists of what the base gained are cut at "
                     <> show gainedShown
-                    <> " characters on a line boundary, the whole in the state file and under --json. Read it, then "
-                    <> "run the next command, pr update N...: with the same two tips fetched it merges origin/<head> "
-                    <> "first when HEAD lacks it, then origin/<base> (git merge --ff --no-edit, the hooks run), and "
-                    <> "pushes the branch, never forced, the pre-push hook run; a base that moved since is shown "
-                    <> "again, never merged unread. A merge that stops on a conflict names the unmerged paths and "
-                    <> "leaves the merge in progress, never pushed: resolve each path, git add it and git commit, "
-                    <> "then pr update N again to push; or git merge --abort. After a push the next command is watch "
-                    <> "N --wait. One line per pull request: updated, up to date, skipped with the state, shown, a "
-                    <> "conflict with its paths, a merge declined or a push refused with git's output, or no merge "
-                    <> "base. Nothing posts through GitHub's API; the fetch and the push are git's, so the show is "
-                    <> "the dry run. The request count per run below is one pull request named, merged and pushed: "
-                    <> "its read, the fetch and the push; a skipped one costs its read alone, a shown one its read "
-                    <> "and the fetch; each further one adds its read and its push; none named adds 1 per 100 open "
-                    <> "pull requests."
+                    <> " characters on a line boundary over every pull request: each one's head part (its rule "
+                    <> "files, the files both sides changed and the commits to push or merge first) prints whole "
+                    <> "first, the rest after; the lines left out are in the state file, and a pull request whose "
+                    <> "head part does not fit is not saved and is shown again. Read it, then run the next command, "
+                    <> "pr update N...: with the same tips and HEAD it merges origin/<head> first when HEAD lacks "
+                    <> "it, then origin/<base> (git merge --ff --commit --no-squash --no-edit, the hooks run), reads "
+                    <> "each merge commit's message back for every profile's private terms and the attribution terms "
+                    <> "(a hit stops that pull request before its push), and pushes the branch, never forced, the "
+                    <> "pre-push hook run; a base or a HEAD that moved since is shown again, never merged or pushed "
+                    <> "unread. A merge that stops on a conflict names the unmerged paths and leaves the merge in "
+                    <> "progress, never pushed: resolve each path, git -C <worktree> add -- <path> and git -C "
+                    <> "<worktree> commit --no-edit end the merge, and pr update N then shows what is left and the "
+                    <> "commits to push; or git -C <worktree> merge --abort; the line prints each command whole. "
+                    <> "After a push the next command is watch N --wait, when no show or missing merge base comes "
+                    <> "first. One line per pull request: updated, up to date, skipped with the state, shown, a "
+                    <> "conflict with its paths, a merge declined or a push refused with git's output, a term in a "
+                    <> "merge commit, or no merge base. Nothing posts through GitHub's API; the push is git's. "
+                    <> "--dry-run runs every read, the fetch (it writes the remote-tracking refs alone) and every "
+                    <> "pre-check, then merges nothing, pushes nothing and saves no state file: the report names each "
+                    <> "show it would print and each merge and push it would make. The request count per run below "
+                    <> "is one pull request named, merged and pushed: its read, the fetch and the push; a skipped one "
+                    <> "costs its read alone, a shown one its read and the fetch; each further one adds its read "
+                    <> "and, when pushed, its push; under --dry-run the push makes no request; none named adds 1 per "
+                    <> "100 open pull requests."
             , exits = updateExitHelp
             , requests = updateRequests
             , stateFiles = updateStateFileHelp
-            , start = UpdateLine {numbers = []}
-            , flags = []
+            , start = UpdateLine {numbers = [], mode = Post}
+            , flags =
+                [ switch
+                    ["dry-run"]
+                    ( "Run the reads, the fetch and the pre-checks and report the merges and pushes instead of "
+                        <> "making them"
+                    )
+                    withUpdateDryRun
+                ]
             , arguments = ([], Just numbersArgument)
-            , finish = \_ line -> Right $ PullUpdate UpdateOptions {numbers = line.numbers}
+            , finish = \_ line -> Right $ PullUpdate UpdateOptions {numbers = line.numbers, mode = line.mode}
             }
   where
     numbersArgument =
