@@ -140,9 +140,11 @@ Words these docs use, each defined once:
   user's message in: a user record, a queued-command attachment, an
   enqueue. A subagent: an agent the session delegated to, whose
   transcript lies under the session's `subagents/` dir.
-- The durable homes: this repository, a commit message (its rules the
-  help of `commit`, which commits it) and the pull
-  request body, for every queue, and the tracker for a ticket, where a
+- The durable homes: this repository, a commit message (its subject
+  rule is the Git and gates law's; the terms `commit` refuses in it are
+  the ones its help names; the handoff under The two queues of
+  `docs/agents/process.md` says which command makes the commit) and
+  the pull request body, for every queue, and the tracker for a ticket, where a
   ruling lands and a run resumes from; an issue itself carries its body,
   the assignment, the fixed comments and the labels alone (the fixed
   texts table of `docs/agents/process.md`, The two queues); the run
@@ -154,15 +156,11 @@ Words these docs use, each defined once:
   ticket). A loop: the check, measure or review row that would have caught
   the miss's class (every miss of the same kind, not this one alone).
 - A golden: a stored expected value a test compares a fresh value against.
-- A refusal: a command stopping before any write, returned, exit 3, the
+- A refusal: a command declining before any write, returned, exit 3, the
   caller's to fix. A rejection: GitHub's own refusal of a write it was
   sent (`Rejected`, a 409 or a 422), exit 3 as a refusal is, since nothing
   was written; what else exits 3 is the row for exit 3 of the exit table
-  of `docs/agents/cli.md` (Exit codes). A decline: a write git ran and
-  did not take, exiting nonzero (a hook failed, or git refused),
-  returned in the report with git's output, exit 1 (`commit`'s
-  `Decline`); neither a refusal, which comes before any write,
-  nor a rejection, which is GitHub's. A failure: a read or a write the
+  of `docs/agents/cli.md` (Exit codes). A failure: a read or a write the
   tool could not make, returned in `Either` and rendered once by the wiring. The stop line: the
   stderr line a command prints when it refuses or errors, in the one form
   every command uses, one line per refusal when a command refuses on
@@ -505,20 +503,44 @@ Checked by: the suite; review.
   edit.
 - A diff stat is read after a structural edit; an unexpected deletion is
   investigated.
-- A merge from the base runs through `pr update` where it serves (a pull
-  request open, its branch in a worktree of the checkout): the command
-  shows what the base gained, merges the remote head and the base, and
-  pushes after a clean merge; a merge outside a pull request is made by
-  hand. Either merge is read both ways: what of theirs breaks ours, and
-  what our branch added that their new code should now use, the
-  session's read after the command's show; a change needed either way
-  goes in the merge commit of a hand merge, and in a commit after the
-  merge under `pr update`, since the command's merge commit is git's
-  own, named in its message either way.
-  Conflict markers are counted by grep, never eyeballed, in this order,
-  whole for a hand merge, and under `pr update` after the command's
-  conflict stop alone, where the session resolves each path, counts the
-  markers and commits the merge by the command's next line:
+- A merge from the base runs through `pr update` where the command
+  serves: a pull request open and reported behind its base or in
+  conflict, its branch checked out in the checkout or in one of its
+  worktrees (the main checkout is one), and no tracked change there (a
+  tracked change is committed or stashed first); the one home of the
+  command's conditions, its skips and its refusals is the `pr update`
+  bullet under Writes of `docs/agents/cli.md`. The invocation is
+  `agent-session-tools pr update N`: the first call shows what the base
+  gained, and the next call merges `origin/<head>` (the pull request's
+  branch as the remote holds it), then the base, and pushes after a
+  clean merge. A merge the command skips or refuses (another merge
+  state, a head in another repository, no worktree holding the branch),
+  and a merge outside a pull request, is made by hand: `git fetch
+  origin`, then `git merge origin/<base>`, `<base>` the profile's
+  default base. A clean merge the command pushed ran no gate, so the
+  session's gate after the update is this law's gate line, as for any
+  change the tree took. Either merge is read both ways: what of theirs
+  breaks ours, and what our branch added that their new code should now
+  use. The first direction is read in the command's show, or, for a
+  hand merge, in `git log <merge base>..origin/<base>` (`git merge-base
+  HEAD origin/<base>` gives the merge base); the second in the branch's
+  own diff against the merged base. A change needed either way goes in
+  a commit after the merge, under either path, named in that commit's
+  message: the command's merge commit is git's own, and a hand merge's
+  commit takes git's own merge message and stages only the merge's own
+  files (the pathspec bullet above). Conflict markers are counted by
+  grep, never eyeballed, in this order. Every step below applies to a
+  hand merge. Under `pr update` the steps apply after the command's
+  conflict stop alone: the session resolves each path and commits the
+  merge by the next-command line the stop prints (`git -C <worktree>
+  add -- <paths>`, then `git -C <worktree> commit --no-edit`), which is
+  step 1; then it runs steps 2 to 5 over that merge commit (a merge of
+  `origin/<head>` the command made before the stop is already committed
+  and clean); and step 6's push is the command's: `pr update N` called
+  again shows what is left to merge and the commits to push, and the
+  call after it merges the rest and pushes. A clean merge the command
+  made needs no count, since git writes a marker only where a merge
+  stops:
   1. the merge is committed (the one commit that takes no pathspec,
      above);
   2. each file the merge commit touched and still holds is listed:
@@ -531,12 +553,14 @@ Checked by: the suite; review.
      underline of exactly seven `=` is a known false hit;
   4. a count above zero is read in place (the same pattern with `-n`);
   5. a marker found is mended by an amend of that unpushed merge:
-     `git add -- <the mended files>`, then `git commit --amend --no-edit`
-     (a merge's commit, which takes no pathspec); this amend of an
-     unpushed merge commit is the one amend this law makes, and the
-     "never a bare `git commit --amend`" of `docs/agents/cli.md` and the
-     README is said of a commit `commit` made (its exit-5 recovery), so
-     the two read as one; then the list of step 2
+     `git status --short` is read first, so only the mended files are
+     staged, then `git add -- <the mended files>`, then `git commit
+     --amend --no-edit` (a merge's commit, which takes no pathspec);
+     this amend of an unpushed merge commit is the one amend this law
+     makes, and the "never a bare `git commit --amend`" of the `commit`
+     bullet of `docs/agents/cli.md` and of the README speaks of a
+     commit `commit` made (the recovery after `commit`'s exit 5), so
+     this law and that line do not conflict; then the list of step 2
      is run again on the amended merge and every file it lists is counted
      again;
   6. the merge is pushed only after every count reads zero or is the known
@@ -598,13 +622,18 @@ The rules in full, with the exit table, are in `docs/agents/cli.md`.
 - The exit codes in every `--help`.
 - Every timed wait goes through the `Clock` effect.
 - No AI attribution trailer or attribution line anywhere: not in a commit, a
-  pull request or a file; the scan and the pull-request pre-checks (the
-  checks a writing command runs before it posts) refuse both (a refusal,
-  the Words list: exit 3, before any write); `pr update`'s check reads,
-  before each push, the commits on `HEAD` that no `origin/*` ref holds
-  and holds the push on a hit (exit 1, after the merges); `commit`'s
-  pre-checks of its message refuse both (exit 3), and its read-back
-  reports either one found in the message as committed (exit 5). The
+  pull request or a file. Each check says it by its own word: the scan
+  reports a hit as its verdict (exit 1; the pre-push hook then refuses
+  the push); the pull-request pre-checks (the checks a writing command
+  runs before it posts) refuse (exit 3, before any write); `pr update`'s
+  check reads, before each push, the commits on `HEAD` that no
+  `origin/*` ref holds and makes no push on a hit (exit 1; under
+  `--dry-run`, and in a run that merges nothing, the fetch is the only
+  write before it, else the merges come before it; its line names the
+  commits to reword by hand: the `pr update` bullet of
+  `docs/agents/cli.md`); `commit`'s pre-checks refuse a message holding
+  either (exit 3), and its read-back reports either one found in the
+  committed message (exit 5). The
   terms for both are built into the tool (their text lives in
   `AgentSessionTools.Private`, not in a profile). An allow entry, a `[[private.allow]]` table of the
   profile in use, allows one of that profile's own terms in the tracked
@@ -674,8 +703,7 @@ fourmolu.yaml               the formatter's settings (column limit 120)
 profiles/example.toml       every profile key with its meaning; the suite's fixture and CI's profile
 app/Main.hs                 the executable: calls Console.AgentSessionTools.Main.run and nothing else
 src/AgentSessionTools/      the library's AgentSessionTools.* modules; each module's header says what it holds
-src/Console/                the library's wiring modules: Main's dispatch table, one module per command group under Command/,
-                            and the helpers beside them (Setup, Stack, Print, Finish, PullInput)
+src/Console/                the library's wiring modules: Main's dispatch table, one module per command group
 test/                       one tasty suite; test/Main.hs lists the groups
 test/ModuleRulesTest.hs     the module rules: the headers, the fences, the limits
 test/fixtures/github/       GitHub replies with neutral values, captured, derived or written in a documented shape
