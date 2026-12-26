@@ -230,6 +230,11 @@ data World = World
     -- ^ Every GitHub call fails so.
     , failOn :: FakeCall -> Maybe ApiFailure
     -- ^ One kind of call failing while the rest answer.
+    , callFailures :: [Maybe ApiFailure]
+    -- ^ What the successive GitHub calls do, in order, each call taking
+    -- one: 'Nothing' answers as the rest of the world says, a failure
+    -- fails the call; once the list is spent every call answers as the
+    -- rest of the world says.
     }
 
 
@@ -275,6 +280,7 @@ emptyWorld =
         , checkout = Nothing
         , blockedBy = Nothing
         , failOn = const Nothing
+        , callFailures = []
         }
 
 
@@ -657,13 +663,21 @@ runFake world program = do
     pure (result, world', reverse calls)
 
 
--- | Log the call, then answer from the world unless it is blocked or that
--- call fails.
+-- | Log the call and take its entry of 'callFailures', then answer from
+-- the world unless it is blocked, that entry fails it, or that call
+-- fails.
 answer :: (FakeState es) => FakeCall -> (World -> Either ApiFailure a) -> Eff es (Either ApiFailure a)
 answer call reply = do
     modify (call :)
     world :: World <- get
-    pure $ maybe (maybe (reply world) Left $ world.failOn call) Left world.blockedBy
+    let (scripted, rest) = case world.callFailures of
+            next : later -> (next, later)
+            [] -> (Nothing, [])
+    modify $ \held -> held {callFailures = rest}
+    pure $ case (world.blockedBy, scripted) of
+        (Just failure, _) -> Left failure
+        (Nothing, Just failure) -> Left failure
+        (Nothing, Nothing) -> maybe (reply world) Left $ world.failOn call
 
 
 -- | The world's local disk.

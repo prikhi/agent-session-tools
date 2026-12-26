@@ -21,7 +21,12 @@ wait on the fake clock (woken by an approval, and by the pull request
 going behind its base; the bound with the held
 items, exit 4, the waits' sum, the remainder; every item under @--wake
 all@; nothing open ending the wait at once; a mixed set waiting on; a
-standing red not waking, a second red and a head move waking), @--since@
+standing red not waking, a second red and a head move waking; a read that
+fails for the network or a server error read again at the next poll,
+the held items kept and the read logged, and ending the wait with its
+failure only at the bound, never as nothing open; the search read again
+the same way; a failure that will not pass, and a single poll, ending at
+once), @--since@
 widening the window and never narrowing it, a never-reported item
 revealed after a poll, the saved start the whole second before the
 poll's, the request counts against the fakes' calls, the failures with
@@ -107,7 +112,7 @@ import AgentSessionTools.GitHub.Checks
     )
 import AgentSessionTools.GitHub.Effect.Activity (Activity)
 import AgentSessionTools.GitHub.Effect.Pulls (Pulls, pullPath)
-import AgentSessionTools.GitHub.Failure (ApiFailure (..))
+import AgentSessionTools.GitHub.Failure (ApiFailure (..), TransportProblem (..))
 import AgentSessionTools.GitHub.Fake (runActivityFake, runPullsFake)
 import AgentSessionTools.GitHub.Pull (PullState (..))
 import AgentSessionTools.GitHub.Types
@@ -123,7 +128,7 @@ import AgentSessionTools.GitHub.Types
     , Url (..)
     )
 import AgentSessionTools.Golden (assertGolden)
-import AgentSessionTools.Log (Log)
+import AgentSessionTools.Log (Log, LogEvent (..), ReadAgainData (..), WaitedRead (..))
 import AgentSessionTools.Profile (ProfileName (..))
 import AgentSessionTools.Render (renderWatch)
 import AgentSessionTools.State (StateDir (..), StateFailure (..), StateProblem (..), decodeStateFile, encodeStateFile)
@@ -328,6 +333,89 @@ waitTests =
         let (again, _, _, waits') = watchOn after $ input [9] Nothing bounded
         reportAgain <- assertRight again
         (reportAgain.pulls, reportAgain.ending, waits') @?= ([], BoundElapsed $ Seconds 120, [60, 60])
+    , testCase "a read that fails for the network is read again at the next poll: the held items kept, logged" $ do
+        let failing = (waitWorld [activity9Of [], approved]) {callFailures = [Nothing, Just refused]}
+            ((result, _, calls, waits), events) = watchLoggedOn failing $ input [9] Nothing decisions
+        report <- assertRight result
+        report.ending @?= Woke
+        map kindsOf report.pulls @?= [["comment", "checks", "mergeable", "review"]]
+        waits @?= [60, 60]
+        calls @?= replicate 3 (GotActivity (PullNumber 9) firstWindowStart)
+        events
+            @?= [readAgain9 refused, StateWritten $ file 9]
+    , testCase "a server error at every read: read again to the bound, then the wait ends with it, nothing written" $ do
+        let failing = (waitWorld [activity9Of []]) {failOn = serverErrorOn isActivityRead}
+            ((result, after, calls, waits), events) = watchLoggedOn failing $ input [9] Nothing decisions
+            unread = ActivityUnread ActivityUnreadData {number = PullNumber 9, failure = ServerError 502}
+        result @?= Left unread
+        exitCode (watchErrorExit unread) @?= exitCode Unreachable
+        waits @?= replicate 3 60
+        length calls @?= 4
+        events @?= replicate 3 (readAgain9 $ ServerError 502)
+        Map.lookup (file 9) after.disk @?= Nothing
+    , testCase "a failed read is never taken for a close: beside a merged pull request the wait runs to the bound" $ do
+        let merged8 = pullActivity 8 Merged (fullSha "d") MergeableUnknown [] [] [] [] []
+            mixed =
+                emptyWorld
+                    { activity = Map.fromList [((repository, PullNumber 8), merged8)]
+                    , activityReads = Map.fromList [((repository, PullNumber 9), [activity9Of []])]
+                    , disk = Map.fromList [(file 8, stateBytesOf $ settledState Merged "d")]
+                    , callFailures = [Nothing, Just refused]
+                    }
+            (result, _, _, waits) = watchOn mixed $ input [8, 9] Nothing decisions
+        report <- assertRight result
+        (report.ending, waits) @?= (BoundElapsed $ Seconds 180, replicate 3 60)
+        map kindsOf report.pulls @?= [["comment", "checks", "mergeable"]]
+    , testCase "woken while a read failed: that pull request saved at its last read that answered, or not at all" $ do
+        let quiet8 = pullActivity 8 Open (fullSha "d") MergeableUnknown [] [] [] [] []
+            twoWorld =
+                emptyWorld
+                    { activityReads =
+                        Map.fromList
+                            [ ((repository, PullNumber 8), [quiet8])
+                            , ((repository, PullNumber 9), [activity9Of [], approved])
+                            ]
+                    }
+            failingSecond = twoWorld {callFailures = [Nothing, Nothing, Just refused]}
+            (woken, after, _, waits) = watchOn failingSecond $ input [8, 9] Nothing decisions
+        report <- assertRight woken
+        (report.ending, waits) @?= (Woke, [60])
+        saved8 <- stateOn after 8
+        saved9 <- stateOn after 9
+        (saved8.since, saved9.since) @?= (Just $ justBefore $ utc 9 0, Just $ justBefore $ utc 9 1)
+        let never8 = twoWorld {failOn = serverErrorOn (== GotActivity (PullNumber 8) firstWindowStart)}
+            (wokenAgain, afterAgain, _, _) = watchOn never8 $ input [8, 9] Nothing decisions
+        reportAgain <- assertRight wokenAgain
+        (reportAgain.ending, map (.number) reportAgain.pulls) @?= (Woke, [PullNumber 9])
+        Map.lookup (file 8) afterAgain.disk @?= Nothing
+    , testCase "a failure that will not pass ends the wait at once: a number GitHub does not have, no wait" $ do
+        let (result, _, calls, waits) = watchOn world $ input [99] Nothing decisions
+            notFound = NotFound $ pullPath repository $ PullNumber 99
+        result @?= Left (ActivityUnread ActivityUnreadData {number = PullNumber 99, failure = notFound})
+        (waits, calls) @?= ([], [GotActivity (PullNumber 99) firstWindowStart])
+    , testCase "a single poll ends on a failure that may pass at once: no wait, no read again" $ do
+        let failing = (waitWorld [activity9Of []]) {callFailures = [Just refused]}
+            ((result, _, calls, waits), events) = watchLoggedOn failing $ input [9] Nothing PollOnce
+        result @?= Left (ActivityUnread ActivityUnreadData {number = PullNumber 9, failure = NoReply ConnectionRefused})
+        (waits, length calls, events) @?= ([], 1, [])
+    , testCase "the search that fails for the network under --wait is read again after the poll interval" $ do
+        let listed = [summary 9 "example-user" Open (utc 8 0)]
+            searched =
+                (waitWorld [activity9Of [], approved])
+                    { mine = Map.fromList [(repository, listed)]
+                    , callFailures = [Just refused]
+                    }
+            ((result, _, calls, waits), events) = watchLoggedOn searched $ input [] Nothing decisions
+        report <- assertRight result
+        report.ending @?= Woke
+        waits @?= [60, 60]
+        calls @?= [ListedMyOpenPulls, ListedMyOpenPulls] <> replicate 2 (GotActivity (PullNumber 9) firstWindowStart)
+        take 1 events @?= [ReadAgain ReadAgainData {reading = OpenPullsSearch, failure = NoReply ConnectionRefused}]
+    , testCase "a search that fails to the bound ends the wait with its failure: four searches, three waits" $ do
+        let failing = world {failOn = serverErrorOn (== ListedMyOpenPulls)}
+            (result, _, calls, waits) = watchOn failing $ input [] Nothing decisions
+        (result, waits, calls)
+            @?= (Left $ OpenPullsUnlisted $ ServerError 502, replicate 3 60, replicate 4 ListedMyOpenPulls)
     , testCase "--wake all ends the wait on the first poll's new comment: no wait" $ do
         let (result, _, _, waits) = watchOn (waitWorld [activity9Of []]) $ input [9] Nothing everyEvent
         report <- assertRight result
@@ -803,8 +891,20 @@ watchOn = watchOnAt (utc 9 0)
 
 -- | The command on a world, from the time given on the fake clock.
 watchOnAt :: UTCTime -> World -> WatchInput -> Ran (Either WatchError WatchReport)
-watchOnAt start held program =
-    let (((result, waits), _), after, calls) =
+watchOnAt start held = fst . watchLoggedAt start held
+
+
+-- | The command on a world, from 09:00 on the fake clock, with the log
+-- events it emitted, in order.
+watchLoggedOn :: World -> WatchInput -> (Ran (Either WatchError WatchReport), [LogEvent])
+watchLoggedOn = watchLoggedAt (utc 9 0)
+
+
+-- | The command on a world, from the time given on the fake clock, with
+-- the log events it emitted, in order.
+watchLoggedAt :: UTCTime -> World -> WatchInput -> (Ran (Either WatchError WatchReport), [LogEvent])
+watchLoggedAt start held program =
+    let (((result, waits), events), after, calls) =
             runPureEff $
                 runFake held $
                     runFilesFake $
@@ -812,7 +912,30 @@ watchOnAt start held program =
                             runActivityFake $
                                 runLogCollect $
                                     runClockFake start (watch program :: Eff Stack (Either WatchError WatchReport))
-     in (result, after, calls, waits)
+     in ((result, after, calls, waits), events)
+
+
+-- | A server error (502) on every call the test names, every other call
+-- answering: a failure that may pass, which never does.
+serverErrorOn :: (FakeCall -> Bool) -> FakeCall -> Maybe ApiFailure
+serverErrorOn failing call = if failing call then Just $ ServerError 502 else Nothing
+
+
+-- | The network's refused connection: a failure that may pass.
+refused :: ApiFailure
+refused = NoReply ConnectionRefused
+
+
+-- | The log's record of pull request 9's read failing so and read again.
+readAgain9 :: ApiFailure -> LogEvent
+readAgain9 failure = ReadAgain ReadAgainData {reading = PullActivityRead $ PullNumber 9, failure}
+
+
+-- | Whether a call is an activity read.
+isActivityRead :: FakeCall -> Bool
+isActivityRead = \case
+    GotActivity _ _ -> True
+    _ -> False
 
 
 -- | The effects a run on the fakes installs, innermost first.

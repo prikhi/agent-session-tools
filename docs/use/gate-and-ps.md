@@ -133,8 +133,10 @@ exit: 0
 ## The three rules under a tool timeout
 
 1. Set the tool call's timeout to 600000 ms, then wait with `--bound 540`
-   (60 s under the 600 s timeout; a bound at or over 600 is refused, exit
-   2). Exit 4 means the gate still runs: call the `next:` line, whole.
+   (60 s under the 600 s timeout; a bound from 600 to 7200 runs past the
+   timeout, so it is for a call run as a background command alone, and
+   more than 7200 is refused, exit 2). Exit 4 means the gate still runs:
+   call the `next:` line, whole.
    `gate wait NAME` with no `--bound` waits the profile's
    `[gate] bound-seconds` (540 in the example profile), so the `next:`
    line, which names no bound, stays under the timeout while that key is

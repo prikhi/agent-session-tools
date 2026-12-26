@@ -4,7 +4,8 @@ choices here: the numbers are the spec's rest argument (watch has no
 positional one), zero or more, each through the shared pull number
 parser; @--since TIME@ is RFC 3339 with a zone (@Z@ or an offset),
 through the shared @--since@ parse ("AgentSessionTools.Cli.Internal.Spec");
-@--bound@ goes through the bound rule every wait shares; @--bound@ or
+@--bound@ goes through the bound rule every wait shares (at most
+'AgentSessionTools.Cli.Internal.Spec.longestBound'); @--bound@ or
 @--wake@ without @--wait@ is refused, naming @--wait@.
 -}
 module AgentSessionTools.Cli.Watch
@@ -121,7 +122,11 @@ watch =
                         <> "poll that finds no watched pull request open ends it at once, exit 0. Call it as one "
                         <> "foreground command with your command timeout at the ceiling ("
                         <> show (harnessCeiling.unSeconds * 1000)
-                        <> " ms)"
+                        <> " ms), or, with --bound at or over "
+                        <> show harnessCeiling.unSeconds
+                        <> ", as one background command. Under it a read that fails for the network or a server "
+                        <> "error (5xx) is read again at the next poll, and the wait ends with that failure, exit 6, "
+                        <> "only when the bound comes first"
                     )
                     withWait
                 , valued

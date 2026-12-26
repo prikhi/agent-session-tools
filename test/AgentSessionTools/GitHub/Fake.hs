@@ -28,6 +28,7 @@ module AgentSessionTools.GitHub.Fake
     , runRunWritesFake
     ) where
 
+import Data.Foldable (traverse_)
 import Data.Text (Text)
 import Effectful (Eff)
 import Effectful.Dispatch.Dynamic (interpret_)
@@ -225,7 +226,8 @@ runPullWritesFake = interpret_ $ \case
 -- | Answer from the world: the three reads answer from the one held
 -- activity of the pull request (the next of its scripted reads when the
 -- world holds one, else its held activity), the activity read alone
--- consuming a scripted read, the last repeating. The activity read cuts
+-- consuming a scripted read, and only when it answers, the last
+-- repeating. The activity read cuts
 -- the comments at the window; the conversation read answers the
 -- comments, reviews and threads whole; the checks read answers the facts
 -- and the checks; the branches read answers the world's held branches
@@ -238,7 +240,9 @@ runActivityFake = interpret_ $ \case
             case activityFor (repository, number) world of
                 Nothing -> Left $ NotFound $ pullPath repository number
                 Just found -> Right found {comments = within $ cutAtWindow since found.comments}
-        modify $ consumeRead (repository, number)
+        -- A read that failed answered nothing, so the script waits for
+        -- the next read.
+        traverse_ (\_ -> modify $ consumeRead (repository, number)) held
         pure held
     GetConversation repository number -> answer (GotConversation number) $ \world ->
         case activityFor (repository, number) world of

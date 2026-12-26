@@ -5,8 +5,9 @@ call returns (the design document's Shared types block, its failures;
 parsed as the vendor lists them), the problem below HTTP it may wrap
 ('TransportProblem'), the paging problem it may wrap ('PagingProblem'),
 one line for each and a rejection's words for a stop line
-('rejectedWords'), the exit a failure stands for ('apiFailureExit'), and
-the class of a failed write ('WriteFailureClass', from
+('rejectedWords'), the exit a failure stands for ('apiFailureExit'),
+whether a failure may pass on its own ('transientFailure'), and the
+class of a failed write ('WriteFailureClass', from
 'writeFailureClass'): refused or not taken, so nothing was written, or
 unanswered, so the write may have landed.
 -}
@@ -22,6 +23,7 @@ module AgentSessionTools.GitHub.Failure
     , describeApiFailure
     , rejectedWords
     , apiFailureExit
+    , transientFailure
     , WriteFailureClass (..)
     , writeFailureClass
     , TransportProblem (..)
@@ -235,6 +237,28 @@ apiFailureExit = \case
     PagingBroken _ -> Unreachable
     GraphQLErrors _ -> Unreachable
     Rejected _ -> Refused
+
+
+-- | Whether a failure may pass on its own, so the same read a little
+-- later may answer: the network gave no reply ('NoReply'), or GitHub's
+-- server failed ('ServerError', a 5xx). Every other failure says
+-- something that a read again does not change: the path, the token, the
+-- reply's shape, a rate limit the request layer has already waited out,
+-- or a write GitHub refused. From a 'ServerError' it is true; from a
+-- 'NotFound', false.
+transientFailure :: ApiFailure -> Bool
+transientFailure = \case
+    NoReply _ -> True
+    ServerError _ -> True
+    NotFound _ -> False
+    RateLimited _ -> False
+    Challenged -> False
+    Undecodable _ -> False
+    UnexpectedStatus _ -> False
+    DownloadFailed _ -> False
+    PagingBroken _ -> False
+    GraphQLErrors _ -> False
+    Rejected _ -> False
 
 
 -- | What GitHub did with a write that failed: the one reading a writing

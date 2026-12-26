@@ -553,30 +553,38 @@ wakeTests =
     summaryOf counts redNames newlyRed = CheckSummary {byBucket = Map.fromList counts, red = redNames, newlyRed}
 
 
--- | 'nextWatchStep': the four clauses and their order.
+-- | 'nextWatchStep': the five clauses and their order.
 stepTests :: [TestTree]
 stepTests =
     [ testCase "1: an item woke the wait: report, even at the bound and with nothing open (before both clauses)" $ do
         nextWatchStep (facts began True True) @?= ReportWoke
         nextWatchStep (facts (addUTCTime 180 began) True False) @?= ReportWoke
+        nextWatchStep (facts (addUTCTime 180 began) True True) {unread = True} @?= ReportWoke
     , testCase "2: no watched pull request is open: report, even before the bound (before the bound clause)" $ do
         nextWatchStep (facts began False False) @?= ReportNothingOpen
         nextWatchStep (facts (addUTCTime 180 began) False False) @?= ReportNothingOpen
-    , testCase "3: the time waited reached the bound: report on the bound" $ do
+    , testCase "2: a read that failed is never taken for a close: nothing read open beside it waits on" $ do
+        nextWatchStep (facts began False False) {unread = True} @?= PollAfter 60
+        nextWatchStep (facts (addUTCTime 180 began) False False) {unread = True} @?= ReportUnread
+    , testCase "3: the bound reached with a read failed at this poll: report the failure, not the bound" $ do
+        nextWatchStep (facts (addUTCTime 180 began) False True) {unread = True} @?= ReportUnread
+        nextWatchStep (facts (addUTCTime 181 began) False True) {unread = True} @?= ReportUnread
+    , testCase "4: the time waited reached the bound: report on the bound" $ do
         nextWatchStep (facts (addUTCTime 180 began) False True) @?= ReportBound
         nextWatchStep (facts (addUTCTime 181 began) False True) @?= ReportBound
-    , testCase "4: else poll again after the interval, or after what is left to the bound when that is shorter" $ do
+    , testCase "5: else poll again after the interval, or after what is left to the bound when that is shorter" $ do
         nextWatchStep (facts began False True) @?= PollAfter 60
         nextWatchStep (facts (addUTCTime 120 began) False True) @?= PollAfter 60
         nextWatchStep (facts (addUTCTime 121 began) False True) @?= PollAfter 59
         nextWatchStep (facts began False True) {bound = Seconds 30} @?= PollAfter 30
+        nextWatchStep (facts (addUTCTime 121 began) False True) {unread = True} @?= PollAfter 59
     , testCase "a first poll started after the wait began still waits: the remainder, never a report at once" $
         nextWatchStep (facts (addUTCTime 1 began) False True) {bound = Seconds 60} @?= PollAfter 59
     ]
   where
     began = utc 9 0
     facts time woke anyOpen =
-        WaitFacts {bound = Seconds 180, interval = Seconds 60, began, polledAt = time, woke, anyOpen}
+        WaitFacts {bound = Seconds 180, interval = Seconds 60, began, polledAt = time, woke, anyOpen, unread = False}
 
 
 -- | A review by the human in the state, for the wake rule.

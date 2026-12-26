@@ -5,8 +5,8 @@ a value that breaks its rule is an error naming the key. The
 @ProfileFile@ newtype keeps the TOML instance off the domain types. The
 key names of the tables a command requires ('watchKeys', 'checksKeys',
 'gateKeys', 'transcriptKeys', 'censusKeys'), the harness's ceiling on
-one foreground command ('harnessCeiling') and the bound's one rule
-('parseBound') live here beside the reader of the keys they rule.
+one foreground command ('harnessCeiling') and the rule of a profile's
+bound ('parseBound') live here beside the reader of the keys they rule.
 -}
 module AgentSessionTools.Profile.Internal.Toml
     ( parseProfile
@@ -431,8 +431,10 @@ harnessCeiling :: Seconds
 harnessCeiling = Seconds 600
 
 
--- | A wait's bound: seconds above zero, under 'harnessCeiling'; the one
--- rule for the profile's @bound-seconds@ keys and for @--bound SECS@.
+-- | A profile's bound: seconds above zero, under 'harnessCeiling'; the
+-- rule for the profile's @bound-seconds@ keys, the bound of a plain call,
+-- which is a foreground one (a call's @--bound SECS@ has its own rule,
+-- @parseBoundFlag@ in "AgentSessionTools.Cli.Internal.Spec").
 parseBound :: Integer -> Either Text Seconds
 parseBound number = do
     seconds <- positive number

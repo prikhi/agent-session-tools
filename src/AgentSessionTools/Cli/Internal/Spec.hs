@@ -8,7 +8,8 @@ own list, its request count and the state files it reads; 'toolVersion'
 is the text @--version@ prints. A flag is built by 'switch' (yes or no)
 or 'valued' (a value through a 'Parse'); 'nonEmptyText' is the 'Parse'
 of a text that is not empty. Three shared parses live here: 'parseBoundFlag',
-a wait's @--bound SECS@ with its help ('boundHelp'); 'parseSince',
+a wait's @--bound SECS@ (at most 'longestBound') with its help
+('boundHelp'); 'parseSince',
 the parse of a @--since TIME@ flag, RFC 3339 with a zone, with the two
 forms its help and its refusal show ('sinceForms'); and
 'parseSessionRaw', the parse of a @SESSION@ word (a session id, or a
@@ -25,6 +26,7 @@ module AgentSessionTools.Cli.Internal.Spec
     , switch
     , nonEmptyText
     , parseBoundFlag
+    , longestBound
     , boundHelp
     , parseSince
     , sinceForms
@@ -68,7 +70,7 @@ import Data.Text qualified as T
 import AgentSessionTools.Cli.Types (Command, CommandLineError (..), Invocation (..), Parsed (..), Shared (..))
 import AgentSessionTools.Exit (Exit, exitCode)
 import AgentSessionTools.GitHub.Types (Seconds (..))
-import AgentSessionTools.Profile (ProfileName (..), harnessCeiling, parseBound)
+import AgentSessionTools.Profile (ProfileName (..), harnessCeiling)
 import AgentSessionTools.Transcript.Types (SessionRef, parseSessionRef)
 import Paths_agent_session_tools (version)
 
@@ -360,15 +362,37 @@ nonEmptyText = \case
     raw -> Right $ T.pack raw
 
 
--- | A wait's @--bound SECS@: not empty, then whole seconds through the
--- profile's bound rule ('parseBound': above zero, under the harness's
--- ceiling); the one parse @gate wait@ and @watch@ share.
+-- | A wait's @--bound SECS@: not empty, then whole seconds from 1 to
+-- 'longestBound', the first clause that fits winning; the one parse
+-- @gate wait@ and @watch@ share. A bound at or over the harness's
+-- ceiling ('harnessCeiling') is taken, since a background command runs
+-- past it, and the help says so ('boundHelp'); the profile's
+-- @bound-seconds@ keys keep the ceiling's rule
+-- ('AgentSessionTools.Profile.parseBound'), since a plain call is a
+-- foreground one. From @600@ it is 600 s; from @7201@, a refusal naming
+-- 7200.
 parseBoundFlag :: Parse Seconds
 parseBoundFlag raw = do
     text <- nonEmptyText raw
     case readMaybe $ T.unpack text of
-        Just number -> first T.unpack $ parseBound number
+        Just number
+            | number < 1 -> Left $ "give a whole number above 0, not " <> show number
+            | number > toInteger longestBound.unSeconds ->
+                Left $
+                    "a bound is at most "
+                        <> show longestBound.unSeconds
+                        <> " s (the longest one script of the agent's harness awaits one command), not "
+                        <> show number
+            | otherwise -> Right $ Seconds $ fromInteger number
         Nothing -> Left $ "give whole seconds, not " <> raw
+
+
+-- | The longest bound a call may give: two hours, the longest the
+-- harness's REPL tool awaits one shell command (its @$@ documents a
+-- timeout of at most 7200000 ms), so a wait run as a background command
+-- ends while the script that awaits it still waits.
+longestBound :: Seconds
+longestBound = Seconds 7200
 
 
 -- | The help of a wait's @--bound SECS@, for the command whose profile
@@ -379,13 +403,19 @@ boundHelp :: String -> Help
 boundHelp table =
     "Report after this many seconds instead of the profile's ["
         <> table
-        <> "] bound-seconds, exit 4. SECS is under "
+        <> "] bound-seconds, exit 4. SECS is at most "
+        <> longest
+        <> ", and under "
         <> ceiling'
         <> " ("
         <> ceiling'
-        <> " s: the most one foreground tool call may run under the agent's harness); more is a usage error, exit 2."
+        <> " s: the most one foreground tool call may run under the agent's harness) unless the call runs as a "
+        <> "background command; more than "
+        <> longest
+        <> " is a usage error, exit 2."
   where
     ceiling' = show harnessCeiling.unSeconds
+    longest = show longestBound.unSeconds
 
 
 -- | The two forms a @--since TIME@ takes, as its help and its refusal

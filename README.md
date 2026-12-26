@@ -122,9 +122,12 @@ Eleven commands exist today:
   newly red, a conflict, the pull request behind its base, a close or a
   merge) or any item (`--wake all`),
   under a bound (`--bound SECS`), exits 4 on the bound with the news held
-  so far, and ends at once, exit 0, when no watched pull request is open.
-  Call a wait as the gate's wait is called, one foreground command with the
-  tool timeout at its ceiling:
+  so far, and ends at once, exit 0, when no watched pull request is open;
+  a read that fails for the network or a server error is read again at
+  the next poll, and ends the wait (exit 6) only when the bound comes
+  first. Call a wait as the gate's wait is called, one foreground command
+  with the tool timeout at its ceiling, or, with a bound of 600 s or more
+  (up to 7200), one background command:
   [docs/use/gate-and-ps.md](docs/use/gate-and-ps.md#the-three-rules-under-a-tool-timeout).
 - `pr`: the pull request writes, each after its pre-checks; `open`,
   `ready` and `body` post to GitHub through its API, and `update` pushes

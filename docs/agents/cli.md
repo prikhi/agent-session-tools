@@ -176,23 +176,38 @@ becomes a process code.
     verdict saying so; the last wait before the bound is the remainder,
     so the report comes when the bound has elapsed, and on the bound the
     held news prints under the WARN verdict, the state is saved, and the
-    next line resumes the same wait.
+    next line resumes the same wait; a read that fails for the network
+    or a server error (5xx) is read again at the next poll (the search
+    after the poll interval), the pull request kept as it was and
+    counted open, and the wait ends with that failure (exit 6, nothing
+    written) only when the bound comes with the read still failing; any
+    other failure, and any failure of a single poll, ends it at once.
 - A wait names the event it waits for, has a bound (`--bound SECS`, else
   the profile's `bound-seconds` in the command's table, `[gate]` or
-  `[watch]`) under the harness's 600 s ceiling on one foreground command,
-  ends on the event, and on the bound exits 4 with the state saved, where
-  the command keeps state, so the next call resumes. The ceiling is the
-  harness's own: its Bash tool documents its `timeout` parameter as at
-  most 600000 ms for a foreground command. A bound at or over the ceiling
-  is refused as a usage error (exit 2) naming the ceiling, whether the
-  profile or `--bound` gave it; `--bound`'s help says so. Checked
+  `[watch]`), ends on the event, and on the bound exits 4 with the state
+  saved, where the command keeps state, so the next call resumes. The
+  profile's `bound-seconds` sits under the harness's 600 s ceiling on one
+  foreground command, since a plain call is a foreground one: the ceiling
+  is the harness's own, its Bash tool documenting its `timeout` parameter
+  as at most 600000 ms for a foreground command, and a profile bound at
+  or over it is refused as a usage error (exit 2) naming the ceiling.
+  `--bound SECS` takes 1 to 7200 (two hours, `longestBound`: the
+  harness's REPL tool documents a command's timeout as at most 7200000
+  ms), a bound at or over the ceiling being for a background command
+  alone, as `--bound`'s help says; more than 7200 is refused as a usage
+  error (exit 2) naming 7200. Checked
   through the `Clock` effect: `.hlint.yaml` lets only
   `AgentSessionTools.Clock` call `threadDelay`, so a test runs every
   timed wait on a fixed clock and nothing sleeps.
 - The agent calls a waiting command as one foreground command with the
   harness's command timeout at 600000 ms, and calls again on 4. Settled by
   a spike; its receipts are the entry "The waiting rule is settled by a
-  spike" in `docs/agents/decisions.md`.
+  spike" in `docs/agents/decisions.md`. With `--bound` at or over 600 it
+  calls the command as one background command instead (the harness's
+  Bash tool documents `run_in_background`, and its REPL tool moves a
+  command to the background once the command's own timeout passes),
+  whose end the harness reports; exit 4 then means the long bound
+  elapsed, and the next line resumes the same wait.
 - One wait ends in 6, not 4: `gate launch`'s wait for the record its
   supervisor writes. Nothing resumes that wait (`gate wait` has no record
   to read), so on the bound with the supervisor still live `launch` stops
