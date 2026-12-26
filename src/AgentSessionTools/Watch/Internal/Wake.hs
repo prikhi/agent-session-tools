@@ -14,13 +14,20 @@ module AgentSessionTools.Watch.Internal.Wake
     , untilNextPoll
     ) where
 
+import Data.List.NonEmpty (NonEmpty)
 import Data.Time (NominalDiffTime, UTCTime, diffUTCTime)
 
 import Data.Map.Strict qualified as Map
 
 import AgentSessionTools.GitHub.Checks (allPass)
 import AgentSessionTools.GitHub.Types (MergeableState (..), ReviewState (..), Seconds (..))
-import AgentSessionTools.Watch.Types (CheckSummary (..), NewsEvent (..), ReviewNews (..), WakeRule (..))
+import AgentSessionTools.Watch.Types
+    ( ActivityUnreadData
+    , CheckSummary (..)
+    , NewsEvent (..)
+    , ReviewNews (..)
+    , WakeRule (..)
+    )
 
 
 -- | Whether an item ends a wait under the rule. Under 'EveryEvent' every
@@ -79,9 +86,8 @@ data WaitClock = WaitClock
 
 
 -- | What the watch's wait knows after a poll, from which its next step
--- is decided; @failure@ is what a failed read of the poll holds (the
--- failed pull requests' reads, in number order).
-data WaitFacts failure = WaitFacts
+-- is decided.
+data WaitFacts = WaitFacts
     { clock :: WaitClock
     -- ^ The wait's clock at this step.
     , woke :: Bool
@@ -90,17 +96,18 @@ data WaitFacts failure = WaitFacts
     -- ^ Whether any watched pull request's last known state is open:
     -- what this poll read, or, for one whose read failed, what an
     -- earlier read or its saved state left.
-    , failedRead :: Maybe failure
+    , failedRead :: Maybe (NonEmpty ActivityUnreadData)
     -- ^ The reads of this poll that failed for a reason that may pass
-    -- ('AgentSessionTools.GitHub.Failure.transientFailure'), whose state
-    -- is not known; 'Nothing' when every read answered.
+    -- ('AgentSessionTools.GitHub.Failure.transientFailure'), in number
+    -- order, whose state is not known; 'Nothing' when every read
+    -- answered.
     }
     deriving stock (Eq, Show)
 
 
 -- | What the watch's wait does after a poll (the gate's wait has its
 -- own step sum, 'AgentSessionTools.Gate.Internal.Wait.WaitNext').
-data WatchNext failure
+data WatchNext
     = -- | Report: an item of this poll woke the wait.
       ReportWoke
     | -- | Report: no watched pull request is open, so no item could wake
@@ -109,7 +116,7 @@ data WatchNext failure
     | -- | End with the failure: the bound has elapsed with a read of this
       -- poll failed, so the state the bound's report would save was not
       -- read.
-      ReportFailedRead failure
+      ReportFailedRead (NonEmpty ActivityUnreadData)
     | -- | Report: the bound has elapsed.
       ReportBound
     | -- | Wait this long and poll again: the poll interval, or what is
@@ -131,7 +138,7 @@ data WatchNext failure
 -- poll after 60 s; a step at 09:02:01, after 59 s; a step at 09:03:00,
 -- to report on the bound, or, with a read failed at that poll, to end
 -- with its failure.
-nextWatchStep :: WaitFacts failure -> WatchNext failure
+nextWatchStep :: WaitFacts -> WatchNext
 nextWatchStep facts = case (facts.failedRead, untilNextPoll facts.clock) of
     _ | facts.woke -> ReportWoke
     (Nothing, _) | not facts.anyOpen -> ReportNothingOpen

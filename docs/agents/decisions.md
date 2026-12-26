@@ -11504,8 +11504,9 @@ What was built:
   first) at the step, or when a later read of the same poll fails for a
   reason that will not pass and ends the run, but the one the run ends
   with, which is the stop line. The step (`nextWatchStep`) takes the
-  failed reads as a fact (`WaitFacts failure`, its `failedRead`) and
-  carries them in `ReportFailedRead failure`: an item that wakes the
+  failed reads as a fact (`WaitFacts`'s `failedRead`, the failed pull
+  requests' reads in number order) and carries them in
+  `ReportFailedRead`, so no branch is unreachable: an item that wakes the
   wait wins, the failed reads beside it logged; nothing read open with a
   read failed is no `ReportNothingOpen`, since a failed read is never
   taken for a close; and the bound reached with a read failed at that
