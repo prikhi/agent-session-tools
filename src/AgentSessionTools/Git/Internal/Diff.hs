@@ -1,9 +1,10 @@
 {- | What a diff of two commits prints, parsed: the hunks of @git diff
 -U0@ ('Hunk', each with the lines it adds, 'parseHunks', the read's
 arguments 'hunksArguments' beside it), and a hunk header's counts
-('HunkHeader', 'hunkHeader'), which the added-lines parser of @git log
--p@ ("AgentSessionTools.Git.Internal.Output") reads hunk headers with
-too. Pure.
+('HunkHeader', 'hunkHeader') and a @+++@ header's path ('headerPath'),
+which the added-lines parser of @git log -p@
+("AgentSessionTools.Git.Internal.Output") reads its headers with too.
+Pure.
 -}
 module AgentSessionTools.Git.Internal.Diff
     ( Hunk (..)
@@ -12,6 +13,7 @@ module AgentSessionTools.Git.Internal.Diff
     , parseHunks
     , HunkHeader (..)
     , hunkHeader
+    , headerPath
     ) where
 
 import Data.Maybe (fromMaybe)
@@ -105,15 +107,12 @@ parseHunks = outside Nothing . T.lines
     outside file = \case
         [] -> Right []
         line : rest
-            | Just header <- T.stripPrefix "+++ " line -> outside (fileOf header) rest
+            | Just header <- T.stripPrefix "+++ " line -> outside (headerPath header) rest
             | "@@ " `T.isPrefixOf` line -> do
                 header <- hunkHeader line
                 let (body, after) = hunkBody header.oldCount header.newCount header.newStart rest
                 maybe id (\found -> (hunkOf found header body :)) file <$> outside file after
             | otherwise -> outside file rest
-    fileOf header =
-        let path = fromMaybe header $ T.stripSuffix "\t" header
-         in if path == "/dev/null" then Nothing else Just $ T.unpack path
     hunkOf found header body =
         Hunk {file = found, newStart = header.newStart, newCount = header.newCount, added = body}
     -- A hunk's lines, the old and new counts left and the next new line's
@@ -162,3 +161,20 @@ hunkHeader line = maybe (Left $ "not a hunk header: " <> line) Right $ do
         [start, count] -> (,) <$> number start <*> number count
         _ -> Nothing
     number = readMaybe . T.unpack
+
+
+-- | A @+++@ header's path (what follows @+++ @), less the tab git ends a
+-- spaced path with; 'Nothing' for @/dev/null@ (a deletion's new side).
+-- From @a.hs@ it is @Just "a.hs"@, from @my file.hs@ followed by a tab
+-- @Just "my file.hs"@, and from @/dev/null@ 'Nothing'.
+-- TODO: a path git quotes keeps its quotes and escapes here, and
+-- matchableFile in "AgentSessionTools.Scan.Types" lets no profile's
+-- [[private.allow]] entry match a line under such a header. When a
+-- profile first needs an allow entry for a quoted path, C-unquote the
+-- header here and remove matchableFile's quotedByGit clause in the
+-- same change (the Doubts of the allow entries' decision in
+-- docs/agents/decisions.md).
+headerPath :: Text -> Maybe FilePath
+headerPath header =
+    let path = fromMaybe header $ T.stripSuffix "\t" header
+     in if path == "/dev/null" then Nothing else Just $ T.unpack path

@@ -44,13 +44,12 @@ module AgentSessionTools.Git.Internal.Output
 import Control.Applicative ((<|>))
 import Data.Aeson (FromJSON, ToJSON)
 import Data.List (isPrefixOf)
-import Data.Maybe (fromMaybe)
 import Data.Text (Text)
 import GHC.Generics (Generic)
 
 import Data.Text qualified as T
 
-import AgentSessionTools.Git.Internal.Diff (HunkHeader (..), hunkHeader)
+import AgentSessionTools.Git.Internal.Diff (HunkHeader (..), headerPath, hunkHeader)
 import AgentSessionTools.GitHub.Types (Branch (..), Sha (..), parseBranch, parseSha)
 
 
@@ -276,23 +275,11 @@ patchLines sha = outside Nothing
     outside file = \case
         [] -> Right []
         line : rest
-            | Just header <- T.stripPrefix "+++ " line -> outside (fileOf header) rest
+            | Just header <- T.stripPrefix "+++ " line -> outside (headerPath header) rest
             | "@@ " `T.isPrefixOf` line -> do
                 hunk <- hunkHeader line
                 inHunk file hunk.oldCount hunk.newCount hunk.newStart rest
             | otherwise -> outside file rest
-    -- A +++ header's path, less the tab git ends a spaced path with;
-    -- Nothing for /dev/null.
-    -- TODO: a path git quotes keeps its quotes and escapes here, and
-    -- matchableFile in "AgentSessionTools.Scan.Types" lets no profile's
-    -- [[private.allow]] entry match a line under such a header. When a
-    -- profile first needs an allow entry for a quoted path, C-unquote the
-    -- header here and remove matchableFile's quotedByGit clause in the
-    -- same change (the Doubts of the allow entries' decision in
-    -- docs/agents/decisions.md).
-    fileOf header =
-        let path = fromMaybe header $ T.stripSuffix "\t" header
-         in if path == "/dev/null" then Nothing else Just $ T.unpack path
     -- Inside a hunk: the old and new counts left, and the next new line.
     inHunk file old new next lines'
         | old <= 0 && new <= 0 = outside file lines'
