@@ -86,7 +86,9 @@ data Exit
       -- matches, a write git declined (@commit@'s stage or commit: a
       -- hook failed, or git refused; @pr update@'s merge, on a conflict or
       -- otherwise, or its push), a commit to push holding a term, or no
-      -- merge base here (@pr update@).
+      -- merge base here (@pr update@). For @mutate@: a mutant that
+      -- survived, was flaky or was untested, or an unmutated run that
+      -- failed.
       SubjectFailed
 ```
 

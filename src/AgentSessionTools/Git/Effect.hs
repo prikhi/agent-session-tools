@@ -16,9 +16,12 @@ with their messages or their subjects), and
 the fetch of named branches, a read of the remote that writes the
 remote-tracking refs, with the requests it makes
 ('fetchBranchesRequests'); the two writes a commit of chosen paths
-makes; and the merge of a remote-tracking branch, an update's local
-write. The push is "AgentSessionTools.Git.Push"'s. The interpreter is
-"AgentSessionTools.Git"'s, which re-exports all of this.
+makes; the merge of a remote-tracking branch, an update's local
+write; and the three writes of a worktree of the tool's own (a detached
+worktree added, its tracked files reset to a commit, its untracked
+files cleaned). The push
+is "AgentSessionTools.Git.Push"'s. The
+interpreter is "AgentSessionTools.Git"'s, which re-exports all of this.
 -}
 module AgentSessionTools.Git.Effect
     ( Git (..)
@@ -53,6 +56,9 @@ module AgentSessionTools.Git.Effect
     , commitsBeyond
     , subjectsBeyond
     , mergeRemote
+    , worktreeAddDetached
+    , resetHard
+    , cleanUntracked
     , fetchBranchesRequests
     ) where
 
@@ -78,8 +84,9 @@ import AgentSessionTools.Git.Internal.Status (StatusRow)
 import AgentSessionTools.GitHub.Types (Branch, Sha)
 
 
--- | The git reads, and the local writes of a commit of chosen paths and
--- of an update of a branch.
+-- | The git reads, the local writes of a commit of chosen paths and of
+-- an update of a branch, and the three writes of a worktree of the
+-- tool's own (its add, its reset and its clean).
 data Git :: Effect where
     -- | The checkout root of a directory.
     CheckoutRoot :: FilePath -> Git m (Either GitFailure FilePath)
@@ -148,6 +155,12 @@ data Git :: Effect where
     SubjectsBeyond :: FilePath -> Sha -> Git m (Either GitFailure [RangeCommit])
     -- | Merge @origin/<branch>@ into @HEAD@.
     MergeRemote :: FilePath -> Branch -> Git m (Either GitFailure GitWriteExit)
+    -- | Add a detached worktree of the repository at a path, at a commit.
+    WorktreeAddDetached :: FilePath -> FilePath -> Sha -> Git m (Either GitFailure ())
+    -- | Reset a worktree's index and tracked files to a commit.
+    ResetHard :: FilePath -> Sha -> Git m (Either GitFailure ())
+    -- | Remove a worktree's untracked files and directories.
+    CleanUntracked :: FilePath -> Git m (Either GitFailure ())
 
 
 type instance DispatchOf Git = Dynamic
@@ -366,6 +379,37 @@ subjectsBeyond root head' = send $ SubjectsBeyond root head'
 -- would overwrite) is an answer, not a failure.
 mergeRemote :: (Git :> es) => FilePath -> Branch -> Eff es (Either GitFailure GitWriteExit)
 mergeRemote root branch = send $ MergeRemote root branch
+
+
+-- | Add a worktree of the repository the root is in at the path, its
+-- @HEAD@ detached at the commit (@git worktree add --quiet --detach
+-- --force <path> <sha>@, git-worktree(1)): a second checkout with a
+-- @.git@ file of its own, so git commands run in it reach the worktree,
+-- never the root. @--force@ overrides one refusal on a detached add, a
+-- path registered but missing (a worktree directory removed by hand
+-- stays registered), and no other: a path already there, a locked path
+-- (which needs @--force@ twice, never given) or a worktree git refuses
+-- otherwise fails with git's @fatal:@ line, which names the reason
+-- (@--quiet@ keeps git's progress line off stderr, so that line is the
+-- first).
+worktreeAddDetached :: (Git :> es) => FilePath -> FilePath -> Sha -> Eff es (Either GitFailure ())
+worktreeAddDetached root path sha = send $ WorktreeAddDetached root path sha
+
+
+-- | Reset the worktree at the path to the commit: its index and its
+-- tracked files, every local change to them dropped (@git reset --hard
+-- <sha>@, git-reset(1)); untracked and ignored files stay. A reset git
+-- refuses fails with git's line.
+resetHard :: (Git :> es) => FilePath -> Sha -> Eff es (Either GitFailure ())
+resetHard path sha = send $ ResetHard path sha
+
+
+-- | Remove the untracked files and directories of the worktree at the
+-- path (@git clean -fd@, git-clean(1)); ignored files stay, so a build
+-- tree under an ignored directory survives. A clean git refuses fails
+-- with git's line.
+cleanUntracked :: (Git :> es) => FilePath -> Eff es (Either GitFailure ())
+cleanUntracked = send . CleanUntracked
 
 
 -- | The requests one 'fetchBranches' makes of GitHub, whatever the

@@ -92,6 +92,24 @@ skip-dirs = ["^node_modules$", "snapshot"]
 # code, never here, however a sample spells it.
 make-check = { pattern = "(^|[;&| ])make check", logic = "Makefile" }
 
+[mutate]
+# The command that builds and runs the suite in the worktree `mutate` keeps
+# under the state dir, an argv (the program first). It runs once with no
+# mutant applied, then, per mutant, as many times as the mutant's `repeats`
+# says (once by default); each run's outcome is read from its exit and the
+# lines `failed-test` matches, a run at its limit reads as timed out, and
+# the unmutated run passes on exit 0 alone.
+suite = ["cabal", "test"]
+# A regex (regex-tdfa syntax) matching one line of the suite's output that
+# names a failed test, its first group the test's name (a regex with no
+# group is refused). This value is tasty's leaf line: an indented leaf's
+# name, its padding, then FAIL and tasty's optional timing at the line's
+# end; the leading whitespace keeps cabal's own summary line, `Test suite
+# <name>: FAIL`, which starts at the margin, from matching, and the anchor
+# at the line's end keeps a passing leaf whose own name holds `: FAIL` from
+# matching.
+failed-test = '^[[:space:]]+(.*[^[:space:]]):[[:space:]]+FAIL( \([0-9.]+s\))?$'
+
 [eval]
 # The eval-comment line `eval run` appends and removes, and the program whose
 # exit is the verdict.

@@ -44,13 +44,11 @@ import AgentSessionTools.Process
     , Pid (..)
     , ProcessIdentity (..)
     , StartTicks (..)
-    , ownProcStatPath
-    , parseProcessIdentity
-    , procStatPath
     , runLogged
     , runProcessIO
     , runProgram
     )
+import AgentSessionTools.Process.Identity (ownProcStatPath, parseProcessIdentity, procStatPath)
 import AgentSessionTools.Ps (PsError (..), PsInput (..), PsReport (..), RunningProcess (..), ps, psErrorExit, psExit)
 import AgentSessionTools.Render (renderPs)
 

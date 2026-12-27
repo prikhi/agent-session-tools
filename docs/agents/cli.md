@@ -14,7 +14,9 @@ here, and each says where the repository checks it.
   tool echoes but did not write (a log's tail, a dirty-tree row, a
   process's argv, a body's line, a transcript turn's line, a model's
   name, a subagent's description, a census row's sample or hint, a
-  committed path, a commit's subject, a definition's line, git's output) keeps
+  committed path, a commit's subject, a definition's line, git's output,
+  a failed test's name, a report's path (a log, the worktree, a skipped
+  path, the survivors file)) keeps
   its characters in the text form,
   ASCII or not, except the controls (every one but the tab) and the line
   and paragraph separators, each shown as `?` since it breaks or hides a
@@ -153,17 +155,36 @@ codes; the parse-table test reads every command's `--help`.
 | exit | meaning | what the agent does |
 | --- | --- | --- |
 | 0 | done: the report printed, the gate passed, the write landed as planned | continue |
-| 1 | the subject failed: a red required check, a gate that exited nonzero or vanished, a broken doctor line, a private term found that no `[[private.allow]]` entry of the profile in use allows (see Writes, below), a file the branch adds whose name a `[scratch]` pattern of the profile in use matches (`scan`), a stage or a commit git declined after the pre-checks passed (`commit`: a hook failed, or git refused; the report carries git's output), a pull request's outcome that failed (`pr update`: its Writes bullet below) | read the report and fix the subject |
-| 2 | the call or the profile is what to fix: a usage or profile error, an allow entry naming a path that is not a tracked file the scan reads (a regular or executable file git tracks, or a symbolic link), a call naming a pull request GitHub does not have (`pr ready` refuses first with 3: its one search cannot tell a missing number from another's), or a file the call names that is not there; a read may have run, nothing was written | fix the call or the profile, or what the stop line names |
+| 1 | the subject failed: a red required check, a gate that exited nonzero or vanished, a broken doctor line, a private term found that no `[[private.allow]]` entry of the profile in use allows (see Writes, below), a file the branch adds whose name a `[scratch]` pattern of the profile in use matches (`scan`), a stage or a commit git declined after the pre-checks passed (`commit`: a hook failed, or git refused; the report carries git's output), a pull request's outcome that failed (`pr update`: its Writes bullet below), or `mutate`'s: a mutant the suite survived; a mutant caught in only some of its runs (flaky); a mutant whose suite exited nonzero with no line the `failed-test` pattern matches, so no test is known to have run (untested; a build failure is one cause); or an unmutated run that failed before any mutant (a mutant: one planned edit of one file; the unmutated run: the suite run with no mutant applied) | read the report and fix the subject |
+| 2 | the call or the profile is what to fix: a usage or profile error, an allow entry naming a path that is not a tracked file the scan reads (a regular or executable file git tracks, or a symbolic link), a call naming a pull request GitHub does not have (`pr ready` refuses first with 3: its one search cannot tell a missing number from another's), a file the call names that is not there, or a mutants file that does not parse or is not UTF-8 (a name too long for its log's name or a repeat count below one among what does not parse), or a profile missing `[mutate]` or `[gate]`, or both (`mutate`); a read may have run, nothing was written | fix the call or the profile, or what the stop line names |
 | 3 | refused before any write, by a pre-check (`pr update`'s among them: its Writes bullet below) or by GitHub's own refusal of the write (a 401 or 403 on a write, a 409 or a 422, or a mutation answered with `errors`); the message names the next command when one exists | run the next command, or fix what the refusal names |
 | 4 | not finished: the subject is still running (a wait's bound elapsed, or a status read found it pending); state saved where the command keeps state | call again, or wait |
-| 5 | written, but the read-back differs from the plan, or a write landed and could not be read back (`commit`), or a read, a write or a state file failed after a merge, a push or a saved state file of the run (`pr update`: its Writes bullet below) | check by hand before anything else |
-| 6 | the tool could not reach or read (GitHub, the network, a file it was told to read) | when GitHub or the network failed, `doctor` (it checks GitHub's reach and the profile, nothing of a transcript), then retry; a file the tool could not read names itself in the stop line: fix what the line names, then retry; a projects dir that cannot be listed (`ProjectsDirUnlisted`) stops as `the profile's [transcript] projects-dir could not be listed (<dir>); <the disk's own line: it does not exist; check the path>`, the profile key named in the what since the dir is the key's value, so the disk's line, with its next step where it has one, is the whole fix; a directory beneath the projects dir that cannot be listed, or an entry there (a project dir's jsonl included) whose kind cannot be read (`ProjectsPathUnread`; `census commands` with no `SESSION`), stops as `a path under the profile's [transcript] projects-dir could not be read (<path>); <the disk's line>`; a subagents dir that cannot be listed (`SubagentsDirUnlisted`) stops as `the subagents dir could not be listed (<dir>); <the disk's line>`; a file of the session names which it is: the session's jsonl, a subagent's jsonl, a subagent's meta file |
+| 5 | written, but the read-back differs from the plan, or a write landed and could not be read back (`commit`), or a read, a write or a state file failed after a merge, a push or a saved state file of the run (`pr update`: its Writes bullet below), or a worktree's file restored after a mutant's run that read back otherwise, in bytes or in kind (plain or executable), or could not be read back, the worktree kept as the restore left it until the next run's reset, or a file the run removes still there (a previous run's log, the stale survivors file, a path the checkout deleted or renamed away, which the run removes from the worktree) (`mutate`) | check by hand before anything else |
+| 6 | the tool could not reach or read (GitHub, the network, a file it was told to read), or could not run a git call or a program (`mutate`: git or the suite could not run; the worktree's add, reset, clean or root read failed; a copy was not made; a log was not written; the process table was not read); or, for `mutate`, the worktree's root read ran and named another root, so the worktree's path is not a worktree of this checkout: exit 6 as for a read the tool could not make, since the read answered with a checkout the tool must not touch and nothing of the tool's can mend the path | when GitHub or the network failed, `doctor` (it checks GitHub's reach and the profile, nothing of a transcript), then retry; a file the tool could not read names itself in the stop line: fix what the line names, then retry; for `mutate`'s worktree that is no worktree of this checkout, clear the path by hand as the stop line says, then run again; a projects dir that cannot be listed (`ProjectsDirUnlisted`) stops as `the profile's [transcript] projects-dir could not be listed (<dir>); <the disk's own line: it does not exist; check the path>`, the profile key named in the what since the dir is the key's value, so the disk's line, with its next step where it has one, is the whole fix; a directory beneath the projects dir that cannot be listed, or an entry there (a project dir's jsonl included) whose kind cannot be read (`ProjectsPathUnread`; `census commands` with no `SESSION`), stops as `a path under the profile's [transcript] projects-dir could not be read (<path>); <the disk's line>`; a subagents dir that cannot be listed (`SubagentsDirUnlisted`) stops as `the subagents dir could not be listed (<dir>); <the disk's line>`; a file of the session names which it is: the session's jsonl, a subagent's jsonl, a subagent's meta file |
 
 The sum is `Exit` in `AgentSessionTools.Exit`, seven constructors in this
 order; each report, refusal and error type carries an exit function named
 `<report>Exit` beside it (`doctorExit`); `exitCode` is the one place it
-becomes a process code.
+becomes a process code. A stop of `mutate` by TERM, INT or HUP while a
+suite runs is no exit of the tool's: the bounded run's handler ends the
+suite's process group, and the tool then dies by the signal as any
+program does, so the shell shows 128 plus the signal (143, 130, 129);
+the one-place rule for exit codes is kept, since no code is minted. The
+handler exists only while a bounded run waits; a stop at any other
+moment (while the checkout's changed files are copied into the
+worktree, a mutant's file restored, or the previous run's logs removed)
+has no group to end: by TERM or HUP the tool ends by the signal's
+default disposition, and by INT as the runtime's `UserInterrupt`
+exception (base's `Control.Exception`, `AsyncException`: raised in the
+main thread when the user interrupts the program), uncaught (UNCHECKED:
+the suite's signal cases cover a stop during a suite run alone; the
+first live run stopped by INT, and by TERM, outside a suite run, during
+the copy or the logs' removal, records what the shell shows); the
+worktree is left as the stop found it until the next run's reset.
+Checked by `ProcessTest`'s signal case (the stop caught with the group
+gone) and by the live run at a ticket's close that `MutateTest`'s
+coverage-gap note lists, a run of the built binary by hand, not a test
+(the death by the signal).
 
 ## Waiting
 
@@ -227,7 +248,14 @@ becomes a process code.
   error (exit 2) naming 7200. Checked
   through the `Clock` effect: `.hlint.yaml` lets only
   `AgentSessionTools.Clock` call `threadDelay`, so a test runs every
-  timed wait on a fixed clock and nothing sleeps.
+  timed wait on a fixed clock and no test of a command waits. A bound a
+  real interpreter puts on a child's wait is no timed wait of the
+  tool's: it is that operation's own, outside `Clock` (`mutate`'s
+  bounded run, whose `timeout` `.hlint.yaml` lets only
+  `AgentSessionTools.Process` call), and its fake scripts the outcome,
+  so no test of a command waits on it; only the real interpreter's own
+  cases wait a limit of their own (the Output law of `AGENTS.md`, its
+  timed-wait line).
 - The agent calls a waiting command as one foreground command with the
   harness's command timeout at 600000 ms and no `--bound` (the profile's
   bound, 540 in the example profile) or one under 600 that leaves room
@@ -259,6 +287,18 @@ becomes a process code.
   the clock) exits 5 on its bound; nothing resumes it, since the rerun is
   recorded before the poll and a second call is refused, as the attempt
   moved or as already rerun.
+- A bounded run's limit is no wait of the tool: `mutate` runs the suite
+  as a process group under a limit, a child's bound inside one command.
+  A mutant (one planned edit of one file) whose run reaches its limit
+  (derived from the unmutated run's wall time: the suite run with no
+  mutant applied) has its group ended and reads as timed out, the
+  command going on to the next mutant with no exit of its own; the
+  unmutated run's own limit, an hour, ends the whole run with exit 1
+  before any mutant, since no mutant can be judged against a suite that
+  did not pass. The agent runs `mutate` through `gate launch` and `gate
+  wait`, since the whole run outlives one foreground command. Checked
+  by `MutateTest`'s case of a mutant's run ended at its limit and its
+  case of an unmutated run ended at its own limit.
 - A log is read whole, never cut while being written: `gate wait` reads the
   file whole through `Files.readBytes` every poll (every
   `[gate] poll-seconds`) and inspects its header (the supervisor's pid must
@@ -731,10 +771,34 @@ What a poll of `gate wait` sees, the first row that fits winning:
     --json`, whose report holds the whole and which merges, pushes and
     saves nothing; after a failed save, the cut line of a show not saved
     names no state file.
+- `mutate` keeps no state file. Its worktree, `mutate/worktree` under
+  the state dir, is a directory, not a file: the detached worktree of
+  the checkout the suite runs in, made at the first run and kept between
+  runs for its build tree, reset to `HEAD` and cleaned at every run, its
+  path built by `AgentSessionTools.Mutate.worktreePath` and named in the
+  help; `git worktree remove --force <path>` removes it (a worktree
+  locked by hand, `git worktree unlock <path>` first, since the removal
+  refuses a locked one). Checked by
+  `MutateTest`'s worktree cases and `CliTest`'s tie of the help's path
+  to `worktreePath`.
 - A gate's log is not state: it lives under the profile's `log-dir` as
   `agent-session-tools/<profile>/<checkout-key>/<name>.log`, and holds the
   supervisor's header line (the gate's name, when it started, the
   supervisor's pid), the command's output, the `EXIT=<code>` line once the
   command has exited, and, when the supervisor stopped before writing its
   record or its exit, the supervisor's own stop line; `gate forget` removes
-  it with the record.
+  it with the record. `mutate`'s logs live beside the gate logs, under
+  `mutate/` in the gate log dir (the Words list of `AGENTS.md`: `[gate]
+  log-dir` plus `agent-session-tools/<profile>/<checkout-key>/`, the
+  path `doctor`'s gate log dir line prints): `unmutated.log`, one
+  `<name>-<n>.log` per mutant's run, and `survivors.toml`, the survived
+  and flaky mutants as a mutants file; each run removes the previous
+  run's logs there first (each removal read back, exit 5 when a file is
+  still there); at the start the run removes every file under `mutate/`
+  at any depth but the survivors file and a mutants file the call named
+  that lies there (a link there is one entry, removed itself, nothing
+  under its target touched), and at the end the survivors file is
+  written, or removed when no mutant survived or was flaky; the
+  report names each log relative to the gate log dir. Checked by
+  `MutateTest`'s logs cases and `CliTest`'s tie of the help's path to
+  `logsDirectory`.

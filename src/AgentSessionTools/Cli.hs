@@ -15,6 +15,7 @@ import AgentSessionTools.Cli.Commit (commit)
 import AgentSessionTools.Cli.Doctor (doctor, scan)
 import AgentSessionTools.Cli.Gate (gate, ps)
 import AgentSessionTools.Cli.Internal.Spec (Node (..), group)
+import AgentSessionTools.Cli.Mutate (mutate)
 import AgentSessionTools.Cli.Pull (pr)
 import AgentSessionTools.Cli.Threads (threads)
 import AgentSessionTools.Cli.Transcript (transcript)
@@ -35,8 +36,9 @@ program =
     group
         "agent-session-tools"
         ( "One command per question a coding agent keeps asking of a GitHub repository, its checkout and its "
-            <> "session. Every command can exit 2 (the call or the profile is what to fix) or 6 (a file or GitHub "
-            <> "the tool could not reach); a command's own list shows its other exits."
+            <> "session. Every command can exit 2 (the call or the profile is what to fix) or 6 (a file, GitHub, a "
+            <> "git call or a program the tool could not reach, read or run); a command's own list shows its other "
+            <> "exits."
         )
-        "give a command (doctor, scan, gate, ps, threads, checks, watch, pr, transcript, census, commit)"
-        [doctor, scan, gate, ps, threads, checks, watch, pr, transcript, census, commit]
+        "give a command (doctor, scan, gate, ps, threads, checks, watch, pr, transcript, census, commit, mutate)"
+        [doctor, scan, gate, ps, threads, checks, watch, pr, transcript, census, commit, mutate]

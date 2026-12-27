@@ -15,13 +15,19 @@ quotes, which only the read's own core.quotePath off does. Also covered:
 the read with no base when the base ref was never fetched, a file named
 @HEAD@ at the root, beside which the added files, the commits and the
 added lines are read because each of those reads ends its arguments with
-@--@, every read by enumeration of 'GitRead' answering without a failure
-beside files named @HEAD@, @MERGE_HEAD@, @CHERRY_PICK_HEAD@,
-@origin/main@ (the base ref) and the base's sha, a directory that is no
-repository, every failure through its one line, the staged index letters
-by enumeration of 'StatusLetter', and the scratch helpers' own ignore
-file (their @core.excludesFile@, which keeps the machine's ignore file
-out of their calls). The reads and the writes of a commit of chosen
+@--@, every read, and every write that answers as a read, by
+enumeration of 'GitRead' under the repository's own config
+('readyForTheTool', so the machine's hooks reach no write) answering
+without a failure beside files named @HEAD@, @MERGE_HEAD@,
+@CHERRY_PICK_HEAD@, @origin/main@ (the base ref) and the base's sha, a
+directory that is no repository, every failure through its one line,
+the staged index letters by enumeration of 'StatusLetter', the scratch
+helpers' own ignore file (their @core.excludesFile@, which keeps the
+machine's ignore file out of their calls), and a worktree of the tool's
+own (its add, its reset, its clean, and its add again after its
+directory was removed by hand, under the repository's own config as the
+commit cases run). The
+reads and the writes of a commit of chosen
 paths: the prefix; each untracked file a row; a staged rename one row
 over @status.renames=false@; a merge in progress, and a cherry-pick; a
 first commit's paths; the named paths that differ from @HEAD@ (not a
@@ -55,8 +61,10 @@ import Effectful (Eff, IOE, runEff, runPureEff)
 import Effectful.Dispatch.Dynamic (interpret_)
 import Effectful.State.Static.Local (State, modify, runState)
 import System.Directory
-    ( createDirectory
+    ( canonicalizePath
+    , createDirectory
     , createFileLink
+    , doesFileExist
     , getPermissions
     , removeDirectory
     , removeDirectoryRecursive
@@ -71,7 +79,7 @@ import Test.Tasty.HUnit (assertEqual, assertFailure, testCase, (@?=))
 
 import Data.Text qualified as T
 
-import AgentSessionTools.Assert (assertContains, assertPlainAscii, assertRight)
+import AgentSessionTools.Assert (assertContains, assertLeft, assertPlainAscii, assertRight)
 import AgentSessionTools.Build (branch, fullSha, repository)
 import AgentSessionTools.Exit (Exit (..))
 import AgentSessionTools.Git
@@ -101,6 +109,7 @@ import AgentSessionTools.Git
     , changedFromHead
     , changedNames
     , checkoutRoot
+    , cleanUntracked
     , commitOnly
     , commitsBeyond
     , commitsSince
@@ -135,6 +144,7 @@ import AgentSessionTools.Git
     , quotedByGit
     , rangeCommits
     , remoteTip
+    , resetHard
     , runGitProcess
     , stagePaths
     , statusLetter
@@ -144,6 +154,7 @@ import AgentSessionTools.Git
     , subjectsBeyond
     , trackedFiles
     , withoutUserInfo
+    , worktreeAddDetached
     , worktrees
     )
 import AgentSessionTools.Git.Push
@@ -325,14 +336,20 @@ tests =
                     [AddedLine headFileCommit "HEAD" 1 "a file named like the revision"]
                     (filter ((== headFileCommit) . (.commit)) everything)
         , testCase
-            ( "every read, by enumeration of GitRead, answers without a failure in a checkout that tracks"
-                <> " files named HEAD, MERGE_HEAD, CHERRY_PICK_HEAD, origin/main (the base ref) and the base's sha"
+            ( "every read, and every write that answers as a read, by enumeration of GitRead, answers without a"
+                <> " failure in a checkout that tracks files named HEAD, MERGE_HEAD, CHERRY_PICK_HEAD, origin/main"
+                <> " (the base ref) and the base's sha, under the repository's own config"
             )
             $ withScratchRepo
             $ \repo -> do
                 -- The check for the class of a revision argument with no --: a read added with a GitRead
                 -- constructor of its own joins the match in readsOf, which -Wall keeps total, and meets
-                -- these files; a read that reuses a constructor, or names another revision, does not.
+                -- these files; a read that reuses a constructor, or names another revision, does not. The
+                -- writes among them (the worktree's add, reset and clean) run under the repository's
+                -- own config, so the machine's hooks reach none; the hooks path read back is the receipt.
+                hooks <- readyForTheTool repo
+                named <- T.strip <$> gitIn repo ["config", "--local", "--get", "core.hooksPath"]
+                assertEqual "the writes run under the repository's own empty hooks dir" (T.pack hooks) named
                 base <- assertRight =<< run (headSha repo)
                 writeIn repo "HEAD" "a file named like the revision\n"
                 writeIn repo "MERGE_HEAD" "a file named like the merge's ref\n"
@@ -343,6 +360,54 @@ tests =
                 found <- run (mergeBase repo $ defaultBaseRef $ Just $ branch "main")
                 assertEqual "the base ref origin/main is there beside the file of its name" (Right (Just base)) found
                 mapM_ (answersOn repo base) [minBound .. maxBound]
+        , testCase
+            ( "a worktree of the tool's own: added detached at a commit, its own root read is its path; a tracked"
+                <> " file edited there is reset, an untracked file cleaned, an ignored file kept; a second add at a"
+                <> " path still there is refused with git's fatal: line naming the path; its directory removed by"
+                <> " hand stays listed, and the add at the path succeeds again under --force, git then listing it"
+                <> " once"
+            )
+            $ withScratchRepo
+            $ \repo -> do
+                writeIn repo ".gitignore" "build/\n"
+                base <- commitIn repo "Ignore the build directory"
+                _ <- readyForTheTool repo
+                let worktree = takeDirectory repo </> "worktree"
+                assertRight =<< run (worktreeAddDetached repo worktree base)
+                ownRoot <- assertRight =<< run (checkoutRoot worktree)
+                physical <- canonicalizePath worktree
+                assertEqual "the worktree's own root read names the worktree, not the checkout" physical ownRoot
+                readFile (worktree </> "README.md") >>= (@?= "A scratch repository.\n")
+                writeIn worktree "README.md" "edited in the worktree\n"
+                writeIn worktree "note.txt" "untracked\n"
+                writeIn worktree "build/out" "ignored\n"
+                assertRight =<< run (resetHard worktree base)
+                readFile (worktree </> "README.md") >>= (@?= "A scratch repository.\n")
+                assertRight =<< run (cleanUntracked worktree)
+                doesFileExist (worktree </> "note.txt") >>= (@?= False)
+                doesFileExist (worktree </> "build/out") >>= (@?= True)
+                readFile (repo </> "README.md") >>= (@?= "A scratch repository.\n")
+                again <- assertLeft =<< run (worktreeAddDetached repo worktree base)
+                case again of
+                    GitExited exited -> do
+                        assertContains "fatal:" exited.line
+                        assertContains (T.pack worktree) exited.line
+                    other -> assertFailure $ "expected git's own refusal line for the path, got " <> show other
+                -- Git keeps the removed worktree registered, marked prunable (which the tool's own list leaves
+                -- out, so git's porcelain is the receipt); the add under --force takes the path again with no
+                -- prune, and git then lists the one entry.
+                removeDirectoryRecursive worktree
+                listedStill <- gitIn repo ["worktree", "list", "--porcelain"]
+                assertContains ("worktree " <> T.pack physical) listedStill
+                assertContains "prunable" listedStill
+                assertRight =<< run (worktreeAddDetached repo worktree base)
+                assertEqual "the add again makes the worktree afresh at the registered path" (Right physical)
+                    =<< run (checkoutRoot worktree)
+                listedAfter <- gitIn repo ["worktree", "list", "--porcelain"]
+                assertEqual "git lists the path once after the forced add" 1 $
+                    length $
+                        filter (== "worktree " <> T.pack physical) $
+                            T.lines listedAfter
         , testCase "the scratch helpers point core.excludesFile at their own empty file, never the machine's" $
             withScratchRepo $ \repo -> do
                 named <- T.strip <$> gitIn repo ["config", "--get", "core.excludesFile"]
@@ -561,6 +626,9 @@ tests =
                     , (ReadFileAt, "file at a commit")
                     , (ReadCommitsBeyond, "reading the commits a push would send")
                     , (ReadSubjectsBeyond, "listing the commits a push would send")
+                    , (ReadWorktreeAdd, "adding the worktree")
+                    , (ReadResetHard, "resetting the worktree")
+                    , (ReadCleanUntracked, "cleaning the worktree")
                     ]
             map fst naming @?= [minBound .. maxBound]
             mapM_
@@ -615,6 +683,11 @@ tests =
         ReadFileAt -> once $ fileAt repo base "README.md"
         ReadCommitsBeyond -> once $ commitsBeyond repo base
         ReadSubjectsBeyond -> once $ subjectsBeyond repo base
+        ReadWorktreeAdd -> once $ worktreeAddDetached repo (takeDirectory repo </> "worktree-of-the-enumeration") base
+        -- ReadResetHard and ReadCleanUntracked are the last constructors of GitRead, so the enumeration runs
+        -- them last, after every read of the files: the reset moves the checkout back to the base.
+        ReadResetHard -> once $ resetHard repo base
+        ReadCleanUntracked -> once $ cleanUntracked repo
     -- One read's answer as a one-element list, its value dropped.
     once action = pure . void <$> run action
     -- A read that takes a base, with the base and with none.
@@ -649,6 +722,7 @@ asked program = reverse $ snd $ runPureEff $ runState [] $ interpret_ record $ r
             pure $ Right Finished {exit = ExitedZero, stdout = "", stderr = ""}
         StartDetached argv _ -> pure $ Left $ ProgramNotFound argv.program
         RunLogged _ _ -> pure $ Left $ ProgramNotFound "git"
+        RunBounded _ -> pure $ Left $ ProgramNotFound "git"
 
 
 -- | The push of @topic@ from @\/w@ through the mode's interpreter
@@ -666,6 +740,7 @@ pushedWith finished mode = (answer, reverse ran)
             pure $ Right finished
         StartDetached argv _ -> pure $ Left $ ProgramNotFound argv.program
         RunLogged _ _ -> pure $ Left $ ProgramNotFound "git"
+        RunBounded _ -> pure $ Left $ ProgramNotFound "git"
 
 
 -- | The reads and the two writes a commit of chosen paths makes, against

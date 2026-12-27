@@ -1,24 +1,39 @@
 {- | The Files effect: the real disk and the fake answer the same program,
-a write lands whole, an append lands at the end and makes the file, a
-one-level listing names a directory's entries, a path's kind is read
-without following a link (one of each kind under a temporary
-directory, a named pipe and a socket among them, a link named with a
-trailing slash, and a missing path), a link's target is read, and a
-missing path is named with its problem.
+a write lands whole and keeps an executable's bit, an append lands at
+the end and makes the file, a copy keeps the bytes and the bit and
+writes a fresh modification time, a tree listing names a link as one
+entry and never walks a link to a directory, a one-level listing names
+a directory's entries, a path's kind is read without following a link
+(one of each kind under a temporary directory, a named pipe and a
+socket among them, a link named with a trailing slash, and a missing
+path), a link's target is read, a path resolves to its canonical form
+through a linked directory, and a missing path is named with its
+problem.
 -}
 module AgentSessionTools.FilesTest
     ( tests
     ) where
 
 import Data.ByteString (ByteString)
+import Data.Time (UTCTime (..), fromGregorian)
 import Effectful (Eff, runEff, runPureEff, (:>))
 import Network.Socket (Family (..), SockAddr (..), SocketType (..), bind, close, defaultProtocol, socket)
-import System.Directory (createDirectory, createFileLink, getPermissions, setOwnerExecutable, setPermissions)
+import System.Directory
+    ( canonicalizePath
+    , createDirectory
+    , createDirectoryLink
+    , createFileLink
+    , getModificationTime
+    , getPermissions
+    , setModificationTime
+    , setOwnerExecutable
+    , setPermissions
+    )
 import System.FilePath ((</>))
 import System.IO.Temp (withSystemTempDirectory)
 import System.Posix.Files (createNamedPipe, ownerModes)
 import Test.Tasty (TestTree, testGroup)
-import Test.Tasty.HUnit (testCase, (@?=))
+import Test.Tasty.HUnit (assertEqual, testCase, (@?=))
 
 import Data.Map.Strict qualified as Map
 
@@ -30,6 +45,8 @@ import AgentSessionTools.Files
     , Files
     , PathKind (..)
     , appendBytes
+    , canonicalPath
+    , copyFile
     , describeFileFailure
     , describeFileProblem
     , isFileKind
@@ -88,6 +105,69 @@ tests =
                     (,) <$> listFiles dir <*> readBytes file
                 listed @?= Right ["state.json"]
                 back @?= Right "{\"v\":2}"
+        , testCase
+            ( "a write over an executable keeps its bit, and a copy keeps the bytes and the bit, never the source's"
+                <> " time; the fake agrees"
+            )
+            $ withSystemTempDirectory "files"
+            $ \dir -> do
+                let executable = dir </> "run.sh"
+                    copied = dir </> "deep" </> "copy.sh"
+                    none = dir </> "none"
+                    program :: (Files :> es) => Eff es Copied
+                    program = do
+                        written <- writeBytes executable "#!/bin/sh\necho two\n"
+                        kindAfterWrite <- pathKind executable
+                        copy <- copyFile executable copied
+                        copiedBytes <- readBytes copied
+                        copiedKind <- pathKind copied
+                        missing <- copyFile none copied
+                        pure Copied {written, kindAfterWrite, copy, copiedBytes, copiedKind, missing}
+                _ <- runEff $ runFilesIO $ writeBytes executable "#!/bin/sh\n"
+                setPermissions executable . setOwnerExecutable True =<< getPermissions executable
+                real <- runEff $ runFilesIO program
+                -- The source's time set into the past after the write (a write makes a fresh file): the copy's
+                -- time is the copy's own, not the source's, as copyFileWithMetadata would have given it.
+                setModificationTime executable $ UTCTime (fromGregorian 2020 1 1) 0
+                sourceTime <- getModificationTime executable
+                _ <- runEff $ runFilesIO $ copyFile executable copied
+                copiedTime <- getModificationTime copied
+                (copiedTime > sourceTime) @?= True
+                let world = emptyWorld {disk = Map.fromList [(executable, "#!/bin/sh\n")], executables = [executable]}
+                    (onFake, _, _) = runPureEff $ runFake world $ runFilesFake program
+                real @?= onFake
+                real
+                    @?= Copied
+                        { written = Right ()
+                        , kindAfterWrite = Right ExecutablePath
+                        , copy = Right ()
+                        , copiedBytes = Right "#!/bin/sh\necho two\n"
+                        , copiedKind = Right ExecutablePath
+                        , missing = Left (FileFailure none Missing)
+                        }
+        , testCase
+            ( "a path through a linked directory resolves to its canonical form, a missing last part kept; real disk"
+                <> " and fake agree"
+            )
+            $ withSystemTempDirectory "files"
+            $ \dir -> do
+                physical <- canonicalizePath dir
+                createDirectory $ physical </> "real"
+                createDirectoryLink (physical </> "real") (physical </> "linked")
+                let program :: (Files :> es) => Eff es (Either FileFailure FilePath, Either FileFailure FilePath)
+                    program =
+                        (,)
+                            <$> canonicalPath (physical </> "linked" </> "x")
+                            <*> canonicalPath (physical </> "real" </> "x")
+                real <- runEff $ runFilesIO program
+                let world =
+                        emptyWorld
+                            { links = Map.fromList [(physical </> "linked", physical </> "real")]
+                            , directories = [physical </> "real"]
+                            }
+                    (onFake, _, _) = runPureEff $ runFake world $ runFilesFake program
+                real @?= onFake
+                real @?= (Right $ physical </> "real" </> "x", Right $ physical </> "real" </> "x")
         , testCase "an append makes the file and its directories, then lands at the end; real disk and fake agree" $
             withSystemTempDirectory "files" $ \dir -> do
                 let file = dir </> "logs" </> "gate.log"
@@ -112,6 +192,29 @@ tests =
                 let (onFake, _, _) = runPureEff $ runFake emptyWorld {directories = [empty]} $ runFilesFake program
                 real @?= onFake
                 real @?= (Left (FileFailure none Missing), Right [])
+        , testCase
+            ( "a tree listing names a link as one entry, wherever it points, and never walks a link to a directory;"
+                <> " the fake agrees"
+            )
+            $ withSystemTempDirectory "files"
+            $ \dir -> do
+                let link = dir </> "link"
+                    fileLink = dir </> "file-link"
+                    program :: (Files :> es) => Eff es (Either FileFailure [FilePath])
+                    program = do
+                        _ <- writeBytes (dir </> "b" </> "deep.txt") "x"
+                        _ <- writeBytes (dir </> "a.txt") "y"
+                        listFiles dir
+                createDirectoryLink (dir </> "b") link
+                createFileLink (dir </> "a.txt") fileLink
+                real <- runEff $ runFilesIO program
+                let world = emptyWorld {links = Map.fromList [(link, dir </> "b"), (fileLink, dir </> "a.txt")]}
+                    (onFake, _, _) = runPureEff $ runFake world $ runFilesFake program
+                real @?= onFake
+                assertEqual
+                    "the links are entries, and nothing under the directory link's target is listed under the link"
+                    (Right ["a.txt", "b/deep.txt", "file-link", "link"])
+                    real
         , testCase
             ( "a one-level listing names the entries of every kind (a file, a directory, a link, a named pipe), "
                 <> "sorted, and follows a link to a directory; a missing one is Missing; the fake agrees"
@@ -248,6 +351,26 @@ tests =
                 assertContains "check the path" $ describeFileFailure $ FileFailure "f" Missing
                 assertContains "f: " $ describeFileFailure $ FileFailure "f" Missing
         ]
+
+
+-- | What the copy case reads back: the write over the executable and
+-- its kind after, the copy, the copy's bytes and kind, and a copy of a
+-- missing source.
+data Copied = Copied
+    { written :: Either FileFailure ()
+    -- ^ The write over the executable.
+    , kindAfterWrite :: Either FileFailure PathKind
+    -- ^ The executable's kind after the write.
+    , copy :: Either FileFailure ()
+    -- ^ The copy's answer.
+    , copiedBytes :: Either FileFailure ByteString
+    -- ^ The copy's bytes.
+    , copiedKind :: Either FileFailure PathKind
+    -- ^ The copy's kind.
+    , missing :: Either FileFailure ()
+    -- ^ A copy of a source that is not there.
+    }
+    deriving stock (Eq, Show)
 
 
 -- | What the append case reads back: the two appends' answers and the

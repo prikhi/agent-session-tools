@@ -26,8 +26,12 @@
     - {name: [AgentSessionTools.Scan.Internal, AgentSessionTools.Scan.Internal.**], within: [AgentSessionTools.Scan, AgentSessionTools.Scan.**]}
     - {name: [AgentSessionTools.Census.Internal, AgentSessionTools.Census.Internal.**], within: [AgentSessionTools.Census, AgentSessionTools.Census.**]}
     - {name: [AgentSessionTools.Commit.Internal, AgentSessionTools.Commit.Internal.**], within: [AgentSessionTools.Commit, AgentSessionTools.Commit.**]}
+    - {name: [AgentSessionTools.Mutate.Internal, AgentSessionTools.Mutate.Internal.**], within: [AgentSessionTools.Mutate, AgentSessionTools.Mutate.**]}
 
 # Waits end on an event or a bound, never after a fixed sleep: only the clock
-# sleeps, in the Clock effect's real interpreter.
+# sleeps, in the Clock effect's real interpreter; a child's bound
+# (System.Timeout.timeout) is the Process interpreter's alone (the Output law
+# of AGENTS.md, its timed-wait line).
 - functions:
     - {name: threadDelay, within: [AgentSessionTools.Clock]}
+    - {name: timeout, within: [AgentSessionTools.Process]}

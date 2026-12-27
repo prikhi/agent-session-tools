@@ -34,6 +34,7 @@ module AgentSessionTools.Profile
     , checksKeys
     , transcriptKeys
     , censusKeys
+    , mutateKeys
     , harnessCeiling
     , parseBound
     , TranscriptProfile (..)
@@ -54,6 +55,11 @@ module AgentSessionTools.Profile
     , patternSource
     , patternMatches
     , patternMatchStart
+    , GroupedPattern
+    , parseGroupedPattern
+    , groupedPattern
+    , patternGroup
+    , MutateProfile (..)
     , EvalProfile (..)
     , DiagramProfile (..)
     , Puppeteer (..)
@@ -103,6 +109,7 @@ import AgentSessionTools.Profile.Internal.Toml
     , checksKeys
     , gateKeys
     , harnessCeiling
+    , mutateKeys
     , parseBound
     , parseProfile
     , transcriptKeys
@@ -116,9 +123,11 @@ import AgentSessionTools.Profile.Types
     , DiagramProfile (..)
     , EvalProfile (..)
     , GateProfile (..)
+    , GroupedPattern
     , LogDir (..)
     , ModelName (..)
     , ModelPrices (..)
+    , MutateProfile (..)
     , NotesRoot (..)
     , Pattern
     , Price (unPrice)
@@ -133,13 +142,16 @@ import AgentSessionTools.Profile.Types
     , ScratchProfile (..)
     , TranscriptProfile (..)
     , WatchProfile (..)
+    , groupedPattern
     , literalPattern
+    , parseGroupedPattern
     , parseLogDir
     , parseNotesRoot
     , parsePattern
     , parsePrice
     , parseProjectsDir
     , parseRecentRuns
+    , patternGroup
     , patternMatchStart
     , patternMatches
     , patternSource

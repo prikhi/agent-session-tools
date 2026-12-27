@@ -1,7 +1,8 @@
 {- | Why git gave no answer: 'GitFailure', a read or a write it could
-not make, with the read it failed on ('GitRead', the fetch among them:
-a fetch git refuses is a failure, its line git's own), its one line
-('describeGitFailure') and its exit ('gitFailureExit').
+not make, with the read it failed on ('GitRead', the fetch and the three
+writes of a worktree of the tool's own among them: each answers as a
+read does, nothing or git's line), its one line ('describeGitFailure')
+and its exit ('gitFailureExit').
 -}
 module AgentSessionTools.Git.Failure
     ( GitFailure (..)
@@ -26,12 +27,14 @@ import AgentSessionTools.Text (showText)
 -- a merge) answers 'GitUnavailable' alone (the push's own failure is
 -- "AgentSessionTools.Git.Push"'s @GitPushFailure@): git
 -- declining a write it ran is the write's own answer, not a failure. The
--- fetch answers as a read does ('ReadFetch'), since what it brings is
--- what the run reads next.
+-- fetch and the worktree's add, reset and clean answer as reads do
+-- ('ReadFetch', 'ReadWorktreeAdd', 'ReadResetHard', 'ReadCleanUntracked'),
+-- since each brings or makes what the run reads next and git's line is
+-- its whole answer.
 data GitFailure
     = -- | git could not run.
       GitUnavailable ProcessFailure
-    | -- | git exited nonzero on a read.
+    | -- | git exited nonzero on a read, or on a write that answers as one.
       GitExited GitExitedData
     | -- | What git printed on a read could not be parsed.
       GitOutputUnexpected GitOutputUnexpectedData
@@ -70,7 +73,9 @@ data GitOutputUnexpectedData = GitOutputUnexpectedData
 instance ToJSON GitOutputUnexpectedData
 
 
--- | Which read failed.
+-- | Which read failed; the three writes of a worktree of the tool's own
+-- (its add, its reset and its clean) are among them, since each answers
+-- as a read does: nothing, or git's line on a nonzero exit.
 data GitRead
     = -- | The checkout root.
       ReadRoot
@@ -131,6 +136,12 @@ data GitRead
     | -- | The commits and subjects a head holds that no remote-tracking ref
       -- of @origin@ holds.
       ReadSubjectsBeyond
+    | -- | The add of a detached worktree.
+      ReadWorktreeAdd
+    | -- | The reset of a worktree's tracked files to a commit.
+      ReadResetHard
+    | -- | The clean of a worktree's untracked files.
+      ReadCleanUntracked
     deriving stock (Eq, Show, Bounded, Enum, Generic)
 
 
@@ -177,6 +188,9 @@ describeGitFailure = \case
         ReadFileAt -> "reading a file at a commit"
         ReadCommitsBeyond -> "reading the commits a push would send"
         ReadSubjectsBeyond -> "listing the commits a push would send"
+        ReadWorktreeAdd -> "adding the worktree"
+        ReadResetHard -> "resetting the worktree"
+        ReadCleanUntracked -> "cleaning the worktree"
 
 
 -- | A git failure is a read or a write the tool could not make, whichever way git

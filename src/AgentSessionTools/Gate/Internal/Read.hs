@@ -47,7 +47,7 @@ import AgentSessionTools.Gate.Types
     , launchedCodec
     , recordExtension
     )
-import AgentSessionTools.Process (ProcessIdentity (..), procStatPath)
+import AgentSessionTools.Process.Identity (ProcessIdentity (..), procStatPath)
 import AgentSessionTools.Profile (LogDir (..), ProfileName (..))
 import AgentSessionTools.State (StateDir, StateFailure (..), checkoutKey, readState, stateFilePath)
 import AgentSessionTools.Text (decodeLenient, firstLine)

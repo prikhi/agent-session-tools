@@ -40,6 +40,7 @@ import AgentSessionTools.Profile
     , LogDir (..)
     , ModelName (..)
     , ModelPrices (..)
+    , MutateProfile (..)
     , NotesRoot (..)
     , OriginHasNoProfileData (..)
     , Price (unPrice)
@@ -63,13 +64,18 @@ import AgentSessionTools.Profile
     , TranscriptProfile (..)
     , WatchProfile (..)
     , describeProfileError
+    , gateKeys
+    , groupedPattern
     , literalPattern
+    , mutateKeys
     , originRepository
+    , parseGroupedPattern
     , parseLogDir
     , parseNotesRoot
     , parsePattern
     , parsePrice
     , parseProfile
+    , patternGroup
     , patternMatchStart
     , patternMatches
     , patternSource
@@ -112,6 +118,9 @@ tests =
                 profile.census
                 @?= Just [(ProcedureName "make-check", "(^|[;&| ])make check", "Makefile")]
             fmap (map patternSource . (.skipDirs)) profile.census @?= Just ["^node_modules$", "snapshot"]
+            fmap (.suite) profile.mutate @?= Just (Argv "cabal" ["test"])
+            fmap (patternSource . groupedPattern . (.failedTest)) profile.mutate
+                @?= Just "^[[:space:]]+(.*[^[:space:]]):[[:space:]]+FAIL( \\([0-9.]+s\\))?$"
             fmap (.marker) profile.eval @?= Just "-- $> hspec spec"
             fmap (.wait) profile.eval @?= Just (Argv "cabal" ["test"])
             fmap (.firstPath) profile.eval @?= Just "cabal test"
@@ -138,7 +147,7 @@ tests =
                     }
             (profile.watch, profile.checks, profile.gate, profile.transcript) @?= (Nothing, Nothing, Nothing, Nothing)
             (profile.census, profile.eval, profile.diagram, profile.private) @?= (Nothing, Nothing, Nothing, Nothing)
-            profile.scratch @?= Nothing
+            (profile.scratch, profile.mutate) @?= (Nothing, Nothing)
         , testCase
             ( "[scratch] requires patterns, a list that may be empty; an empty pattern, one holding /, and an"
                 <> " unclosed bracket are refused by key, and the pattern parser names each fault, the unclosed"
@@ -206,6 +215,42 @@ tests =
                 refusedWith "log-dir" $ withTable "[gate]\nlog-dir = \"logs\"\npoll-seconds = 15\nbound-seconds = 540\n"
                 refusedWith "bound-seconds" $
                     withTable "[gate]\nlog-dir = \"/tmp\"\npoll-seconds = 15\nbound-seconds = 600\n"
+        , testCase "[mutate] requires suite, an argv, and failed-test, a regex with a group; each refused by key" $ do
+            table <-
+                assertRight $
+                    parseProfile $
+                        withTable "[mutate]\nsuite = [\"make\", \"check\"]\nfailed-test = \"^ +(.*): FAIL\"\n"
+            grouped <- assertRight $ parseGroupedPattern "^ +(.*): FAIL"
+            table.mutate @?= Just MutateProfile {suite = Argv "make" ["check"], failedTest = grouped}
+            refusedWith "suite" $ withTable "[mutate]\nsuite = []\nfailed-test = \"(x)\"\n"
+            refusedWith "suite" $ withTable "[mutate]\nfailed-test = \"(x)\"\n"
+            refusedWith "failed-test" $ withTable "[mutate]\nsuite = [\"make\"]\nfailed-test = \"(\"\n"
+            refusedWith "failed-test" $ withTable "[mutate]\nsuite = [\"make\"]\n"
+            refusedWith "failed-test: give a regex with a group" $
+                withTable "[mutate]\nsuite = [\"make\"]\nfailed-test = \"FAIL\"\n"
+        , testCase
+            ( "mutateKeys and gateKeys are the tables' keys in the example's order, and a missing key's refusal"
+                <> " names a key of the list"
+            )
+            $ do
+                mutateKeys @?= ["suite", "failed-test"]
+                gateKeys @?= ["log-dir", "poll-seconds", "bound-seconds"]
+                for_ mutateKeys $ \key -> refusedWith key $ withTable $ "[mutate]\n" <> mutateWithout key
+                for_ gateKeys $ \key -> refusedWith key $ withTable $ "[gate]\n" <> gateWithout key
+        , testCase
+            ( "a grouped pattern's first group at its first match, none with no match; a two-group source parses"
+                <> " as grouped; a pattern with no group is refused as a grouped one"
+            )
+            $ do
+                held <- assertRight $ parseGroupedPattern "b(c+)"
+                patternGroup held "abccd" @?= Just "cc"
+                patternGroup held "aaa" @?= Nothing
+                let leafSource = "^[[:space:]]+(.*[^[:space:]]):[[:space:]]+FAIL( \\([0-9.]+s\\))?$"
+                twoGroups <- assertRight $ parseGroupedPattern leafSource
+                patternGroup twoGroups "  a:   FAIL (0.02s)" @?= Just "a"
+                assertContains "a regex with a group" =<< assertLeft (parseGroupedPattern "bc+")
+                assertContains "a regex with a group" =<< assertLeft (parseGroupedPattern "FAIL")
+                assertContains "not a regex" =<< assertLeft (parseGroupedPattern "(")
         , testCase
             ( "[[private.allow]]: a term spelled as [private] lists it and not built into the tool, one path or"
                 <> " more; else refused"
@@ -436,6 +481,30 @@ definitionSources entry = (patternSource entry.filePattern, patternSource entry.
 -- | 'minimal' with a table after it.
 withTable :: Text -> Text
 withTable table = minimal <> table
+
+
+-- | The @[mutate]@ table's lines with the named key left out.
+mutateWithout :: Text -> Text
+mutateWithout key =
+    T.unlines
+        [ line
+        | (held, line) <- [("suite", "suite = [\"make\"]"), ("failed-test", "failed-test = \"(x)\"")]
+        , held /= key
+        ]
+
+
+-- | The @[gate]@ table's lines with the named key left out.
+gateWithout :: Text -> Text
+gateWithout key =
+    T.unlines
+        [ line
+        | (held, line) <-
+            [ ("log-dir", "log-dir = \"/tmp\"")
+            , ("poll-seconds", "poll-seconds = 15")
+            , ("bound-seconds", "bound-seconds = 540")
+            ]
+        , held /= key
+        ]
 
 
 -- | The text is refused, and the refusal names the fragment; a failure

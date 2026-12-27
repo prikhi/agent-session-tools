@@ -1,10 +1,12 @@
 {- | Asking git about a checkout, and writing to it:
 the git interpreter ('runGitProcess') of the operations of
 "AgentSessionTools.Git.Effect" (the checkout's reads, a commit of chosen
-paths, and an update of a pull request's branch: the worktrees, the
+paths, an update of a pull request's branch: the worktrees, the
 tips, the ancestry, the merge bases, the diffs, a file at a commit, the
 commits a push would send, the fetch and the merge), all re-exported
-here. All through the @git@
+here; and a worktree of the tool's own: its add, its reset and its
+clean, each answering as a read does. The longer argument
+lists are built in "AgentSessionTools.Git.Internal.Arguments". All through the @git@
 program run as an argv over the 'Process' effect; the fetch alone
 touches the network, with git's own terminal prompt off
 (@GIT_TERMINAL_PROMPT=0@, @git(1)@, ENVIRONMENT) and no terminal on
@@ -57,6 +59,9 @@ module AgentSessionTools.Git
     , commitsBeyond
     , subjectsBeyond
     , mergeRemote
+    , worktreeAddDetached
+    , resetHard
+    , cleanUntracked
     , fetchBranchesRequests
 
       -- * What the reads and the writes answer
@@ -122,6 +127,7 @@ import AgentSessionTools.Git.Effect
     , changedFromHead
     , changedNames
     , checkoutRoot
+    , cleanUntracked
     , commitOnly
     , commitsBeyond
     , commitsSince
@@ -142,11 +148,13 @@ import AgentSessionTools.Git.Effect
     , pathsOfCommit
     , rangeCommits
     , remoteTip
+    , resetHard
     , stagePaths
     , statusRows
     , statusRowsEachFile
     , subjectsBeyond
     , trackedFiles
+    , worktreeAddDetached
     , worktrees
     )
 import AgentSessionTools.Git.Failure
@@ -162,6 +170,15 @@ import AgentSessionTools.Git.Internal.Answer
     , GitWriteExit (..)
     , unpromptedEnvironment
     , writeAnswer
+    )
+import AgentSessionTools.Git.Internal.Arguments
+    ( addedFilesArguments
+    , changedArguments
+    , literalPathspecs
+    , logBeyondOrigin
+    , refspec
+    , remoteRef
+    , worktreeAddArguments
     )
 import AgentSessionTools.Git.Internal.Diff (Hunk (..), HunkLine (..), hunksArguments, parseHunks)
 import AgentSessionTools.Git.Internal.Output
@@ -198,7 +215,7 @@ import AgentSessionTools.Git.Internal.Status
     , statusLetter
     , statusLetterChar
     )
-import AgentSessionTools.GitHub.Types (Branch (..), NonZeroExit (unNonZeroExit), Sha (..), parseBranch, parseSha)
+import AgentSessionTools.GitHub.Types (NonZeroExit (unNonZeroExit), Sha (..), parseBranch, parseSha)
 import AgentSessionTools.Process
     ( Argv (..)
     , Finished (..)
@@ -260,19 +277,16 @@ runGitProcess = interpret_ $ \case
             Left failure -> pure $ Left failure
             Right (Just _) -> pure $ Right $ Just MergeInProgress
             Right Nothing -> fmap (CherryPickInProgress <$) <$> verify ReadInProgress root "CHERRY_PICK_HEAD"
-    -- git-diff(1): a commit and no --cached compares the work tree with
-    -- it; -z prints each name raw, --no-renames lists both halves of a
-    -- rename, --ignore-submodules=dirty lists a moved submodule even under
-    -- a .gitmodules ignore = all, and never one dirty only inside, which no
-    -- commit by path takes; the closing -- is the comment's below
-    -- CommitsSince. HEAD is verified first: an unborn one fails a diff, 128.
+    -- The arguments are changedArguments and literalPathspecs, each flag
+    -- with its reason there. HEAD is verified first: an unborn one fails
+    -- a diff, 128.
     ChangedFromHead root paths ->
         verify ReadChangedFromHead root "HEAD" >>= \case
             Left failure -> pure $ Left failure
             Right Nothing -> pure $ Right Nothing
             Right (Just _) ->
                 fmap (Just . parseNulPaths)
-                    <$> git ReadChangedFromHead root (changedArguments <> literal paths)
+                    <$> git ReadChangedFromHead root (changedArguments <> literalPathspecs paths)
     MergeBase root base ->
         verify ReadMergeBase root base.unBaseRef >>= \case
             Left failure -> pure $ Left failure
@@ -301,13 +315,9 @@ runGitProcess = interpret_ $ \case
     -- addedLinesArguments, beside the parser of what they print.
     AddedLinesSince root base ->
         (>>= parsed ReadAddedLines parseAddedLines) <$> git ReadAddedLines root (addedLinesArguments base)
-    -- With a base: the names the diff from it to HEAD adds (git-diff(1):
-    -- -z prints each name raw and NUL-ended, --no-renames lists a name
-    -- renamed into the range as added, --diff-filter=A keeps the added
-    -- ones; --ignore-submodules=none lists an added submodule over a
-    -- checkout's diff.ignoreSubmodules or a .gitmodules ignore setting; the
-    -- closing -- as the comment above CommitsSince says).
-    -- With none: every name HEAD's tree holds (git-ls-tree(1)).
+    -- The arguments are addedFilesArguments, each flag with its reason
+    -- there: the names the diff from the base to HEAD adds, or every name
+    -- HEAD's tree holds with no base.
     AddedFilesSince root base ->
         fmap parseNulPaths <$> git ReadAddedFiles root (addedFilesArguments base)
     -- git-diff-tree(1): -r recurses, -z prints each name raw, --no-commit-id
@@ -342,24 +352,20 @@ runGitProcess = interpret_ $ \case
                 ReadCommitMessage
                 root
                 ["-c", "log.showSignature=false", "log", "-1", "--format=%B", sha.unSha, "--"]
-    -- Each path as :(literal)<path> (gitglossary(7), pathspec magic): no
-    -- glob and no other magic, without --literal-pathspecs, which git
-    -- passes to the hooks it runs as GIT_LITERAL_PATHSPECS=1 (git(1)).
-    StagePaths root paths -> written <$> run root ("add" : "--" : literal paths)
+    -- Each path as :(literal)<path>, literalPathspecs.
+    StagePaths root paths -> written <$> run root ("add" : "--" : literalPathspecs paths)
     -- git-commit(1), --only: "Make a commit by taking the updated working
     -- tree contents of the paths specified on the command line,
     -- disregarding any contents that have been staged for other paths".
     CommitOnly root messageFile paths ->
-        written <$> run root (["commit", "--only", "-F", T.pack messageFile, "--"] <> literal paths)
+        written <$> run root (["commit", "--only", "-F", T.pack messageFile, "--"] <> literalPathspecs paths)
     -- git-worktree(1), PORCELAIN FORMAT: -z ends each field with NUL, so
     -- a path holding a newline stays whole.
     Worktrees root ->
         (>>= parsed ReadWorktrees parseWorktrees) <$> git ReadWorktrees root ["worktree", "list", "--porcelain", "-z"]
-    -- git-fetch(1): an explicit refspec per branch writes origin/<branch>
-    -- whatever fetch refspec the clone has (CONFIGURED REMOTE-TRACKING
-    -- BRANCHES), a single-branch clone's included; the branch reaches git
-    -- only inside its refspec, after the +, so a name beginning with - is
-    -- never an option; --no-tags fetches no tag.
+    -- git-fetch(1): an explicit refspec per branch (refspec) writes
+    -- origin/<branch> whatever fetch refspec the clone has; --no-tags
+    -- fetches no tag.
     FetchBranches root branches ->
         void <$> gitUnprompted ReadFetch root (["fetch", "--no-tags", "origin"] <> map refspec (NE.toList branches))
     -- The ref with ^{commit} after it names the commit it points at;
@@ -374,7 +380,10 @@ runGitProcess = interpret_ $ \case
         (>>= yesOrNo ReadAncestry) <$> run root ["merge-base", "--is-ancestor", ancestor.unSha, descendant.unSha]
     MergeBaseOf root one other ->
         (>>= zeroOrOne ReadMergeBaseOf parseSha) <$> run root ["merge-base", one.unSha, other.unSha]
-    -- As the added files' diff above, every changed name kept.
+    -- The added files' diff's flags (addedFilesArguments) without
+    -- --diff-filter=A, so every changed name is kept, --no-renames keeping
+    -- both halves of a rename; the closing -- as the comment above
+    -- CommitsSince says.
     ChangedNames root from to ->
         fmap parseNulPaths
             <$> git
@@ -421,32 +430,22 @@ runGitProcess = interpret_ $ \case
     -- branch even beside a local branch named origin/<b>.
     MergeRemote root branch ->
         written <$> run root ["merge", "--ff", "--commit", "--no-squash", "--no-edit", remoteRef branch]
+    -- The arguments, each with its reason (--detach, --force, --quiet, no
+    -- closing --), are worktreeAddArguments.
+    WorktreeAddDetached root path sha -> void <$> git ReadWorktreeAdd root (worktreeAddArguments path sha)
+    -- git-reset(1), --hard: the index and the working tree are reset
+    -- to the commit, every change to a tracked file discarded; -q keeps
+    -- the HEAD line off stdout; the closing -- as the comment above
+    -- CommitsSince says (a file named like the commit makes the bare
+    -- argument ambiguous, exit 128). Run in the worktree itself (-C
+    -- <path>).
+    ResetHard path sha -> void <$> git ReadResetHard path ["reset", "-q", "--hard", sha.unSha, "--"]
+    -- git-clean(1): -f removes untracked files (clean.requireForce
+    -- refuses without it), -d untracked directories too; without -x the
+    -- ignored files stay, so a build tree under an ignored directory
+    -- survives; -q keeps the removed names off stdout.
+    CleanUntracked path -> void <$> git ReadCleanUntracked path ["clean", "-q", "-f", "-d"]
   where
-    addedFilesArguments = \case
-        Just sha ->
-            [ "diff"
-            , "-z"
-            , "--name-only"
-            , "--no-renames"
-            , "--diff-filter=A"
-            , "--ignore-submodules=none"
-            , sha.unSha
-            , "HEAD"
-            , "--"
-            ]
-        Nothing -> ["ls-tree", "-r", "-z", "--name-only", "--full-tree", "HEAD"]
-    changedArguments = ["diff", "-z", "--name-only", "--no-renames", "--ignore-submodules=dirty", "HEAD", "--"]
-    literal = map (\path -> ":(literal)" <> T.pack path) . NE.toList
-    remoteRef branch = "refs/remotes/origin/" <> branch.unBranch
-    localRef branch = "refs/heads/" <> branch.unBranch
-    refspec branch = "+" <> localRef branch <> ":" <> remoteRef branch
-    -- git-log(1): --not before --remotes=origin excludes every commit a ref
-    -- under refs/remotes/origin/ reaches (--remotes[=<pattern>]: a pattern
-    -- lacking ?, * or [ takes /* at its end); log.showSignature=false as in
-    -- MessageOfCommit.
-    logBeyondOrigin format head' =
-        ["-c", "log.showSignature=false", "log", "-z", "--format=" <> format]
-            <> [head'.unSha, "--not", "--remotes=origin", "--"]
     -- A write's answer, 'writeAnswer'.
     written = fmap writeAnswer
     -- A read that must exit zero: its stdout.

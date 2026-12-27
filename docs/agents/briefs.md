@@ -431,7 +431,17 @@ Red first: <for a bug fix: the pre-fix red against the current tree, to
 its log `receipts/<round>-<lane>-red-first-<n>.log` per bug fix, `<n>`
 the bug fix's ordinal among the list's bug fixes, from 1, the same
 count as the report item's (`receipts/<lane>-red-first-<n>.log` for a build
-lane) | none: no bug fix>; for every decision clause (a condition the
+lane); a red owed for an earlier round's fix that shipped none, to
+`receipts/<round>-<lane>-red-prior-<n>.log`; a change with no behaviour
+(a rename, an export list, a haddock, a page line) owes no red and says
+so, a compile error named as what it is; a test-only change (a new
+assertion over right code) owes the new assertion failing against the
+defect it guards, injected by hand, one log, a flip of the same clause
+standing for it | none: no bug fix>; every receipt log opens with one
+line the lane writes before the command's output, naming the flip, the
+revert, the injected defect or the mend it holds; a later run under one
+red-first or flip name, whatever its cause, goes to the next suffix
+(`-red-first-<n>b.log`, then `c`), the first log kept; for every decision clause (a condition the
 decision text decides: a skip's reason, an order, a next command's form):
 flip it (the clause inverted or removed), watch the test fail, flip it back
 by the reverse edit, checked by `git diff HEAD | md5sum` reading the same
@@ -441,7 +451,10 @@ uncommitted work; one flip per clause, each run as its own suite run to
 its own log, `receipts/<round>-<lane>-flip-<n>.log`
 (`receipts/<lane>-flip-<n>.log` for a build lane), so a
 failure names its clause and a survivor (a flip no test caught) is one
-clause's finding; name the clauses flipped and the test that caught each.
+clause's finding: the lane mends the test and re-flips the same clause
+once, to `receipts/<round>-<lane>-flip-<n>b.log`, the undo checked the
+same way, one ordinal for every flipped clause; name the clauses flipped
+and the test that caught each.
 Every flip's suite run goes under a bound of your own (`timeout 540` from
 coreutils around the suite command, under the harness's ceiling);
 `EXIT=124` in the log is the hang's one signal: report it.
@@ -903,7 +916,8 @@ every reader, so no tree state;
 a plain archive under the run notes would be walked by `census scripts`),
 never the installed tool and never the checkout, except the read-only
 `git -C <checkout>` reads this brief names; the diff is <path>, beside the
-snapshot, never inside it (`git diff <the base hash>..<the reviewed hash>`).
+snapshot, never inside it (`git diff <the base hash>..<the reviewed hash>`;
+on a re-pass the delta is read whole and the diff for context alone).
 Re-pass: <none | for a round after a fix: the delta <path> (`git diff
 <the previous round's hash>..<the reviewed hash>`) read first, the
 previous rounds'
@@ -916,9 +930,12 @@ start and re-verify every citation before reporting; every run-notes
 artifact this brief names that is not in git (<each one's path and the
 md5 the session read at dispatch: the decision text's file, the previous
 rounds' dispositions files, the body draft, another lane's brief or
-report; or none>) is checked against that md5 (`md5sum`) at your start,
+report; or none; a readability lane's are the Re-pass line's and, for the
+second reader, the first reader's report, no decision text and no
+builder's report>) is checked against that md5 (`md5sum`) at your start,
 a mismatch a stop with a report, and the session holds edits to it until
-you return.
+you return (the dispatch batch included: an edit in the same batch as a
+dispatch drifts the pin under the lane).
 READ-ONLY: edit nothing; a probe that would write outside your own dir is
 flagged, not run; read-only `gh` reads (`gh api` GETs, `gh issue view`,
 `gh issue list`, `gh pr view`, `gh pr list`) are in scope beside local
@@ -1001,8 +1018,9 @@ default excludes file, `$XDG_CONFIG_HOME/git/ignore`, in force; the
 override keeps it out, as the suite does). Such a repository is that
 finding's one spike, beside
 the probe copy (a spike is one command, or one probe repository under
-your dir with every git call run in it; one spike per finding either
-way), and it needs no `doctor` while it runs no command of the tool; a
+your dir with every git call of that spike run in it; one spike per
+finding either way; a spike run again for a race it met is one spike
+with two runs, said so), and it needs no `doctor` while it runs no command of the tool; a
 fallback probe repository, one per kind the Scope line lists that needs
 a repository shape (no merge base, a shallow clone, no profile; the
 no-table kind runs in the copy under your profile copy with the table
@@ -1072,12 +1090,17 @@ files), and the ONE instruction alone, no Law list and no decision text:
 <one sentence: read the file as <who>; report every line where <what>:
 the line and what you expected instead; nothing else>, the Counts line
 the one addition to its report, each line it reports a stop, the
-readability read's word for a finding; for the second reader of a
+readability read's word for a finding (a readability brief carries no
+probe recipe beyond a build of the help, no fallback kinds and no
+decisions-reader paragraph: the generator drops those spans by the
+lane's kind; its Scope names the pages the change edited); for the second reader of a
 readability pair: the first reader's report <path>, the first reader's one
 instruction, verbatim: <that sentence>, and this instruction: per
 finding, agree, widen or disagree in one sentence with the reason; then
-the stops the first reader missed, under the first reader's instruction;
-nothing else.
+the stops the first reader missed, under the first reader's instruction,
+its Counts line counting those stops alone, its search covering the
+change's text and the lines the first report cites, older text only
+where the first report reached it; nothing else.
 Law (read whole, never a summary; a readability read has none): <for a
 law reader, the document its lane is named for, whole (the decisions
 reader: `docs/agents/decisions.md` by heading, as the law pass row says),

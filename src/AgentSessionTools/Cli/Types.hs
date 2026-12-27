@@ -18,7 +18,7 @@ the session, the time floor if given and how many newest turns if
 given); @census scripts@ and @commands@ each with an options record
 (the directory, if given; the sessions, where none means every
 session); @commit@ with an options record (the message file and the
-paths). 'Parsed' is
+paths); @mutate@ with an options record (the mutants file). 'Parsed' is
 the outcome of a parse: run the 'Invocation', or print a text (help or
 the version) and stop. The command line error and its exit function are
 here too.
@@ -55,6 +55,7 @@ import AgentSessionTools.GitHub.Checks (JobName)
 import AgentSessionTools.GitHub.Pull (Title)
 import AgentSessionTools.GitHub.Types (Branch, PullNumber, Readiness, Seconds)
 import AgentSessionTools.GitHub.Write (WriteMode)
+import AgentSessionTools.Mutate.Types (MutateOptions)
 import AgentSessionTools.Process (Argv)
 import AgentSessionTools.Profile (ProfileName)
 import AgentSessionTools.Pull.Types (BodySource)
@@ -159,6 +160,9 @@ data Command
     | -- | @commit --message-file FILE PATH...@: the named paths committed
       -- alone after the pre-checks, and read back.
       CommitPaths CommitOptions
+    | -- | @mutate FILE@: the mutants file run against the suite in a
+      -- worktree of the checkout, each mutant's verdict reported.
+      Mutate MutateOptions
     deriving stock (Eq, Show)
 
 

@@ -95,6 +95,7 @@ library
       AgentSessionTools.Cli.Internal.PullNumber
       AgentSessionTools.Cli.Internal.PullUpdate
       AgentSessionTools.Cli.Internal.Spec
+      AgentSessionTools.Cli.Mutate
       AgentSessionTools.Cli.Pull
       AgentSessionTools.Cli.Threads
       AgentSessionTools.Cli.Transcript
@@ -123,6 +124,7 @@ library
       AgentSessionTools.Git.Effect
       AgentSessionTools.Git.Failure
       AgentSessionTools.Git.Internal.Answer
+      AgentSessionTools.Git.Internal.Arguments
       AgentSessionTools.Git.Internal.Diff
       AgentSessionTools.Git.Internal.Output
       AgentSessionTools.Git.Internal.Status
@@ -161,10 +163,23 @@ library
       AgentSessionTools.GitHub.Write
       AgentSessionTools.GitNextCommand
       AgentSessionTools.Log
+      AgentSessionTools.Mutate
+      AgentSessionTools.Mutate.Failure
+      AgentSessionTools.Mutate.Internal.Apply
+      AgentSessionTools.Mutate.Internal.File
+      AgentSessionTools.Mutate.Internal.Limit
+      AgentSessionTools.Mutate.Internal.Outcome
+      AgentSessionTools.Mutate.Internal.Plan
+      AgentSessionTools.Mutate.Render
+      AgentSessionTools.Mutate.Types
       AgentSessionTools.Private
       AgentSessionTools.Process
+      AgentSessionTools.Process.Failure
+      AgentSessionTools.Process.Identity
+      AgentSessionTools.Process.Signal
       AgentSessionTools.Profile
       AgentSessionTools.Profile.Internal.Toml
+      AgentSessionTools.Profile.Pattern
       AgentSessionTools.Profile.Types
       AgentSessionTools.Ps
       AgentSessionTools.Ps.Internal.Proc
@@ -195,6 +210,8 @@ library
       AgentSessionTools.Render.Stop.Census
       AgentSessionTools.Render.Stop.Checks
       AgentSessionTools.Render.Stop.Commit
+      AgentSessionTools.Render.Stop.Mutate
+      AgentSessionTools.Render.Stop.Ps
       AgentSessionTools.Render.Stop.Pull
       AgentSessionTools.Render.Stop.PullUpdate
       AgentSessionTools.Render.Stop.Transcript
@@ -229,6 +246,7 @@ library
       Console.AgentSessionTools.Command.Commit
       Console.AgentSessionTools.Command.Doctor
       Console.AgentSessionTools.Command.Gate
+      Console.AgentSessionTools.Command.Mutate
       Console.AgentSessionTools.Command.Ps
       Console.AgentSessionTools.Command.Pull
       Console.AgentSessionTools.Command.Threads
@@ -255,6 +273,7 @@ library
   build-depends:
       Glob ==0.10.*
     , aeson >=2.2 && <3
+    , array <1
     , base >=4.20 && <5
     , bytestring <1
     , cmdargs >=0.10 && <1
@@ -291,7 +310,7 @@ executable agent-session-tools
       OverloadedRecordDot
       NoFieldSelectors
       OverloadedStrings
-  ghc-options: -Wall -Wcompat -Wincomplete-record-updates -Wincomplete-uni-patterns -Wredundant-constraints -Wmissing-export-lists -Wunused-packages -haddock -Winvalid-haddock
+  ghc-options: -Wall -Wcompat -Wincomplete-record-updates -Wincomplete-uni-patterns -Wredundant-constraints -Wmissing-export-lists -Wunused-packages -haddock -Winvalid-haddock -threaded
   build-depends:
       agent-session-tools
     , base >=4.20 && <5
@@ -332,6 +351,8 @@ test-suite agent-session-tools-test
       AgentSessionTools.Golden
       AgentSessionTools.HelpText
       AgentSessionTools.LogTest
+      AgentSessionTools.Mutate.DecisionsTest
+      AgentSessionTools.MutateTest
       AgentSessionTools.PrivateTest
       AgentSessionTools.ProcessTest
       AgentSessionTools.ProfileTest

@@ -1,14 +1,16 @@
 {-# LANGUAGE TypeFamilies #-}
 
 {- | The 'Files' effect: the local files a command reads, writes, appends
-to, tests for, lists (a tree whole, or one level, for @\/proc@), reads
+to, tests for, lists (a tree whole, a link in it one entry, or one
+level, for @\/proc@), reads
 the kind of ('PathKind': a link, a directory, an executable file, a
 plain file or another kind, the link not followed; 'isFileKind' tells
-the two file kinds), reads as a link, or
-removes. Commands reach the disk only through this effect,
+the two file kinds), reads as a link, copies with its permissions,
+resolves to its canonical path, or removes. Commands reach the disk only through this effect,
 so tests run them on an in-memory disk. A write is whole: the bytes land
 in a file beside the target, renamed over it, so a reader never sees
-half a file. An append lands at the file's end, after whatever other
+half a file, and a target already there keeps its permissions. An
+append lands at the file's end, after whatever other
 writers put there. Why a read or write failed is 'FileFailure' (the path
 and its 'FileProblem'), one line each; 'nameLengthMax' is the longest
 name a file may have (@NAME_MAX@, 255); the real interpreter is
@@ -26,6 +28,8 @@ module AgentSessionTools.Files
     , PathKind (..)
     , isFileKind
     , readLink
+    , copyFile
+    , canonicalPath
     , removeFile
     , temporarySuffix
     , nameLengthMax
@@ -39,6 +43,7 @@ module AgentSessionTools.Files
     ) where
 
 import Control.Exception (IOException, try)
+import Control.Monad (when)
 import Data.Aeson (ToJSON)
 import Data.ByteString (ByteString)
 import Data.List (sort)
@@ -65,7 +70,8 @@ data Files :: Effect where
     AppendBytes :: FilePath -> ByteString -> Files m (Either FileFailure ())
     -- | Whether anything is at the path.
     PathExists :: FilePath -> Files m Bool
-    -- | Every file under a directory.
+    -- | Every file under a directory, a symbolic link among them listed as
+    -- one entry and never followed.
     ListFiles :: FilePath -> Files m (Either FileFailure [FilePath])
     -- | Every entry one level under a directory.
     ListEntries :: FilePath -> Files m (Either FileFailure [FilePath])
@@ -73,6 +79,10 @@ data Files :: Effect where
     PathKind :: FilePath -> Files m (Either FileFailure PathKind)
     -- | Where a symbolic link points.
     ReadLink :: FilePath -> Files m (Either FileFailure FilePath)
+    -- | Copy a file to a path, its bytes and its permissions.
+    CopyFile :: FilePath -> FilePath -> Files m (Either FileFailure ())
+    -- | A path's canonical form: absolute, every link among its parts resolved.
+    CanonicalPath :: FilePath -> Files m (Either FileFailure FilePath)
     -- | Remove a file the tool made.
     RemoveFile :: FilePath -> Files m ()
 
@@ -87,9 +97,34 @@ readBytes = send . ReadBytes
 
 -- | Write a file whole (its directories made as needed); what was there
 -- is replaced. The bytes land in the file @\<path\>\<temporarySuffix\>@
--- beside the target, renamed over it.
+-- beside the target, renamed over it; a target already there gives the
+-- new file its permissions first (@directory@'s 'Directory.copyPermissions'),
+-- so an executable written over stays executable.
 writeBytes :: (Files :> es) => FilePath -> ByteString -> Eff es (Either FileFailure ())
 writeBytes path bytes = send $ WriteBytes path bytes
+
+
+-- | Copy the file at the first path to the second (the second's
+-- directories made as needed): its bytes and its permissions
+-- (@directory@'s 'Directory.copyFile', then 'Directory.copyPermissions'),
+-- never its times, so the copy carries a fresh modification time and a
+-- build tool that judges freshness by it rebuilds; a copied executable
+-- stays executable; a target already there is replaced. A source that
+-- is not a file (not there, or a directory) fails naming the source as
+-- 'Missing'; any other failure names the target.
+copyFile :: (Files :> es) => FilePath -> FilePath -> Eff es (Either FileFailure ())
+copyFile source target = send $ CopyFile source target
+
+
+-- | The path's canonical form (@directory@'s 'Directory.canonicalizePath'):
+-- absolute, with every symbolic link among its parts resolved, so two
+-- spellings of one place compare equal and a path reached through a
+-- link reads as git spells its physical path. A path whose parts are
+-- not all there is still resolved as far as they are; a path the disk
+-- refuses to resolve fails naming it. From @/link-to-s/./mutate@, where
+-- @/link-to-s@ points at @/s@, it is @/s/mutate@.
+canonicalPath :: (Files :> es) => FilePath -> Eff es (Either FileFailure FilePath)
+canonicalPath = send . CanonicalPath
 
 
 -- | The suffix of the file a whole write lands in before the rename:
@@ -120,7 +155,10 @@ pathExists :: (Files :> es) => FilePath -> Eff es Bool
 pathExists = send . PathExists
 
 
--- | Every file under a directory, as paths relative to it, sorted.
+-- | Every file under a directory, as paths relative to it, sorted; a
+-- symbolic link at any depth is one entry, wherever it points, and a
+-- link to a directory is not walked, as 'pathKind' reads a link without
+-- following it.
 listFiles :: (Files :> es) => FilePath -> Eff es (Either FileFailure [FilePath])
 listFiles = send . ListFiles
 
@@ -255,6 +293,10 @@ runFilesIO = interpret_ $ \case
         Directory.createDirectoryIfMissing True $ takeDirectory path
         let temporary = path <> temporarySuffix
         BS.writeFile temporary bytes
+        -- The target's permissions go to the new file before the rename,
+        -- so the file keeps its mode across a write.
+        there <- Directory.doesFileExist path
+        when there $ Directory.copyPermissions path temporary
         Directory.renameFile temporary path
     AppendBytes path bytes -> liftIO $ caught path $ do
         Directory.createDirectoryIfMissing True $ takeDirectory path
@@ -264,6 +306,17 @@ runFilesIO = interpret_ $ \case
     ListEntries directory -> liftIO $ caught directory $ sort <$> Directory.listDirectory directory
     PathKind path -> liftIO $ caught path $ kindOf path
     ReadLink path -> liftIO $ caught path $ Directory.getSymbolicLinkTarget path
+    CopyFile source target -> liftIO $ do
+        there <- Directory.doesFileExist source
+        if there
+            then caught target $ do
+                Directory.createDirectoryIfMissing True $ takeDirectory target
+                -- The bytes, then the permissions; never copyFileWithMetadata, which
+                -- would give the copy the source's older modification time.
+                Directory.copyFile source target
+                Directory.copyPermissions source target
+            else pure $ Left $ FileFailure source Missing
+    CanonicalPath path -> liftIO $ caught path $ Directory.canonicalizePath path
     RemoveFile path -> liftIO $ do
         _ <- try @IOException $ Directory.removeFile path
         pure ()
@@ -288,13 +341,20 @@ runFilesIO = interpret_ $ \case
         writeFlag = False
         executeFlag = True
         regularFileKind executable = if executable then ExecutablePath else PlainPath
+    -- Every file under the directory, each path relative to it. A
+    -- symbolic link is one entry, wherever it points, and is never
+    -- walked (pathIsSymbolicLink is read before the directory check,
+    -- which follows a link): a link to a directory would list another
+    -- tree's files under this one, and a removal over the listing would
+    -- reach them.
     walk directory relative = do
         names <- Directory.listDirectory (directory </> relative)
         concat
             <$> mapM
                 ( \name -> do
                     let path = if null relative then name else relative </> name
-                    isDirectory <- Directory.doesDirectoryExist (directory </> path)
+                    isLink <- Directory.pathIsSymbolicLink (directory </> path)
+                    isDirectory <- if isLink then pure False else Directory.doesDirectoryExist (directory </> path)
                     if isDirectory then walk directory path else pure [path]
                 )
                 names

@@ -5,15 +5,18 @@ per-command renderers ("AgentSessionTools.Doctor.Render",
 "AgentSessionTools.Checks.Render", "AgentSessionTools.Watch.Render",
 "AgentSessionTools.Pull.Render", "AgentSessionTools.Pull.Update.Render",
 "AgentSessionTools.Transcript.Render",
-"AgentSessionTools.Census.Render", "AgentSessionTools.Commit.Render"),
-the stop lines ("AgentSessionTools.Render.Stop" and, for the @checks@,
-@pr@, @transcript@, @census@ and @commit@ commands,
+"AgentSessionTools.Census.Render", "AgentSessionTools.Commit.Render",
+"AgentSessionTools.Mutate.Render"),
+the stop lines ("AgentSessionTools.Render.Stop" and, for @ps@, the
+@checks@, @pr@, @transcript@, @census@, @commit@ and @mutate@ commands,
+"AgentSessionTools.Render.Stop.Ps",
 "AgentSessionTools.Render.Stop.Checks",
 "AgentSessionTools.Render.Stop.Pull",
 "AgentSessionTools.Render.Stop.PullUpdate",
 "AgentSessionTools.Render.Stop.Transcript",
-"AgentSessionTools.Render.Stop.Census" and
-"AgentSessionTools.Render.Stop.Commit") and the JSON form of a report
+"AgentSessionTools.Render.Stop.Census",
+"AgentSessionTools.Render.Stop.Commit" and
+"AgentSessionTools.Render.Stop.Mutate") and the JSON form of a report
 ('encodeReport', the typed report through aeson's generic encoding, so
 every echoed text stays exact), all re-exported here, so the wiring
 imports one module.
@@ -45,6 +48,7 @@ module AgentSessionTools.Render
     , renderScripts
     , renderCommands
     , renderCommit
+    , renderMutate
     , encodeReport
 
       -- * Stop lines
@@ -78,6 +82,8 @@ module AgentSessionTools.Render
     , commandsStop
     , commitStop
     , commitRefusalStops
+    , mutateStop
+    , mutateRefusalStops
     ) where
 
 import Data.Aeson (ToJSON, encode)
@@ -91,6 +97,7 @@ import AgentSessionTools.Checks.Render (renderChecksClassify, renderChecksRerun,
 import AgentSessionTools.Commit.Render (renderCommit)
 import AgentSessionTools.Doctor.Render (renderDoctor)
 import AgentSessionTools.Gate.Render (renderForgotten, renderGateLog, renderGateStatus, renderLaunched, renderWaited)
+import AgentSessionTools.Mutate.Render (renderMutate)
 import AgentSessionTools.Ps.Render (renderPs)
 import AgentSessionTools.Pull.Render
     ( renderPullBody
@@ -107,7 +114,6 @@ import AgentSessionTools.Render.Stop
     , launchRefusalStop
     , namedGateRefusalStop
     , profileStop
-    , psStop
     , renderStop
     , renderStops
     , scanStops
@@ -125,6 +131,8 @@ import AgentSessionTools.Render.Stop.Checks
     , checksStatusStop
     )
 import AgentSessionTools.Render.Stop.Commit (commitRefusalStops, commitStop)
+import AgentSessionTools.Render.Stop.Mutate (mutateRefusalStops, mutateStop)
+import AgentSessionTools.Render.Stop.Ps (psStop)
 import AgentSessionTools.Render.Stop.Pull
     ( pullBodyRefusalStop
     , pullOpenRefusalStop
