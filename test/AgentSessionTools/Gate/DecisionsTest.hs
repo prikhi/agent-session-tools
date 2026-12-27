@@ -81,7 +81,7 @@ import AgentSessionTools.Gate.Types
     , tailLength
     )
 import AgentSessionTools.GitHub.Types (Seconds (..))
-import AgentSessionTools.Process (Pid (..), procStatPath)
+import AgentSessionTools.Process.Identity (Pid (..), procStatPath)
 
 
 -- | The checks.

@@ -1,6 +1,8 @@
 {- | The executable's dispatch table: parse the command line and hand the
 invocation to its command's wiring module
-("Console.AgentSessionTools.Command.*"), nothing else.
+("Console.AgentSessionTools.Command.*") under the one catch of a signal
+stop ("Console.AgentSessionTools.Finish"'s 'dyingBySignalStop', which
+ends the tool by the signal a bounded run caught), nothing else.
 -}
 module Console.AgentSessionTools.Main
     ( run
@@ -15,21 +17,24 @@ import Console.AgentSessionTools.Command.Checks qualified as Checks
 import Console.AgentSessionTools.Command.Commit qualified as Commit
 import Console.AgentSessionTools.Command.Doctor qualified as Doctor
 import Console.AgentSessionTools.Command.Gate qualified as Gate
+import Console.AgentSessionTools.Command.Mutate qualified as Mutate
 import Console.AgentSessionTools.Command.Ps qualified as Ps
 import Console.AgentSessionTools.Command.Pull qualified as Pull
 import Console.AgentSessionTools.Command.Threads qualified as Threads
 import Console.AgentSessionTools.Command.Transcript qualified as Transcript
 import Console.AgentSessionTools.Command.Watch qualified as Watch
-import Console.AgentSessionTools.Finish (stopUsage)
+import Console.AgentSessionTools.Finish (dyingBySignalStop, stopUsage)
 
 
--- | Run the tool with the process's arguments.
+-- | Run the tool with the process's arguments; a stop of the tool by a
+-- signal that a bounded run caught ends it by that signal.
 run :: IO ()
 run =
-    getArgs >>= \argv -> case parseArgv argv of
-        Left usage -> stopUsage usage
-        Right (ShowText text) -> putStr text
-        Right (Run invocation) -> dispatch invocation
+    dyingBySignalStop $
+        getArgs >>= \argv -> case parseArgv argv of
+            Left usage -> stopUsage usage
+            Right (ShowText text) -> putStr text
+            Right (Run invocation) -> dispatch invocation
 
 
 -- | Each command to its wiring module.
@@ -59,3 +64,4 @@ dispatch Invocation {shared, command} = case command of
     CensusScripts options -> Census.runScripts shared options
     CensusCommands options -> Census.runCommands shared options
     CommitPaths options -> Commit.runCommit shared options
+    Mutate options -> Mutate.runMutate shared options

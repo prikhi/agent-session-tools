@@ -2,7 +2,7 @@
 
 A Haskell command-line tool: one command for each question a coding agent
 keeps asking about a GitHub repository, its git checkout or its own session.
-Eleven commands exist today:
+Twelve commands exist today:
 
 - `doctor`: can this machine run the tool here (a profile for the checkout,
   gh's login, the token, the state dir, git and gh, and the gate log dir,
@@ -330,6 +330,61 @@ Eleven commands exist today:
   staged. It needs no profile and no `origin` remote; `--profile NAME`
   must name a profile file, and changes nothing else about the run: the
   terms are every profile's either way.
+- `mutate`: proves a test can fail: `mutate FILE` takes a TOML mutants
+  file, one or more `[[mutant]]` tables with these keys:
+  - `name`, the mutant's name, one safe file-name part;
+  - `file`, the file, as git spells it from the checkout root;
+  - `from`, the text to replace, in the file exactly once;
+  - `to`, its replacement;
+  - `arguments`, optional, a test filter appended to the suite command
+    for that mutant;
+  - `repeats`, optional, how many times its suite run is made.
+
+  It checks every mutant against the checkout's files as they are on
+  disk and refuses the run whole, exit 3, every refusal printed, when a
+  pre-check fails (a text to replace absent from its file or in it more
+  than once among them) or a process runs under the worktree (another
+  run, or a suite a stopped run left); otherwise it runs the suite in
+  a detached worktree of the checkout under the state dir, never in the
+  checkout: the worktree is reset to `HEAD`, the checkout's changed
+  files are copied over it, and the paths the checkout deleted or
+  renamed away are removed from it; a path of another kind (a link, a
+  directory or a submodule's path), a path gone since the status read,
+  and a path the checkout deleted or renamed away that has a directory
+  at it in the worktree are left as the reset to `HEAD` left them in
+  the worktree and listed as skipped,
+  each with why;
+  the suite runs once with no mutant applied (its exit must be 0, else
+  exit 1), and each mutant's run gets a limit of three times that run's
+  wall time, at least 3 s, at which its process group is ended; the
+  worktree's file is restored and read back after each run, in bytes
+  and in kind, plain or executable (exit 5 when the read-back differs or
+  fails, or when a file the run removes is still there). The report has
+  one line per mutant: caught (the names
+  of the tests that caught it print indented under its line), timed out
+  (counted as caught), survived, flaky (caught in some runs of several)
+  or untested (a nonzero exit with no line the profile's `failed-test`
+  pattern matches, so no test is known to have run; a build failure is
+  one cause), the processes a run left under the worktree, the skipped
+  paths and, when any mutant survived or was flaky,
+  `mutate/survivors.toml` under the gate log dir, those mutants as a
+  mutants file to rerun. Exits 1 when any mutant survived, was flaky or
+  was untested. It needs both tables, `[mutate]` and `[gate]`; a profile
+  missing one or both stops (exit 2), naming the missing table and its
+  keys. `[mutate]` holds `suite`, the argv that builds and runs the
+  suite, and `failed-test`, a regex over one line of its output naming a
+  failed test, its first group the name; the logs go under the gate log
+  dir (`[gate] log-dir` plus
+  `agent-session-tools/<profile>/<checkout-key>/`, the checkout key the
+  checkout root's path with every `/` as `-`; the path `doctor`'s `gate
+  log dir writable` line prints).
+  Run it through `gate launch NAME -- agent-session-tools mutate FILE`
+  and `gate wait NAME`: the suite runs once with no mutant applied,
+  then, per mutant, as many times as its `repeats` says (once by
+  default), and the worktree's first build is cold.
+  The worktree is
+  `<state dir>/mutate/worktree`, kept between runs for its build tree;
+  `git worktree remove --force` on that path removes it.
 
 Every command prints a typed report, gives each exit code one meaning,
 and never prints the GitHub token. Agents are the readers:

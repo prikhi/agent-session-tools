@@ -755,7 +755,11 @@ The rules in full, with the exit table, are in `docs/agents/cli.md`.
 - `--dry-run` on every command that posts (a write to GitHub); a local write
   (a state file, a gate's log) has none.
 - The exit codes in every `--help`.
-- Every timed wait goes through the `Clock` effect.
+- Every timed wait goes through the `Clock` effect; a bound a real
+  interpreter puts on a child's wait is no timed wait of the tool's: it
+  is that operation's own, outside `Clock`, and its fake scripts the
+  outcome, so no test of a command waits on it; only the real
+  interpreter's own cases wait a limit of their own.
 - No AI attribution trailer or attribution line anywhere: not in a commit, a
   pull request or a file. Each check that finds one says so in its own
   words: the scan prints `FAIL` on a hit (exit 1; the pre-push hook

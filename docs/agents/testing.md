@@ -8,8 +8,14 @@
   an effect, wired by the test; never a branch in production code that asks
   whether it is under test.
 - Code under test never reads the clock: time comes through the `Clock`
-  effect, a test installs a fixed clock, and nothing sleeps (`.hlint.yaml`
-  lets only `AgentSessionTools.Clock` call `threadDelay`).
+  effect, a test installs a fixed clock, and no test of a command waits
+  (`.hlint.yaml` lets only `AgentSessionTools.Clock` call `threadDelay`);
+  a bound a real interpreter puts on a child's wait is no timed wait of
+  the tool's: it is that operation's own, outside `Clock`
+  (`.hlint.yaml` lets only `AgentSessionTools.Process` call `timeout`),
+  and its fake scripts the outcome, so no test of a command waits on
+  it; only the real interpreter's own cases wait a limit of their own
+  (the Output law of `AGENTS.md`, its timed-wait line).
 - A golden pins a wire shape (the `--json` form of a report; a decoder's
   input) or a state file, never rendered text. A missing golden fails the
   test; it is never written silently.
@@ -60,7 +66,8 @@
 
 - One tasty suite, `agent-session-tools-test` (`package.yaml`), with
   tasty-hunit and tasty-hedgehog, built `-threaded` because the fixture
-  server answers from its own threads. `test/Main.hs` lists the groups; a
+  server answers from its own threads and the bounded run's limit fires
+  only under the threaded runtime. `test/Main.hs` lists the groups; a
   new test module adds its group there.
 - The suite runs on one tasty thread (`NumThreads 1` in `test/Main.hs`, the
   reason in its header): on the default thread count the detached-child
@@ -74,6 +81,8 @@
   `-Werror`, with git added to the build (the sandbox has none); in the dev
   shell, `cabal test`.
 - The suite reads `.hlint.yaml`, `profiles/example.toml`,
+  `agent-session-tools.cabal` (`MutateTest`'s `-threaded` case, the
+  mutate group below),
   `test/fixtures/github/`, `test/fixtures/transcript/` and `test/golden/`
   from the working directory;
   the flake's file set carries them, so the check sees the same files as
@@ -82,13 +91,39 @@
   of the local effects (`Files`, `Process`, `Git`, `Clock`, `Log`) over one
   `World` record: a disk, the programs the fake machine has with their
   scripted replies, one checkout, what the fake GitHub holds, the files
-  carrying the execute bit (`executables`), the paths of the other kinds
+  carrying the execute bit (`executables`, which a copy carries to its
+  target and a write keeps), the paths of the other kinds
   (`otherPaths`: a socket, a named pipe; a read of one fails, a stand-in
   for the real disk, where a named pipe's read blocks), the paths whose
-  kind read is refused (`kindRefused`, apart from `readRefused`), and a
-  clock that never waits (`runClockFake`; `runClockFakeStepping` is the
-  same clock moved on by a step at every read of the time, so the cost of
-  every line doctor times is the step: `DoctorTest`'s cost case). The
+  kind read is refused (`kindRefused`, apart from `readRefused`), the
+  bytes the successive reads of a path answer before the disk does
+  (`readOnce`, each read consuming one: a restore that reads back
+  otherwise than it was written), the paths a write of the `Files`
+  effect touched, newest first (`writes`, so a case asserts where
+  nothing was written through `Files`; the fake git's clean and a run's
+  appends and leavings change the disk unlogged, read from its end
+  state), the
+  bounded runs scripted per argv
+  (`boundedRuns`: each run consuming the next reply, the last repeating;
+  a reply's output appended to its log, its outcome exited or killed,
+  and what a child left when it ends: files and links on the fake disk,
+  and, apart, a grandchild's entries added to the fake process table),
+  and a clock that never waits (`runClockFake`; `runClockFakeStepping`
+  is the same clock moved on by a step at every read of the time, so the
+  cost of every line doctor times is the step: `DoctorTest`'s cost case,
+  and every bounded run `MutateTest` times). The fake git's three
+  worktree writes are logged (`AddedWorktree`, `ResetWorktree`,
+  `CleanedWorktree`) and move what the reads answer: the add, always
+  the forced add as the tool's is, joins a linked worktree at the path,
+  whose own root read then answers that path, as git's `--show-toplevel`
+  does in a linked worktree; it adds a registered path again when
+  nothing is on the fake disk under it, as git's forced add does, and
+  refuses a non-empty path, as git does; a reset moves the head of the
+  worktree the path is in (a linked one, else the main checkout, as
+  git's reset acts on the repository holding the path) and drops its
+  tracked rows; a clean drops its untracked rows and removes their files
+  from the fake disk. A path resolves to its canonical form through the
+  fake's links (`canonicalPath`). The
   world lives in a state effect, so what a program writes it reads back;
   every GitHub call and every program run is logged as a typed
   `FakeCall`, which the request-count tests read, and so are the fake
@@ -158,9 +193,12 @@
   `/.`, which the stat follows), a named pipe, a socket, a missing path,
   a path under the file, the file with a trailing slash and a path under
   the pipe, and demands the
-  same answer from each, and a second parity case reads a file and its
+  same answer from each, a second parity case reads a file and its
   kind through a linked directory, as the fake's reads and listings
-  follow a link among a path's directories. The GitHub fakes
+  follow a link among a path's directories, and a third lists a tree
+  with a link to a directory and a link to a file inside the listed
+  directory, each one entry and the directory link not walked. The
+  GitHub fakes
   (`Pulls`; `Activity`, whose activity, conversation and checks reads all
   answer from the next of a pull request's scripted activities (the
   world's `activityReads`, through the fake's `activityFor`), the
@@ -273,8 +311,10 @@
   names `*.patch` cannot keep such a file out of a scratch commit). The
   tool's own reads under test (`runGitProcess`) take no such settings, so
   they still read the machine's git config and ignore file. Its writes
-  (the stage, the commit, the fetch, the merge and the push) read them
-  too, so each of `GitTest`'s commit and update cases first writes the
+  (the stage, the commit, the fetch, the merge and the push, and the
+  worktree's add, reset and clean) read them too, so each of
+  `GitTest`'s commit, update and worktree cases, and its case over
+  every `GitRead` constructor, first writes the
   same values into the repository's own
   config (`readyForTheTool`: the identity, no signing, an empty hooks dir
   beside the checkout, an empty excludes file), which wins over the
@@ -325,7 +365,149 @@
   itself (`GateTest`); a log's header line rendered and parsed is itself
   (`Gate.DecisionsTest`); normalizing a body twice changes nothing, and
   paragraphs of one line each pass the wrap rule while joining two lines
-  of one flags exactly that line (`Pull.DecisionsTest`).
+  of one flags exactly that line (`Pull.DecisionsTest`); a text with one
+  occurrence of a mutant's text to replace gets the replacement there
+  and nothing else changed, and n such texts between non-empty
+  separators count n (`Mutate.DecisionsTest`).
+- The mutate group: `AgentSessionTools.MutateTest` runs the command on
+  the fakes through its public surface over one checkout (in its status
+  rows: a modified, an untracked and a deleted path, a modified link and
+  a modified submodule's path, a modified file no mutant targets, a
+  modified executable, a rename, a staged deletion, a staged submodule
+  removal with a directory still at its path in the worktree, and an
+  untracked path gone from the disk since the status read), a linked
+  worktree holding `HEAD`'s files, a process table with the running
+  tool's own line, and a mutants file of four mutants whose bounded runs
+  are scripted in run order (caught by two tests, survived under a test
+  filter, untested, timed out leaving a process): the run whole (the
+  golden `mutate.json`, every bounded run with its directory and limit
+  in order, every file, bit and link under the checkout root as it was
+  and no write under the checkout root at any time (read from the fake
+  disk's write log), the overlay (the checkout's changed files copied
+  into the worktree) with each row's copy and its bit, the deleted,
+  staged-deleted and
+  renamed-away paths removed, the link and the submodule skipped as
+  another kind, the gone path as gone since the status read and the
+  submodule removal's directory as a directory at a removed path, each
+  listed with its reason, the restore read back, the previous run's
+  logs removed, the survivors file written and rerun through the command
+  with its one mutant parsed back from it), a rerun from the survivors
+  file that stops before its end, the file kept, a mutants file under
+  the logs dir under another name spared by the logs' emptying, a stale
+  survivors file removed when no mutant survived or was flaky, two cases
+  of the
+  worktree's making, each with its order (with no worktree: the add
+  under `--force`, then the root read, which the fake's add always
+  answers with the path, so this case cannot reach the isolation
+  failure; with a worktree: the root read first, before any reset,
+  where the failure is reached), a worktree directory gone from the
+  disk while git still lists it: the run adds it again under `--force`,
+  with no prune, then runs, a state dir reached through a link
+  resolving to the worktree git names, the isolation receipt both ways
+  (the worktree's own root read naming it; a state dir under the
+  checkout, whose read names the checkout's root, with nothing reset,
+  cleaned or run), the in-use refusal (a process running in the
+  worktree, and the same through a link to the state dir, the read of
+  the processes running under the worktree being canonical), every
+  refusal reason at once in the file's order, a mutant's refusal and
+  the in-use refusal together, the overlapping text, the mutants file
+  not there (2), unreadable (6), malformed or not UTF-8 (2), one that is
+  not TOML (2, its stop naming the path as the site), the unmutated run
+  exiting nonzero and ending at its own limit (1), the restore read
+  back in other bytes, in another kind and not at all (5), a removal
+  that did not take (5, the `rm -f` next line), the suite that cannot
+  start (6, its program the site and the why saying what of it failed;
+  a log the tool could not open for the suite, the log the site; a stop
+  after a mutant's write, with nothing written under the checkout
+  root), git failing in the checkout (6, doctor next) and in the
+  worktree (6), the verdicts by enumeration through each consumer, one
+  item each: `mutateExit` (a WARN report exiting 0 both when a leftover
+  and when a skipped path makes it WARN); `mutateVerdict` (FAIL for
+  survived, flaky and untested, WARN with a leftover or a skipped path,
+  OK whatever `ps` could not read); the line's marker and word; the
+  verdict line's counts; the survivors file (survived and flaky carried,
+  the other three not); and, the last consumer, the several-runs line
+  (its count of runs that caught, a process two runs left listed once,
+  the last run's unreadable count, not the largest of the runs' counts
+  nor their sum); then the repeats (caught-survived-caught as flaky,
+  all caught, all
+  survived), the leftovers and the count of the machine's processes
+  `ps` could not read on the run's line, the request count at 0, the
+  exit list tied both ways, `CliTest`'s tie of the help's worktree and
+  logs paths to `worktreePath` and `logsDirectory`, the example
+  profile's `failed-test` value against a neutralised real failed leaf
+  line (the leaf's name is the group's value), cabal's summary line, a
+  passing line and a passing line whose name holds `: FAIL`, the
+  executable's `-threaded` read from the `.cabal` file's executable
+  stanza (the flake's file set carries the `.cabal` file and leaves
+  `package.yaml` out, and the flake's hpack check keeps the `.cabal`
+  file fresh against it), the text form (WARN on a skipped path or a
+  leftover, OK whatever the count of processes `ps` could not read,
+  the SKIP lines in aligned columns, the fold of a control, a
+  half-second clock step rounded up to 1 s) and every stop line.
+  `AgentSessionTools.Mutate.DecisionsTest`, named under the tree for
+  the fence, covers the pure decisions: the two properties above and
+  the overlapping count, the mutants file's parse (the worked example,
+  each key missing, a literal multi-line string, the optional keys, a
+  bad name, a name too long, a zero count, an unknown key, no table, a
+  file that is not TOML) and its text parsed back with a quote, a
+  backslash, a newline, a tab and a control among the texts, the
+  limit's multiple and floor and the unmutated run's own limit, the
+  verdict by enumeration and clause order with the three helpers over
+  the outcome and verdict sums (`outcomeCaught`, `verdictFails`,
+  `verdictReruns`), the outcome by one case per adjacent clause pair,
+  whether a mutant's file is one the tool may mutate (a regular or
+  executable file git tracks, or an untracked path in the status rows,
+  `inTree`) and the pre-checks' step from its kind read on disk by
+  enumeration (`sourceStep`), the pre-checks' verdict clause by clause
+  and in order and its join with the read of the processes running
+  under the worktree, the overlay's step by enumeration of the path's
+  kind against each row and of the status letters in either column (the
+  unmerged pairs git-status(1) prints with a `D`: `DU` and `UD`, which
+  leave a version in the tree, judged by the disk, the file there
+  copied and nothing there removed; `DD` removed), its removal step by
+  enumeration of the kind at the worktree's path,
+  and the restore's read-back by enumeration. The real-interpreter
+  cases are `FilesTest`'s (a copy keeps the bytes and the bit and
+  writes a fresh modification time, a write over an executable keeps
+  the bit, a path through a linked directory resolves to its canonical
+  form, the fake agreeing), `ProcessTest`'s (a bounded run of a short
+  program with its exit and output, one past its limit killed with the
+  grandchild it started, neither left, each wait read for its exit, a
+  leader that ends on TERM while a member ignores it, KILL reaching the
+  member as soon as the leader has ended, a leader that ignores TERM
+  killed at the grace's end, within one bound, the limit, the grace and
+  a margin summed, a wait interrupted by any exception ending the child
+  and its grandchild before it reaches the caller, a stop by TERM, INT
+  or HUP raised in the test suite's own process while a bounded run
+  waits, caught as `SignalStop` with the group gone and the old handler
+  back, a stop by TERM raised in the test suite's own process during
+  the limit's grace, which sends KILL to the group, a member running in
+  the grace among it, before the stop reaches the caller, the outcome
+  still the stop, at once, near the limit and under the grace's end, a
+  missing program) and `GitTest`'s (a worktree added detached whose own
+  root read is its path, a tracked file reset, an untracked file
+  cleaned, an ignored file kept, a second add at a path still there
+  refused with git's `fatal:` line naming the path, its directory
+  removed by hand still in
+  git's porcelain list as prunable, after which the add under `--force`
+  succeeds and git lists the path once, under the repository's own
+  config as the commit cases run; and the three writes that answer as
+  reads in the `GitRead` enumeration: `GitRead` names the worktree's
+  add, reset and clean beside the reads, since a write that answers
+  nothing or git's line fails as a read does, so one sum names every
+  git call that fails as a read does (the stage, the commit, the merge
+  and the push answer in their own sums); the case runs every
+  constructor once beside
+  files named `HEAD`, `MERGE_HEAD`, `CHERRY_PICK_HEAD`, `origin/main`
+  and the base's sha and asserts that each answers without a failure,
+  since a missing `--` makes git read a file named like a revision as
+  one and fail; the case runs under `readyForTheTool`, so the machine's
+  hooks reach no write). `ProfileTest`
+  ties `mutateKeys` and `gateKeys` to the tables' keys and refuses a
+  `failed-test` with no group (a `GroupedPattern`, whose parser refuses
+  it). The wiring lines that feed `mutate` are in the wiring bullet
+  below.
 - The gate and ps groups: `AgentSessionTools.GateTest` and
   `AgentSessionTools.PsTest` run each command on the fakes through its
   public surface (one case per liveness, refusal and error constructor;
@@ -385,8 +567,9 @@
   ways, the help's state file tied to the function that builds its path,
   and the text form; the
   whole group runs under the tasty timeout `groupTimeout` (the test
-  `Fake`'s, shared with the checks' rerun group), since every case that
-  runs the command may wait. The world's `activityReads` scripts what
+  `Fake`'s, shared with the checks' rerun group), since its cases may
+  loop on the fake clock, which never sleeps, and a loop that never
+  ended would hang the suite. The world's `activityReads` scripts what
   each successive activity read of a pull request that answers gives, the
   last repeating, so an activity can change between two polls of one run;
   the world's `callFailures` makes a read fail once. `AgentSessionTools.Watch.DecisionsTest`
@@ -912,6 +1095,34 @@
   names, and in one with no `origin` remote, committing; `commit
   --profile nope ...` stopping with `no profile named nope`, exit 2; two
   refusals printing two stop lines.
+
+  Five more feed `mutate`, the same way, in
+  `Console.AgentSessionTools.Command.Mutate`'s `runMutate` and around
+  it: the `[mutate]` and `[gate]` tables' requirement (`tableRequired`
+  over `mutateKeys` and `gateKeys`, the key lists `ProfileTest` reads);
+  the gate log dir (`logDirectory`, tested in `GateTest`) and the state
+  dir handed in `MutateInput`, which `MutateTest` passes itself; the
+  checkout root (`here.root` from `located`); the stops' printing
+  (`orStop` and `orStops` with `mutateStop` and `mutateRefusalStops`,
+  whose lines are `MutateTest`'s); and the catch of a signal stop around
+  the dispatch (`dyingBySignalStop` in `Console.AgentSessionTools.Finish`,
+  with `dieBySignal`: the default disposition restored, the signal
+  raised to the tool's own process, and a bug trap after the raise),
+  which no case reaches, since the raise ends the process that makes
+  it; its receipt is the built binary's signal run below. Their live
+  runs at the close, as `MutateTest`'s coverage-gap note lists them: a
+  profile without `[mutate]` stopping with the table and its keys; a
+  run from a subdirectory of the checkout; a run of this repository's
+  own suite under one mutant, whose unmutated time the close records;
+  and two runs this repository's test suite cannot make, through the
+  built binary: a mutant whose suite outlives its limit and ignores
+  TERM (a leader of `trap '' TERM; sleep 40` under a limit of 3 s),
+  ended by KILL at the grace's end under the threaded runtime, timed
+  out near 8 s (`MutateTest`'s `-threaded` case, the mutate group
+  above, reads the option, not the runtime's behaviour),
+  and a stop of the tool by a signal while a mutant's suite runs, the
+  group ended and the tool dead by the signal, the shell showing 128
+  plus the signal (the receipt of the catch and the dying).
 - `ModuleRulesTest`: the module rules over the real tree, and over decoys
   that break each one (a Main too long or importing a command; a suite Main
   importing a wiring module; an Internal module with no fence; a module
@@ -924,8 +1135,8 @@
   enumeration. Each command's exit list (`doctorExitHelp`, `scanExitHelp`,
   the six gate lists, `psExitHelp`, `threadsExitHelp`, the three checks
   lists, `watchExitHelp`, the five pr lists, `usageExitHelp`,
-  `turnsExitHelp`, `scriptsExitHelp`, `commandsExitHelp` and
-  `commitExitHelp`, in the
+  `turnsExitHelp`, `scriptsExitHelp`, `commandsExitHelp`,
+  `commitExitHelp` and `mutateExitHelp`, in the
   command's spec module, or in its group's counts module, which the spec
   module re-exports: the pr lists in `Cli.Internal.PullCounts`) is tied
   by tests to the help it prints and to

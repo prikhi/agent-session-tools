@@ -64,6 +64,7 @@ import AgentSessionTools.Cli.Gate
     , statusExitHelp
     , waitExitHelp
     )
+import AgentSessionTools.Cli.Mutate (mutateCommand, mutateExitHelp, mutateRequests)
 import AgentSessionTools.Cli.Pull
     ( bodyCommand
     , bodyCurrentRequests
@@ -111,9 +112,12 @@ import AgentSessionTools.GitHub.Checks (JobName (..))
 import AgentSessionTools.GitHub.Pull (Title (unTitle))
 import AgentSessionTools.GitHub.Types (Branch (unBranch), PullNumber (..), Readiness (..), Seconds (..))
 import AgentSessionTools.HelpText (commandWords, flagWords, helpOf, programCommands, programFlags)
+import AgentSessionTools.Mutate (logsDirectory, worktreePath)
+import AgentSessionTools.Mutate.Types (MutateOptions (..))
 import AgentSessionTools.Process (Argv (..))
 import AgentSessionTools.Profile (ProfileName (..))
 import AgentSessionTools.Pull.Types (BodyFile (..), BodySource (..))
+import AgentSessionTools.State (StateDir (..))
 import AgentSessionTools.Threads (ThreadSelection (..))
 import AgentSessionTools.Transcript.Types
     ( SessionId (..)
@@ -143,7 +147,7 @@ tests =
             unknown <- assertLeft $ parseArgv ["bogus"]
             unknown.problem
                 @?= "unknown command bogus; give one of: doctor, scan, gate, ps, threads, checks, watch, pr, "
-                    <> "transcript, census, commit"
+                    <> "transcript, census, commit, mutate"
             lateUnknown <- assertLeft $ parseArgv ["--json", "bogus"]
             lateUnknown.problem @?= unknown.problem
             inGroup <- assertLeft $ parseArgv ["gate", "bogus"]
@@ -179,7 +183,7 @@ lawTests =
                 <> map (\commandWord -> ["pr", commandWord]) prWords
                 <> map (\commandWord -> ["transcript", commandWord]) transcriptWords
                 <> map (\commandWord -> ["census", commandWord]) censusWords
-                <> [["commit"]]
+                <> [["commit"], ["mutate"]]
     , testCase "the help's flags are read from its flag table alone: a flag spelled in the description is not one" $ do
         flagWords
             ( "t post [OPTIONS]\n  Post it; --profile and --json go before --; every word\n"
@@ -278,7 +282,10 @@ lawTests =
         (scriptsRequests, commandsRequests) @?= (0, 0)
         requestsIn <$> helpOf ["commit"] @?= Just commitRequests
         commitRequests @?= 0
+        requestsIn <$> helpOf ["mutate"] @?= Just mutateRequests
+        mutateRequests @?= 0
     , testCase "commit's stop lines name the command commit" $ commitCommand @?= "commit"
+    , testCase "mutate's stop lines name the command mutate" $ mutateCommand @?= "mutate"
     , testCase "the stop lines' command texts are pr then the leaf's word: pr open, ready, body, files, update" $
         [openCommand, readyCommand, bodyCommand, filesCommand, updateCommand]
             @?= ["pr open", "pr ready", "pr body", "pr files", "pr update"]
@@ -312,6 +319,8 @@ lawTests =
         map (map (codeOf . fst) . snd) censusLists @?= [[0], [0]]
         (helpOf ["commit"] >>= codesIn) @?= Just (map (codeOf . fst) commitExitHelp)
         map (codeOf . fst) commitExitHelp @?= [0, 1, 3, 5]
+        (helpOf ["mutate"] >>= codesIn) @?= Just (map (codeOf . fst) mutateExitHelp)
+        map (codeOf . fst) mutateExitHelp @?= [0, 1, 3, 5]
     , testCase "each census help opens with when to run it, names its argument's form, its exits and its cost" $ do
         groupHelp <- flatHelp ["census"]
         assertContains "The census: the commands sessions typed by hand, counted per procedure" groupHelp
@@ -906,6 +915,16 @@ table =
             CommitPaths CommitOptions {messageFile = "/tmp/m", paths = "a.txt" :| []}
         )
     , (["com", "--message-file", "m", "a"], plain $ CommitPaths CommitOptions {messageFile = "m", paths = "a" :| []})
+    , (["mutate", "mutants.toml"], plain $ Mutate MutateOptions {mutantsFile = "mutants.toml"})
+    ,
+        ( ["mutate", "--json", "/tmp/m.toml"]
+        , Invocation (Shared Nothing True) $ Mutate MutateOptions {mutantsFile = "/tmp/m.toml"}
+        )
+    ,
+        ( ["--profile", "p", "--json", "mutate", "m.toml"]
+        , Invocation (Shared (Just $ ProfileName "p") True) $ Mutate MutateOptions {mutantsFile = "m.toml"}
+        )
+    , (["mu", "m.toml"], plain $ Mutate MutateOptions {mutantsFile = "m.toml"})
     ]
   where
     plain = Invocation (Shared Nothing False)
@@ -938,7 +957,23 @@ helpTests =
                 text <- shown ["--help"]
                 mapM_
                     (`assertContains` text)
-                    ["doctor", "scan", "gate", "ps", "threads", "checks", "watch", "pr", "transcript", "census"]
+                    [ "doctor"
+                    , "scan"
+                    , "gate"
+                    , "ps"
+                    , "threads"
+                    , "checks"
+                    , "watch"
+                    , "pr"
+                    , "transcript"
+                    , "census"
+                    , "mutate"
+                    ]
+                mutateHelp <- T.unwords . T.words <$> shown ["mutate", "--help"]
+                mapM_ (`assertContains` mutateHelp) ["--profile=NAME", "--json", "FILE"]
+                -- The help's worktree and logs paths are the builders', so neither can drift from the code.
+                assertContains (T.pack $ worktreePath $ StateDir "<state dir>") mutateHelp
+                assertContains (T.pack (logsDirectory "<gate log dir>") <> "/") mutateHelp
                 turnsHelp <- shown ["transcript", "turns", "--help"]
                 mapM_ (`assertContains` turnsHelp) ["SESSION", "--since=TIME", "--last=N"]
                 scriptsHelp <- shown ["census", "scripts", "--help"]
@@ -997,7 +1032,7 @@ modePaths =
         <> map (\commandWord -> ["transcript", commandWord]) transcriptWords
         <> [["census"]]
         <> map (\commandWord -> ["census", commandWord]) censusWords
-        <> [["commit"]]
+        <> [["commit"], ["mutate"]]
 
 
 -- | Each validated flag and argument refuses a bad value, naming it;
@@ -1194,6 +1229,9 @@ refusals =
         "--message-file: a path, not an empty name"
         ["commit", "--message-file", "", "a.txt"]
         ["commit"]
+    , refused "mutate needs FILE" "give FILE, the mutants file" ["mutate"] ["mutate"]
+    , refused "mutate refuses an empty FILE" "FILE is the mutants file's path, not an empty" ["mutate", ""] ["mutate"]
+    , refused "mutate takes one FILE" "other" ["mutate", "m.toml", "other"] ["mutate"]
     ]
   where
     usage' = ["transcript", "usage"]
@@ -1248,6 +1286,7 @@ invocations = do
             , CensusScripts . ScriptsOptions <$> Gen.maybe word
             , CensusCommands . CommandsOptions <$> Gen.list (Range.linear 0 3) sessionRefs
             , CommitPaths <$> (CommitOptions <$> word <*> Gen.nonEmpty (Range.linear 1 3) word)
+            , Mutate . MutateOptions <$> word
             ]
     profile <- Gen.maybe $ ProfileName . T.pack <$> word
     json <- Gen.bool
@@ -1366,6 +1405,7 @@ render invocation =
         CensusScripts options -> ["census", "scripts"] <> maybe [] pure options.dir
         CensusCommands options -> ["census", "commands"] <> map sessionWord options.sessions
         CommitPaths options -> ["commit", "--message-file", options.messageFile, "--"] <> NE.toList options.paths
+        Mutate options -> ["mutate", options.mutantsFile]
     withCommand options =
         [T.unpack options.name.unGateName, "--", options.command.program] <> map T.unpack options.command.arguments
     sessionWord = \case

@@ -14,10 +14,22 @@ and every program run is logged as a typed 'FakeCall', as are the fake
 git's writes (the stage and the commit, which change nothing its reads
 answer; the fetch, the merge and the push of an update, which move the
 remote-tracking refs, a worktree's head and the remote's branch, so
-the reads after them see the move). A detached start
-and a logged run append what their scripts say to the log they were
-given, as the real children would. The GitHub fakes themselves are
-"AgentSessionTools.GitHub.Fake", inside the GitHub fence.
+the reads after them see the move; the three writes of a worktree of
+the tool's own: an add joins a linked worktree at the path, takes a
+registered path with nothing on the disk under it again, as git's
+forced add does, and refuses a non-empty path, a reset moves the
+worktree's head and drops its tracked rows, a clean drops its untracked
+rows and their files from the disk, each acting on the main checkout
+where the path is no linked worktree, as git's would). A
+detached start and a logged run append what their scripts say to the
+log they were given, as the real children would; a bounded run answers
+the next of its argv's scripted replies, the last repeating, appends
+the reply's output to its log and leaves on the disk what the reply
+says a child left. The rule 'readOnce': a read of a path answers the
+bytes it scripts for that path before the disk's, each once, and wins
+over a refusal; its use: a restore's read-back that differs. The
+GitHub fakes themselves are "AgentSessionTools.GitHub.Fake", inside the
+GitHub fence.
 -}
 module AgentSessionTools.Fake
     ( World (..)
@@ -28,6 +40,8 @@ module AgentSessionTools.Fake
     , DetachedReply (..)
     , Landing (..)
     , LoggedReply (..)
+    , BoundedReply (..)
+    , boundedReply
     , RerunReply (..)
     , FakeCall (..)
     , CommittedOnlyData (..)
@@ -59,7 +73,7 @@ import Data.ByteString (ByteString)
 import Data.List (find, isPrefixOf, isSuffixOf, nub, sort, sortOn, stripPrefix)
 import Data.List.NonEmpty (NonEmpty (..), nonEmpty)
 import Data.Map.Strict (Map)
-import Data.Maybe (fromMaybe, mapMaybe)
+import Data.Maybe (fromMaybe, isNothing, mapMaybe)
 import Data.Ord (Down (..))
 import Data.Text (Text)
 import Data.Time (NominalDiffTime, UTCTime, addUTCTime)
@@ -69,6 +83,7 @@ import Effectful.State.Static.Local (State, get, gets, modify, runState)
 
 import Data.List.NonEmpty qualified as NE
 import Data.Map.Strict qualified as Map
+import Data.Text qualified as T
 
 import AgentSessionTools.Clock (Clock (..))
 import AgentSessionTools.Files (FileFailure (..), FileProblem (..), Files (..), PathKind (..))
@@ -111,6 +126,8 @@ import AgentSessionTools.GitHub.Types
 import AgentSessionTools.Log (Log (..), LogEvent)
 import AgentSessionTools.Process
     ( Argv (..)
+    , BoundedOutcome (..)
+    , BoundedRun (..)
     , Finished (..)
     , Logged (..)
     , LoggedRun (..)
@@ -201,6 +218,10 @@ data World = World
     -- that writes its record while @launch@ polls.
     , writeRefused :: FilePath -> Maybe FileProblem
     -- ^ A path the disk refuses to write or append to, with why.
+    , readOnce :: Map FilePath [ByteString]
+    -- ^ What the successive reads of a path answer before the disk
+    -- does, in order, each read consuming one; once spent, the disk
+    -- answers: a file that reads back otherwise than it was written.
     , readRefused :: FilePath -> Maybe FileProblem
     -- ^ A path the disk refuses to read, list or follow, with why; it
     -- wins over a file or a link held at the path. A Missing refusal
@@ -218,12 +239,23 @@ data World = World
     , removeRefused :: FilePath -> Bool
     -- ^ A path the disk refuses to remove: it stays, as the real disk's
     -- removal says nothing.
+    , writes :: [FilePath]
+    -- ^ Every path a write of the 'Files' effect touched (a write, an
+    -- append, a copy's target, a removal), newest first: the receipt
+    -- that nothing under a root was written through 'Files'. The fake
+    -- git's clean and a bounded run's log appends and leavings change
+    -- the fake disk and are not here, so a case reads the disk's end
+    -- state for them. A refused write touched nothing and is not here.
     , programs :: Map Argv (Either ProcessFailure Finished)
     -- ^ What the machine's programs answer, by argv; an argv not here is
     -- a missing program.
     , loggedRuns :: Map Argv LoggedReply
     -- ^ What a logged run of each argv does; an argv not here is a
     -- missing program.
+    , boundedRuns :: Map Argv [BoundedReply]
+    -- ^ What the successive bounded runs of each argv do, in order,
+    -- each run consuming one and the last repeating; an argv not here,
+    -- or with no reply, is a missing program.
     , detached :: Either ProcessFailure DetachedReply
     -- ^ What a detached start answers, whatever the argv.
     , checkout :: Maybe FakeCheckout
@@ -271,11 +303,14 @@ emptyWorld =
         , otherPaths = []
         , pending = Nothing
         , writeRefused = const Nothing
+        , readOnce = Map.empty
         , readRefused = const Nothing
         , kindRefused = const Nothing
         , removeRefused = const False
+        , writes = []
         , programs = Map.empty
         , loggedRuns = Map.empty
+        , boundedRuns = Map.empty
         , detached =
             Right
                 DetachedReply
@@ -513,6 +548,26 @@ data LoggedReply = LoggedReply
     }
 
 
+-- | What one bounded run does: what the child appends to the log, how
+-- the run ends, and the files and links the child leaves on the disk
+-- when it ends (a grandchild's process-table entries, say).
+data BoundedReply = BoundedReply
+    { output :: ByteString
+    -- ^ What the child appends to the log.
+    , outcome :: BoundedOutcome
+    -- ^ How the run ends: exited, or killed at the limit.
+    , leaves :: Map FilePath ByteString
+    -- ^ The files the child leaves on the disk, over what was there.
+    , leavesLinks :: Map FilePath FilePath
+    -- ^ The links the child leaves on the disk.
+    }
+
+
+-- | A bounded run that appends the output and ends so, leaving nothing.
+boundedReply :: ByteString -> BoundedOutcome -> BoundedReply
+boundedReply output outcome = BoundedReply {output, outcome, leaves = Map.empty, leavesLinks = Map.empty}
+
+
 -- | What the fake GitHub does to the job's run once a rerun is posted.
 data RerunReply
     = -- | The run's attempt rises by one, as GitHub's does, so a poll
@@ -568,6 +623,15 @@ data FakeCall
       StartedDetached Argv FilePath
     | -- | A program run to its end with its output in the log file.
       RanLogged Argv FilePath
+    | -- | A program run as a process group under a limit: the whole run,
+      -- its argv, its directory, its log file and its limit.
+      RanBounded BoundedRun
+    | -- | A detached worktree added at the path.
+      AddedWorktree FilePath
+    | -- | The worktree at the path reset to a commit.
+      ResetWorktree FilePath
+    | -- | The worktree at the path cleaned of untracked files.
+      CleanedWorktree FilePath
     | -- | Paths staged in the checkout.
       StagedPaths (NonEmpty FilePath)
     | -- | The named paths committed alone, with the message file.
@@ -647,6 +711,10 @@ isGitHubCall = \case
     RanProgram _ -> False
     StartedDetached _ _ -> False
     RanLogged _ _ -> False
+    RanBounded _ -> False
+    AddedWorktree _ -> False
+    ResetWorktree _ -> False
+    CleanedWorktree _ -> False
     StagedPaths _ -> False
     CommittedOnly _ -> False
     GotBranches _ -> True
@@ -702,24 +770,30 @@ runFilesFake = interpret_ $ \case
             _ -> pure ()
         world :: World <- get
         let there = followed world path
-        pure $ case world.readRefused path of
-            Just problem -> Left $ FileFailure path problem
-            Nothing
-                | there `elem` world.otherPaths -> Left $ FileFailure path $ OtherIO otherKindRead
-                | otherwise -> maybe (Left $ FileFailure path Missing) Right $ Map.lookup there world.disk
+        case Map.lookup path world.readOnce of
+            -- A scripted read-back answers before the disk, once.
+            Just (scripted : rest) -> do
+                modify $ \held -> held {readOnce = Map.insert path rest held.readOnce}
+                pure $ Right scripted
+            _ ->
+                pure $ case world.readRefused path of
+                    Just problem -> Left $ FileFailure path problem
+                    Nothing
+                        | there `elem` world.otherPaths -> Left $ FileFailure path $ OtherIO otherKindRead
+                        | otherwise -> maybe (Left $ FileFailure path Missing) Right $ Map.lookup there world.disk
     WriteBytes path bytes -> do
         world :: World <- get
         case world.writeRefused path of
             Just problem -> pure $ Left $ FileFailure path problem
             Nothing -> do
-                modify $ \held -> held {disk = Map.insert path bytes held.disk}
+                modify $ \held -> held {disk = Map.insert path bytes held.disk, writes = path : held.writes}
                 pure $ Right ()
     AppendBytes path bytes -> do
         world :: World <- get
         case world.writeRefused path of
             Just problem -> pure $ Left $ FileFailure path problem
             Nothing -> do
-                modify $ \held -> held {disk = appendTo path bytes held.disk}
+                modify $ \held -> held {disk = appendTo path bytes held.disk, writes = path : held.writes}
                 pure $ Right ()
     PathExists path -> do
         world :: World <- get
@@ -730,6 +804,9 @@ runFilesFake = interpret_ $ \case
                 || there `elem` world.directories
                 || there `elem` world.otherPaths
                 || any (\held -> (there <> "/") `isPrefixOf` held) (everyPath world)
+    -- The tree listing names the files and the links under the directory,
+    -- a link one entry wherever it points, as the real walk lists a link
+    -- without following it.
     ListFiles directory -> do
         world :: World <- get
         let there = followed world directory
@@ -738,7 +815,7 @@ runFilesFake = interpret_ $ \case
             Nothing ->
                 listing world there $
                     [ drop (length there + 1) path
-                    | path <- Map.keys world.disk
+                    | path <- Map.keys world.disk <> Map.keys world.links
                     , (there <> "/") `isPrefixOf` path
                     ]
     -- The real listing names every entry, whatever its kind: the files,
@@ -764,9 +841,35 @@ runFilesFake = interpret_ $ \case
         pure $ case world.readRefused path of
             Just problem -> Left $ FileFailure path problem
             Nothing -> maybe (Left $ FileFailure path Missing) Right $ Map.lookup (throughLinks world path) world.links
+    -- The source's bytes land at the target, and the execute bit goes
+    -- with them, as the real copy's metadata does; a source not on the
+    -- disk is Missing by its own path, a target the disk refuses by the
+    -- target's.
+    CopyFile source target -> do
+        world :: World <- get
+        let there = followed world source
+        case (Map.lookup there world.disk, world.writeRefused target) of
+            (Nothing, _) -> pure $ Left $ FileFailure source Missing
+            (Just _, Just problem) -> pure $ Left $ FileFailure target problem
+            (Just bytes, Nothing) -> do
+                let executable = there `elem` world.executables
+                modify $ \held ->
+                    held
+                        { disk = Map.insert target bytes held.disk
+                        , executables = [target | executable] <> filter (/= target) held.executables
+                        , writes = target : held.writes
+                        }
+                pure $ Right ()
+    -- The path with every link among its directories resolved, as the
+    -- real canonical path spells it; the fake disk has no relative paths.
+    CanonicalPath path -> do
+        world :: World <- get
+        pure $ Right $ throughLinks world path
     RemoveFile path -> do
         world :: World <- get
-        unless (world.removeRefused path) $ modify $ \held -> held {disk = Map.delete path held.disk}
+        unless (world.removeRefused path) $
+            modify $
+                \held -> held {disk = Map.delete path held.disk, writes = path : held.writes}
 
 
 -- | The disk's line for a read of a path of another kind (a socket, a
@@ -876,7 +979,9 @@ entryUnder directory path = case takeWhile (/= '/') <$> stripPrefix (directory <
 -- output appended to the log and its landing left pending for the
 -- disk's reads to count down; a logged run is logged, hands its
 -- scripted identity to the callback, appends its output to the log and
--- answers its exit.
+-- answers its exit; a bounded run is logged whole and answers its argv's
+-- next scripted reply, the last repeating, its output appended to the
+-- log and what the reply says a child left landed on the disk.
 runProcessFake :: (FakeState es) => Eff (Process : es) a -> Eff es a
 runProcessFake = interpret $ \environment -> \case
     RunProgram _ argv -> do
@@ -900,6 +1005,22 @@ runProcessFake = interpret $ \environment -> \case
                 atStart <- unlift $ onStarted reply.identity
                 modify $ \held -> held {disk = appendTo run.logFile reply.output held.disk}
                 pure $ Right Logged {atStart, exit = reply.exit}
+    -- The next scripted reply of the argv, the last repeating: its
+    -- output appended to the log, what the child left landed on the
+    -- disk, its outcome answered.
+    RunBounded run -> do
+        modify (RanBounded run :)
+        world :: World <- get
+        case Map.lookup run.argv world.boundedRuns of
+            Just (reply : rest) -> do
+                modify $ \held ->
+                    held
+                        { disk = Map.union reply.leaves $ appendTo run.logFile reply.output held.disk
+                        , links = Map.union reply.leavesLinks held.links
+                        , boundedRuns = Map.insert run.argv (if null rest then [reply] else rest) held.boundedRuns
+                        }
+                pure $ Right reply.outcome
+            _ -> pure $ Left $ ProgramNotFound run.argv.program
 
 
 -- | The world's one checkout: a directory under its root or one of its
@@ -915,11 +1036,23 @@ runProcessFake = interpret $ \environment -> \case
 -- 'MergedRemote') and move what the reads after them answer: a fetch
 -- sets each named branch's remote-tracking ref to the remote's tip, a
 -- merge moves the worktree's head (a fast-forward, or the merge commit
--- its reply names) or leaves it in conflict. The push is
--- 'runGitPushFake''s.
+-- its reply names) or leaves it in conflict. The worktree writes are
+-- logged too ('AddedWorktree', 'ResetWorktree', 'CleanedWorktree'): an
+-- add joins a linked worktree at the path, which the reads then answer
+-- from, takes a registered path with nothing on the disk under it
+-- again, as git's forced add does, and refuses a non-empty path, as
+-- git refuses one; a reset
+-- moves the head of the worktree the path is in (a linked
+-- one, else the main checkout), drops its tracked rows and clears its
+-- operation in progress; a clean drops its untracked rows and removes
+-- their files from the disk; for the main checkout the scripted status
+-- reads move too. The push is 'runGitPushFake''s.
 runGitFake :: (FakeState es) => Eff (Git : es) a -> Eff es a
 runGitFake = interpret_ $ \case
-    CheckoutRoot cwd -> inCheckout cwd ReadRoot $ \held -> held.root
+    -- The root of the worktree the directory is in: a linked worktree's
+    -- own path, as git's --show-toplevel names it there, else the
+    -- checkout's.
+    CheckoutRoot cwd -> inCheckout cwd ReadRoot $ (.path) . viewAt cwd
     OriginUrl root -> inCheckout root ReadOrigin $ \held -> held.origin
     HeadSha root -> inCheckout root ReadHead $ (.head) . viewAt root
     CurrentBranch root -> inCheckout root ReadBranch $ \held -> held.currentBranch
@@ -1059,7 +1192,66 @@ runGitFake = interpret_ $ \case
                                 pure $ Right $ WriteDeclined declines.output
                             Nothing -> pure $ Right $ declined 128 $ "fatal: the fake holds no merge of " <> remote
             _ -> pure $ Right $ declined 128 notARepository
+    -- As git's add under --force: a path with anything on the fake disk under it is refused, as git refuses a
+    -- non-empty path (git's forced add takes an empty directory, and so does the fake), with git's own line; a
+    -- registered path with nothing under it (a worktree directory removed by hand) is taken again, which
+    -- --force allows, its entry replaced.
+    WorktreeAddDetached root path sha -> do
+        modify (AddedWorktree path :)
+        world :: World <- get
+        answered <- inCheckout root ReadWorktreeAdd id
+        let under = isPrefixOf (path <> "/")
+            onDisk = any under (Map.keys world.disk <> Map.keys world.links <> world.directories)
+        case answered of
+            Left failure -> pure $ Left failure
+            Right _
+                | onDisk -> pure $ Left $ failedAs ReadWorktreeAdd $ "fatal: '" <> T.pack path <> "' already exists"
+                | otherwise -> do
+                    let linked = FakeWorktree {path, branch = Nothing, head = sha, rows = [], busy = Nothing}
+                    changeCheckout $ \checkout ->
+                        checkout {worktrees = filter ((/= path) . (.path)) checkout.worktrees <> [linked]}
+                    pure $ Right ()
+    -- As git's reset --hard: the tracked rows go, the untracked rows stay;
+    -- a directory that is no linked worktree is the main checkout's, whose
+    -- scripted status reads move too, so a reset there acts on the
+    -- checkout as git's would.
+    ResetHard path sha -> do
+        modify (ResetWorktree path :)
+        answered <- inCheckout path ReadResetHard $ linkedAt path
+        case answered of
+            Left failure -> pure $ Left failure
+            Right linked -> do
+                changeWorktree path $ \view -> view {head = sha, rows = untrackedOf view.rows, busy = Nothing}
+                when (isNothing linked) $
+                    changeCheckout $ \checkout ->
+                        checkout
+                            { statusReads = fmap untrackedOf checkout.statusReads
+                            , statusAnswered = untrackedOf checkout.statusAnswered
+                            }
+                pure $ Right ()
+    -- As git's clean -fd: the untracked rows' files go from the disk and
+    -- the rows with them; the main checkout's scripted reads move too.
+    CleanUntracked path -> do
+        modify (CleanedWorktree path :)
+        answered <-
+            inCheckout path ReadCleanUntracked $ \held -> (viewAt path held, linkedAt path held, held.statusAnswered)
+        case answered of
+            Left failure -> pure $ Left failure
+            Right (view, linked, answeredRows) -> do
+                let rows = view.rows <> maybe answeredRows (const []) linked
+                    gone = [view.path <> "/" <> row.path | row <- untrackedOf rows]
+                modify $ \world -> world {disk = foldr Map.delete world.disk gone}
+                changeWorktree path $ \held -> held {rows = trackedOf held.rows}
+                when (isNothing linked) $
+                    changeCheckout $ \checkout ->
+                        checkout
+                            { statusReads = fmap trackedOf checkout.statusReads
+                            , statusAnswered = trackedOf checkout.statusAnswered
+                            }
+                pure $ Right ()
   where
+    untrackedOf = filter ((== Untracked) . (.index))
+    trackedOf = filter ((/= Untracked) . (.index))
     -- A read whose answer the checkout holds or lacks: one it lacks fails,
     -- with a line naming the read.
     heldOr which root reply = do

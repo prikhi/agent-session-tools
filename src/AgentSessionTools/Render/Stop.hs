@@ -3,27 +3,31 @@ and each error ('Stop', rendered once by 'renderStop'; several at once
 by 'renderStops'); an error that names several paths prints one line per
 path. Here too: the stop builders of the wiring's reads (the command
 line, the profile, the checkout, the token), of the local commands
-(@scan@, @ps@, the @gate@ commands) and of @threads@ and @watch@, which
+(@scan@, the @gate@ commands) and of @threads@ and @watch@, which
 read GitHub; two builders for any command, a read or write of GitHub
 that failed ('gitHubStop') and a state file that could not be used
-('stateStop'); and the next command @doctor@ under the run's profile
-('doctorNext'). The @checks@ commands' builders are
-"AgentSessionTools.Render.Stop.Checks", the @pr@ commands'
-"AgentSessionTools.Render.Stop.Pull" (@update@'s
+('stateStop'); the next command @doctor@ under the run's profile
+('doctorNext'); and the removal by hand of a file the tool could not
+remove or use, as the next command ('removeNext'). @ps@'s builder is
+"AgentSessionTools.Render.Stop.Ps",
+the @checks@ commands' "AgentSessionTools.Render.Stop.Checks", the @pr@
+commands' "AgentSessionTools.Render.Stop.Pull" (@update@'s
 "AgentSessionTools.Render.Stop.PullUpdate"), the @transcript@ commands'
-"AgentSessionTools.Render.Stop.Transcript" and @commit@'s
-"AgentSessionTools.Render.Stop.Commit".
+"AgentSessionTools.Render.Stop.Transcript", the @census@ commands'
+"AgentSessionTools.Render.Stop.Census", @commit@'s
+"AgentSessionTools.Render.Stop.Commit" and @mutate@'s
+"AgentSessionTools.Render.Stop.Mutate".
 -}
 module AgentSessionTools.Render.Stop
     ( Stop (..)
     , renderStop
     , renderStops
     , doctorNext
+    , removeNext
     , usageStop
     , profileStop
     , checkoutStop
     , scanStops
-    , psStop
     , threadsStop
     , watchStop
     , tokenStop
@@ -63,7 +67,8 @@ import AgentSessionTools.Git (GitFailure, TrackedKind (..), describeGitFailure)
 import AgentSessionTools.GitHub.Failure (ApiFailure (..), describeApiFailure)
 import AgentSessionTools.GitHub.Types (NextCommand (..), PullNumber (..), Seconds (..))
 import AgentSessionTools.Private (renderTerm)
-import AgentSessionTools.Process (Pid (..), ProcessIdentity (..), describeProcessFailure, ownProcStatPath)
+import AgentSessionTools.Process (Pid (..), ProcessIdentity (..), describeProcessFailure)
+import AgentSessionTools.Process.Identity (ownProcStatPath)
 import AgentSessionTools.Profile
     ( OriginHasNoProfileData (..)
     , ProfileError (..)
@@ -75,7 +80,6 @@ import AgentSessionTools.Profile
     , ProfilesUnlistedData (..)
     , describeProfileError
     )
-import AgentSessionTools.Ps (PsError (..))
 import AgentSessionTools.Scan (AllowPathNotAFile (..), ScanError (..))
 import AgentSessionTools.State (StateFailure (..), StateProblem (..), describeStateProblem)
 import AgentSessionTools.Text (plainText, quoted, showText)
@@ -262,21 +266,6 @@ scanStops = \case
             <> " fault, not the entry's"
 
 
--- | The process listing could not read a table, or its own line of the
--- process table: the file is the site.
-psStop :: PsError -> Stop
-psStop = \case
-    ProcessTableUnlisted failure ->
-        stop "the process table could not be listed" failure.path (describeFileProblem failure.problem)
-    SocketTableUnread failure ->
-        stop "a socket table could not be read" failure.path (describeFileProblem failure.problem)
-    OwnPidUnread failure ->
-        stop "the own process-table line could not be read" failure.path (describeFileProblem failure.problem)
-    OwnPidUnparsed why -> stop "the own process-table line does not parse" ownProcStatPath why
-  where
-    stop what path why = Stop {command = "ps", what, site = T.pack path, why, next = Nothing}
-
-
 -- | The conversation could not be read: 'gitHubStop' for @threads@,
 -- with @doctor@ next when GitHub refused the token or the account.
 threadsStop :: Maybe ProfileName -> ThreadsError -> Stop
@@ -346,19 +335,16 @@ gateErrorStop command profile failure = case failure.why of
             "its header names another supervisor than the record does, or is missing; the log was replaced or truncated"
             (Just $ gateForgetNext profile name)
     GatesUnlisted problem -> stop "the gates directory could not be listed" (describeFileProblem problem) Nothing
-    NotRemoved -> stop "the file is still there after its removal" "remove it by hand" (Just removeNext)
+    NotRemoved -> stop "the file is still there after its removal" "remove it by hand" (Just $ removeNext failure.file)
     SupervisorNotStarted problem -> stop "the supervisor could not be started" (describeProcessFailure problem) Nothing
     RecordNotWritten missing -> stop "the supervisor wrote no record" (notWritten missing) (notWrittenNext missing)
   where
     stop what why next = Stop {command, what, site = T.pack failure.file, why, next}
-    -- rm -f: the last flag wins under GNU rm, so the line holds under an
-    -- rm -i alias, where a non-TTY call would fail silently.
-    removeNext = NextCommand $ "rm -f " <> quoted (T.pack failure.file)
     -- A record whose content the tool cannot use is cleared by hand; one
     -- the disk refused to read or write is not the content's fault.
     clearNext = \case
-        StateUndecodable _ -> Just removeNext
-        StateUnknownVersion _ -> Just removeNext
+        StateUndecodable _ -> Just $ removeNext failure.file
+        StateUnknownVersion _ -> Just $ removeNext failure.file
         StateUnreadable _ -> Nothing
         StateUnwritable _ -> Nothing
     notWritten missing = standingWords missing <> tailWords missing.logTail
@@ -491,10 +477,17 @@ stateStop command failure =
         , site = T.pack failure.path
         , why = describeStateProblem failure.problem
         , next = case failure.problem of
-            StateUndecodable _ -> Just removeNext
-            StateUnknownVersion _ -> Just removeNext
+            StateUndecodable _ -> Just $ removeNext failure.path
+            StateUnknownVersion _ -> Just $ removeNext failure.path
             StateUnreadable _ -> Nothing
             StateUnwritable _ -> Nothing
         }
-  where
-    removeNext = NextCommand $ "rm -f " <> quoted (T.pack failure.path)
+
+
+-- | The removal by hand of a file the tool could not remove or use, as
+-- the next command: @rm -f@ on the quoted path. @-f@, since the last
+-- flag wins under GNU rm, so the line holds under an @rm -i@ alias,
+-- where a non-TTY call would fail silently. From @/l/old.log@ it is
+-- @rm -f '/l/old.log'@.
+removeNext :: FilePath -> NextCommand
+removeNext path = NextCommand $ "rm -f " <> quoted (T.pack path)

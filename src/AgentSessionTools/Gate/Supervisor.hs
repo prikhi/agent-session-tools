@@ -31,11 +31,10 @@ import AgentSessionTools.Process
     , LoggedRun (..)
     , Process
     , ProcessIdentity (..)
-    , ownProcStatPath
-    , parseProcessIdentity
     , programExitCode
     , runLogged
     )
+import AgentSessionTools.Process.Identity (ownProcStatPath, parseProcessIdentity)
 import AgentSessionTools.State (writeState)
 import AgentSessionTools.Text (decodeLenient)
 

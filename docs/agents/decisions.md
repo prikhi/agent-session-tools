@@ -11849,3 +11849,639 @@ files' headers and from that list's wiring bullet (its paragraphs on the
 lines that feed `scan` and `doctor`), which a later change to either
 leaves stale, the modules-against-headers read of the close checklist
 being the loop.
+
+## 2026-12-27: Every ticket filed carries a priority, a size and its blockers as blocking relations, and the pickup reads the priority before the number
+
+The filing rule of the close checklist (`docs/agents/process.md`) now
+says that every ticket a session files, at a close, as a split or from
+the census, carries a priority (`Medium` or `Low`), a size (`XS`, `S`
+or `M`) and each blocker as a blocking relation in the tracker, a
+split's and a census ticket's by the same rule, since the pickup reads
+every ticket the same way. Each field is read by a rule: one filed
+without a priority is ranked below every `Medium` by the tracker's
+default (UNCHECKED: the tracker's page was not read; the first pickup
+that meets a ticket with no priority records where the tracker ranks
+it), one without a size has no place in the audit's order, which
+places a ticket by its size, and one whose blocker is a plain relation
+is picked while its blocker is open. The Debt cadence paragraph's
+non-sweep pick takes the milestone's Ready ticket of the highest
+priority with no open blocker (a blocking relation to a ticket that is
+neither Done nor cancelled: a Done blocker's work has landed and a
+cancelled one's never will, so neither blocks; a blocker marked a
+duplicate blocks while the ticket it duplicates is open, since its work
+lands in that ticket's run, as a Debt ticket folded into a sweep ticket
+as a line lands in that sweep's run), the lowest number among equals;
+the tracker's pickup rule states the same for the earliest open
+milestone (the two are kept in step by hand, below). Reason: the habit
+had decayed. The owner asked why the filings
+had lost the three fields; the ruling session's answer, from the pages,
+named the cause below, and the owner's ruling made the rule (the
+exchange is in that session's run notes, outside the tree); the reading
+that follows is the ruling session's. The tickets the shaping filed,
+the first thirty-eight, carry all three; of the seventy-two the closes
+filed since, none carried a size, seven a priority, and every blocker
+was filed as a plain relation (the counts: the project's tickets, every
+state, exported whole from the tracker in two parts (two files, as the
+two md5s show) at the run's start on 2026-12-27, md5 90798501e3f4c892d4755d267cce0305 and
+5362c65d529df260d6fd4a1dd5a65901, listed by milestone with their
+priority, size and relations; the export is kept with the table in the
+ruling session's run notes, outside the tree; 38, 72 and 7 are that
+table's, and a query made after the backfill does not reproduce them,
+since the fields were filled). The cause was the pages: the close checklist named
+"a ticket with its blockers" and no priority or size, the pickup rule
+read the milestone and the number alone, so nothing made a session set
+them and the habit decayed; and "with its blockers" was read as any
+relation, where the pickup's test for an open blocker reads blocking
+relations alone, so the one load-bearing field, the blocker relation,
+was filed in a form the test cannot see. The owner ruled that the three
+be named at filing and read by a rule, and the seventy-two were
+backfilled by the ruling session from the rubric the shaping's tickets
+set, which is now the filing rule's table (the backfill's table is in
+the ruling session's run notes, outside the tree). The size is read by
+the milestone audit, each closed ticket's against its time table: a
+size predicts an order (`XS` under `S` under `M`) across the
+milestone's closed tickets; the figure is the sum of the stage rows'
+wall times of the ticket's time table (no total row is added); the
+audit places each closed ticket whose one close's time table covers its
+whole work by its size and its sum, and a ticket whose sum exceeds the
+smallest sum of a larger size is the audit's finding against the
+rubric, naming both tickets; a ticket handed off, closed with no close
+run (a duplicate marked at a pickup or a close, a ticket cancelled at
+the theorem read) or closed in a bundled pull request is listed as not
+placed, with which of these it is; a size is never a budget. A ticket
+no row of the rubric fits takes the nearest row; the ticket names the
+row taken, the filer's judgment of the nearest.
+
+Refused: a priority or a size no rule reads (a field no rule reads is
+decoration; the pickup reads the priority, and the milestone audit reads
+each closed ticket's size against its time table); `High` and `Urgent`
+(the shaping used two values, and the rubric has no case a third would
+cover: a defect that stops every session is not a priority of a ticket
+but a stop, which the session that meets it makes first: for a red
+master or a secret, the incident row of the session process; for any
+other, the owner's word, asked for by naming the defect in the close
+comment or in the pull request body and stopping; a defect that
+misleads every session short of stopping it, or a ticket other work
+waits on, is the `Medium` row's, the rubric's two cases, and the rest
+the `Low` row's); a size on a sweep ticket's lines (a line is a fix,
+not a ticket).
+
+Doubts: a priority set at filing is the filing session's guess at what
+the next runs depend on, which the pickup then obeys; a milestone whose
+`Medium` tickets are the stale ones is picked in a stale order, and no
+checklist item re-reads a priority (the theorem read re-reads a ticket's
+scope, not its priority), so the close that finds one stale changes it
+by hand. The pickup rule itself is the tracker's, outside the tree, so a
+session with the page alone reads that the tracker's pickup rule states
+it and trusts it; the two are kept in step by hand.
+
+## 2026-12-27: `mutate` runs a mutants file against the suite in a worktree of the checkout, each mutant under a limit derived from the unmutated run
+
+`mutate FILE` takes a TOML mutants file (one or more `[[mutant]]`
+tables: `name`, `file`, `from`, `to`, and the optional `arguments` and
+`repeats`). The pre-checks run over every mutant against the checkout's
+files as they are on disk: the file is a regular file git tracks or
+lists untracked, its bytes are UTF-8, the text to replace is non-empty
+and in the file exactly once, the replacement differs, and the name is
+unique across the file; beside them the read of the processes running
+under the worktree, which refuses the run when any process runs there.
+A refusal of either kind, a mutant's pre-check or the worktree in use,
+refuses the run whole, every refusal printed at once, exit 3. A name
+too long for its log's
+name is a fault of the file's parse, exit 2, as a gate name over its
+limit is a usage error (the entry "A gate name is one word", whose
+bound this one follows: 231 characters, the file name's limit less the
+log suffix). A mutants file that is not UTF-8 or does not parse is the
+call's to fix, exit 2: the file is the call's argument and part of no
+write the command makes, so a fault in it is a usage error, as a gate
+name over its limit is; the pre-checks judge the checkout's files and
+refuse before any write, exit 3. `commit` and `pr body` refuse a
+message or body file that is not UTF-8 with exit 3 for a reason that
+holds against their code: the message and the body are part of the
+write each command makes (the commit's message, the pull request's
+body), so a fault in either is judged in the command's plan beside its
+other refusals, where the mutants file is written nowhere. Then the
+suite runs in a
+detached worktree of the checkout under the state dir
+(`mutate/worktree`, kept between runs for its build tree), never in the
+checkout. The isolation receipt comes first, before any reset: the
+worktree's own root read, git's top-level answer (`rev-parse
+--show-toplevel`) asked from inside the worktree, made canonical, is
+compared with the worktree's path, made canonical, and must equal it,
+else the run stops with exit 6: a directory with no `.git` of its own
+resolves git calls to the repository enclosing it, so a reset there
+would have reset the checkout (the design round's adversarial spike: a
+`git reset` in a plain directory reset the enclosing checkout); then
+the worktree is reset to `HEAD` and cleaned, the files the checkout's
+status rows name are copied over it with their bytes and permissions
+and a fresh modification time, and the paths the rows list as deleted
+or renamed away are removed in it. A changed path the overlay (the
+checkout's changed files copied into the worktree, its deleted and
+renamed-away paths removed there) can neither copy nor remove is left
+as the reset to `HEAD` left it and listed as skipped with one of three
+reasons, `OverlaySkipReason`'s: another kind on disk than a regular
+file (a link, a directory, a submodule's path, a socket); gone from the
+checkout since the status read; a removed path with a directory at it
+in the worktree (a staged submodule removal), so it was not removed. A
+removed path already absent in the worktree needs nothing and is not
+listed: the reset left it absent, the end state the checkout's, and the
+removal reads it back absent, no failure. A row whose status code
+(git's two letters, the short format of git-status(1)) names no
+deletion (a change, an add, a rename's new path, a type change, a copy)
+copies the file on disk, since the overlay copies what the checkout
+holds. An unmerged row is never read as a deletion by its code: what is
+on disk decides, as for those rows. Of the three unmerged pairs
+git-status(1) prints with a `D`, `DU` (deleted by us) and `UD` (deleted
+by them) leave a version in the tree, which git's own conflict line
+names (`Version <side> of <path> left in tree`): the file there is
+copied, and nothing there is removed; `DD` (both deleted) leaves
+nothing and is removed. Where the worktree's path is absent, the
+worktree is added under `--force` (`git worktree add --quiet --detach
+--force`): a worktree directory removed by hand stays registered, and
+git-worktree(1) says `--force` overrides the refusal of a path
+registered but missing, the one safeguard it lifts on a detached add
+(a missing but locked path needs it twice, which the tool never gives,
+so a lock stops the run with git's `fatal:` line, which names the lock
+and its way out; the add runs under `--quiet`, so git's progress line
+never stands first in the failure's line, and the stop's own way out
+names the unlock); the review's two spikes disagreed on whether a
+plain add is refused at such a path, one add exiting 128 and one 0,
+for a cause not found, so the add is forced under either. The fake's
+add carries no flag and models git's forced add: a path with anything
+on the disk under it is refused with git's own line, a registered path
+with nothing under it is taken again; the receipt for the force is
+`GitTest`'s real-git worktree case, red without `--force` on a git
+that refuses the plain add (the review's flip), and `MutateTest`'s
+case of a worktree directory gone from the disk while git still lists
+it pins the order alone: the add, with no prune, then the run. A prune
+of the
+repository's worktree list is not run: it drops the record of every
+missing worktree of the user's repository, a write beyond the tool's
+own files (a worktree on a device not always mounted among them, which
+git keeps only by `git worktree lock`). The suite runs once with no
+mutant applied under its own limit (3600 s, `unmutatedLimit`); each
+mutant's run then gets a limit of three times that run's wall time in
+whole seconds rounded up (`ceiling`: the limit's base is never under
+the measured run, and every shown time is whole seconds rounded up by
+the same rule, so the times a line prints and the limit derived from
+them agree; `unmutatedMultiple`), at least 3 s (`limitFloor`), at which
+its process group is sent TERM; the grace (5 s, `killGrace`) is a wait
+on the leader alone, and KILL goes to the whole group when the leader
+ends or the grace runs out, whichever is first. A suite run that
+reaches its limit has its group ended and reads as timed out, a run
+outcome that counts as caught beside caught runs; a mutant whose every
+run timed out gets the verdict timed out, which neither fails the
+`mutate` run nor counts as a survivor. A suite run that exits nonzero
+with no
+line the profile's `failed-test` pattern matches is untested, not
+caught, and a mutant with such a run is untested, which fails the
+`mutate` run with exit 1, as a survived or a flaky mutant also does. A
+mutant's verdict from its runs, the first clause that fits: any run
+untested, so untested; every run survived, so survived; every run timed
+out, so timed out; every run caught or timed out, so caught; else
+flaky. The mutated file in the worktree is restored from the bytes the
+pre-checks read and read back, bytes and kind, after every run (exit 5
+on a difference, or when the read-back fails); the processes left under
+the worktree are listed on the mutant's line, none ended, with the
+count of the machine's processes `ps` could not read, which never
+moves the verdict; a mutant with several runs prints one line with its
+runs' wall times summed, each leftover once by identity, and the last
+run's unreadable count; the reasons: the line is the mutant's and its
+logs list the runs, so one figure per line; a process two runs
+outlived is one process; and the count is machine-wide, so a sum over
+the runs would count one state several times. The survived and flaky
+mutants are written as a mutants file, `mutate/survivors.toml` under
+the gate log dir, for a rerun; each run empties the `mutate` logs but
+the survivors file and the mutants file given (when it lies there), a
+link there one entry, removed itself and nothing under its target
+touched, each removal read back
+(exit 5 when a file is still there, the stop naming `rm -f` on it as
+the gate's does), and a stale survivors file is removed when nothing
+survived.
+Reason: the class of procedure, a test command run under a variation of
+the code, repeated over a list of variations, each undone, passed the
+theorem's three tests. Recurrence: the census row `mutation-harness` at
+12 sessions and 26 commands (`census commands` at the checks run's
+close, the ticket's 2026-12-19 comment) and the twelve receipts on the
+repository's issue (#19) over six days. Law: the hand version's six
+failure kinds, each observed in a receipt of #19 and each enforced here:
+a mutant left in the source after a stopped run (three receipts; the
+checkout is never written: `MutateTest`'s run case asserts from the
+fake disk's log of the `Files` effect's writes that none landed under
+the checkout root at any time, and from the disk's end state that every
+file, bit and link under the root is as it was, since the fake git's
+clean and a run's appends and leavings change the disk unlogged; its
+case that stops between a mutant's write and its restore asserts the
+same from the log); a text to replace no
+longer in the file read as a verdict (four; `TextAbsent` refuses before
+any run); a build failure counted as killed (three; `Untested` fails
+the run); a hung mutant with no limit (two; `TimedOut` under the
+derived limit); a reused list whose stale texts surface one per run
+(two; every mutant is checked at once, so one round fixes them all);
+the restore unverified (two; the read-back of bytes and kind).
+Generic: the project facts are two profile keys, `[mutate] suite` and
+`failed-test`. The null was refuted by a read of the tree: no command
+applies an edit or classifies a suite's output (`gate launch` runs a
+command, `scan` reads files; nothing under `src/` replaces a text in a
+file or reads a `FAIL` line), and an edit in place with a restore in the
+tool cannot survive a stop the tool never sees (the issue's 2026-12-24
+receipt), where a worktree makes every restore mechanism for the
+checkout unnecessary. A worktree and not a plain copy or `git archive
+HEAD`: a plain copy has no `.git` and resolves git calls to the
+enclosing repository, and an archive of `HEAD` misses the reader's
+uncommitted edit and the untracked test module a mutant is meant to be
+killed by. The limit is derived and not a key. The steps: the unmutated
+run rebuilds what the checkout's changed files touched, then runs the
+suite; a mutant's run rebuilds the mutated module and its dependents,
+then runs the same suite; the second rebuild is no larger than a build
+of the checkout's changes in the common case, so a mutant's run three
+unmutated runs long is waiting on something, not building; the floor
+keeps a sub-second suite from a limit no rebuild fits. The live runs of
+this repository's suite under one mutant, run on 2026-12-27 through the
+built binary (their logs in the run notes of the session that ran this
+ticket's review rounds, outside the tree): a cold unmutated run of 129
+s, a limit of 387 s, and a mutant's run after it of 43 s; a warm
+unmutated run of 41 s, a limit of 123 s, and a mutant's run of 43 s,
+about 1.05 times the warm unmutated run, so the multiple held in both
+cases; the longest suite run observed stays 155 s, an earlier tree's
+cold unmutated run. The
+command line is one word with one argument, the mutants file, and no
+flag: the flag budget stands at 16 of 16 and the command words at 30 of
+31 (`ModuleRulesTest`'s count line, "the command words and flags as
+counted"; the engaged entry's title says 31 of 31 under the older
+counter, re-measured by the entry "The command-word counter counts each
+command path once"), and every hand runner on the issue took a list.
+The help is written to the contract (the entry "A usage page for gate
+and ps shows one real session beside the help"): what it prints, when
+to run it and through which gate commands, the keys, the exits, the
+request count, the state line, the tables; no figure of a limit in it,
+since the entry "What review round two found in the census commands"
+refused a figure in the help (the contract keeps the figures out); the
+mechanics go on the `docs/use/` page a ticket of the close files.
+
+The shape: `Mutant`, `MutantRun`, `SuiteOutcome` (timed out, survived,
+caught, untested, the precedence `suiteOutcome` reads), `MutantVerdict`
+(the clauses above), `SkippedPath` (a skipped path with its
+`OverlaySkipReason`), `MutateReport` with `mutateVerdict` (the verdict
+line's word from the typed facts: `FAIL` when a mutant's verdict fails
+the run, else `WARN` when a run left a process or a path was skipped,
+else `OK`), and, in `Mutate.Failure` (split out of `Mutate.Types` at
+the size limit, as `Gate.Failure` is), `MutateRefusal` (one refusal: a
+mutant's, or the worktree in use; one refusal sum in the Errors law's
+`<Op>Refusal` form, accumulated as a `NonEmpty`, as `commit`'s and
+`pr`'s are) and `MutateError` (the mutants file, git in the checkout
+or in the worktree, a worktree not isolated, a file, the suite's start
+(the stop line names the program, or the log it could not open, read
+from the failure, with no stored field, and its why leaves the one
+named out), the unmutated run,
+the leftovers' read, a restore, a removal that did not take), with the
+exit functions beside them; the helpers over these sums' constructors
+(`outcomeCaught`, `verdictFails`, `verdictReruns`) beside the sums,
+used by every consumer. `MutantsFile` is the parse's answer and
+`renderMutantsFile`'s argument: the parse returns one, the survivors
+file is rendered from one, and both reach the mutants through
+`unMutantsFile`. The pure decisions are `Mutate.Internal.Plan`
+(whether a mutant's file is one the tool may mutate, from the tracked
+files and the rows, and what its kind read on disk makes of it, its
+answer carrying the kind read whole, `PathKind`, as the source's own
+kind field does, though only the two file kinds reach either: a
+two-constructor kind for the two would narrow both for no consumer,
+and `sourceStep`'s haddock says which kinds it answers; the
+pre-checks' verdict over the sources read, each ready mutant carrying
+its source so the run looks none up again, joined with the read of the
+processes running under the worktree into the run's refusals; the
+overlay's step per status row and per path it would remove (the
+overlay: the checkout's changed files copied into the worktree); the
+restore's read-back), `Mutate.Internal.File`, `Mutate.Internal.Apply`,
+`Mutate.Internal.Outcome` and `Mutate.Internal.Limit`. `Process` gains
+`RunBounded`: a process group under a limit; at it, TERM to the group,
+then a wait on the leader bounded by the grace, then KILL to the whole
+group when the leader ends or the grace runs out, whichever is first.
+The grace's timer is interruptible, which is what lets a stop of the
+tool arriving during the grace be caught, KILL and the reap still
+running (below). The wait is wrapped so an interruption ends the group
+too.
+Handlers for SIGTERM, SIGINT and SIGHUP are installed for the wait and
+the limit's group end, each throwing `SignalStop` with its signal to
+the waiting thread (an exception of `Process`'s own, in
+`Process.Signal`), so a stop of the tool by any of the three ends the
+suite's group before the stop reaches the top of the program; a stop
+thrown during the grace is caught, KILL and the reap still run, then it
+is rethrown. At the top the wiring's `Finish` catches the stop around
+the dispatch (`Main` runs the dispatch inside `dyingBySignalStop`,
+which catches it), restores the signal's default disposition and
+raises it to the tool's
+own process (`dieBySignal`, beside `finish`, since the wiring is the
+layer that exits), so the tool dies by the signal as any program does
+and mints no exit code, and the one-place law for exit codes holds
+(spiked through the built binary for the three signals, the shell
+reading 143, 130 and 129 with no process of the suite's group left).
+Any other signal (KILL,
+QUIT) is not caught and leaves the group, and the next run refuses
+(exit 3) naming the processes it left. The limit is base's
+`System.Timeout.timeout` around the process library's `waitForProcess`,
+which fires only under the threaded runtime (the review's spike on the
+built binary: unthreaded, no limit ever fired), so the executable is
+built `-threaded` as the suite is. A law case reads the `.cabal` file's
+executable options for it (hpack's output from `package.yaml`, read
+since the flake's file set carries the `.cabal` file and leaves
+`package.yaml` out; the suite reads the file, not the runtime's
+behaviour, which the close's live run checks). This bound is outside
+`Clock`: the Output law's line gains "a bound a real
+interpreter puts on a child's wait is no timed wait of the tool's: it
+is that operation's own, outside `Clock`, and its fake scripts the
+outcome, so no test of a command waits on it; only the real
+interpreter's own cases wait a limit of their own", since the bound is
+the child's and no caller reads the clock for it, while the real
+interpreter's own cases wait it, and `.hlint.yaml` fences `timeout` to
+`Process` as it fences `threadDelay` to `Clock`. `Files` gains
+`CopyFile` (`copyFile` then `copyPermissions`: bytes and permissions,
+never times, so the copy carries a fresh modification time and a build
+tool that judges by it rebuilds; `copyFileWithMetadata` would keep the
+checkout's older time) and `canonicalPath` (`canonicalizePath`, for the
+receipt and the read of the processes running under the worktree, so a
+state dir reached through a link reads as the worktree git names), and
+`writeBytes` keeps an existing target's permissions, so a restored
+executable keeps its bit, which the kind read-back checks; `listFiles`
+lists a symbolic link as one entry and never walks a link to a
+directory (the entry "`Files` answers a path's kind without following
+a link" is the rule; the walk read a link to a directory as a
+directory, `doesDirectoryExist` following it, so the logs' emptying
+would have removed the files under a link's target, outside the log
+dir), and its two consumers, the profiles directory's read and the
+logs' emptying, share the one walk, so the profiles directory's read
+now lists a link to a directory named like a profile as an entry and
+refuses it as unreadable (a read of a directory), a layout no reader
+has. `Git` gains
+`WorktreeAddDetached` (under `--force`, above), `ResetHard` (its sha
+followed by `--`, since a file named like the commit makes the bare
+argument ambiguous, which the `GitRead` enumeration case found) and
+`CleanUntracked`; the three operations report failures through
+`GitRead` as the reads do. `Profile.Pattern` (split out of
+`Profile.Types`) gains three things: `GroupedPattern`, a newtype over
+`Pattern` whose parser beside it refuses a pattern with no group (the
+Types law's "a value with rules is parsed once into its own type"),
+which `MutateProfile.failedTest` holds, exported abstract, as `Pattern`
+is, with a reader for the pattern inside, so a record update cannot
+put a group-less pattern in; `patternGroup`, which takes one
+and answers what its first group captured (regex-tdfa's `match` at the
+`(Text, Text, Text, [Text])` instance; `MutateTest`'s law case is the
+receipt: the first group is the leaf's name, a name holding a colon
+captured whole); and, inside the module, the group count the parser
+checks (regex-tdfa's compiled `regex_groups`). The example's value is
+anchored at the line's end, with tasty's optional timing, so a passing
+leaf whose own name holds `: FAIL` never matches. The size limit asked
+for seven modules from five files, each split by topic in a pattern the
+tree already had: `Process.hs` crossed it with the bounded run, so the
+`/proc` identity readers went to `Process.Identity`, the failure sum to
+`Process.Failure` (as `Git.Failure`) and the signal stop with its
+handlers' signals to `Process.Signal`, since the module stood near the
+limit before the handlers; `Git.hs` crossed it with the worktree
+writes, so the longer argument lists went to `Git.Internal.Arguments`;
+`Render/Stop.hs` stood at the limit and the readers' new import crossed
+it, so `ps`'s stop builder went to `Render.Stop.Ps`; `Profile/Types.hs`
+crossed it with `MutateProfile` and `patternGroup`, so the pattern type
+went to `Profile.Pattern`; and `Mutate/Types.hs` crossed it with the
+mutate types' records (the skipped paths and the leftovers among them),
+so the refusal and error sums went to `Mutate.Failure`.
+
+The entries engaged, one each:
+
+- "The budgets land at 31 of 31 words and 14 of 16 flags": the one-word
+  command and the mutants file, no flag.
+- "`--dry-run` and the printing interpreter are for what posts to
+  GitHub": `mutate` posts nothing to GitHub, so it has no `--dry-run`:
+  the worktree writes nothing to the checkout's files; it is registered
+  in the repository (`git worktree list`), its files the tool's own,
+  removable by one git command the help names.
+- "The detached start makes the log's directory, and launch's record
+  wait is the profile's bound": its refusal of a constant bound is
+  departed from for four named constants, each with its reason:
+  `unmutatedMultiple` and `limitFloor` (above), `unmutatedLimit` (a hung
+  unmutated suite would otherwise hold the run forever, and nothing
+  outside the tool ends a child; an hour is past the longest suite run
+  observed, 155 s, an earlier tree's cold unmutated run of this
+  repository; a suite past an hour is UNCHECKED, the first such run
+  recording it) and `killGrace`
+  (a build or a runner ends cleanly on TERM in the common case, and KILL
+  is for the hung; the grace is the leader's, the program the profile
+  names, and a member still running when its leader has ended on TERM
+  is sent KILL at once, the cost named in the Doubts); the limit itself
+  is derived.
+- "A signal-killed command exits as the shell shows it, 128 plus the
+  signal": timed out is decided from the bounded run's own `Killed`,
+  never the exit code; a stop of the tool by TERM, INT or HUP mints no
+  code at all: the tool dies by the signal, and the shell applies that
+  entry's rule itself.
+- "`scan` reads the tracked files as they are on disk": the status rows
+  are taken as on disk and the other kinds skipped.
+- "No profile for the origin, and no `[gate]` table, are profile errors
+  naming what to add": the `[gate]` requirement, for the log dir.
+- "What review round two found in the census commands": its refusal of
+  a figure in the help (the contract keeps the figures out), for the
+  limits' figures.
+- "A gate name is one word": the mutant name's bound follows its
+  reading of the file name's limit (above).
+- "Profile values stay `Text` until each consumer lands": `[eval] wait`
+  is parsed and not read by `mutate`: the suite command's home is
+  `[mutate]`.
+- "A flag may narrow a report to the items that still need the agent's
+  action": the per-mutant `arguments` and `repeats` live in the file,
+  not in flags.
+- "`ps` counts the processes it may not read, and leaves out kernel
+  threads and processes gone mid-read": the leftovers reuse `ps` with
+  its count, carried as `ps` labels it, machine-wide, and never in the
+  verdict.
+- "The gate's supervisor starts its command through the process
+  library, not typed-process": the bounded run is the first operation
+  that ends a child; `runLogged` and the supervisor are unchanged.
+- "The watch's four flags are decided scope" and "The census command
+  line: `scripts [DIR]`, `commands [SESSION...]`, no flag, the session
+  parse lifted": the no-flag line with an argument.
+- "`Files` answers a path's kind without following a link": the
+  overlay's kind read, the overlay being the checkout's changed files
+  copied into the worktree.
+- "A file still there after its removal exits 5": the restore's
+  read-back, and each removal's.
+- "Failures are returned in `Either`, never thrown": a stop of the tool
+  by a signal is no failure of an operation (nothing is rendered and no
+  exit is minted; the tool dies by the signal), so no `Either` carries
+  it; the throw is how the runtime reaches a thread blocked in a
+  foreign wait (the bounded run's `waitForProcess`: base's
+  `Control.Exception` page, `throwTo`, says a foreign call annotated as
+  interruptible is made to return by a `throwTo`; that `waitForProcess`
+  is such a call is UNCHECKED, the process library's page saying
+  nothing of it, and `ProcessTest`'s interrupted-wait case is the
+  observation), which no returned value can interrupt; the one catch
+  that ends the stop sits at the top, in the wiring's `Finish`, since
+  the stop must unwind every handler on its way (the wait's, which ends
+  the group; the grace's catch, which rethrows after KILL and the reap),
+  which a value returned from the wait could not do while the wait
+  blocks. That entry's Refused line, "throwing in the wiring alone (a
+  throw with one catcher is an `Either` with extra steps)", speaks of a
+  failure a wiring would throw and catch in the place of an `Either`;
+  this throw's one catcher is the wiring's too, and the difference is
+  the unwinding: an `Either` cannot leave a blocked wait, where the
+  throw does.
+- "A usage page for gate and ps shows one real session beside the help":
+  the help to the contract.
+- The Errors law's "no library exception, and none of its wording,
+  crosses the boundary": departed from, as the profile's parse departs
+  from it (`Profile.Internal.Toml`, the one home of TOML errors in the
+  tree): the mutants file's parse error carries toml-parser's own line
+  as written, its position and the key it names, since a restatement in
+  the tool's words would print the position and the key again beside
+  the parser's own line, a second copy of the parser's reading to keep
+  in step; this entry records the departure with that reason.
+- The Output law's timed-wait line: amended here, above.
+
+#19's asks: 1, 3, 4, 6, 7, 9, 11 and 12 built as asked (the list, the
+limit and timed out, untested, the filter, the repeat count, the
+leftovers, the refusal before any run with every bad mutant named, the
+survivors file); 8 (the restore verified byte for byte) built where it
+has a subject (the worktree's file, bytes and kind); 2 (the source
+restored on every exit path), 5 (a refusal on foreign changes or a
+stale backup) and 10 (the build tree rebuilt from the restored source)
+met otherwise, by the worktree (the checkout is never written, so no
+restore, no backup and no rebuild of its build tree is needed); 13
+(the restored file's time touched) met otherwise, by the copy's and
+the restore's fresh modification times; 14 (the failing test's message line
+beside its name) left out, a re-scope of #19 on the null, the third of
+the four grounds of An issue's design, part 3, in
+`docs/agents/process.md`: the simplest alternative, use what exists,
+stands, since the per-run log holds the message one read away, and a
+second line form would be a second profile key. The design round ran on
+a ticket run, a departure from the pages, which give the round to a
+feature issue (the design round paragraph of the Review table section
+of `docs/agents/process.md`): the ticket claimed a feature issue whose
+asks the ticket's own comment routed to the design gate, so the round
+served the issue's asks; the pages are not changed, since this run is
+the first case seen of a ticket claiming a feature issue, and a page
+rule written from one case would guess at the next; the entry records
+the case, and the next such run writes the rule with two. The review
+rounds' rulings and spikes live in the run notes of the session that
+ran this ticket's review rounds (the ruling session), outside the tree,
+and this entry carries what binds the tree.
+
+The review rounds' rulings and the builder's defaults, each with its
+reason: an overlapping text (`aa` in `aaa`) counts every place it
+starts, so it is refused as not unique rather than read as one
+occurrence whose replacement would be ambiguous (the builder's default);
+a worktree that is not isolated prints no next command, since no one
+command clears both a plain directory and a registered worktree, the
+stop naming both removals (the review's ruling).
+
+Refused: `mutate run --file --from --to` (a group of one leaf spends a
+word on no distinction, and three flags the budget has no room for);
+`--keep` and a copy removed after each run (the worktree is kept by
+design, for its build tree); `git archive HEAD` as the tree (the
+uncommitted edit and the untracked test module missed); a plain copy of
+the tree (no `.git`, so the suite's git calls reach the enclosing
+repository); an edit of the checkout with a restore and a backup (a
+stop the tool never sees leaves the mutant); copying every file, or a
+link, a directory or a submodule (the worktree's checkout of `HEAD`
+holds each as git makes it; `scan`'s entry refused following links and
+submodules); a JSON list of mutants (code fragments carry quotes and
+backslashes, which TOML's literal strings hold unescaped); refusals one
+at a time (a reused list with two stale texts is fixed in one round);
+`gate launch` alone (it runs a command; nothing applies, classifies or
+undoes a mutant); a time limit from a profile key or the file (a knob
+no one asked for); a `Signalled` exit or the exit code as the sign of a
+timeout (the bounded run's own `Killed` says it); a default log dir
+(the `[gate]` entry); `[eval] wait` as the suite command (a key read by
+two commands with two meanings); a restore, a backup and a rebuild for
+the checkout (never written); the restored file's time touched as a
+step of its own (the copy's write gives it); the failing test's message
+line (the re-scope above); a `Mutation` name for the types (the tree's
+word for a GraphQL write); a poll in place of `timeout` for the limit
+(the design round's ruling: a poll of the process table reads a
+zombie, a child ended but not reaped, as live, so every mutant would
+time out; the bounded run's bound around the reap sees the real end);
+an uninterruptible mask over the group's end (it would hold the grace's
+timer until the leader exits on its own, so KILL would never come for a
+leader that ignores TERM: the review's masked tree ran to the sleep's
+end); a wait on the group's end in place of the leader's (no blocking
+form waits on a process that is not a child; the alternative is a
+timed poll of the process table beside the fenced `threadDelay`, a
+second mechanism); a lock on the worktree for the run's length (the
+Doubt below
+names the window and its signs; a lock file would be a state file, and
+the design keeps none); a next command for the not-isolated stop
+(above); a figure of a limit in the help (above);
+`copyFileWithMetadata` for the overlay (it keeps the checkout's older
+modification time, so a build tool judging by it keeps a stale build);
+a mutant whose replacement equals its text read as an unchanged write
+(the Errors law's first clause would report it as unchanged, a write
+equal to what is there; `mutate` departs from that clause here, since
+a mutant that changes nothing would read as a survivor, the receipts'
+silent no-op case, so it is a pre-check refusal, and this entry
+records the departure with that reason); a two-constructor
+outcome, caught or survived, as the ticket's block held (a hang, a
+build failure and a race have no name there); a prune of the
+repository's worktree list before the add (it drops the record of every
+missing worktree of the user's repository, a write beyond the tool's
+own files; a worktree on an unmounted device is kept only by `git
+worktree lock`); the prune's remedy named in the stop alone (the run
+would stop every time until a hand pruned); exit 3 for a mutants file
+that is not UTF-8 or does not parse (the file is the call's argument
+and part of no write, so its fault is a usage error; the pre-checks
+judge the checkout's files).
+
+Doubts: a second run started in the window from the first run's read of
+the processes running under the worktree to the first run's end
+(between that read and the first suite run, or between two of its suite
+runs) passes that check and resets the worktree under the first; the
+signs that fire: the other run's suite on a leftovers line of the first
+run's report, the first run's named logs emptied by the second (a log
+the report names that is not there), and the second run's unmutated run
+failing on the first's mutant; no lock is built, since a lock file
+would be a state file, which the design keeps none of, and the read of
+the processes running under the worktree at the start is its check. The
+contrast with the entry "launch's record wait ends in 6, not 4, and a
+live supervisor without a record refuses a second launch": that entry
+moved its marker (a marker: what a second run's start-up check reads
+to see the first), the supervisor's header line, ahead of its slow
+tree-state read and left a window of milliseconds, and refused a lock
+for its own reason (one more file for `forget` to remove, with the same
+window at its own creation); `mutate`'s marker, a suite process under
+the worktree, comes after the reset, the clean and the overlay, so its
+window spans the run, and the signs above are what shows it. The
+limit's multiple has two receipts, this tree's live runs of 2026-12-27
+(above): a cold unmutated run (129 s, a limit of 387 s, the mutant's
+run after it 43 s) and a warm one, the incremental run later runs make
+(41 s, a limit of 123 s, a mutant's warm run 43 s, about 1.05 times
+it); a mutant of a
+widely imported module may honestly rebuild past three unmutated runs
+and read as timed out, a verdict that does not fail the run, so a real
+survivor can hide there; the tripwire is a timed-out run whose log
+shows the build still running, which the next such run records. The
+worktree's first build is cold, and a build directory outside the
+worktree (shared across worktrees) takes the mutant's build and is not
+reset by the tool, so a suite whose build directory lies outside the
+worktree sees stale builds; the help says to give the suite one inside
+the worktree. A filter
+(the mutant's `arguments`) that selects no test reads as a survivor,
+since the suite exits 0 with nothing run (UNCHECKED: the first such run
+records what the runner prints, the survivor's log one read away). A
+kill mid-build may leave the worktree's build tree in a state the next
+build cannot use, read as an untested mutant after a timed-out one; the
+grace before KILL is the leader's alone, so a leader that ends on TERM
+at once (a shell, as the signal case's leader does) while a member
+builds has the member killed
+with no grace, and the sign would be a build directory left
+half-written, rebuilt by the next run's unmutated run (UNCHECKED: the
+first such pair records it, and the untested line names its log). A
+failed hedgehog property's
+leaf line is unchecked against the `failed-test` pattern (UNCHECKED:
+the first observed failure records it; a miss reads as untested, which
+fails the run and names the log). A suite that reads an ignored file of
+the checkout (a local config the build needs) runs without it in the
+worktree, since ignored files are not copied over; a project whose
+suite needs one gives its suite command a step that copies the file in
+or points the build at it (a path under the checkout, read at the
+worktree's run). A KILL or a QUIT of the tool, which the handlers do
+not catch, leaves the suite's group running; the next run refuses (exit
+3) naming its pids. The leftovers
+are listed and never ended; the reader ends them by pid before the next
+run, which refuses while they run. No `docs/use/` page in this change;
+the close files its ticket.

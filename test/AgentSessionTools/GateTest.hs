@@ -161,10 +161,9 @@ import AgentSessionTools.Process
     , ProcessIdentity (..)
     , ProgramExit (..)
     , StartTicks (..)
-    , ownProcStatPath
-    , procStatPath
     , runProcessIO
     )
+import AgentSessionTools.Process.Identity (ownProcStatPath, procStatPath)
 import AgentSessionTools.Profile (LogDir (..), ProfileName (..))
 import AgentSessionTools.Render (renderGateStatus, renderLaunched, renderWaited)
 import AgentSessionTools.Scratch (withScratchRepo)

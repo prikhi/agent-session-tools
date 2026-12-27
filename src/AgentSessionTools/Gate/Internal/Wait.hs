@@ -31,7 +31,7 @@ import AgentSessionTools.Gate.Failure (GateErrorKind (..))
 import AgentSessionTools.Gate.Internal.Run (HeaderLine (..), parseExitLine, parseHeaderLine)
 import AgentSessionTools.Gate.Types (Exited (..), GateName, Liveness (..), ProcessStanding (..), tailLength)
 import AgentSessionTools.GitHub.Types (Seconds (..), parseNonZeroExit)
-import AgentSessionTools.Process (Pid, ProcessIdentity (..), parseProcessIdentity, startTicksField)
+import AgentSessionTools.Process.Identity (Pid, ProcessIdentity (..), parseProcessIdentity, startTicksField)
 import AgentSessionTools.Text (decodeLenient, firstLine)
 
 

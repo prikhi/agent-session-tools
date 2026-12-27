@@ -17,9 +17,14 @@ The same three layers at every level:
    `Transcript`
    (its two commands, `usage` and `turns`, over `Files` alone), the
    `Census` group (`Census.Scripts`, `Census.Commands`, over `Files`
-   alone, the second through `Transcript`'s `sessionCommands`) and
+   alone, the second through `Transcript`'s `sessionCommands`),
    `Commit` (over `Git` and `Files` alone, the one command that commits
-   chosen paths through `Git`) today; the
+   chosen paths through `Git`) and `Mutate` (over `Git`, `Process`,
+   `Files` and `Clock`, calling the `ps` command's function for the
+   processes under its worktree: the one command that runs the suite,
+   in a detached worktree of the checkout under the state dir, never in
+   the checkout, each mutant's run bounded by a limit, a mutant being
+   one planned edit of one file) today; the
    design's remaining groups when their tickets land): gather facts
    through the effects, decide with a pure function over the typed facts
    (a plan or a verdict), carry the plan out through effects, return a
@@ -42,9 +47,11 @@ The same three layers at every level:
    `Types`, apart from `Http` and `Http.Request`, which run IO (the request
    core: `fetchWith`, `waitTurn`, `send`, `sendBare`); `Git.Internal.Output`,
    `Git.Internal.Status` (the status rows and their letters),
-   `Git.Internal.Diff` (a diff's hunks and their added lines) and
+   `Git.Internal.Diff` (a diff's hunks and their added lines),
    `Git.Internal.Answer` (what git answered a write, a push's
-   `--porcelain` line among it), the wire
+   `--porcelain` line among it) and `Git.Internal.Arguments` (the
+   longer argument lists of the git interpreter's reads and writes, the
+   fetch among the writes, each with its reason), the wire
    decoders, `<Command>.Render` composed by `Render`, `Exit`):
    which bucket (gh's word for a check's reading) a check falls in, a
    gate's liveness (whether it is running, passed, failed or vanished) and
@@ -114,7 +121,32 @@ The same three layers at every level:
    staged after it and how a commit reads back otherwise than planned
    (`Commit.Internal.Plan`), the strict UTF-8 decode of a file whose text
    the tool checks (`Text`'s `decodeUtf8Text`, public, since `pr` and
-   `commit` both read by it), the
+   `commit` both read by it), the mutants file's parse and its text
+   (`Mutate.Internal.File`), how many times a mutant's text occurs in
+   its file and the one-occurrence replacement (`Mutate.Internal.Apply`),
+   whether a mutant's file is one the tool may mutate (a regular or
+   executable file git tracks, or an untracked path in the status rows,
+   `inTree`) and what its kind read on disk makes of it (read, refused
+   as not a file the tool may mutate, or the run's failure), each
+   mutant's pre-check verdict over
+   its file as read joined with the read of the processes running under
+   the worktree, what the overlay (the checkout's changed files copied
+   into the worktree) does with one status row and with a path it would
+   remove, and the read-back's difference from what a restore wrote
+   (`Mutate.Internal.Plan`), what
+   one suite run did under a mutant, the first of four alternatives that
+   fits, in order: timed out, survived, caught, untested
+   (`Mutate.Internal.Outcome`), a mutant's limit from the unmutated
+   run's wall time (the run with no mutant applied) and that run's own
+   limit (`Mutate.Internal.Limit`),
+   a mutant's verdict from its runs and a report's verdict
+   (`mutantVerdict` and `mutateVerdict`, beside their sums in
+   `Mutate.Types`), what a profile's pattern answers (`Profile.Pattern`,
+   public, since the profile parses it and `checks`, `census`, `pr
+   update` and `mutate` match by it), a process's
+   identity and the readers of its line of the process table
+   (`Process.Identity`, public, since `ps`, the gate commands and
+   `Process` itself read by them), the
    exit code and the rendering. No IO of its own; the properties and
    most unit tests live here.
 
@@ -152,7 +184,9 @@ The rules, each with what checks it:
   own test module. `.hlint.yaml` fences each Internal tree, and
   `ModuleRulesTest` fails when an Internal module has no fence.
 - `Main` is a dispatch table: `Console.AgentSessionTools.Main` parses the
-  command line and hands each command to its wiring module, nothing else.
+  command line and hands each command to its wiring module, under the
+  one catch of a signal stop (`Finish`'s `dyingBySignalStop`: a stop a
+  bounded run caught ends the tool by its signal), nothing else.
   `ModuleRulesTest` fails when it passes the wiring limit or imports any of
   this package's modules but the wiring modules
   (`Console.AgentSessionTools.Command.*`), `Console.AgentSessionTools.Finish`,

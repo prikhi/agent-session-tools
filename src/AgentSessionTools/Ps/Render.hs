@@ -3,9 +3,14 @@ aligned line per process: its pid, the ports it listens on, its argv.
 The tool's own words are ASCII; the argv and the root, which it echoes,
 keep their characters; a control that would break a line is shown as
 @?@, while the JSON form keeps it exact. The first line is the verdict.
+Also here, for every text that names processes: a count with its noun
+('processCount') and one line naming a process, its pid then its argv
+('processLine').
 -}
 module AgentSessionTools.Ps.Render
     ( renderPs
+    , processCount
+    , processLine
     ) where
 
 import Data.Text (Text)
@@ -25,14 +30,14 @@ import AgentSessionTools.Text (plainText, showText)
 -- listening on 8080 and running @sleep 30@, the text is
 -- @OK: 1 process under /srv/example-repo@, then @70  8080  sleep 30@.
 renderPs :: PsReport -> Text
-renderPs report = T.unlines $ verdict : map processLine report.processes
+renderPs report = T.unlines $ verdict : map processRow report.processes
   where
     verdict =
         "OK: " <> processCount (length report.processes) <> " under " <> plainText (T.pack report.root) <> unreadable
     unreadable
         | report.unreadable > 0 = ", " <> showText report.unreadable <> " could not be read"
         | otherwise = ""
-    processLine process =
+    processRow process =
         T.justifyLeft pidWidth ' ' (pidText process)
             <> "  "
             <> T.justifyLeft portsWidth ' ' (portsText process)
@@ -50,3 +55,13 @@ renderPs report = T.unlines $ verdict : map processLine report.processes
 -- | @1 process@, @2 processes@.
 processCount :: Int -> Text
 processCount number = showText number <> if number == 1 then " process" else " processes"
+
+
+-- | One line naming a process: its pid, then its argv's words, echoed
+-- through 'plainText'. From pid 100 running @sleep 30@ it is
+-- @100 sleep 30@.
+processLine :: RunningProcess -> Text
+processLine process =
+    showText process.identity.pid.unPid
+        <> " "
+        <> plainText (T.unwords $ T.pack process.argv.program : process.argv.arguments)

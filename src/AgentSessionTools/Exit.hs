@@ -23,7 +23,9 @@ data Exit
       -- matches, a write git declined (@commit@'s stage or commit: a
       -- hook failed, or git refused; @pr update@'s merge, on a conflict or
       -- otherwise, or its push), a commit to push holding a term, or no
-      -- merge base here (@pr update@).
+      -- merge base here (@pr update@). For @mutate@: a mutant that
+      -- survived, was flaky or was untested, or an unmutated run that
+      -- failed.
       SubjectFailed
     | -- | The call or the profile is what to fix: a usage or profile error,
       -- an allow entry naming a path that is not a tracked file the scan
@@ -37,11 +39,21 @@ data Exit
       -- where the command keeps state.
       NotFinished
     | -- | Written, but the read-back differs from the plan, a commit git
-      -- made could not be read back (@commit@), or a read or a write
-      -- failed after a merge, a push or a saved state file (@pr update@).
+      -- made could not be read back (@commit@), a read or a write
+      -- failed after a merge, a push or a saved state file (@pr update@),
+      -- a worktree's file restored after a mutant read back otherwise,
+      -- in bytes or in kind, or could not be read back, or a file the
+      -- run removed is still there (@mutate@).
       ReadBackDiffers
-    | -- | The tool could not reach or read: GitHub, the network, or a file
-      -- it was told to read.
+    | -- | The tool could not reach or read: GitHub, the network, a file
+      -- it was told to read, or a git call or a program it could not run
+      -- (@mutate@: git or the suite could not run; the worktree's add,
+      -- reset, clean or root read failed; a copy was not made; a log
+      -- was not written; the process table was not read); or, for
+      -- @mutate@, the worktree's root read ran and named another root,
+      -- so the path is no worktree of this checkout and the suite's git
+      -- calls there would reach that other checkout, which nothing of
+      -- the tool's can mend.
       Unreachable
     deriving stock (Eq, Show, Bounded, Enum)
 

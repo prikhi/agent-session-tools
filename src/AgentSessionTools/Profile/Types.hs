@@ -1,11 +1,10 @@
 {- | The profile's typed values: one record per table of the file, each
 key read once into its type. A value with a rule has its parser beside
-it: a price, a pattern, and the three dirs under the one absolute-path
-rule (the profile's @[gate] log-dir@, the transcript's projects dir and the
-census's notes root). A pattern compiles once, from its source as
-written ('parsePattern') or from a text taken literally
-('literalPattern'), and answers whether it matches ('patternMatches')
-and where its first match starts ('patternMatchStart'); a
+it: a price, the recent-runs count, and the three dirs under the one
+absolute-path rule (the profile's @[gate] log-dir@, the transcript's
+projects dir and the census's notes root). A pattern ('Pattern',
+compiled once, with its parsers and what it answers) is defined in
+"AgentSessionTools.Profile.Pattern" and re-exported here; a
 @definitions@ entry is two of them ('Definition'), and a @rule-paths@
 entry's type and parser are in "AgentSessionTools.RulePaths". The eval's
 marker and first path, and each of an
@@ -42,6 +41,11 @@ module AgentSessionTools.Profile.Types
     , patternSource
     , patternMatches
     , patternMatchStart
+    , GroupedPattern
+    , parseGroupedPattern
+    , groupedPattern
+    , patternGroup
+    , MutateProfile (..)
     , EvalProfile (..)
     , DiagramProfile (..)
     , Puppeteer (..)
@@ -51,18 +55,27 @@ module AgentSessionTools.Profile.Types
     ) where
 
 import Data.Aeson (ToJSON)
-import Data.Bifunctor (first)
 import Data.List.NonEmpty (NonEmpty)
 import Data.Map.Strict (Map)
 import Data.Text (Text)
-import Text.Regex.TDFA (Regex, defaultCompOpt, defaultExecOpt, matchOnceText, matchTest)
 
 import Data.Text qualified as T
-import Text.Regex.TDFA.Text qualified as Regex
 
 import AgentSessionTools.GitHub.Types (Branch, Login, Repository, Seconds)
 import AgentSessionTools.Private (Term)
 import AgentSessionTools.Process (Argv)
+import AgentSessionTools.Profile.Pattern
+    ( GroupedPattern
+    , Pattern
+    , groupedPattern
+    , literalPattern
+    , parseGroupedPattern
+    , parsePattern
+    , patternGroup
+    , patternMatchStart
+    , patternMatches
+    , patternSource
+    )
 import AgentSessionTools.RulePaths (RulePath)
 import AgentSessionTools.ScratchFiles (ScratchPattern)
 
@@ -82,6 +95,8 @@ data Profile = Profile
     -- ^ @[transcript]@, when present.
     , census :: Maybe CensusProfile
     -- ^ @[census]@, when present.
+    , mutate :: Maybe MutateProfile
+    -- ^ @[mutate]@, when present.
     , eval :: Maybe EvalProfile
     -- ^ @[eval]@, when present.
     , diagram :: Maybe DiagramProfile
@@ -317,72 +332,17 @@ data Procedure = Procedure
     deriving stock (Eq, Show)
 
 
--- | A regular expression (regex-tdfa syntax), compiled once as the
--- profile is read; equal when the sources are, since every pattern is
--- compiled with regex-tdfa's default options ('parsePattern').
-data Pattern = Pattern
-    { source :: Text
-    -- ^ As written.
-    , compiled :: Regex
-    -- ^ The compiled form 'patternMatches' runs.
+-- | @[mutate]@.
+data MutateProfile = MutateProfile
+    { suite :: Argv
+    -- ^ The command that builds and runs the suite in the worktree, the
+    -- program first (@suite@).
+    , failedTest :: GroupedPattern
+    -- ^ A regex over one line of the suite's output that names a failed
+    -- test, its first group the test's name (@failed-test@); one with no
+    -- group is refused at the parse.
     }
-
-
--- | Equal when the sources are.
-instance Eq Pattern where
-    first' == second = first'.source == second.source
-
-
--- | The source, as a constructor call.
-instance Show Pattern where
-    show held = "Pattern " <> show held.source
-
-
--- | A pattern from its source, compiled with regex-tdfa's defaults
--- (@Text.Regex.TDFA.Common@'s @defaultCompOpt@: case-sensitive,
--- @multiline@ on, so @^@ and @$@ match at every line boundary of a
--- multi-line text, and @.@ and a negated class stop at a newline); the
--- error says what regex-tdfa refused.
-parsePattern :: Text -> Either Text Pattern
-parsePattern source =
-    first (\why -> "not a regex: " <> T.pack why) $
-        Pattern source <$> Regex.compile defaultCompOpt defaultExecOpt source
-
-
--- | A pattern matching a text literally: each of regex-tdfa's special
--- characters (@\\ ^ $ . | ? * + ( ) [ ] { }@) gets a backslash before
--- it, and the escaped text is the source, compiled as 'parsePattern'
--- compiles one. The compile cannot refuse an escaped text (every
--- special character is escaped), so the refusal is unreachable. From
--- @/srv/a.b+c@ the source is @/srv/a\\.b\\+c@, which matches
--- @ls /srv/a.b+c/run@ and not @ls /srv/aXb+c/run@.
-literalPattern :: Text -> Pattern
-literalPattern text =
-    either (error . T.unpack . ("a literal pattern does not compile: " <>)) id $ parsePattern escaped
-  where
-    escaped = T.concatMap escapedCharacter text
-    escapedCharacter character
-        | character `elem` specials = T.pack ['\\', character]
-        | otherwise = T.singleton character
-    specials = "\\^$.|?*+()[]{}" :: String
-
-
--- | The pattern as written.
-patternSource :: Pattern -> Text
-patternSource held = held.source
-
-
--- | Whether the pattern matches anywhere in the text.
-patternMatches :: Pattern -> Text -> Bool
-patternMatches held = matchTest held.compiled
-
-
--- | Where the pattern's first match starts in the text: the offset in
--- characters, from 0, of the leftmost match; 'Nothing' when it matches
--- nowhere. From the pattern @b+@ over @aabba@ it is @Just 2@; over
--- @aaa@, 'Nothing'.
-patternMatchStart :: Pattern -> Text -> Maybe Int
-patternMatchStart held text = (\(before, _, _) -> T.length before) <$> matchOnceText held.compiled text
+    deriving stock (Eq, Show)
 
 
 -- | @[eval]@.

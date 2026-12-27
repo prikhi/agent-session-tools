@@ -46,7 +46,13 @@ import System.FilePath (takeDirectory, (</>))
 
 import AgentSessionTools.Exit (Exit (..))
 import AgentSessionTools.Files (FileFailure (..), FileProblem (..), Files, listEntries, readBytes, readLink)
-import AgentSessionTools.Process (Pid, ProcessIdentity (..), ownProcStatPath, parseProcessIdentity, procStatPath)
+import AgentSessionTools.Process.Identity
+    ( Pid
+    , ProcessIdentity (..)
+    , ownProcStatPath
+    , parseProcessIdentity
+    , procStatPath
+    )
 import AgentSessionTools.Ps.Internal.Proc
     ( Listener
     , Port (unPort)

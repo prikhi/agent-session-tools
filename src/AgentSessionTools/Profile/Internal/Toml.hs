@@ -4,9 +4,10 @@ once into "AgentSessionTools.Profile.Types" with toml-parser's
 a value that breaks its rule is an error naming the key. The
 @ProfileFile@ newtype keeps the TOML instance off the domain types. The
 key names of the tables a command requires ('watchKeys', 'checksKeys',
-'gateKeys', 'transcriptKeys', 'censusKeys'), the harness's ceiling on
-one foreground command ('harnessCeiling') and the rule of a profile's
-bound ('parseBound') live here beside the reader of the keys they rule.
+'gateKeys', 'transcriptKeys', 'censusKeys', 'mutateKeys'), the
+harness's ceiling on one foreground command ('harnessCeiling') and the
+rule of a profile's bound ('parseBound') live here beside the reader of
+the keys they rule.
 -}
 module AgentSessionTools.Profile.Internal.Toml
     ( parseProfile
@@ -15,6 +16,7 @@ module AgentSessionTools.Profile.Internal.Toml
     , checksKeys
     , transcriptKeys
     , censusKeys
+    , mutateKeys
     , harnessCeiling
     , parseBound
     ) where
@@ -53,6 +55,7 @@ import AgentSessionTools.Profile.Types
     , GateProfile (..)
     , ModelName (..)
     , ModelPrices (..)
+    , MutateProfile (..)
     , Price
     , PrivateProfile (..)
     , Procedure (..)
@@ -63,6 +66,7 @@ import AgentSessionTools.Profile.Types
     , ScratchProfile (..)
     , TranscriptProfile (..)
     , WatchProfile (..)
+    , parseGroupedPattern
     , parseLogDir
     , parseNotesRoot
     , parsePattern
@@ -104,11 +108,12 @@ profileTable = do
     gate <- optKeyOf "gate" $ parseTableFromValue gateTable
     transcript <- optKeyOf "transcript" $ parseTableFromValue transcriptTable
     census <- optKeyOf "census" $ parseTableFromValue censusTable
+    mutate <- optKeyOf "mutate" $ parseTableFromValue mutateTable
     eval <- optKeyOf "eval" $ parseTableFromValue evalTable
     diagram <- optKeyOf "diagram" $ parseTableFromValue diagramTable
     private <- optKeyOf "private" $ parseTableFromValue privateTable
     scratch <- optKeyOf "scratch" $ parseTableFromValue scratchTable
-    pure Profile {repository, watch, checks, gate, transcript, census, eval, diagram, private, scratch}
+    pure Profile {repository, watch, checks, gate, transcript, census, mutate, eval, diagram, private, scratch}
 
 
 -- | @[repository]@: @origin@ as @owner/name@, @default-base@ a branch
@@ -288,6 +293,36 @@ procedureTable = do
     commandPattern <- reqKeyOf "pattern" $ validated "pattern" parsePattern
     logic <- reqKeyOf "logic" $ validated "logic" path
     pure Procedure {commandPattern, logic}
+
+
+-- | @[mutate]@: @suite@ an argv, and @failed-test@ a regex whose first
+-- group is a failed test's name ('parseGroupedPattern', which refuses a
+-- regex with no group). With @suite = ["cabal", "test"]@ and
+-- @failed-test = '^ +(.*): +FAIL'@ the table parses to that argv and
+-- that pattern; @suite = []@ and @failed-test = 'FAIL'@ are refused,
+-- naming the key.
+mutateTable :: ParseTable l MutateProfile
+mutateTable = do
+    suite <- reqKeyOf suiteKey $ argv suiteKey
+    failedTest <- reqKeyOf failedTestKey $ validated failedTestKey parseGroupedPattern
+    pure MutateProfile {suite, failedTest}
+
+
+-- | The @[mutate]@ table's keys, in @profiles/example.toml@'s order:
+-- what the table's parser reads, and what a missing table's error
+-- names.
+mutateKeys :: [Text]
+mutateKeys = [suiteKey, failedTestKey]
+
+
+-- | @[mutate]@'s @suite@.
+suiteKey :: Text
+suiteKey = "suite"
+
+
+-- | @[mutate]@'s @failed-test@.
+failedTestKey :: Text
+failedTestKey = "failed-test"
 
 
 -- | @[eval]@.

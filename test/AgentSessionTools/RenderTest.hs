@@ -11,7 +11,8 @@ missing-merge-base clause and the fetch line, the latter @pr open@'s
 own, and a
 stop line has the one form
 every command uses, with its next command on its own line and an
-expected fragment per constructor.
+expected fragment per constructor (the @mutate@ stops' whole lines are
+"AgentSessionTools.MutateTest"'s).
 -}
 module AgentSessionTools.RenderTest
     ( tests
@@ -124,6 +125,19 @@ import AgentSessionTools.GitHub.Failure
     )
 import AgentSessionTools.GitHub.Types (NextCommand (..), PullNumber (..), Seconds (..), Sha (..), parseNonZeroExit)
 import AgentSessionTools.GitNextCommand (fetchBaseNext)
+import AgentSessionTools.Mutate.Failure
+    ( MutantRefusal (..)
+    , MutateError (..)
+    , MutateRefusal (..)
+    , RefusalReason (..)
+    , RestoreDiffersData (..)
+    , RestoreReadBack (..)
+    , UnmutatedFailedData (..)
+    , UnmutatedFailure (..)
+    , WorktreeGitFailedData (..)
+    , WorktreeNotIsolatedData (..)
+    )
+import AgentSessionTools.Mutate.Types (MutantName (..))
 import AgentSessionTools.Private (Hit (..))
 import AgentSessionTools.Process
     ( Argv (..)
@@ -171,6 +185,8 @@ import AgentSessionTools.Render
     , encodeReport
     , gateErrorStop
     , launchRefusalStop
+    , mutateRefusalStops
+    , mutateStop
     , namedGateRefusalStop
     , profileStop
     , psStop
@@ -1328,8 +1344,48 @@ stopTests =
     starting = GateStillStartingData {name = demo, supervisor = Pid 7}
     stillLive =
         RecordNotWrittenData {supervisor = supervisorIdentity, standing = Live, waited = Seconds 540, logTail = []}
+    mutateCase failure = StopCase (mutateStop "mutate" Nothing "/w" "m.toml" "/tmp/l" failure) "mutate"
+    mutateRefused item =
+        StopCase (NE.head $ mutateRefusalStops "mutate" "/w" "/s/mutate/worktree" $ item :| []) "mutate"
+    mutateRefusedMutant reason = mutateRefused $ MutantRefused $ MutantRefusal (MutantName "m") "a.hs" reason
+    aWorktree = "/s/mutate/worktree"
     everyStop =
         [ StopCase (usageStop $ CommandLineError ["doctor"] "--profile: give a value") "doctor" "--profile: give"
+        , mutateCase (MutantsFileUnread $ FileFailure "m.toml" NoPermission) "the mutants file could not be read"
+        , mutateCase (MutantsFileMalformed "name: give a name") "the mutants file does not parse"
+        , mutateCase (GitFailed unexpected) "git could not answer"
+        , mutateCase
+            (WorktreeGitFailed WorktreeGitFailedData {worktree = aWorktree, failure = unexpected})
+            "git could not answer in the worktree"
+        , mutateCase
+            (WorktreeNotIsolated WorktreeNotIsolatedData {worktree = aWorktree, root = "/w"})
+            "the worktree's path is not a worktree of this checkout"
+        , mutateCase (FileFailed $ FileFailure "/w/a.hs" NoPermission) "a file could not be read, copied or written"
+        , mutateCase (SuiteNotStarted $ ProgramNotFound "cabal") "the suite command could not be started"
+        , mutateCase
+            ( UnmutatedFailed
+                UnmutatedFailedData
+                    { failure = UnmutatedExited 3
+                    , logFile = "mutate/unmutated.log"
+                    , worktree = aWorktree
+                    }
+            )
+            "the unmutated run failed"
+        , mutateCase (LeftoversUnread $ OwnPidUnparsed "x") "the processes under the worktree could not be listed"
+        , mutateCase
+            ( RestoreDiffers
+                RestoreDiffersData {mutant = MutantName "m", file = "a.hs", found = OtherBytes, worktree = aWorktree}
+            )
+            "the restore read back differently"
+        , mutateCase (StillThere "/tmp/l/mutate/old.log") "a file is still there after its removal"
+        , mutateRefused (WorktreeInUse $ NE.fromList listing.processes) "the worktree is in use"
+        , mutateRefusedMutant TextEmpty "mutant m has an empty text to replace"
+        , mutateRefusedMutant TextAbsent "mutant m's text to replace is not in the file"
+        , mutateRefusedMutant (TextNotUnique 2) "mutant m's text to replace occurs 2 times"
+        , mutateRefusedMutant TextUnchanged "mutant m's replacement equals its text to replace"
+        , mutateRefusedMutant FileNotInTree "mutant m's file is not a regular file"
+        , mutateRefusedMutant (FileNotText 1) "mutant m's file is not UTF-8"
+        , mutateRefusedMutant NameRepeated "mutant m's name is repeated"
         , StopCase (usageStop $ CommandLineError [] "Missing mode") "usage" "Missing mode"
         , StopCase (profileStop "scan" $ ProfilesUnlisted unlisted) "scan" "the profiles directory could not be listed"
         , StopCase (profileStop "scan" $ ProfileUnreadable unreadable) "scan" "a profile could not be read"
