@@ -1,14 +1,23 @@
 # Writing: haddocks, names, control flow and prose (read AGENTS.md first)
 
-The "bindings and docs" laws of `AGENTS.md`, each with the check that
-enforces it and, where one helps, an accepted and a rejected example:
-haddocks, names, control flow and prose (a comment, a doc); a pull request
-body's shape is the process page's (`docs/agents/process.md`, The pull
-request body). An example block marked "in the tree" is
-quoted from it, named by its file and declaration; the other blocks are
-written for this file; a fragment quoted inside a sentence (a name, a
-one-line haddock, a one-line declaration) carries no mark, and it changes
-with the code it quotes, as the Prose list says.
+The laws of `AGENTS.md` on what is written, each with the check that
+enforces it and, where one helps, an accepted and a rejected example.
+Each section's law group, as `AGENTS.md` holds it: exports, haddocks,
+control flow and line length from Bindings and docs, with the header
+rule from Modules; names from Bindings and docs, with ordinary words
+and the collision check from Conduct; prose from Conduct (plain
+words), Output (nothing internal), Process (the one-home rule),
+Bindings and docs (no date on a law page), Checks
+(`markdownlint-cli2`) and the rule under Read first (a doc changing
+with its code). Prose is a comment or a doc, and, for the rules the
+Prose list names as binding them, a pull request body or a decisions
+entry. A pull request body's shape is the process page's
+(`docs/agents/process.md`, The pull request body). An example block
+marked "in the tree" is quoted from it, named by its file and
+declaration; the other blocks are written for this file; a fragment
+quoted inside a sentence (a name, a one-line haddock, a one-line
+declaration) carries no mark, and it changes with the code it quotes,
+as the Prose list says.
 
 ## Exports, imports and order
 
@@ -46,8 +55,14 @@ with the code it quotes, as the Prose list says.
   that consumer is the reason the value exists and the sentence cannot
   drift.
 - Nothing git already records: no history, no ticket id, no date, no
-  author, no "until X" note. Those belong to the commit message, or to
-  `docs/agents/decisions.md`.
+  author, no "until X" note. History and a date belong to the commit
+  message, or to `docs/agents/decisions.md`; a ticket id or a person goes
+  in neither (the Output law of `AGENTS.md`). A decisions entry's shape
+  is the existing entries': a dated heading, newest last, as the log's
+  header says; then its Reason, its Refused and its Doubts, the last two
+  under the labels the law pass cell of `docs/agents/process.md`
+  extracts (a new entry writes `Refused:` and `Doubts:`; the cell's
+  other spellings are the older entries').
 - A refusal sum's haddock opens with "Why": each constructor says why the
   operation refused.
 - Say "constructor", never "arm".
@@ -174,23 +189,37 @@ sortReply status retryAfter =
 
 ## Line length
 
-- 80 columns ideal, 100 considered, 120 forced. fourmolu's `column-limit`
-  is 120 (`fourmolu.yaml`); it does not wrap a string literal, so a long
-  literal is split by hand, and `ModuleRulesTest` fails a line past 120. A
-  test file whose long literals are not yet split is named in that test's
-  `knownLongLines` list, which passes the file while it still breaks the
-  limit and fails it once it is clean, so the entry comes off with the fix;
-  the `src` tree is clean.
+- 80 columns ideal, 100 considered, 120 forced, for code. fourmolu's
+  `column-limit` is 120 (`fourmolu.yaml`); it does not wrap a string
+  literal, so a long literal is split by hand, and `ModuleRulesTest` fails
+  a line past 120. A test file whose long literals are not yet split is
+  named in that test's `knownLongLines` list, which passes the file while
+  it still breaks the limit and fails it once it is clean, so the entry
+  comes off with the fix; the `src` tree is clean.
+- Doc prose has no column rule, and nothing checks one
+  (`markdownlint-cli2` runs with no line-length rule, the Prose list
+  below). A command written to be pasted as it stands (the awk line of
+  the law pass cell of `docs/agents/process.md`) is kept on one line,
+  whatever its length, since a wrapped copy pasted as wrapped runs
+  wrong; a code span inside a sentence wraps with the sentence.
 
 ## Prose
 
 - Plain words: ordinary words, one clause per sentence, no coined noun
-  without its teaching in the same sentence.
-- Tables for facts that enumerate; lists for parallel items; prose only to
-  introduce. An enumeration the pages write out lives where the one-home
-  law line of the Process group of `AGENTS.md` says (its scope and its two
-  exceptions are the line's); a pointer names the home by its page and its
-  heading, row or table name; the rule binds an enumeration whether
+  without its teaching in the same sentence (in a doc, a term of the
+  Words list of `AGENTS.md` is taught there). This list binds a doc or a
+  comment; of it, plain words and nothing internal bind a pull request
+  body and a decisions entry too, and a bullet whose rule reaches them
+  further says so (the tables bullet). A commit message's rules are the
+  durable-homes item of the Words list of `AGENTS.md`, whose own list
+  names the nothing-internal bullet of the Output law.
+- Tables for facts that enumerate; lists for parallel items; prose to
+  introduce or to argue (an entry's Reason, a body's first section: this
+  bullet binds a decisions entry and a pull request body too). An
+  enumeration the pages write out lives where the one-home law line of
+  the Process group of `AGENTS.md` says (its scope and its two
+  exceptions are the line's); a pointer names the home by its page and
+  its heading, row or table name; the rule binds an enumeration whether
   written as a table or as a list.
 - `.markdownlint.jsonc` is tuned for readers of the raw text: one heading
   style, `-` bullets, blank lines around headings, lists and code, no line
@@ -211,4 +240,7 @@ sortReply status retryAfter =
   binds it: it changes in the same commit as the name, the haddock or the
   declaration it quotes.
 - Nothing internal in a doc or an example: `example-org/example-repo`,
-  `example-bot[bot]`, `example.com`.
+  `example-bot[bot]`, `example.com`. Its reach beyond a doc is the
+  plain-words bullet's above; a pull request body has its own check
+  besides, the pull-request pre-checks, which refuse a body holding a
+  private term (the Writes section of `docs/agents/cli.md`).

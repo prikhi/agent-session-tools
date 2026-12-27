@@ -4,7 +4,7 @@ cost, and what it found or why it did not run. The tool's own words are
 ASCII. A note and a reason are echoed text, folded through 'plainText'.
 A next command keeps every character, a control character in its dir
 included, since it runs as it is and a folded one would run on another
-path. The first line answers.
+path. The first line is the verdict.
 -}
 module AgentSessionTools.Doctor.Render
     ( renderDoctor

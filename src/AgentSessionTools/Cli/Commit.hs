@@ -154,11 +154,12 @@ commitRequests = 0
 -- | @commit@'s exits beyond 2 and 6 (which every command shares) with
 -- what each means here: the one list, which
 -- 'AgentSessionTools.Commit.Types.commitExit' and
--- 'AgentSessionTools.Commit.Types.commitRefusalExit' range over. Exit 5
--- is also 'AgentSessionTools.Commit.Types.commitErrorExit's for a commit
--- that landed and could not be read back; 2 is a message file not there;
--- 6 is a git read or write that could not run, a message file the disk
--- would not read, or a named path whose kind the disk would not give.
+-- 'AgentSessionTools.Commit.Types.commitRefusalExit' map a report or a
+-- refusal to. Exit 5 is also
+-- 'AgentSessionTools.Commit.Types.commitErrorExit's for a commit that
+-- landed and could not be read back; 2 is a message file not there; 6 is
+-- a git read or write that could not run, a message file the disk would
+-- not read, or a named path whose kind the disk would not give.
 commitExitHelp :: [(Exit, String)]
 commitExitHelp =
     [ (Done, "committed and read back as planned, or nothing to commit")

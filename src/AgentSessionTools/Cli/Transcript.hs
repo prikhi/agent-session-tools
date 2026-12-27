@@ -232,15 +232,15 @@ turnsRequests = 0
 
 
 -- | @usage@'s exits with what each means here: the one list, which
--- 'AgentSessionTools.Transcript.Types.usageExit' ranges over, beyond
--- the 2 (a session not found) and 6 (a dir unlisted, a file unread or
--- undecodable) every command can return.
+-- 'AgentSessionTools.Transcript.Types.usageExit' maps a report to,
+-- beyond the 2 (a session not found) and 6 (a dir unlisted, a file
+-- unread or undecodable) every command can return.
 usageExitHelp :: [(Exit, String)]
 usageExitHelp = [(Done, "the report printed")]
 
 
 -- | @turns@'s exits with what each means here: the one list, which
--- 'AgentSessionTools.Transcript.Types.turnsExit' ranges over, beyond
--- the same 2 and 6 as @usage@'s.
+-- 'AgentSessionTools.Transcript.Types.turnsExit' maps a report to,
+-- beyond the same 2 and 6 as @usage@'s.
 turnsExitHelp :: [(Exit, String)]
 turnsExitHelp = [(Done, "the report printed")]

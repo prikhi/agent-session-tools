@@ -1,7 +1,9 @@
-{- | The renderers: the first line is the verdict, the tool's own lines
-are ASCII (a line it echoes keeps its characters; a control that would
-break it is shown as @?@), the columns align, every skip reason and failure
-reason renders through the doctor renderer, every liveness through the
+{- | The renderers: the first line is the verdict (classify's, its count
+line), the tool's own lines are ASCII (a line it echoes keeps its
+characters; a control that would break it is shown as @?@), except a
+next command, which keeps every character since it runs as is; the
+columns align, every skip reason and
+failure reason renders through the doctor renderer, every liveness through the
 gate renderers, the process listing's counts and columns through the ps
 renderer, the scan report's verdict, hit lines, scratch lines and
 allow lines through the scan renderer, each kind padded apart, with the

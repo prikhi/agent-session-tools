@@ -74,10 +74,10 @@ dirtyRowsShown = 10
 
 
 -- | The verdict (@OK: build passed after 12 s@), then the tail's lines
--- as the log holds them (a control that would break a line folded),
--- then for a gate still running the next command on its own line, under
--- the profile when one was named. From gate @build@ failed with 3 after
--- 12 s and a tail of @hello@ the text is
+-- as the log holds them (a control that would break a line is shown as
+-- @?@), then for a gate still running the next command on its own line,
+-- under the profile when one was named. From gate @build@ failed with 3
+-- after 12 s and a tail of @hello@ the text is
 -- @FAIL: build failed with exit 3 after 12 s@, then @hello@.
 renderWaited :: Maybe ProfileName -> Waited -> Text
 renderWaited profile waited = T.unlines $ verdict : map plainText waited.logTail <> next

@@ -97,7 +97,7 @@ scanRequests = 0
 
 -- | @doctor@'s exits beyond 2 and 6 (which every command shares) with
 -- what each means here: the one list, which
--- 'AgentSessionTools.Doctor.doctorExit' ranges over.
+-- 'AgentSessionTools.Doctor.doctorExit' maps a report to.
 doctorExitHelp :: [(Exit, String)]
 doctorExitHelp =
     [ (Done, "no check is broken (a check may be skipped)")
@@ -107,7 +107,7 @@ doctorExitHelp =
 
 -- | @scan@'s exits beyond 2 and 6 (which every command shares) with what
 -- each means here: the one list, which 'AgentSessionTools.Scan.scanExit'
--- ranges over.
+-- maps a report to.
 scanExitHelp :: [(Exit, String)]
 scanExitHelp =
     [ (Done, "no hit or every hit allowed and no scratch file added")

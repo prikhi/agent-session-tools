@@ -126,9 +126,8 @@ prWord = "pr"
 
 
 -- | @open@'s words as the command line spells them, @pr open@: the one
--- source for the usage stop the wiring raises when @open@ has no base
--- (its @baseRequired@, whose error takes the words as a list) and for
--- 'openCommand'.
+-- source for 'openCommand' and for the usage stop when @open@ has no
+-- base, whose error takes the words as a list.
 openCommandWords :: [String]
 openCommandWords = [prWord, openWord]
 
@@ -398,14 +397,14 @@ update =
             }
 
 
--- | The state file @open@ and @body@ keep, as the help names it; the
--- suite ties it to the path rule 'AgentSessionTools.Pull.State.pullStateFile'.
+-- | The state file @open@ and @body@ keep, as the help names it;
+-- 'AgentSessionTools.Pull.State.pullStateFile' builds its path.
 pullStateFileHelp :: String
 pullStateFileHelp = "pulls/<pr>.json"
 
 
--- | The state file @update@ keeps, as the help names it; the suite ties
--- it to the path rule 'AgentSessionTools.Pull.State.updateStateFile'.
+-- | The state file @update@ keeps, as the help names it;
+-- 'AgentSessionTools.Pull.State.updateStateFile' builds its path.
 updateStateFileHelp :: String
 updateStateFileHelp = "updates/<pr>.json"
 

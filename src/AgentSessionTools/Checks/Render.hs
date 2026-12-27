@@ -6,8 +6,9 @@ spelling of a class. The tool's own words are ASCII; the text it echoes
 (a check's name, a job's name, a step's name, a runner's name, a details
 page, the base branch and the log's lines) is folded by 'plainText' (a
 control that would break a line is shown as @?@), while the JSON form
-keeps it exact. The first line answers; a next command follows the lines
-on its own, exact since it runs as is, when the verdict has one.
+keeps it exact. The first line is the verdict, or classify's count line;
+a next command follows the lines on its own, exact since it runs as is,
+when the verdict has one.
 -}
 module AgentSessionTools.Checks.Render
     ( renderChecksStatus

@@ -2,7 +2,8 @@
 order; the one request counted against the fake's program runs; the
 token read through the fake gh; the exits the reports produce tied to
 the one exit list; the goldens of the @--json@ form; the timing helper
-on the fake clock, and every timed line's cost on a clock that steps.
+on the fake clock, and the cost of every line doctor times on a clock
+that steps.
 
 Coverage gap: two lines of the wiring
 ("Console.AgentSessionTools.Command.Doctor", @runDoctor@) are outside
@@ -614,7 +615,7 @@ runDoctorWorld world input = do
 
 
 -- | Run @doctor@ on the fakes with a clock that moves on by the step
--- on every read, so a timed line's cost is the step.
+-- on every read, so the cost of every line doctor times is the step.
 runDoctorStepping :: NominalDiffTime -> World -> DoctorInput -> IO DoctorReport
 runDoctorStepping step world input = do
     let ((report, _), _, _) = runPureEff $ runFake world $ onFakes $ doctor input

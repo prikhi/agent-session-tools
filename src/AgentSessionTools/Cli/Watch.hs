@@ -269,8 +269,8 @@ parseWake raw = case parseWakeRule $ T.pack raw of
                 <> raw
 
 
--- | The state file @watch@ keeps, as the help names it; the suite ties
--- it to the path rule 'AgentSessionTools.Watch.State.watchStateFile'.
+-- | The state file @watch@ keeps, as the help names it;
+-- 'AgentSessionTools.Watch.State.watchStateFile' builds its path.
 watchStateFileHelp :: String
 watchStateFileHelp = "watch/<pr>.json"
 
@@ -285,7 +285,7 @@ watchRequests = getActivityRequests
 
 
 -- | @watch@'s exits with what each means here: the one list, which
--- 'AgentSessionTools.Watch.Types.watchExit' ranges over; the reads'
+-- 'AgentSessionTools.Watch.Types.watchExit' maps a report to; the reads'
 -- failures (GitHub, the state file) end in 2 and 6, which every command
 -- can return.
 watchExitHelp :: [(Exit, String)]

@@ -7,7 +7,7 @@ next command. The tool's own words are ASCII; a login, a title, a path,
 a check's name, a url and a body, which it echoes, keep their characters,
 folded by 'plainText' (a control that would break a line is shown as
 @?@), a body's lines through 'bodyLines'; the JSON form keeps them exact
-and the body whole. The first line answers.
+and the body whole. The first line is the verdict.
 -}
 module AgentSessionTools.Watch.Render
     ( renderWatch

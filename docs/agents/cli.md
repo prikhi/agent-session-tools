@@ -35,10 +35,13 @@ here, and each says where the repository checks it.
   session's spend is its jsonl and every subagent file, with no flag");
   the `--json` form keeps the text exact.
   Checked by the render tests, which assert printable ASCII over the
-  verdict line where an echoed line follows, and over the whole text
-  elsewhere, pass a tab, a bullet and an accented letter through an
-  echoed line unchanged, and, in `AgentSessionTools.ThreadsTest`, print a
-  body with `\r\n` line ends as two lines with no `?`.
+  verdict line alone where a line after it, an echoed line or a next
+  command, holds a character outside printable ASCII (a next command
+  keeps its control characters too: the stop-line bullet below), and
+  over the whole text elsewhere, pass a tab, a bullet and an accented
+  letter through an echoed line unchanged, and, in
+  `AgentSessionTools.ThreadsTest`, print a body with `\r\n` line ends as
+  two lines with no `?`.
 - A verdict says when its figure is a floor: `transcript usage` opens
   with `WARN` in place of `OK` when a model with tokens has no price row
   in the profile's `[transcript.prices]` (a model with no tokens at all,
@@ -80,10 +83,17 @@ here, and each says where the repository checks it.
   command exists, `next: <command>` follows on its own line; the command is
   whole and runnable as is, with no placeholder. A next command keeps
   every character of the path it carries, a control character included,
-  where an echoed line (the first bullet above) shows one as `?`: it runs
-  as it is, and a folded one would run on another path. A command that refuses on
-  several pre-checks prints every refusal, then one next line, or, where
-  each pre-check presupposes the one before, the first that fits (`checks
+  where an echoed line (the section's first bullet) shows one as `?`: it
+  runs as it is, and a folded one would run on another path; the rule
+  holds for a next command in a report line too (`doctor`'s, on stdout).
+  The fold is the entry "An echoed line keeps its characters; only a
+  control that breaks a line is folded" in `docs/agents/decisions.md`,
+  which folds an echoed line and says nothing of a next command; the
+  log's first statement that a next command is never folded is the
+  Refused of the entry "Doctor's seventh line is the gate log dir,
+  skipped without a `[gate]` table". A command that refuses on several
+  pre-checks prints every refusal, then one next line, or, where each
+  pre-check presupposes the one before, the first that fits (`checks
   rerun`). An error that names several paths prints one stop line per
   path, in the order the error names them. `scan` prints one for each
   path in an allow entry of the profile in use (see Writes, below) that
@@ -111,9 +121,9 @@ here, and each says where the repository checks it.
   agent's action" in `docs/agents/decisions.md`). Commands grow by field
   within a subject, never by shape. The command words and flags have a
   budget beside the module limits: `ModuleRulesTest` counts them from the
-  `Cli` specs against a limit set from the first measurement with its
-  reason; past the limit, a new one retires or merges one. Checked by
-  `ModuleRulesTest`; review.
+  program's `--help` (read through `AgentSessionTools.HelpText`) against
+  a limit set from the first measurement with its reason; past the limit,
+  a new one retires or merges one. Checked by `ModuleRulesTest`; review.
 - The token never appears in output, logs, state or argv. Checked by the
   token's type, which derives neither `Show` nor `Eq` and has no JSON
   instance, with the Authorization header as its one use; and by its test
@@ -659,11 +669,14 @@ What a poll of `gate wait` sees, the first row that fits winning:
 
 - State is on disk as readable JSON, under
   `$XDG_STATE_HOME/agent-session-tools/<profile>/<checkout-key>/`
-  (`~/.local/state` when the variable is unset; the checkout key is the
-  checkout root's path with every `/` as `-`). Each state file is named in
-  its command's `--help`. An agent may read them; nothing edits them by
-  hand. Checked by the goldens that pin each state file's shape. The five
-  so far:
+  (`~/.local/state` when `$XDG_STATE_HOME` is unset or not an absolute
+  path; the checkout key is the checkout root's path with every `/` as
+  `-`). Each state file is named in its command's `--help`; that every
+  help carries its `State files:` line is checked by `CliTest`'s help
+  case. An agent may read them; nothing edits them by hand. The goldens
+  pin each state file's shape; the file a help names is tied to the
+  function that builds its path, as the line "Derive before
+  hand-keeping" under Modules in `AGENTS.md` says. The five so far:
   - `watch/<pr>.json`: two kinds of thing beside the next window's start
     (the whole second before the start of the last poll that read the
     pull request: GitHub dates an item

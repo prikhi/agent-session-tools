@@ -5,12 +5,12 @@ session and waits on by its log, so the command outlives the 600-second
 limit on one tool call. `ps` lists what runs under the checkout, so you see
 it before a pause and at a resume. The outputs are from one run of version
 0.1.0 on 2026-12-17. Three placeholders stand in the outputs for the
-sandbox's paths: `<state-dir>` is the directory the gate's record (its JSON
-file) lives in, `<log-dir>` the directory its log lives in, `<checkout>`
-the checkout root. Each command's exit code is on the line after its
-output. `--profile example` picks the sandbox's profile. Leave `--profile`
-out when a profile names your checkout's origin (the profile bullet
-below).
+sandbox's paths: `<state-dir>` is the directory that holds `gates/`,
+where the gate's record (its JSON file) lives; `<log-dir>` is the
+directory the gate's log lives in; `<checkout>` is the checkout root.
+Each command's exit code is on the line after its output. `--profile
+example` picks the sandbox's profile. Leave `--profile` out when a
+profile names your checkout's origin (the profile bullet below).
 
 ## One session, start to end
 
@@ -159,18 +159,19 @@ exit: 0
 ## Where the files are
 
 - The profile: `$XDG_CONFIG_HOME/agent-session-tools/profiles/<name>.toml`
-  (`~/.config` when the variable is unset). The profile whose
-  `[repository] origin` matches the checkout's origin URL (ssh or https
-  spelling) is picked; `--profile NAME` overrides. `[gate]` holds `log-dir`
-  (where the logs go), `poll-seconds` (how often a wait reads the log) and
-  `bound-seconds` (the bound a wait without `--bound` uses).
-  `profiles/example.toml` in the repository shows every key. When no
-  profile matches, `doctor`'s next command names the directory and writes
-  the smallest profile into it.
+  (`~/.config` when the variable is unset or not an absolute path). The
+  profile whose `[repository] origin` matches the checkout's origin URL
+  (ssh or https spelling) is picked; `--profile NAME` overrides. `[gate]`
+  holds `log-dir` (where the logs go), `poll-seconds` (how often a wait
+  reads the log) and `bound-seconds` (the bound a wait without `--bound`
+  uses). `profiles/example.toml` in the repository shows every key. When
+  no profile matches, `doctor`'s next command names the directory and
+  writes the smallest profile into it.
 - The record: `<state-dir>/gates/<name>.json`, where `<state-dir>` is
   `$XDG_STATE_HOME/agent-session-tools/<profile>/<checkout-key>/`
-  (`~/.local/state` when the variable is unset; the checkout key is the
-  checkout root's path with every `/` as `-`). Read it; do not edit it.
+  (`~/.local/state` when the variable is unset or not an absolute path;
+  the checkout key is the checkout root's path with every `/` as `-`).
+  Read it; do not edit it.
 - The log: `<log-dir>/<name>.log`, where `<log-dir>`, the gate log dir,
   is the profile's `[gate] log-dir` plus
   `agent-session-tools/<profile>/<checkout-key>/`.
@@ -182,19 +183,23 @@ exit: 0
   when the dir cannot be made or written). doctor makes each dir when it
   is missing (the probe file's write creates the dir and its parents): the
   state dir under `$XDG_STATE_HOME`, the gate log dir under the profile's
-  `log-dir`. A sandbox that moves the XDG dirs still gets a dir made under
-  the profile's `log-dir`, outside the sandbox's root; the `gate log dir
-  writable` line prints it, so a session proving a sandbox sees where the
-  gate's writes will land before any launch. `gate launch` prints the
-  log's path, and `gate log NAME` prints the log. Every `gate` command
-  needs a profile (`--profile NAME`, or doctor's `profile matches origin`
-  line reading `OK`) with a `[gate]` table (without one, the command stops
-  naming the table and its keys), an origin that git can read in the checkout
-  (`--profile NAME` alone is not enough: the checkout is read whole, its
-  root and its origin), and doctor's `state dir writable` and `git
-  present` lines reading `OK`; the gate commands that write under the
-  gate log dir, `gate launch` and `gate forget`, also need the `gate log
-  dir writable` line reading `OK` (a launch writes its log there, a
-  forget removes it), so one `doctor` run checks every line they need;
-  `ps` needs `git present` alone; the gh lines (`gh present`, `gh logged
-  in`, `token readable`) matter only to the commands that call GitHub.
+  `log-dir`. A sandbox that moves the XDG dirs still gets a dir made
+  under its profile's `[gate] log-dir`, outside the sandbox's root
+  when that key points outside it, and doctor's own probe writes there
+  first; so a session checking that a sandbox keeps its writes inside
+  its root sets that key under the root in the sandbox's copy of the
+  profile before it runs `doctor`, and then reads the `gate log dir
+  writable` line as the receipt of where the gate's writes will land.
+  `gate launch` prints the log's path, and `gate log NAME` prints the
+  log. Every `gate` command needs a profile (`--profile NAME`, or
+  doctor's `profile matches origin` line reading `OK`) with a `[gate]`
+  table (without one, the command stops naming the table and its keys),
+  an origin that git can read in the checkout (`--profile NAME` alone is
+  not enough: the checkout is read whole, its root and its origin), and
+  doctor's `state dir writable` and `git present` lines reading `OK`; the
+  gate commands that write under the gate log dir, `gate launch` and
+  `gate forget`, also need the `gate log dir writable` line reading `OK`
+  (a launch writes its log there, a forget removes it), so one `doctor`
+  run checks every line they need; `ps` needs `git present` alone; the gh
+  lines (`gh present`, `gh logged in`, `token readable`) matter only to
+  the commands that call GitHub.

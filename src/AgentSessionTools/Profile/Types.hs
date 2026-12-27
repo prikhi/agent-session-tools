@@ -1,7 +1,7 @@
 {- | The profile's typed values: one record per table of the file, each
 key read once into its type. A value with a rule has its parser beside
 it: a price, a pattern, and the three dirs under the one absolute-path
-rule (the gate's log dir, the transcript's projects dir and the
+rule (the profile's @[gate] log-dir@, the transcript's projects dir and the
 census's notes root). A pattern compiles once, from its source as
 written ('parsePattern') or from a text taken literally
 ('literalPattern'), and answers whether it matches ('patternMatches')

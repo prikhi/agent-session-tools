@@ -104,7 +104,7 @@ the brief.
     lane's, or a round's whose reviewed commit holds it), and, for the law
     pass's decisions reader, as the law pass row says, every entry's
     Refused and Doubts lines and the entries whose titles name the places
-    the change touches.
+    the diff touches.
 
   A builder lane may be a fork of the session (the harness's agent
   started with the session's own context, so it holds what the session
@@ -327,11 +327,8 @@ the commits since <commit> changed and each one `git status --short`
 lists under `AGENTS.md` or `docs/agents/`>;
 docs/agents/decisions.md by heading: <the entries the pickup's read of
 the log found for the change (the pickup and claim row of the session
-process), the change's own entry, where it exists (a fix lane's, or a
-round's whose reviewed commit holds it), and, for the law pass's
-decisions reader, as the law pass row says, every entry's Refused and
-Doubts lines and the entries whose titles name the places the change
-touches (the Every brief law item)>.
+process) and the change's own entry, where it exists (a fix lane's, or
+a round's whose reviewed commit holds it) (the Every brief law item)>.
 Edit with the file-editing tools only, whatever the harness's banner prefers.
 Stop at two consecutive tool failures, or at any experiment beyond the
 spikes this brief asks for (a spike: a small experiment that proves a
@@ -839,16 +836,17 @@ words and giving the whole replacement:
   Read-first table of `AGENTS.md`), and, for the coherence reader,
   the pages the coherence row names (the coherence row of the review
   table in `docs/agents/process.md`); in the law pass's decisions
-  reader's fixed paragraph after the slot, "the change (its diff)"
-  reads `the decision text`, "one of the diff's paths or one of the
-  identifiers and key words the diff changes" reads `one of the
-  paths, identifiers and key words the decision text names`, "picked
-  by that reader from the diff" reads `picked by that reader from the
-  decision text`, "by the places the change touches" reads `by the
-  places the decision text names`, and "the entries whose titles name
-  the places the change touches", there and in the Law slot's own
-  words, reads `the entries whose titles name the places the decision
-  text names`; the rest of that paragraph stays as it is;
+  reader's fixed paragraph after the slot, "checks the diff against"
+  reads `checks the decision text against`, "one of the diff's paths
+  or one of the identifiers and key words the diff changes" reads
+  `one of the paths, identifiers and key words the decision text
+  names`, "picked by that reader from the diff" reads `picked by that
+  reader from the decision text`, "by the places the diff touches"
+  reads `by the places the decision text names`, and "the entries
+  whose titles name the places the diff touches", there and in the
+  Law slot's own words, reads `the entries whose titles name the
+  places the decision text names`; the rest of that paragraph stays
+  as it is;
 - the Scope slot is `the decision text <path>, whole, for a design
   round`, and for the coherence reader `the decision text <path>,
   whole, for a design round, read against the pages the Law slot
@@ -1095,26 +1093,26 @@ the log found for the change (the pickup and claim row of the session
 process), the change's own entry, where it exists (a fix lane's, or a
 round's whose reviewed commit holds it), and, for the law pass's
 decisions reader, as the law pass row says, every entry's Refused and
-Doubts lines and the entries whose titles name the places the change
-touches (the Every brief law item)>. For the law pass's decisions reader
-(the decisions reader's brief alone; the others drop it), the review
-table's law pass row, verbatim, `its reader` in it being you: its reader
-holds the change
-(its diff) against every entry's Refused and Doubts lines (extracted once
-by that reader, from the root of the tree it reads, since a heading grep
-does not yield them, the labels open mid-line in the older entries and
-the log spells them six ways (`Refused:`, `Refused again:`, `Doubt:`,
-`Doubts:`, `Doubts, corrected:`, and the first entry's `Left out on
-purpose:`); the command on one line, pipe-free:
+Doubts lines and the entries whose titles name the places the diff
+touches (the Every brief law item)>. For the law pass's decisions
+reader (the decisions reader's brief alone; the others drop it), the
+review table's law pass row, verbatim, `its reader` in it being you
+and `it` being `decisions.md`: its reader reads it by heading and
+checks the diff against every entry's Refused and Doubts lines
+(extracted once by that reader, from the root of the tree it reads,
+since a heading grep does not yield them, the labels open mid-line in
+the older entries and the log spells them six ways (`Refused:`,
+`Refused again:`, `Doubt:`, `Doubts:`, `Doubts, corrected:`, and the first
+entry's `Left out on purpose:`); the command on one line, pipe-free:
 `awk '/^## /{t=$0} /Refused:/{p=1} /Refused again:/{p=1} /Doubts?:/{p=1} /Doubts, corrected:/{p=1} /Left out on purpose:/{p=1} /^$/{p=0} p{print t ": " $0}' docs/agents/decisions.md`),
-read whole, or, when the extract passes about a thousand lines, by the
-places the change touches (the extracted lines that hold, in their title
-or their text, one of the diff's paths or one of the identifiers and key
-words the diff changes, the delta's among them on a re-pass, the words
-picked by that reader from the diff and listed in its report beside the
-lines it read), and against the entries whose titles name the places
-the change touches; its finding is a reason handed to the asking
-session, not a block.
+the extract read whole, or, when it passes about a thousand lines, by
+the places the diff touches (the extracted lines that hold, in their
+title or their text, one of the diff's paths or one of the identifiers
+and key words the diff changes, the delta's among them on a re-pass, the
+words picked by that reader from the diff and listed in its report
+beside the lines it read), and, in either case, against the entries
+whose titles name the places the diff touches; a finding of this reader
+is a reason for the asking session, not a block.
 Scope: <the whole diff, for the law pass | the whole diff, for
 adversarial, and the reads the diff touches: <each read, with the
 fallback kinds it can take, or, for a read whose first call is
@@ -1148,8 +1146,8 @@ snapshot's. For the adversarial read: a read is a command of the tool
 reading git, GitHub or a profile, and a diff touches a read when it
 changes the command, a helper the command reads through, or what the
 read prints; the session names the reads in the slot at dispatch, from
-the diff's paths (the commands whose modules the paths fall under, and
-the commands whose modules import a helper the paths change), each with
+the diff's paths (the commands whose modules the diff's paths fall under,
+and the commands that call a helper the diff's paths change), each with
 the kinds it can take (the kinds whose fact it can lack). The kinds: the
 fallbacks: no merge base, a shallow clone, no profile in use, no
 `[scratch]` table in the profile, and for a GitHub read the forge's, no
@@ -1420,8 +1418,8 @@ Each line, with its reason:
   `Doubt:`, two spell `Refused again:` and `Doubts, corrected:`, and the
   first entry spells its refusal `Left out on purpose:`, so the decisions
   reader runs the one command over the snapshot's log and reads its
-  output whole, or, past about a thousand lines, by the places the
-  change touches, the delta's paths and words among them on a re-pass,
+  output whole, or, past about a thousand lines, by the places the diff
+  touches, the delta's paths and words among them on a re-pass,
   since the delta is the round's point, its report saying which lines
   it read, since the decisions readers of both review rounds of the
   second issue run filtered an extract of about eighteen hundred lines

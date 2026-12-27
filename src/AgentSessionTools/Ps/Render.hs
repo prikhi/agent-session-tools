@@ -2,7 +2,7 @@
 aligned line per process: its pid, the ports it listens on, its argv.
 The tool's own words are ASCII; the argv and the root, which it echoes,
 keep their characters; a control that would break a line is shown as
-@?@, while the JSON form keeps it exact. The first line answers.
+@?@, while the JSON form keeps it exact. The first line is the verdict.
 -}
 module AgentSessionTools.Ps.Render
     ( renderPs
