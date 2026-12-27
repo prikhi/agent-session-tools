@@ -105,7 +105,7 @@ data Stop = Stop
 -- @next: <command>@ on its own line when one exists; every line ends
 -- with a newline. The what, the where and the why are folded as an
 -- echoed line is (a path, a name as typed or git's own line reaches
--- them; a control that would break the line shown as @?@); the next
+-- them; a control that would break the line is shown as @?@); the next
 -- command is exact, since it runs as is. From a stop for @scan@ reading
 -- @git exited 128@ at @the checkout@ with doctor as the next command the
 -- text is @agent-session-tools: scan: git could not answer (the

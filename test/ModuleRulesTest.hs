@@ -172,8 +172,7 @@ tests =
 
 
 -- | The most lines Main and a wiring module may have. Measured at the first
--- command line: Main is 31 lines and the one wiring module 76; re-measured
--- in the fix pass after b964e28: Main 31, the wiring module 81. The tree
+-- command line: Main is 31 lines and the one wiring module 76. The tree
 -- this repository's shape was measured against has its Main at about 70
 -- and its wiring modules under 150. A wiring module past this holds a
 -- decision that belongs in a command module.
@@ -183,11 +182,8 @@ wiringLimit = 150
 
 -- | The most lines any @src@ module may have (the test tree carries no
 -- size limit). Measured at the first command line: the largest module was
--- the request layer at 453 lines and the median about 115; re-measured in
--- the fix pass after b964e28, with git's output parsers and the check types
--- split out: the largest is the request layer at 496 and the median 155 over
--- 45 modules. A module past this holds more than one topic and is split by
--- topic.
+-- the request layer at 453 lines and the median about 115. A module past
+-- this holds more than one topic and is split by topic.
 sizeLimit :: Int
 sizeLimit = 500
 
@@ -212,10 +208,10 @@ lineLengthLimit = 120
 
 -- | The files that break the line-length limit while a fix is pending:
 -- each passes while it still breaks the limit and fails once it is clean,
--- so the entry comes off with the fix. The @src@ tree is clean since the
--- fix pass after b964e28; the test files below still hold test-case
--- names and assertions past the limit (the formatter wraps no literal),
--- left for a later pass that wraps them by hand.
+-- so the entry comes off with the fix. The @src@ tree is clean; the test
+-- files below still hold test-case names and assertions past the limit
+-- (the formatter wraps no literal), left for a later pass that wraps
+-- them by hand.
 knownLongLines :: [FilePath]
 knownLongLines =
     [ "test/AgentSessionTools/ClockTest.hs"
@@ -242,12 +238,11 @@ knownLongLines =
 
 
 -- | The most command words (every group's and command's word) the command
--- line may have. Measured at the first command line: 2 (doctor, scan); the
--- design's map plans 24 commands under 7 groups, 31 words. Re-measured at
--- the transcript change, each group's word once and each command's word
--- once ('wordPaths'): 24 words (4 groups and 20 commands; 21 words at the
--- change's base, counted the same way). Past this, a new command retires
--- or merges one: commands grow by field within a subject, never by shape.
+-- line may have, each group's word once and each command's word once
+-- ('wordPaths'). Measured at the first command line: 2 (doctor, scan);
+-- the design's map plans 24 commands under 7 groups, 31 words. Past this,
+-- a new command retires or merges one: commands grow by field within a
+-- subject, never by shape.
 commandWordBudget :: Int
 commandWordBudget = 31
 

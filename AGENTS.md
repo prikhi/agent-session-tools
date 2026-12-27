@@ -2,24 +2,24 @@
 
 A Haskell command-line tool: one command for each question a coding agent
 keeps asking about a GitHub repository, its git checkout, or its own session.
-The theorem, the one sentence every ticket is tested against, its three
-tests labelled as the close checklist in `docs/agents/process.md` labels
-them: a procedure an agent session repeats around a pull request, a
-detached build or test command, or its own transcript (recurrence)
-becomes one command of this tool, generic
-over any GitHub repository (generic: every project fact it needs is profile
-data on the machine, never code), enforcing the rule that the hand-typed
-version kept breaking (law), and printing a result the agent can act on in
-one step. Every command returns a typed report, means one thing per exit
-code, and keeps the token out of every output. This file is for agents: the
-rules every change obeys, the layout and the checks; the review table, the
-session process and the close checklist are `docs/agents/process.md`, read
-at pickup and at close, and the pickup rule itself is the tracker's project
-description, for the tickets; a session whose work is an issue takes its
-issue as `docs/agents/process.md` says (The two queues); a change with
-neither ticket nor issue takes the owner's word (a kickoff instruction
-or a later turn of the owner's: the Words list, A run) as its pickup
-rule. `README.md` is for people and holds no rules.
+The theorem is the one sentence every ticket is tested against; its three
+tests carry the names the close checklist uses (recurrence, generic, law):
+a procedure an agent session repeats around a GitHub repository, its git
+checkout, or its own session (recurrence) becomes one command of this
+tool, generic over any GitHub repository (generic: every project fact it
+needs is profile data on the machine, never code), enforcing the rule that
+the hand-typed version kept breaking (law), and printing a result the
+agent can act on in one step. Every command returns a typed report, means
+one thing per exit code, and keeps the token out of every output. This
+file is for agents: the rules every change obeys, the layout and the
+checks; the review table, the session process and the close checklist are
+`docs/agents/process.md`, read at pickup and at close, and the pickup rule
+itself is the tracker's project description, for the tickets; a session
+whose work is an issue takes its issue as `docs/agents/process.md` says
+(The two queues); a change with neither ticket nor issue takes the owner's
+word (a kickoff instruction or a later turn of the owner's: the Words
+list, A run) as its pickup rule. `README.md` is for people and holds no
+rules.
 
 Words these docs use, each defined once:
 
@@ -63,7 +63,8 @@ Words these docs use, each defined once:
   the process table, `/proc/<pid>/stat` (the type `ProcessStanding`); the
   supervisor's standing feeds the gate's liveness.
 - A profile: the one file holding a project's facts, under
-  `~/.config/agent-session-tools/profiles/<name>.toml`, picked by the
+  `$XDG_CONFIG_HOME/agent-session-tools/profiles/<name>.toml` (`~/.config`
+  when `$XDG_CONFIG_HOME` is unset or not an absolute path), picked by the
   checkout's origin URL or by `--profile NAME`; `profiles/example.toml`
   shows every key.
 - The token: the GitHub token gh holds, read by running gh, used in one
@@ -94,7 +95,12 @@ Words these docs use, each defined once:
   claim rule (`docs/agents/process.md`, The two queues) keeps the two
   queues off one piece of work.
 - A ticket's block: the code block in the ticket that declares what the
-  ticket adds.
+  ticket adds. A sweep ticket's lines stand as its block (a ticket titled
+  `Sweep: <kind>`, which the filing rule of the close checklist in
+  `docs/agents/process.md` fills, one fix per line), and so do a `Sweep:`
+  issue's (the readings table under The two queues of that page); a
+  change with neither ticket nor issue has the owner's word as its block
+  (A run, above).
 - The transcript: the log the harness keeps of a session, outside the tree.
   The run notes: the session's own record of a run, kept outside the tree
   (its log with time stamps, the briefs, the readers' reports, the gate
@@ -422,8 +428,8 @@ The rules in full, with examples, are in `docs/agents/writing.md`.
   decisions entry, since a dated law page is a second record of what the
   entry already dates; a date inside an example value is an example, not
   a record.
-- Line length: 80 ideal, 100 consider, 120 forced; a line past 120 fails
-  `ModuleRulesTest`.
+- Line length, for code: 80 ideal, 100 consider, 120 forced; a line past
+  120 fails `ModuleRulesTest`.
 
 Checked by: GHC's warnings as errors in the flake build; the haddock
 coverage check; the fourmolu config; review.
@@ -702,7 +708,8 @@ Checked by: the pre-push hook; `nix flake check`; review.
 ### Conduct
 
 - Plain words: ordinary words in names, messages and docs; no coined noun
-  without its teaching in the same sentence.
+  without its teaching in the same sentence (in a doc, a term of the Words
+  list is taught there).
 - A name is checked for collisions before it is offered.
 - Quotation marks mean verbatim: a quoted text is never tidied.
 - A timestamp is read from `date` or from git in the same step that writes

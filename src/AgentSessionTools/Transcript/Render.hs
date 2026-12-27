@@ -11,7 +11,7 @@ a line is shown as @?@), and a turn's text goes through 'bodyLines'
 (each line folded and indented, a line end's carriage return dropped),
 while the JSON form keeps them exact. A cost prints to the cent
 ('centsText', half-even from the microdollar); a model with no price
-row prints WARN. The first line answers.
+row prints WARN. The first line is the verdict.
 -}
 module AgentSessionTools.Transcript.Render
     ( renderUsage

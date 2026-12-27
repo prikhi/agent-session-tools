@@ -96,12 +96,14 @@ data ClientSettings = ClientSettings
     }
 
 
--- | A configured client and the time its next request may start.
+-- | A configured client and its latest request's reserved start.
 data Client = Client
     { settings :: ClientSettings
     -- ^ What it was built from.
     , nextSlot :: TVar (Maybe UTCTime)
-    -- ^ When the next request may start; 'Nothing' before the first.
+    -- ^ The start reserved for the latest request; the next request
+    -- starts no sooner than its own kind's spacing after it ('waitTurn');
+    -- 'Nothing' before the first.
     }
 
 

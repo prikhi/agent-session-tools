@@ -230,7 +230,8 @@ psRequests = 0
 -- | @launch@'s exits with what each means here: the one list, which
 -- 'AgentSessionTools.Gate.launchedExit',
 -- 'AgentSessionTools.Gate.launchRefusalExit' and
--- 'AgentSessionTools.Gate.gateErrorExit' range over.
+-- 'AgentSessionTools.Gate.gateErrorExit' map a report, a refusal or an
+-- error to.
 launchExitHelp :: [(Exit, String)]
 launchExitHelp =
     [ (Done, "the gate started (its record and log are written)")
@@ -240,14 +241,15 @@ launchExitHelp =
 
 
 -- | @run@'s exits with what each means here: the one list, which
--- 'AgentSessionTools.Gate.exitedExit' ranges over.
+-- 'AgentSessionTools.Gate.exitedExit' maps a report to.
 runExitHelp :: [(Exit, String)]
 runExitHelp = [(Done, "the command exited zero"), (SubjectFailed, "the command exited nonzero")]
 
 
 -- | @wait@'s exits with what each means here: the one list, which
 -- 'AgentSessionTools.Gate.waitedExit' and
--- 'AgentSessionTools.Gate.namedGateRefusalExit' range over.
+-- 'AgentSessionTools.Gate.namedGateRefusalExit' map a report or a
+-- refusal to.
 waitExitHelp :: [(Exit, String)]
 waitExitHelp =
     [ (Done, "the gate passed")
@@ -258,14 +260,15 @@ waitExitHelp =
 
 
 -- | @status@'s exits with what each means here: the one list, which
--- 'AgentSessionTools.Gate.gateStatusExit' ranges over.
+-- 'AgentSessionTools.Gate.gateStatusExit' maps a report to.
 statusExitHelp :: [(Exit, String)]
 statusExitHelp = [(Done, "every record listed (none running)"), (NotFinished, "a gate is still running")]
 
 
 -- | @log@'s exits with what each means here: the one list, which
 -- 'AgentSessionTools.Gate.gateLogExit' and
--- 'AgentSessionTools.Gate.namedGateRefusalExit' range over.
+-- 'AgentSessionTools.Gate.namedGateRefusalExit' map a report or a
+-- refusal to.
 logExitHelp :: [(Exit, String)]
 logExitHelp = [(Done, "the log printed"), (Refused, "no gate of that name")]
 
@@ -273,7 +276,8 @@ logExitHelp = [(Done, "the log printed"), (Refused, "no gate of that name")]
 -- | @forget@'s exits with what each means here: the one list, which
 -- 'AgentSessionTools.Gate.forgottenExit',
 -- 'AgentSessionTools.Gate.namedGateRefusalExit' and
--- 'AgentSessionTools.Gate.gateErrorExit' range over.
+-- 'AgentSessionTools.Gate.gateErrorExit' map a report, a refusal or an
+-- error to.
 forgetExitHelp :: [(Exit, String)]
 forgetExitHelp =
     [ (Done, "whatever was under the name removed (the record and its log, or a log left with no record)")
@@ -283,7 +287,7 @@ forgetExitHelp =
 
 
 -- | @ps@'s exits with what each means here: the one list, which
--- 'AgentSessionTools.Ps.psExit' ranges over.
+-- 'AgentSessionTools.Ps.psExit' maps a report to.
 psExitHelp :: [(Exit, String)]
 psExitHelp = [(Done, "the listing printed")]
 

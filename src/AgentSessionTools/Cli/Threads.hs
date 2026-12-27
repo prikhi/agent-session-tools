@@ -80,7 +80,7 @@ threadsRequests = getConversationRequests
 
 
 -- | @threads@'s exits with what each means here: the one list, which
--- 'AgentSessionTools.Threads.threadsExit' ranges over; the read's
+-- 'AgentSessionTools.Threads.threadsExit' maps a report to; the read's
 -- failures end in 2 and 6, which every command can return.
 threadsExitHelp :: [(Exit, String)]
 threadsExitHelp = [(Done, "the report printed")]

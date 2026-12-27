@@ -210,8 +210,7 @@ rerun =
 
 
 -- | The state file @classify@ and @rerun@ keep, as the help names it;
--- the suite ties it to the path rule
--- 'AgentSessionTools.Checks.State.checksStateFile'.
+-- 'AgentSessionTools.Checks.State.checksStateFile' builds its path.
 checksStateFileHelp :: String
 checksStateFileHelp = "checks/<pr>.json"
 
@@ -256,7 +255,7 @@ rerunRequestsAtMost = getChecksRequests + getRunRequests + rerunJobRequests + po
 
 
 -- | @status@'s exits with what each means here: the one list, which
--- 'AgentSessionTools.Checks.Types.checksStatusExit' ranges over.
+-- 'AgentSessionTools.Checks.Types.checksStatusExit' maps a report to.
 checksStatusExitHelp :: [(Exit, String)]
 checksStatusExitHelp =
     [ (Done, "every required check passes or skips")
@@ -266,9 +265,9 @@ checksStatusExitHelp =
 
 
 -- | @classify@'s exits with what each means here: the one list, which
--- 'AgentSessionTools.Checks.Types.checksClassifyExit' ranges over; a
--- job named wrongly ends in 2, and a failed read in 2 or 6, which every
--- command can return.
+-- 'AgentSessionTools.Checks.Types.checksClassifyExit' maps a report to;
+-- a job named wrongly ends in 2, and a failed read in 2 or 6, which
+-- every command can return.
 classifyExitHelp :: [(Exit, String)]
 classifyExitHelp = [(Done, "the classification printed")]
 
@@ -277,7 +276,8 @@ classifyExitHelp = [(Done, "the classification printed")]
 -- 'AgentSessionTools.Checks.Types.checksRerunExit',
 -- 'AgentSessionTools.Checks.Failure.rerunRefusalExit' and, for a post
 -- GitHub refused or a record not written after a landed post,
--- 'AgentSessionTools.Checks.Failure.rerunErrorExit' range over.
+-- 'AgentSessionTools.Checks.Failure.rerunErrorExit' map a report, a
+-- refusal or an error to.
 rerunExitHelp :: [(Exit, String)]
 rerunExitHelp =
     [ (Done, "the rerun posted and the run's attempt moved, or a dry run reported")

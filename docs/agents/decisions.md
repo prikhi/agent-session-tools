@@ -11621,3 +11621,231 @@ logged line per failed read; whether GitHub can answer a head's rollup and its
 `headRefOid` from two different moments is UNCHECKED, the query reading
 both in one request (the first wait whose report shows a check of an
 older head records it).
+
+## 2026-12-26: A wording sweep: forty-six lines, forty-two applied, eight of them widened, four left out
+
+A sweep run over the wording ticket's forty-six lines, each a sentence a
+cold reader read twice or a false or incomplete statement, with its
+rewrite: forty-two land, eight of them widened to sites the line did not
+name, and four are left out. No behaviour changes, no help string, no
+golden; the receipt is the flake check, green on the change (the suite
+runs in it), which the pull request's required check runs again. Reason:
+the filing rule of the close checklist (`docs/agents/process.md`) sends
+a one-line wording fix to a sweep ticket, and the sweep tier takes the
+ticket as one pull request; each fix serves the law its line names, most
+of them the plain words rule of `docs/agents/writing.md`, Prose, and the
+intrinsic facts rule of its Haddocks list.
+
+Four lines change a practice, and two record one the pages already held;
+each has its reason. The theorem sentence of `AGENTS.md` names three
+domains (a GitHub repository, its git checkout, or its own session) in
+place of three artifacts. The domains are the subjects of the design's
+re-worded theorem; that theorem is the owner's ruling, which the
+ticket's line records, outside the tree; and the file's own first
+sentence already used them. The readability row of
+`docs/agents/process.md` defines a file group for every tier where it
+read "one directory": a command group's modules, a subtree under `src/`
+or `test/` a reader can read whole, the changed pages, or the remaining
+touched files as one group, the session picking where these overlap and
+the body naming each group; the sweep tier's readability cell points at
+the row's groups and says where a directory holding one touched file
+goes. The reason is the sweep ticket's line: the headers sweep had to
+interpret the cell before it could act, read "one directory" as a
+subtree and merged the one-file directories with the top-level modules,
+a cost choice the row did not state (that sweep's grouping is in its run
+notes, outside the tree); the groups are now the session's, named in the
+body, so a sweep run's grouping is read there, not chosen twice. The
+Prose list of `docs/agents/writing.md` says which of its rules bind a
+pull request body and a decisions entry, plain words and nothing
+internal, with the tables bullet's own reach, since the two are read by
+the same readers as a page and are quoted into each other, and the body
+is public as the repository is; a commit message's rules stay in their
+one home, the durable-homes item of the Words list of `AGENTS.md`
+(adding the Prose list there would be a practice change no line asked);
+the list otherwise binds a doc or a comment. The line-length law of
+`AGENTS.md` is scoped to code, since `ModuleRulesTest` checks the
+Haskell trees (`app`, `src` and `test`, the test files on its
+`knownLongLines` list excepted) and no page, and the writing page
+restates the law with that scope. The two records: the Conduct law's
+plain-words line of `AGENTS.md` says that, in a doc, a term of the Words
+list is taught there, which the Words list's own heading ("each defined
+once") and every page already read so; and the Words list's block item
+says a sweep ticket's lines and a `Sweep:` issue's stand as its block,
+which the pickup row and the readings table of `docs/agents/process.md`
+already read so.
+
+The lines left out, each with its reason: the scratch rule of
+`docs/agents/testing.md`, which the ticket's line quoted as "the
+machine's git config and hooks never reach a test", already scoped at
+this sweep's base to the scratch helpers' own git calls, the page
+reading "so the machine's git config, hooks and ignore file never reach
+the helpers' own calls" and naming the tool's own reads as still reading
+the machine's config, so the tree holds the fix; the stepping case's
+name in `test/AgentSessionTools/DoctorTest.hs`, which already says what
+its body runs (the healthy world, both dir lines refused, no `[gate]`
+table); the pickup entry's Doubts line on the law pass's decisions
+reader as the loop for an entry a title grep misses, since the ticket
+line's premise, that a sweep run has no decisions reader, is false and
+that Doubts sentence stands (the last sentence below); and the ragged
+line wraps of the doctor entry of 2026-12-23, since the log is
+append-only (the milestone audit item of `docs/agents/process.md`: "not
+`decisions.md`: append-only and read by heading") and a rewrap of an
+old entry is an edit of it. The ticket line on the doctor entry's ragged
+wraps also named one over-wide line of `docs/agents/cli.md`, which is
+wrapped.
+
+The widenings, the same phrase at sites the line did not name, fixed in
+the same edit. "ranges over" and "range over" go from every exit-list
+haddock that carried them, seventeen across `Cli.Doctor`, `Cli.Checks`,
+`Cli.Threads`, `Cli.Gate`, `Cli.Watch`, `Cli.Transcript` and
+`Cli.Commit`, in three wordings by the functions a list names: "maps a
+report to" at the eleven lists of one report function (`Cli.Doctor`'s
+two, `Cli.Checks`'s status and classify, `Cli.Threads`'s, `Cli.Gate`'s
+run, status and ps, `Cli.Watch`'s, `Cli.Transcript`'s two); "map a
+report, a refusal or an error to" at `Cli.Gate`'s launch and forget and
+`Cli.Checks`'s rerun; "map a report or a refusal to" at `Cli.Gate`'s
+wait and log and `Cli.Commit`'s one. The `pullStateFileHelp` haddock in
+`Cli.Pull`, the line's site, and the `updateStateFileHelp` haddock
+beside it, the widening, each name the function that builds the path and
+drop the clause on what the suite ties, as `gateStateFileHelp`'s does.
+The commit id is dropped from the `wiringLimit`, `sizeLimit` and
+`knownLongLines` haddocks of `ModuleRulesTest`: from the first two with
+the re-measure clause that named it, each haddock keeping its first
+measure and its reason as `fanInLimit`'s does, and from the third with
+its clause naming the fix pass after that commit. Six renderer headers
+take "The first line is the verdict.": five ended "The first line
+answers." (`Ps/Render.hs`, `Threads/Render.hs`, `Transcript/Render.hs`,
+`Watch/Render.hs`, and `Doctor/Render.hs` beside the five the line
+named), and `Checks/Render.hs`'s held the phrase before its semicolon
+clause, the next-command clause (a next command follows the lines on its
+own, exact since it runs as is), which it keeps; `Checks/Render.hs`'s
+adds "or classify's count line", since classify's first line is a count.
+`Gate/Render.hs`'s keeps its own form, "Each report but the log opens
+with its verdict", since the log's first line is echoed, not a verdict,
+as the headers sweep set it. "every line doctor times" lands at a third
+site, the `runDoctorStepping` haddock of `DoctorTest.hs`, beside the two
+the line named, that test's header and the Fake World bullet of
+`docs/agents/testing.md`, where it replaced "every timed line's cost"
+and "a timed line's cost is the step". The next-command fact of the cli
+and testing pages (where the verdict-only assertion is used) lands at a
+third and a fourth site, the `assertPlainAscii` and `assertVerdictAscii`
+haddocks of `test/AgentSessionTools/Assert.hs`. The profile path of
+`AGENTS.md` lands at a second site, the comment of
+`profiles/example.toml`, and its fallback clause (`~/.config` when the
+variable is unset or not an absolute path) lands, with the state dir's
+twin, in the State section of `docs/agents/cli.md` and in Where the
+files are of `docs/use/gate-and-ps.md`. The Words-list carve-out of the
+writing page's plain-words bullet lands in its home, the Conduct law's
+plain-words line of `AGENTS.md`, a record of existing practice (above).
+Each widened site carries the phrase its line names, so it is reviewed
+against that line's text. A sweep line's fix at every site of its phrase
+is that line's own fix, the sites named here, not the fix inside another
+ticket that the entry "Two run tiers, a filing rule for small findings,
+the theorem read at milestone closes, and a shipped design section stops
+being patched" refused. Each set is fixed whole for the reason the entry
+"A header says what its module holds, not who uses it" gave when it
+changed four renderer headers beside its line's two: copies left in the
+old form would state one fact two ways.
+
+Engaged: the Doubts of the entry "The review reads the decisions log by
+heading, and a help's reader reads its usage page with it" (a grep for
+the place may miss the same thing under a new name) bear on the grep
+sentence of the Review table section of `docs/agents/process.md`. That
+sentence is reworded and greps the same names as before, so the doubt's
+case, a thing under a new name, does not arise here. The State section
+of `docs/agents/cli.md` corrects a false claim: the base said the
+goldens check the state file names a help carries ("Checked by the
+goldens that pin each state file's shape"), where the goldens pin a
+file's shape and not a name. It names `CliTest`'s help case for the
+`State files:` line every help carries, and points at the Modules line
+"Derive before hand-keeping" of `AGENTS.md` for the tie of a help's
+state file to the function that builds its path, restating neither. The
+pointer was this sweep's choice: a restatement drifts, as the "goldens"
+claim had, where the one-home law line's exception (b) would let one
+stand. The entry "One home per enumerated list, the page budget per
+page, and the law pass by the Read-first table" refused deduplicating
+the restated definitions in its own change and filed them as a ticket,
+which this sweep follows; the four tie clauses the testing page gains
+stand under that exception (b). The Refused of the entry "Line length is
+checked in two halves" (no check: a limit nobody checks is a wish) rules
+the writing page's new line on doc prose: the page states no column rule
+for prose, since none is checked, and says so, the 80, 100, 120 line
+being code's. The Doubts of the entry "Doctor's seventh line is the gate
+log dir, skipped without a `[gate]` table" (the line is not the
+isolation receipt, since its probe writes first, and a session proving a
+sandbox sees the dir before any launch) and of the entry "A session of
+either queue claims an issue the same way, the close checklist reads
+without the tracker, and the briefs have a page" (doctor's own probe
+write precedes the receipt it prints, so that write rests on the values
+set before it) hold: the sandbox sentence of `docs/use/gate-and-ps.md`
+now says that the probe's write comes first and has a session set the
+profile's `[gate] log-dir` under the sandbox's root before it runs
+`doctor`. The readability row's grain, more than ten files, is the entry
+"The re-pass's rows and cap, the readability grain, one brief file per
+lane, the session's lane duties and the context floor land on the pages,
+from the first issue run"'s, whose Doubts leave the grain untested
+between eleven and twenty-one files; this sweep changes the groups'
+definition and not the grain, and that doubt stands.
+
+Five sentences the lines ask of this entry, the old entries untouched:
+
+- The ban on an attribution trailer or an attribution line is this
+  repository's own law, the Output law of `AGENTS.md` ("No AI
+  attribution trailer or attribution line anywhere: not in a commit, a
+  pull request or a file"), whoever the line or trailer names; the
+  "owner's law" of the entry "The attribution line joins the trailer as
+  a term held in code, each pinned against an independent spelling" is
+  read as that line. This entry makes no claim about other repositories.
+- A next command is never folded: the raw next command has held for
+  every command since the stop-line fold (`Render/Stop.hs`: the next
+  command is exact, since it runs as is). The entry "An echoed line
+  keeps its characters; only a control that breaks a line is folded" set
+  the fold for echoed lines and says nothing of a next command; the
+  Refused of the entry "Doctor's seventh line is the gate log dir,
+  skipped without a `[gate]` table" is the log's first statement that a
+  next command is never folded. The sentence of `docs/agents/cli.md`
+  names both now.
+- That doctor entry's refusal of "each dir is made when missing" in the
+  help rests on one ground alone, the refusal of more help text by the
+  entry "A usage page for gate and ps shows one real session beside the
+  help". The list of the entry "The review reads the decisions log by
+  heading, and a help's reader reads its usage page with it" names the
+  kinds of "the help does not say" finding that stay the help's; it does
+  not bound what the help holds.
+- "Engaged", in the pickup row and in the entry "The pickup reads the
+  decisions log by heading for the ticket's command before the first
+  build", has one reading, the row's: the row is the practice's one home
+  (the one-home law line of `AGENTS.md`) and an entry is a reason for
+  the practice, never a second statement of it, so where the two differ
+  the row's words govern and the entry is read by them. By the row, a
+  hit is engaged when the change's entry says why it does what the
+  refusal refused; re-scoping the ticket's block (a sweep ticket's lines
+  stand as its block, as the Words list says now) is the alternative,
+  not part of engaging. The row's "a hit" is a Refused or a Doubts line,
+  and its gloss speaks of a refusal; this sweep answered its four Doubts
+  hits as it answers a refusal, saying why it does what the doubt
+  doubted, or that the doubt holds and what the page does about it (the
+  Engaged paragraph above).
+- That pickup entry's Doubts names the law pass's decisions reader as the
+  loop for an entry a title grep misses; the reader's place in every
+  round's list is fixed by the every-round set under the Read-first
+  table of `AGENTS.md`, whatever words its read picks, so the sentence
+  holds for a sweep run too.
+
+Refused: a rewrap of the doctor entry's ragged lines (an edit of an old
+entry, above); a restated definition of the state-file ties on the cli
+page (a restatement drifts, as the "goldens" claim had; the one-home law
+line's exception (b) would let one stand, above); a column rule for doc
+prose (a limit nobody checks); the commit id in `test/Main.hs` dropped
+as `ModuleRulesTest`'s was (the entry "A header says what its module
+holds, not who uses it" keeps the file's evidence under the Tests law,
+and no line names it).
+
+Doubts: the exit-list haddocks hold one rule in three phrasings, by the
+functions each list names, where the sweep aimed at one wording for
+every site; the scan and doctor bullets this sweep adds to the list "The
+suite, as it is" of `docs/agents/testing.md` are written from the test
+files' headers and from that list's wiring bullet (its paragraphs on the
+lines that feed `scan` and `doctor`), which a later change to either
+leaves stale, the modules-against-headers read of the close checklist
+being the loop.

@@ -62,8 +62,9 @@ assertLastLine expected text = case reverse $ T.lines text of
 
 -- | A text the tool wrote itself prints printable ASCII and newlines
 -- only: no emoji, check marks, box drawing, tabs or carriage returns. A
--- line the tool echoes keeps its characters, so a text that holds one is
--- asserted through 'assertVerdictAscii'.
+-- line the tool echoes keeps its characters, and a next command keeps
+-- its control characters, so a text holding one outside printable ASCII
+-- in either is asserted through 'assertVerdictAscii'.
 assertPlainAscii :: (HasCallStack) => Text -> IO ()
 assertPlainAscii text = case notPlainAscii text of
     [] -> pure ()
@@ -71,9 +72,9 @@ assertPlainAscii text = case notPlainAscii text of
 
 
 -- | The first line of a text, the tool's own verdict, prints printable
--- ASCII only; the lines after it may echo text the tool did not write.
--- Never over the log, whose first line is echoed. A failure's text
--- starts @verdict line: @.
+-- ASCII only; the lines after it may echo text the tool did not write,
+-- or carry a next command with a control character. Never over the log,
+-- whose first line is echoed. A failure's text starts @verdict line: @.
 assertVerdictAscii :: (HasCallStack) => Text -> IO ()
 assertVerdictAscii text = case notPlainAscii verdict of
     [] -> pure ()

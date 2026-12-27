@@ -6,7 +6,7 @@ would break a line is shown as @?@, folded in the shared module
 "AgentSessionTools.Render.Conversation", whose body lines, site words
 and resolution words this report uses; the JSON form keeps them exact.
 The @?@ of a site line's @path:?@ is not a folded control: it stands for
-a line GitHub does not name. The first line answers.
+a line GitHub does not name. The first line is the verdict.
 -}
 module AgentSessionTools.Threads.Render
     ( renderThreads

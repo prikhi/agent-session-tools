@@ -1,9 +1,10 @@
 # An example profile. One file per project, under
-# ~/.config/agent-session-tools/profiles/<name>.toml; the profile is picked by
-# the checkout's origin URL, and --profile NAME overrides. Unknown keys are
-# errors; [repository] is required and every other table is read when
-# present; a private term matches any case. This file is the suite's fixture,
-# and the profile CI runs with (`scan --profile example`).
+# $XDG_CONFIG_HOME/agent-session-tools/profiles/<name>.toml (~/.config when
+# $XDG_CONFIG_HOME is unset or not an absolute path); the profile is picked
+# by the checkout's origin URL, and --profile NAME overrides. Unknown keys
+# are errors; [repository] is required and every other table is read when
+# present; a private term matches any case. This file is the suite's
+# fixture, and the profile CI runs with (`scan --profile example`).
 
 [repository]
 # Matched against the checkout's origin URL, ssh or https spelling.

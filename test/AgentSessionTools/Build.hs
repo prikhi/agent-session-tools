@@ -633,8 +633,8 @@ root :: FilePath
 root = "/srv/example-repo"
 
 
--- | The demo gate's log path: under the log dir @/tmp@, the profile
--- @example@ and the checkout key of 'root'.
+-- | The demo gate's log path: under a @[gate] log-dir@ of @/tmp@, the
+-- profile @example@ and the checkout key of 'root'.
 logFile :: FilePath
 logFile = logPath (LogDir "/tmp") (ProfileName "example") root demo
 

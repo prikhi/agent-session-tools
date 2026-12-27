@@ -30,6 +30,11 @@ The same three layers at every level:
    `Pull.Internal.ReadGained`, `pr update`'s read of what the base
    gained, split out of `Pull.Update`), sit in this layer under the
    command's Internal tree, imported by the command's modules only.
+   `Gate.Internal.Read` also holds, beside its reads, the pure functions
+   that build the gate's paths: the paths are what its reads take, so the
+   builders sit with the reads they serve, as the entry "`Gate`,
+   `Gate.Types` and `Render` split by topic at the size limit" in
+   `docs/agents/decisions.md` placed them.
 3. Pure decisions, in modules named for what they decide
    (`<Command>.Internal.*`: the command's own decisions, imported by the
    command's modules only; the pure `GitHub.Internal.Http.*` submodules,

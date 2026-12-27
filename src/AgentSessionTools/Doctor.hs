@@ -384,12 +384,12 @@ install program = NextCommand $ "nix profile install 'nixpkgs#" <> program <> "'
 
 -- | A dir's refusal of the probe file: the reason names the dir. The
 -- next command mends or diagnoses the cause on the nearest existing
--- ancestor, which is the dir itself when the dir exists; @mkdir -p@
--- alone takes the dir. For a permission problem, @chmod u+wx@: a dir
--- is made in a parent only with the parent's write bit and search bit
--- both set, so @u+w@ alone leaves the same failure. For a full disk,
--- @df@. For a path of the wrong kind or any other IO failure, @ls -ld@,
--- which shows the kind and the permissions behind it. For a missing
+-- ancestor, which is the dir itself when the dir exists. @mkdir -p@
+-- alone takes the dir itself. For a permission problem, @chmod u+wx@:
+-- a dir is made in a parent only with the parent's write bit and search
+-- bit both set, so @u+w@ alone leaves the same failure. For a full
+-- disk, @df@. For a path of the wrong kind or any other IO failure,
+-- @ls -ld@, which shows the kind and the permissions behind it. For a missing
 -- dir, or one reported as already there, @mkdir -p@ on the dir.
 dirFailure :: (Files :> es) => FilePath -> FileProblem -> Eff es DoctorFailure
 dirFailure directory problem = do

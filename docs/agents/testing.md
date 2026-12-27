@@ -87,44 +87,44 @@
   for the real disk, where a named pipe's read blocks), the paths whose
   kind read is refused (`kindRefused`, apart from `readRefused`), and a
   clock that never waits (`runClockFake`; `runClockFakeStepping` is the
-  same clock moved on by a step at every read of the time, so a timed
-  line's cost is the step: `DoctorTest`'s cost case). The world lives in
-  a state effect, so what a program writes it reads back; every GitHub
-  call and every program run is logged as a typed `FakeCall`, which the
-  request-count tests read, and so are the fake git's two writes of a
-  commit (the stage and the commit), which answer as the checkout scripts
-  them (`stageAnswer`, `commitAnswer`: git that could not run, or its
-  answer; a write asked for at a root other than the scripted checkout's
-  root answers as git's own decline, exit 128) and change nothing the
-  reads answer. The writes of `pr update` (the fetch, a merge, and the
-  push, which `runGitPushFake` answers for the push's own effect) are
-  logged too (`FetchedBranches`, `MergedRemote`, `PushedBranch`; the
-  fetch and the push count as calls to GitHub) and move what the reads
-  after them answer: the checkout holds linked worktrees (`worktrees`,
-  each with its head, its rows and its operation in progress, which the
-  reads of `HEAD`, the status and the operation in progress answer from
-  for a directory in one), a commit graph (`graph`, over which the
-  ancestry, the merge bases and a range's first parents are computed),
-  the remote's own branches (`upstream`), the diffs' names and hunks and
-  the texts at a commit (`namesBetween`, `hunksBetween`, `blobs`, keyed by
-  the pair of commits, a `CommitPair`, or by a commit and a path; a read
-  over a pair of commits with no scripted answer fails), each commit's
-  message (`messagesByCommit`, which the update reads for every commit
-  a push would send, the commits the head reaches that no
-  remote-tracking ref reaches over the graph, a commit with no scripted
-  message read as its subject), and the answers of a merge that is no
-  fast-forward (`mergeReplies`: a merge commit, a conflict on paths, a
-  decline) and of a push (`pushAnswers`); a fetch sets each named
-  branch's remote-tracking ref to the remote's tip (`fetchRefused`
-  refuses it), a merge moves the worktree's head or leaves it in
-  conflict, a push taken moves the remote's branch. The checkout scripts the answers of the status read that
-  lists each untracked file (`statusReads`, one consumed per read, the
-  last repeating: the rows before a commit, then after it; the rows the
-  last such read answered are kept in `statusAnswered`), the operation
-  in progress,
-  the named paths that have a status row but whose file on disk is the
-  same as in `HEAD` (a change put back, a submodule dirty inside alone:
-  `workTreeAsHead`), and each commit's paths and message
+  same clock moved on by a step at every read of the time, so the cost of
+  every line doctor times is the step: `DoctorTest`'s cost case). The
+  world lives in a state effect, so what a program writes it reads back;
+  every GitHub call and every program run is logged as a typed
+  `FakeCall`, which the request-count tests read, and so are the fake
+  git's two writes of a commit (the stage and the commit), which answer
+  as the checkout scripts them (`stageAnswer`, `commitAnswer`: git that
+  could not run, or its answer; a write asked for at a root other than
+  the scripted checkout's root answers as git's own decline, exit 128)
+  and change nothing the reads answer. The writes of `pr update` (the
+  fetch, a merge, and the push, which `runGitPushFake` answers for the
+  push's own effect) are logged too (`FetchedBranches`, `MergedRemote`,
+  `PushedBranch`; the fetch and the push count as calls to GitHub) and
+  move what the reads after them answer: the checkout holds linked
+  worktrees (`worktrees`, each with its head, its rows and its operation
+  in progress, which the reads of `HEAD`, the status and the operation
+  in progress answer from for a directory in one), a commit graph
+  (`graph`, over which the ancestry, the merge bases and a range's first
+  parents are computed), the remote's own branches (`upstream`), the
+  diffs' names and hunks and the texts at a commit (`namesBetween`,
+  `hunksBetween`, `blobs`, keyed by the pair of commits, a `CommitPair`,
+  or by a commit and a path; a read over a pair of commits with no
+  scripted answer fails), each commit's message (`messagesByCommit`,
+  which the update reads for every commit a push would send, the commits
+  the head reaches that no remote-tracking ref reaches over the graph, a
+  commit with no scripted message read as its subject), and the answers
+  of a merge that is no fast-forward (`mergeReplies`: a merge commit, a
+  conflict on paths, a decline) and of a push (`pushAnswers`); a fetch
+  sets each named branch's remote-tracking ref to the remote's tip
+  (`fetchRefused` refuses it), a merge moves the worktree's head or
+  leaves it in conflict, a push taken moves the remote's branch. The
+  checkout scripts the answers of the status read that lists each
+  untracked file (`statusReads`, one consumed per read, the last
+  repeating: the rows before a commit, then after it; the rows the last
+  such read answered are kept in `statusAnswered`), the operation in
+  progress, the named paths that have a status row but whose file on
+  disk is the same as in `HEAD` (a change put back, a submodule dirty
+  inside alone: `workTreeAsHead`), and each commit's paths and message
   (`pathsByCommit`, `messagesByCommit`), a commit it does not hold
   failing its read. The read of the paths that differ from `HEAD`
   answers as git's does. It lists each named path whose row in the last
@@ -312,7 +312,9 @@
   what the test varies; `test/AgentSessionTools/Assert.hs` holds the
   assertions that name what they expected (`assertRight`, `assertContains`,
   `assertPlainAscii` over a text the tool wrote whole, `assertVerdictAscii`
-  over the first line where an echoed line follows);
+  over the first line alone where a line after it, an echoed line or a next
+  command, holds a character outside printable ASCII (the stop-line bullet
+  of `docs/agents/cli.md`));
   `test/AgentSessionTools/HelpText.hs` reads the command words and the flags
   from the program's own `--help`.
 - Hedgehog properties, beside the unit cases: an invocation rendered as
@@ -326,12 +328,14 @@
   of one flags exactly that line (`Pull.DecisionsTest`).
 - The gate and ps groups: `AgentSessionTools.GateTest` and
   `AgentSessionTools.PsTest` run each command on the fakes through its
-  public surface (one case per liveness, refusal and error constructor; the
-  goldens of every report and of the launch record), plus one real run each
-  on the suite's one thread (a supervised command killed by a signal; a
-  child listed from the real `/proc`). `AgentSessionTools.Gate.DecisionsTest`
-  and `AgentSessionTools.Ps.DecisionsTest`, named under the trees they test
-  so the fences admit them, cover the pure decisions.
+  public surface (one case per liveness, refusal and error constructor;
+  the goldens of every report and of the launch record; for the gate
+  commands, the help's state file tied to the function that builds its
+  path, `ps` keeping none), plus one real run each on the suite's one
+  thread (a supervised command killed by a signal; a child listed from the
+  real `/proc`). `AgentSessionTools.Gate.DecisionsTest` and
+  `AgentSessionTools.Ps.DecisionsTest`, named under the trees they test so
+  the fences admit them, cover the pure decisions.
 - The threads group: `AgentSessionTools.ThreadsTest` runs the command on the
   fakes through its public surface over one pull request's held activity
   (the report and its golden, the comments' order, the selection by
@@ -351,7 +355,8 @@
   the fake with the attempt raised and with it held still (six polls on
   the fake clock summing to the bound, no sleep), the dry run through the
   interpreter that posts nothing (the report carries the request), the
-  request counts, the exit lists tied both ways and the text forms.
+  request counts, the exit lists tied both ways, the help's state file
+  tied to the function that builds its path, and the text forms.
   `AgentSessionTools.Checks.DecisionsTest`, named
   under the tree for the fence, covers the pure decisions: the class by
   enumeration of `RedClass`, the rerun decision by enumeration of
@@ -377,7 +382,8 @@
   read again), `--since`, the saved start the whole second before the
   start of the last poll that read the pull request, the request counts,
   the failures that end a run writing no file, the exit list tied both
-  ways and the text form; the
+  ways, the help's state file tied to the function that builds its path,
+  and the text form; the
   whole group runs under the tasty timeout `groupTimeout` (the test
   `Fake`'s, shared with the checks' rerun group), since every case that
   runs the command may wait. The world's `activityReads` scripts what
@@ -409,7 +415,8 @@
   verbatim save; the text form's cut: a long body cut on a line
   boundary with the lines left out counted, the first line counted too,
   a block landing on the limit printed whole); `files` (`pr-files.json`);
-  the request counts, the exit lists tied both ways, the text forms. The
+  the request counts, the exit lists tied both ways, the helps' state
+  files tied to the functions that build their paths, the text forms. The
   write's failure classes by enumeration and the rejection codes' round
   trip through the page's spelling are
   `AgentSessionTools.GitHub.FailureTest`'s; `renderStops` over three
@@ -702,6 +709,35 @@
   paragraph above; among them the rows and commits of a file moved into
   a directory at its old path and of an intent-to-add path under a
   removed file's path), the stop lines `AgentSessionTools.RenderTest`'s.
+- The scan group: `AgentSessionTools.ScanTest` runs the command on the
+  fakes through its public surface and on scratch repositories (the
+  Scratch repositories paragraph above: the `--depth 1` clone with no
+  merge base): the hits in files, in commit messages and in the lines
+  commits added, the two terms built into the tool, the union of every
+  profile's terms, the scan with no merge base, the allow entries, the
+  scratch files the branch adds, the request count pinned at 0, the exit
+  list tied both ways, the kinds skipped and counted (a binary file, a
+  symbolic link, a submodule), the exit-6 error for a directory that is
+  no checkout, and the goldens (`scan.json`, `scan-allowed.json`,
+  `scan-no-merge-base.json` and `scan-no-merge-base-head.json`). Beside
+  `ScanTest`, `AgentSessionTools.RenderTest` (the scan report's lines
+  and the fetch line), `AgentSessionTools.GitTest` (`defaultBaseRef`),
+  `AgentSessionTools.ProfileTest` (the allow entries' and the scratch
+  patterns' parse) and `AgentSessionTools.PrivateTest` (the two terms,
+  each against an independent spelling) cover scan's parts; the six
+  wiring lines that feed `scan`, and the seven runs by hand that check
+  them, are in the wiring bullet below.
+- The doctor group: `AgentSessionTools.DoctorTest` runs the command on
+  the fakes through its public surface: every check's three outcomes in
+  the checks' order, the one request counted against the fake's program
+  runs, the token read through the fake gh, the exits the reports produce
+  tied to the one exit list, the goldens (`doctor.json`,
+  `doctor-gate-refused.json` and `doctor-no-gate-table.json`), the
+  enumerations (every check, `[minBound .. maxBound]`, as the report's
+  lines; every file problem through each dir line's next command), the
+  timing helper on the fake clock, and the cost of every line doctor
+  times on a clock that steps; the two wiring lines that feed `doctor`,
+  and their live run, are in the wiring bullet below.
 - The wiring (`Console.*`) is outside the suite's reach: `test/Main.hs`
   imports no wiring module (`ModuleRulesTest` checks it, since the hlint
   fence admits any module named `Main`), so a line the wiring alone holds
