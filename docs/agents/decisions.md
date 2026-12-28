@@ -12486,18 +12486,19 @@ are listed and never ended; the reader ends them by pid before the next
 run, which refuses while they run. No `docs/use/` page in this change;
 the close files its ticket.
 
-## 2026-12-28: A re-pass groups its law readers by kind and its readability pairs by kind of file, its own-read rows share one reader on a large delta, and the body's column head carries the delta's size
+## 2026-12-28: A re-pass groups its law readers into the code laws' and the prose laws', its readability pairs by the kind of file, its own-read rows share one reader on a large delta, and the body's column head carries the delta's size
 
 A re-pass starts fewer readers. Its law pass reads the documents the
 delta's paths name, derived as before from the paths column of the
 Read-first table of `AGENTS.md`, the every-round set in every list, by
 three readers at most: one over the code laws the delta marks, one over
 the prose laws it marks, and the decisions reader. Each reads
-`AGENTS.md` whole as its first document, so `AGENTS.md` has no reader
-of its own in a re-pass. The two kinds are defined once, in the law
-pass row of `docs/agents/process.md`, by the table's paths column: a
-code law is a document of the Read-first table whose paths cell lists
-`src/`, `app/` or `test/` (today the architecture, cli and testing
+`AGENTS.md` whole as its first document and holds the delta against its
+laws, so `AGENTS.md` has no reader of its own in a re-pass and its
+earlier rounds' reports go to each. The two kinds are defined once, in
+the law pass row of `docs/agents/process.md`, by the table's paths
+column: a code law is a document of the Read-first table whose paths
+cell names `src/`, `app/` or `test/` by name (today the architecture, cli and testing
 pages); a prose law is every other document of that table's Read first
 column but the decisions log (today the writing, process and briefs
 pages). So a new topic page takes its kind from its paths cell, and no
@@ -12505,52 +12506,78 @@ list is kept by hand. A group none of whose documents the delta marks
 starts no reader: the prose reader and the decisions reader run on
 every re-pass, since the writing and process pages are in the
 every-round set and every change engages the log; the code reader runs
-when the delta carries a path a code law's cell lists. Their lane names
+when the delta carries a path a code law's cell names. Their lane names
 are `law-code`, `law-prose` and `law-decisions`. Round one and the
-design round keep one reader per document.
+design round keep one reader per document. The matrix's law pass row
+is the one home of how many law readers each context starts and over
+which documents; the law pass row keeps the two words' definitions and
+the derivation and points at it, and the law pass sentence of
+`AGENTS.md` and the process page's opening carry no count.
 
-The readability row of a re-pass starts one pair per kind of file the
-delta edits, the pair in a ticket run and one reader in a sweep run as
-before: the pages (`AGENTS.md`, `README.md` and the topic files of
-`docs/agents/`, the log excluded), the entries the delta adds or edits
-in the log, and the helps (a changed command's `--help`, as rendered,
-each with its `docs/use/` page). A kind the delta does not edit starts
-no reader, and a module, a test or any other file starts none, the law
-readers' and adversarial's read covering it. Each group's files are
-read from the delta's paths (`git diff --name-only` over the delta),
-never typed. The lanes keep their names, `readability-pages-a`,
+The readability row of a re-pass starts one group per kind the delta
+edits, a pair per group in a ticket run and one reader per group in a
+sweep run, as before. The pages kind is the pages of the one-home law
+line (`AGENTS.md` and the topic files of `docs/agents/`, the log
+excluded) with `README.md` and `profiles/example.toml` beside them; its
+one instruction names its reader per file, a topic page and `AGENTS.md`
+read as a session reads them, `README.md` and the example profile as a
+person reads them. The entries kind is the entries the delta adds or
+edits in the log. The helps kind is each command whose `--help` the
+delta changes, as rendered, with its `docs/use/` page, and a
+`docs/use/` page the delta edits even with no help changed. A kind the
+delta does not edit starts no reader, and any other file (a module, a
+test) starts none, the law readers' and adversarial's read covering it.
+A group is what one reader can read whole, as round one's groups are,
+so a kind larger than that is split as the readability row splits.
+Each kind's members are read from the delta, never from memory: the
+pages from `git diff --name-only` over the delta, the entries from the
+headings `git diff` over the log adds or holds a hunk under, and the
+helps from the commands whose spec or help modules the delta's `src/`
+paths fall under, each help rendered from the reviewed commit's build;
+the script makes the lists where the session has one, else the
+session's own run of the same reads. The lanes keep their names, `readability-pages-a`,
 `readability-entries-a`, `readability-help-a` and their `-b`.
 
-In a re-pass whose delta is larger than the session can read whole, the
-rows the matrix gives the session's own read and whose trigger the
-delta lights share one reader, the rows' reader, named `rows`, in the
-place of the one reader per row that round one keeps. Its brief takes
-each row's text in its Seed slot and each row's documents in its Law
-slot, and the body's cell of each row it read names it. This is the
-session's extension beyond the owner's word: the word counts these rows
-among a re-pass's readers and asks why nineteen, and the sharing is of
-the same kind as the law pass's grouping, one lap over one delta with
-several texts to hold it against.
+In a re-pass whose delta is larger than the session can read whole,
+about a thousand lines, the rows the matrix gives the session's own
+read and whose trigger the delta lights share one reader, the rows'
+reader, named `rows`, in the place of the one reader per row that round
+one may start. There it is a duty, as the matrix's cells say, where
+round one's reader per row stays the session's option; the delta's size
+starts it, not a judgment. It runs at the high effort (Engaged, below).
+Its brief takes each row's text in its Seed slot and each row's
+documents in its Law slot, and the body's cell of each row it read
+names it. This is the session's extension beyond the owner's word: the
+word counts these rows among a re-pass's readers and asks why nineteen,
+and three of each re-pass's 16 readers in the previous ticket's run
+were own-read rows' readers (decided scope, test honesty, and the shape
+check with the coinage report). The sharing is of the same kind as the
+law pass's grouping, one read over one delta with several texts to hold
+it against.
 
 The pull request body's review table gives each re-pass column a head
 carrying the count of files its delta changes, `rr2 (48 files)`, so an
 audit reads reader counts against delta sizes with no second table. In
-a re-pass's column the law pass cell names the grouped reader that held
-each document, and the rows' reader is named in the cell of each row it
-read. Section 2 of The pull request body holds these, and the review
-table's opening points at it for the head. The re-pass paragraph of the
-process page is now the one home of a re-pass's read: the delta is read
-whole and the diff for context alone, except by coherence's reader,
-which reads the pages whole. The reader template's diff line, where the
-sentence lived alone, carries it verbatim with a pointer at the
-paragraph, by the one-home law line's exception (a). The paragraph also
-defines the delta: the diff from the previous round's reviewed commit
-to this round's. The sentences that counted one reader per document now
-give the grain by context: the law pass sentence of `AGENTS.md`, the
-process page's opening, the briefs page's sentence on generated briefs,
-both copies of its Law slot, the lane names, the reader template's
-opening line, its Re-pass, Seed and Scope slots, and four of its
-reasons.
+a re-pass's column the law pass cell names the grouped reader that read
+each document, and the rows' reader's cells are as the paragraph above
+says. Section 2 of The pull request body, on the process page, holds
+these, and the review table's opening points at it for the head. The
+re-pass paragraph of the process page is now the one home of a
+re-pass's read: the delta is read whole and the diff for context alone;
+a law reader's documents and a readability reader's group of files are
+read whole, as in round one, and a readability reader stops first on
+the delta's lines; coherence's reader reads the pages whole. That
+sentence's only home before was the reader template's diff line, which
+now carries it verbatim with a pointer at the paragraph, by the
+one-home law line's exception (a). The review table's opening paragraph
+defines the delta, at its first use on the page: the diff from the
+previous round's reviewed commit to this round's. The sentences that
+counted one reader per document now give the readers by round or by
+pointer: the law pass sentence of `AGENTS.md`, the process page's
+opening and its law pass row, the briefs page's sentence on generated
+briefs, both copies of its Law slot, the lane names, and, in the reader
+template, its opening line, its Re-pass, Seed and Scope slots and its
+reasons for the Re-pass slot, the scope and the readability pair.
 
 Reason: the owner's word, 2026-12-28, verbatim: "why 19 lanes, re-pass
 should do deltas unless their review needs to be holistic across the
@@ -12562,26 +12589,35 @@ readers can drop out of future rounds if no longer necessary". And a
 third, the same day: "less could e justified depending on PR content,
 like docs only changes don't need code laws reviews do they". The
 receipt is the previous ticket's run, the mutate command's, whose three
-re-passes each ran 16 readers, 3 auditors and the collator over deltas
+re-passes, its rounds two to four, each ran 16 readers, 3 auditors and the collator over deltas
 of 48, 43 and 37 files, each mixed (code, tests, pages and entries) and
 each marking all eight law documents. The eight law readers cost
 $31.97, $31.99 and $28.37 of each re-pass's $64.50, $72.36 and $68.25 of
 reader spend (50%, 44% and 42%). Each re-pass found one HIGH. The
 second round's was found by three law readers alone, the readers of
-`AGENTS.md`, the process page and the writing page, across both groups;
-the third round's by five readers, two of them law readers; the fourth
-round's took its HIGH grade from the testing page's law reader alone,
-while four readers outside the law pass found the same defect at MED.
-So no HIGH was found by a reader the grouping leaves out. The ticket's
+`AGENTS.md`, the process page and the writing page; under this grouping
+those three documents are the prose laws' reader's, `AGENTS.md` being
+every grouped reader's, so one grouped reader holds all three. The
+third round's was found by five readers, two of them law readers. The
+fourth round's took its HIGH grade from the testing page's law reader
+alone, while three readers outside the law pass and the decisions
+reader found the same defect at MED. So no HIGH was found by a reader
+the grouping leaves out: every HIGH's readers fall to a grouped reader
+or to a reader outside the law pass. Whether one grouped reader would
+have found the second round's HIGH, which three readers found, is a
+judgment, not that receipt (a Doubt below). The ticket's
 block gave its cost as about 21M reader tokens against 4.5M for the
 five builder lanes: those figures are the harness's per-agent context
 sizes (each agent's last call's context, summed), not spend. Priced
-from the transcripts' usage at the prices read on 2026-12-28, the
-readers cost $302.71 across the run's five rounds and the builders
-$258.39; the session itself cost $343.71, and the run $942.68.
+from the transcripts' usage at the prices read on 2026-12-28 on the
+vendor's pricing page
+(https://platform.claude.com/docs/en/about-claude/pricing), the readers
+cost $302.71 across the run's five rounds, the builders $258.39, the
+collators $21.81, the other lanes $16.06 and the session itself
+$343.71: the run's $942.68.
 
 The kinds are the readability grouping's unit since a reader reads for
-the reader its instruction names: a page as a session reads it, an
+the audience its instruction names: a page as a session reads it, an
 entry as the next session reads a reason, a help as the agent that runs
 the command. The previous ticket's re-passes already ran three such
 pairs, where the row said one per page or help the delta edits, and
@@ -12589,17 +12625,31 @@ each pair found stops of its own kind in every round (first readers'
 stops per re-pass: the entries 18 to 20, the pages 12 to 25, the help 3
 to 7). Its one slip came from a group typed by hand: the second round's
 pages reader was not given the writing page, which its delta edited by
-four lines. The miss's loop is the derivation the row's re-pass cell
-now writes, the files read from the delta's paths; no test in the tree
-can see its red, since the script that generates the briefs lives under
-the run notes, and the cell says so. Issue #113 asks that one reader
+four lines. The slip reached no check (nothing went red, was reverted
+or was reopened), so it is no miss, and the miss loop row counts zero;
+its mend is the derivation the row's re-pass cell now writes, each
+kind's members read from the delta by named reads. Seen on the slip by
+this run's read: the pages derivation over that round's delta lists
+seven pages, the writing page among them, where that round's typed list
+held six and not the writing page. The lists are read from the delta,
+never written from memory, since no test in the tree would catch a list
+written from memory (the script that generates the briefs lives under
+the run notes). Issue #113 asks that one reader
 per page be weighed against the null of the pair where the delta's edit
 to a page is small, with the rounds' counts as receipts. Weighed here,
 the pair stands: the previous ticket's auditors added 8, 4 and 6 stops
 over the pages in its three re-passes and 9, 10 and 11 over the
-entries. The lever on cost is the group, one pair over every edited
-page whatever their number, not the auditor; the pull request closes
-that issue, whose ask was this weighing.
+entries. That receipt counts the auditors' stops per round over the
+pages group and the entries group, not per page nor by the size of a
+page's edit, of which that run kept no count; so the issue's small-edit
+case is weighed on the log's receipt (the re-pass entry's 27 auditor
+stops beside 58) and the readers' entry's reason alone. This run's body
+records each readability reader's count per file in round one and per
+group after, a receipt by the edit's size for the next audit. The lever
+on cost is the group, one pair over every edited page whatever their
+number, not the auditor. The pull request closes that issue: its ask
+was the weighing, through the matrix and an entry, and that is done
+with its gap named.
 
 The triggers are what drops a reader from a later round, as the
 owner's second word asks ("readers can drop out of future rounds"):
@@ -12615,27 +12665,31 @@ content. On the receipt's deltas the rule gives 12 readers where 19
 ran: a mixed delta that edits pages, entries and a help, large enough
 to take the own-read rows to a reader, starts the 3 law readers,
 adversarial, coherence, the rows' reader and 3 readability pairs. A
-docs-only delta that edits pages alone starts 6: the prose reader, the
-decisions reader, adversarial, coherence and one pair. A code-only
-delta with no help and no page starts 4: the code reader, the prose
-reader (the writing and process pages are every-round), the decisions
-reader and adversarial.
+delta that edits topic pages alone (none of `README.md`, a usage page,
+or a code law's own page) starts the prose reader, the decisions
+reader, adversarial, coherence and one pair: 6 on a delta the session
+reads whole, 7 with the rows' reader. A code-only delta with no help and
+no page starts the code reader, the prose reader (the writing and
+process pages are every-round), the decisions reader and adversarial: 4
+on a delta the session reads whole, 5 with the rows' reader.
 
-Two departures from the ticket's block, each with its reason. The block
+Four departures from the ticket's block, each with its reason. The block
 grouped the law documents by the diff's size, one reader under about
 twenty files and two above, with `AGENTS.md` among the code laws and
 the decisions log among the prose laws. The grouping here is by content
-alone: the receipt covers mixed deltas of 37 to 48 files and shows no
-HIGH a grouped reader would have lost, while a smaller or a docs-only
+alone: the receipt covers mixed deltas of 37 to 48 files, every HIGH's
+readers falling to a grouped reader or to a reader outside the law pass
+(above), while a smaller or a docs-only
 delta triggers fewer groups by its paths, so a file-count threshold
 would be a second rule for the same thing, with no receipt under twenty
 files. `AGENTS.md` is in the every-round set and read whole by every
 law reader, so it belongs to no group. The decisions reader keeps its
 own lane: its read is by heading, over the Refused and Doubts extract
 and against the entries whose titles name the delta's places, a method
-no other document has; its MED findings in the three re-passes came
-from that extract, which a reader of four pages would have to make
-beside its pages. The block's "one reader per document only for a
+no other document has; four MED findings it found alone, in the third
+and fourth rounds, read as coming from that extract (a reading of its
+reports, not a claim for every re-pass), and a reader of four pages
+would have to make that extract beside its pages. The block's "one reader per document only for a
 round-one read of a large diff" is read as round one at one reader per
 document whatever its size, since a small diff's round one marks few
 documents by its paths and needs no second rule; round one's six HIGHs
@@ -12645,24 +12699,43 @@ the receipt is of re-passes alone. The second departure: the block gave
 the readability row one pair when the delta edits fewer than three
 pages or entries and a pair per group above. The kinds give one pair
 over the pages however many, one over the entries and one over the
-helps, so a delta that edits two pages and one entry starts two pairs
-here and one under the block, for the kinds' reason above.
+helps, so a delta that edits one page and one entry starts one pair
+under the block's count ("fewer than three pages or entries", counted
+together) and two here, for the kinds' reason above. The third: the
+block reads the owner's third word as "a docs-only delta triggers the
+prose laws and no code-law reader". Here the Read-first table's paths
+decide: `README.md` and a `docs/use/` page mark the cli row, and a code
+law's own page marks its row, so a delta that edits one of them starts
+the code laws' reader with that page among its documents. That read is
+right, since the cli law governs the README and the usage pages, and
+the owner's word is read as a delta that marks no code law starting no
+code reader. The fourth: the block's first bullet keeps the shape check
+and the coinage report reading the whole change on a re-pass, where the
+matrix gives both the delta's new shapes and nouns, since a shape or a
+noun the delta did not add was read by the round that saw it, and the
+body's section 3 lists every shape of the whole change at the close.
 
 Engaged. The entry "One home per enumerated list, the page budget per
 page, and the law pass by the Read-first table" priced the law pass at
 one reader per document and gave the page budget its reason, each page
-one reader's whole read. A grouped reader's lap is three or four pages
-and `AGENTS.md`, 3,200 to 4,100 lines beside the delta, where a
-round-one reader's is one page and `AGENTS.md`. The budget bounds a
-page for a reader reading it whole, so it stays per page; the lap's
-attention is a Doubt below, with the body's counts per round and the
-audit's read against the delta's size the receipt to come. That
+one reader's whole read. That reason bounds a round-one reader's read,
+one page and `AGENTS.md`, and so a page, and the budget stays per page.
+A grouped reader's read is three pages and `AGENTS.md`, about 3,200 to
+4,100 lines beside the delta, which the reason does not bound: a Doubt
+below, with the body's counts per round and the audit's read against
+the delta's size the receipt to come. That
 entry's refusal of a reader list typed by hand per round holds: the
 groups and their documents are derived from the table's column, and the
 readability groups' files from the delta's paths. The refusal of "a
-vote per row" (above) holds: no reader runs or drops on a judgment. The
-refusals of dropping the readability row's second reader hold,
-unengaged: the entry "A review's readers run on a model other than the
+vote per row" (above) holds: no reader runs or drops on a judgment, and
+the rows' reader starts on the delta's size, about a thousand lines.
+The entry "A review's readers run on a model other than the builder's"
+kept the effort high for the two lenses whose job is to doubt
+(adversarial, test honesty) and medium for the rest: the rows' reader
+runs at the high effort, since test honesty is among its rows whenever
+the delta touches code or a pinned string. The refusals of dropping the
+readability row's second reader hold, engaged by the weighing above,
+which keeps the pair: the entry "A review's readers run on a model other than the
 builder's" ("the audit is the law's, the model is the lever"), and the
 entry "The re-pass's rows and cap, the readability grain, one brief file
 per lane, the session's lane duties and the context floor land on the
@@ -12673,8 +12746,8 @@ re-pass entry's Doubt that more than ten files may be the wrong
 readability grain no longer bears on a re-pass, whose grain is the
 kind, not a count; for round one it stands. The paragraph on readers of
 the process page, one reader per own-read row on a large diff, is kept
-for round
-one and gives a re-pass one shared reader. The Doubt of the entry "The
+for round one, an option there, and gives a re-pass one shared reader,
+a duty on a large delta. The Doubt of the entry "The
 process sections move to their own page, and a text finding carries its
 replacement" that each new law document adds a reader to every law pass
 holds for round one; in a re-pass a new page joins a group by its paths
@@ -12689,16 +12762,22 @@ issue is a fourth ground, a second issue an issue session's text covers
 is an overlap claimed by no rule, its shared need built as the first
 issue's own ask, the handoff commits through `commit`, and the merge law
 runs through `pr update`" grouped it above ten pages and helps, now one
-group per kind; and, for a re-pass, the law pass of the entry "One home
-per enumerated list, the page budget per page, and the law pass by the
-Read-first table", one reader per document, now three readers at most.
+group per kind, the bound that entry kept, one group being what one
+reader can read whole, standing: the grain changes, not the bound; for
+a re-pass, the law pass of the entry "One home per enumerated list, the
+page budget per page, and the law pass by the Read-first table", one
+reader per document, now one reader over the code laws, one over the
+prose laws and the decisions reader; and, for a re-pass, the paragraph
+on readers' one reader per own-read row on a large diff, now one shared
+reader.
 
 The pages touched were over their 650-line budgets before this change
-and grow by what the rule needs: `AGENTS.md` from 992 lines to 995,
-`docs/agents/process.md` from 1215 to 1230 and `docs/agents/briefs.md`
-from 1618 to 1646, by `wc -l`; nothing is trimmed to fit, since the
-entry of 2026-12-26 named in the Supersedes paragraph above refused a
-trim of any page to its budget.
+and grow by what the rule needs: `AGENTS.md` from 992 lines to 996,
+`docs/agents/process.md` from 1215 to 1234 and `docs/agents/briefs.md`
+from 1618 to 1668, by `wc -l`; nothing is trimmed to fit, since the
+entry "A reader names its repository by `-C`, a lane mends a red its
+edit raised on an older line, ...", named in the Supersedes paragraph
+above, refused a trim of any page to its budget.
 
 Refused: a readability reader without its auditor in a re-pass (the
 shape issue #113 weighed; the re-pass entry's 27 and 58 and the
@@ -12707,21 +12786,31 @@ floor (a number is a signal, never a target; the count is the triggers'
 sum); a
 file-count threshold for the grouping (the content triggers the groups;
 the receipt covers 37 to 48 files, and a smaller delta triggers fewer
-by its content); grouping in round one or in the design round (round
-one's diff is whole and new, and the receipt is of re-passes alone); a
+by its content); the law readers' grouping and the readability groups
+by kind in round one or in the design round (round one's diff is whole
+and new, and the receipt is of re-passes alone; the design round reads
+a decision text no round has read before, as round one reads a diff,
+and has no re-pass); a
 judgment per lane on which reader runs (the triggers are the delta's
 paths); the decisions reader merged into the prose reader (its extract
-is a read of its own, and its MED findings came from it in every
-re-pass); a reader list, or a readability group's files, typed by hand
-(the second round's pages reader missed the writing page so).
+is a read of its own, and the four MED findings it found alone in the
+third and fourth rounds are read as its extract's); a reader list, or a
+readability group's files, written from memory (the second round's
+pages reader was not given the writing page so).
 
 Doubts: the receipt is one run's three re-passes, all mixed and all of
-37 to 48 files, so a docs-only re-pass, a delta under twenty files and
-one above forty-eight are untested; a grouped reader's attention per
-document is unmeasured, and the fourth round's HIGH took its grade from
-the testing page's law reader alone, which in an earlier round would
-have decided the stop; the rows' reader's three texts in one lap are
-unmeasured, the body's cells per round the receipt to come; whether the
-help's pair should join the pages' when a help and its page change
-together is open; the session's own cost ($343.71 of the run's $942.68)
-is outside this rule.
+37 to 48 files, so a re-pass that edits pages alone and a delta outside
+37 to 48 files are untested; a grouped reader reads three pages and
+`AGENTS.md`, where the page budget's reason bounds one page and
+`AGENTS.md`, and its attention per document is unmeasured: under the
+grouping the second round's HIGH, which three per-document readers
+found, rests on the prose laws' reader alone, and the fourth round's
+HIGH grade, which the testing page's reader alone gave, would rest on
+the code laws' reader with three pages in its read, and whether either
+would be found or graded so is unmeasured; the rows' reader's several
+texts (up to six rows) in one read are unmeasured, the body's cells per
+round the receipt to come; whether, when the delta changes a help and
+its `docs/use/` page beside pages of the pages kind, the helps pair
+should fold into the pages pair, one pair then reading both kinds under
+one instruction where the kinds give each its own, is open; the
+session's own cost ($343.71 of the run's $942.68) is outside this rule.
