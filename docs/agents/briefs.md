@@ -21,9 +21,9 @@ law pass row gives the law readers' list, in a re-pass the grouped
 readers) and, where the session starts one, the reader of a row the
 table gives no reader of its own, in a re-pass the rows' reader (the
 paragraph on readers in the Review table section); a readability
-group's files are, in round one, the ones the review table's readability
-row gives, and, in a re-pass, the ones the matrix's readability cell
-reads from the delta, never from memory. A pair's second
+group's members are, in round one, the files the review table's
+readability row gives, and, in a re-pass, the members the matrix's
+readability cell reads from the delta, never from memory. A pair's second
 readers' files are generated once the first report exists, since that
 report's path and md5 are their slots. The script writes each lane's own slots
 (`<lane>`, the report path, and the values of the Seed, Law and Scope
@@ -64,8 +64,9 @@ notes, where a reader writes only its report and a builder lane only its
 report, its list of fixes, its commit message file and its logs).
 Readers run on a model other
 than the builder's where the harness offers one (the session process in
-`docs/agents/process.md`); the model is set at dispatch, not written in
-the brief.
+`docs/agents/process.md`); the model, and the reasoning-effort setting
+where the harness has one, are set at dispatch, not written in the
+brief.
 
 ## Every brief
 
@@ -93,12 +94,17 @@ the brief.
     every path and every change, in every list; listed in the brief at
     dispatch, since a builder reads what governs what it writes;
   - a reader other than a readability reader (which has none): for a law
-    reader, `AGENTS.md` whole first, then the documents its lane is named
-    for, whole (the `AGENTS.md` reader of round one or of the design
-    round reads it once): its one document in round one and in the
-    design round, and its group's documents in a re-pass, `AGENTS.md`
-    among them (the matrix's law pass row; the decisions reader:
-    `docs/agents/decisions.md` by heading, as the law pass row says);
+    reader, `AGENTS.md` whole first (the `AGENTS.md` reader of round one
+    and of the design round reads it once), then the documents its lane
+    is named for, whole: its one document in round one and in the design
+    round, and its group's documents in a re-pass (the code laws or the
+    prose laws the delta marks, documents of the Read first column, so
+    `AGENTS.md` is none of them; the decisions reader:
+    `docs/agents/decisions.md` by heading, as the law pass row of the
+    review table says); each law reader of a re-pass holds the delta
+    against `AGENTS.md`'s laws too, and the earlier rounds' reports of
+    the `AGENTS.md` reader go to each of them (the matrix's law pass
+    row);
     for the adversarial reader, `AGENTS.md`
     and `docs/agents/process.md`; for the coherence reader, the pages the
     coherence row names; for the reader of a row with no reader of its
@@ -165,19 +171,21 @@ the brief.
   readability row's, when the change touches more than ten files), and in
   a readability pair its reader's letter; a law reader's is `law-` and a
   part: its document's part in round one and in the design round
-  (`law-process`, `law-agents`), and its group's part in a re-pass
-  (`law-code`, `law-prose`, `law-decisions`: the matrix's law pass row of
-  `docs/agents/process.md`); the rows' reader of a re-pass (the paragraph
+  (`law-process`, `law-agents`), and, in a re-pass, `code` or `prose`
+  for the reader of the code laws or of the prose laws and `decisions`
+  for the decisions reader (`law-code`, `law-prose`, `law-decisions`: the
+  matrix's law pass row of `docs/agents/process.md`); the rows' reader of a re-pass (the paragraph
   on readers in its Review table section) is `rows`; a readability reader's
   is `readability-`, its file's or its group's part and its reader's letter
   (`readability-briefs-a`, `readability-briefs-b`,
   `readability-pages-a`); a file's part, and a law reader's document's
-  part, is its base name without its extension, in lower case, and a
-  group's part is the name the session gives the group in its brief (in a
-  re-pass, its kind's, `pages`, `entries` or `help`: the matrix's
-  readability row; where a kind is split into several groups by the
-  read-whole bound, its kind's part followed by `-` and the session's
-  name for the group, `pages-process`, each named in the body's cell),
+  part, is its base name without its extension, in lower case; a
+  readability group's part is the name the session gives the group in
+  its brief, in a re-pass its kind's (`pages`, `entries`, and `help` for
+  the helps kind: the matrix's readability row), and, where the
+  read-whole bound splits a kind into several groups, its kind's part
+  followed by `-` and the session's name for the group
+  (`pages-process`); each group's part, a split group's included, is
   repeated in the pull request body's readability cell at the close; a
   builder's names its work, `build`, or `build-b` for a second build lane
   of the run's notes (a second run's build lane that continues its first
@@ -937,9 +945,12 @@ never the installed tool and never the checkout, except the read-only
 `git -C <checkout>` reads this brief names; the diff is <path>, beside the
 snapshot, never inside it (`git diff <the base hash>..<the reviewed hash>`;
 on a re-pass the delta is read whole and the diff for context alone; a
-law reader's documents and a readability reader's group of files are
-read whole, as in round one, and a readability reader stops first on
-the delta's lines; coherence's reader reads the pages whole: the
+law reader's documents are read whole, as in every round; a readability
+reader reads its group whole (the pages kind's files, the entries kind's
+entries, the helps kind's rendered helps with their pages), its stops
+being the delta's lines, and a stop on an older line its read reaches is
+reported too, under JUDGMENT (the findings form's word for text outside
+the change's scope); coherence's reader reads the pages whole: the
 re-pass paragraph of the Review table section in
 `docs/agents/process.md`).
 Re-pass: <none | for a round after a fix: the delta <path> (`git diff
@@ -947,9 +958,12 @@ Re-pass: <none | for a round after a fix: the delta <path> (`git diff
 previous rounds'
 dispositions <paths> and
 the previous rounds' reports of your row (adversarial's, coherence's;
-each of its rows', for the rows' reader) or of your documents or files
-(a grouped law reader's holding `AGENTS.md`: the matrix's law pass row)
-<paths>, whatever their lane names; a finding a fix closed
+for the rows' reader, each of its rows' reports where a reader wrote
+one, else the session's own reads of those rows as the previous round's
+dispositions file records them) or of your documents or files (a law
+reader of a re-pass, which reads `AGENTS.md` first, also gets the
+earlier rounds' reports of the `AGENTS.md` law reader: the matrix's law
+pass row) <paths>, whatever their lane names; a finding a fix closed
 is not re-made; one the fix made worse, one closed on a false premise
 (the premise named), or a new one, is the round's point>. Pin the hash at
 start and re-verify every citation before reporting; every run-notes
@@ -1110,10 +1124,11 @@ finding that one of them rests on a false premise is still yours to make,
 with the premise named. For a reader given a row the table gives no
 reader of its own (the paragraph on readers in the Review table section
 of `docs/agents/process.md`; in a re-pass, the rows' reader, given each
-such row whose re-pass trigger the delta lights): the row's text,
-verbatim, and, for the rows' reader, each row's review-table row (what
-it checks) and its re-pass cell of the matrix (its trigger and its
-read), both verbatim; and the decision text's FILE <path>, whole. For a
+such row whose re-pass trigger the delta lights): for round one's
+reader of a row, the row's text (its row of the review table),
+verbatim; for the rows' reader, for each row, the row's text (what it
+checks) and its re-pass cell of the matrix (its trigger and its read),
+both verbatim; and, for either, the decision text's FILE <path>, whole. For a
 readability read: the file, or the file group (the readability row's,
 when the change touches more than ten files; in a re-pass, a group of
 its kind, the matrix's readability row), and the ONE instruction alone, no Law list and no decision text:
@@ -1123,21 +1138,27 @@ the one addition to its report, each line it reports a stop, the
 readability read's word for a finding (a readability brief carries no
 probe recipe beyond a build of the help, no fallback kinds and no
 decisions-reader paragraph: the generator drops those spans by the
-lane's kind; its Scope names the pages the change edited); for the second reader of a
+lane's kind; its Scope names what it reads, as the Scope slot's
+readability arm says); for the second reader of a
 readability pair: the first reader's report <path>, the first reader's one
 instruction, verbatim: <that sentence>, and this instruction: per
 finding, agree, widen or disagree in one sentence with the reason; then
 the stops the first reader missed, under the first reader's instruction,
 its Counts line counting those stops alone, its search covering the
-change's text and the lines the first report cites, older text only
+change's text (in a re-pass, the delta's lines) and the lines the first
+report cites, older text only
 where the first report reached it; nothing else.
 Law (read whole, never a summary; a readability read has none): <for a
-law reader, `AGENTS.md` whole first, then the documents its lane is
-named for, whole (the `AGENTS.md` reader of round one or of the design
-round reads it once): its one document in round one and in the design
-round, and its group's documents in a re-pass, `AGENTS.md` among them
-(the matrix's law pass row; the decisions reader:
-`docs/agents/decisions.md` by heading, as the law pass row says); for
+law reader, `AGENTS.md` whole first (the `AGENTS.md` reader of round one
+and of the design round reads it once), then the documents its lane is
+named for, whole: its one document in round one and in the design
+round, and its group's documents in a re-pass (the code laws or the
+prose laws the delta marks, documents of the Read first column, so
+`AGENTS.md` is none of them; the decisions reader:
+`docs/agents/decisions.md` by heading, as the law pass row of the
+review table says); each law reader of a re-pass holds the delta
+against `AGENTS.md`'s laws too, and the earlier rounds' reports of the
+`AGENTS.md` reader go to each of them (the matrix's law pass row); for
 the adversarial reader, `AGENTS.md` and
 `docs/agents/process.md`; for the coherence reader, the pages the
 coherence row names; for the reader of a row with no reader of its own,
@@ -1178,7 +1199,8 @@ re-pass, the delta, read as that paragraph says, and the reads the delta
 touches): <each read, with the
 fallback kinds it can take, or, for a read whose first call is
 GitHub's, `no profile live, the other kinds in the fakes` | `no
-trigger: no read in the diff`> | each
+trigger: no read in the diff`, on a re-pass `no trigger: no read in the
+delta`> | each
 changed file, or each file group when the change touches more than ten
 files (the review table's readability row; in a re-pass, a group of
 its kind, the matrix's readability row), for readability | the
@@ -1202,8 +1224,8 @@ hold on the push, before the hold's stop, over the body and, for a
 ticket, the close comment, both kept under the run notes (the owner's
 line, below); the row's cell records that the read ran and what it
 changed, for coherence
-| each of its rows' own scope over the delta, for the rows' reader of a
-re-pass | the row's own scope, for a row that states one>; a row the review
+| each of its rows' re-pass cell of the matrix, over the delta, for the
+rows' reader of a re-pass | the row's own scope, for a row that states one>; a row the review
 table does not name starts no reader; the line numbers you cite are the
 snapshot's. For the adversarial read: a read is a command of the tool
 reading git, GitHub or a profile, and a diff touches a read when it
@@ -1368,8 +1390,10 @@ Each line, with its reason:
 - A re-pass reads the fix's delta first, so the round's point is what the
   fix did, every earlier round's dispositions, so a finding a fix closed
   is not made again in a later round, and the earlier reports of its row
-  (adversarial's, coherence's; each of the rows' reader's rows) or of its
-  documents or files, whatever their lane names, so a finding is re-made
+  (adversarial's, coherence's; each of the rows' reader's rows, where a
+  reader wrote one, else the session's own reads of it as the
+  dispositions file records them) or of its documents or files, whatever
+  their lane names, so a finding is re-made
   only where the fix made it worse or closed it
   on a false premise, which the reader names.
 - Your own files beside the copy, never inside it: a file written into a
@@ -1616,10 +1640,11 @@ Each line, with its reason:
   no defect, where a reading that contradicts the text is the finding
   and silence alone is none; the rows the table gives no reader of
   their own (the matrix's reader column, after the review table of
-  `docs/agents/process.md`, names them) are the session's own reads, or
-  one reader's when the diff is more than the session can read whole, and
-  one reader shared by those rows in a re-pass whose delta is more than
-  that (the paragraph on readers in
+  `docs/agents/process.md`, names them) are the session's own reads, or,
+  at the session's option in round one, one reader per row when the diff
+  is more than the session can read whole, and, in a re-pass whose delta
+  is more than that, one reader shared by those rows (the paragraph on
+  readers in
   the Review table section of `docs/agents/process.md` says so, and what
   that reader's brief holds), shared since a re-pass's rows read one
   delta, each against its own text;
@@ -1627,9 +1652,12 @@ Each line, with its reason:
   in `docs/agents/process.md`), since a contradiction between two pages
   is what a fresh read finds; the reader of a row the table gives no
   reader of its own, when the diff, or a re-pass's delta, is larger than
-  the session can read whole, takes the row's text (each row's, for the rows' reader of a
-  re-pass) and the decision text as its Seed, since the row's text is the instruction the session would
-  have read by.
+  the session can read whole, takes the row's text and the decision text
+  as its Seed, since the row's text is the instruction the session would
+  have read by, and the rows' reader takes each row's re-pass cell of the
+  matrix beside the row's text, since in a re-pass the cell says what the
+  row reads over the delta, which the row's text, written for round one,
+  does not say.
 - The findings form: one sentence per defect, each with its authority
   (a law, an entry, a page line) and its fix on its own line, so the
   session dispositions each finding as one row of the round's notes;
@@ -1647,8 +1675,8 @@ Each line, with its reason:
   to the report's path (the Every brief core).
 - The readability pair, in a ticket run: the first reader gets the file,
   or the file group (in a re-pass, a group of its kind, the kinds being
-  the matrix's readability row's, since each kind is read for an
-  audience of its own, which its one instruction names), and
+  the matrix's readability row's, since a kind is the files one
+  instruction reads, the instruction naming its audience per file), and
   ONE instruction (its Seed slot), and reports its
   stops (the lines it stopped on, the readability read's word for its
   findings); the second is dispatched by the session once the first's

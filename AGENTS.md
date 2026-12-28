@@ -260,11 +260,10 @@ documents (a page of the Read first column, and this file), each reading
 its document or documents against the diff, the delta or the decision
 text, as the matrix says: its law pass row, in the Review table section
 of `docs/agents/process.md`, says how many readers each review round
-starts and over which documents, and its columns name the rounds and
-what each reads (round one the diff, a re-pass the delta, the design
-round the decision text). The law pass derives its documents from the
-third column (the paths column): a document whose paths the diff
-touches (the delta's, in a re-pass) is read in the law pass. So a
+starts and over which documents. The law pass derives its documents
+from the third column (the paths column): a document is read in the law
+pass when the round's paths touch its paths cell, each round's paths
+being named in its cell of the matrix's law pass row. So a
 `src/` change has the cli page read whether or not it touches a command.
 The list is derived from this table at the round's start, never kept by
 hand. A gap found mid-round, a page whose law reaches the diff through a
@@ -276,8 +275,7 @@ change binds to the laws), `docs/agents/writing.md` (a change adds
 words), `docs/agents/process.md` (every change has a pull request body
 and a close) and `docs/agents/decisions.md` (every change engages the
 log; its reader reads the log by heading, as the law pass row of the
-review table in `docs/agents/process.md` says). Any other document is in
-the list when the diff touches its paths. A path in no row but the
+review table in `docs/agents/process.md` says). A path in no row but the
 every-round rows (the writing row's every path, the process row's every
 change) adds no document beyond the every-round set. Each topic page's own
 path marks its row. A path outside `src/`, `app/` and `test/` marks a
