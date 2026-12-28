@@ -255,10 +255,13 @@ A session reads first the pages of the kinds its change is (the first
 column). It also reads first every page whose paths cell the paths it
 will edit touch. Every run also reads `docs/agents/process.md` at pickup
 and at close, and `docs/agents/briefs.md` before its first lane or review
-round. The law pass is the review row of fresh readers, one per law
-document (a page of the Read first column, and this file), each reading
-its document against the change (each context's read is the matrix's law
-pass row, in the Review table section of `docs/agents/process.md`). The
+round. The law pass is the review row of fresh readers over the law
+documents (a page of the Read first column, and this file), each reading
+its documents against the change: one reader per document in round one
+and in the design round, and fewer in a re-pass, grouped by kind (the
+grain is the law pass row of the review table, and each context's read
+is the matrix's law pass row, both in the Review table section of
+`docs/agents/process.md`). The
 law pass derives its readers from the third column (the paths column): a
 document whose paths the diff touches gets a law reader. So a `src/`
 change gets the cli page's reader whether or not it touches a command.
