@@ -255,27 +255,29 @@ A session reads first the pages of the kinds its change is (the first
 column). It also reads first every page whose paths cell the paths it
 will edit touch. Every run also reads `docs/agents/process.md` at pickup
 and at close, and `docs/agents/briefs.md` before its first lane or review
-round. The law pass is the review row of fresh readers, one per law
-document (a page of the Read first column, and this file), each reading
-its document against the change (each context's read is the matrix's law
-pass row, in the Review table section of `docs/agents/process.md`). The
-law pass derives its readers from the third column (the paths column): a
-document whose paths the diff touches gets a law reader. So a `src/`
-change gets the cli page's reader whether or not it touches a command.
+round. The law pass is the review row of fresh readers over the law
+documents (a page of the Read first column, and this file), each reading
+its document or documents against the diff, the delta or the decision
+text, as the matrix says: its law pass row, in the Review table section
+of `docs/agents/process.md`, says how many readers each review round
+starts and over which documents. The law pass derives its documents
+from the third column (the paths column): a document is read in the law
+pass when the round's paths touch its paths cell, each round's paths
+being named in its cell of the matrix's law pass row. So a
+`src/` change has the cli page read whether or not it touches a command.
 The list is derived from this table at the round's start, never kept by
 hand. A gap found mid-round, a page whose law reaches the diff through a
 path its paths cell does not name (the law pass row of the Review table
 section), is a Read-first table change in the same pull request, the
-readers derived again from the amended table, never a reader added by
-hand. The every-round set is in every round's list: this file (every
+documents derived again from the amended table, never a document added
+by hand. The every-round set is in every round's list: this file (every
 change binds to the laws), `docs/agents/writing.md` (a change adds
 words), `docs/agents/process.md` (every change has a pull request body
 and a close) and `docs/agents/decisions.md` (every change engages the
 log; its reader reads the log by heading, as the law pass row of the
-review table in `docs/agents/process.md` says). Any other document gets a
-reader when the diff touches its paths. A path in no row but the
+review table in `docs/agents/process.md` says). A path in no row but the
 every-round rows (the writing row's every path, the process row's every
-change) adds no reader beyond the every-round set. Each topic page's own
+change) adds no document beyond the every-round set. Each topic page's own
 path marks its row. A path outside `src/`, `app/` and `test/` marks a
 page for what it holds: `.hlint.yaml` the fences (architecture) and the
 hlint run the suite's checks take (testing), `profiles/` the example
