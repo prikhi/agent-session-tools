@@ -29,10 +29,11 @@ page =
             , summary = "Print a command's docs/use page, as the tool ships it"
             , help =
                 "Print the docs/use page of COMMAND as the tool ships it. The page holds the command's workflow; "
-                    <> "COMMAND --help holds its contract (its flags, its exits, its request count and its state "
-                    <> "files). Run it before a command's first use in a session, or when its help names its docs/use "
-                    <> "page. COMMAND is one command's word as the program's help lists it; a group's word names its "
-                    <> "commands' page where the group has one. --profile is accepted and ignored: no profile is read."
+                    <> "COMMAND --help holds its contract (the program's help says what a contract holds), or, for a "
+                    <> "group, lists its commands, each with its own help. Run it before a command's first use in a "
+                    <> "session, or when its help names its docs/use page. COMMAND is one top-level command's word as "
+                    <> "the program's help lists it; a group's word names its commands' page where the group has one. "
+                    <> "--profile is accepted and ignored: no profile is read."
             , exits = pageExitHelp
             , requests = pageRequests
             , stateFiles = "none"
@@ -73,6 +74,6 @@ pageExitHelp =
     ,
         ( Refused
         , "no page for COMMAND (the stop line names the commands with a page; the next line is "
-            <> "agent-session-tools --help for a word no command has, else COMMAND --help)"
+            <> "agent-session-tools --help for a word that is no top-level command, else COMMAND --help)"
         )
     ]

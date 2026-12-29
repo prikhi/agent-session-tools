@@ -244,9 +244,11 @@ sortReply status retryAfter =
   haddock, a one-line declaration) carries no mark, and the same rule
   binds it: it changes in the same commit as the name, the haddock or the
   declaration it quotes.
-- Nothing internal in a doc or an example, but the one exception the
-  Output law's line names (a `docs/use/` page's quoted output):
-  `example-org/example-repo`, `example-bot[bot]`, `example.com`. Its reach beyond a doc is the
+- Nothing internal in a doc or an example: neutral values stand in,
+  `example-org/example-repo`, `example-bot[bot]`, `example.com`. A value
+  the repository already makes public is not internal, and a `docs/use/`
+  page's quoted output may carry such values, as the line "Nothing
+  internal in the tree" under Output in `AGENTS.md` says. Its reach beyond a doc is the
   plain-words bullet's above; a pull request body has its own check
   besides, the pull-request pre-checks, which refuse a body holding a
   private term (the Writes section of `docs/agents/cli.md`).

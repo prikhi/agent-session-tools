@@ -65,9 +65,10 @@ watch =
                     <> "requests of this repository) since each one's last poll, or over a fixed window back on its "
                     <> "first: OK (WARN on the bound), then per pull request one line per item in time order "
                     <> "(comment, edited, review, line, thread, head, checks, mergeable, behind, closed, merged, "
-                    <> "reopened), and pr update N after a behind or conflicting item. Run it after a push, before a "
-                    <> "reply, or instead of polling by hand. A poll costs one request per pull request, one more per "
-                    <> "further 100 items of one, and with no N one per 100 open pull requests for the search; the "
+                    <> "reopened), and pr update N after a behind item or a mergeable item reading CONFLICTING. Run "
+                    <> "it after a push, before a reply, or instead of polling by hand. A poll costs one request per "
+                    <> "pull request, one more per further 100 items of one pull request, and with no N one per 100 "
+                    <> "open pull requests for the search; the "
                     <> "figure below is one pull request polled once. Its docs/use page is "
                     <> pageLine ThreadsChecksAndWatchPage "What a first poll prints" "watch"
             , exits = watchExitHelp
@@ -93,7 +94,7 @@ watch =
                 , valued
                     ["bound"]
                     "SECS"
-                    (boundHelp "watch" <> "; needs --wait")
+                    (boundHelp "watch" "How to call a wait under the harness's tool timeout" <> "; needs --wait")
                     parseBoundFlag
                     withBound
                 , valued
@@ -102,8 +103,8 @@ watch =
                     ( decisions
                         <> " (the default) or "
                         <> everyEvent
-                        <> "; needs --wait; only required checks are watched; what each wakes on: the page's section "
-                        <> "The wake rules"
+                        <> "; needs --wait; only required checks are watched; what each wakes on: section \"The wake "
+                        <> "rules\""
                     )
                     parseWake
                     withWake

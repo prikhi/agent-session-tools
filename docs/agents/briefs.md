@@ -238,7 +238,8 @@ brief.
   `receipts/<round>-<lane>-build-untouched.log` for the BLOCKED line's
   build of the untouched tree (for a lane the dev loop bullet of the
   Checks section of `AGENTS.md` gives the doc lint as its loop: its doc
-  lint), which a resumed lane does not make (its
+  lint, and its build too where that bullet gives the lane the build and
+  the suite), which a resumed lane does not make (its
   tree holds its stopped self's edits, and its stopped self's log is
   the untouched tree's receipt), so that name takes no `-resumed`
   (`receipts/<lane>-red-first-<n>.log`, `receipts/<lane>-flip-<n>.log`
@@ -383,7 +384,8 @@ lines (the lines `gate launch` and `gate forget` need; the gh lines are
 the GitHub commands' alone), or the dev loop's build on the untouched
 tree (for a lane the dev loop bullet of the Checks section of
 `AGENTS.md` gives the doc lint as its loop, the doc lint on the
-untouched tree, under the same log name), run to its log
+untouched tree, and the build where that bullet gives the lane the
+build and the suite, under the same log name), run to its log
 `receipts/<round>-<lane>-build-untouched.log`
 (`receipts/<lane>-build-untouched.log` for a build lane) before any
 edit (a lane the session resumes after a stop makes no such build:
@@ -671,9 +673,11 @@ Each line, with its reason:
 - The dev loop matches what the diff can break (the gate-matching bullet
   of the Git and gates law), so a lane the dev loop bullet of the Checks
   section of `AGENTS.md` gives the doc lint as its loop builds and tests
-  nothing: its edits are Markdown alone, which the doc lint reads, and
-  `hpack` runs where it adds, removes or renames a page, since the
-  `.cabal` file names each page. The doc lint runs on the untouched tree
+  only what the suite reads: its edits are Markdown, which the doc lint
+  reads, and where they include a `docs/use/` page or `README.md`, which
+  the suite reads, that bullet adds the build and the suite; `hpack`
+  runs where it adds, removes or renames a page, since the `.cabal` file
+  names each page. The untouched tree's receipt runs that lane's loop
   under the BLOCKED line's log name, so the report item's names hold;
   the flake check whole is still its gate. The condition lives in that
   bullet alone, and the template's four sites point at it, so a change of

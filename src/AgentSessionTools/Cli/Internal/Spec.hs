@@ -1,6 +1,7 @@
 {- | The command line's machinery over cmdargs' Explicit interface: a
 'Node' is a command ('leaf', from its 'Spec') or a group of them
-('group'), named by its own word ('nodeWord'); every command takes the
+('group'), named by its own word ('nodeWord'), a group told by
+'isGroupNode'; every command takes the
 shared flags, @--help@ and
 @--version@, and a group takes the shared flags before its command word
 and carries them into the command. A listing (the @Commands:@ block of
@@ -26,6 +27,7 @@ module AgentSessionTools.Cli.Internal.Spec
     , leaf
     , group
     , nodeWord
+    , isGroupNode
     , commandHelp
     , Parse
     , valued
@@ -313,6 +315,13 @@ nodeWord :: Node -> Name
 nodeWord node = fromMaybe "" $ listToMaybe node.shape.modeNames >>= listToMaybe . reverse . words
 
 
+-- | Whether a node is a group: its listing mode holds its commands' modes,
+-- where a command's holds none. From @checks@ it is true; from @doctor@,
+-- false.
+isGroupNode :: Node -> Bool
+isGroupNode node = not $ null $ groupUnnamed node.shape.modeGroupModes
+
+
 -- | The index of the command word in the arguments: the first word that
 -- is not a flag and not a flag's value, found by reading the words
 -- before it as the group's own flags. In @--profile p scan --json@ it is
@@ -435,18 +444,20 @@ pageLine usePage section commandWord =
 
 
 -- | The help of a wait's @--bound SECS@, for the command whose profile
--- table (@gate@ or @watch@) holds the default: the one text @gate wait@
--- and @watch@ share, with no figure of a limit, since the bound's
--- ceiling, the refusal of a bound above it and the rule for a background
--- call are on the command's @docs/use/@ page, which its help names. From
--- @gate@ it is @Report after SECS, not the [gate] bound-seconds; the
--- ceiling, the refusal above it and the background-call rule are on its
--- docs/use page@.
-boundHelp :: String -> Help
-boundHelp table =
+-- table (@gate@ or @watch@) holds the default, and the section of the
+-- command's @docs/use/@ page that gives the bound's cap ('longestBound',
+-- past which a bound is refused) and when a wait runs in the background:
+-- the one text @gate wait@ and @watch@ share, with no figure of a limit.
+-- From @gate@ and @The three rules under a tool timeout@ it is @Report
+-- after SECS, not the [gate] bound-seconds; its cap and a background call:
+-- section \"The three rules under a tool timeout\"@.
+boundHelp :: String -> String -> Help
+boundHelp table section =
     "Report after SECS, not the ["
         <> table
-        <> "] bound-seconds; the ceiling, the refusal above it and the background-call rule are on its docs/use page"
+        <> "] bound-seconds; its cap and a background call: section \""
+        <> section
+        <> "\""
 
 
 -- | The two forms a @--since TIME@ takes, as its help and its refusal

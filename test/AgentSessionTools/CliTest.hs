@@ -328,8 +328,8 @@ lawTests =
             assertContains
                 "the fetch fails with couldn't find remote ref, origin has no branch B: check B's name"
                 openHelp
-            assertContains "a merge, a push, then the open again) is in docs/use/scan.md" openHelp
-            assertContains "The way out of a missing merge base in the other cases" openHelp
+            assertContains "a merge, a push, then the open again) have their way out in docs/use/scan.md" openHelp
+            assertContains "The other cases of a missing merge base (a clone still shallow after the fetch" openHelp
             assertNotContains "README" openHelp
             assertPageLine "docs/use/scan.md" "scan" openHelp
             assertContains "except a base with no merge base here under scratch patterns, refused before" openHelp
@@ -567,8 +567,8 @@ lawTests =
             assertContains "FAIL when one is red or the head conflicts with its base)" statusHelp
             assertContains "its bucket, its name and its details page, then, after a red, a conflicting or a" statusHelp
             assertContains
-                ( "pending head, the next command on its own line (checks classify N, a git merge of the base, watch N"
-                    <> " --wait)"
+                ( "pending head, or one with no required check registered, the next command on its own line (checks"
+                    <> " classify N, a git merge of the base, watch N --wait)"
                 )
                 statusHelp
             assertContains "watch N --wait); OK prints none." statusHelp
@@ -616,9 +616,13 @@ lawTests =
             assertContains "requests of this repository) since each one's last poll" watchHelp
             assertContains "first: OK (WARN on the bound), then per pull request one line per item in" watchHelp
             assertContains "(comment, edited, review, line, thread, head, checks, mergeable, behind, closed," watchHelp
-            assertContains "reopened), and pr update N after a behind or conflicting item." watchHelp
+            assertContains
+                "reopened), and pr update N after a behind item or a mergeable item reading CONFLICTING."
+                watchHelp
             assertContains "Run it after a push, before a reply, or instead of polling by hand" watchHelp
-            assertContains "A poll costs one request per pull request, one more per further 100 items of one" watchHelp
+            assertContains
+                "A poll costs one request per pull request, one more per further 100 items of one pull request"
+                watchHelp
             assertContains "and with no N one per 100 open pull requests for the search" watchHelp
             assertContains "the figure below is one pull request polled once." watchHelp
             assertPageLine "docs/use/threads-checks-and-watch.md" "watch" watchHelp
@@ -636,7 +640,11 @@ lawTests =
             assertContains "--wait Poll every [watch] poll-seconds until an item not yet reported wakes" watchFlags
             assertContains "nothing watched is open, or the bound elapses (exit 4; call again)" watchFlags
             assertContains "--bound=SECS Report after SECS, not the [watch] bound-seconds" watchFlags
-            assertContains "are on its docs/use page; needs --wait" watchFlags
+            assertContains
+                ( "its cap and a background call: section \"How to call a wait under the harness's tool timeout\";"
+                    <> " needs --wait"
+                )
+                watchFlags
             assertContains
                 ( "--wake=RULE "
                     <> wakeRuleName DecisionsOnly
@@ -645,21 +653,24 @@ lawTests =
                     <> "; needs --wait; only required checks are watched"
                 )
                 watchFlags
-            assertContains "what each wakes on: the page's section The wake rules" watchFlags
+            assertContains "what each wakes on: section \"The wake rules\"" watchFlags
             -- The decisions rule has its one spelling on the cli page and the page; the help names the two rules.
             mapM_ (`assertNotContains` watchFlags) ["the items an agent acts on", "(any item)", "newly red"]
             mapM_ (`assertNotContains` watchFlags) ["600", "7200", "run_in_background"]
     , testCase
-        ( "watch's --bound and gate wait's are one text but for watch's --wait clause and each one's table, and it"
-            <> " names its docs/use page"
+        ( "watch's --bound and gate wait's are one text but for watch's --wait clause and each one's table and"
+            <> " section, and it names the section of its docs/use page for the bound's cap"
         )
         $ do
             watchBound <- boundEntry ["watch"]
             gateBound <- boundEntry ["gate", "wait"]
-            T.replace "; needs --wait" "" (T.replace "[watch]" "[gate]" watchBound) @?= gateBound
-            assertContains
-                "the ceiling, the refusal above it and the background-call rule are on its docs/use page"
-                gateBound
+            let watchSection = "How to call a wait under the harness's tool timeout"
+                asGate =
+                    T.replace "; needs --wait" ""
+                        . T.replace "[watch]" "[gate]"
+                        . T.replace watchSection "The three rules under a tool timeout"
+            asGate watchBound @?= gateBound
+            assertContains "its cap and a background call: section \"The three rules under a tool timeout\"" gateBound
     , testCase "each transcript help opens with when to run it, names SESSION, its flags, its exits and its cost" $ do
         groupHelp <- flatHelp ["transcript"]
         assertContains "transcript usage SESSION at a run's close, for the run's cost" groupHelp
@@ -715,7 +726,12 @@ lawTests =
         assertContains "a command's own list shows its other exits" programHelp
     , testCase "the program's help says where a command's contract is and what prints its page" $ do
         programHelp <- T.unwords . T.words <$> shownHelp ["--help"]
-        assertContains "COMMAND --help holds a command's contract (its flags, its exits, its request count" programHelp
+        assertContains
+            ( "COMMAND --help holds a command's contract (its flags, its argument forms, its exits, its next command,"
+                <> " its request count, its state files and when to run it)"
+            )
+            programHelp
+        assertContains "or, for a group, lists its commands, each with its own help" programHelp
         assertContains "agent-session-tools page COMMAND prints the command's docs/use page where one" programHelp
     , testCase
         ( "the seven helps with a page line name it in one line: watch, checks status, checks classify, threads,"
@@ -755,8 +771,8 @@ lawTests =
         ]
     transcriptLists = [("usage", usageExitHelp), ("turns", turnsExitHelp)]
     censusLists = [("scripts", scriptsExitHelp), ("commands", commandsExitHelp)]
-    -- The helps that name a page, each with the page's file and the word page takes for it; each section's
-    -- title is held to its page by Page.DecisionsTest.
+    -- The helps that name a page, each with the page's file and the word page takes for it; each section a
+    -- help names is held to its page by Page.DecisionsTest.
     threadsPage = "docs/use/threads-checks-and-watch.md"
     pagedHelps =
         [ (["watch"], threadsPage, "watch")
@@ -823,8 +839,8 @@ flagEntryLineBudget :: Int
 flagEntryLineBudget = 3
 
 
--- | The commands whose help ran past a budget at b385003, the base of the
--- change that set the budgets, less @watch@, @checks status@ and @checks
+-- | The commands whose help ran past a budget at the base of the change
+-- that set the budgets, less @watch@, @checks status@ and @checks
 -- classify@, which that change cut, and less @gate wait@, whose one long
 -- entry was the @--bound@ text it shares with @watch@, cut with it: each
 -- passes while its help still runs past a budget and fails once it is

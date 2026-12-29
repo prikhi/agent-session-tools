@@ -36,41 +36,45 @@ renderPage report = report.text
 
 
 -- | No page for the command's word: the word, the commands with a page,
--- and the command to run next, by the reason. From @nope@, a word no
--- command has, the line reads @agent-session-tools: page: no command nope
--- (COMMAND); the commands with a page are scan, gate, ps, threads, checks
--- and watch, and the program's help lists every command.@, then @next:
--- agent-session-tools --help@. From @doctor@, a command with no page, it
--- reads @agent-session-tools: page: no docs/use page for doctor (COMMAND);
--- the commands with one are scan, gate, ps, threads, checks and watch, and
--- doctor --help lists doctor's flags, its exits, its request count and
--- its state files.@, then @next: agent-session-tools doctor --help@.
+-- and the command to run next, by the reason. From @status@, a word that
+-- is no top-level command, the line reads @agent-session-tools: page: no
+-- top-level command status (COMMAND); the commands with a page are scan,
+-- gate, ps, threads, checks and watch, and the program's help lists the
+-- top-level commands.@, then @next: agent-session-tools --help@. From
+-- @doctor@, a command with no page, it reads @agent-session-tools: page:
+-- no docs/use page for doctor (COMMAND); the commands with one are scan,
+-- gate, ps, threads, checks and watch, and doctor --help holds doctor's
+-- contract (the program's help says what a contract holds).@, then @next:
+-- agent-session-tools doctor --help@. From @pr@, a group with no page, it
+-- reads @agent-session-tools: page: no docs/use page for pr (COMMAND); the
+-- commands with one are scan, gate, ps, threads, checks and watch, and pr
+-- --help lists pr's commands, each with its own help.@, then @next:
+-- agent-session-tools pr --help@.
 pageRefusalStop :: PageRefusal -> Stop
 pageRefusalStop refusal = case refusal.reason of
     NotACommand ->
         Stop
             { command = "page"
-            , what = "no command " <> word
+            , what = "no top-level command " <> word
             , site = "COMMAND"
-            , why = "the commands with a page are " <> withPage <> ", and the program's help lists every command"
+            , why =
+                "the commands with a page are " <> withPage <> ", and the program's help lists the top-level commands"
             , next = Just $ NextCommand "agent-session-tools --help"
             }
     CommandWithoutPage ->
+        withoutPage $ word <> " --help holds " <> word <> "'s contract (the program's help says what a contract holds)"
+    GroupWithoutPage ->
+        withoutPage $ word <> " --help lists " <> word <> "'s commands, each with its own help"
+  where
+    -- A listed word with no page: the commands with one, what the word's own help holds, and that help next.
+    withoutPage holds =
         Stop
             { command = "page"
             , what = "no docs/use page for " <> word
             , site = "COMMAND"
-            , why =
-                "the commands with one are "
-                    <> withPage
-                    <> ", and "
-                    <> word
-                    <> " --help lists "
-                    <> word
-                    <> "'s flags, its exits, its request count and its state files"
+            , why = "the commands with one are " <> withPage <> ", and " <> holds
             , next = Just $ NextCommand $ "agent-session-tools " <> word <> " --help"
             }
-  where
     word = refusal.command.unCommandWord
     withPage = listed $ map (.unCommandWord) pageCommands
     listed = \case

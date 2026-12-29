@@ -14,8 +14,7 @@ per exit code, the GitHub token never printed. It is generic over any
 GitHub repository: every project fact it needs is in a profile on the
 machine, never in code (a profile: a TOML file under
 `$XDG_CONFIG_HOME/agent-session-tools/profiles/` holding one
-repository's facts, picked by the checkout's origin; `doctor` names what
-one is missing). Its commands answer questions about the repository (its
+repository's facts, picked by the checkout's origin). Its commands answer questions about the repository (its
 pull requests, their threads and their checks), about the checkout (a
 scan before a push, a detached build, what runs there, a commit, whether
 a test can fail), about the session itself (what it cost, what its user
@@ -23,8 +22,7 @@ asked) and, through `census`, about every session's transcripts (what
 sessions still type by hand).
 
 For a person running agents it is one install and one profile per
-repository, picked by the checkout's origin, which every command but
-five needs (Install, below, names them); for the agent, one `--help` per
+repository, which every command but five needs (Install, below, names them); for the agent, one `--help` per
 command and one page per workflow, where the command has one.
 
 | command | the question it answers | read on |
@@ -36,7 +34,7 @@ command and one page per workflow, where the command has one.
 | `threads` | what is each review thread's last word on this pull request | [docs/use/threads-checks-and-watch.md](docs/use/threads-checks-and-watch.md) |
 | `checks` | do the required checks pass, why is this one red, and may it be rerun | [docs/use/threads-checks-and-watch.md](docs/use/threads-checks-and-watch.md) |
 | `watch` | what changed on my pull requests since I last looked | [docs/use/threads-checks-and-watch.md](docs/use/threads-checks-and-watch.md) |
-| `pr` | may I open, ready or rewrite my pull request; its files; merge its base in | `pr --help` |
+| `pr` | may I open, ready or rewrite my pull request; what it changes; is it behind | `pr --help` |
 | `transcript` | what did this session cost, and what did its user ask | `transcript --help` |
 | `census` | what do sessions still type by hand instead of running a command | `census --help` |
 | `commit` | commit only the paths I named: does the commit read back as just those | `commit --help` |
@@ -62,8 +60,8 @@ Then run `agent-session-tools doctor` in a checkout. `doctor` and `page`
 run anywhere and every other command inside a checkout; inside one,
 `doctor` checks that checkout's profile and names what is missing. Every
 command but `doctor`, `scan`, `ps`, `commit` and `page` also needs a
-profile: the one whose origin matches the checkout's, or the one
-`--profile NAME` names. `commit` needs no `origin` remote either.
+profile, picked as above or named by `--profile NAME`. `commit` needs no
+`origin` remote either.
 
 To work on it, clone `git@github.com:prikhi/agent-session-tools.git`, enter
 `nix develop`, and run `nix flake check` for every check.

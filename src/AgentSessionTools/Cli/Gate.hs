@@ -139,18 +139,22 @@ wait =
                     <> show tailLength
                     <> " lines; still running after the bound (the profile's [gate] bound-seconds, or --bound), "
                     <> "exit 4; call again to resume. Its docs/use page is "
-                    <> pageLine GateAndPsPage "The three rules under a tool timeout" "gate"
+                    <> pageLine GateAndPsPage timeoutSection "gate"
             , exits = waitExitHelp
             , requests = gateRequests
             , stateFiles = gateStateFileHelp
             , start = startLine
             , flags =
-                [ valued ["bound"] "SECS" (boundHelp "gate") parseBoundFlag $ \value line ->
+                [ valued ["bound"] "SECS" (boundHelp "gate" timeoutSection) parseBoundFlag $ \value line ->
                     GateLine {name = line.name, command = line.command, bound = Just value}
                 ]
             , arguments = ([nameArgument], Nothing)
             , finish = \_ line -> (\name -> GateWait WaitOptions {name, bound = line.bound}) <$> nameOf line
             }
+  where
+    -- The gate page's section that holds the waits' rules under the harness's timeout, which the page line
+    -- and the --bound entry both name.
+    timeoutSection = "The three rules under a tool timeout"
 
 
 -- | @gate status@.

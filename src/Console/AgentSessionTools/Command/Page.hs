@@ -1,9 +1,9 @@
 {- | The wiring for @page@: the tool's data directory (cabal's, through
-@Paths_agent_session_tools.getDataDir@) and the words of the program's
-listing ('AgentSessionTools.Cli.programWords'), the read under the local
+@Paths_agent_session_tools.getDataDir@) and the program's listing
+('AgentSessionTools.Cli.programListing'), the read under the local
 stack, print, exit. No profile and no checkout are read: the page is the
-tool's own. A word that names no command, or a command with no page,
-stops with the refusal's stop line and exit 3, and a page that could not
+tool's own. A word that names no command, or a command or a group with no
+page, stops with the refusal's stop line and exit 3, and a page that could not
 be read with its stop line and exit 6, through 'orStop'.
 -}
 module Console.AgentSessionTools.Command.Page
@@ -12,7 +12,7 @@ module Console.AgentSessionTools.Command.Page
 
 import Effectful (liftIO)
 
-import AgentSessionTools.Cli (programWords)
+import AgentSessionTools.Cli (programListing)
 import AgentSessionTools.Cli.Types (Shared)
 import AgentSessionTools.Page (CommandWord, PageInput (..), page, pageErrorExit, pageExit, pageRefusalExit)
 import AgentSessionTools.Render (pageRefusalStop, pageStop, renderPage)
@@ -29,7 +29,7 @@ runPage shared command = do
     dataDir <- getDataDir
     runLocal $ do
         report <-
-            page PageInput {command, commands = programWords, dataDir}
+            page PageInput {command, commands = programListing, dataDir}
                 >>= orStop pageStop pageErrorExit
                 >>= orStop pageRefusalStop pageRefusalExit
         liftIO $ printReport shared renderPage report

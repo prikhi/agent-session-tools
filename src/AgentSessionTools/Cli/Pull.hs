@@ -220,9 +220,9 @@ open =
                     <> "command fetching B into origin/B and deepening the history: run it, then open again. When "
                     <> "the fetch fails with couldn't find remote ref, origin has no branch B: check B's name (git "
                     <> "ls-remote --heads origin) and fix --base or the profile's default-base, or push B first. "
-                    <> "The way out of a missing merge base in the other cases (a clone still shallow after the "
-                    <> "fetch, a branch with no history shared with B, whose way out is a merge, a push, then the "
-                    <> "open again) is in "
+                    <> "The other cases of a missing merge base (a clone still shallow after the fetch; a branch "
+                    <> "with no history shared with B, mended by a merge, a push, then the open again) have their "
+                    <> "way out in "
                     <> scanPageLine
                     <> " Every refusal prints at once, then the next command when one exists. The base is "
                     <> "GitHub's to refuse (a 422 at the post, which the dry run cannot see), except a base with no "

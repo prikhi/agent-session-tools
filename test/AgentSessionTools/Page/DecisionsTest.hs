@@ -5,11 +5,12 @@ page, read from that page's file through 'page' on the fake disk;
 'pageFor' clause by clause and in order; the table against the files
 under @docs/use/@ both ways ('pagesNotYetLanded'); every page
 constructor in the table and every word of it a top-level command; every
-help's page line naming a @## @ heading of the page it names, and its
-word's page that file; and every help whose command has a page naming
-it, but those on 'pagelessHelps'. Each tie has its positive control. The
-pages are read from @docs/use/@ in the working directory, as the suite
-reads its fixtures, and the helps from the program's own @--help@
+section a help names, in its page line or a flag entry, a @## @ heading
+of the page its page line names, and that page its word's; and every help
+whose command has a page naming it, but those on 'pagelessHelps' and a
+help that opens @Internal:@. Each tie has its positive control. The pages
+are read from @docs/use/@ in the working directory, as the suite reads
+its fixtures, and the helps from the program's own @--help@
 ("AgentSessionTools.HelpText").
 -}
 module AgentSessionTools.Page.DecisionsTest
@@ -32,8 +33,17 @@ import Data.Text.IO qualified as T
 
 import AgentSessionTools.Assert (assertRight)
 import AgentSessionTools.Fake (World (..), emptyWorld, runFake, runFilesFake)
-import AgentSessionTools.HelpText (helpOf, programCommands)
-import AgentSessionTools.Page (CommandWord (..), NoPageReason (..), PageInput (..), PageReport (..), UsePage (..), page)
+import AgentSessionTools.HelpText (descriptionLines, helpOf, programCommands)
+import AgentSessionTools.Page
+    ( CommandKind (..)
+    , CommandWord (..)
+    , ListedCommand (..)
+    , NoPageReason (..)
+    , PageInput (..)
+    , PageReport (..)
+    , UsePage (..)
+    , page
+    )
 import AgentSessionTools.Page.Internal.Table (pageFor, pageTable)
 import AgentSessionTools.Page.Types (usePageFile)
 
@@ -53,8 +63,9 @@ tests =
                     assertEqual (T.unpack word.unCommandWord) expected report.page
                 )
                 pageTable
-        , testCase "pageFor: the table's page first, then a listed word with none, then any other word" $ do
+        , testCase "pageFor: the table's page first, then a listed group or command with none, then any other word" $ do
             pageFor listed (CommandWord "checks") @?= Right ThreadsChecksAndWatchPage
+            pageFor listed (CommandWord "pr") @?= Left GroupWithoutPage
             pageFor listed (CommandWord "doctor") @?= Left CommandWithoutPage
             pageFor listed (CommandWord "status") @?= Left NotACommand
             -- The table's clause comes first: a word of the table is its page even where the listing lacks it.
@@ -84,16 +95,20 @@ tests =
                         ]
         , testCase "every page constructor (UsePage) is in the table, and every word of the table is top-level" $ do
             [usePage | usePage <- [minBound .. maxBound], usePage `notElem` map snd pageTable] @?= []
-            [word | (word, _) <- pageTable, word `notElem` listed] @?= []
-        , testCase "every help's page line names a ## heading of the page it names, and its word's page is it" $ do
-            pages <- shippedTexts
-            pageLineProblems listed helps pages @?= []
+            [word | (word, _) <- pageTable, word `notElem` map (.word) listed] @?= []
         , testCase
-            ( "a page line naming a title its page lacks, a file no page is, or a file its word does not name is"
-                <> " found (positive control)"
+            ( "every section a help names, in its page line or a flag entry, is a ## heading of the page its page"
+                <> " line names, and that page is its word's"
             )
             $ do
-                let pages = [("docs/use/a.md", "# A\n\n## One\n"), ("docs/use/b.md", "# B\n\n## Two\n")]
+                pages <- shippedTexts
+                pageLineProblems listed helps pages @?= []
+        , testCase
+            ( "a section its page lacks, in the page line or a flag entry, a section with no page line, a file no"
+                <> " page is, or a file its word does not name is found (positive control)"
+            )
+            $ do
+                let pages = [("docs/use/a.md", "# A\n\n## One\n\n## Three\n"), ("docs/use/b.md", "# B\n\n## Two\n")]
                     line file section word =
                         "Do it. Its docs/use page is "
                             <> file
@@ -102,38 +117,64 @@ tests =
                             <> "\"; agent-session-tools page "
                             <> word
                             <> " prints it."
+                    flagEntry section = " --wake=RULE all; what each wakes on: section \"" <> section <> "\""
                     toA = const $ Right "docs/use/a.md"
-                pageLineProblems' toA [(["t"], line "docs/use/a.md" "One" "t")] pages @?= []
+                pageLineProblems' toA [(["t"], line "docs/use/a.md" "One" "t" <> flagEntry "Three")] pages @?= []
                 pageLineProblems' toA [(["t"], line "docs/use/a.md" "Two" "t")] pages
-                    @?= [ "t: its page line names the section \"Two\", no ## heading of docs/use/a.md; name a heading"
-                            <> " the page holds"
+                    @?= [ "t: its help names the section \"Two\", no ## heading of docs/use/a.md; name a heading the"
+                            <> " page holds"
                         ]
+                pageLineProblems' toA [(["t"], line "docs/use/a.md" "One" "t" <> flagEntry "Four")] pages
+                    @?= [ "t: its help names the section \"Four\", no ## heading of docs/use/a.md; name a heading the"
+                            <> " page holds"
+                        ]
+                pageLineProblems' toA [(["t"], "Do it." <> flagEntry "One")] pages
+                    @?= ["t: its help names the section \"One\" and no docs/use page; add its page line"]
                 pageLineProblems' toA [(["t"], line "docs/use/c.md" "One" "t")] pages
                     @?= [ "t: its page line names docs/use/c.md, which is no docs/use page"
                         , "t: agent-session-tools page t prints docs/use/a.md, not docs/use/c.md"
                         ]
                 pageLineProblems' (const $ Right "docs/use/b.md") [(["t"], line "docs/use/a.md" "One" "t")] pages
                     @?= ["t: agent-session-tools page t prints docs/use/b.md, not docs/use/a.md"]
-        , testCase "every help whose command has a page names it, but those on pagelessHelps, listed until it does" $
-            helpsWithPageProblems listed pagelessHelps helps @?= []
-        , testCase "a help with a page and no line, or listed and naming its page, is found (positive control)" $ do
-            let named =
-                    "Do it. Its docs/use page is docs/use/a.md, section \"One\"; agent-session-tools page t prints it."
-                hasPage word = word == CommandWord "t"
-            helpsWithPageProblems' hasPage [] [(["t"], named), (["u"], "Do it.")] @?= []
-            helpsWithPageProblems' hasPage [] [(["t", "x"], "Do it.")]
-                @?= ["t x: its command has a docs/use page and its help names none; add its page line"]
-            helpsWithPageProblems' hasPage [["t"]] [(["t"], named)]
-                @?= ["t names its page now: remove it from pagelessHelps"]
+        , testCase
+            ( "every help whose command has a page names it, but those on pagelessHelps, listed until it does, and"
+                <> " a help that opens Internal:"
+            )
+            $ helpsWithPageProblems listed pagelessHelps rawHelps @?= []
+        , testCase
+            ( "a help with a page and no line, or listed and naming its page, is found; an internal help with a page"
+                <> " and no line passes (positive control)"
+            )
+            $ do
+                let named =
+                        "Do it. Its docs/use page is docs/use/a.md, section \"One\"; agent-session-tools page t"
+                            <> " prints it."
+                    hasPage word = word == CommandWord "t"
+                helpsWithPageProblems' hasPage [] [(["t"], named), (["u"], "Do it.")] @?= []
+                helpsWithPageProblems' hasPage [] [(["t", "x"], "Do it.")]
+                    @?= ["t x: its command has a docs/use page and its help names none; add its page line"]
+                helpsWithPageProblems' hasPage [["t"]] [(["t"], named)]
+                    @?= ["t names its page now: remove it from pagelessHelps"]
+                helpsWithPageProblems' hasPage [] [(["t", "run"], "t run [OPTIONS]\n  Internal: the supervisor.\n")]
+                    @?= []
         ]
   where
-    helps = [(path, T.unwords $ T.words help) | path <- programCommands, Just help <- [helpOf path]]
+    rawHelps = [(path, help) | path <- programCommands, Just help <- [helpOf path]]
+    helps = [(path, T.unwords $ T.words help) | (path, help) <- rawHelps]
 
 
--- | The words of the program's listing, its top-level commands, read from
--- its own @--help@.
-listed :: [CommandWord]
-listed = nub [CommandWord $ T.pack word | word : _ <- programCommands]
+-- | The program's listing, read from its own @--help@: each top-level
+-- command's word, a group where a command path under the word has a
+-- second word.
+listed :: [ListedCommand]
+listed =
+    [ ListedCommand {word = CommandWord $ T.pack topWord, kind = kindOf topWord}
+    | topWord <- nub [topWord | topWord : _ <- programCommands]
+    ]
+  where
+    kindOf topWord
+        | any (\path -> take 1 path == [topWord] && length path > 1) programCommands = CommandGroup
+        | otherwise = SingleCommand
 
 
 -- | The pages the table names whose file another change writes, kept
@@ -147,11 +188,13 @@ pagesNotYetLanded = []
 -- | The helps whose command has a @docs/use/@ page and whose help names
 -- none yet: each passes while it names none and fails once it does, so
 -- the entry comes off with the line (the form of @knownLongLines@ in
--- @ModuleRulesTest@).
+-- @ModuleRulesTest@). @gate run@ is not on it: its help opens
+-- @Internal:@, the supervisor @gate launch@ starts, which no session
+-- runs, so no page line is owed to it; the rule reads that opening from
+-- the help itself, never from a list kept by hand.
 pagelessHelps :: [[String]]
 pagelessHelps =
     [ ["gate", "launch"]
-    , ["gate", "run"]
     , ["gate", "status"]
     , ["gate", "log"]
     , ["gate", "forget"]
@@ -201,12 +244,10 @@ tableProblems pending shipped =
     targets = nub $ map (usePageFile . snd) pageTable
 
 
--- | A help's page line: the file, the section and the word @page@ takes.
+-- | A help's page line: the file and the word @page@ takes.
 data PageLine = PageLine
     { file :: FilePath
     -- ^ The page's file, as the line names it.
-    , section :: Text
-    -- ^ The section's title, as the line quotes it.
     , word :: CommandWord
     -- ^ The word after @agent-session-tools page@.
     }
@@ -215,52 +256,64 @@ data PageLine = PageLine
 -- | The page line a help holds, read from its text as one line, the form
 -- 'AgentSessionTools.Cli.Internal.Spec.pageLine' writes. From @... is
 -- docs/use/scan.md, section \"When scan finds no merge base\";
--- agent-session-tools page scan prints it.@ it is the scan page's file,
--- that section and @scan@; a help with no such line has none.
+-- agent-session-tools page scan prints it.@ it is the scan page's file
+-- and @scan@; a help with no such line has none.
 pageLineOf :: Text -> Maybe PageLine
 pageLineOf help = do
     let (before, fromSection) = T.breakOn sectionMark help
     guard $ not $ T.null fromSection
     file <- listToMaybe $ reverse $ T.words before
-    let (section, fromWord) = T.breakOn wordMark $ T.drop (T.length sectionMark) fromSection
+    let fromWord = snd $ T.breakOn wordMark $ T.drop (T.length sectionMark) fromSection
     guard $ not $ T.null fromWord
     let (word, rest) = T.breakOn " prints it." $ T.drop (T.length wordMark) fromWord
     guard $ not $ T.null rest
-    pure PageLine {file = T.unpack file, section, word = CommandWord word}
+    pure PageLine {file = T.unpack file, word = CommandWord word}
   where
     sectionMark = ", section \""
     wordMark = "\"; agent-session-tools page "
 
 
--- | Why the helps' page lines break their tie to the pages, given the
+-- | Every section title a help names, in its page line or a flag entry,
+-- read from its text as one line: each text quoted after @section \"@, in
+-- order. From @... is docs/use/a.md, section \"One\"; ... what each wakes
+-- on: section \"Two\"@ they are @One@ and @Two@.
+sectionsNamed :: Text -> [Text]
+sectionsNamed help = [T.takeWhile (/= '"') after | after <- drop 1 $ T.splitOn "section \"" help]
+
+
+-- | Why the helps' sections break their tie to the pages, given the
 -- program's listing, the helps and the shipped pages with their text:
 -- 'pageLineProblems'' with the table's lookup.
-pageLineProblems :: [CommandWord] -> [([String], Text)] -> [(FilePath, Text)] -> [Text]
-pageLineProblems words' = pageLineProblems' (fmap usePageFile . pageFor words')
+pageLineProblems :: [ListedCommand] -> [([String], Text)] -> [(FilePath, Text)] -> [Text]
+pageLineProblems listing = pageLineProblems' (fmap usePageFile . pageFor listing)
 
 
--- | Why the helps' page lines break their tie to the pages, given the
--- file each word's page is: a line naming a file that is no page, a
--- section that is no @## @ heading of its file, or a file the word's
--- page is not.
+-- | Why the helps' sections break their tie to the pages, given the file
+-- each word's page is: a page line naming a file that is no page, a
+-- section the help names (in its page line or a flag entry) that is no
+-- @## @ heading of the page line's file, a section named in a help with
+-- no page line, or a page line naming a file the word's page is not.
 pageLineProblems' :: (CommandWord -> Either NoPageReason FilePath) -> [([String], Text)] -> [(FilePath, Text)] -> [Text]
 pageLineProblems' fileOf helps' pages = concatMap problemsOf helps'
   where
     problemsOf (path, help) = case pageLineOf help of
-        Nothing -> []
-        Just line -> headingProblems path line <> fileProblems path line
-    headingProblems path line = case lookup line.file pages of
-        Nothing -> [name path <> ": its page line names " <> T.pack line.file <> ", which is no docs/use page"]
-        Just text
-            | ("## " <> line.section) `elem` T.lines text -> []
-            | otherwise ->
-                [ name path
-                    <> ": its page line names the section \""
-                    <> line.section
-                    <> "\", no ## heading of "
-                    <> T.pack line.file
-                    <> "; name a heading the page holds"
-                ]
+        Nothing ->
+            [ name path <> ": its help names the section \"" <> section <> "\" and no docs/use page; add its page line"
+            | section <- sectionsNamed help
+            ]
+        Just line -> headingProblems path line.file help <> fileProblems path line
+    headingProblems path file help = case lookup file pages of
+        Nothing -> [name path <> ": its page line names " <> T.pack file <> ", which is no docs/use page"]
+        Just text ->
+            [ name path
+                <> ": its help names the section \""
+                <> section
+                <> "\", no ## heading of "
+                <> T.pack file
+                <> "; name a heading the page holds"
+            | section <- sectionsNamed help
+            , ("## " <> section) `notElem` T.lines text
+            ]
     fileProblems path line = case fileOf line.word of
         Right file | file == line.file -> []
         other ->
@@ -277,14 +330,16 @@ pageLineProblems' fileOf helps' pages = concatMap problemsOf helps'
 
 -- | Why the helps break the rule that a help whose command has a page
 -- names it, given the program's listing, the known helps with none and
--- the helps: 'helpsWithPageProblems'' with the table's lookup.
-helpsWithPageProblems :: [CommandWord] -> [[String]] -> [([String], Text)] -> [Text]
-helpsWithPageProblems words' = helpsWithPageProblems' (isRight . pageFor words')
+-- the helps as printed: 'helpsWithPageProblems'' with the table's lookup.
+helpsWithPageProblems :: [ListedCommand] -> [[String]] -> [([String], Text)] -> [Text]
+helpsWithPageProblems listing = helpsWithPageProblems' (isRight . pageFor listing)
 
 
--- | Why the helps break the rule, given which command words have a page:
--- a help not on the known list whose command has a page and which names
--- none, and a help on the list which names its page now.
+-- | Why the helps break the rule, given which command words have a page
+-- and the helps as printed: a help not on the known list whose command
+-- has a page and which names none, unless its description opens
+-- @Internal:@ (a command no session runs); and a help on the list which
+-- names its page now.
 helpsWithPageProblems' :: (CommandWord -> Bool) -> [[String]] -> [([String], Text)] -> [Text]
 helpsWithPageProblems' hasPage known = concatMap problemsOf
   where
@@ -293,8 +348,11 @@ helpsWithPageProblems' hasPage known = concatMap problemsOf
         commandWord : _
             | path `elem` known ->
                 [name path <> " names its page now: remove it from pagelessHelps" | namesOwn commandWord help]
+            | opensInternal help -> []
             | hasPage (CommandWord $ T.pack commandWord) && not (namesOwn commandWord help) ->
                 [name path <> ": its command has a docs/use page and its help names none; add its page line"]
             | otherwise -> []
-    namesOwn commandWord help = ("agent-session-tools page " <> T.pack commandWord <> " prints it.") `T.isInfixOf` help
+    namesOwn commandWord help =
+        ("agent-session-tools page " <> T.pack commandWord <> " prints it.") `T.isInfixOf` T.unwords (T.words help)
+    opensInternal help = any ("Internal:" `T.isPrefixOf`) $ take 1 $ map T.strip $ descriptionLines help
     name = T.pack . unwords

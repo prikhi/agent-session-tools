@@ -160,8 +160,8 @@ The same three layers at every level (the program, a command, a module):
      `Mutate.Types`: a mutant's verdict from its runs and a report's
      verdict;
    - `Page.Internal.Table`: which `docs/use/` page a command's word
-     names, and whether a word with no page names a command of the
-     program's listing;
+     names, and, for a word with none, whether it names a command or a
+     group of the program's listing;
    - `Profile.Pattern`, public, since the profile parses it and `checks`,
      `census`, `pr update` and `mutate` match by it: what a profile's
      pattern answers;

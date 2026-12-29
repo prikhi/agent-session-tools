@@ -95,8 +95,9 @@ status =
                 "Print the head's required checks: a verdict (OK, WARN while one is pending or none is "
                     <> "registered, FAIL when one is red or the head conflicts with its base), then one line per "
                     <> "check with its bucket, its name and its details page, then, after a red, a conflicting or a "
-                    <> "pending head, the next command on its own line (checks classify N, a git merge of the base, "
-                    <> "watch N --wait); OK prints none. Run it after a push and before a merge on pull request N. "
+                    <> "pending head, or one with no required check registered, the next command on its own line "
+                    <> "(checks classify N, a git merge of the base, watch N --wait); OK prints none. Run it after a "
+                    <> "push and before a merge on pull request N. "
                     <> "One request reads 100 checks; each further 100 adds one. Its docs/use page is "
                     <> pageLine ThreadsChecksAndWatchPage "The next command after each verdict" "checks"
             , exits = checksStatusExitHelp

@@ -9,19 +9,27 @@ module AgentSessionTools.Page.Internal.Table
     , pageCommands
     ) where
 
-import AgentSessionTools.Page.Types (CommandWord (..), NoPageReason (..), UsePage (..))
+import Data.List (find)
+
+import AgentSessionTools.Page.Types
+    ( CommandWord (..)
+    , ListedCommand (..)
+    , NoPageReason (..)
+    , UsePage (..)
+    , noPageReason
+    )
 
 
--- | The page of a command's word, given the words of the program's
--- listing, the first clause that fits winning: the table's page for a
--- word it holds; 'CommandWithoutPage' for a word of the listing it does
--- not hold; 'NotACommand' for any other word. From @checks@ it is
--- 'ThreadsChecksAndWatchPage'; from @doctor@, 'CommandWithoutPage'; from
--- @status@, 'NotACommand'.
-pageFor :: [CommandWord] -> CommandWord -> Either NoPageReason UsePage
+-- | The page of a command's word, given the program's listing, the first
+-- clause that fits winning: the table's page for a word it holds; for a
+-- word of the listing it does not hold, the reason its kind gives
+-- ('noPageReason'); 'NotACommand' for any other word. From @checks@ it
+-- is 'ThreadsChecksAndWatchPage'; from @pr@, 'GroupWithoutPage'; from
+-- @doctor@, 'CommandWithoutPage'; from @status@, 'NotACommand'.
+pageFor :: [ListedCommand] -> CommandWord -> Either NoPageReason UsePage
 pageFor listed word
     | Just found <- lookup word pageTable = Right found
-    | word `elem` listed = Left CommandWithoutPage
+    | Just listedCommand <- find ((== word) . (.word)) listed = Left $ noPageReason listedCommand.kind
     | otherwise = Left NotACommand
 
 

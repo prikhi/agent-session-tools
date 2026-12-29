@@ -59,8 +59,9 @@ The second commit was then pushed, and this wait
 woke on its red. The `head` item names the move; the two `pending`
 items did not wake the wait, so they were held and print with the
 report; the `fail` summary with `new red: check` woke it. Exit 0, and no
-resume line: a wait that wakes prints none, its one next line being
-`pr update N` after a `behind` or `CONFLICTING` item.
+resume line, the `next:` line a wait prints on its bound to run the same
+wait again: a wait that wakes prints none. Its only next lines are
+`pr update N`, one after each `behind` or `CONFLICTING` item.
 
 ```
 $ agent-session-tools watch 124 --wait --bound 540
@@ -407,8 +408,8 @@ keeps it whole.
   `watch` reports news and `checks status` judges the checks
   (`docs/agents/cli.md`, Waiting): read `checks status N` for the
   checks as they stand.
-- A wait that wakes prints no resume line; its one next line is
-  `pr update N`, after a `behind` or a `CONFLICTING` item. To wait
+- A wait that wakes prints no resume line; its only next lines are
+  `pr update N`, one after each `behind` or `CONFLICTING` item. To wait
   again, run the same command again.
 - On the bound the wait exits 4: the held news prints under the `WARN`
   verdict, the state is saved, and the next line resumes the same wait
@@ -422,7 +423,7 @@ keeps it whole.
   wait out among them, ends the wait at once (`docs/agents/cli.md`,
   Waiting).
 
-## How to call a wait under the harness's 600 s tool timeout
+## How to call a wait under the harness's tool timeout
 
 The harness stops a foreground command at 600 s. The rule is the gate
 page's first rule (`docs/use/gate-and-ps.md`, The three rules under a

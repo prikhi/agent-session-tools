@@ -86,15 +86,16 @@
 - The suite reads `.hlint.yaml`, `profiles/example.toml`,
   `agent-session-tools.cabal` (`MutateTest`'s `-threaded` case, the
   mutate group below), `README.md` (`CliTest`'s README case),
-  `docs/use/` (`Page.DecisionsTest`'s table and page-line cases),
+  `docs/use/` (`PageTest`'s real read of one page, and
+  `Page.DecisionsTest`'s table and page-line cases),
   `test/fixtures/github/`, `test/fixtures/transcript/` and `test/golden/`
   from the working directory;
   the flake's file set carries them, so the check sees the same files as
   the dev shell. `PageTest` also reads one page through cabal's data
   directory (`Paths_agent_session_tools.getDataDir`), which a test run
-  points at the package's own directory, so the read is the same file
-  (observed, through that case passing in the dev shell and in the
-  flake's check phase; no Cabal page read for it).
+  points at the package's own directory, so the read is the same file:
+  observed by that case passing in the dev shell and in the flake's check
+  phase, and not checked against Cabal's documentation.
 - The fake World (`test/AgentSessionTools/Fake.hs`): in-memory interpreters
   of the local effects (`Files`, `Process`, `Git`, `Clock`, `Log`) over one
   `World` record: a disk, the programs the fake machine has with their
@@ -955,11 +956,15 @@
 - The page group: `AgentSessionTools.PageTest` runs `page` on the fakes
   over a fake disk holding a short page under a data directory: the
   report and its golden (`page.json`), the text form equal to the file's
-  text, the two refusals (exit 3: a command with no page, its stop line
-  naming the commands with one and the command's own help next; a word
-  no command of the program's listing has, a leaf's word among them,
-  with the program's help next), every refusal's next command parsed as
-  a command line of the program, a page missing from the data directory
+  text, the three refusals (exit 3: a command with no page, its stop
+  line naming the commands with one and the command's own help next; a
+  group with no page, its stop line saying the group's help lists its
+  commands, each with its own help, that help next; a word that is no
+  top-level command, a leaf's word among them, with the program's help
+  next), every reason through its stop line by enumeration, every
+  refusal's next command parsed as a command line of the program, the
+  program's listing (`programListing`) tied to the one its help shows, a
+  page missing from the data directory
   (exit 6, its path the stop line's site), the request count at 0 and
   the exit list tied both ways; and one real read, the shipped page
   through cabal's data directory and the real `Files` interpreter.
@@ -970,10 +975,11 @@
   file under `docs/use/`, a page on `pagesNotYetLanded` passing while
   missing and failing once it lands; every file there a command's page;
   every `UsePage` in the table; every word of it a top-level command),
-  every help's page line naming a `## ` heading of the page it names,
-  its word's page that file, and every help whose command has a page
-  naming it, but those on `pagelessHelps`, each with its positive
-  control. The wiring lines that feed `page` are in the wiring bullet
+  every section a help names (in its page line or in a flag entry) a
+  `## ` heading of the page its page line names, and that page the one
+  `pageTable` gives the line's word; and every help whose command has a
+  page naming it, but those on `pagelessHelps` and a help that opens
+  `Internal:` (`gate run`), each with its positive control. The wiring lines that feed `page` are in the wiring bullet
   below.
 - The doctor group: `AgentSessionTools.DoctorTest` runs the command on
   the fakes through its public surface: every check's three outcomes in
@@ -1193,9 +1199,9 @@
   Three more feed `page`, the same way, in
   `Console.AgentSessionTools.Command.Page`'s `runPage`: the data
   directory (`getDataDir`, which an installed binary resolves to its
-  install's data directory, while a test run points it at the package's
-  own directory); the words of the program's listing (`programWords`,
-  which `PageTest` passes itself); and the stops' printing (`orStop`
+  install's data directory; a test run's: the suite paragraph above); the
+  program's listing (`programListing`, which `PageTest` passes itself);
+  and the stops' printing (`orStop`
   with `pageStop` and `pageRefusalStop`, whose lines are `PageTest`'s).
   Their live runs at the close, as `PageTest`'s coverage-gap note lists
   them: `nix build`, then `result/bin/agent-session-tools page watch`

@@ -1,20 +1,25 @@
 {- | The @page@ types: a command's word as @page COMMAND@ takes it
-('CommandWord', with its parse 'parseCommandWord'); the @docs/use/@ pages
-the tool ships ('UsePage', with each one's file 'usePageFile'); the
-report ('PageReport') with its exit function 'pageExit' beside it; why
-@page@ refused ('PageRefusal', its word and its 'NoPageReason') with
-'pageRefusalExit'; and why it stopped after the table named the page
-('PageError') with 'pageErrorExit'.
+('CommandWord', with its parse 'parseCommandWord'); a command of the
+program's listing ('ListedCommand'), its word and what it runs
+('CommandKind'); the @docs/use/@ pages the tool ships ('UsePage', with
+each one's file 'usePageFile'); the report ('PageReport') with its exit
+function 'pageExit' beside it; why @page@ refused ('PageRefusal', its
+word and its 'NoPageReason', which 'noPageReason' gives a listed word by
+its kind) with 'pageRefusalExit'; and why it stopped after the table
+named the page ('PageError') with 'pageErrorExit'.
 -}
 module AgentSessionTools.Page.Types
     ( CommandWord (..)
     , parseCommandWord
+    , ListedCommand (..)
+    , CommandKind (..)
     , UsePage (..)
     , usePageFile
     , PageReport (..)
     , pageExit
     , PageRefusal (..)
     , NoPageReason (..)
+    , noPageReason
     , pageRefusalExit
     , PageError (..)
     , pageErrorExit
@@ -51,6 +56,27 @@ parseCommandWord text
     | otherwise = Left $ "COMMAND is one command's word (lower-case letters, digits and dashes), not " <> text
   where
     wordCharacter character = isAsciiLower character || isDigit character || character == '-'
+
+
+-- | A command of the program's listing: its word, and whether it runs one
+-- command or names a group of them.
+data ListedCommand = ListedCommand
+    { word :: CommandWord
+    -- ^ The command's word, as the program's help lists it.
+    , kind :: CommandKind
+    -- ^ What the word runs: one command, or a group of commands.
+    }
+    deriving stock (Eq, Show)
+
+
+-- | What a word of the program's listing runs.
+data CommandKind
+    = -- | One command, whose help holds its contract.
+      SingleCommand
+    | -- | A group of commands, whose help lists its commands, each with its
+      -- own help.
+      CommandGroup
+    deriving stock (Eq, Show, Bounded, Enum)
 
 
 -- | A page under @docs/use/@ that the tool ships with its binary, one
@@ -116,12 +142,24 @@ data PageRefusal = PageRefusal
 
 -- | Why a word names no @docs/use/@ page.
 data NoPageReason
-    = -- | No command of the program's listing has the word (a leaf's word,
-      -- such as @status@, among them).
+    = -- | No top-level command has the word (a leaf's word, such as
+      -- @status@, among them).
       NotACommand
-    | -- | A command of the listing has the word and no page.
+    | -- | One command of the listing has the word and no page.
       CommandWithoutPage
+    | -- | A group of the listing has the word and no page: its help lists
+      -- its commands, each with its own help.
+      GroupWithoutPage
     deriving stock (Eq, Show, Bounded, Enum)
+
+
+-- | Why a listed word with no page names none, by what it runs. From
+-- 'CommandGroup' it is 'GroupWithoutPage'; from 'SingleCommand',
+-- 'CommandWithoutPage'.
+noPageReason :: CommandKind -> NoPageReason
+noPageReason = \case
+    SingleCommand -> CommandWithoutPage
+    CommandGroup -> GroupWithoutPage
 
 
 -- | A refusal is 'Refused': nothing was read, and the stop line names the

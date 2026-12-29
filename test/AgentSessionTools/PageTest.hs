@@ -1,24 +1,27 @@
 {- | @page@ on the fake disk, which holds a short page under a data
 directory: a command with a page printed whole (the report and its
-golden, the text form equal to the file's text); the two refusals with
+golden, the text form equal to the file's text); the three refusals with
 their exit and their stop lines, a command with no page (its own help
-next) and a word no command of the program's listing has (the program's
-help next), and every refusal's next command parsed as a command line of
-the program; a page missing from the data directory with its exit and
-its stop line naming the path; the request count; and the exit list tied
-to 'pageExit' and 'pageRefusalExit' both ways. Last, the shipped page
-read through the real 'getDataDir' (cabal's, which a test run points at
-the package's source: observed, through this case passing in the dev
-shell and in the flake's check phase, with no Cabal page read for it)
-and the real 'Files' interpreter, against the file in the working
-directory. The table's own cases, which read
-"AgentSessionTools.Page.Internal.Table", are
-"AgentSessionTools.Page.DecisionsTest"'s.
+next), a group with no page (its help, which lists its commands, next)
+and a word that is no top-level command (the program's help next); every
+reason through its stop line by enumeration; every refusal's next command
+parsed as a command line of the program; the program's listing
+('programListing') tied to the one its help shows; a page missing from
+the data directory with its exit and its stop line naming the path; the
+request count; and the exit list tied to 'pageExit' and
+'pageRefusalExit' both ways. Last, the shipped page read through the
+real 'getDataDir' (cabal's; where a test run points it, and how that was
+observed: the suite paragraph of docs/agents/testing.md) and the real
+'Files' interpreter, against the file in the working directory. The
+table's own cases, which read "AgentSessionTools.Page.Internal.Table",
+are "AgentSessionTools.Page.DecisionsTest"'s.
 
 Coverage gap: the wiring's own calls ("Console.AgentSessionTools.Command.Page"),
 its @getDataDir@, which an installed binary resolves to the data
-directory of its install, and its 'programWords', which this file passes
-itself, are outside the suite's reach (no test imports a wiring module);
+directory of its install, its 'programListing', which this file passes
+itself, and its stops' printing (@orStop@ with 'pageStop' and
+'pageRefusalStop', whose lines this file checks) are outside the suite's
+reach (no test imports a wiring module);
 their receipt is runs of the built binary at the close: @nix build@, then
 @result/bin/agent-session-tools page watch@ printing the page and
 @result/bin/agent-session-tools page nope@ stopping with
@@ -40,7 +43,7 @@ import Data.Text qualified as T
 import Data.Text.Encoding qualified as TE
 
 import AgentSessionTools.Assert (assertContains, assertLeft, assertPlainAscii, assertRight)
-import AgentSessionTools.Cli (parseArgv, programWords)
+import AgentSessionTools.Cli (parseArgv, programListing)
 import AgentSessionTools.Cli.Page (pageExitHelp, pageRequests)
 import AgentSessionTools.Cli.Types (Parsed (..))
 import AgentSessionTools.Exit (Exit (..))
@@ -48,8 +51,11 @@ import AgentSessionTools.Fake (World (..), emptyWorld, isGitHubCall, runFake, ru
 import AgentSessionTools.Files (FileFailure (..), FileProblem (..), runFilesIO)
 import AgentSessionTools.GitHub.Types (NextCommand (..))
 import AgentSessionTools.Golden (assertGolden)
+import AgentSessionTools.HelpText (programCommands)
 import AgentSessionTools.Page
-    ( CommandWord (..)
+    ( CommandKind (..)
+    , CommandWord (..)
+    , ListedCommand (..)
     , NoPageReason (..)
     , PageError (..)
     , PageInput (..)
@@ -90,8 +96,35 @@ tests =
             assertPlainAscii line
             assertContains "agent-session-tools: page: no docs/use page for doctor (COMMAND)" line
             assertContains "the commands with one are scan, gate, ps, threads, checks and watch" line
-            assertContains "doctor --help lists doctor's flags, its exits, its request count and its state files." line
-        , testCase "a word no command has, a leaf's word among them, is refused naming the program's help next" $
+            assertContains
+                "doctor --help holds doctor's contract (the program's help says what a contract holds)."
+                line
+        , testCase "a group with no page is refused, exit 3, saying its help lists its commands, with that help next" $
+            do
+                (answer, calls) <- runOn world "pr"
+                refusal <- assertLeft =<< assertRight answer
+                refusal @?= PageRefusal {command = CommandWord "pr", reason = GroupWithoutPage}
+                pageRefusalExit refusal @?= Refused
+                calls @?= []
+                let stop = pageRefusalStop refusal
+                stop.next @?= Just (NextCommand "agent-session-tools pr --help")
+                let line = renderStop stop
+                assertPlainAscii line
+                assertContains "agent-session-tools: page: no docs/use page for pr (COMMAND)" line
+                assertContains "the commands with one are scan, gate, ps, threads, checks and watch" line
+                assertContains "pr --help lists pr's commands, each with its own help." line
+        , testCase "every reason (NoPageReason) through its stop line names its next command" $
+            [ (reason, stop.next)
+            | reason <- [minBound ..]
+            , let stop = pageRefusalStop PageRefusal {command = CommandWord "w", reason}
+            ]
+                @?= [ (NotACommand, Just $ NextCommand "agent-session-tools --help")
+                    , (CommandWithoutPage, Just $ NextCommand "agent-session-tools w --help")
+                    , (GroupWithoutPage, Just $ NextCommand "agent-session-tools w --help")
+                    ]
+        , testCase "the program's listing (programListing) is the one its help shows, a group where it lists commands" $
+            programListing @?= listingFromHelp
+        , testCase "a word no top-level command has, a leaf's word among them, is refused, the program's help next" $
             forM_ ["nope", "status"] $ \word -> do
                 (answer, calls) <- runOn world word
                 refusal <- assertLeft =<< assertRight answer
@@ -102,14 +135,14 @@ tests =
                 stop.next @?= Just (NextCommand "agent-session-tools --help")
                 let line = renderStop stop
                 assertPlainAscii line
-                assertContains ("agent-session-tools: page: no command " <> T.pack word <> " (COMMAND)") line
+                assertContains ("agent-session-tools: page: no top-level command " <> T.pack word <> " (COMMAND)") line
                 assertContains "the commands with a page are scan, gate, ps, threads, checks and watch" line
-                assertContains "and the program's help lists every command." line
+                assertContains "and the program's help lists the top-level commands." line
         , testCase
             ( "each refusal's next command parses as a command line of the program: a word no command has, a"
-                <> " leaf's word, a command with no page"
+                <> " leaf's word, a command with no page, a group with no page"
             )
-            $ forM_ ["nope", "status", "doctor"]
+            $ forM_ ["nope", "status", "doctor", "pr"]
             $ \word -> do
                 (answer, _) <- runOn world word
                 refusal <- assertLeft =<< assertRight answer
@@ -135,7 +168,7 @@ tests =
             answer <-
                 runEff $
                     runFilesIO $
-                        page PageInput {command = CommandWord "gate", commands = programWords, dataDir = shippedDir}
+                        page PageInput {command = CommandWord "gate", commands = programListing, dataDir = shippedDir}
             report <- assertRight =<< assertRight answer
             onDisk <- BS.readFile "docs/use/gate-and-ps.md"
             report.text @?= TE.decodeUtf8 onDisk
@@ -149,6 +182,15 @@ tests =
     watchReport = PageReport {command = CommandWord "watch", page = ThreadsChecksAndWatchPage, text = pageText}
     doctorRefusal = PageRefusal {command = CommandWord "doctor", reason = CommandWithoutPage}
     runOn held word = do
-        let input = PageInput {command = CommandWord $ T.pack word, commands = programWords, dataDir}
+        let input = PageInput {command = CommandWord $ T.pack word, commands = programListing, dataDir}
             (answer, _, calls) = runPureEff $ runFake held $ runFilesFake $ page input
         pure (answer, calls)
+    -- The listing read from the program's own --help: each top-level word, in order, a group where a command
+    -- path under the word has a second word.
+    listingFromHelp =
+        [ ListedCommand {word = CommandWord $ T.pack topWord, kind = kindOf topWord}
+        | topWord <- nub [topWord | topWord : _ <- programCommands]
+        ]
+    kindOf topWord
+        | any (\path -> take 1 path == [topWord] && length path > 1) programCommands = CommandGroup
+        | otherwise = SingleCommand
