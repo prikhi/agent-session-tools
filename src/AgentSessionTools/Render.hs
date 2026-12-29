@@ -6,7 +6,7 @@ per-command renderers ("AgentSessionTools.Doctor.Render",
 "AgentSessionTools.Pull.Render", "AgentSessionTools.Pull.Update.Render",
 "AgentSessionTools.Transcript.Render",
 "AgentSessionTools.Census.Render", "AgentSessionTools.Commit.Render",
-"AgentSessionTools.Mutate.Render"),
+"AgentSessionTools.Mutate.Render", "AgentSessionTools.Page.Render"),
 the stop lines ("AgentSessionTools.Render.Stop" and, for @ps@, the
 @checks@, @pr@, @transcript@, @census@, @commit@ and @mutate@ commands,
 "AgentSessionTools.Render.Stop.Ps",
@@ -16,7 +16,8 @@ the stop lines ("AgentSessionTools.Render.Stop" and, for @ps@, the
 "AgentSessionTools.Render.Stop.Transcript",
 "AgentSessionTools.Render.Stop.Census",
 "AgentSessionTools.Render.Stop.Commit" and
-"AgentSessionTools.Render.Stop.Mutate") and the JSON form of a report
+"AgentSessionTools.Render.Stop.Mutate"; and @page@'s two stop lines,
+beside its report's renderer in "AgentSessionTools.Page.Render") and the JSON form of a report
 ('encodeReport', the typed report through aeson's generic encoding, so
 every echoed text stays exact), all re-exported here, so the wiring
 imports one module.
@@ -49,6 +50,7 @@ module AgentSessionTools.Render
     , renderCommands
     , renderCommit
     , renderMutate
+    , renderPage
     , encodeReport
 
       -- * Stop lines
@@ -84,6 +86,8 @@ module AgentSessionTools.Render
     , commitRefusalStops
     , mutateStop
     , mutateRefusalStops
+    , pageRefusalStop
+    , pageStop
     ) where
 
 import Data.Aeson (ToJSON, encode)
@@ -98,6 +102,7 @@ import AgentSessionTools.Commit.Render (renderCommit)
 import AgentSessionTools.Doctor.Render (renderDoctor)
 import AgentSessionTools.Gate.Render (renderForgotten, renderGateLog, renderGateStatus, renderLaunched, renderWaited)
 import AgentSessionTools.Mutate.Render (renderMutate)
+import AgentSessionTools.Page.Render (pageRefusalStop, pageStop, renderPage)
 import AgentSessionTools.Ps.Render (renderPs)
 import AgentSessionTools.Pull.Render
     ( renderPullBody

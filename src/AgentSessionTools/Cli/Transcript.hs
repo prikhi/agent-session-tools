@@ -1,5 +1,6 @@
 {- | The @transcript@ group's specs: @usage@ and @turns@, each with its
-help, its exit list and its request count (none), and the one text each
+summary, its help, its exit list and its request count (none), and the
+one text each
 stop line names the command by ('usageCommand', 'turnsCommand'). The
 choices here: @SESSION@ goes through the shared session parse
 ('parseSessionRaw': an id, or a path when it holds a @/@ or ends in
@@ -46,6 +47,7 @@ transcript :: Node
 transcript =
     group
         transcriptWord
+        "Read a session's transcript: its cost, and its user's turns"
         ( "A session's cost and the user's own turns, read from the session's jsonl and its subagents dir "
             <> "under the profile's [transcript] projects-dir. Run it inside a checkout: the profile is the one "
             <> "whose origin matches the checkout's, or the one --profile NAME names. Typical use: transcript "
@@ -78,6 +80,7 @@ usage =
     leaf
         Spec
             { name = usageWord
+            , summary = "Sum a session's tokens and cost per model"
             , help =
                 "Run it at a run's close, for the run's cost. Print the session's spend: the assistant records "
                     <> "of SESSION's jsonl and of every jsonl under its subagents dir, each message counted once, "
@@ -114,6 +117,7 @@ turns =
     leaf
         Spec
             { name = turnsWord
+            , summary = "Print the user's own turns of a session"
             , help =
                 "Run it after a compaction or at a resume, before any summary is trusted; --last N prints the "
                     <> "newest N turns, so the last instruction is read without the whole file. Print the user's "

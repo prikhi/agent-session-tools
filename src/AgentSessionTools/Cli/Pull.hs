@@ -1,5 +1,6 @@
 {- | The @pr@ group's specs: @open@, @ready@, @body@, @files@ and
-@update@, each with its help, its exit list and its request count (both
+@update@, each with its summary, its help, its exit list and its request
+count (both
 in "AgentSessionTools.Cli.Internal.PullCounts", re-exported here;
 @update@'s help in "AgentSessionTools.Cli.Internal.PullUpdate"); each
 command's words as one text ('openCommand', 'readyCommand',
@@ -44,6 +45,7 @@ import System.Console.CmdArgs.Explicit (Arg (..))
 
 import Data.Text qualified as T
 
+import AgentSessionTools.Cli.Doctor (scanPageLine)
 import AgentSessionTools.Cli.Internal.PullCounts
     ( bodyCurrentRequests
     , bodyExitHelp
@@ -102,6 +104,7 @@ pr :: Node
 pr =
     group
         prWord
+        "Open, ready, rewrite or update a pull request; list its files"
         ( "A pull request opened, marked ready or given a new body only after the pre-checks (for open and body: "
             <> "no private term of any profile and no attribution trailer in the text, the body's size, its "
             <> "paragraphs one line each; for open, also the branch pushed and no scratch file (a session's own "
@@ -194,6 +197,7 @@ open =
     leaf
         Spec
             { name = openWord
+            , summary = "Open a pull request from this branch after the pre-checks"
             , help =
                 "Run it after the push, with the body in a file, to open a pull request from the current branch "
                     <> "into B (the profile's [repository] default-base without --base); --title and --body are "
@@ -216,9 +220,11 @@ open =
                     <> "command fetching B into origin/B and deepening the history: run it, then open again. When "
                     <> "the fetch fails with couldn't find remote ref, origin has no branch B: check B's name (git "
                     <> "ls-remote --heads origin) and fix --base or the profile's default-base, or push B first. "
-                    <> "The other cases (a clone still shallow after the fetch, a branch with no history shared "
-                    <> "with B, whose way out is a merge, a push, then the open again) are in the README's scan "
-                    <> "section. Every refusal prints at once, then the next command when one exists. The base is "
+                    <> "The other cases of a missing merge base (a clone still shallow after the fetch; a branch "
+                    <> "with no history shared with B, mended by a merge, a push, then the open again) have their "
+                    <> "way out in "
+                    <> scanPageLine
+                    <> " Every refusal prints at once, then the next command when one exists. The base is "
                     <> "GitHub's to refuse (a 422 at the post, which the dry run cannot see), except a base with no "
                     <> "merge base here under scratch patterns, refused before anything is sent. Prints "
                     <> "OK with the number, "
@@ -274,6 +280,7 @@ ready =
     leaf
         Spec
             { name = readyWord
+            , summary = "Mark a draft of yours ready for review"
             , help =
                 "Run it when a draft of yours is ready for review, on pull request N. N must be among the "
                     <> "logged-in user's open pull requests (one search) and a draft; then the draft flag is cleared "
@@ -301,6 +308,7 @@ body =
     leaf
         Spec
             { name = bodyWord
+            , summary = "Read a pull request's body, or replace it from a file"
             , help =
                 "Run it to replace the body of pull request N with FILE's, after pr body N --current has read the "
                     <> "body GitHub holds. With no body read yet, or GitHub's body not the one last read (another "
@@ -350,6 +358,7 @@ files =
     leaf
         Spec
             { name = filesWord
+            , summary = "List every file a pull request changes"
             , help =
                 "Run it before writing a body that lists the files of pull request N: every file it changes, past "
                     <> "the 100-file cut of gh pr view --json files, one line each with its status (added, removed, "
@@ -372,6 +381,7 @@ update =
     leaf
         Spec
             { name = updateWord
+            , summary = "Merge the base into a pull request's branch, and push it"
             , help = updateHelp
             , exits = updateExitHelp
             , requests = updateRequests

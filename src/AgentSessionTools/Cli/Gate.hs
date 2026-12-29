@@ -1,6 +1,7 @@
 {- | The @gate@ group's specs: @launch@, @run@ (internal: the supervisor
 @launch@ starts), @wait@, @status@, @log@ and @forget@, each with its
-help, its exit list and its request count (none), and the state file
+summary, its help, its exit list and its request count (none), and the
+state file
 the gate commands keep, as the help names it ('gateStateFileHelp').
 The @ps@ spec sits beside the group, as "AgentSessionTools.Cli.Doctor"
 holds @scan@ beside @doctor@: a lone command's spec joins the module of
@@ -30,11 +31,22 @@ import System.Console.CmdArgs.Explicit (Arg (..))
 
 import Data.Text qualified as T
 
-import AgentSessionTools.Cli.Internal.Spec (Node, Parse, Spec (..), boundHelp, group, leaf, parseBoundFlag, valued)
+import AgentSessionTools.Cli.Internal.Spec
+    ( Node
+    , Parse
+    , Spec (..)
+    , boundHelp
+    , group
+    , leaf
+    , pageLine
+    , parseBoundFlag
+    , valued
+    )
 import AgentSessionTools.Cli.Types (Command (..), GateCommandOptions (..), WaitOptions (..))
 import AgentSessionTools.Exit (Exit (..))
 import AgentSessionTools.Gate.Types (GateName, parseGateName, tailLength)
 import AgentSessionTools.GitHub.Types (Seconds)
+import AgentSessionTools.Page.Types (UsePage (..))
 import AgentSessionTools.Process (Argv (..))
 
 
@@ -43,6 +55,7 @@ gate :: Node
 gate =
     group
         "gate"
+        "Run a build or test detached, and wait on it by its log"
         ( "A build or test command started detached from the session by a supervisor (gate run, this same "
             <> "program), which runs it, writes its record and ends its log with EXIT=<code>; waited on under "
             <> "a bound. Typical use: gate launch NAME -- CMD; gate wait NAME --bound 540; exit 4 means call "
@@ -74,6 +87,7 @@ launch =
     leaf
         Spec
             { name = "launch"
+            , summary = "Start a command detached under a name, and wait for its record"
             , help =
                 "Start CMD detached in the checkout root under the name NAME, its output in a log that ends with "
                     <> "EXIT=<code> when it exits; refuse while a gate of that name is still running or still "
@@ -96,6 +110,7 @@ run =
     leaf
         Spec
             { name = "run"
+            , summary = "Internal: the supervisor that gate launch starts"
             , help =
                 "Internal: the supervisor that gate launch starts detached. Write the log's header, run CMD "
                     <> "with its output appended to the log, write the record, wait, end the log with EXIT=<code> "
@@ -116,24 +131,30 @@ wait =
     leaf
         Spec
             { name = "wait"
+            , summary = "Wait on a gate's log until it ends or the bound elapses"
             , help =
                 "Wait on the gate NAME: every poll-seconds seconds (the profile's [gate] table), read its log "
                     <> "whole and inspect its last line; print whether it is running, passed, failed or vanished "
                     <> "(its supervisor gone with no EXIT line), the seconds since the launch and the last "
                     <> show tailLength
                     <> " lines; still running after the bound (the profile's [gate] bound-seconds, or --bound), "
-                    <> "exit 4; call again to resume."
+                    <> "exit 4; call again to resume. Its docs/use page is "
+                    <> pageLine GateAndPsPage timeoutSection "gate"
             , exits = waitExitHelp
             , requests = gateRequests
             , stateFiles = gateStateFileHelp
             , start = startLine
             , flags =
-                [ valued ["bound"] "SECS" (boundHelp "gate") parseBoundFlag $ \value line ->
+                [ valued ["bound"] "SECS" (boundHelp "gate" timeoutSection) parseBoundFlag $ \value line ->
                     GateLine {name = line.name, command = line.command, bound = Just value}
                 ]
             , arguments = ([nameArgument], Nothing)
             , finish = \_ line -> (\name -> GateWait WaitOptions {name, bound = line.bound}) <$> nameOf line
             }
+  where
+    -- The gate page's section that holds the waits' rules under the harness's timeout, which the page line
+    -- and the --bound entry both name.
+    timeoutSection = "The three rules under a tool timeout"
 
 
 -- | @gate status@.
@@ -142,6 +163,7 @@ status =
     leaf
         Spec
             { name = "status"
+            , summary = "List every gate with a record, and whether it runs"
             , help =
                 "Every gate with a record here: a verdict line first (WARN while any runs, FAIL when any failed or "
                     <> "vanished, else OK), then one line each: running, passed, failed with its exit, or vanished "
@@ -162,6 +184,7 @@ gateLog =
     leaf
         Spec
             { name = "log"
+            , summary = "Print a gate's log whole"
             , help =
                 "Print the gate's log whole: its header line, the command's output, and the EXIT=<code> line "
                     <> "once it has exited; a command that wrote nothing leaves the header and the EXIT line."
@@ -181,6 +204,7 @@ forget =
     leaf
         Spec
             { name = "forget"
+            , summary = "Remove a finished gate's record and its log"
             , help =
                 "Remove whatever is under the name (the record and its log, or a log left with no record), once "
                     <> "the gate is neither running nor starting; say what was removed."
@@ -200,6 +224,7 @@ ps =
     leaf
         Spec
             { name = "ps"
+            , summary = "List the processes running under this checkout"
             , help =
                 "Every process whose working directory is at or under the checkout root, one line each: its pid, "
                     <> "the TCP ports it listens on and its argv, read from /proc; a process the account may not read "

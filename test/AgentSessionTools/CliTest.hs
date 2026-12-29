@@ -6,15 +6,20 @@ command the program's help lists, read through 'parseArgv': every help
 is ASCII, says what its exit codes mean, states its request count and
 its state files; the exits in a help are the one list in the command's
 spec module, tied to the report's exit function; every command has a
-row in the parse table.
+row in the parse table. Beside them: the help budget (each help's
+description paragraph and flag entries within 'descriptionLineBudget'
+and 'flagEntryLineBudget', the helps over them listed in
+'knownLongHelps'); every listing one line per command; and the README's
+command table, one row per top-level command of the program's help
+('programCommands'), read from @README.md@ in the working directory.
 -}
 module AgentSessionTools.CliTest
     ( tests
     ) where
 
-import Control.Monad (forM_)
+import Control.Monad (forM_, (<=<))
 import Data.Char (isDigit)
-import Data.List (isSuffixOf)
+import Data.List (find, isSuffixOf, nub)
 import Data.List.NonEmpty (NonEmpty (..))
 import Data.Text (Text)
 import Data.Time.Format.ISO8601 (iso8601Show)
@@ -26,13 +31,14 @@ import Test.Tasty.Hedgehog (testProperty)
 
 import Data.List.NonEmpty qualified as NE
 import Data.Text qualified as T
+import Data.Text.IO qualified as T
 import Hedgehog.Gen qualified as Gen
 import Hedgehog.Range qualified as Range
 
 import AgentSessionTools.Assert (assertContains, assertLeft, assertNotContains, assertPlainAscii)
 import AgentSessionTools.Build (branch, gateName, gateNames, times, title, utc, word)
 import AgentSessionTools.Census.Types (CommandsOptions (..), CoveringCommand, ScriptsOptions (..), coveringCommandWords)
-import AgentSessionTools.Checks.Types (CheckScope (..), WriteMode (..), logTailLength)
+import AgentSessionTools.Checks.Types (CheckScope (..), WriteMode (..))
 import AgentSessionTools.Cli (parseArgv)
 import AgentSessionTools.Cli.Census
     ( commandsCommand
@@ -65,6 +71,7 @@ import AgentSessionTools.Cli.Gate
     , waitExitHelp
     )
 import AgentSessionTools.Cli.Mutate (mutateCommand, mutateExitHelp, mutateRequests)
+import AgentSessionTools.Cli.Page (pageExitHelp, pageRequests)
 import AgentSessionTools.Cli.Pull
     ( bodyCommand
     , bodyCurrentRequests
@@ -111,9 +118,19 @@ import AgentSessionTools.Gate.Types (GateName (unGateName))
 import AgentSessionTools.GitHub.Checks (JobName (..))
 import AgentSessionTools.GitHub.Pull (Title (unTitle))
 import AgentSessionTools.GitHub.Types (Branch (unBranch), PullNumber (..), Readiness (..), Seconds (..))
-import AgentSessionTools.HelpText (commandWords, flagWords, helpOf, programCommands, programFlags)
+import AgentSessionTools.HelpText
+    ( commandWords
+    , descriptionLines
+    , flagEntries
+    , flagWords
+    , helpOf
+    , listingLines
+    , programCommands
+    , programFlags
+    )
 import AgentSessionTools.Mutate (logsDirectory, worktreePath)
 import AgentSessionTools.Mutate.Types (MutateOptions (..))
+import AgentSessionTools.Page (CommandWord (..))
 import AgentSessionTools.Process (Argv (..))
 import AgentSessionTools.Profile (ProfileName (..))
 import AgentSessionTools.Pull.Types (BodyFile (..), BodySource (..))
@@ -147,7 +164,7 @@ tests =
             unknown <- assertLeft $ parseArgv ["bogus"]
             unknown.problem
                 @?= "unknown command bogus; give one of: doctor, scan, gate, ps, threads, checks, watch, pr, "
-                    <> "transcript, census, commit, mutate"
+                    <> "transcript, census, commit, mutate, page"
             lateUnknown <- assertLeft $ parseArgv ["--json", "bogus"]
             lateUnknown.problem @?= unknown.problem
             inGroup <- assertLeft $ parseArgv ["gate", "bogus"]
@@ -183,7 +200,40 @@ lawTests =
                 <> map (\commandWord -> ["pr", commandWord]) prWords
                 <> map (\commandWord -> ["transcript", commandWord]) transcriptWords
                 <> map (\commandWord -> ["census", commandWord]) censusWords
-                <> [["commit"], ["mutate"]]
+                <> [["commit"], ["mutate"], ["page"]]
+    , testCase "every listing shows one line per command: the program's help, and each group's help" $
+        listingProblems [(path, help) | path <- [] : groupPaths, Just help <- [helpOf path]] @?= []
+    , testCase "a listing with a command's wrapped line is found; one line per command passes (positive control)" $ do
+        let listing entries = "t [COMMAND] ... [OPTIONS]\n  Tools.\n\nCommands:\n" <> entries <> "\n  -? --help  Help\n"
+        listingProblems [([], listing "  post   Post it\n  list   List them\n")] @?= []
+        listingProblems [(["t"], listing "  post   Post it, at length\n         and on.\n  list   List them\n")]
+            @?= ["t: its listing has 3 lines for 2 commands; shorten the wrapped command's summary to one line"]
+    , testCase
+        ( "the README's command table has one row per top-level command of the program's help, in its order, and"
+            <> " no cell runs past its length"
+        )
+        $ do
+            readme <- T.readFile "README.md"
+            readmeTableProblems [commandWord | commandWord : _ <- nub $ map (take 1) programCommands] readme @?= []
+    , testCase
+        "a README table out of order, short of a row, with a long cell, or with no table is found (positive control)"
+        $ do
+            let readme rows =
+                    "# t\n\nPurpose.\n\n| command | question | read on |\n| --- | --- | --- |\n" <> rows <> "\n## x\n"
+                row commandWord = "| `" <> commandWord <> "` | a question | `" <> commandWord <> " --help` |\n"
+                postAndList = "; give it one row per top-level command, in the program help's order: post, list"
+            readmeTableProblems ["post", "list"] (readme $ row "post" <> row "list") @?= []
+            readmeTableProblems ["post", "list"] (readme $ row "list" <> row "post")
+                @?= ["README.md's command table names list, post" <> postAndList]
+            readmeTableProblems ["post", "list"] (readme $ row "post")
+                @?= ["README.md's command table names post" <> postAndList]
+            readmeTableProblems ["post"] "# t\n\n- `post`: a bullet\n"
+                @?= [ "README.md's command table names nothing; give it one row per top-level command, in the program"
+                        <> " help's order: post"
+                    ]
+            let long = T.replicate (readmeCellLength + 1) "a"
+            readmeTableProblems ["post"] (readme $ "| `post` | " <> long <> " | `post --help` |\n")
+                @?= ["post: a cell of " <> T.pack (show $ readmeCellLength + 1) <> readmeCellOver]
     , testCase "the help's flags are read from its flag table alone: a flag spelled in the description is not one" $ do
         flagWords
             ( "t post [OPTIONS]\n  Post it; --profile and --json go before --; every word\n"
@@ -223,6 +273,33 @@ lawTests =
         | path <- programCommands
         ]
     , testCase
+        ( "each command's help keeps its description paragraph and each flag entry within the line budgets, and a"
+            <> " help on the known list still runs past one"
+        )
+        $ helpBudgetProblems knownLongHelps [(path, help) | path <- programCommands, Just help <- [helpOf path]]
+            @?= []
+    , testCase
+        ( "a help past a budget is found, one within both passes, and a known help within both is found (positive"
+            <> " control)"
+        )
+        $ do
+            let help descriptionCount entryCount =
+                    T.unlines $
+                        ["t post [OPTIONS]"]
+                            <> replicate descriptionCount "  Post it."
+                            <> ["", "Common flags:", "     --json  JSON"]
+                            <> replicate (entryCount - 1) "             more"
+                            <> ["  -? --help  Help"]
+                within = help descriptionLineBudget flagEntryLineBudget
+            helpBudgetProblems [] [(["post"], within)] @?= []
+            helpBudgetProblems [] [(["post"], help (descriptionLineBudget + 1) flagEntryLineBudget)]
+                @?= ["post: its description paragraph is " <> lineCount (descriptionLineBudget + 1) <> descriptionOver]
+            helpBudgetProblems [] [(["post"], help descriptionLineBudget (flagEntryLineBudget + 1))]
+                @?= ["post: its flag entry --json is " <> lineCount (flagEntryLineBudget + 1) <> flagEntryOver]
+            helpBudgetProblems [["post"]] [(["post"], within)]
+                @?= ["post is within the help budgets now: remove it from knownLongHelps"]
+            helpBudgetProblems [["post"]] [(["post"], help (descriptionLineBudget + 1) flagEntryLineBudget)] @?= []
+    , testCase
         ( "scan's help says the missing-merge-base clause holds with or without a [scratch] table, the fetch"
             <> " then a second scan, what to do with no default-base, the act rule and where the other cases are"
         )
@@ -238,7 +315,9 @@ lawTests =
                 scanHelp
             assertContains "lists no branch at all (a repository's first push)" scanHelp
             assertContains "when it lists branches but not the base, fix default-base, then scan again" scanHelp
-            assertContains "are in the README's scan section" scanHelp
+            assertContains "and what to do in each are in its docs/use page, docs/use/scan.md" scanHelp
+            assertNotContains "README" scanHelp
+            assertPageLine "docs/use/scan.md" "scan" scanHelp
     , testCase
         ( "pr open's help says it refuses before anything is sent, what a failed fetch means, and that the"
             <> " orphan's way out ends in a push and a second open"
@@ -249,7 +328,10 @@ lawTests =
             assertContains
                 "the fetch fails with couldn't find remote ref, origin has no branch B: check B's name"
                 openHelp
-            assertContains "a merge, a push, then the open again" openHelp
+            assertContains "a merge, a push, then the open again) have their way out in docs/use/scan.md" openHelp
+            assertContains "The other cases of a missing merge base (a clone still shallow after the fetch" openHelp
+            assertNotContains "README" openHelp
+            assertPageLine "docs/use/scan.md" "scan" openHelp
             assertContains "except a base with no merge base here under scratch patterns, refused before" openHelp
     , testCase "help without exit codes is found; codes pass (positive control)" $ do
         exitProblems "Check the config. Reports a challenge." @?= noCodes
@@ -284,6 +366,8 @@ lawTests =
         commitRequests @?= 0
         requestsIn <$> helpOf ["mutate"] @?= Just mutateRequests
         mutateRequests @?= 0
+        requestsIn <$> helpOf ["page"] @?= Just pageRequests
+        pageRequests @?= 0
     , testCase "commit's stop lines name the command commit" $ commitCommand @?= "commit"
     , testCase "mutate's stop lines name the command mutate" $ mutateCommand @?= "mutate"
     , testCase "the stop lines' command texts are pr then the leaf's word: pr open, ready, body, files, update" $
@@ -321,6 +405,8 @@ lawTests =
         map (codeOf . fst) commitExitHelp @?= [0, 1, 3, 5]
         (helpOf ["mutate"] >>= codesIn) @?= Just (map (codeOf . fst) mutateExitHelp)
         map (codeOf . fst) mutateExitHelp @?= [0, 1, 3, 5]
+        (helpOf ["page"] >>= codesIn) @?= Just (map (codeOf . fst) pageExitHelp)
+        map (codeOf . fst) pageExitHelp @?= [0, 3]
     , testCase "each census help opens with when to run it, names its argument's form, its exits and its cost" $ do
         groupHelp <- flatHelp ["census"]
         assertContains "The census: the commands sessions typed by hand, counted per procedure" groupHelp
@@ -468,92 +554,123 @@ lawTests =
             )
             threadsHelp
         assertContains "State files: none" threadsHelp
-    , testCase "each checks help opens with when to run it, names its flag and its cost, and its state file" $ do
-        checksHelp <- flatHelp ["checks"]
-        assertContains "checks status N after a push and before a merge; checks classify N before any rerun" checksHelp
-        statusHelp <- flatHelp ["checks", "status"]
-        assertContains "Run it after a push and before a merge on pull request N" statusHelp
-        assertContains "--all adds the optional checks" statusHelp
-        assertContains "each further 100 adds one" statusHelp
-        assertContains "State files: none" statusHelp
-        assertContains "a skipping required check counts as passing (the OK line reads 'pass or skip')" statusHelp
-        assertContains "checks classify N after a red required check, git merge of the base" statusHelp
-        classifyHelp <- flatHelp ["checks", "classify"]
-        assertContains "Run it before any rerun or fix on a red check of pull request N" classifyHelp
-        assertContains "in single quotes for the shell, as the tool's next: lines print it" classifyHelp
-        let tailWords = "the log's last " <> T.pack (show logTailLength) <> " lines up to its last ##[error] line"
-        assertContains tailWords classifyHelp
-        assertContains
-            "Stopped (cancelled, timed out, failed at startup or stale, which is GitHub's conclusion"
-            classifyHelp
-        assertContains "RunnerFailed (no step concluded), Setup (the failing step matches the profile's" classifyHelp
-        assertContains "or Undecided where the evidence runs out before a clause can decide" classifyHelp
-        assertContains "a rerun is allowed for Stopped, RunnerFailed, Setup and Flaky" classifyHelp
-        assertContains "each red job adds 2 (its job and its log) and each distinct run adds 3 plus" classifyHelp
-        assertContains "State files: checks/<pr>.json" classifyHelp
-        rerunHelp <- flatHelp ["checks", "rerun"]
-        assertContains "Run it once, after classify" rerunHelp
-        assertContains "every 5 s for up to 30 s" rerunHelp
-        assertContains "--dry-run runs every pre-check, posts nothing and records nothing; the report names" rerunHelp
-        let atMost = "each further poll adds one, at most " <> T.pack (show rerunRequestsAtMost) <> " in all"
-        assertContains atMost rerunHelp
-        rerunRequestsAtMost @?= 9
-        assertContains "State files: checks/<pr>.json" rerunHelp
-    , testCase "watch's help: when to run it, the hand-offs, its kinds, flags, wake spellings, cost and state file" $ do
-        watchHelp <- flatHelp ["watch"]
-        assertContains "Run it after a push, before a reply, or instead of polling by hand" watchHelp
-        assertContains "then threads N before a reply, checks classify N on a red check, pr update N" watchHelp
-        assertContains "pr update N on a pull request behind its base or in conflict." watchHelp
-        assertContains
-            "a behind item and a CONFLICTING one are each followed by a next line naming pr update N"
-            watchHelp
-        assertNotContains "git merge" watchHelp
-        assertContains "none given: the signed-in user's open pull requests of this repository" watchHelp
-        assertContains "24 hours back on its first poll" watchHelp
-        assertContains "the window starts at TIME when that is earlier than its own start, never later" watchHelp
-        assertContains "the next plain call starts at the second before this call's last poll that read the" watchHelp
-        assertContains "A pull request's first poll prints the required checks' summary, the mergeable" watchHelp
-        assertContains
-            "value and a BEHIND merge state as they stand (every red then newly red), so a wait on settled checks ends"
-            watchHelp
-        assertContains "until an item wakes it, no watched pull request is open, or the bound" watchHelp
-        assertContains "a verdict first (WARN when the bound elapsed, else OK)" watchHelp
-        assertContains "its kind as one word: comment (a new one), edited (a comment by one of the profile's" watchHelp
-        assertContains "mergeable (MERGEABLE or CONFLICTING), behind (GitHub's merge state BEHIND, the base" watchHelp
-        assertContains "once per head: a new head still behind is reported again, the same head is not" watchHelp
-        assertContains "a behind item and a CONFLICTING one are each followed by a next line naming pr update" watchHelp
-        assertContains "a conflict, the pull request behind its base, a close or a merge" watchHelp
-        assertContains "a body as an indented block cut to 400 characters (whole under --json)" watchHelp
-        assertContains "the bound (the table's bound-seconds, or --bound) elapses" watchHelp
-        assertContains
-            ("--wake " <> wakeRuleName DecisionsOnly <> " (the default) ends the wait on a review approving")
-            watchHelp
-        assertContains "the required checks all passing or skipping, a check newly red" watchHelp
-        assertContains ("--wake " <> wakeRuleName EveryEvent <> " ends it on any item") watchHelp
-        assertContains "news that did not wake it is held and printed with the report that ends the wait" watchHelp
-        assertContains "The request count per run below is the floor: one pull request, one poll" watchHelp
-        assertContains "plus 1 per further 100 comments, reviews, threads, timeline items or checks" watchHelp
-        assertContains "plus 1 per 100 open pull requests when no number is given" watchHelp
-        assertContains "--wait repeats the poll every poll-seconds" watchHelp
-        assertContains
-            "Exits: 0 the report printed (the news, nothing new, a wait its event ended, or a wait with nothing open)"
-            watchHelp
-        assertContains "State files: watch/<pr>.json" watchHelp
-        waitHelp <- T.unwords . T.words <$> shownHelp ["watch", "--help"]
-        assertContains "(exit 4 on the bound; call again); a poll that finds no watched pull request open" waitHelp
-        assertContains "ends it at once, exit 0. Call it as one foreground command with your command timeout" waitHelp
-        assertContains "at the ceiling (600000 ms) and a bound that leaves room for the last poll's reads" waitHelp
-        assertContains "or, with --bound at or over 600, as one background command (a Bash call with" waitHelp
-        assertContains "Any other failure, a rate limit the request layer did not wait out among them" waitHelp
-        assertContains "ends the wait at once, exit 2 for a pull request GitHub does not have, else 6" waitHelp
-        assertContains "a server error (5xx), a search GitHub cut short or a listing that changed while read" waitHelp
-        assertContains "if the read is still failing when the bound comes, the wait ends with that failure" waitHelp
-        assertContains "(the second before the start of the last poll that read the pull request, or 24 hours" waitHelp
-        assertContains "[watch] bound-seconds, exit 4. SECS is at most 7200; from 600 up, run the call as a" waitHelp
-        assertContains "is the most one foreground tool call may run under the agent's harness), with room" waitHelp
-        assertContains "Without --wait it is refused as a usage error, exit 2" waitHelp
-        gateWaitHelp <- T.unwords . T.words <$> shownHelp ["gate", "wait", "--help"]
-        assertContains "[gate] bound-seconds, exit 4. SECS is at most 7200; from 600 up, run the call as a" gateWaitHelp
+        assertPageLine "docs/use/threads-checks-and-watch.md" "threads" threadsHelp
+    , testCase
+        ( "each checks help: status and classify say what they print, their next command, when to run them, their"
+            <> " page, cost and exits; rerun its one run after classify, its poll and its cost"
+        )
+        $ do
+            checksHelp <- flatHelp ["checks"]
+            assertContains "checks status N after a push and before a merge; checks classify N before any" checksHelp
+            statusHelp <- flatHelp ["checks", "status"]
+            assertContains "Print the head's required checks: a verdict (OK, WARN while one is pending" statusHelp
+            assertContains "FAIL when one is red or the head conflicts with its base)" statusHelp
+            assertContains "its bucket, its name and its details page, then, after a red, a conflicting or a" statusHelp
+            assertContains
+                ( "pending head, or one with no required check registered, the next command on its own line (checks"
+                    <> " classify N, a git merge of the base, watch N --wait)"
+                )
+                statusHelp
+            assertContains "watch N --wait); OK prints none." statusHelp
+            assertContains "Run it after a push and before a merge on pull request N" statusHelp
+            assertContains "One request reads 100 checks; each further 100 adds one" statusHelp
+            assertPageLine "docs/use/threads-checks-and-watch.md" "checks" statusHelp
+            assertContains "Exits: 0 every required check passes or skips, 1 a required check is red, or the" statusHelp
+            assertContains "4 a required check is pending, or none is registered yet." statusHelp
+            assertContains "State files: none" statusHelp
+            statusFlags <- T.unwords . T.words <$> shownHelp ["checks", "status", "--help"]
+            assertContains
+                ( "--all Print the optional checks too, after the required ones, each red one with a job followed"
+                    <> " by its classify line"
+                )
+                statusFlags
+            classifyHelp <- flatHelp ["checks", "classify"]
+            assertContains "Print, for each red required job or for JOB alone, a heading with its class" classifyHelp
+            assertContains "RunnerFailed, Setup, BaseRed, Flaky, Ours or Undecided) and the evidence" classifyHelp
+            assertContains "after a class that allows a rerun, the command to run next is checks rerun" classifyHelp
+            assertContains "Run it before any rerun or fix on a red check of pull request N" classifyHelp
+            assertContains "JOB is the job's name as checks status lists it, in single quotes" classifyHelp
+            assertContains "Each red job adds 2 requests, and each distinct workflow run 3 plus" classifyHelp
+            assertContains "[checks] recent-runs; the figure below is a head with no red job." classifyHelp
+            assertPageLine "docs/use/threads-checks-and-watch.md" "checks" classifyHelp
+            assertContains "Exits: 0 the classification printed." classifyHelp
+            assertContains "State files: checks/<pr>.json" classifyHelp
+            -- The class glosses, the clause order and the rerun-allowed set are the page's.
+            mapM_ (`assertNotContains` classifyHelp) ["tried in this order", "a rerun is allowed for", "##[error]"]
+            rerunHelp <- flatHelp ["checks", "rerun"]
+            assertContains "Run it once, after classify" rerunHelp
+            assertContains "every 5 s for up to 30 s" rerunHelp
+            assertContains "--dry-run runs every pre-check, posts nothing and records nothing; the report" rerunHelp
+            let atMost = "each further poll adds one, at most " <> T.pack (show rerunRequestsAtMost) <> " in all"
+            assertContains atMost rerunHelp
+            rerunRequestsAtMost @?= 9
+            assertContains "State files: checks/<pr>.json" rerunHelp
+    , testCase
+        ( "watch's help: what it prints, its next line, when to run it, its page, kinds, flags, cost, exits and"
+            <> " state file, and no figure"
+        )
+        $ do
+            watchHelp <- flatHelp ["watch"]
+            assertContains "Print what changed on the pull requests N... (none given: the logged-in user's" watchHelp
+            assertNotContains "signed-in" watchHelp
+            assertContains "requests of this repository) since each one's last poll" watchHelp
+            assertContains "first: OK (WARN on the bound), then per pull request one line per item in" watchHelp
+            assertContains "(comment, edited, review, line, thread, head, checks, mergeable, behind, closed," watchHelp
+            assertContains
+                "reopened), and pr update N after a behind item or a mergeable item reading CONFLICTING."
+                watchHelp
+            assertContains "Run it after a push, before a reply, or instead of polling by hand" watchHelp
+            assertContains
+                "A poll costs one request per pull request, one more per further 100 items of one pull request"
+                watchHelp
+            assertContains "and with no N one per 100 open pull requests for the search" watchHelp
+            assertContains "the figure below is one pull request polled once." watchHelp
+            assertPageLine "docs/use/threads-checks-and-watch.md" "watch" watchHelp
+            assertContains
+                ( "Exits: 0 the report printed, 4 the bound elapsed first (the news that did not wake the wait printed,"
+                    <> " the state saved; call again)"
+                )
+                watchHelp
+            assertContains "State files: watch/<pr>.json" watchHelp
+            -- The figures are the page's: the first window, the body's cut, the harness's ceiling.
+            mapM_ (`assertNotContains` watchHelp) ["24 hours", "400", "600"]
+            watchFlags <- T.unwords . T.words <$> shownHelp ["watch", "--help"]
+            assertContains "--since=TIME Widen the window back to TIME, RFC 3339 with a zone" watchFlags
+            assertContains "2026-12-19T03:00:00+05:00); a later TIME changes nothing" watchFlags
+            assertContains "--wait Poll every [watch] poll-seconds until an item not yet reported wakes" watchFlags
+            assertContains "nothing watched is open, or the bound elapses (exit 4; call again)" watchFlags
+            assertContains "--bound=SECS Report after SECS, not the [watch] bound-seconds" watchFlags
+            assertContains
+                ( "its cap and a background call: section \"How to call a wait under the harness's tool timeout\";"
+                    <> " needs --wait"
+                )
+                watchFlags
+            assertContains
+                ( "--wake=RULE "
+                    <> wakeRuleName DecisionsOnly
+                    <> " (the default) or "
+                    <> wakeRuleName EveryEvent
+                    <> "; needs --wait; only required checks are watched"
+                )
+                watchFlags
+            assertContains "what each wakes on: section \"The wake rules\"" watchFlags
+            -- The decisions rule has its one spelling on the cli page and the page; the help names the two rules.
+            mapM_ (`assertNotContains` watchFlags) ["the items an agent acts on", "(any item)", "newly red"]
+            mapM_ (`assertNotContains` watchFlags) ["600", "7200", "run_in_background"]
+    , testCase
+        ( "watch's --bound and gate wait's are one text but for watch's --wait clause and each one's table and"
+            <> " section, and it names the section of its docs/use page for the bound's cap"
+        )
+        $ do
+            watchBound <- boundEntry ["watch"]
+            gateBound <- boundEntry ["gate", "wait"]
+            let watchSection = "How to call a wait under the harness's tool timeout"
+                asGate =
+                    T.replace "; needs --wait" ""
+                        . T.replace "[watch]" "[gate]"
+                        . T.replace watchSection "The three rules under a tool timeout"
+            asGate watchBound @?= gateBound
+            assertContains "its cap and a background call: section \"The three rules under a tool timeout\"" gateBound
     , testCase "each transcript help opens with when to run it, names SESSION, its flags, its exits and its cost" $ do
         groupHelp <- flatHelp ["transcript"]
         assertContains "transcript usage SESSION at a run's close, for the run's cost" groupHelp
@@ -607,8 +724,24 @@ lawTests =
         programHelp <- T.unwords . T.words <$> shownHelp ["--help"]
         assertContains "Every command can exit 2 (the call or the profile is what to fix) or 6" programHelp
         assertContains "a command's own list shows its other exits" programHelp
-        watchSince <- T.unwords . T.words <$> shownHelp ["watch", "--help"]
-        assertContains "2026-12-19T03:00:00+05:00; another form is a usage error, exit 2" watchSince
+    , testCase "the program's help says where a command's contract is and what prints its page" $ do
+        programHelp <- T.unwords . T.words <$> shownHelp ["--help"]
+        assertContains
+            ( "COMMAND --help holds a command's contract (its flags, its argument forms, its exits, its next command,"
+                <> " its request count, its state files and when to run it)"
+            )
+            programHelp
+        assertContains "or, for a group, lists its commands, each with its own help" programHelp
+        assertContains "agent-session-tools page COMMAND prints the command's docs/use page where one" programHelp
+    , testCase
+        ( "the seven helps with a page line name it in one line: watch, checks status, checks classify, threads,"
+            <> " gate wait, scan, pr open"
+        )
+        $ forM_ pagedHelps
+        $ \(path, file, commandWord) -> flatHelp path >>= assertPageLine file commandWord
+    , testCase "the helps that name their own command's page lead with its docs/use page" $
+        forM_ [path | (path, _, _) <- pagedHelps, path `notElem` [["scan"], ["pr", "open"]]] $
+            assertContains "Its docs/use page is docs/use/" <=< flatHelp
     ]
   where
     noCodes = ["its help gives no exit codes (\"Exits: N meaning, ...\")"]
@@ -638,6 +771,29 @@ lawTests =
         ]
     transcriptLists = [("usage", usageExitHelp), ("turns", turnsExitHelp)]
     censusLists = [("scripts", scriptsExitHelp), ("commands", commandsExitHelp)]
+    -- The helps that name a page, each with the page's file and the word page takes for it; each section a
+    -- help names is held to its page by Page.DecisionsTest.
+    threadsPage = "docs/use/threads-checks-and-watch.md"
+    pagedHelps =
+        [ (["watch"], threadsPage, "watch")
+        , (["checks", "status"], threadsPage, "checks")
+        , (["checks", "classify"], threadsPage, "checks")
+        , (["threads"], threadsPage, "threads")
+        , (["gate", "wait"], "docs/use/gate-and-ps.md", "gate")
+        , (["scan"], "docs/use/scan.md", "scan")
+        , (["pr", "open"], "docs/use/scan.md", "scan")
+        ]
+    -- A help's --bound entry as one line, the flag's own word dropped.
+    boundEntry path = do
+        help <- shownHelp $ path <> ["--help"]
+        case [entry | entry <- flagEntries help, any ("--bound" `T.isInfixOf`) $ take 1 entry] of
+            [entry] -> pure $ T.unwords $ drop 1 $ T.words $ T.unwords entry
+            other ->
+                assertFailure $
+                    unwords path
+                        <> ": expected one --bound entry, got "
+                        <> show other
+                        <> "; the help holds one, the text watch and gate wait share (boundHelp)"
 
 
 -- | The pr group's command words, in help order.
@@ -663,6 +819,177 @@ gateWords = ["launch", "run", "wait", "status", "log", "forget"]
 -- | The checks group's command words, in help order.
 checksWords :: [String]
 checksWords = ["status", "classify", "rerun"]
+
+
+-- | The most lines a command's description paragraph may have as cmdargs
+-- renders it (what it prints, its next command, when to run it, its
+-- page, its exits, its request count and its state files). The help is
+-- read whole on every call by the agent that runs the command, so each
+-- line is a cost paid per call. Measured: the description of @watch
+-- --help@ cut to the contract, its next command and its search's cost
+-- kept, 14 lines.
+descriptionLineBudget :: Int
+descriptionLineBudget = 14
+
+
+-- | The most lines one flag entry may have as cmdargs renders it, for the
+-- same reason. Measured: the longest flag entry of @watch --help@ cut to
+-- the contract, 3 lines.
+flagEntryLineBudget :: Int
+flagEntryLineBudget = 3
+
+
+-- | The commands whose help ran past a budget at the base of the change
+-- that set the budgets, less @watch@, @checks status@ and @checks
+-- classify@, which that change cut, and less @gate wait@, whose one long
+-- entry was the @--bound@ text it shares with @watch@, cut with it: each
+-- passes while its help still runs past a budget and fails once it is
+-- within both, so the entry comes off with the cut (the form of
+-- @knownLongLines@ in @ModuleRulesTest@).
+knownLongHelps :: [[String]]
+knownLongHelps =
+    [ ["scan"]
+    , ["checks", "rerun"]
+    , ["pr", "open"]
+    , ["pr", "ready"]
+    , ["pr", "body"]
+    , ["pr", "update"]
+    , ["transcript", "usage"]
+    , ["transcript", "turns"]
+    , ["census", "scripts"]
+    , ["census", "commands"]
+    , ["commit"]
+    , ["mutate"]
+    ]
+
+
+-- | Why the helps break the budgets, given the commands known to run past
+-- them: a command not known whose description paragraph or a flag entry
+-- runs past its budget, one line per part; and a known command whose help
+-- is within both now, so its entry comes off.
+helpBudgetProblems :: [[String]] -> [([String], Text)] -> [Text]
+helpBudgetProblems known = concatMap problemsOf
+  where
+    problemsOf (path, help)
+        | path `elem` known =
+            [name path <> " is within the help budgets now: remove it from knownLongHelps" | null (over help)]
+        | otherwise = map ((name path <> ": ") <>) $ over help
+    name = T.pack . unwords
+    over help =
+        [ "its description paragraph is " <> lineCount described <> descriptionOver
+        | let described = length $ descriptionLines help
+        , described > descriptionLineBudget
+        ]
+            <> [ "its flag entry " <> flagName entry <> " is " <> lineCount (length entry) <> flagEntryOver
+               | entry <- flagEntries help
+               , length entry > flagEntryLineBudget
+               ]
+    flagName entry = maybe "" (T.takeWhile (/= '=')) $ find ("--" `T.isPrefixOf`) $ concatMap T.words $ take 1 entry
+
+
+-- | The help, read as one line, holds the page line's form for the file
+-- and the word given, @FILE, section \"SECTION\"; agent-session-tools page
+-- WORD prints it.@; the check skips SECTION, whose words
+-- "AgentSessionTools.Page.DecisionsTest" holds to the page.
+assertPageLine :: FilePath -> String -> Text -> IO ()
+assertPageLine file commandWord help = do
+    assertContains (T.pack file <> ", section \"") help
+    assertContains ("\"; agent-session-tools page " <> T.pack commandWord <> " prints it.") help
+
+
+-- | The groups the program lists, each by its word: every command path's
+-- first word where the path has a second, once each, in help order.
+groupPaths :: [[String]]
+groupPaths = nub [[groupWord] | groupWord : _ : _ <- programCommands]
+
+
+-- | Why the listings break the one-line rule: a listing whose lines are
+-- more than its commands, named by its words (@the program@ for the
+-- program's help).
+listingProblems :: [([String], Text)] -> [Text]
+listingProblems listings =
+    [ name path
+        <> ": its listing has "
+        <> lineCount listed
+        <> " for "
+        <> T.pack (show listedWords)
+        <> " commands; shorten the wrapped command's summary to one line"
+    | (path, help) <- listings
+    , let listed = length $ listingLines help
+          listedWords = length $ commandWords help
+    , listed /= listedWords
+    ]
+  where
+    name = \case
+        [] -> "the program"
+        path -> T.pack $ unwords path
+
+
+-- | The most characters a cell of the README's command table may hold, so
+-- a row says what its command answers in one clause and where to read on,
+-- never the command's contract. Measured: the longest cell of
+-- @README.md@'s command table when the case was added, the link to
+-- @docs/use/threads-checks-and-watch.md@, 76 characters; that link is the
+-- edge, so a page whose file name is longer than that one's cannot be
+-- linked within it.
+readmeCellLength :: Int
+readmeCellLength = 76
+
+
+-- | The tail of a README cell's length problem.
+readmeCellOver :: Text
+readmeCellOver =
+    " characters, more than readmeCellLength "
+        <> T.pack (show readmeCellLength)
+        <> "; cut it to one clause and where to read on (the contract is the help's, the workflow the page's)"
+
+
+-- | Why the README's command table breaks its rule against the program's
+-- top-level command words: its rows' first cells (each a command in
+-- backticks), in order, are not those words; and a cell runs past
+-- 'readmeCellLength'. The table is the README's first, its header and its
+-- rule line passed over; a README with no table names nothing.
+readmeTableProblems :: [String] -> Text -> [Text]
+readmeTableProblems topLevel readme =
+    [ "README.md's command table names "
+        <> listed (map fst rows)
+        <> "; give it one row per top-level command, in the program help's order: "
+        <> listed (map T.pack topLevel)
+    | map fst rows /= map T.pack topLevel
+    ]
+        <> [ commandWord <> ": a cell of " <> T.pack (show $ T.length cell) <> readmeCellOver
+           | (commandWord, cells) <- rows
+           , cell <- cells
+           , T.length cell > readmeCellLength
+           ]
+  where
+    rows = map rowOf $ drop 2 $ takeWhile ("|" `T.isPrefixOf`) $ dropWhile (not . ("|" `T.isPrefixOf`)) $ T.lines readme
+    rowOf line = case map T.strip $ drop 1 $ T.splitOn "|" $ T.dropWhileEnd (== '|') $ T.strip line of
+        cells@(first' : _) -> (T.filter (/= '`') first', cells)
+        [] -> ("", [])
+    listed = \case
+        [] -> "nothing"
+        names -> T.intercalate ", " names
+
+
+-- | A count of lines, as a budget problem says it: @13 lines@.
+lineCount :: Int -> Text
+lineCount count = T.pack (show count) <> " lines"
+
+
+-- | The tail of a description paragraph's budget problem.
+descriptionOver :: Text
+descriptionOver = ", more than the budget " <> T.pack (show descriptionLineBudget) <> budgetAction
+
+
+-- | The tail of a flag entry's budget problem.
+flagEntryOver :: Text
+flagEntryOver = ", more than the budget " <> T.pack (show flagEntryLineBudget) <> budgetAction
+
+
+-- | What a budget problem asks for, the last words of each.
+budgetAction :: Text
+budgetAction = "; cut the help to its contract and move the workflow to the command's docs/use page"
 
 
 -- | The exit code of an exit, as the help prints it.
@@ -925,6 +1252,13 @@ table =
         , Invocation (Shared (Just $ ProfileName "p") True) $ Mutate MutateOptions {mutantsFile = "m.toml"}
         )
     , (["mu", "m.toml"], plain $ Mutate MutateOptions {mutantsFile = "m.toml"})
+    , (["page", "watch"], plain $ Page $ CommandWord "watch")
+    , (["page", "doctor", "--json"], Invocation (Shared Nothing True) $ Page $ CommandWord "doctor")
+    ,
+        ( ["--profile", "p", "page", "scan"]
+        , Invocation (Shared (Just $ ProfileName "p") False) $ Page $ CommandWord "scan"
+        )
+    , (["pa", "gate"], plain $ Page $ CommandWord "gate")
     ]
   where
     plain = Invocation (Shared Nothing False)
@@ -968,7 +1302,10 @@ helpTests =
                     , "transcript"
                     , "census"
                     , "mutate"
+                    , "page"
                     ]
+                pageHelp <- shown ["page", "--help"]
+                mapM_ (`assertContains` pageHelp) ["--profile=NAME", "--json", " COMMAND"]
                 mutateHelp <- T.unwords . T.words <$> shown ["mutate", "--help"]
                 mapM_ (`assertContains` mutateHelp) ["--profile=NAME", "--json", "FILE"]
                 -- The help's worktree and logs paths are the builders', so neither can drift from the code.
@@ -1032,7 +1369,7 @@ modePaths =
         <> map (\commandWord -> ["transcript", commandWord]) transcriptWords
         <> [["census"]]
         <> map (\commandWord -> ["census", commandWord]) censusWords
-        <> [["commit"], ["mutate"]]
+        <> [["commit"], ["mutate"], ["page"]]
 
 
 -- | Each validated flag and argument refuses a bad value, naming it;
@@ -1131,7 +1468,11 @@ refusals =
         "--title: not a title: it is empty"
         ["pr", "open", "--title", " ", "--body", "b"]
         open'
-    , refused "p is ambiguous between ps and pr, in the help's order" "ambiguous command p; it begins ps, pr" ["p"] []
+    , refused
+        "p is ambiguous between ps, pr and page, in the help's order"
+        "ambiguous command p; it begins ps, pr, page"
+        ["p"]
+        []
     , refused "an empty --body names it" "--body: give a value" ["pr", "open", "--title", "T", "--body", ""] open'
     , refused
         "--base with a space names it"
@@ -1232,6 +1573,14 @@ refusals =
     , refused "mutate needs FILE" "give FILE, the mutants file" ["mutate"] ["mutate"]
     , refused "mutate refuses an empty FILE" "FILE is the mutants file's path, not an empty" ["mutate", ""] ["mutate"]
     , refused "mutate takes one FILE" "other" ["mutate", "m.toml", "other"] ["mutate"]
+    , refused "page needs COMMAND" "give COMMAND, a command's word as the program's help lists it" ["page"] ["page"]
+    , refused "page takes one COMMAND" "status" ["page", "checks", "status"] ["page"]
+    , refused
+        "page refuses a COMMAND that is not a word's form (a space in it)"
+        "COMMAND is one command's word (lower-case letters, digits and dashes), not checks status"
+        ["page", "checks status"]
+        ["page"]
+    , refused "page refuses an empty COMMAND" "give COMMAND" ["page", ""] ["page"]
     ]
   where
     usage' = ["transcript", "usage"]
@@ -1287,6 +1636,7 @@ invocations = do
             , CensusCommands . CommandsOptions <$> Gen.list (Range.linear 0 3) sessionRefs
             , CommitPaths <$> (CommitOptions <$> word <*> Gen.nonEmpty (Range.linear 1 3) word)
             , Mutate . MutateOptions <$> word
+            , Page . CommandWord . T.pack <$> commandWordText
             ]
     profile <- Gen.maybe $ ProfileName . T.pack <$> word
     json <- Gen.bool
@@ -1341,6 +1691,9 @@ invocations = do
                     ]
             ]
     turnCounts = TurnCount <$> Gen.int (Range.linear 1 999)
+    -- A command's word: a lower-case letter, then lower-case letters,
+    -- digits and dashes, as page takes one.
+    commandWordText = (:) <$> Gen.lower <*> Gen.string (Range.linear 0 12) (Gen.element $ ['a' .. 'z'] <> "0123456789-")
 
 
 -- | The arguments that say this invocation, flags in their long form,
@@ -1406,6 +1759,7 @@ render invocation =
         CensusCommands options -> ["census", "commands"] <> map sessionWord options.sessions
         CommitPaths options -> ["commit", "--message-file", options.messageFile, "--"] <> NE.toList options.paths
         Mutate options -> ["mutate", options.mutantsFile]
+        Page commandWord -> ["page", T.unpack commandWord.unCommandWord]
     withCommand options =
         [T.unpack options.name.unGateName, "--", options.command.program] <> map T.unpack options.command.arguments
     sessionWord = \case

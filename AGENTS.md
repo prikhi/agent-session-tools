@@ -273,7 +273,7 @@ read its file too, where the rules and facts of that topic live.
 | the layers; a module; an effect and its interpreters; a failure, error or refusal type; a module's header | `docs/agents/architecture.md` | `src/`, `app/`, `.hlint.yaml`, `test/ModuleRulesTest.hs`, `docs/agents/architecture.md` |
 | a command's flags, its output, its messages, its exit codes, how it waits, a write, or a state file | `docs/agents/cli.md` | `src/`, `app/`, `docs/use/`, `README.md`, `profiles/`, `.githooks/`, `.github/`, `docs/agents/cli.md` |
 | a haddock, a name, a comment, a doc | `docs/agents/writing.md` | every path |
-| a test case; a fake interpreter; a fixture or a golden | `docs/agents/testing.md` | `test/`, `.hlint.yaml`, `profiles/`, `package.yaml`, `flake.nix`, `docs/agents/testing.md` |
+| a test case; a fake interpreter; a fixture or a golden | `docs/agents/testing.md` | `test/`, `.hlint.yaml`, `profiles/`, `README.md`, `docs/use/`, `package.yaml`, `flake.nix`, `docs/agents/testing.md` |
 | starting or closing a run: the pickup and the handoff, the review round, the pull request body, the close | `docs/agents/process.md` | every change |
 | a brief: the text a session hands an agent it delegates to, a builder lane (which edits the tree) or a reader (which reviews it) | `docs/agents/briefs.md` | this file, `docs/agents/briefs.md`, `docs/agents/process.md` |
 | a practice, a limit, a row or a line of this file or of `docs/agents/` | `docs/agents/decisions.md`, then add your entry there | this file, `docs/agents/` |
@@ -320,9 +320,14 @@ hlint run the suite's checks take (testing), `profiles/` the example
 profile, the suite's fixture (testing) and every key a command reads
 (cli), and `.githooks/` the pre-push hook's `scan` (cli);
 `test/ModuleRulesTest.hs`, inside `test/`, marks architecture too, since
-it holds the module rules. `docs/use/` and `README.md` mark cli, since
-they show a command's flags, output and exits to the sessions and people
-who use it. `AGENTS.md` and `docs/agents/process.md` mark the briefs
+it holds the module rules. `docs/use/` marks cli, since its pages show a
+command's output, exits and workflow to the sessions that use it, and
+testing, since the suite reads them (the files the suite reads:
+`docs/agents/testing.md`, The suite, as it is); `README.md` marks cli,
+since its command table says what each command answers and where to read
+on, one row per top-level command of the program's help
+(`programCommands`), and testing, since the suite reads it (the same
+list). `AGENTS.md` and `docs/agents/process.md` mark the briefs
 page, since its templates quote this file's laws and the process page's
 rules. `.github/` marks cli, since CI runs `scan`. `package.yaml` and
 `flake.nix` mark testing, since the testing page holds the suite's stanza
@@ -539,8 +544,8 @@ Checked by: the suite; review.
   bullet below), and the rewording of the commits `pr update`'s check
   names, which the command makes no push for (the attribution bullet of
   the Output group). The "never a bare `git commit --amend`" of
-  `commit`'s help, of the `commit` bullet of `docs/agents/cli.md` and of
-  the README speaks of a commit `commit` made (the recovery after
+  `commit`'s help and of the `commit` bullet of `docs/agents/cli.md`
+  speaks of a commit `commit` made (the recovery after
   `commit`'s exit 5), so this law and that line do not conflict.
 - A commit names its files (an explicit pathspec), never the whole index; a
   rename commit names both paths. Three exceptions take no pathspec.
@@ -574,8 +579,8 @@ Checked by: the suite; review.
 - A gate's output is written whole to a file with its raw exit, under
   `set -o pipefail`; never cut with `head` while it runs.
 - The gate matches what the diff can break: a doc change runs the doc lint,
-  a module change the build and the suite, a build-file change the check
-  that alone can catch it.
+  and a page the suite reads runs the suite too; a module change the build
+  and the suite; a build-file change the check that alone can catch it.
 - A regeneration is verified by a diff of the artifact; one such check is
   hpack freshness (Checks, below).
 - Files of the tree are edited with the harness's edit tools, never sed
@@ -842,7 +847,10 @@ The rules in full, with the exit table, are in `docs/agents/cli.md`.
 - Nothing internal in the tree: no internal hostname, company name,
   repository `owner/name`, check name, bot login, ticket id or person, in code,
   tests, fixtures, docs, commit messages or examples; every such value is
-  profile data on the machine.
+  profile data on the machine; a value the repository already makes
+  public (the README's Install section, the package file's author field)
+  is not internal, and a `docs/use/` page's quoted output may carry the
+  repository's name, its owner's login and its check names.
 
 Checked by: the render tests; one test case per output law; `scan`.
 
@@ -891,9 +899,9 @@ the one-home law line; the audit; the required checks on master.
 
 ```
 AGENTS.md                   this file
-README.md                   the introduction for people: purpose, install, license
+README.md                   the introduction for people: purpose, the command table, install, license
 docs/agents/                the topic files of the table above
-docs/use/                   the pages for a session using the tool, not changing it: gate-and-ps.md (one session with real output, the rules a session needs, where the files are)
+docs/use/                   the pages for a session using the tool, not changing it: gate-and-ps.md (one session with real output, the rules a session needs, where the files are); threads-checks-and-watch.md (one session on a staged pull request, the wake rules, the classes, the next command after each verdict); scan.md (the way out when scan finds no merge base)
 LICENSE                     GPL-3.0-or-later
 package.yaml                hpack's input; agent-session-tools.cabal is generated from it and committed
 agent-session-tools.cabal   generated; the hpack check fails when it is stale
@@ -934,7 +942,9 @@ leaves are under `Pull`).
   - a constructor of the `Command` sum (`AgentSessionTools.Cli.Types`)
     carrying the command's options as a record;
   - the command's cmdargs spec in the group's `AgentSessionTools.Cli.<Group>`
-    module: its help text, its flags and arguments, its exit list, tied to
+    module: its summary (the one line a listing, the program's help or its
+    group's, shows after its word), its help text, its flags and
+    arguments, its exit list, tied to
     the report's exit function by tests, the request count (API requests
     per run) as a constant with a test against the fakes' call count (a
     group may keep a command's help text, and its exit lists and counts,
@@ -955,7 +965,15 @@ leaves are under `Pull`).
     plus the dispatch-table line in `Console.AgentSessionTools.Main`;
   - a row in the parse table (`AgentSessionTools.CliTest`); a golden for the
     `--json` form; a header haddock per new module, its first line the
-    module's map entry.
+    module's map entry;
+  - for a new top-level command, a row in the README's command table
+    (the command, the question it answers, where to read on), which
+    `CliTest`'s README case holds to the program's top-level commands
+    (`programCommands`);
+  - for a command with a `docs/use/` page, its word's row in `pageTable`
+    (`AgentSessionTools.Page.Internal.Table`) and the page line in its
+    help (`pageLine`), which `Page.DecisionsTest` ties to the page's file
+    and its headings.
 - An endpoint (a new read of the API): a constructor in one of the effects
   under `AgentSessionTools.GitHub.Effect.*` (`Pulls`, `Activity`), or a new
   one; its case in the real interpreter over
@@ -1013,11 +1031,15 @@ leaves are under `Pull`).
   `hpack` has not seen); `hlint app src test`; `markdownlint-cli2` for
   the docs. A builder lane whose write set is Markdown files alone (the
   pages of `AGENTS.md` and `docs/agents/`, `docs/use/`, `README.md` and
-  the decisions log's entries) runs `markdownlint-cli2` alone as its dev
-  loop. It also runs `hpack`, and reads the `.cabal` diff, whenever it
-  adds, removes or renames a file under `package.yaml`'s globs, since the
+  the decisions log's entries) runs `markdownlint-cli2` as its dev loop,
+  and also the build and the suite when its write set holds a `docs/use/`
+  page or `README.md`, which the suite reads (the files the suite reads:
+  `docs/agents/testing.md`, The suite, as it is). Every such lane also
+  runs `hpack`, and reads the `.cabal` diff, whenever it adds,
+  removes or renames a file under `package.yaml`'s globs, since the
   `extra-doc-files` key lists `AGENTS.md` and `docs/agents/*.md` and the
-  `.cabal` file names each page. The flake check whole stays its gate, as
+  `data-files` key `docs/use/*.md`, and the `.cabal` file names each
+  page. The flake check whole stays its gate, as
   every lane's; every other lane keeps the whole loop.
 - The pre-push hook (`.githooks/pre-push`) runs `scan` (the private-terms
   scan over the tracked files and the commits about to leave, their messages

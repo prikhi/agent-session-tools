@@ -1,5 +1,9 @@
-{- | The @watch@ spec: its help, its one exit list, its request count,
-and its state file as the help names it ('watchStateFileHelp'). The
+{- | The @watch@ spec: its summary and its help, cut to what it prints, its
+next line, when to run it, its cost, its page, its flags, its exits and
+its state file (the wake rules, the first window's length, the body's
+cut in text and how to call a wait are on the page), its one exit list,
+its request count, and its state file as the help names it
+('watchStateFileHelp'). The
 choices here: the numbers are the spec's rest argument (watch has no
 positional one), zero or more, each through the shared pull number
 parser; @--since TIME@ is RFC 3339 with a zone (@Z@ or an offset),
@@ -28,6 +32,7 @@ import AgentSessionTools.Cli.Internal.Spec
     , Spec (..)
     , boundHelp
     , leaf
+    , pageLine
     , parseBoundFlag
     , parseSince
     , sinceForms
@@ -37,16 +42,13 @@ import AgentSessionTools.Cli.Internal.Spec
 import AgentSessionTools.Cli.Types (Command (..), WatchOptions (..))
 import AgentSessionTools.Exit (Exit (..))
 import AgentSessionTools.GitHub.Effect.Activity (getActivityRequests)
-import AgentSessionTools.GitHub.Types (PullNumber, Seconds (..))
-import AgentSessionTools.Profile (harnessCeiling)
+import AgentSessionTools.GitHub.Types (PullNumber, Seconds)
+import AgentSessionTools.Page.Types (UsePage (..))
 import AgentSessionTools.Watch.Types
     ( WaitMode (..)
     , WaitSettings (..)
     , WakeRule (..)
-    , bodyCutLength
-    , firstWindowHours
     , parseWakeRule
-    , wakeRuleHelp
     , wakeRuleName
     )
 
@@ -57,48 +59,18 @@ watch =
     leaf
         Spec
             { name = "watch"
+            , summary = "Print what changed on pull requests N, or on yours by default"
             , help =
-                "Run it after a push, before a reply, or instead of polling by hand; then threads N before a reply, "
-                    <> "checks classify N on a red check, pr update N on a pull request behind its base or in "
-                    <> "conflict. Print what changed on the pull requests N... (none "
-                    <> "given: the signed-in "
-                    <> "user's open pull requests of this repository) since each one's last poll that read it, "
-                    <> show firstWindowHours
-                    <> " hours back on its first poll, or since TIME (--since: RFC 3339 with a zone, "
-                    <> sinceForms
-                    <> "; the window starts at TIME when that is earlier than its own start, never later, and the "
-                    <> "next plain call starts at the second before this call's last poll that read the pull "
-                    <> "request): a verdict first (WARN when "
-                    <> "the bound elapsed, else OK), then per pull request a '== #N TITLE' heading and one line per "
-                    <> "item in time order, "
-                    <> "its kind as one word: comment (a new one), edited (a comment by one of the profile's [watch] "
-                    <> "bots, edited; a human's edit is not an item), review, line (a line comment), thread "
-                    <> "(resolved or unresolved), head (the head moved), checks (the required checks' summary), "
-                    <> "mergeable (MERGEABLE or CONFLICTING), behind (GitHub's merge state BEHIND, the base named; "
-                    <> "once per head: a new head still behind is reported again, the same head is not, so a second "
-                    <> "--wait on it neither prints the item nor wakes), closed, merged, reopened; a behind item and a "
-                    <> "CONFLICTING one are each followed by a next line naming pr update N; a body as an indented "
-                    <> "block cut to "
-                    <> show bodyCutLength
-                    <> " characters (whole under --json). Each item prints once: the state file records what was "
-                    <> "reported. A pull request's first poll prints the required checks' summary, the mergeable "
-                    <> "value and a BEHIND merge state as they stand (every red then newly red), so a wait on settled "
-                    <> "checks ends on that "
-                    <> "poll; the head and the threads print only when they changed since a poll before. --wait "
-                    <> "polls every poll-seconds of the profile's [watch] table until an item wakes it, no watched "
-                    <> "pull request is open, or the bound (the table's bound-seconds, or --bound) elapses: --wake "
-                    <> decisions
-                    <> " (the default) ends the wait on "
-                    <> T.unpack (wakeRuleHelp DecisionsOnly)
-                    <> "; --wake "
-                    <> everyEvent
-                    <> " ends it on "
-                    <> T.unpack (wakeRuleHelp EveryEvent)
-                    <> "; news that did not wake it is held and printed with the report that ends the wait. The "
-                    <> "request count per run below is the floor: one pull request, one poll. 1 request per watched "
-                    <> "pull request per poll, plus 1 per further 100 comments, reviews, threads, timeline items or "
-                    <> "checks of a pull request (a wide --since reads more), plus 1 per 100 open pull requests when "
-                    <> "no number is given; --wait repeats the poll every poll-seconds."
+                "Print what changed on the pull requests N... (none given: the logged-in user's open pull "
+                    <> "requests of this repository) since each one's last poll, or over a fixed window back on its "
+                    <> "first: OK (WARN on the bound), then per pull request one line per item in time order "
+                    <> "(comment, edited, review, line, thread, head, checks, mergeable, behind, closed, merged, "
+                    <> "reopened), and pr update N after a behind item or a mergeable item reading CONFLICTING. Run "
+                    <> "it after a push, before a reply, or instead of polling by hand. A poll costs one request per "
+                    <> "pull request, one more per further 100 items of one pull request, and with no N one per 100 "
+                    <> "open pull requests for the search; the "
+                    <> "figure below is one pull request polled once. Its docs/use page is "
+                    <> pageLine ThreadsChecksAndWatchPage "What a first poll prints" "watch"
             , exits = watchExitHelp
             , requests = watchRequests
             , stateFiles = watchStateFileHelp
@@ -107,53 +79,32 @@ watch =
                 [ valued
                     ["since"]
                     "TIME"
-                    ( "Start a window at TIME when that is earlier than its own start (the second before the "
-                        <> "start of the last poll that read the pull request, or "
-                        <> show firstWindowHours
-                        <> " hours back on a first poll); a later TIME leaves the window as it is. RFC 3339 with a "
-                        <> "zone, "
+                    ( "Widen the window back to TIME, RFC 3339 with a zone ("
                         <> sinceForms
-                        <> "; another form is a usage error, exit 2"
+                        <> "); a later TIME changes nothing"
                     )
                     parseSince
                     withSinceFlag
                 , switch
                     ["wait"]
-                    ( "Poll until an item wakes the wait or the bound elapses (exit 4 on the bound; call again); a "
-                        <> "poll that finds no watched pull request open ends it at once, exit 0. Call it as one "
-                        <> "foreground command with your command timeout at the ceiling ("
-                        <> show (harnessCeiling.unSeconds * 1000)
-                        <> " ms) and a bound that leaves room for the last poll's reads, or, with --bound at or over "
-                        <> show harnessCeiling.unSeconds
-                        <> ", as one background command (a Bash call with run_in_background, or a REPL command with "
-                        <> "a timeout of a few seconds, past which the harness moves it to the background), whose end "
-                        <> "the harness reports. Under --wait a read that fails for the network, a server "
-                        <> "error (5xx), a search GitHub cut short or a listing that changed while read is read again "
-                        <> "at the next poll; if the read is still failing when the bound comes, the wait ends with "
-                        <> "that failure, exit 6, printing and saving nothing, and a later call reads again from the "
-                        <> "state saved before. Any other failure, a rate limit the request layer did not wait out "
-                        <> "among them (its stop line names GitHub's wait), ends the wait at once, exit 2 for a pull "
-                        <> "request GitHub does not have, else 6, printing and saving nothing"
+                    ( "Poll every [watch] poll-seconds until an item not yet reported wakes the wait, nothing "
+                        <> "watched is open, or the bound elapses (exit 4; call again)"
                     )
                     withWait
                 , valued
                     ["bound"]
                     "SECS"
-                    ("With --wait: " <> boundHelp "watch" <> " Without --wait it is refused as a usage error, exit 2")
+                    (boundHelp "watch" "How to call a wait under the harness's tool timeout" <> "; needs --wait")
                     parseBoundFlag
                     withBound
                 , valued
                     ["wake"]
                     "RULE"
-                    ( "With --wait: which items end the wait, "
-                        <> decisions
-                        <> " ("
-                        <> T.unpack (wakeRuleHelp DecisionsOnly)
-                        <> ") or "
+                    ( decisions
+                        <> " (the default) or "
                         <> everyEvent
-                        <> " ("
-                        <> T.unpack (wakeRuleHelp EveryEvent)
-                        <> "). Without --wait it is refused as a usage error, exit 2"
+                        <> "; needs --wait; only required checks are watched; what each wakes on: section \"The wake "
+                        <> "rules\""
                     )
                     parseWake
                     withWake
@@ -291,6 +242,9 @@ watchRequests = getActivityRequests
 -- can return.
 watchExitHelp :: [(Exit, String)]
 watchExitHelp =
-    [ (Done, "the report printed (the news, nothing new, a wait its event ended, or a wait with nothing open)")
-    , (NotFinished, "the bound elapsed first (the held news printed, the state saved; call again)")
+    [ (Done, "the report printed")
+    ,
+        ( NotFinished
+        , "the bound elapsed first (the news that did not wake the wait printed, the state saved; call again)"
+        )
     ]

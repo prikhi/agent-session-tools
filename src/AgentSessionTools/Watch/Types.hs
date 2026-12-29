@@ -4,7 +4,7 @@ the exit ('watchExit') both read; the news ('PullNews', 'NewsItem',
 'NewsEvent' with the one word the text form prints for each kind,
 'kindWord', and the record each kind carries); the option sums the
 command line builds ('WaitMode', 'WaitSettings', 'WakeRule' with its
-spelling, its parser and its help); why @watch@ failed ('WatchError')
+spelling and its parser); why @watch@ failed ('WatchError')
 with its exit function; the constants with their reasons
 ('bodyCutLength', 'firstWindowHours'); and the next command a report or
 a stop line names ('watchWaitNext', 'watchWaitSetNext'). The state file
@@ -33,7 +33,6 @@ module AgentSessionTools.Watch.Types
     , WaitSettings (..)
     , WakeRule (..)
     , wakeRuleName
-    , wakeRuleHelp
     , parseWakeRule
 
       -- * Errors
@@ -376,8 +375,8 @@ data WaitSettings = WaitSettings
 
 -- | Which items end a wait; the spelling is the flag's value.
 data WakeRule
-    = -- | @decisions@, the default: the items an agent acts on
-      -- ('wakeRuleHelp' lists them).
+    = -- | @decisions@, the default: the items an agent acts on (the cli
+      -- page's Waiting section lists them).
       DecisionsOnly
     | -- | @all@: any item.
       EveryEvent
@@ -389,19 +388,6 @@ wakeRuleName :: WakeRule -> Text
 wakeRuleName = \case
     DecisionsOnly -> "decisions"
     EveryEvent -> "all"
-
-
--- | The items a wake rule ends a wait on, as the help says them: under
--- @decisions@ a review approving or requesting changes, the required
--- checks all passing or skipping, a check newly red, a conflict, the
--- pull request behind its base, a close or a merge; under @all@ any
--- item.
-wakeRuleHelp :: WakeRule -> Text
-wakeRuleHelp = \case
-    DecisionsOnly ->
-        "a review approving or requesting changes, the required checks all passing or skipping, a check newly red, "
-            <> "a conflict, the pull request behind its base, a close or a merge"
-    EveryEvent -> "any item"
 
 
 -- | A wake rule from @--wake@'s spelling; 'Nothing' for any other text.

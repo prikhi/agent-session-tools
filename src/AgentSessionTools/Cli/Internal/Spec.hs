@@ -1,13 +1,19 @@
 {- | The command line's machinery over cmdargs' Explicit interface: a
 'Node' is a command ('leaf', from its 'Spec') or a group of them
-('group'); every command takes the shared flags, @--help@ and
+('group'), named by its own word ('nodeWord'), a group told by
+'isGroupNode'; every command takes the
+shared flags, @--help@ and
 @--version@, and a group takes the shared flags before its command word
-and carries them into the command. A command's help is built from its
-spec ('commandHelp'): what it does, then its exit codes from the spec's
-own list, its request count and the state files it reads; 'toolVersion'
+and carries them into the command. A listing (the @Commands:@ block of
+the program's help or of a group's help) shows each command and group
+by its word and its summary, one line each; a command's own help is
+built from its spec ('commandHelp'): what it does, then its exit codes
+from the spec's own list, its request count and the state files it
+reads; 'toolVersion'
 is the text @--version@ prints. A flag is built by 'switch' (yes or no)
 or 'valued' (a value through a 'Parse'); 'nonEmptyText' is the 'Parse'
-of a text that is not empty. Three shared parses live here: 'parseBoundFlag',
+of a text that is not empty; 'pageLine' is the tail of the line a help
+names a @docs/use/@ page in. Three shared parses live here: 'parseBoundFlag',
 a wait's @--bound SECS@ (at most 'longestBound') with its help
 ('boundHelp'); 'parseSince',
 the parse of a @--since TIME@ flag, RFC 3339 with a zone, with the two
@@ -20,6 +26,8 @@ module AgentSessionTools.Cli.Internal.Spec
     , Spec (..)
     , leaf
     , group
+    , nodeWord
+    , isGroupNode
     , commandHelp
     , Parse
     , valued
@@ -28,6 +36,7 @@ module AgentSessionTools.Cli.Internal.Spec
     , parseBoundFlag
     , longestBound
     , boundHelp
+    , pageLine
     , parseSince
     , sinceForms
     , parseSessionRaw
@@ -70,17 +79,19 @@ import Data.Text qualified as T
 import AgentSessionTools.Cli.Types (Command, CommandLineError (..), Invocation (..), Parsed (..), Shared (..))
 import AgentSessionTools.Exit (Exit, exitCode)
 import AgentSessionTools.GitHub.Types (Seconds (..))
-import AgentSessionTools.Profile (ProfileName (..), harnessCeiling)
+import AgentSessionTools.Page.Types (UsePage, usePageFile)
+import AgentSessionTools.Profile (ProfileName (..))
 import AgentSessionTools.Transcript.Types (SessionRef, parseSessionRef)
 import Paths_agent_session_tools (version)
 
 
--- | A command or a group of commands. 'shape' is its mode for listings
--- and help, named by its own word; 'parse' reads the arguments after its
--- word, given the shared options read so far and the words before it.
+-- | A command or a group of commands. 'shape' is its mode for listings,
+-- named by its own word and holding its summary; 'parse' reads the
+-- arguments after its word, given the shared options read so far and
+-- the words before it, and builds the mode its own help comes from.
 data Node = Node
     { shape :: Mode ()
-    -- ^ The mode, for listings and help.
+    -- ^ The mode a listing shows: the word and the summary.
     , parse :: Shared -> [String] -> [String] -> Either CommandLineError Parsed
     -- ^ The parser: the shared options so far, the words before this
     -- node's, the arguments after it.
@@ -93,6 +104,9 @@ data Node = Node
 data Spec b = Spec
     { name :: Name
     -- ^ The command's word.
+    , summary :: Help
+    -- ^ The one line a listing shows after the word: what the command
+    -- answers, in one clause.
     , help :: Help
     -- ^ What the command does, in a sentence or two.
     , exits :: [(Exit, Help)]
@@ -147,14 +161,18 @@ noShared :: Shared
 noShared = Shared {profile = Nothing, json = False}
 
 
--- | A command's node. Every error carries the command's words; @--help@
--- wins over a missing value, and over a refused argument, because
--- nothing is required until 'finish'; a refused argument is reported
--- in the parser's words alone.
+-- | A command's node. A listing shows its summary; its own @--help@ shows
+-- its whole help, from the mode 'parse' builds. Every error carries the
+-- command's words; @--help@ wins over a missing value, and over a
+-- refused argument, because nothing is required until 'finish'; a
+-- refused argument is reported in the parser's words alone.
 leaf :: Spec b -> Node
 leaf spec = Node {shape, parse}
   where
-    shape = remap2 (const ()) (const $ startLine noShared spec) $ commandMode spec noShared [spec.name]
+    shape =
+        (remap2 (const ()) (const $ startLine noShared spec) $ commandMode spec noShared [spec.name])
+            { modeHelp = spec.summary
+            }
     parse shared before argv = first (CommandLineError (drop 1 before <> [spec.name])) $ do
         line <- process (commandMode spec shared $ before <> [spec.name]) argv
         case (line.shown, line.refused) of
@@ -230,17 +248,19 @@ commandHelp spec =
         ExitFailure number -> number
 
 
--- | A group: its word, help, the message when no command follows, and
--- its commands. The first word that is not a flag, nor a shared flag's
+-- | A group: its word, its summary (the one line a listing shows after
+-- the word), its help, the message when no command follows, and its
+-- commands. The first word that is not a flag, nor a shared flag's
 -- value, picks a command (by its word, or a unique prefix of it); the
 -- shared flags before it are read at the group and carried into the
 -- command, so @--json doctor@ and @doctor --json@ say the same. With no
--- command word the group's own flags are read: help, the version, or
--- the message that a command is missing.
-group :: Name -> Help -> String -> [Node] -> Node
-group name help noCommandProblem children =
-    Node {shape = remap2 (const ()) (const $ GroupLine noShared Nothing) $ groupMode noShared [name], parse}
+-- command word the group's own flags are read: help (its help, then
+-- each command's word and summary), the version, or the message that a
+-- command is missing.
+group :: Name -> Help -> Help -> String -> [Node] -> Node
+group name summary help noCommandProblem children = Node {shape, parse}
   where
+    shape = (remap2 (const ()) (const $ GroupLine noShared Nothing) $ groupMode noShared [name]) {modeHelp = summary}
     parse shared before argv = case commandWordAt mode argv of
         Nothing ->
             atGroup argv >>= \line -> case line.shown of
@@ -266,10 +286,7 @@ group name help noCommandProblem children =
                 [] -> Left $ usage $ "unknown command " <> word <> "; give one of: " <> known
                 several ->
                     Left $ usage $ "ambiguous command " <> word <> "; it begins " <> intercalate ", " (map fst several)
-    -- A mode's name is its whole path ("agent-session-tools doctor"); the
-    -- child's own word is the last.
-    named = [(ownWord child, child) | child <- children]
-    ownWord child = fromMaybe "" $ listToMaybe child.shape.modeNames >>= listToMaybe . reverse . words
+    named = [(nodeWord child, child) | child <- children]
     known = intercalate ", " $ map fst named
     groupMode shared commandWords = self
       where
@@ -289,6 +306,20 @@ group name help noCommandProblem children =
     oneMode = \case
         HelpFormatDefault -> HelpFormatOne
         other -> other
+
+
+-- | A node's own word: the last word of its mode's name, which is its
+-- whole path. From the mode named @agent-session-tools checks@ it is
+-- @checks@.
+nodeWord :: Node -> Name
+nodeWord node = fromMaybe "" $ listToMaybe node.shape.modeNames >>= listToMaybe . reverse . words
+
+
+-- | Whether a node is a group: its listing mode holds its commands' modes,
+-- where a command's holds none. From @checks@ it is true; from @doctor@,
+-- false.
+isGroupNode :: Node -> Bool
+isGroupNode node = not $ null $ groupUnnamed node.shape.modeGroupModes
 
 
 -- | The index of the command word in the arguments: the first word that
@@ -365,8 +396,9 @@ nonEmptyText = \case
 -- | A wait's @--bound SECS@: not empty, then whole seconds from 1 to
 -- 'longestBound', the first clause that fits winning; the one parse
 -- @gate wait@ and @watch@ share. A bound at or over the harness's
--- ceiling ('harnessCeiling') is taken, since a background command runs
--- past it, and the help says so ('boundHelp'); the profile's
+-- ceiling ('AgentSessionTools.Profile.harnessCeiling') is taken, since a background command runs
+-- past it, and the command's @docs/use/@ page says so (its help points
+-- there: 'boundHelp'); the profile's
 -- @bound-seconds@ keys keep the ceiling's rule
 -- ('AgentSessionTools.Profile.parseBound'), since a plain call is a
 -- foreground one. From @600@ it is 600 s; from @7201@, a refusal naming
@@ -394,33 +426,38 @@ longestBound :: Seconds
 longestBound = Seconds 7200
 
 
+-- | The tail of the line a help names a @docs/use/@ page in, the same
+-- form in every help that names one: the page's file ('usePageFile'), the
+-- section the help's reader wants, named as a section of it, and the
+-- @page@ command that prints the page, by the word given; the help writes
+-- the lead. From 'ScanPage', @When scan finds no merge base@ and @scan@ it
+-- is @docs/use/scan.md, section \"When scan finds no merge base\";
+-- agent-session-tools page scan prints it.@
+pageLine :: UsePage -> String -> String -> Help
+pageLine usePage section commandWord =
+    usePageFile usePage
+        <> ", section \""
+        <> section
+        <> "\"; agent-session-tools page "
+        <> commandWord
+        <> " prints it."
+
+
 -- | The help of a wait's @--bound SECS@, for the command whose profile
--- table (@gate@ or @watch@) holds the default: the one text @gate wait@
--- and @watch@ share. From @gate@ it opens @Report after this many
--- seconds instead of the profile's [gate] bound-seconds, exit 4.@.
-boundHelp :: String -> Help
-boundHelp table =
-    "Report after this many seconds instead of the profile's ["
+-- table (@gate@ or @watch@) holds the default, and the section of the
+-- command's @docs/use/@ page that gives the bound's cap ('longestBound',
+-- past which a bound is refused) and when a wait runs in the background:
+-- the one text @gate wait@ and @watch@ share, with no figure of a limit.
+-- From @gate@ and @The three rules under a tool timeout@ it is @Report
+-- after SECS, not the [gate] bound-seconds; its cap and a background call:
+-- section \"The three rules under a tool timeout\"@.
+boundHelp :: String -> String -> Help
+boundHelp table section =
+    "Report after SECS, not the ["
         <> table
-        <> "] bound-seconds, exit 4. SECS is at most "
-        <> longest
-        <> "; from "
-        <> ceiling'
-        <> " up, run the call as a background command, a Bash call with run_in_background or a REPL "
-        <> "command with a timeout of a few seconds, past which the harness moves it to the background "
-        <> "and reports its end; under "
-        <> ceiling'
-        <> ", as one foreground command with the command timeout at "
-        <> show (harnessCeiling.unSeconds * 1000)
-        <> " ms ("
-        <> ceiling'
-        <> " s is the most one foreground tool call may run under the agent's harness), with room left "
-        <> "for the wait's last read; more than "
-        <> longest
-        <> " is a usage error, exit 2."
-  where
-    ceiling' = show harnessCeiling.unSeconds
-    longest = show longestBound.unSeconds
+        <> "] bound-seconds; its cap and a background call: section \""
+        <> section
+        <> "\""
 
 
 -- | The two forms a @--since TIME@ takes, as its help and its refusal

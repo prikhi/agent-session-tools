@@ -28,6 +28,10 @@ extra-source-files:
     - test/fixtures/transcript/*
     - test/fixtures/transcript/example-session/subagents/*
     - test/fixtures/transcript/census-session/subagents/*
+# The docs/use pages ship with the binary: the page command reads each from
+# the data directory Paths_agent_session_tools.getDataDir names.
+data-files:
+    - docs/use/*.md
 
 
 language: GHC2024

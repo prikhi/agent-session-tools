@@ -1,16 +1,21 @@
 {- | The program's shape read from its own @--help@, as an agent reads
-it: every command the help lists, each group's help opened in turn, and
-the long flags each help names. The command-line tests and the module
-rules count the command words and the flags from here, so the budgets
-are checked against what the help prints, not against the parser's
-internals.
+it: every command the help lists, each group's help opened in turn, the
+long flags each help names, a help's description paragraph and its flag
+entries as rendered, and a listing's lines (the @Commands:@ block of the
+program's help or of a group's help). The command-line tests and the
+module rules count the command words and the flags from here, and the
+help budget measures a help's parts from here, so the budgets are checked
+against what the help prints, not against the parser's internals.
 -}
 module AgentSessionTools.HelpText
     ( helpOf
     , programCommands
     , commandWords
+    , listingLines
     , flagWords
     , programFlags
+    , descriptionLines
+    , flagEntries
     ) where
 
 import Data.List (nub)
@@ -53,12 +58,50 @@ commandsUnder path =
 -- | The words of a help's @Commands:@ list: each line indented two
 -- spaces, up to the blank line that ends the list.
 commandWords :: Text -> [String]
-commandWords help = mapMaybe wordOf listed
+commandWords help = mapMaybe wordOf $ listingLines help
   where
-    listed = takeWhile (not . T.null . T.strip) $ drop 1 $ dropWhile (/= "Commands:") $ T.lines help
     wordOf line = do
         rest <- T.stripPrefix "  " line
         if " " `T.isPrefixOf` rest then Nothing else T.unpack <$> listToMaybe (T.words rest)
+
+
+-- | Every line of a help's @Commands:@ list, a wrapped line included:
+-- the lines after the heading up to the blank line that ends the list;
+-- none for a help with no list. From @Commands:@, @  post  Post it, at@,
+-- @        length@ and a blank line, the lines are the second and the
+-- third.
+listingLines :: Text -> [Text]
+listingLines help = takeWhile (not . T.null . T.strip) $ drop 1 $ dropWhile (/= "Commands:") $ T.lines help
+
+
+-- | A command's description paragraph as rendered: the lines after the
+-- usage line (the line holding @[OPTIONS]@) up to the blank line before
+-- the flag table's heading. From the version line, a blank, the usage
+-- line, two lines of text, a blank and @Common flags:@, it is the two
+-- lines of text.
+descriptionLines :: Text -> [Text]
+descriptionLines help =
+    takeWhile (not . T.null . T.strip) $ drop 1 $ dropWhile (not . ("[OPTIONS]" `T.isInfixOf`)) $ T.lines help
+
+
+-- | A command's flag entries as rendered, each its lines: the table after
+-- the @Common flags:@ heading. An entry starts at a line indented at most
+-- six spaces whose first text is @-@, and runs to the next such line. A
+-- wrapped line can itself start with @--@ at the text
+-- column, so an entry's first line is told by its indent, not by its
+-- first character. From @     --json   JSON@, @                text@ and
+-- @  -? --help  Help@ the entries are the first two lines and the third.
+flagEntries :: Text -> [[Text]]
+flagEntries help = reverse $ map reverse $ foldl' gather [] table
+  where
+    table = filter (not . T.null . T.strip) $ drop 1 $ dropWhile (/= "Common flags:") $ T.lines help
+    -- The entries so far, newest first, each its lines newest first.
+    gather entries line
+        | startsEntry line = [line] : entries
+        | otherwise = case entries of
+            entry : rest -> (line : entry) : rest
+            [] -> [[line]]
+    startsEntry line = "-" `T.isPrefixOf` T.stripStart line && T.length (T.takeWhile (== ' ') line) <= 6
 
 
 -- | The long flags a help names, cmdargs' own (@--help@, @--version@,

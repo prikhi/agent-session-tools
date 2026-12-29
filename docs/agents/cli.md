@@ -84,6 +84,28 @@ here, and each says where the repository checks it.
   character on average (about 30 KB over 20,000 characters). Checked
   by the two cut cases of
   `AgentSessionTools.PullTest`.
+- `page COMMAND` prints the `docs/use/` page of a command as the file
+  holds it, with no verdict line of its own: the page is the answer. It
+  reads the copy the tool ships, cabal's data files under the directory
+  `Paths_agent_session_tools.getDataDir` names (`package.yaml`'s
+  `data-files`; where a test run points it: the suite paragraph of
+  `docs/agents/testing.md`), so a session reads a workflow without the
+  repository; it reads no profile and no checkout. `COMMAND` is one
+  top-level command's word as the program's help lists it, a group's
+  word naming its commands' page where the group has one; the table of
+  the commands with a page is `pageTable` in
+  `AgentSessionTools.Page.Internal.Table`. A word with no page is a
+  refusal, exit 3, its stop line naming the commands with one: a word
+  that is no top-level command (a leaf's word, such as `status`, among
+  them), with `agent-session-tools --help` next; a command with no page,
+  its stop saying that command's help holds its contract, with
+  `agent-session-tools COMMAND --help` next; and a group with no page,
+  its stop saying the group's help lists its commands, each with its own
+  help, with the same next command; a page the tool could not read exits
+  6, naming its path. `--json` prints the command's word, the page's file and the
+  text. Checked by `AgentSessionTools.PageTest`, and by
+  `AgentSessionTools.Page.DecisionsTest`, whose table case ties
+  `pageTable` to the files under `docs/use/` both ways.
 - A refusal or an error is a line on stderr, the stop line (`Stop` in
   `AgentSessionTools.Render.Stop`, re-exported by `Render`, rendered once
   by `renderStop`), in this form:
@@ -132,7 +154,15 @@ here, and each says where the repository checks it.
   budget beside the module limits: `ModuleRulesTest` counts them from the
   program's `--help` (read through `AgentSessionTools.HelpText`) against
   a limit set from the first measurement with its reason; past the limit,
-  a new one retires or merges one. Checked by `ModuleRulesTest`; review.
+  a new one retires or merges one. Each command's help has two budgets
+  beside it, its description paragraph's lines and each flag entry's
+  lines (`descriptionLineBudget` and `flagEntryLineBudget` in `CliTest`,
+  the helps still over either on `knownLongHelps`); and a help whose
+  command has a `docs/use/` page names it in one line, the page line,
+  every section it names being a heading of that page
+  (`Page.DecisionsTest`, the helps not yet naming theirs on
+  `pagelessHelps`). Checked by `ModuleRulesTest`, `CliTest` and
+  `Page.DecisionsTest`; review.
 - The token never appears in output, logs, state or argv. Checked by the
   token's type, which derives neither `Show` nor `Eq` and has no JSON
   instance, with the Authorization header as its one use; and by its test
@@ -168,7 +198,7 @@ codes; the parse-table test reads every command's `--help`.
 | 3 | refused before any write, by a pre-check (`pr update`'s among them: its Writes bullet below) or by GitHub's own refusal of the write (a 401 or 403 on a write, a 409 or a 422, or a mutation answered with `errors`); the message names the next command when one exists | run the next command, or fix what the refusal names |
 | 4 | not finished: the subject is still running (a wait's bound elapsed, or a status read found it pending); state saved where the command keeps state | call again, or wait |
 | 5 | written, but the read-back differs from the plan, or a write landed and could not be read back (`commit`), or a read, a write or a state file failed after a merge, a push or a saved state file of the run (`pr update`: its Writes bullet below), or a worktree's file restored after a mutant's run that read back otherwise, in bytes or in kind (plain or executable), or could not be read back, the worktree kept as the restore left it until the next run's reset, or a file the run removes still there (a previous run's log, the stale survivors file, a path the checkout deleted or renamed away, which the run removes from the worktree) (`mutate`) | check by hand before anything else |
-| 6 | the tool could not reach or read (GitHub, the network, a file it was told to read), or could not run a git call or a program (`mutate`: git or the suite could not run; the worktree's add, reset, clean or root read failed; a copy was not made; a log was not written; the process table was not read); or, for `mutate`, the worktree's root read ran and named another root, so the worktree's path is not a worktree of this checkout: exit 6 as for a read the tool could not make, since the read answered with a checkout the tool must not touch and nothing of the tool's can mend the path | when GitHub or the network failed, `doctor` (it checks GitHub's reach and the profile, nothing of a transcript), then retry; a file the tool could not read names itself in the stop line: fix what the line names, then retry; for `mutate`'s worktree that is no worktree of this checkout, clear the path by hand as the stop line says, then run again; a projects dir that cannot be listed (`ProjectsDirUnlisted`) stops as `the profile's [transcript] projects-dir could not be listed (<dir>); <the disk's own line: it does not exist; check the path>`, the profile key named in the what since the dir is the key's value, so the disk's line, with its next step where it has one, is the whole fix; a directory beneath the projects dir that cannot be listed, or an entry there (a project dir's jsonl included) whose kind cannot be read (`ProjectsPathUnread`; `census commands` with no `SESSION`), stops as `a path under the profile's [transcript] projects-dir could not be read (<path>); <the disk's line>`; a subagents dir that cannot be listed (`SubagentsDirUnlisted`) stops as `the subagents dir could not be listed (<dir>); <the disk's line>`; a file of the session names which it is: the session's jsonl, a subagent's jsonl, a subagent's meta file |
+| 6 | the tool could not reach or read (GitHub, the network, a file it was told to read, or a page it ships: `page`), or could not run a git call or a program (`mutate`: git or the suite could not run; the worktree's add, reset, clean or root read failed; a copy was not made; a log was not written; the process table was not read); or, for `mutate`, the worktree's root read ran and named another root, so the worktree's path is not a worktree of this checkout: exit 6 as for a read the tool could not make, since the read answered with a checkout the tool must not touch and nothing of the tool's can mend the path | when GitHub or the network failed, `doctor` (it checks GitHub's reach and the profile, nothing of a transcript), then retry; a file the tool could not read names itself in the stop line: fix what the line names, then retry; for `mutate`'s worktree that is no worktree of this checkout, clear the path by hand as the stop line says, then run again; a projects dir that cannot be listed (`ProjectsDirUnlisted`) stops as `the profile's [transcript] projects-dir could not be listed (<dir>); <the disk's own line: it does not exist; check the path>`, the profile key named in the what since the dir is the key's value, so the disk's line, with its next step where it has one, is the whole fix; a directory beneath the projects dir that cannot be listed, or an entry there (a project dir's jsonl included) whose kind cannot be read (`ProjectsPathUnread`; `census commands` with no `SESSION`), stops as `a path under the profile's [transcript] projects-dir could not be read (<path>); <the disk's line>`; a subagents dir that cannot be listed (`SubagentsDirUnlisted`) stops as `the subagents dir could not be listed (<dir>); <the disk's line>`; a file of the session names which it is: the session's jsonl, a subagent's jsonl, a subagent's meta file; a page the tool ships that it could not read names its path, the disk's line after it: the path is under the tool's install, so what that line asks is a reinstall or a rebuild of the tool |
 
 The sum is `Exit` in `AgentSessionTools.Exit`, seven constructors in this
 order; each report, refusal and error type carries an exit function named
@@ -259,7 +289,8 @@ coverage-gap note lists, a run of the built binary by hand, not a test
   `--bound SECS` takes 1 to 7200 (two hours, `longestBound`: the
   harness's REPL tool documents a command's timeout as at most 7200000
   ms), a bound at or over the ceiling being for a background command
-  alone, as `--bound`'s help says; more than 7200 is refused as a usage
+  alone, as the command's `docs/use/` page says (`--bound`'s help points
+  there, with no figure of a limit); more than 7200 is refused as a usage
   error (exit 2) naming 7200. Checked
   through the `Clock` effect: `.hlint.yaml` lets only
   `AgentSessionTools.Clock` call `threadDelay`, so a test runs every
@@ -424,8 +455,8 @@ What a poll of `gate wait` sees, the first row that fits winning:
   ref, whether the scratch check ran (`scratchCheck`: `ScratchCheckRan`
   or `NoScratchPattern`) and the fetch. The verdict line ends, after its
   counts, with `; no merge base with <ref> here, so the commits HEAD
-  reaches in this clone were scanned` (`<ref>` as `origin/master` or
-  `origin/HEAD`), with ` and every file of HEAD counted as added` after
+  reaches in this clone were scanned` (`<ref>` as `origin/<default-base>`,
+  or `origin/HEAD` without one), with ` and every file of HEAD counted as added` after
   it when the scratch check ran, under OK and FAIL alike, the marker
   decided by the hits and the scratch files as with a merge base. A
   `scratch`, `commit` or `added` line may then be the base's own
@@ -435,43 +466,24 @@ What a poll of `gate wait` sees, the first row that fits winning:
   exactly as `pr open` prints it (one builder, `fetchBaseNext` in
   `AgentSessionTools.GitNextCommand`), which gives a single-branch clone
   its base and a shallow clone of the base's own repository its
-  history. With `origin/HEAD` (no `default-base`) the clause stands
-  alone: set `default-base` (the profile's `[repository]` table) and run
-  `scan` again, which then prints the fetch; or fetch the remote's
-  default branch (`git ls-remote --symref origin HEAD` names it) with
-  the `next:` form quoted above, that branch in place of `<base>`, then
-  run `git remote set-head origin --auto`, which creates `origin/HEAD`
-  only once that branch is fetched (a spike: alone, before the fetch,
-  it fails with `Not a valid ref`). With a merge base the verdict has no
-  such clause and no fetch line follows; `scan` prints no other next
-  command.
+  history. That fetch is the one next command `scan` prints, and only
+  when the base is a branch: with `origin/HEAD` (no `default-base`) the
+  clause stands alone, and with a merge base the verdict has no such
+  clause.
 
-  When the report ends in the `next:` fetch line:
-
-  1. Run it, then `scan` again.
-  2. When the fetch fails with git's `couldn't find remote ref`, read
-     `git ls-remote --heads origin`. When it lists no branch at all, the
-     remote is empty (a repository's first push). The `scratch` and hit
-     lines are then the branch's own and true: act on them. When it
-     lists branches but not the base, the
-     base's name is wrong: fix `default-base` (the profile's
-     `[repository]` table), then run `scan` again.
-  3. When the fetch runs and the clause remains, read `git rev-parse
-     --is-shallow-repository`. While it prints `true`, `origin` lacks the
-     history the clone's boundary needs (a clone of a fork whose `origin`
-     names the base): fetch it whole from the remote the clone's history
-     came from (`git fetch --unshallow <that remote>`), then `scan`
-     again, and never merge. Once it prints `false` and the clause
-     remains, the branch shares no history with its base (an orphan):
-     `git merge --allow-unrelated-histories 'origin/<base>'` gives it a
-     merge base (`git-merge(1)`, `--allow-unrelated-histories`), then
-     `scan` runs again.
-
-  The merge comes after the fetch and the shallow check, never before
-  them: in a shallow clone it makes a merge commit over history the
-  clone does not hold and silences the clause. Act on a `scratch`,
-  `commit` or `added` line only when the verdict names no missing merge
-  base, or when step 2 found the remote with no branch at all. `pr open`
+  Every route out of a missing merge base (the fetch and its failures,
+  the shallow check, the merge for a branch with no history shared with
+  its base and why it comes after the fetch, the two routes when the
+  profile names no `default-base` (the ref `origin/HEAD`), and when to
+  act on a `scratch`, `commit` or `added` line) is the section "When scan
+  finds no merge base" of `docs/use/scan.md`, its one home, which
+  `agent-session-tools page scan` prints, beside the stop `pr open`
+  prints, whose why names each way out in order (the `pr open` bullet
+  below). `scan`'s help keeps the fetch, its `couldn't find remote ref`
+  failure, the step with no `default-base` and the act rule, and `pr
+  open`'s the fetch, that failure and, for a branch with no history
+  shared with its base, the merge, the push and the second open, each
+  naming the page in one sentence. `pr open`
   refuses the same scratch files, and refuses on a missing merge base
   instead of counting every file (the pre-checks below). Without a
   `[scratch]` table no added file is checked.

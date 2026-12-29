@@ -1,4 +1,5 @@
-{- | The @mutate@ spec: its help, its exit list, its request count (none)
+{- | The @mutate@ spec: its summary, its help, its exit list, its request
+count (none)
 and the command's text a stop line prints ('mutateCommand'). The one
 choice here: @FILE@, the mutants file, is a positional argument, a path
 not empty, refused in the tool's words at the spec's finish step (the
@@ -17,10 +18,11 @@ import System.Console.CmdArgs.Explicit (Arg (..))
 
 import Data.Text qualified as T
 
-import AgentSessionTools.Cli.Internal.Spec (Node, Parse, Spec (..), leaf, nonEmptyText)
+import AgentSessionTools.Cli.Internal.Spec (Node, Parse, Spec (..), leaf, nonEmptyText, pageLine)
 import AgentSessionTools.Cli.Types (Command (..))
 import AgentSessionTools.Exit (Exit (..))
 import AgentSessionTools.Mutate.Types (MutateOptions (..))
+import AgentSessionTools.Page.Types (UsePage (..))
 
 
 -- | The @mutate@ command line so far: @FILE@, once read.
@@ -33,6 +35,7 @@ mutate =
     leaf
         Spec
             { name = mutateWord
+            , summary = "Prove a test can fail: run the suite under each planned edit"
             , help =
                 "Run it after writing a test, to prove the test can fail: each mutant of FILE (a planned edit of "
                     <> "one file: a name, the file, the text to replace, its replacement) is applied in a worktree of "
@@ -42,8 +45,8 @@ mutate =
                     <> "the suite runs the checkout as it is on disk, an uncommitted test included; the checkout's "
                     <> "files are never written and nothing runs in the checkout (the worktree is registered in the "
                     <> "repository: git worktree list shows it). Run it through gate launch NAME -- "
-                    <> "agent-session-tools mutate FILE, then gate wait NAME --bound SECS (gate wait --help gives "
-                    <> "SECS's cap and when a wait runs in the background), called again while it exits 4 (NAME a "
+                    <> "agent-session-tools mutate FILE, then gate wait NAME --bound SECS, "
+                    <> "called again while it exits 4 (NAME a "
                     <> "word of your own; mutate's exit is the gate's EXIT line, and after a stop of the tool by a "
                     <> "signal that line reads 128 plus the signal: 143, 130 or 129 after TERM, INT or HUP, the "
                     <> "next run resetting the worktree; 137 or 131 after KILL or QUIT, which leave the suite's "
@@ -51,7 +54,9 @@ mutate =
                     <> "run), then, per mutant, as many times as its repeats key says (once by default), each run "
                     <> "under a time limit of a fixed multiple of the unmutated run's wall time, never under a "
                     <> "floor, and the unmutated run under a limit of its own; the worktree's first build "
-                    <> "is cold. FILE is a TOML mutants file, a path from the current "
+                    <> "is cold. SECS's cap and when a wait runs in the background are in "
+                    <> pageLine GateAndPsPage "The three rules under a tool timeout" "gate"
+                    <> " FILE is a TOML mutants file, a path from the current "
                     <> "directory (the checkout root under gate launch): one or more [[mutant]] tables with six "
                     <> "keys, two optional: name (one safe file-name part of ASCII letters, digits, dash and "
                     <> "underscore, unique across the file), file (a path from the checkout root as git spells it, "

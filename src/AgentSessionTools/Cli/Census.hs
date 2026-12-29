@@ -1,5 +1,6 @@
 {- | The @census@ group's specs: @scripts@ and @commands@, each with its
-help, its exit list and its request count (none), and the command name
+summary, its help, its exit list and its request count (none), and the
+command name
 each stop line prints ('scriptsCommand', 'commandsCommand'). The
 choices here: @[DIR]@ is a path, refused when empty with the words
 @DIR is a directory's path, not an empty name@ ('parseDirectory');
@@ -34,6 +35,7 @@ census :: Node
 census =
     group
         censusWord
+        "Count what sessions typed by hand, per procedure"
         ( "The census: the commands sessions typed by hand, counted per procedure (a command sessions type "
             <> "again and again; one row of the procedure table), read from the sessions' transcripts (census "
             <> "commands) and from the script files and the fenced shell blocks of Markdown files that a "
@@ -63,6 +65,7 @@ scripts =
     leaf
         Spec
             { name = scriptsWord
+            , summary = "List the scripts and shell blocks under the notes root, by class"
             , help =
                 "Run it at a run's close. Print the script files, and the fenced shell blocks of Markdown files "
                     <> "whose body a procedure row matches, under the root (DIR when given, else the profile's "
@@ -99,6 +102,7 @@ commands =
     leaf
         Spec
             { name = commandsWord
+            , summary = "Rank the procedures the sessions typed by hand"
             , help =
                 "Run it at a run's close. Print one row per procedure of the procedure table (the generic rows "
                     <> "built into the tool, the profile's [census.procedures] rows, and the notes-root row: a "
