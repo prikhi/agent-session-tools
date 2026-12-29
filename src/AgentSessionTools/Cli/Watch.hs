@@ -241,7 +241,7 @@ numbersArgument =
         }
 
 
--- | The wait mode at the line's end, the first clause that fits winning.
+-- | The wait mode at the line's end.
 -- With @--wait@ read, a wait with its bound, if given, and its rule
 -- (@decisions@ when none was given). With none of the three flags read,
 -- one poll. With @--bound@ read alone, a refusal naming it and @--wait@,

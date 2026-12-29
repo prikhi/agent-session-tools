@@ -115,7 +115,9 @@ failed-test = '^[[:space:]]+(.*[^[:space:]]):[[:space:]]+FAIL( \([0-9.]+s\))?$'
 # exit is the verdict.
 marker = "-- $> hspec spec"
 wait = ["cabal", "test"]
-# Named by `eval run --help` as the path to try first.
+# The command the designed `eval run` tries first, before it appends an eval
+# comment (a command, not a file path), kept here so the ordering is the
+# project's; `eval run` is not yet shipped.
 first-path = "cabal test"
 
 [diagram]
@@ -173,13 +175,11 @@ terms = []
 # an entry stops the scan, since it is not a tracked file. The scan
 # covers the commits since the merge base with `default-base`. `scan`
 # prints one `allowed` line per entry: its files, its term and how many
-# hits it allowed. The scan counts a hit once per site and once per
-# term. A hit on disk and a hit in a line that a commit added count
-# separately, so one line can count twice. When another installed
-# profile lists the term in another spelling, the scan finds that
-# spelling as a hit of its own, so one line holding the term counts
-# once per spelling, on disk and again in the added line. A
-# count of 0 means this entry allowed no hit: the term is not in its
+# hits it allowed. The scan counts one hit for each pair of a site and a
+# spelling. The sites are two: the file on disk, and a line a commit
+# added. A spelling is the term as one installed profile lists it. So a
+# line holding the term, on disk and added by a commit, counts twice for
+# each spelling the installed profiles list. A count of 0 means this entry allowed no hit: the term is not in its
 # files, an earlier entry allowed each hit, or the hits are in lines
 # added to a file whose name git quotes; the entry still allows the
 # term if it comes back. An entry naming a path that is not a tracked
@@ -203,17 +203,18 @@ terms = []
 # `[` is refused. Only the profile in use counts (the one --profile
 # names, else the one matching the checkout's origin). `scan` fails on
 # each file the branch adds against the merge base with
-# origin/<default-base> (origin/HEAD without one) whose name matches one;
-# with no merge base (a base never fetched, a shallow clone, a mistyped
-# default-base, or no shared history) every file of HEAD counts, the
-# verdict says so, and no listed file is taken out of the branch while it
-# names a missing merge base, except on a repository's first push
-# (`scan --help`: the fetch fails with couldn't find remote ref and
-# `git ls-remote --heads origin` lists no branch at all), when the
-# listed files are the branch's own and may be taken out; with
-# default-base set the last line is the fetch of the base: run it, then
-# scan again; without default-base, set it (`scan --help` says what a
-# failed fetch, or a clause still there after it, means). `pr open`
+# origin/<default-base> (origin/HEAD without one) whose name matches one.
+# With no merge base (a base never fetched, a shallow clone, a mistyped
+# default-base, or no shared history), every file of HEAD counts, and the
+# verdict says so. With default-base set, the last line is the fetch of
+# the base: run it, then scan again. Without default-base, set it
+# (`scan --help` says what a failed fetch, or a clause still there after
+# it, means). While the verdict names a missing merge base, no listed
+# file is taken out of the branch, except on a repository's first push.
+# A first push shows itself so (`scan --help`): the base's fetch fails
+# with git's `couldn't find remote ref`, and `git ls-remote --heads
+# origin` lists no branch at all. The listed files are then the branch's
+# own and may be taken out. `pr open`
 # refuses each file the branch adds against the merge
 # base with origin/<base> whose name matches one; with no merge base
 # there it refuses on that, its next command fetching the base into

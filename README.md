@@ -4,12 +4,13 @@ A Haskell command-line tool: one command for each question a coding agent
 keeps asking about a GitHub repository, its git checkout or its own session.
 Twelve commands exist today:
 
-- `doctor`: can this machine run the tool here (a profile for the checkout,
-  gh's login, the token, the state dir, git and gh, and the gate log dir).
-  The gate log dir's line is skipped in two cases:
+- `doctor`: can this machine run the tool here, one line per check: a
+  profile for the checkout, gh's login, the token, the state dir, git and
+  gh, and the gate log dir (where `gate`, below, keeps its logs). The
+  gate log dir's line is skipped in two cases:
   - when the profile has no `[gate]` table;
-  - when doctor's `state dir writable` line skips, with that line's
-    reason.
+  - when doctor's `state dir writable` line skips; the gate log dir's
+    line then shows the state dir line's skip reason.
 
   The files it names:
   [docs/use/gate-and-ps.md](docs/use/gate-and-ps.md#where-the-files-are).
@@ -157,13 +158,14 @@ Twelve commands exist today:
   body hold no private term or attribution line, the body is within the
   size limit with one line per paragraph, the branch is pushed at `HEAD`,
   nothing is open from it, and the branch adds no file the profile's
-  `[scratch]` patterns name. The scratch file's refusal has a next
-  command that takes each such file out of the index, keeping it on
-  disk; the removal is then committed and pushed. With no merge base
-  with `origin/<base>`, `pr open` refuses on that, and its next command
-  fetches the base into `origin/<base>` and deepens a shallow clone,
-  which mends a base not fetched here or a shallow clone, not a
-  mistyped base. The other cases
+  `[scratch]` patterns name. Each such file gets a refusal, and the
+  refusals share one next command: it takes every such file out of the
+  index and keeps it on disk, and it commits nothing, so you then commit
+  and push the removal. With no merge base with `origin/<base>`, `pr
+  open` refuses on that, and its next command fetches the base into
+  `origin/<base>` and deepens a shallow clone. That fetch mends a base
+  not fetched here or a shallow clone, not a mistyped base. The other
+  cases
   (a failed fetch, a clone still shallow after it, a branch with no
   history shared with its base) take the way out the `scan` entry above
   lists, a push before the second `pr open`. It answers the number, draft or ready, the head's commit, the base and
@@ -233,10 +235,10 @@ Twelve commands exist today:
   queue), oldest first, each message once with the channels it was seen
   in, so a session resumed after a compaction reads your last instruction
   before trusting any summary. `SESSION` is a session id or a jsonl's
-  path. An id is found as `<id>.jsonl` in the first directory beneath
-  the profile's `projects-dir` that holds it, in name order (the
-  `projects-dir` is the harness's projects dir, one directory per
-  session's start directory).
+  path. An id is found as `<id>.jsonl`: the directories beneath the
+  profile's `projects-dir` (where the harness keeps its transcripts, one
+  directory per session's start directory) are read in name order, and
+  the first that holds it is the one read.
 - `census`: what sessions typed by hand instead of running a command, for
   a run's close. `census commands [SESSION...]` reads every Bash tool call
   of the sessions' transcripts (each session's jsonl and every jsonl under
@@ -301,12 +303,12 @@ Twelve commands exist today:
   unmerged one, one whose removal is staged while something is at its
   path (after `git rm --cached`), and one half of a rename git's status
   shows (after `git mv`, or a `mv` then `git add -N`) whose other half
-  is not named. The rename refusal has one exception: the named half
-  passes when it is the new path, with a file or a link on disk there,
-  and a named path on disk lies in the old path or is one of its
-  directories (the new path itself, after a file moved into a directory
-  at its old path or a directory's one file moved to the directory's
-  name; or a new file named under the old path). When
+  is not named. The rename refusal has one exception, for a named half
+  that is the new path with a file or a link on disk there. It passes
+  when the new path itself lies in the old path or is one of the old
+  path's directories (a file moved into a directory at its old path, or
+  a directory's one file moved to the directory's name). It passes too
+  when another named path, a new file on disk, lies in the old path. When
   nothing is refused, a named path whose file on disk is the same as in
   `HEAD` is listed as unchanged: nothing of it is committed, and
   whatever of it is staged stays staged, listed under a `WARN` line;
@@ -410,8 +412,9 @@ With Nix (flakes enabled):
 nix profile install github:prikhi/agent-session-tools
 ```
 
-Then, in a checkout: `agent-session-tools doctor`. It names what is
-missing. Every command but `doctor` runs inside a checkout. Every
+Then run `agent-session-tools doctor` in a checkout: it runs anywhere,
+and inside a checkout it checks that checkout's profile. It names what
+is missing. Every command but `doctor` runs inside a checkout. Every
 command but `doctor`, `scan`, `ps` and `commit` also needs a profile:
 the one whose origin matches the checkout's, or the one `--profile
 NAME` names. `commit` needs no `origin` remote either.

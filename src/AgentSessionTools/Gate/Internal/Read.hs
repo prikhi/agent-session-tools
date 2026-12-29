@@ -93,9 +93,9 @@ data GateReading = GateReading
 
 
 -- | The log whole, then the liveness from it and the supervisor's
--- standing. The caller reads the standing before the log, so the log
--- holds every line a supervisor gone at the standing's read wrote. A
--- supervisor live at the standing's read and gone by the log's has
+-- standing. The caller reads the standing before the log: when the
+-- supervisor was already gone at the standing's read, the log read after
+-- it holds every line that supervisor wrote. A supervisor live at the standing's read and gone by the log's has
 -- appended @EXIT=@ too, and the log decides. A reading with the
 -- supervisor gone and no @EXIT=@ line reads the record at the path once
 -- more: the exit the supervisor wrote there decides, and only a record
@@ -140,9 +140,9 @@ standingOf identity = standing identity <$> readBytes (procStatPath identity.pid
 -- header's supervisor, read from the process table by pid, is live. With
 -- no log, no header or a gone supervisor, the answer is 'Nothing'.
 -- @launch@ and @forget@ each make this read once no record has refused
--- them, before either touches the log. At that point the record a live
--- supervisor is about to write is not there yet, or an earlier launch's
--- record is.
+-- them, before either touches the log. At that point either the record
+-- file is missing, or it holds an earlier launch's record: a live
+-- supervisor has not yet written its own.
 stillStartingOf :: (Files :> es) => GateName -> FilePath -> Eff es (Maybe GateStillStartingData)
 stillStartingOf name logFile = do
     logBytes <- readBytes logFile

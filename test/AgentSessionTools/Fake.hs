@@ -528,9 +528,10 @@ data DetachedReply = DetachedReply
 -- record a supervisor lands while @launch@ polls.
 data Landing = Landing
     { afterReads :: Int
-    -- ^ Which read of the path finds the file, counted from 1 (a
-    -- 'ReadBytes' of the path counts): with @n@, the first @n - 1@ reads
-    -- miss, and the @n@th and every read after it find the file.
+    -- ^ Which read of the path finds the file, counted from 1 (only a
+    -- 'ReadBytes' of the path counts; a 'PathExists' or a 'PathKind' of it
+    -- does not): with @n@, the first @n - 1@ reads miss, and the @n@th and
+    -- every read after it find the file.
     , path :: FilePath
     -- ^ The file's path.
     , bytes :: ByteString

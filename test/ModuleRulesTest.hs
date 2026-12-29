@@ -3,11 +3,11 @@ over the source tree: every @X.Internal@ module is fenced in @.hlint.yaml@;
 the executable's Main stays a dispatch table and the suite's Main imports
 no wiring module (a @Console.*@ module); every @src@ module opens with a
 header haddock whose first line is its map entry; the command wiring
-modules (@Console.AgentSessionTools.Command.*@, one per command group)
-and every @src@ module stay under their limits; a module many others
-import is printed for review; no line passes the line-length limit; the
-command words and flags, counted from the program's @--help@, stay
-within their budgets. The limits are named constants below, each with
+modules (@Console.AgentSessionTools.Command.*@, one per command group or
+lone command) and every @src@ module stay under their limits; a module
+many others import is printed for review; no line passes the line-length
+limit; the command words and flags, counted from the program's @--help@,
+stay within their budgets. The limits are named constants below, each with
 its reason and the measurement it was set from; a number is a signal for
 a reader, never a target.
 -}
@@ -175,11 +175,10 @@ tests =
 
 -- | The most lines Main and a command wiring module may have. Measured at
 -- the first command line: Main is 31 lines and the one command wiring
--- module 76. The limit comes from the client this code was extracted from
--- (a GitHub client; the Words list of AGENTS.md, The client), whose Main
--- is about 70 lines and whose wiring modules are each under 150. A
--- command wiring module past this holds a decision that belongs in a
--- command module.
+-- module 76. The limit comes from the client, whose Main is about 70
+-- lines and whose wiring modules are each under 150 (the Words list of
+-- AGENTS.md, The client). A command wiring module past this holds a
+-- decision that belongs in a command module.
 wiringLimit :: Int
 wiringLimit = 150
 

@@ -46,7 +46,7 @@ here, and each says where the repository checks it.
   letter through an echoed line unchanged, and, in
   `AgentSessionTools.ThreadsTest`, print a body with `\r\n` line ends as
   two lines with no `?`.
-- A verdict says when its figure is a floor: `transcript usage` opens
+- A report says when its figure is a floor: `transcript usage` opens
   with `WARN` in place of `OK` when a model with tokens has no price row
   in the profile's `[transcript.prices]` (a model with no tokens at all,
   the `<synthetic>` records, costs 0 with or without a row), its row
@@ -55,14 +55,14 @@ here, and each says where the repository checks it.
   tokens priced at the five-minute rate` when the one-hour tier's tokens
   (`cache_creation.ephemeral_1h_input_tokens`, a part of the cache-write
   tokens, read apart) are not 0, since the profile holds the five-minute
-  price alone and the cost is then a floor; the verdict keeps `OK` when
-  the one-hour tier alone makes the cost a floor; the text form shows a cost
-  to the cent, the `--json` form to
-  the microdollar (six decimals; aeson prints a value under 0.1 with an
-  exponent, `9.525e-3`: the entry "`Cost` is `Micro` and the report's
-  model is the profile's `ModelName`" holds aeson 2.2.5.1's
-  `Data.Aeson` page and the spike in the dev shell's ghc that printed
-  it).
+  price alone and the cost is then a floor; the verdict line keeps `OK`
+  when the one-hour tier alone makes the cost a floor, the `WARN:` line
+  after it marking the floor; the text form shows a cost to the cent, the
+  `--json` form to the microdollar (six decimals; aeson prints a value
+  under 0.1 with an exponent: the entry "`Cost` is `Micro` and the
+  report's model is the profile's `ModelName`" holds aeson 2.2.5.1's
+  `Data.Aeson` page and a spike in the dev shell's ghc, which printed
+  `9.525e-3`).
   `transcript turns` prints each turn's text as an indented block
   through the same fold as a body, under a heading line with its time
   at a fixed width with three fractional digits
@@ -196,8 +196,10 @@ coverage-gap note lists, a run of the built binary by hand, not a test
 
 ## Waiting
 
-- Two commands wait on a bound that ends in 4; three other waits, below,
-  end otherwise (two in 6, one in 5). Each command's `--help` lists its
+- Two commands wait on a bound that ends in 4, except `watch`'s wait,
+  which ends in 6 when the bound comes with a read still failing; two
+  other waits, below, end otherwise (`gate launch`'s record wait in 6,
+  `checks rerun`'s poll in 5). Each command's `--help` lists its
   flags and its exits:
   - `agent-session-tools [--profile PROFILE] gate wait NAME [--bound SECS]`:
     its event is the gate's end; it writes nothing; on the bound it reports
@@ -288,7 +290,8 @@ coverage-gap note lists, a run of the built binary by hand, not a test
   shell documents that move); exit 4 then means the long bound elapsed.
   `watch`'s next line resumes the same wait with the call's `--bound`;
   `gate wait`'s next line names no bound, so a background gate wait is called
-  again with its `--bound` added.
+  again with its `--bound` added. Checked by review; the spike entry
+  named above holds the numbers' receipts.
 - Two waits end in 6, not 4. `gate launch`'s wait for the record its
   supervisor writes: nothing resumes that wait (`gate wait` has no record
   to read), so on the bound with the supervisor still live `launch` stops
@@ -298,11 +301,12 @@ coverage-gap note lists, a run of the built binary by hand, not a test
   its stop line names the failure, and a later call resumes from the
   state saved before. Checked by `GateTest`'s case of a stale record
   passed over (the supervisor live, the bound elapsed, no record
-  written) with the exit by its enumeration of the gate errors, and
-  `RenderTest`'s case of a supervisor running past the bound (the pid, a
-  second launch refused, `ps` next); and by `WatchTest`'s cases of a
-  server error at every read and of two reads failing at the bound (the
-  first failed read's exit 6, no state file written).
+  written), its exit checked by `GateTest`'s enumeration of the gate
+  errors, and by `RenderTest`'s case of a supervisor running past the
+  bound (the pid, a second launch refused, `ps` next); and by
+  `WatchTest`'s cases of a server error at every read (exit 6, no state
+  file written) and of two reads failing at the bound (the first failed
+  read in number order ending the wait).
 - One wait ends in 5, not 4: `checks rerun`'s read-back poll (30 s through
   the clock) exits 5 on its bound; nothing resumes it, since the rerun is
   recorded before the poll and a second call is refused, as the attempt
@@ -340,8 +344,9 @@ What a poll of `gate wait` sees, the first row that fits winning:
 ## Writes
 
 - Anything that posts has `--dry-run`, which prints the exact requests and
-  exits as the real run would before the write: 0 only when the write
-  would be sent (`pr update --dry-run` exits 1 for no merge base or a
+  exits as the real run would before the write: 1 or 3 where the real
+  run would end so, 0 otherwise, a run with nothing to send included
+  (`pr update --dry-run` exits 1 for no merge base or a
   commit holding a term, and 3 for a refusal: its Writes bullet below);
   it runs every pre-check first; and it reads its write back,
   because a remote write has no transaction and the read-back is the
@@ -399,14 +404,13 @@ What a poll of `gate wait` sees, the first row that fits winning:
   patterns (`msg*.txt`, say), read from the profile in use alone, never
   the union of every profile's. A file counts as added when `HEAD` holds
   it and the merge base does not, so a staged draft, or one a later commit
-  removed, does not. `scan` fails (exit 1) on each file the branch
-  adds since the merge base whose name one matches, one `scratch
-  <path> <pattern>` line each after the hit lines (one line per hit,
-  named by where the hit lies: `file` in a tracked file on disk,
-  `commit` in a commit message, `added` in a line a commit added), and
-  its verdict opens `FAIL: <n> scratch file(s) added by the branch; `
-  before the
-  terms clause. A commit that takes the file out of the branch clears
+  removed, does not. `scan` prints one hit line per hit, named by where
+  the hit lies (`file` in a tracked file on disk, `commit` in a commit
+  message, `added` in a line a commit added). It fails (exit 1) on each
+  file the branch adds since the merge base whose name one matches, one
+  `scratch <path> <pattern>` line each after the hit lines, and its
+  verdict opens `FAIL: <n> scratch file(s) added by the branch; ` before
+  the terms clause. A commit that takes the file out of the branch clears
   the line (`git rm --cached` keeps it on disk). No allow entry touches
   a scratch file.
 
@@ -606,12 +610,13 @@ What a poll of `gate wait` sees, the first row that fits winning:
   does not track and that shows no change (ignored, or not there), an
   unmerged one, one whose removal is staged while something is at its
   path, or one half of a rename (staged, or in the work tree) whose
-  other half is not named. The rename refusal has one exception: the
-  named half passes when it is the new path, with a file or a link on
-  disk there, and a named path on disk lies in the old path or is one of
-  its directories (the new path itself, after a file moved into a
-  directory at its old path or a directory's one file moved to the
-  directory's name; or a new file named under the old path). No
+  other half is not named. The rename refusal has one exception, for a
+  named half that is the new path with a file or a link on disk there.
+  It passes when the new path itself lies in the old path or is one of
+  the old path's directories (a file moved into a directory at its old
+  path, or a directory's one file moved to the directory's name). It
+  passes too when another named path, a new file on disk, lies in the
+  old path. No
   refusal prints a next line, since each fix is an edit of the message
   file, the checkout or the call: a merge or a cherry-pick is finished
   or aborted with git itself, and the staged-removal refusal's stop line
@@ -635,8 +640,10 @@ What a poll of `gate wait` sees, the first row that fits winning:
   HEAD`) and checks that `HEAD`'s sha begins with the sha the `FAIL`
   line prints, where one prints it; when it does not, `HEAD` is another
   commit, and the redo below is not for it: the redo's `git reset
-  --soft HEAD~1` would undo that other commit, so the caller checks by hand
-  first (the exit table's row 5). To redo the commit while it is
+  --soft HEAD~1` would undo that other commit, so the caller first reads
+  the commit `commit` made, by the sha the `FAIL` line printed (`git show
+  --stat <sha>`), and resets nothing over the other commit (the exit
+  table's row 5). To redo the commit while it is
   unpushed, the caller undoes it with `git reset --soft HEAD~1`, which
   leaves every path it held staged and the rest of the index as it was,
   mends what made the difference (the repository's hooks run again on
@@ -722,8 +729,10 @@ What a poll of `gate wait` sees, the first row that fits winning:
   branch names can hold a term, or a hook's, which puts the term back on
   every rewrite until the hook is mended); each exits 1, as does no
   merge base here, and each ends that pull request alone, the run going
-  on to the next; a run in which any pull request ended so exits 1,
-  whatever the others did; each such line names its way out as whole commands run
+  on to the next; a run that ends with its report exits 1 when any pull
+  request ended so, whatever the others did (a failure that stops the
+  run exits as the sentences below say: 5 after a write, else as that
+  failure); each such line names its way out as whole commands run
   in the worktree (`git -C '<worktree>' ...`, and `agent-session-tools pr
   update N`, which carries `--profile NAME` when the call named one; the
   held-term line names the commits to reword and `pr update N` after); a
@@ -772,8 +781,8 @@ What a poll of `gate wait` sees, the first row that fits winning:
     threads' last seen resolution, the last head, the required checks'
     vendor facts, never a bucket, and the last known mergeable value);
     written whole at the end of every run that does not end with a
-    failed read (a run a wake ends writes, a failed read beside the wake
-    included), for each pull request a poll of the run read (one whose
+    failed read (a run that a wake ends writes its files, even with a
+    failed read beside the wake), for each pull request a poll of the run read (one whose
     every read failed keeps its file as it was).
   - `gates/<name>.json`: a gate's launch record, which the supervisor
     writes and every gate command reads.

@@ -35,8 +35,8 @@ See what runs under the checkout while the gate runs: the shell these
 commands ran from, the gate's supervisor (the detached process that runs
 the command, writes the record and ends the log), the command and its
 sleep. A process whose files your account may not read (another
-account's) is counted, not listed: the number before `could not be read`
-on the verdict line is that count. Nothing is killed. `ps` reads no profile; it finds the
+account's), or whose `stat` line does not parse, is counted, not listed:
+the number before `could not be read` on the verdict line counts both. Nothing is killed. `ps` reads no profile; it finds the
 checkout root from the working directory, which may be any directory
 under that root.
 
@@ -91,8 +91,8 @@ List every gate with a record. The verdict is `WARN` while any runs,
 `FAIL` when any failed or vanished (its supervisor gone with no `EXIT=`
 line in the log and no exit in the record), else `OK`; then one row per
 gate with its log's last line. `gate status` exits 4 while any gate runs,
-else 0, for `FAIL` as for `OK`: it lists the gates and does not judge
-them, where `gate wait` judges one (exit 1 above).
+else 0, for `FAIL` as for `OK`: its exit does not follow its verdict,
+where `gate wait`'s does (exit 1 above).
 
 ```
 $ agent-session-tools --profile example gate status
@@ -147,7 +147,8 @@ exit: 0
    instead, in the background: `--bound` from 600 to 7200 (more is
    refused, exit 2), run as a Bash call with `run_in_background` (no
    timeout of its own needed) or as a command of the harness's REPL tool
-   given a timeout of a few seconds, past which the harness moves it to
+   (a second tool of the harness's that runs commands, beside the Bash
+   tool) given a timeout of a few seconds, past which the harness moves it to
    the background. The harness tells the session when it ends, and the
    wait's report and its exit are in that command's output, its verdict
    on the first line. Its

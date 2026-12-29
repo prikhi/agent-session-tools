@@ -344,8 +344,9 @@ presentLine check program version = case version.value of
     Left (ProgramNotFound _) -> brokenLine (ProgramMissing program) $ install program
     Left (ProgramNotStarted notStarted) -> brokenLine (ProgramNotStartable notStarted) $ versionNext program
     -- 'runProgram' never answers 'LogFileUnopened' or 'ChildIdentityUnread':
-    -- only a detached start gives those. 'ProcessFailure' admits them, so
-    -- they read as a start failure carrying the failure's own line.
+    -- a detached start, a logged run and a bounded run, the runs that open
+    -- a log, give them. 'ProcessFailure' admits them, so they read as a
+    -- start failure carrying the failure's own line.
     Left failure -> brokenLine (ProgramNotStartable notStarted) $ versionNext program
       where
         notStarted = ProgramNotStartedData {program = T.unpack program, why = describeProcessFailure failure}

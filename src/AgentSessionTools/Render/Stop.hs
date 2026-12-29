@@ -6,10 +6,10 @@ command line, the profile, the checkout, the token), of the local
 commands (@scan@, the @gate@ commands) and of @threads@ and @watch@,
 which read GitHub. Two builders serve any command: 'gitHubStop', for a
 read or write of GitHub that failed, and 'stateStop', for a state file
-that could not be used. 'doctorNext' is the next command @doctor@ under
-the run's profile. 'removeNext' is the next command that removes by
-hand a file the tool could not remove or use. @ps@'s builder is
-"AgentSessionTools.Render.Stop.Ps",
+that could not be used. 'doctorNext' builds the next command @doctor@
+under the run's profile. 'removeNext' builds the next command that
+removes by hand a file the tool could not remove or use. @ps@'s builder
+is "AgentSessionTools.Render.Stop.Ps",
 the @checks@ commands' "AgentSessionTools.Render.Stop.Checks", the @pr@
 commands' "AgentSessionTools.Render.Stop.Pull" (@update@'s
 "AgentSessionTools.Render.Stop.PullUpdate"), the @transcript@ commands'
@@ -314,15 +314,16 @@ tokenStop command failure =
 
 
 -- | A gate command could not read a file, list the gates directory or
--- remove a file, or its supervisor could not start or wrote no record.
--- The file is the site, and the kind says what and why. A record that
--- does not decode, or is of a version this tool does not read, names
--- @rm -f@ on it as the next command (the tool never removes what it
--- cannot read; the agent clears it knowingly); a log that could not be read, or is
--- another launch's, names @gate forget@ on its gate; a file still there
--- after its removal names @rm -f@ on it; a supervisor that wrote no
--- record carries its standing, the wait, and the log's last lines joined
--- by @ | @, and when it still runs names @ps@ as the next command.
+-- remove a file; it found a log of another launch; or its supervisor
+-- could not start or wrote no record. The file is the site, and the
+-- kind says what and why. A record that does not decode, or is of a
+-- version this tool does not read, names @rm -f@ on it as the next
+-- command (the tool never removes what it cannot read; the agent clears
+-- it knowingly); a log that could not be read, or is another launch's,
+-- names @gate forget@ on its gate; a file still there after its removal
+-- names @rm -f@ on it; a supervisor that wrote no record carries its
+-- standing, the wait, and the log's last lines joined by @ | @, and when
+-- it still runs names @ps@ as the next command.
 gateErrorStop :: Text -> Maybe ProfileName -> GateError -> Stop
 gateErrorStop command profile failure = case failure.why of
     RecordUnreadable problem -> stop "the record could not be used" (describeStateProblem problem) (clearNext problem)

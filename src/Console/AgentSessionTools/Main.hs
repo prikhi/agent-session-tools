@@ -1,5 +1,5 @@
 {- | The executable's dispatch table: parse the command line and hand the
-invocation to its command's wiring module
+invocation to its command wiring module
 ("Console.AgentSessionTools.Command.*") under the one catch of a signal
 stop ("Console.AgentSessionTools.Finish"'s 'dyingBySignalStop', which
 ends the tool by the signal a bounded run caught), nothing else.
@@ -37,7 +37,7 @@ run =
             Right (Run invocation) -> dispatch invocation
 
 
--- | Each command to its wiring module.
+-- | Each command to its command wiring module.
 dispatch :: Invocation -> IO ()
 dispatch Invocation {shared, command} = case command of
     Doctor -> Doctor.runDoctor shared

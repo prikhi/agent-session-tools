@@ -12872,3 +12872,371 @@ its `docs/use/` page beside pages of the pages kind, the helps pair
 should fold into the pages pair, one pair then holding two
 instructions, is open; the
 session's own cost ($343.71 of the run's $942.68) is outside this rule.
+
+## 2026-12-28: A second wording sweep: two hundred and twenty-six lines, two hundred and twenty-three applied by four lanes, twenty sites widened, three left out
+
+A sweep run over the second wording ticket's two hundred and twenty-six
+lines, each a sentence a cold reader read twice or a false or incomplete
+statement, with its rewrite, filed at two closes (the first wording
+sweep's review and the mutate command's close): two hundred and
+twenty-three land, twenty sites beyond the lines' own are widened, and
+three are left out. No behaviour changes, no help string, no golden; one
+printed string changes (below). The receipt is the flake check, green in
+each lane's checkout and on the landed tip, which the pull request's
+required check runs again. Reason: the filing rule of the close checklist
+(`docs/agents/process.md`) sends a one-line wording fix to a sweep
+ticket, and the sweep tier takes the ticket as one pull request; each
+fix serves the law its line names, most of them the plain words rule of
+`docs/agents/writing.md`, Prose, and the one-clause and intrinsic-facts
+rules of its Haddocks list. The build ran as four builder lanes with
+write sets disjoint by file (`AGENTS.md` with the writing, architecture
+and briefs pages and the gate usage page; the cli and testing pages with
+the README and the example profile; the process page; the modules and
+test files), each in a checkout of its own, landed by rebase and
+fast-forward, since two hundred edits outrun one lane's context; the
+pages lanes ran the doc lint and the flake check and no cabal build,
+test, hlint or fmt step, by the Git and gates law's "the gate matches
+what the diff can break", a departure from the builder template's
+dev-loop line that the template does not yet allow for (Doubts).
+
+Seven lines move or state a rule, each with its reason. The sentence "An
+item routed to the owner quotes the ruling that makes it the owner's;
+without one it is the project's call" moves whole from the end of the
+hold-on-merge paragraph of `docs/agents/process.md` to the owner's line
+paragraph, since it is about routing in general; the decided-scope row
+and section 4 of the body table keep their own copies, each stating the
+row's duty. The design round's count (`Design rounds: <n> since #<M>, <k>
+amended`) and its rule that retires the design round once two sweep
+runs' windows held design rounds and none amended move from a cell of
+the readings table, which only an issue session reads, to the design
+round paragraph of the Review table section, the cell pointing there;
+the rule is scoped to a sweep run of the issue queue, as the cell was, so
+no ticket sweep gains a duty; the move serves plain words (a rule found
+only in a cell of the readings table is read by no project session), not
+the one-home law line the ticket's line cited, since that line binds a
+list written in more than one place and this rule sat in one. The
+readability row's auditor sentence gains a pointer at the matrix's
+readability row for which runs have the second reader; no auditor is
+dropped anywhere. The theorem-read row and part 3 of An issue's design
+now say the sweep run's read files no split and names one among the
+re-scopes in its body, the split being filed by the session that later
+makes the re-scope; the page had left that open. The claim rule's step 3
+names the lost claim's outcome per kind of work: an issue session picks
+again, as the page said; a ticket session skips the ticket as the
+pickup's-half table says (the line's own pointer, the readings table,
+was the issue session's); and a session whose work is a change with
+neither ticket nor issue, a case the page had left open, holds no claim
+on the lost issue and goes on with its change, naming the issue in its
+pull request body's section 4 as an overlap it did not claim, with no
+`Closes #M`. The Writes section of `docs/agents/cli.md` now says a dry
+run exits as the real run would before its write: 1 or 3 where the real
+run would end so, 0 otherwise, a run with nothing to send included,
+which `pr update --dry-run` already did (exit 1 for no merge base or a
+held term, 3 for a refusal); the entry "A pull write answers the request
+it did not send, built once for both interpreters" stands for every dry
+run that reaches its write. The narrower module set
+`Console.AgentSessionTools.Command.*` is named "the command wiring
+modules" wherever a page or a haddock means it (`AGENTS.md`, the
+architecture and testing pages, `ModuleRulesTest`, the dispatch table and
+the `pr` input module), taught at its first use on each page; "the wiring
+modules" keeps the Words list's sense, every `Console.*` module. Two
+builder defaults the session accepted state a rule too: a readability
+reader with no pair takes no letter in its lane name
+(`readability-briefs`), and a build lane counts its bug fixes for its
+red-first logs in the order its decision text asks for them. Two
+restated lists stand under the one-home law line's exception (b), a
+definition restated, each with its pointer at its home on
+`docs/agents/process.md`: the commits that carry the last commit
+message's items, in the Words list's run notes item, and the matrix's
+columns, where the paragraph under the Read first table teaches the
+matrix.
+
+The lines left out, each with its reason: the State item's pointer in
+`docs/agents/cli.md` (the page already points at the `updates/<pr>.json`
+item); the close checklist's filing sentence of `docs/agents/process.md`
+(it already reads "goes by the filing rule below"); and the briefs page's
+"every entry the range adds" (gone from the page, the four slots reading
+the singular). Two lines are half moot: the count of the commands block
+under the readings table (two, as the page says; the line's "three"
+predates a removal), its other half applied (the paragraph names the
+command that saves); and the owner-routing line filed twice from two
+reviews, served by one edit.
+
+The widenings, the same phrase or the same defect at sites the line did
+not name, fixed in the same edit:
+
+- the owner's word as a block's stand-in at the Words list's block item
+  of `AGENTS.md`, beside the run item;
+- the same stand-in at the change-with-neither bullet of
+  `docs/agents/process.md` (The two queues) and at its three sibling
+  sites on that page: the decided-scope row, the handoff's message list
+  and section 1 of the body table;
+- the conflict-steps resumption wording at the hand path's "By hand"
+  twin;
+- the marked row name `one run per session` at the two `briefs.md` sites
+  and the two `process.md` sites, beside the `AGENTS.md` site;
+- the pathspec bullet's exceptions named at conflict step 1 (the first
+  exception), beside the bullet, which counts three since the review
+  (the third being conflict step 5's amend);
+- the term "command wiring modules" at `AGENTS.md`'s What-a-change-adds
+  item, the architecture page's `Main` bullet and the three
+  `src/Console/` sites (the dispatch table's header and `dispatch`
+  haddock, the `pr` input module's header), beside the sites the line
+  named;
+- the `docs/agents/decisions.md` bullet of the Every brief law item,
+  gaining "(a readability reader has none)" so the reader template's new
+  `none` arm stays equal to its home;
+- a check named on the Waiting section's first bullet of
+  `docs/agents/cli.md`, beside the three bullets the line named, so the
+  page's opening sentence (each rule says where it is checked) holds;
+- "then one next line when one exists" at the general stop-line rule of
+  that page, beside the `pr open` bullet;
+- the pointer in the paragraph under the readings table that names the
+  three reads of merged pull request bodies, following the design round
+  count's move.
+
+Each widened site carries the phrase its line names, so it is reviewed
+against that line's text; a sweep line's fix at every site of its phrase
+is that line's own fix, the sites named here, as the first wording
+sweep's entry set it.
+
+Eleven sites pair with a bullet of the public sweep issue #46 (the same
+defect at the same site):
+
+- the `without its marker` clause of the cli page;
+- the derived-fixtures list name of the testing page;
+- the quoting-case sentence of the testing page;
+- the decisions reader's paragraph in the matrix's design-round cell;
+- `withWait`'s haddock;
+- the exit-1 comment of `Git.hs`;
+- `GitExitedData.line`'s haddock;
+- `afterReads`'s haddock;
+- `commandPath`'s haddock;
+- the dry-run exit sentence of the cli page;
+- the rename exception's sentence of the cli page, and of the README.
+
+Each is built here as the ticket's own line; #46 is not claimed, and the
+pull request body names each pair so a personal session that picks #46
+finds the defect mended; a bullet's further ask beyond the line (a
+quoted verdict of each kind; `pr update --dry-run` printing no request;
+a rename of `afterReads`; the help's and `Commit/Internal/Plan.hs`'s
+copies of the rename exception) stays the issue's. Twenty-four more
+bullets of #46 and four of #47 edit a sentence a line of this sweep also
+edits, for a different defect; the sentence moved and the bullet's
+defect stays its queue's.
+
+Engaged, the Refused and Doubts lines the pickup's read found bearing on
+a line's fix (none refuses one), each fix's standing beside the entry in
+one sentence:
+
+- "`commit` commits the named paths alone, refuses what a commit by path
+  cannot do, and reads the commit back": the reconciliation of the
+  conflict-step amend with the "never a bare `git commit --amend`" line
+  moves to the first bullet of the Git and gates law, and its subject, an
+  unpushed merge commit that `commit` did not make, is not the amend
+  after `commit`'s exit 5 that entry refused; the commits `pr update`'s
+  check names are still reworded by hand with no method named.
+- "One home per enumerated list, the page budget per page, and the law
+  pass by the Read-first table": the Words list names the commits whose
+  messages carry an issue's or a change's run-notes name and leaves a
+  ticket's run notes named on the ticket alone, so its Doubt on a held
+  ticket's successor stands; both page-budget sites name the one figure
+  it set, 650 lines per page, and no budget is raised; the coherence
+  Scope arm of the reader template keeps its verbatim copy of the
+  coherence row, now reworded on both, with the marker of the session's
+  own duty outside the copied words.
+- "`gate status` exits 4 while a gate runs, and prints a verdict line
+  first": the usage page now says what that entry decided, exit 4 while
+  a gate runs and 0 otherwise, `FAIL` included.
+- "Two run tiers, a filing rule for small findings, the theorem read at
+  milestone closes, and a shipped design section stops being patched":
+  the second reader's new `none` arm is the sweep run's one readability
+  reader, whose dropped auditor that entry engaged; a sweep ticket's
+  tier is now named at the Debt cadence (a sweep run for a sweep ticket,
+  a ticket run for every other ticket).
+- "A second run on the owner's word, a hold on the owner's word, a
+  session with no context figure, a lane's red on its own line, a row
+  per disposition, generated briefs, the edit rule bound to the tree,
+  the adversarial fallbacks in the template, the body's coherence read,
+  the sweep line's number, a census verdict kept and the decisions
+  reader's bound land on the pages, from the second issue run": the read
+  of every generated brief for an earlier round's figure stands, an md5
+  a read at this dispatch gives again being an expected hit; the
+  reordered generator sentence keeps the files as the record and the
+  script as how they were made; the body's read stays the session's own;
+  the one-run row's shared `<run>` is reworded, not changed; the Census
+  item's kept rule is split into three cases and a closure test with the
+  same content, no session's closure kept and no cancel taken as
+  settled; the hold's-stop row lists its one pushed case and the
+  unpushed ones, adding no push under a hold on the push.
+- "The re-pass's rows and cap, the readability grain, one brief file per
+  lane, the session's lane duties and the context floor land on the
+  pages, from the first issue run": both instructions on a wait the
+  harness moved carry that entry's Doubt in their own words (the closing
+  line one spike's observation; the first line alone at the bound how
+  such a wait is read); the briefs page states the duty its refusal of
+  conduct item 10 implies, a resumed lane committing no finished work
+  early, before it cites the entry; the readability row's auditor
+  pointer drops no auditor.
+- "A session re-scopes or cancels an issue itself; the release machinery
+  goes; the previous entry's source is named": a doubt's stop counts as a
+  hold's stop in three things (it ends the run as a hold's stop on the
+  merge does, the work stays claimed, the owner's later word decides), as
+  it ruled; the claim rule's step 3 names the lost claim's outcome per
+  kind of work, a lost claim being no release; the theorem read keeps
+  acting on no issue.
+- "An issue session triages by a stated rule, its decision text is the
+  design, and a feature issue's design round runs before the build": the
+  issue session's pick again after a lost recheck is no pick after a
+  release, which its Refused names ("picking again in the same run after
+  a release"), a lost claim being no release.
+- "A reader names its repository by `-C`, a lane mends a red its edit
+  raised on an older line, the design round fills every slot and keeps
+  its reviewed text, a split that waits on another issue is a fourth
+  ground, a second issue an issue session's text covers is an overlap
+  claimed by no rule, its shared need built as the first issue's own
+  ask, the handoff commits through `commit`, and the merge law runs
+  through `pr update`": the ticket session's skip after a lost recheck,
+  whose cost on several issues its Doubt names, is unchanged.
+- "`Cost` is `Micro` and the report's model is the profile's
+  `ModelName`": the cli page names the verdict's `OK` when the one-hour
+  tier alone makes the cost a floor, and names aeson's `Data.Aeson` page
+  as the entry holds it.
+- "Doctor's seventh line is the gate log dir, skipped without a `[gate]`
+  table": the cli page names what `--help` lists (the command's own
+  exits beyond 2 and 6, and the request count) inside the help contract
+  its Refused quotes, adding nothing to any help.
+- "A wait's read that fails for the network is read again at its next
+  poll, and `--bound` takes up to two hours for a background call":
+  `watch` exits 0 on a wake even when a red check woke it, the one exit 0
+  that entry kept; a run a wake ends writes the watch file even beside a
+  failed read; "up to two rate-limit waits, each up to two minutes" is
+  its Doubts restated on the page.
+- "`TextRefusal` is one scan with four constructors; the size limit is a
+  constant with an uncertain unit": the reworded size sentence stays one
+  of the three places that retire with the unit doubt and now says what
+  `bodyNamed`'s stop line asks for.
+- "The already-open refusal's next command follows the saved body" with
+  "A branch that adds a file whose name matches the profile's scratch
+  patterns fails `scan` and is refused by `pr open`": the `pr open`
+  bullet states the next line's order as the second entry set it, one
+  runnable next line per run.
+- "The census fixture session is written from real files, and the
+  ticket's miss is its first case" with "The by-head listing's fixture is
+  a list item": the testing page's rule keeps its substance, a capture's
+  unread key staying and its reader named once a decoder reads it, the
+  note now named as the test home's group haddock.
+- "A pull write answers the request it did not send, built once for both
+  interpreters": above.
+- "The example profile lists no private term" with "A profile's allow
+  entries scope one of its terms to named paths of the checkout it is in
+  use for": the allow sample stays commented out with no term, only its
+  lead-in's colon becoming a period; the allow entry's haddock spells
+  "matches the same lines" as the same text in any letter case with the
+  same word end, keeping the Doubt that a different word end is a
+  different term; the stop builder's comment says reaching a file-kind
+  or link case is a bug of the tool's, that entry's reason.
+- "A wording sweep: forty-six lines, forty-two applied, eight of them
+  widened, four left out": `DoctorTest`'s header keeps its coverage-gap
+  evidence and names what checked the two lines, a live doctor run made
+  by hand at the close of the change that added them.
+- "The token is read through the `Process` effect, inside the command
+  that needs it": the `set` field's haddock says each pair replaces any
+  inherited variable of its name.
+- "The detached start makes the log's directory, and launch's record wait
+  is the profile's bound": `readGate`'s haddock states its read order:
+  `readGate` keeps the standing before the log for the reason that
+  entry's Refused gives for the record, which `launch` reads after the
+  standing (a supervisor that wrote and exited between the two reads
+  would read as gone).
+- "`ps`'s decisions live in `Ps.Internal.Proc`, and its text in
+  `Ps.Render`": `Cli.Gate`'s header keeps its sibling pointer to
+  `Cli.Doctor` and adds the reason on record there (a lone command's spec
+  joins the module of the group it landed with, and `ps` landed with the
+  gate group, which it serves), so no right sibling pointer is dropped,
+  as "A header says what its module holds, not who uses it" refused;
+  that entry's warning on drifting figures is why
+  `rerunRequestsAtMost`'s haddock drops its figures and the total, naming
+  the constants in their roles.
+- "A review's readers run on a model other than the builder's" and "A
+  re-pass groups its law readers into the code laws' and the prose
+  laws', ...": the auditor pointer above drops nothing.
+
+Three haddocks say what the code does where the line's words did not:
+the allow entry's matching rule (the same text in any letter case and the
+same word end, after `matchesAlike`, not the line's "up to a word end");
+`GitExitedData.line` (the first non-empty line git wrote to stderr,
+`(no message)` when there is none); and the `first-path` key of the
+`[eval]` table, read from the design document's eval section (the
+command the designed `eval run` tries first, before it appends an eval
+comment, kept as profile data so the ordering is the project's; `eval
+run` is not yet shipped), since nothing in the tree said what it names.
+The one printed string changed: the `ChildIdentityUnread` failure of
+`Process.hs` reads "the child has no pid; it was already reaped" for "it
+was never started", which was false once `createProcess` had returned;
+no test pins it. That change engages the Refused of the entry "The
+process sections move to their own page, and a text finding carries its
+replacement", which refuses a fix of a printed string applied with no
+red seen first. No red can be seen here: the branch is a written
+coverage gap of `ProcessTest`, since a started child has a pid right
+after `createProcess`, so no test reaches it. The change departs from
+the decision text's "No behaviour change", and the pull request body's
+section 4 names the departure.
+
+`wiringLimit`'s haddock in `ModuleRulesTest` names the client as the
+source of its comparison figures. The haddock the first build wrote
+there, removed since (`git show 4070e35:test/ModuleRulesTest.hs`), named
+the measured tree as a GitHub client read before the first module was
+written: the tool the Words list calls the client.
+
+Refused: a rewrap of `RunProgram`'s haddock in `Process.hs` (`:116`, 81
+columns) onto two lines. The module stood at exactly its 500-line limit,
+and the rewrap took the suite's size case red, so the line stays on one
+line, as the base had it, under the writing law's 100-column bound to
+consider (`runProgramIn`'s at `:176` is 76 columns). Three entries met
+the same red: "`Gate`, `Gate.Types` and `Render` split by topic at the
+size limit", "`bucketOf` lives beside `Bucket`, and a red check is Fail
+or Cancel" and the `pr` wiring paragraph of "A branch that adds a file
+whose name matches the profile's scratch patterns fails `scan` and is
+refused by `pr open`". This case differs from them: a wording sweep
+leaves the module's shape as it is, and the line was never wrapped to
+pass a check. The split is filed by the filing rule at the close as a
+ticket of the Debt milestone ("Process.hs stands at its size limit:
+split by topic before the next line is added"), so the signal those
+entries called right gets its loop. Refused too: a trim of any page to
+the 650-line budget (`AGENTS.md`, the briefs, cli, testing and process
+pages grew by forty-nine, forty-three, fifty-three, twenty-six and
+twenty-six lines, every one already over, the ticket "Four Pages Over
+Their Budget" holding the sections that would move); a claim of #46 for
+the eleven shared sites (two hundred personal-queue bullets for eleven
+sentences); the `pr update` dry run's "prints the exact requests" (a
+second defect in the dry-run clause that no line of this sweep names,
+#46's); a rename of `afterReads` (#46's remedy for the defect this
+sweep's line mends by its haddock).
+
+Doubts: the builder template's dev-loop line gives every lane the whole
+loop, where a pages-only lane's diff can break the doc lint and the
+flake's own checks alone; the four lanes ran under the Git and gates
+law's gate-matching bullet with the flake check still their gate, and
+whether the template should carry a per-kind dev loop is the next
+process change's call, with this run's receipt (three pages lanes green
+on the lint and the flake, the code lane on the whole loop). A rule
+copied verbatim into a template slot (the one-home law line's exception
+(a)) can be reworded by one lane while its copy sits in another lane's
+file; this sweep's process lane named the ripple and the session made
+the copy equal by hand before the review round, which the Write set line
+of the builder template in the briefs page does not provide for. Two
+rewrapped haddock lines ran past 80 characters and under 100
+(`Cli/Pull.hs`, `Render/Stop.hs`); they were rewrapped to their
+neighbours' width in the review's last pass. The term "command wiring
+modules" is taught at its first use on each of the three pages, and in
+`ModuleRulesTest`'s header; the Words list of
+`AGENTS.md` does not list it, since the wiring item there defines the
+wider set, and whether it should is the coherence row's to read. A
+reader's spike on git 2.49.0 found that the amend of a merge commit
+takes a pathspec (exit 0, both parents kept). Conflict step 5 keeps its
+form with no pathspec, the index holding the mended files alone first; a
+pathspec form of that amend is a later change's, which would engage the
+refusal of path amends in the entry "`commit` commits the named paths
+alone, refuses what a commit by path cannot do, and reads the commit
+back".

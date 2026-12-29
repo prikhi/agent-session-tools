@@ -1,14 +1,16 @@
 {- | One request to GitHub as it goes out.
-The client ('Client') holds the base URL, the User-Agent, the token and
-its latest request's start. A request is an 'Outgoing', or a GraphQL
-post ('GraphQLPost'). The URI it goes to comes from 'requestUri' and
-'baseUri', with its query parameters ('Query'). The send is 'send', with
-req; 'sendBare' sends the one download that leaves the API host and
-carries no token. 'fetch' waits the request's turn ('waitTurn'), sends,
-retries a read and classifies the reply; 'fetchWith' takes a classifier
-of the caller's. Every request to the API host pins the REST API version
-('apiVersion'). Every timed wait (the turn, the retries and the
-rate-limit wait) goes through the 'Clock' effect.
+A client ('Client'), built by 'newClient' from its 'ClientSettings',
+holds the base URL, the User-Agent and the token, and the start it
+reserved for its latest request. A request is an 'Outgoing'; a GraphQL
+request carries its document and variables as a 'GraphQLPost'. The URI
+it goes to comes from 'requestUri' and 'baseUri', with its query
+parameters ('Query'). 'send' sends one request through the req library;
+'sendBare' sends the one download that leaves the API host and carries
+no token. 'fetch' waits the request's turn, sends, retries a read and
+classifies the reply; 'fetchWith' takes a classifier of the caller's.
+Every request to the API host pins the REST API version ('apiVersion').
+Every timed wait (the turn, the retries and the rate-limit wait) goes
+through the 'Clock' effect.
 -}
 module AgentSessionTools.GitHub.Internal.Http.Request
     ( -- * Clients

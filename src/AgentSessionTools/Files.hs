@@ -128,8 +128,8 @@ canonicalPath = send . CanonicalPath
 
 
 -- | The suffix of the file a whole write lands in before the rename:
--- @.new@, so a path's longest name on the disk is the path's name plus
--- the @.new@ suffix's four bytes.
+-- @.new@, so the file's name during a write is the target's name plus the
+-- suffix's four bytes.
 temporarySuffix :: FilePath
 temporarySuffix = ".new"
 

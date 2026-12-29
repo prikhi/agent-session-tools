@@ -361,7 +361,7 @@ fileAt root sha path = send $ FileAt root sha path
 -- reaches, every one and not the first parents alone, newest first, each
 -- with its message as git stored it. They are the commits a push of the
 -- head sends, judged by the remote-tracking refs, which show GitHub's
--- branches as this checkout's last @git fetch@ read them.
+-- branches as this checkout last fetched or pushed them.
 commitsBeyond :: (Git :> es) => FilePath -> Sha -> Eff es (Either GitFailure [Commit])
 commitsBeyond root head' = send $ CommitsBeyond root head'
 
@@ -416,8 +416,8 @@ cleanUntracked :: (Git :> es) => FilePath -> Eff es (Either GitFailure ())
 cleanUntracked = send . CleanUntracked
 
 
--- | The number of requests one 'fetchBranches' makes of GitHub, whatever
--- the branches named: one program run that reaches the remote, whatever
--- HTTP requests the transport makes.
+-- | The git runs that reach the remote in one 'fetchBranches', the count
+-- it adds to the request count: one per call, whatever the branches
+-- named. The transport's HTTP requests are not counted.
 fetchBranchesRequests :: Int
 fetchBranchesRequests = 1

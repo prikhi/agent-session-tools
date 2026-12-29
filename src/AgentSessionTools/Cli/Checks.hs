@@ -3,8 +3,8 @@ with its help, its exit list and its request count, and the state file
 @classify@ and @rerun@ keep, as the help names it
 ('checksStateFileHelp'). The two choices here: @N@ goes through the
 shared pull number argument; @JOB@ is the job's name as @checks status@
-lists it, read as given and not empty. The user quotes it for the shell,
-as the tool's own next lines print it quoted.
+lists it, read as given and not empty. The tool's own next lines print
+@JOB@ quoted for the shell, and the user quotes it the same way.
 -}
 module AgentSessionTools.Cli.Checks
     ( checks

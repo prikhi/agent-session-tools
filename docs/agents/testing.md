@@ -56,8 +56,7 @@
   A key a capture holds that the tree does not read yet stays in the
   fixture; once a decoder reads it, the note on the fixture in its test
   home (the haddock of the group that reads it) names that decoder: the
-  thread nodes of the activity and conversation captures carry
-  `resolvedBy`, and the conversation group's haddock in
+  thread nodes of the conversation captures carry `resolvedBy`, and the conversation group's haddock in
   `GitHub.WireTest` names its reader, the thread decoder
   (`decodeReviewThread`), which reads it into the thread's resolution.
   No fixture of any kind holds an actual login, title, body, host or
@@ -144,7 +143,7 @@
   named branch's remote-tracking ref to the remote's tip
   (`fetchRefused` refuses it), a merge moves the worktree's head or
   leaves it in conflict, a push taken moves the remote's branch. The
-  fields those reads answer from: the checkout holds linked
+  fields those reads and writes answer from: the checkout holds linked
   worktrees (`worktrees`, each with its head, its rows and its operation
   in progress, which the reads of `HEAD`, the status and the operation
   in progress answer from for a directory in one), a commit graph
@@ -153,10 +152,11 @@
   diffs' names and hunks and the texts at a commit (`namesBetween`,
   `hunksBetween`, `blobs`, keyed by the pair of commits, a `CommitPair`,
   or by a commit and a path; a read over a pair of commits with no
-  scripted answer fails), each commit's message (`messagesByCommit`;
-  the update's read of every commit a push would send, the commits the
-  head reaches that no remote-tracking ref reaches over the graph, reads
-  a commit with no scripted message as its subject), and the answers
+  scripted answer fails), each commit's message (`messagesByCommit`:
+  the update reads the message of every commit a push would send, the
+  commits the head reaches over the graph that no remote-tracking ref
+  reaches, and it reads a commit with no scripted message as its
+  subject), and the answers
   of a merge that is no fast-forward (`mergeReplies`: a merge commit, a
   conflict on paths, a decline) and of a push (`pushAnswers`). The
   checkout scripts the answers of the status read that lists each
@@ -252,9 +252,10 @@
   fails the call. Once the list is spent, it fails no call. A
   failed call is still logged and changes nothing else the world holds; a
   record the world does not hold answers `NotFound`, and a listing that
-  holds none answers empty. The fake git's fetch and push take none of
-  the three: their answers are the fake checkout's own fields
-  (`fetchRefused`, `pushAnswers`), fixed for the run.
+  holds none answers empty. The fake git's fetch and push answer from
+  the fake checkout's own fields (`fetchRefused`, `pushAnswers`), fixed
+  for the run; that they take none of the three is the fake's writes
+  paragraph's, above.
 - The fixture server (`test/AgentSessionTools/Fixture.hs`): a local warp
   server the real request layer talks to; each test gives a handler, and the
   server records every request it receives with its body, so a test checks
@@ -300,7 +301,7 @@
   leaves them, with `mergeable` and `mergeStateStatus` set to a behind
   branch's, its derivation the branches group's haddock in
   `GitHub.WireTest`.
-  The thirteen synthetic and derived fixtures this bullet names:
+  The thirteen synthetic and derived fixtures:
   - `rejected-write.json`
   - `pull-listed.json`
   - `checks-reply.json`
@@ -602,7 +603,7 @@
   of `origin/<base>`, refused with nothing posted; with no scratch
   pattern, no added-files read; with scratch patterns and no merge base
   there, the one `NoMergeBase` refusal, with no file listed and nothing
-  posted (and opening with no pattern)), GitHub
+  posted; with no merge base and no pattern, the open going ahead), GitHub
   refusing or failing the post, a read-back that differs; `ready`
   (`pr-ready.json`, `pr-ready-dry-run.json`) with its refusals and a
   read-back still a draft; `body` never read, moved, unchanged with
@@ -1093,10 +1094,11 @@
   `DoctorTest`). A wiring that handed the working directory instead would
   pass the suite; a doctor run from a subdirectory `sub` of the checkout
   would then print `<checkout-key>-sub` where `gate launch` writes under
-  `<checkout-key>`. Their live run at the close, as `DoctorTest`'s
-  coverage-gap note lists it: from a subdirectory of a checkout, doctor's
-  `state dir writable` note is the dir that holds the `gates/` dir of the
-  record `gate launch` keeps, and its `gate log dir writable` note is the
+  `<checkout-key>`. Their live run, made by hand at the close of the
+  change that added them, as `DoctorTest`'s coverage-gap note lists it:
+  from a subdirectory of a checkout, doctor's `state dir writable` note
+  is the dir that holds the `gates/` dir where `gate launch` keeps its
+  record, and its `gate log dir writable` note is the
   dir of the log path `gate launch` prints.
 
   Four more feed `commit`, the same way, in
@@ -1148,8 +1150,9 @@
   that break each one (a Main too long or importing a command; a suite Main
   importing a wiring module; an Internal module with no fence; a module
   with no header haddock, or one opening on an empty line; a command
-  wiring module (one of `Console.AgentSessionTools.Command.*`, the
-  command wiring modules the wiring limit binds) and a module past their
+  wiring module (the command wiring modules: every
+  `Console.AgentSessionTools.Command.*` module, one per command group or
+  lone command) and a module past their
   limits; fan-in past its limit; a line past the
   length limit; command words and flags past their budgets). The limits are
   named constants, each with its reason and its source: the measure it was

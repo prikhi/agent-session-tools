@@ -8,7 +8,8 @@ decided ('Console.AgentSessionTools.Setup.baseRequired'); @body
 its rule paths and definitions from the profile in use's @[repository]@
 table. No decisions, and no IO: each field is a value read. A helper of
 the @pr@ wiring beside "Console.AgentSessionTools.Setup", not a second
-wiring module of the group, so the wiring limit binds
+command wiring module (a @Console.AgentSessionTools.Command.*@ module)
+of the group, so the wiring limit binds
 "Console.AgentSessionTools.Command.Pull" alone.
 -}
 module Console.AgentSessionTools.PullInput

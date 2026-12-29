@@ -41,9 +41,10 @@ The same three layers at every level (the program, a command, a module):
    `Gate.Types` and `Render` split by topic at the size limit" in
    `docs/agents/decisions.md` placed them.
 3. Pure decisions, in modules named for what they decide. The layer's
-   modules:
-   - `<Command>.Internal.*`: the command's own decisions, imported by the
-     command's modules only;
+   module trees (the public pure modules are named in the next list, each
+   with why it is public):
+   - `<Command>.Internal.*`, apart from the read modules layer 2 names:
+     the command's own decisions, imported by the command's modules only;
    - the pure `GitHub.Internal.Http.*` submodules, `Paging`, `RateLimit`,
      `Retry`, `Spacing`, `Status`, `Transport` and `Types`, apart from
      `Http` and `Http.Request`, which run IO (the request core:
@@ -58,9 +59,10 @@ The same three layers at every level (the program, a command, a module):
      `Exit`.
 
    What each decides, module by module where the module is named:
-   - which bucket (gh's word for a check's reading) a check falls in, a
-     gate's liveness (whether it is running, passed, failed or vanished)
-     and the next step of its wait;
+   - `GitHub.Checks`'s `bucketOf`, beside `Bucket`: which bucket (gh's
+     word for a check's reading) a check falls in;
+   - `Gate.Internal.Wait`: a gate's liveness (whether it is running,
+     passed, failed or vanished) and the next step of its wait;
    - `Checks.Internal.Classify`: the class of a red job from its
      evidence;
    - `Checks.Internal.Rerun`: whether a rerun is allowed;
@@ -199,18 +201,17 @@ The rules, each with what checks it:
   own test module. `.hlint.yaml` fences each Internal tree, and
   `ModuleRulesTest` fails when an Internal module has no fence.
 - `Main` is a dispatch table: `Console.AgentSessionTools.Main` parses the
-  command line and hands each command to its group's command wiring
-  module (the command wiring modules: `Console.AgentSessionTools.Command.*`,
-  the wiring modules of the command groups), under the
-  one catch of a signal stop (`Finish`'s `dyingBySignalStop`: a stop a
+  command line and hands each command to its command wiring module (the
+  command wiring modules: every `Console.AgentSessionTools.Command.*`
+  module, one per command group or lone command, `scan` sharing
+  `doctor`'s), under the one catch of a signal stop (`Finish`'s `dyingBySignalStop`: a stop a
   bounded run caught ends the tool by its signal), nothing else.
   `ModuleRulesTest` fails when it passes the wiring limit or imports any of
   this package's modules but the command wiring modules,
   `Console.AgentSessionTools.Finish`, `AgentSessionTools.Exit`,
   `AgentSessionTools.Cli` and `AgentSessionTools.Cli.Types`.
-- One command wiring module per command group
-  (`Console.AgentSessionTools.Command.*`), each under the same wiring limit
-  as `Main`.
+- A command group or a lone command has one command wiring module
+  (`scan` shares `doctor`'s), each under the same wiring limit as `Main`.
 - Every `src` module opens with a header haddock whose first line is its
   map entry (The map, below); the header changes in the same commit as the
   module. `ModuleRulesTest` fails when a `src` module has no header haddock

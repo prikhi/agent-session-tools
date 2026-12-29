@@ -45,10 +45,10 @@ as the Prose list says.
   field on the type's line (`newtype PullNumber = PullNumber {unPullNumber
   :: Int}`); the type's haddock says what the field holds.
 - One clause per sentence. Two clauses may be joined by a colon or a
-  semicolon when the second explains or follows from the first: that
-  joined form is this project's voice, and this file's own examples use
-  it. It counts as two sentences, one per clause, so the rule holds on
-  each side of the mark.
+  semicolon when the second explains or follows from the first. That
+  joined form is this project's voice; this file's own examples use it.
+  It counts as two sentences, one per clause: the rule holds on each side
+  of the mark.
 - A read's haddock says what it answers, as a noun phrase (`getPull`: "One
   pull request by number."); a write's says what it does, with a verb
   (`writeState`: "Write the state whole, and log it.").

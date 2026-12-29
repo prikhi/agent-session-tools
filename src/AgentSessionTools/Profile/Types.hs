@@ -353,8 +353,9 @@ data EvalProfile = EvalProfile
     , wait :: Argv
     -- ^ The program whose exit is the verdict (@wait@).
     , firstPath :: Text
-    -- ^ The command to try first, before an eval comment (@first-path@).
-    -- @eval run --help@ prints it.
+    -- ^ The command the designed @eval run@ tries first, before it appends
+    -- an eval comment, kept as profile data so the ordering is the
+    -- project's (@first-path@; a command, as the example's @cabal test@).
     }
     deriving stock (Eq, Show)
 

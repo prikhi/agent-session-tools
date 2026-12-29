@@ -41,7 +41,7 @@ data Pattern = Pattern
     -- ^ As written.
     , compiled :: Regex
     -- ^ The compiled form every query runs ('patternMatches',
-    -- 'patternMatchStart', 'patternGroup' and the group count).
+    -- 'patternMatchStart', 'patternGroup' and 'patternGroupCount').
     }
 
 

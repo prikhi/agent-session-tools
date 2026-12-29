@@ -151,7 +151,7 @@ data EnvironmentEdit = EnvironmentEdit
     { removed :: [Text]
     -- ^ Removed from the inherited environment.
     , set :: [(Text, Text)]
-    -- ^ Set after the removal, each added, replacing an inherited value.
+    -- ^ Set after the removal; each replaces any inherited variable of its name.
     }
     deriving stock (Eq, Show)
 
