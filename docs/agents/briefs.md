@@ -102,9 +102,9 @@ brief.
   - a reader other than a readability reader (which has none): for a law
     reader, `AGENTS.md` whole first (the `AGENTS.md` reader of round one
     and of the design round reads it once), then the documents its lane
-    is named for, whole: its one document in round one and in the design
-    round, and its group's documents in a re-pass (the code laws or the
-    prose laws the delta marks, documents of the Read first column, so
+    is named for, whole: its group's documents in every round (the code
+    laws or the prose laws the diff, in a re-pass the delta, marks,
+    documents of the Read first column, so
     `AGENTS.md` is none of them; the decisions reader:
     `docs/agents/decisions.md` by heading, as the law pass row of the
     review table says); each law reader of a re-pass holds the delta
@@ -177,8 +177,7 @@ brief.
   lane's name: a reader's names its row, its file or its file group (the
   readability row's, when the change touches more than ten files), and in
   a readability pair its reader's letter; a law reader's is `law-` and a
-  part: its document's part in round one and in the design round
-  (`law-process`, `law-agents`), and, in a re-pass, `code` or `prose`
+  part, in every round: `code` or `prose`
   for the reader of the code laws or of the prose laws and `decisions`
   for the decisions reader (`law-code`, `law-prose`, `law-decisions`: the
   matrix's law pass row of `docs/agents/process.md`); the rows' reader of a re-pass (the paragraph
@@ -1181,9 +1180,9 @@ Law (read whole, never a summary; a readability read has none): <none,
 for a readability read | for a
 law reader, `AGENTS.md` whole first (the `AGENTS.md` reader of round one
 and of the design round reads it once), then the documents its lane is
-named for, whole: its one document in round one and in the design
-round, and its group's documents in a re-pass (the code laws or the
-prose laws the delta marks, documents of the Read first column, so
+named for, whole: its group's documents in every round (the code laws
+or the prose laws the diff, in a re-pass the delta, marks, documents of
+the Read first column, so
 `AGENTS.md` is none of them; the decisions reader:
 `docs/agents/decisions.md` by heading, as the law pass row of the
 review table says); each law reader of a re-pass holds the delta

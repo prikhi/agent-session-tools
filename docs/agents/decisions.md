@@ -13240,3 +13240,36 @@ pathspec form of that amend is a later change's, which would engage the
 refusal of path amends in the entry "`commit` commits the named paths
 alone, refuses what a commit by path cannot do, and reads the commit
 back".
+
+Amended at this sweep's review, on the owner's word. Round one of this
+sweep started twenty-five readers: eight law readers, one per document
+the diff's paths name, as the matrix's round-one cell then said; nine
+readability readers by file group; the adversarial and coherence
+readers; and six readers for the rows the matrix gives the session's
+own read, one per row, which the paragraph on readers allowed on a
+large diff. The owner, told the count, ruled, verbatim: "grouped rule
+applies for all reviewers", and then: "since this is a wording PR, you
+just wanna put that "consider grouping of all review rounds" note in
+here as well instead of going through motions for another PR?". So the
+grouping the entry "A re-pass groups its law readers into the code
+laws' and the prose laws', its readability pairs by the kind of file,
+its own-read rows share one reader on a large delta, and the body's
+column head carries the delta's size" gave a re-pass now holds in every
+review round, round one and the design round included: the law pass is
+three readers at most (the code laws' reader when the diff marks one,
+the prose laws' reader, the decisions reader, each reading `AGENTS.md`
+whole first), and the rows the matrix gives the session's own read
+share one reader, `rows`, on a diff the session cannot read whole,
+never one reader per row. The pages changed in this pull request, by
+the session's hand after the stopping round and under the owner's word
+for that: the matrix's law pass row (its round-one cell and its reader
+column), the paragraph on readers of the Review table section, the six
+own-read rows' reader column, and the briefs page's law reader's
+documents and lane names; the readability row's grouping is unchanged
+(it already grouped by kind of file in a re-pass and by file group in
+round one). Reason: the owner's words above; the receipt for the cost
+is this round's twenty-five lanes where thirteen would have read the
+same diff. Refused, by this amendment: a separate process pull request
+for the change (the owner's second word). Doubt: the change rode a
+closed review round and was read by no reader of its own; the next
+round under it is its receipt.
