@@ -2,14 +2,14 @@
 
 ## The three layers
 
-The same three layers at every level:
+The same three layers at every level (the program, a command, a module):
 
 1. Wiring (`Console.*`, the library's wiring modules; `app/Main.hs` calls
    them): call the parser, load the profile and the token, wire the
    interpreters once, print, exit. No decisions.
-2. Commands over effects (`AgentSessionTools.<Command>`: `Doctor` (the
-   gate log dir built by `Gate`'s `logDirectory`), `Scan`,
-   `Gate`, `Ps`, `Threads`, `Checks`, `Watch`, the `Pull` group
+2. Commands over effects (`AgentSessionTools.<Command>`: `Doctor` (which
+   prints and probes the gate log dir `Gate`'s `logDirectory` builds),
+   `Scan`, `Gate`, `Ps`, `Threads`, `Checks`, `Watch`, the `Pull` group
    (`Pull.Open`, `Pull.Ready`, `Pull.Body`, `Pull.Files`, `Pull.Update`,
    the last over the GitHub reads, `Git`, `GitPush` and `Files`, the one
    command that writes a worktree and the remote: a fetch and a merge
@@ -28,127 +28,142 @@ The same three layers at every level:
    design's remaining groups when their tickets land): gather facts
    through the effects, decide with a pure function over the typed facts
    (a plan or a verdict), carry the plan out through effects, return a
-   typed report. A command's reads that its commands share, or that one
-   command's module splits out by topic for its size, made through the
+   typed report. A command group's reads that its commands share, or that
+   one command's module splits out by topic for its size, made through the
    effects and deciding nothing (`Gate.Internal.Read`,
    `Checks.Internal.Read` and `Pull.Internal.Read`, shared;
    `Pull.Internal.ReadGained`, `pr update`'s read of what the base
    gained, split out of `Pull.Update`), sit in this layer under the
-   command's Internal tree, imported by the command's modules only.
+   group's Internal tree, imported by the group's modules only.
    `Gate.Internal.Read` also holds, beside its reads, the pure functions
    that build the gate's paths: the paths are what its reads take, so the
    builders sit with the reads they serve, as the entry "`Gate`,
    `Gate.Types` and `Render` split by topic at the size limit" in
    `docs/agents/decisions.md` placed them.
-3. Pure decisions, in modules named for what they decide
-   (`<Command>.Internal.*`: the command's own decisions, imported by the
-   command's modules only; the pure `GitHub.Internal.Http.*` submodules,
-   `Paging`, `RateLimit`, `Retry`, `Spacing`, `Status`, `Transport` and
-   `Types`, apart from `Http` and `Http.Request`, which run IO (the request
-   core: `fetchWith`, `waitTurn`, `send`, `sendBare`); `Git.Internal.Output`,
-   `Git.Internal.Status` (the status rows and their letters),
-   `Git.Internal.Diff` (a diff's hunks and their added lines),
-   `Git.Internal.Answer` (what git answered a write, a push's
-   `--porcelain` line among it) and `Git.Internal.Arguments` (the
-   longer argument lists of the git interpreter's reads and writes, the
-   fetch among the writes, each with its reason), the wire
-   decoders, `<Command>.Render` composed by `Render`, `Exit`):
-   which bucket (gh's word for a check's reading) a check falls in, a
-   gate's liveness (whether it is running, passed, failed or vanished) and
-   the next step of its wait, the class of a red job from its evidence
-   (`Checks.Internal.Classify`), whether a rerun is allowed
-   (`Checks.Internal.Rerun`), what counts as news on a watched pull
-   request and the state a poll leaves (`Watch.Internal.News`), whether an
-   item ends a wait and the wait's next step (`Watch.Internal.Wake`), each
-   pull request's window start, the start the verdict names and the start
-   a poll leaves (`Watch.Internal.Window`), what a pull request write
-   refuses before it posts and what it plans (`Pull.Internal.Prechecks`:
-   the private terms, the body's size, the wrapped paragraphs
-   (`Pull.Internal.Wrap`), the branch's standing, the open listing and
-   the scratch files the branch adds folded into every refusal at once),
-   what a read-back compares
-   (`Pull.Internal.ReadBack`), what `pr update` refuses before any
-   write, the branches its one fetch names, the step each pull request
-   takes after the fetch (no merge base, nothing, a merge and a push of
-   what was shown, a show), whether a merge git declined was a conflict,
-   the terms a commit's message holds, which commits a push would send
-   hold a term, the merges and the push a dry run would make, and what
-   the base gained
-   (`Pull.Internal.Update`; which merge states it acts on is
-   `GitHub.Types`' `isActedOn`, beside the type), what a show prints and
-   how several shows are cut (`Pull.Internal.Shown`), which changed
-   paths a rule-paths entry names and what a rule path is (`RulePaths`,
-   public, since the profile parses it and `pr update` decides by it),
-   which private-term hits an allow entry of
-   the profile in use allows, and which such entries name a path that is
-   not a tracked file the scan reads (`Scan.Internal.Allow`), which of
-   the files a branch adds a scratch pattern names, by the file's own
-   name, and what a scratch pattern is (`ScratchFiles`, public, since
-   `scan` and `pr open` both decide by it), the git next command run in
-   the checkout root with its values quoted and the fetch of a base
-   branch (`GitNextCommand`, public, since `scan`'s report and `pr
-   open`'s stop both print the fetch), which
-   records are the user's turns and how the records of a queued message
-   join into one turn (its enqueue and its delivery as an attachment
-   within 2 s in either order, or as the next user turn, a user record
-   whose `promptSource` is `queued`, however long after), their sort by
-   time and the turns `--since` and `--last` keep
-   (`Transcript.Internal.Turns`), a file's tokens per model with each
-   message counted once by its id (the last record's usage), the records
-   left out and the part of the cache-write tokens at the one-hour tier
-   summed, the sum of the session's files into one count per model and
-   their price (`Transcript.Internal.Usage`), the transcript's record
-   decoders and a second decoder that reads a line's Bash commands
-   (`Transcript.Internal.Wire`), the procedure table's generic
-   rows, each with the tool command that covers it when one does, and
-   the whole table with a profile's rows and its notes-root row, a
-   profile row named like a generic row or `notes-root` refused
-   (`Census.Internal.Table`), which rows match a text and a text's class
-   (the first match wins, in the order `Project`, `GenericGitHub`,
-   `GenericShell`, `OneOff`; `Census.Internal.Classify`), what a `DIR`'s
-   kind read makes of the root, what counts as a script file, its hint,
-   its run dir, which of a Markdown file's fenced blocks count (by the
-   code-fence rule, `Text`'s `fenceOf` and `closesFence`, over the lines
-   `Text`'s `textLines` answers: the one code-fence rule and the one
-   line-end rule `Pull.Internal.Wrap` reads by too), which directories
-   the walk passes over, by name or as a checkout, and the rows' counts
-   per class and per run dir (`Census.Internal.Scripts`), which commands
-   look like a credential, the matching of the kept commands to rows,
-   the rows' ranking and
-   which two samples each row shows (`Census.Internal.Commands`), what a
-   commit of chosen paths refuses before any write and what it plans,
-   where a named path sits under the checkout root, which paths stay
-   staged after it and how a commit reads back otherwise than planned
-   (`Commit.Internal.Plan`), the strict UTF-8 decode of a file whose text
-   the tool checks (`Text`'s `decodeUtf8Text`, public, since `pr` and
-   `commit` both read by it), the mutants file's parse and its text
-   (`Mutate.Internal.File`), how many times a mutant's text occurs in
-   its file and the one-occurrence replacement (`Mutate.Internal.Apply`),
-   whether a mutant's file is one the tool may mutate (a regular or
-   executable file git tracks, or an untracked path in the status rows,
-   `inTree`) and what its kind read on disk makes of it (read, refused
-   as not a file the tool may mutate, or the run's failure), each
-   mutant's pre-check verdict over
-   its file as read joined with the read of the processes running under
-   the worktree, what the overlay (the checkout's changed files copied
-   into the worktree) does with one status row and with a path it would
-   remove, and the read-back's difference from what a restore wrote
-   (`Mutate.Internal.Plan`), what
-   one suite run did under a mutant, the first of four alternatives that
-   fits, in order: timed out, survived, caught, untested
-   (`Mutate.Internal.Outcome`), a mutant's limit from the unmutated
-   run's wall time (the run with no mutant applied) and that run's own
-   limit (`Mutate.Internal.Limit`),
-   a mutant's verdict from its runs and a report's verdict
-   (`mutantVerdict` and `mutateVerdict`, beside their sums in
-   `Mutate.Types`), what a profile's pattern answers (`Profile.Pattern`,
-   public, since the profile parses it and `checks`, `census`, `pr
-   update` and `mutate` match by it), a process's
-   identity and the readers of its line of the process table
-   (`Process.Identity`, public, since `ps`, the gate commands and
-   `Process` itself read by them), the
-   exit code and the rendering. No IO of its own; the properties and
-   most unit tests live here.
+3. Pure decisions, in modules named for what they decide. The layer's
+   modules:
+   - `<Command>.Internal.*`: the command's own decisions, imported by the
+     command's modules only;
+   - the pure `GitHub.Internal.Http.*` submodules, `Paging`, `RateLimit`,
+     `Retry`, `Spacing`, `Status`, `Transport` and `Types`, apart from
+     `Http` and `Http.Request`, which run IO (the request core:
+     `fetchWith`, `waitTurn`, `send`, `sendBare`);
+   - `Git.Internal.Output`, `Git.Internal.Status` (the status rows and
+     their letters), `Git.Internal.Diff` (a diff's hunks and their added
+     lines), `Git.Internal.Answer` (what git answered a write, a push's
+     `--porcelain` line among it) and `Git.Internal.Arguments` (the
+     longer argument lists of the git interpreter's reads and writes, the
+     fetch among the writes, each with its reason);
+   - the wire decoders, `<Command>.Render` composed by `Render`, and
+     `Exit`.
+
+   What each decides, module by module where the module is named:
+   - which bucket (gh's word for a check's reading) a check falls in, a
+     gate's liveness (whether it is running, passed, failed or vanished)
+     and the next step of its wait;
+   - `Checks.Internal.Classify`: the class of a red job from its
+     evidence;
+   - `Checks.Internal.Rerun`: whether a rerun is allowed;
+   - `Watch.Internal.News`: what counts as news on a watched pull request
+     and the state a poll leaves;
+   - `Watch.Internal.Wake`: whether an item ends a wait and the wait's
+     next step;
+   - `Watch.Internal.Window`: each pull request's window start, the start
+     the verdict names and the start a poll leaves;
+   - `Pull.Internal.Prechecks`: what a pull request write refuses before
+     it posts and what it plans: the private terms, the body's size, the
+     wrapped paragraphs (`Pull.Internal.Wrap`), the branch's standing,
+     the open listing and the scratch files the branch adds folded into
+     every refusal at once;
+   - `Pull.Internal.ReadBack`: what a read-back compares;
+   - `Pull.Internal.Update`: what `pr update` refuses before any write,
+     the branches its one fetch names, the step each pull request takes
+     after the fetch (no merge base, nothing, a merge and a push of what
+     was shown, a show), whether a merge git declined was a conflict, the
+     terms a commit's message holds, which commits a push would send hold
+     a term, the merges and the push a dry run would make, and what the
+     base gained (which merge states it acts on is `GitHub.Types`'
+     `isActedOn`, beside the type);
+   - `Pull.Internal.Shown`: what a show prints and how several shows are
+     cut;
+   - `RulePaths`, public, since the profile parses it and `pr update`
+     decides by it: which changed paths a rule-paths entry names and what
+     a rule path is;
+   - `Scan.Internal.Allow`: which private-term hits an allow entry of the
+     profile in use allows, and which such entries name a path that is
+     not a tracked file the scan reads;
+   - `ScratchFiles`, public, since `scan` and `pr open` both decide by
+     it: which of the files a branch adds a scratch pattern names, by the
+     file's own name, and what a scratch pattern is;
+   - `GitNextCommand`, public, since `scan`'s report and `pr open`'s stop
+     both print the fetch: the git next command run in the checkout root
+     with its values quoted and the fetch of a base branch;
+   - `Transcript.Internal.Turns`: which records are the user's turns and
+     how the records of a queued message join into one turn (its enqueue
+     and its delivery as an attachment within 2 s in either order, or as
+     the next user turn, a user record whose `promptSource` is `queued`,
+     however long after), their sort by time and the turns `--since` and
+     `--last` keep;
+   - `Transcript.Internal.Usage`: a file's tokens per model with each
+     message counted once by its id (the last record's usage), the
+     records left out and the part of the cache-write tokens at the
+     one-hour tier summed, the sum of the session's files into one count
+     per model and their price;
+   - `Transcript.Internal.Wire`: the transcript's record decoders and a
+     second decoder that reads a line's Bash commands;
+   - `Census.Internal.Table`: the procedure table's generic rows, each
+     with the tool command that covers it when one does, and the whole
+     table with a profile's rows and its notes-root row, a profile row
+     named like a generic row or `notes-root` refused;
+   - `Census.Internal.Classify`: which rows match a text and a text's
+     class (the first match wins, in the order `Project`,
+     `GenericGitHub`, `GenericShell`, `OneOff`);
+   - `Census.Internal.Scripts`: what a `DIR`'s kind read makes of the
+     root, what counts as a script file, its hint, its run dir, which of
+     a Markdown file's fenced blocks count (by the code-fence rule,
+     `Text`'s `fenceOf` and `closesFence`, over the lines `Text`'s
+     `textLines` answers: the one code-fence rule and the one line-end
+     rule `Pull.Internal.Wrap` reads by too), which directories the walk
+     passes over, by name or as a checkout, and the rows' counts per
+     class and per run dir;
+   - `Census.Internal.Commands`: which commands look like a credential,
+     the matching of the kept commands to rows, the rows' ranking and
+     which two samples each row shows;
+   - `Commit.Internal.Plan`: what a commit of chosen paths refuses before
+     any write and what it plans, where a named path sits under the
+     checkout root, which paths stay staged after it and how a commit
+     reads back otherwise than planned;
+   - `Text`'s `decodeUtf8Text`, public, since `pr` and `commit` both read
+     by it: the strict UTF-8 decode of a file whose text the tool checks;
+   - `Mutate.Internal.File`: the mutants file's parse and its text;
+   - `Mutate.Internal.Apply`: how many times a mutant's text occurs in
+     its file and the one-occurrence replacement;
+   - `Mutate.Internal.Plan`: whether a mutant's file is one the tool may
+     mutate (a regular or executable file git tracks, or an untracked
+     path in the status rows, `inTree`) and what its kind read on disk
+     makes of it (read, refused as not a file the tool may mutate, or the
+     run's failure), each mutant's pre-check verdict over its file as
+     read joined with the read of the processes running under the
+     worktree, what the overlay (the checkout's changed files copied into
+     the worktree) does with one status row and with a path it would
+     remove, and the read-back's difference from what a restore wrote;
+   - `Mutate.Internal.Outcome`: what one suite run did under a mutant,
+     the first of four alternatives that fits, in order: timed out,
+     survived, caught, untested;
+   - `Mutate.Internal.Limit`: a mutant's limit from the unmutated run's
+     wall time (the run with no mutant applied) and that run's own limit;
+   - `mutantVerdict` and `mutateVerdict`, beside their sums in
+     `Mutate.Types`: a mutant's verdict from its runs and a report's
+     verdict;
+   - `Profile.Pattern`, public, since the profile parses it and `checks`,
+     `census`, `pr update` and `mutate` match by it: what a profile's
+     pattern answers;
+   - `Process.Identity`, public, since `ps`, the gate commands and
+     `Process` itself read by them: a process's identity and the readers
+     of its line of the process table;
+   - the exit code and the rendering.
+
+   No IO of its own; the properties and most unit tests live here.
 
 Why these layers and not a flat script: a decision inside IO cannot be tested
 without GitHub; the layers are what let the GitHub fake and the fixed clock
@@ -176,24 +191,26 @@ The rules, each with what checks it:
   (`AgentSessionTools.GitHub.Fake` may import
   `AgentSessionTools.GitHub.Internal.Wire.Activity`; `AgentSessionTools.Fake`
   may not); a pure decision called by its public parent lives under
-  `X.Internal.*` (a shared piece whose only outside consumer is tests is
-  Internal). The precedence: a helper over one type's constructors lives
+  `X.Internal.*` (a shared module whose only consumer outside `X` is a
+  test goes under `X.Internal.*`). The precedence: a helper over one type's constructors lives
   beside the type even when it decides (`selectThreads` beside
   `ThreadSelection` in `Threads.Types`, as `exitCode` beside `Exit`);
   `<Command>.Internal.*` holds the decisions that span types or need their
   own test module. `.hlint.yaml` fences each Internal tree, and
   `ModuleRulesTest` fails when an Internal module has no fence.
 - `Main` is a dispatch table: `Console.AgentSessionTools.Main` parses the
-  command line and hands each command to its wiring module, under the
+  command line and hands each command to its group's command wiring
+  module (the command wiring modules: `Console.AgentSessionTools.Command.*`,
+  the wiring modules of the command groups), under the
   one catch of a signal stop (`Finish`'s `dyingBySignalStop`: a stop a
   bounded run caught ends the tool by its signal), nothing else.
   `ModuleRulesTest` fails when it passes the wiring limit or imports any of
-  this package's modules but the wiring modules
-  (`Console.AgentSessionTools.Command.*`), `Console.AgentSessionTools.Finish`,
-  `AgentSessionTools.Exit`, `AgentSessionTools.Cli` and
-  `AgentSessionTools.Cli.Types`.
-- One wiring module per command group (`Console.AgentSessionTools.Command.*`),
-  each under the same wiring limit as `Main`.
+  this package's modules but the command wiring modules,
+  `Console.AgentSessionTools.Finish`, `AgentSessionTools.Exit`,
+  `AgentSessionTools.Cli` and `AgentSessionTools.Cli.Types`.
+- One command wiring module per command group
+  (`Console.AgentSessionTools.Command.*`), each under the same wiring limit
+  as `Main`.
 - Every `src` module opens with a header haddock whose first line is its
   map entry (The map, below); the header changes in the same commit as the
   module. `ModuleRulesTest` fails when a `src` module has no header haddock

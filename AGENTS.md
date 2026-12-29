@@ -26,20 +26,24 @@ Words these docs use, each defined once:
 - A session: one agent's time in a checkout, from its first message to
   its last. A run: a session's work on one ticket, on one issue, on one
   bundled pull request (several tickets' work in one pull request), or on
-  a change with neither ticket nor issue (for example a process change;
-  its pickup rule is the owner's word (a kickoff instruction, the
-  owner's text that starts the session; or a later turn of the owner's),
-  in the place of the tracker's project description, and that word is
-  also its block), from pickup to
-  Done (for an issue or a change with neither, to the merge), to a
-  handoff, or to a hold's stop (a stop under an owner's hold on the push
-  or the merge, or a doubt's stop short of the merge for a doubt the
-  session cannot test, where the work stays claimed: the stops table and
-  the owner's line of `docs/agents/process.md`), at which the run ends unless the owner's
-  later turn to that session lifts the hold or settles the doubt, when
-  the same run goes on to its close; which tier of the review table each
-  kind of run fills is the Review table section of
-  `docs/agents/process.md`. The harness: the agent runtime that runs the session's
+  a change with neither ticket nor issue (for example a process change).
+  A change with neither takes the owner's word as its pickup rule, in the
+  place of the tracker's project description: a kickoff instruction (the
+  owner's text that starts the session) or a later turn of the owner's.
+  That word also stands in the place of a ticket's block: it is the
+  declaration of what the change adds. A run goes from pickup to one of
+  its ends: Done (for an issue or a change with neither, the merge); a
+  handoff; or a hold's stop (a stop under an owner's hold on the push or
+  the merge, or a doubt's stop short of the merge for a doubt the session
+  cannot test, where the work stays claimed: the stops table and the
+  owner's line of `docs/agents/process.md`). A hold's stop ends the run,
+  unless the owner's later turn to that session lifts the hold or settles
+  the doubt: the same run then goes on to its close. Which tier of the
+  review table each kind of run fills is the Review table section of
+  `docs/agents/process.md`. "Run" said of a command (a command's run, its
+  requests per run, the pushes of a `pr update` run) keeps its plain
+  sense, one invocation of the command, as "scratch" keeps its plain
+  sense below. The harness: the agent runtime that runs the session's
   commands, with a 600 s timeout on one foreground command (the harness's
   Bash tool documents its `timeout` parameter as at most 600000 ms for a
   foreground command).
@@ -90,7 +94,7 @@ Words these docs use, each defined once:
   the owner's word (the Words list, A run) for a change with neither
   ticket nor issue; and the owner's word may give any session a second
   run, which takes the work it names, else the next work of the
-  session's own queue (the row one run per session of
+  session's own queue (the row `one run per session` of
   `docs/agents/process.md`); the
   claim rule (`docs/agents/process.md`, The two queues) keeps the two
   queues off one piece of work.
@@ -99,7 +103,8 @@ Words these docs use, each defined once:
   `Sweep: <kind>`, which the filing rule of the close checklist in
   `docs/agents/process.md` fills, one fix per line), and so do a `Sweep:`
   issue's (the readings table under The two queues of that page); a
-  change with neither ticket nor issue has the owner's word as its block
+  change with neither ticket nor issue has the owner's word in the place
+  of a block: the word stands for the declaration of what the change adds
   (A run, above).
 - The transcript: the log the harness keeps of a session, outside the tree.
   The run notes: the session's own record of a run, kept outside the tree
@@ -113,8 +118,9 @@ Words these docs use, each defined once:
   one machine that finds `<run>-run-notes` already there, left by an
   earlier session, takes the next free number, `<run>-run-notes-2`, then
   `-3`; a session that takes a handoff is such a session, since the
-  stopped session's notes are its own: on the same machine it reads that
-  directory, and it writes its own under the next free number. The
+  stopped session's notes are the stopped session's own: on the same
+  machine it reads that directory, and it writes its own under the next
+  free number. The
   session names them by that directory's name, never a path: for a
   ticket, on the ticket alone, in its first comment (for a bundled pull
   request, on the ticket whose id names them), its close comment (the
@@ -122,9 +128,12 @@ Words these docs use, each defined once:
   under The two queues) and the comment the stops table names for a
   hold's stop or a doubt's stop (each in `docs/agents/process.md`),
   since the name holds the ticket's id, which no commit carries; for an
-  issue or a change with neither, in the pull request body and in every
-  commit the handoff under The two queues names as carrying its message
-  (`docs/agents/process.md`); a session that takes a handoff names its
+  issue or a change with neither, in the pull request body and in the
+  message of each commit that carries the last commit message's items
+  (the handoff's commit, a stop's commit, and the per-lane commit made
+  where no context figure prints: the handoff under The two queues of
+  `docs/agents/process.md`, whose list of those items names the run
+  notes); a session that takes a handoff names its
   own `-2` directory the same way, beside the earlier name.
 - The friction list: the run's lines on where a page failed it (left the
   session unsure, wrong or improvising), `friction.md` under the run
@@ -146,19 +155,19 @@ Words these docs use, each defined once:
   user's message in: a user record, a queued-command attachment, an
   enqueue. A subagent: an agent the session delegated to, whose
   transcript lies under the session's `subagents/` dir.
-- The durable homes: this repository, a commit message (its rules,
-  this parenthesis their one home: the subject bullet of the Git and
-  gates law below; the nothing-internal bullet of the Output law;
-  and, for the terms a message may not carry, the `commit` bullet
-  under Writes of `docs/agents/cli.md`, which says what `commit`
-  refuses, the terms' own text living in `AgentSessionTools.Private`
-  as the Output law says) and the pull request
-  body, for every queue, and the tracker for a ticket, where a ruling
-  lands and a run resumes from; an issue itself carries its body, the
-  assignment, the fixed comments and the labels alone (the fixed
+- The durable homes: this repository, a commit message and the pull
+  request body, for every queue, and the tracker for a ticket, where a
+  ruling lands and a run resumes from; an issue itself carries its body,
+  the assignment, the fixed comments and the labels alone (the fixed
   texts table of `docs/agents/process.md`, The two queues); the run
   notes, named as the Words list says above, hold the rest, on the
-  machine that wrote them.
+  machine that wrote them. This item is the one home of a commit
+  message's rules, which are three pointers: the subject bullet of the
+  Git and gates law below; the nothing-internal bullet of the Output
+  law; and, for the terms a message may not carry, the `commit` bullet
+  under Writes of `docs/agents/cli.md`, which says what `commit`
+  refuses, the terms' own text living in `AgentSessionTools.Private` as
+  the Output law says.
 - A receipt: the evidence for a claim, a file and line or a command and its
   output.
 - A miss: a defect that reached reality (a red check, a revert, a reopened
@@ -192,13 +201,15 @@ Words these docs use, each defined once:
   sessions' transcripts against the table and prints one report row per
   procedure, ranked by how many distinct sessions typed it, each row
   naming the tool command that covers it when one does. `census scripts`
-  reads, under the notes root, the script files (by the name's ending or
-  by the execute bit) and the fenced shell blocks of Markdown files
-  whose body a procedure row matches, and prints one report row each
-  with its class: `Project` when a profile row or the notes-root row
-  matches it, else `GenericGitHub` when a GitHub row does, else
-  `GenericShell` when a shell row does, else `OneOff`, a file only (this
-  `class` is a census word, not the class of a miss above).
+  reads, under the notes root, the script files (by the name's ending
+  or by the execute bit), whether or not a procedure row matches
+  them, and the fenced shell blocks of Markdown files, only those whose body a
+  procedure row matches. It prints one report row each with its class:
+  `Project` when a profile row or the notes-root row matches it, else
+  `GenericGitHub` when a GitHub row does, else `GenericShell` when a
+  shell row does, else `OneOff`, which only a script file can be, since
+  a block no row matches is not listed (this `class` is a census word,
+  not the class of a miss above).
 - The rollup: GitHub's word for the set of checks on a commit (the
   `statusCheckRollup`), one entry per check run or status context.
 - A bucket: the tool's reading of one check, gh's word for it: `Pass`,
@@ -258,9 +269,13 @@ and at close, and `docs/agents/briefs.md` before its first lane or review
 round. The law pass is the review row of fresh readers over the law
 documents (a page of the Read first column, and this file), each reading
 its document or documents against the diff, the delta or the decision
-text, as the matrix says: its law pass row, in the Review table section
-of `docs/agents/process.md`, says how many readers each review round
-starts and over which documents. The law pass derives its documents
+text. How many readers each review round starts, and over which
+documents, is the matrix's law pass row. The matrix is the table after
+the review table in the Review table section of
+`docs/agents/process.md`: one row per review row, and one column per
+kind of run (a ticket run, a sweep run, a re-pass, the design round, a
+pull request carrying a decisions entry alone), then a last column
+saying which readers each row starts. The law pass derives its documents
 from the third column (the paths column): a document is read in the law
 pass when the round's paths touch its paths cell, each round's paths
 being named in its cell of the matrix's law pass row. So a
@@ -378,14 +393,15 @@ Checked by: the types themselves; review.
   named `<Thing>Problem`, wrapped by the failure.
 - One error sum per command, named `<Command>Error`, wrapping the failures
   of the reads the command makes, and any fault only the command can see,
-  known after those reads (`ScanError` wraps the git and file failures of
-  its reads, and adds one profile fault only the scan can see: an allow
-  entry naming a path that is not a tracked file the scan reads) or, where
-  the fact it is checked against lives in the command alone, before them
-  (the census's `TableProblem`: a profile row named like a generic row,
-  the generic rows' names being known nowhere else; the entry "What
-  review round two found in the census commands"); a read the wiring
-  makes before the command has its own (`ProfileError`, `TokenError`,
+  known after those reads or, where the fact it is checked against lives
+  in the command alone, before them. A fault known after the reads:
+  `ScanError` wraps the git and file failures of its reads, and adds one
+  profile fault only the scan can see, an allow entry naming a path that
+  is not a tracked file the scan reads. A fault known before them: the
+  census's `TableProblem`, a profile row named like a generic row, the
+  generic rows' names being known nowhere else (the entry "What review
+  round two found in the census commands"). A read the wiring makes
+  before the command has its own (`ProfileError`, `TokenError`,
   `CommandLineError`).
 - One refusal sum per command's pre-check, named `<Op>Refusal`, returned
   in `Either`; validation accumulates refusals as a `NonEmpty`.
@@ -443,8 +459,10 @@ a header's first line is its map entry) are in `docs/agents/architecture.md`.
 
 - Three layers: wiring, commands over effects, pure decisions; a decision
   never lives inside IO.
-- `Main` is a dispatch table; one wiring module per command group; both
-  under the wiring limit (a named constant in `ModuleRulesTest`).
+- `Main` is a dispatch table; one command wiring module per command group
+  (the command wiring modules: `Console.AgentSessionTools.Command.*`, the
+  wiring modules of the command groups); both under the wiring limit (a
+  named constant in `ModuleRulesTest`).
 - An `X.Internal.*` module is imported only by `X`'s own modules, and by a
   test only when the test's module name sits under `X`; it has its fence
   (the hlint rule naming who may import it) in `.hlint.yaml`.
@@ -492,14 +510,22 @@ Checked by: the suite; review.
 ### Git and gates
 
 - Pushed history is never rewritten: no amend, rebase or reset of anything
-  pushed; a flawed pushed commit gets a follow-up commit.
+  pushed; a flawed pushed commit gets a follow-up commit. An unpushed
+  commit is left free: the amend of an unpushed merge commit (the
+  conflict step 5 below), and the rewording of the commits `pr update`'s
+  check names, which the command makes no push for (the attribution
+  bullet of the Output law). The "never a bare `git commit --amend`" of
+  `commit`'s help, of the `commit` bullet of `docs/agents/cli.md` and of
+  the README speaks of a commit `commit` made (the recovery after
+  `commit`'s exit 5), so this law and that line do not conflict.
 - A commit names its files (an explicit pathspec), never the whole index; a
-  rename commit names both paths. The one exception is the commit that
-  ends a merge, which takes no pathspec, since git refuses a partial
+  rename commit names both paths. The two exceptions take no pathspec.
+  The first is the commit that ends a merge, since git refuses a partial
   commit during a merge (one reader's spike: `git commit -m Merge -- a.txt`
   during a merge printed `fatal: cannot do a partial commit during a
   merge.`), so `git status --short` is read before it and only the merge's
-  own files are staged. A session's commit of its own work (a lane's
+  own files are staged. The second is the handoff's empty commit (below),
+  which holds no file to name. A session's commit of its own work (a lane's
   diff it commits, the handoff's commit of what landed) goes through
   the tool's own `commit` where the installed tool has it (`agent-session-tools
   commit --help` exits 0 there), `agent-session-tools commit
@@ -511,8 +537,9 @@ Checked by: the suite; review.
   first, then `git commit -F <file> -- <paths>`; a handoff makes one
   commit: of what landed, through `commit` as above, or, when the
   session changed no file of its own, an empty commit, which stays
-  git's (the handoff under The two queues of `docs/agents/process.md`
-  gives both forms).
+  git's: `git commit --allow-empty --only -m <the message>` (the
+  handoff under The two queues of `docs/agents/process.md` gives both
+  forms).
 - A commit subject is Title Case with no ticket id.
 - Destructive git is never chained: commit, verify, merge, verify, then
   remove the branch or worktree, each a separate call.
@@ -540,9 +567,10 @@ Checked by: the suite; review.
   among them) with no tracked change there: the session's own tracked
   changes are committed first, a lane's diff the session holds among
   them, its new files included (`commit` stages them), so the lane's
-  commit comes before the update; a row the session did not make is
-  another hand's, and the session makes the dirty-tree stop (the
-  stops table of `docs/agents/process.md`), as the pickup row makes
+  commit comes before the update; a `git status --short` row the
+  session did not make is another hand's, and the session makes the
+  dirty-tree stop (the stops table of `docs/agents/process.md`), as
+  the pickup row makes
   it for a row found at pickup, never a commit or a stash of that
   row. The invocation is `agent-session-tools pr update N`: the first
   call shows what the base gained, and a later call merges
@@ -559,25 +587,27 @@ Checked by: the suite; review.
   progress that is this session's own conflict stop is finished by
   the conflict steps below; a merge or a cherry-pick in progress that
   the session did not start is another hand's, the dirty-tree stop's,
-  as a row the session did not make is. A pull request skipped as
-  `UNKNOWN` waits for a later call, as that bullet says; a branch the
+  as a `git status --short` row the session did not make is. A pull
+  request skipped as `UNKNOWN` waits for a later call, as that bullet
+  says; a branch the
   command reports up to date needs no merge. A merge the command does
   not make is made by hand, by the numbered steps below, the hand
   path: for a branch with no open pull request, or for a pull request
-  the command skips by a state other than `UNKNOWN`; the hand path's
-  step 4 says whether the base has moved past the branch, so the path
-  is taken and ends at step 4 when it has not. The hand path, in this
-  order (its steps named here as the hand path's step N), its steps 1
-  and 2 run in the checkout (the fetch is the repository's, and step
-  2 makes or finds the worktree) and its steps 3 to 9 in the worktree
-  that then holds the branch (`git -C <worktree>` where the shell is
-  elsewhere), the session's own tracked changes committed first, a
-  lane's diff among them, as under the command; `<base>` is the pull
-  request's base (`gh pr view N --json baseRefName`), else the
+  the command skips by a state other than `UNKNOWN`. The hand path's
+  step 4 says whether the base has moved past the branch; when it has
+  not, the path ends at step 4, unless step 3 made a merge commit. The
+  steps run in the order below, named here as the hand path's step N:
+  its steps 1 and 2 in the checkout (the fetch is the repository's, and
+  step 2 makes or finds the worktree), and its steps 3 to 9 in the
+  worktree that then holds the branch (`git -C <worktree>` where the
+  shell is elsewhere). The session's own tracked changes are committed
+  first, a lane's diff among them, as under the command. `<base>` is the
+  pull request's base (`gh pr view N --json baseRefName`), else the
   profile's `default-base`, else, where the profile names none, the
   remote's default branch, read as the `scan` paragraph of
   `docs/agents/cli.md` names the read (`git ls-remote --symref origin
-  HEAD` names it), since a single-branch clone has no `origin/HEAD`:
+  HEAD` names it), since a single-branch clone has no `origin/HEAD`.
+  The steps:
   1. the fetch by explicit refspec, `git fetch origin
      '+refs/heads/<base>:refs/remotes/origin/<base>'`, so a
      single-branch clone's `origin/<base>` moves too (the form the
@@ -611,11 +641,13 @@ Checked by: the suite; review.
      3 made a merge commit, which is gated and pushed as any merge
      is, and ends here, with nothing to push, where it did not;
   5. `git merge origin/<base>`; a merge that stops on a conflict
-     takes the conflict steps below, which count the markers and end
-     in the push: once every count reads zero or is the known false
-     hit, read in place, the hand path goes on from the step after
+     takes the conflict steps 1 to 5 below, which commit the merge,
+     count the markers and mend them. Once every count reads zero or
+     is the known false hit, read in place, the hand path resumes at
+     the step after
      the one that stopped (step 4 after a conflict at step 3, step 6
-     after one at step 5), its step 9 being the conflict step 6;
+     after one at step 5). The push is then the hand path's step 9,
+     which is the conflict step 6;
   6. the second direction's read, `git diff origin/<base> HEAD`;
   7. the gate: the one the bullet "The gate matches what the diff can
      break" names, over the files the merge brought (`git diff
@@ -664,13 +696,15 @@ Checked by: the suite; review.
   after it merges the rest and pushes, which is the conflict step 6.
   By hand, the conflict is resolved and committed the same way (`git
   add -- <paths>`, then `git commit --no-edit`), which is the conflict
-  step 1, and the hand path goes on from the step after the one that
-  stopped (its step 4 after a conflict at step 3, its step 6 after
-  one at step 5) once every count reads zero or is the known false
-  hit, read in place, its step 9 being the conflict step 6. The
-  conflict steps, in this order:
-  1. the merge is committed (the one commit that takes no pathspec,
-     above);
+  step 1, and the conflict steps 2 to 5 count the markers and mend
+  them. Once every count reads zero or is the known false hit, read in
+  place, the hand
+  path resumes at the step after the one that stopped (its step 4
+  after a conflict at step 3, its step 6 after one at step 5). The
+  push is then the hand path's step 9, which is the conflict step 6.
+  The conflict steps, in this order:
+  1. the merge is committed (the commit that ends a merge, the first
+     exception of the pathspec bullet above, which takes no pathspec);
   2. each file the merge commit touched and still holds is listed:
      `git diff --name-only --diff-filter=d HEAD^1 HEAD` lists them
      once the merge commit exists, the files it deleted left out,
@@ -686,17 +720,10 @@ Checked by: the suite; review.
      not a mended one is taken out of the index by path (`git restore
      --staged -- <file>`), so only the mended files are staged, then
      `git add -- <the mended files>`, then `git commit --amend
-     --no-edit` (a merge's commit, which takes no pathspec); this
-     amend rewrites an unpushed merge commit, which the first bullet
-     of this law leaves free, as it leaves the rewording of the
-     commits `pr update`'s check names, which the command makes no
-     push for (the attribution bullet of the Output law), and the
-     "never a bare `git commit --amend`" of `commit`'s help, of the
-     `commit` bullet of `docs/agents/cli.md` and of the README speaks
-     of a commit `commit` made (the recovery after `commit`'s exit
-     5), so this law and that line do not conflict; then the list of
-     step 2 is run again on the amended merge and every file it lists
-     is counted again;
+     --no-edit` (a merge's commit, which takes no pathspec, and an
+     unpushed one, which the first bullet of this law leaves free);
+     then the list of step 2 is run again on the amended merge and
+     every file it lists is counted again;
   6. the merge is pushed only after every count reads zero or is the
      known false hit, read in place, and after the gate (pushed
      history is never rewritten, so the amend comes before the push):
@@ -716,8 +743,8 @@ Checked by: the pre-push hook; `nix flake check`; review.
 - Quotation marks mean verbatim: a quoted text is never tidied.
 - A timestamp is read from `date` or from git in the same step that writes
   it, never computed from an earlier read.
-- A ruling lands in a durable home (the Words list) in the reply to the
-  turn that rules it.
+- A ruling lands in a durable home (the durable-homes item of the Words
+  list) in the reply to the turn that rules it.
 - A proposal is marked PROPOSED until the question it answers is closed.
 - A vendor fact no page or live run shows is marked UNCHECKED, with the
   first observation that will record it; one resting on a community
@@ -763,25 +790,25 @@ The rules in full, with the exit table, are in `docs/agents/cli.md`.
   outcome, so no test of a command waits on it; only the real
   interpreter's own cases wait a limit of their own.
 - No AI attribution trailer or attribution line anywhere: not in a commit, a
-  pull request or a file. Each check that finds one says so in its own
-  words: the scan prints `FAIL` on a hit (exit 1; the pre-push hook
+  pull request or a file. These two are the built-in terms: their text
+  is built into the tool (it lives in `AgentSessionTools.Private`, not
+  in a profile). Each check that finds a built-in term says so in its
+  own words: the scan prints `FAIL` on a hit (exit 1; the pre-push hook
   then stops the push); the pull-request pre-checks (the checks a
   writing command runs before it posts) refuse (exit 3, before any
   write); `pr update`'s check reads, before each push, the commits on
   `HEAD` that no `origin/*` ref holds and makes no push for that pull
   request on a hit (exit 1; the other pull requests' pushes of the run
-  are unaffected); the commits the check names are reworded by hand,
-  as the `pr update` bullet of `docs/agents/cli.md` says, that bullet
-  the one home of what the terms line (the line `pr update` prints
-  naming the commits holding a term) names and of why it names no
-  amend, and this law names no method; `commit`'s pre-checks refuse a message
-  holding either (exit 3), and its read-back reports either one found
-  in the committed message (exit 5). The
-  terms for both are built into the tool (their text lives in
-  `AgentSessionTools.Private`, not in a profile). An allow entry, a `[[private.allow]]` table of the
-  profile in use, allows one of that profile's own terms in the tracked
-  files it names, for the scan alone. No entry can allow either term
-  built into the tool.
+  are unaffected); `commit`'s pre-checks refuse a message holding a
+  built-in term (exit 3), and its read-back reports a built-in term
+  found in the committed message (exit 5). The commits `pr update`'s
+  check names are reworded by hand, and this law names no way to reword
+  them; the rest is the `pr update` bullet of `docs/agents/cli.md`, the
+  one home of what the terms line (the line `pr update` prints naming
+  the commits holding a term) names and of why it names no amend. An
+  allow entry, a `[[private.allow]]` table of the profile in use,
+  allows one of that profile's own terms in the tracked files it names,
+  for the scan alone. No entry can allow a built-in term.
 - Nothing internal in the tree: no internal hostname, company name,
   repository `owner/name`, check name, bot login, ticket id or person, in code,
   tests, fixtures, docs, commit messages or examples; every such value is
@@ -798,11 +825,13 @@ Checked by: the render tests; one test case per output law; `scan`.
 - A practice changes in the pull request that changes it, with its reason in
   the decisions log; a revert engages the reason it reverts, and so does a
   change that does a thing an entry refused.
-- At pickup the issue the work is, or, for a ticket or a change with
-  neither, each open, unassigned issue it overlaps, is claimed by the
-  claim rule, then, for a ticket, the ticket;
-  at a stop before Done or the merge the session makes the stop the stops
-  table gives for it, the work staying claimed under a hold or a doubt;
+- At pickup the session claims its work, in this order: for an issue,
+  the issue the work is, by the claim rule; for a ticket, each open,
+  unassigned issue the ticket overlaps, by the claim rule, then the
+  ticket; for a change with neither, each open, unassigned issue the
+  change overlaps, by the claim rule. At a stop before Done or the
+  merge the session makes the stop the stops table gives for it, the
+  work staying claimed under a hold or a doubt;
   the claim rule, the handoff and the stops are `docs/agents/process.md`'s
   (The two queues; the stops table and the owner's line of the session
   process); the tracker's states are listed here alone: Ready, In
@@ -891,8 +920,8 @@ leaves are under `Pull`).
     Bindings and docs law above) and its text renderer in
     `AgentSessionTools.<Command>.Render`, composed by
     `AgentSessionTools.Render`;
-  - the wiring module `Console.AgentSessionTools.Command.<Group>`, plus the
-    dispatch-table line in `Console.AgentSessionTools.Main`;
+  - the command wiring module `Console.AgentSessionTools.Command.<Group>`,
+    plus the dispatch-table line in `Console.AgentSessionTools.Main`;
   - a row in the parse table (`AgentSessionTools.CliTest`); a golden for the
     `--json` form; a header haddock per new module, its first line the
     module's map entry.
@@ -972,8 +1001,9 @@ as the `/proc` names are the kernel's: `JobId`, `RunId`, `WorkflowId`);
 `ci` (the workflow file's own name, `.github/workflows/ci.yml`); `tcp` (a
 protocol name, beside `http`); `rest` (the API style's name, beside `api`);
 `utf8` (the encoding's registered name, beside `tcp`); `pull` (the design's own
-type names: `PullRequest`, `PullNumber`); `dir` (the design's keys: `log-dir`,
-`projects-dir`, `state dir`); `ref` (git's own word for a name that points at
+type names: `PullRequest`, `PullNumber`); `dir` (the design's keys `log-dir`
+and `projects-dir`, and the state dir, the Words list's phrase for where the
+state files live); `ref` (git's own word for a name that points at
 a commit, as `sha` is, in `BaseRef`; the tree's two other refs take the
 same word for a name that points at a thing of the tool's: `SessionRef`,
 how the command line names a session, and `JobRef`, the job behind a
