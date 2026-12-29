@@ -1,13 +1,14 @@
-{- | One request to GitHub as it goes out: the client (the base URL, the
-User-Agent, the token and its latest request's start), what a request is
-('Outgoing', and a GraphQL post, 'GraphQLPost'), the URI it goes to
-('requestUri', 'baseUri') with its query parameters ('Query'), its turn
-('waitTurn'), the send with req ('send'; 'sendBare' for the one download
-that leaves the API host and carries no token), 'fetch', which waits the
-turn, sends, retries a read and classifies the reply ('fetchWith' with a
-classifier of the caller's), and the REST API version every request to
-the API host pins ('apiVersion'). Every timed wait (the turn, the
-retries and the rate-limit wait) goes through the 'Clock' effect.
+{- | One request to GitHub as it goes out.
+The client ('Client') holds the base URL, the User-Agent, the token and
+its latest request's start. A request is an 'Outgoing', or a GraphQL
+post ('GraphQLPost'). The URI it goes to comes from 'requestUri' and
+'baseUri', with its query parameters ('Query'). The send is 'send', with
+req; 'sendBare' sends the one download that leaves the API host and
+carries no token. 'fetch' waits the request's turn ('waitTurn'), sends,
+retries a read and classifies the reply; 'fetchWith' takes a classifier
+of the caller's. Every request to the API host pins the REST API version
+('apiVersion'). Every timed wait (the turn, the retries and the
+rate-limit wait) goes through the 'Clock' effect.
 -}
 module AgentSessionTools.GitHub.Internal.Http.Request
     ( -- * Clients
@@ -156,10 +157,12 @@ kindOf = \case
 
 
 -- | Wait for the client's turn, send the request, and classify the reply
--- through 'classify', which is told whether the request writes; a read
--- is sent again after a gateway error or a broken connection
--- ('retryWait' times), and after a rate limit a read may wait it out
--- ('rateLimitRetry' times); every timed wait through the clock.
+-- through 'classify', which is told whether the request writes. A read
+-- is sent again after a gateway error or a broken connection, once per
+-- wait in 'AgentSessionTools.GitHub.Internal.Http.Retry.retryWaits'.
+-- After a rate limit a read may wait it out, at most
+-- 'AgentSessionTools.GitHub.Internal.Http.RateLimit.maxRateLimitRetries'
+-- times. Every timed wait goes through the clock.
 fetch
     :: (IOE :> es, Log :> es, Clock :> es)
     => Client
@@ -225,9 +228,12 @@ waitTurn client kind = do
 
 -- | One request, with no redirect followed, no retry of the library's own
 -- (the request layer retries through the clock), and every status
--- returned for 'classify' to judge. Only a URI from 'requestUri' or a
--- next link 'pageStep' kept on the base URL's scheme reaches here, and
--- 'parseBaseUrl' admits http(s) alone, so a URI req cannot use is a bug.
+-- returned for 'classify' to judge. A URI reaches here only from
+-- 'requestUri', or as a next link, which
+-- 'AgentSessionTools.GitHub.Internal.Http.Paging.pageStep' follows only
+-- when it keeps the base URL's scheme.
+-- 'AgentSessionTools.GitHub.Internal.Http.Types.parseBaseUrl' admits
+-- http(s) alone, so a URI req cannot use is a bug.
 send :: Client -> Outgoing -> URI -> IO Reply
 send client outgoing uri = case useURI uri of
     Just (Left (url, options)) -> sendTo url options

@@ -28,7 +28,10 @@ data ProcessFailure
     | -- | The child's log file could not be opened for it.
       LogFileUnopened LogFileUnopenedData
     | -- | The child started, but its line of the process table could not
-      -- be read: why. A detached child may have exited at once.
+      -- be read: why. The causes are a child with no pid (a detached
+      -- child that exited at once, or a logged child already reaped), a
+      -- read of its @\/proc\/\<pid\>\/stat@ line that failed, and a line
+      -- that carries no start ticks.
       ChildIdentityUnread Text
     deriving stock (Eq, Show, Generic)
 

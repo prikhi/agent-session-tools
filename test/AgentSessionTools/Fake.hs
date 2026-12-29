@@ -237,8 +237,9 @@ data World = World
     -- off the real disk by hand (a mode-000 file answers its kind, a
     -- path under a mode-600 directory is refused).
     , removeRefused :: FilePath -> Bool
-    -- ^ A path the disk refuses to remove: it stays, as the real disk's
-    -- removal says nothing.
+    -- ^ A path the disk refuses to remove: the file stays, and the
+    -- removal reports no failure. The real 'removeFile' reports none
+    -- either, since it ignores a failure.
     , writes :: [FilePath]
     -- ^ Every path a write of the 'Files' effect touched (a write, an
     -- append, a copy's target, a removal), newest first: the receipt
@@ -527,8 +528,9 @@ data DetachedReply = DetachedReply
 -- record a supervisor lands while @launch@ polls.
 data Landing = Landing
     { afterReads :: Int
-    -- ^ The read of the path that finds the file: the reads before it
-    -- miss, this one and those after find it.
+    -- ^ Which read of the path finds the file, counted from 1 (a
+    -- 'ReadBytes' of the path counts): with @n@, the first @n - 1@ reads
+    -- miss, and the @n@th and every read after it find the file.
     , path :: FilePath
     -- ^ The file's path.
     , bytes :: ByteString
@@ -582,8 +584,8 @@ data RerunReply
     deriving stock (Eq, Show)
 
 
--- | Which GitHub operation or program the code under test asked for, in
--- order.
+-- | Which GitHub operation, program or git write the code under test
+-- asked for, in order.
 data FakeCall
     = -- | One pull request read.
       GotPull PullNumber

@@ -12,8 +12,8 @@ checkout's origin comes in the input, timed by the wiring through
 without one. The gate log dir comes from the gate commands' own path
 function, 'logDirectory', which names the directory every gate log of
 this checkout lives in. So the dir doctor prints is the one the gate
-commands write to. The report and its exit function are
-"AgentSessionTools.Doctor.Types", exported from here as well.
+commands write to. The report and its exit function are defined in
+"AgentSessionTools.Doctor.Types" and re-exported here.
 -}
 module AgentSessionTools.Doctor
     ( -- * The report
@@ -188,8 +188,9 @@ doctor input = do
             Left failure -> Left <$> dirFailure directory failure.problem
 
 
--- | @gh auth status --hostname github.com@: the one request (gh checks
--- the stored login against the API; @gh auth status@ in gh's manual).
+-- | @gh auth status --hostname github.com@: doctor's only network request
+-- (gh checks the stored login against the API; @gh auth status@ in gh's
+-- manual).
 ghStatusArgv :: Argv
 ghStatusArgv = Argv {program = ghProgram, arguments = ["auth", "status", "--hostname", ghHost]}
 
@@ -342,8 +343,9 @@ presentLine check program version = case version.value of
                 (versionNext program)
     Left (ProgramNotFound _) -> brokenLine (ProgramMissing program) $ install program
     Left (ProgramNotStarted notStarted) -> brokenLine (ProgramNotStartable notStarted) $ versionNext program
-    -- A detached start's failures never come from a run; the type admits
-    -- them, so they read as a start failure carrying the failure's own line.
+    -- 'runProgram' never answers 'LogFileUnopened' or 'ChildIdentityUnread':
+    -- only a detached start gives those. 'ProcessFailure' admits them, so
+    -- they read as a start failure carrying the failure's own line.
     Left failure -> brokenLine (ProgramNotStartable notStarted) $ versionNext program
       where
         notStarted = ProgramNotStartedData {program = T.unpack program, why = describeProcessFailure failure}

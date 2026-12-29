@@ -410,12 +410,11 @@ thread path line resolution standing comments =
 -- the url follow it), its state, head and mergeable value, then its
 -- comments (newest first by update time, as the query yields them), its
 -- reviews, its threads, its timeline items (oldest first) and its
--- checks; ready, from a branch into main; its merge state the one its
--- mergeable value reads with when nothing else is in the way (@CLEAN@
--- when mergeable, @DIRTY@ when conflicting, @UNKNOWN@ while not
--- computed), so a case wanting @BEHIND@ updates the field. Built whole:
--- @comments@, @state@ and @url@ name fields of several activity records,
--- so a record update of those would be ambiguous.
+-- checks; ready, from a branch into main. Its merge state follows the
+-- mergeable value (@CLEAN@ when mergeable, @DIRTY@ when conflicting,
+-- @UNKNOWN@ while not computed); a case wanting @BEHIND@ sets it. Built
+-- whole: @comments@, @state@ and @url@ name fields of several activity
+-- records, so a record update of those would be ambiguous.
 pullActivity
     :: Int
     -> PullState

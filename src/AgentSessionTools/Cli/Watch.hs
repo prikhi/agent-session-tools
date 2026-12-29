@@ -206,7 +206,7 @@ withSinceFlag value line =
     WatchLine {numbers = line.numbers, since = Just value, waiting = line.waiting, bound = line.bound, wake = line.wake}
 
 
--- | The line with @--wait@ read, or unread.
+-- | The line with @--wait@ set to the switch's value.
 withWait :: Bool -> WatchLine -> WatchLine
 withWait on line =
     WatchLine {numbers = line.numbers, since = line.since, waiting = on, bound = line.bound, wake = line.wake}
@@ -241,11 +241,12 @@ numbersArgument =
         }
 
 
--- | The wait mode at the line's end, the first clause that fits winning:
--- @--wait@ read, a wait with its bound, if given, and its rule
--- (@decisions@ when none was given); neither @--bound@ nor @--wake@
--- read, one poll; else a refusal naming the flag read and @--wait@,
--- which it needs.
+-- | The wait mode at the line's end, the first clause that fits winning.
+-- With @--wait@ read, a wait with its bound, if given, and its rule
+-- (@decisions@ when none was given). With none of the three flags read,
+-- one poll. With @--bound@ read alone, a refusal naming it and @--wait@,
+-- which it needs. With @--wake@ read alone, the same refusal for
+-- @--wake@. With both read, one refusal naming both and @--wait@.
 waitModeOf :: WatchLine -> Either String WaitMode
 waitModeOf line = case (line.waiting, line.bound, line.wake) of
     (True, bound, wake) -> Right $ WaitFor WaitSettings {bound, wake = fromMaybe DecisionsOnly wake}

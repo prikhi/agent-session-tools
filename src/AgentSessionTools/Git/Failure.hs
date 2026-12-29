@@ -51,8 +51,9 @@ data GitExitedData = GitExitedData
     , code :: NonZeroExit
     -- ^ Its exit code.
     , line :: Text
-    -- ^ The first line it wrote to stderr (its @fatal:@ line; hints follow
-    -- it), echoed as it is.
+    -- ^ The first non-empty line git wrote to stderr (its @fatal:@ line;
+    -- hints follow it), echoed as it is; @(no message)@ when there is
+    -- none.
     }
     deriving stock (Eq, Show, Generic)
 
@@ -193,8 +194,8 @@ describeGitFailure = \case
         ReadCleanUntracked -> "cleaning the worktree"
 
 
--- | A git failure is a read or a write the tool could not make, whichever way git
--- gave no answer.
+-- | Every git failure exits 'Unreachable': a read or a write the tool
+-- could not make, whichever way git gave no answer.
 gitFailureExit :: GitFailure -> Exit
 gitFailureExit = \case
     GitUnavailable _ -> Unreachable

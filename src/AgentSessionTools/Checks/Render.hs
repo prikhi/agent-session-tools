@@ -97,8 +97,9 @@ renderChecksStatus profile number report =
         NoRequiredCheck -> "WARN: no required check yet"
         AllPass counts -> "OK: " <> count counts.total "required check" <> passWords counts
     ofTotal counts = showText counts.counted <> " of " <> count counts.total "required check"
-    -- The verb agrees with the total; "or skip" follows when any check
-    -- skips: the first clause that fits wins.
+    -- Under 'AllPass', @counted@ is the number of skipping checks. The
+    -- verb agrees with the total. "or skip" follows when @counted@ is
+    -- above 0: the first clause that fits wins.
     passWords counts
         | counts.counted == 0, counts.total == 1 = " passes"
         | counts.counted == 0 = " pass"

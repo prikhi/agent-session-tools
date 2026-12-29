@@ -1,10 +1,11 @@
 {- | The @gate@ group's specs: @launch@, @run@ (internal: the supervisor
 @launch@ starts), @wait@, @status@, @log@ and @forget@, each with its
 help, its exit list and its request count (none), and the state file
-the gate commands keep, as the help names it ('gateStateFileHelp');
-and the @ps@ spec beside the group, as "AgentSessionTools.Cli.Doctor"
-holds @scan@ beside @doctor@. The one choice here: @NAME@ goes through
-the gate name's parser, and the command comes after @--@, since cmdargs
+the gate commands keep, as the help names it ('gateStateFileHelp').
+The @ps@ spec sits beside the group: a lone command joins the spec
+module of the group it landed with, as "AgentSessionTools.Cli.Doctor"
+holds @scan@ beside @doctor@. The two choices here: @NAME@ goes through
+the gate name's parser; the command comes after @--@, since cmdargs
 reads every word after it as an argument.
 -}
 module AgentSessionTools.Cli.Gate

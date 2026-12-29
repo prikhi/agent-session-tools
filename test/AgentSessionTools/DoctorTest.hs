@@ -14,11 +14,11 @@ checkout root handed in 'ProfileFound', from which @doctor@ resolves
 the gate log dir. A wiring that handed the working directory instead
 would pass the suite; a doctor run from a subdirectory @sub@ of the
 checkout would then print @\<checkout-key\>-sub@ where @gate launch@
-writes under @\<checkout-key\>@. The live run at the ticket's close
-checks both lines: from a subdirectory of a checkout, doctor's @state
-dir writable@ note is the dir that holds the @gates/@ dir of the record
-@gate launch@ keeps, and its @gate log dir writable@ note is the dir of
-the log path @gate launch@ prints.
+writes under @\<checkout-key\>@. A live doctor run, made by hand at a
+change's close, checks both lines: from a subdirectory of a checkout,
+doctor's @state dir writable@ note is the dir that holds the @gates/@
+dir of the record @gate launch@ keeps, and its @gate log dir writable@
+note is the dir of the log path @gate launch@ prints.
 -}
 module AgentSessionTools.DoctorTest
     ( tests
@@ -115,8 +115,8 @@ tests =
                 length [() | RanProgram argv <- calls, argv == ghTokenArgv ghProgram] @?= 1
         , testCase
             ( "every line doctor times costs its clock reading: on a clock stepping 5 ms per read each such line"
-                <> " costs 5 ms, both dir lines refused too, beside the origin's 6 ms from the input; without a"
-                <> " [gate] table the skipped gate log dir line costs 0"
+                <> " costs 5 ms, and again with both dir probes refused, beside the origin's 6 ms from the input;"
+                <> " without a [gate] table the skipped gate log dir line costs 0"
             )
             $ do
                 -- The origin's 6 ms comes from the input, timed by the wiring. The fake clock never moves on
@@ -156,7 +156,9 @@ tests =
             [() | RanProgram argv <- calls, argv `elem` [ghStatusArgv, ghTokenArgv ghProgram]] @?= []
             assertGolden "doctor.json" report
         , testCase
-            "gh on the PATH but --version fails: gh present is broken with how, next gh --version; its dependents say gh could not start"
+            ( "gh on the PATH but --version fails: gh present is broken with the exit and gh's first stderr line,"
+                <> " or with why gh could not start, next gh --version; its dependents say gh could not start"
+            )
             $ do
                 input <- healthyInput
                 let exited3 = exitedWith 3 "" "gh: a plugin failed to load\nmore\n"

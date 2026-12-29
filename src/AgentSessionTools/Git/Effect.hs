@@ -14,7 +14,7 @@ first-parent commits of a range, a diff's hunks, a file at a commit,
 the commits a head holds that no remote-tracking ref of @origin@ holds,
 with their messages or their subjects), and
 the fetch of named branches, a read of the remote that writes the
-remote-tracking refs, with the requests it makes
+remote-tracking refs, with the number of requests it makes
 ('fetchBranchesRequests'); the two writes a commit of chosen paths
 makes; the merge of a remote-tracking branch, an update's local
 write; and the three writes of a worktree of the tool's own (a detached
@@ -248,8 +248,10 @@ commitsSince root base = send $ CommitsSince root base
 -- | The lines the commits after the base up to @HEAD@ added, newest
 -- commit first; with no base, every commit @HEAD@ reaches, the root
 -- commit's whole tree among them. The read sets three git keys of its
--- own (@core.quotePath@, @diff.suppressBlankEmpty@ and @log.showRoot@;
--- the interpreter's comment), over the checkout's and the user's values.
+-- own (@core.quotePath@, @diff.suppressBlankEmpty@ and @log.showRoot@,
+-- each with its reason in
+-- 'AgentSessionTools.Git.Internal.Output.addedLinesArguments'), over the
+-- checkout's and the user's values.
 addedLinesSince :: (Git :> es) => FilePath -> Maybe Sha -> Eff es (Either GitFailure [AddedLine])
 addedLinesSince root base = send $ AddedLinesSince root base
 
@@ -357,8 +359,9 @@ fileAt root sha path = send $ FileAt root sha path
 
 -- | The commits the head reaches that no @refs/remotes/origin/*@ ref
 -- reaches, every one and not the first parents alone, newest first, each
--- with its message as git stored it: the commits a push of the head sends
--- that no branch of GitHub's, as fetched here, holds.
+-- with its message as git stored it. They are the commits a push of the
+-- head sends, judged by the remote-tracking refs, which show GitHub's
+-- branches as this checkout's last @git fetch@ read them.
 commitsBeyond :: (Git :> es) => FilePath -> Sha -> Eff es (Either GitFailure [Commit])
 commitsBeyond root head' = send $ CommitsBeyond root head'
 
@@ -366,7 +369,8 @@ commitsBeyond root head' = send $ CommitsBeyond root head'
 -- | The commits the head reaches that no @refs/remotes/origin/*@ ref
 -- reaches, every one and not the first parents alone (a side branch a
 -- local merge brought in among them), newest first, each with its
--- subject: the commits a push of the head sends, as a show lists them.
+-- subject: the commits a push of the head sends, as @pr update@'s show
+-- lists them.
 subjectsBeyond :: (Git :> es) => FilePath -> Sha -> Eff es (Either GitFailure [RangeCommit])
 subjectsBeyond root head' = send $ SubjectsBeyond root head'
 
@@ -412,8 +416,8 @@ cleanUntracked :: (Git :> es) => FilePath -> Eff es (Either GitFailure ())
 cleanUntracked = send . CleanUntracked
 
 
--- | The requests one 'fetchBranches' makes of GitHub, whatever the
--- branches named: one program run that reaches the remote, whatever
+-- | The number of requests one 'fetchBranches' makes of GitHub, whatever
+-- the branches named: one program run that reaches the remote, whatever
 -- HTTP requests the transport makes.
 fetchBranchesRequests :: Int
 fetchBranchesRequests = 1

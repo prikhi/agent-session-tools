@@ -63,8 +63,9 @@ pidStanding = \case
 -- | A gate's liveness from the log and the supervisor's standing, the
 -- first clause that fits winning: a log whose header is missing or names
 -- another supervisor pid is not this launch's (the gate named); a last
--- line @EXIT=\<n\>@ is failed with n; @EXIT=0@ is passed; no @EXIT=@
--- line with the supervisor live is running, and with it gone, vanished.
+-- line @EXIT=\<n\>@ with a nonzero n is failed with n; @EXIT=0@ is
+-- passed; no @EXIT=@ line with the supervisor live is running, and with
+-- it gone, vanished.
 -- From supervisor 7 live and a log of the header for pid 7, @hello@ and
 -- @EXIT=3@ the gate failed with 3.
 livenessOf :: GateName -> Pid -> ProcessStanding -> Text -> Either GateErrorKind Liveness

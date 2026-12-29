@@ -1,14 +1,14 @@
 {- | The stop lines: the stderr line a command prints for each refusal
 and each error ('Stop', rendered once by 'renderStop'; several at once
 by 'renderStops'); an error that names several paths prints one line per
-path. Here too: the stop builders of the wiring's reads (the command
-line, the profile, the checkout, the token), of the local commands
-(@scan@, the @gate@ commands) and of @threads@ and @watch@, which
-read GitHub; two builders for any command, a read or write of GitHub
-that failed ('gitHubStop') and a state file that could not be used
-('stateStop'); the next command @doctor@ under the run's profile
-('doctorNext'); and the removal by hand of a file the tool could not
-remove or use, as the next command ('removeNext'). @ps@'s builder is
+path. Here too are the stop builders of the wiring's reads (the
+command line, the profile, the checkout, the token), of the local
+commands (@scan@, the @gate@ commands) and of @threads@ and @watch@,
+which read GitHub. Two builders serve any command: 'gitHubStop', for a
+read or write of GitHub that failed, and 'stateStop', for a state file
+that could not be used. 'doctorNext' is the next command @doctor@ under
+the run's profile. 'removeNext' is the next command that removes by
+hand a file the tool could not remove or use. @ps@'s builder is
 "AgentSessionTools.Render.Stop.Ps",
 the @checks@ commands' "AgentSessionTools.Render.Stop.Checks", the @pr@
 commands' "AgentSessionTools.Render.Stop.Pull" (@update@'s
@@ -255,9 +255,9 @@ scanStops = \case
             "git tracks a submodule there, whose files belong to another checkout, so the entry allows"
                 <> " nothing; name a tracked file instead, or drop the path from the entry in [[private.allow]]"
                 <> " of the profile in use"
-        -- A file kind or a link never reaches the stop
-        -- ('allowEntryMayName'): an entry may name it, so the line names
-        -- the tool's fault.
+        -- A file kind or a link never reaches the stop, since an entry may
+        -- name it ('allowEntryMayName'). Reaching one of these cases is a
+        -- bug of the tool's, which is why the line names the tool's fault.
         Just RegularFile -> toolsFault
         Just ExecutableFile -> toolsFault
         Just SymbolicLink -> toolsFault
@@ -313,11 +313,12 @@ tokenStop command failure =
         }
 
 
--- | A gate command could not read, remove or get a file: the file is
--- the site, the kind says what and why. A record that does not decode,
--- or is of a version this tool does not read, names @rm -f@ on it as
--- the next command (the tool never removes what it cannot read; the
--- agent clears it knowingly); a log that could not be read, or is
+-- | A gate command could not read a file, list the gates directory or
+-- remove a file, or its supervisor could not start or wrote no record.
+-- The file is the site, and the kind says what and why. A record that
+-- does not decode, or is of a version this tool does not read, names
+-- @rm -f@ on it as the next command (the tool never removes what it
+-- cannot read; the agent clears it knowingly); a log that could not be read, or is
 -- another launch's, names @gate forget@ on its gate; a file still there
 -- after its removal names @rm -f@ on it; a supervisor that wrote no
 -- record carries its standing, the wait, and the log's last lines joined

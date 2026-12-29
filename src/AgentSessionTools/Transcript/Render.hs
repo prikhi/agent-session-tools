@@ -56,8 +56,8 @@ import AgentSessionTools.Transcript.Types
 -- one-hour tier of the cache-write tokens is not 0, one line @WARN:
 -- \<t\> one-hour cache-write tokens priced at the five-minute rate@
 -- (the cost is a floor: the profile's one @cache-write@ price is the
--- five-minute tier's). Then the heading @model  input  cache write
--- cache read  output  cost@ and one line per model in aligned columns
+-- five-minute tier's). Then the heading @model  input  cache write  cache
+-- read  output  cost@ and one line per model in aligned columns
 -- (the counts right-aligned, the cost as it is; @WARN no price row@
 -- for a model without one); then @subagents:@ and, per subagent, its
 -- name with its description in double quotes when known, then its

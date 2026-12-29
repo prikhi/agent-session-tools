@@ -2,9 +2,9 @@
 with its help, its exit list and its request count, and the state file
 @classify@ and @rerun@ keep, as the help names it
 ('checksStateFileHelp'). The two choices here: @N@ goes through the
-shared pull number argument, and @JOB@ is the job's name as @checks
-status@ lists it, read as the raw text (not empty; quoted for the shell
-as the tool's own next lines print it).
+shared pull number argument; @JOB@ is the job's name as @checks status@
+lists it, read as given and not empty. The user quotes it for the shell,
+as the tool's own next lines print it quoted.
 -}
 module AgentSessionTools.Cli.Checks
     ( checks
@@ -246,8 +246,8 @@ rerunRequests = getChecksRequests + getRunRequests + rerunJobRequests + getRunRe
 
 
 -- | The most requests one @rerun@ run makes: the rollup, the run, the
--- post, then one read per poll, the polls being the bound over the
--- interval (six at 30 s and 5 s): nine.
+-- post, then one read per poll. The polls are the bound
+-- ('rerunPollBound') divided by the interval ('rerunPollSeconds').
 rerunRequestsAtMost :: Int
 rerunRequestsAtMost = getChecksRequests + getRunRequests + rerunJobRequests + polls * getRunRequests
   where

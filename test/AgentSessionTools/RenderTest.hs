@@ -7,9 +7,8 @@ failure reason renders through the doctor renderer, every liveness through the
 gate renderers, the process listing's counts and columns through the ps
 renderer, the scan report's verdict, hit lines, scratch lines and
 allow lines through the scan renderer, each kind padded apart, with the
-missing-merge-base clause and the fetch line, the latter @pr open@'s
-own, and a
-stop line has the one form
+missing-merge-base clause and the fetch line, which @scan@ and @pr open@
+print from one builder, and a stop line has the one form
 every command uses, with its next command on its own line and an
 expected fragment per constructor (the @mutate@ stops' whole lines are
 "AgentSessionTools.MutateTest"'s).

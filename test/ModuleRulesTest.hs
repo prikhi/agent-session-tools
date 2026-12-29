@@ -1,13 +1,15 @@
 {- | The module rules (docs/agents/architecture.md, "Module rules") as checks
 over the source tree: every @X.Internal@ module is fenced in @.hlint.yaml@;
 the executable's Main stays a dispatch table and the suite's Main imports
-no wiring module; every @src@ module opens with a header haddock whose
-first line is its map entry; the wiring modules and every @src@ module
-stay under their limits; a module many others import is printed for
-review; no line passes the line-length limit; the command words and flags,
-counted from the program's @--help@, stay within their budgets. The limits
-are named constants below, each with its reason and the measurement it was
-set from; a number is a signal for a reader, never a target.
+no wiring module (a @Console.*@ module); every @src@ module opens with a
+header haddock whose first line is its map entry; the command wiring
+modules (@Console.AgentSessionTools.Command.*@, one per command group)
+and every @src@ module stay under their limits; a module many others
+import is printed for review; no line passes the line-length limit; the
+command words and flags, counted from the program's @--help@, stay
+within their budgets. The limits are named constants below, each with
+its reason and the measurement it was set from; a number is a signal for
+a reader, never a target.
 -}
 module ModuleRulesTest
     ( tests
@@ -46,7 +48,7 @@ tests =
         , testCase "every src module opens with a header haddock whose first line is non-empty: its map entry" $ do
             modules <- sourceModules sourceRoot
             headerProblems modules @?= []
-        , testCase "the wiring modules and every src module stay under their limits" $ do
+        , testCase "the command wiring modules and every src module stay under their limits" $ do
             modules <- sourceModules sourceRoot
             sizeProblems modules @?= []
         , testCaseInfo "modules imported widely (printed for review, never failed)" $ do
@@ -76,7 +78,7 @@ tests =
                         <> showT (wiringLimit + 6)
                         <> " lines, more than "
                         <> showT wiringLimit
-                        <> ": move code to the wiring modules"
+                        <> ": move code to the command wiring modules"
                     ]
             let outside =
                     T.unlines
@@ -112,7 +114,7 @@ tests =
                 headerProblems [headed ["-- A plain comment is no haddock."]] @?= none
                 headerProblems [headed ["{- |", "What A.B holds, a line too late.", "-}"]]
                     @?= ["A.B's header haddock opens on an empty line: " <> headerAsks]
-        , testCase "a wiring module and a module past their limits are found" $ do
+        , testCase "a command wiring module and a module past their limits are found" $ do
             let small = Module {name = "AgentSessionTools.Exit", text = padding 10}
                 wide =
                     Module
@@ -171,11 +173,13 @@ tests =
         ]
 
 
--- | The most lines Main and a wiring module may have. Measured at the first
--- command line: Main is 31 lines and the one wiring module 76. The tree
--- this repository's shape was measured against has its Main at about 70
--- and its wiring modules under 150. A wiring module past this holds a
--- decision that belongs in a command module.
+-- | The most lines Main and a command wiring module may have. Measured at
+-- the first command line: Main is 31 lines and the one command wiring
+-- module 76. The limit comes from the client this code was extracted from
+-- (a GitHub client; the Words list of AGENTS.md, The client), whose Main
+-- is about 70 lines and whose wiring modules are each under 150. A
+-- command wiring module past this holds a decision that belongs in a
+-- command module.
 wiringLimit :: Int
 wiringLimit = 150
 
@@ -330,15 +334,15 @@ readMain = do
 
 
 -- | Why a Main is not a dispatch table: more than the wiring limit of lines,
--- or an import of this package's modules other than the wiring modules, the
--- finish, the exit and the command line.
+-- or an import of this package's modules other than the command wiring
+-- modules, the finish, the exit and the command line.
 mainProblems :: Text -> [Text]
 mainProblems text =
     [ "Main has "
         <> showT size
         <> " lines, more than "
         <> showT wiringLimit
-        <> ": move code to the wiring modules"
+        <> ": move code to the command wiring modules"
     | size > wiringLimit
     ]
         <> [ "Main imports " <> imported <> ": only " <> allowedInMain
@@ -363,7 +367,8 @@ suiteMainProblems text =
     ]
 
 
--- | The modules of this package Main may import besides the wiring modules.
+-- | The modules of this package Main may import besides the command wiring
+-- modules.
 allowedModulesInMain :: [Text]
 allowedModulesInMain =
     [ "Console.AgentSessionTools.Finish"
@@ -376,7 +381,7 @@ allowedModulesInMain =
 -- | What Main may import, as the problem line says it.
 allowedInMain :: Text
 allowedInMain =
-    "the wiring modules (Console.AgentSessionTools.Command.*), "
+    "the command wiring modules (Console.AgentSessionTools.Command.*), "
         <> T.intercalate ", " allowedModulesInMain
 
 
@@ -392,8 +397,8 @@ headerProblems modules = [held.name <> problem | held <- modules, Just problem <
 -- | What is wrong with a module text's header, if anything. From a text
 -- opening @{- | What it holds.@ it is 'Nothing'; from one whose first
 -- line is @module A (a) where@ it is @Just " has no header haddock before
--- its module line: ..."@, the dots 'headerAsks' and the module's name
--- left for 'headerProblems' to put in front.
+-- its module line: ..."@. The dots stand for 'headerAsks'; the module's
+-- name is left for 'headerProblems' to put in front.
 headerProblem :: Text -> Maybe Text
 headerProblem text = case mapMaybe opener $ takeWhile (not . T.isPrefixOf "module ") $ T.lines text of
     [] -> Just $ " has no header haddock before its module line: " <> headerAsks
@@ -413,8 +418,9 @@ headerAsks =
         <> "the opener is {- | or -- |, as the formatter writes it"
 
 
--- | The wiring modules (Console.AgentSessionTools.Command.*) over the wiring
--- limit, then every module over the size limit. Main is 'mainProblems''s.
+-- | The command wiring modules (Console.AgentSessionTools.Command.*) over
+-- the wiring limit, then every module over the size limit. Main is
+-- 'mainProblems''s.
 sizeProblems :: [Module] -> [Text]
 sizeProblems modules =
     [ held.name

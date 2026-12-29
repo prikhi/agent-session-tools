@@ -4,9 +4,9 @@ in "AgentSessionTools.Cli.Internal.PullCounts", re-exported here;
 @update@'s help in "AgentSessionTools.Cli.Internal.PullUpdate"); each
 command's words as one text ('openCommand', 'readyCommand',
 'bodyCommand', 'filesCommand', 'updateCommand'; 'openCommandWords', the
-words of @pr open@ as a list); and the state files @open@ and @body@,
-and @update@, keep, as the helps name them ('pullStateFileHelp',
-'updateStateFileHelp'). The choices here: @--title@ parses at the
+words of @pr open@ as a list); and the two state files as the helps
+name them. 'pullStateFileHelp' names the file @open@ and @body@ keep.
+'updateStateFileHelp' names the file @update@ keeps. The choices here: @--title@ parses at the
 command line (one line, trimmed, not empty: 'parseTitle' is the rule);
 @N@ goes through the shared pull number argument, and @update@'s
 @N...@ are its rest argument, as @watch@'s are; @FILE@ is @body@'s
