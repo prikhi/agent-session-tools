@@ -894,7 +894,7 @@ the one-home law line; the audit; the required checks on master.
 AGENTS.md                   this file
 README.md                   the introduction for people: purpose, install, license
 docs/agents/                the topic files of the table above
-docs/use/                   the pages for a session using the tool, not changing it: gate-and-ps.md (one session with real output, the rules a session needs, where the files are)
+docs/use/                   the pages for a session using the tool, not changing it: gate-and-ps.md (one session with real output, the rules a session needs, where the files are); threads-checks-and-watch.md (one session on a staged pull request, the wake rules, the classes, the next command after each verdict); scan.md (the way out when scan finds no merge base)
 LICENSE                     GPL-3.0-or-later
 package.yaml                hpack's input; agent-session-tools.cabal is generated from it and committed
 agent-session-tools.cabal   generated; the hpack check fails when it is stale
