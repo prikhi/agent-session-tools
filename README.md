@@ -1,6 +1,6 @@
 # agent-session-tools
 
-A Haskell command-line tool: one command for each question a coding agent
+A Haskell command-line tool: one command for each question a coding agent  
 keeps asking about a GitHub repository, its git checkout or its own session.
 Twelve commands exist today:
 
