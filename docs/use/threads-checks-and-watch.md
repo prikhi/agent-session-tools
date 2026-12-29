@@ -40,8 +40,22 @@ next: agent-session-tools watch 124 --wait
 exit: 4
 ```
 
-The wait on the first commit is not shown: its check passed, and its
-output was not kept. The second commit was then pushed, and this wait
+The wait on the first commit woke when its check passed. Its first poll
+printed the `checks` summary and the `mergeable` value as they stood,
+which did not wake it; the `pass` four minutes later did.
+
+```
+$ agent-session-tools watch 124 --wait --bound 540
+agent-session-tools: state written: <state-dir>/watch/124.json
+OK: 3 items on 1 pull request since 2026-12-28T08:09:08Z
+== #124 A Pull Request Staged For The Usage Page's Samples
+2026-12-29T08:09:09Z  checks     pending 1
+2026-12-29T08:09:09Z  mergeable  MERGEABLE
+2026-12-29T08:13:12Z  checks     pass 1
+exit: 0
+```
+
+The second commit was then pushed, and this wait
 woke on its red. The `head` item names the move; the two `pending`
 items did not wake the wait, so they were held and print with the
 report; the `fail` summary with `new red: check` woke it. Exit 0, and no
