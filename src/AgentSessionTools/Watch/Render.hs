@@ -102,8 +102,8 @@ renderWatch profile numbers mode report = T.unlines $ verdict : concatMap pullLi
         Woke -> []
         NothingOpen -> []
     sameWait = watchWaitSetNext profile numbers settings
-    -- A bound elapses under a wait alone; the defaults only make
-    -- settings total.
+    -- A single poll never ends on a bound, so the 'PollOnce' settings
+    -- below are never printed; they only make 'settings' total.
     settings = case mode of
         WaitFor given -> given
         PollOnce -> WaitSettings {bound = Nothing, wake = DecisionsOnly}
@@ -120,8 +120,8 @@ renderWatch profile numbers mode report = T.unlines $ verdict : concatMap pullLi
 -- a merge or a reopening. A
 -- body follows as an indented block, cut at 'bodyCutLength'. From a
 -- review by @example-user@ approving at 09:00 with no body, in a column
--- of 9, the one line @2026-12-08T09:00:00Z  review     example-user
--- APPROVED  https://...@.
+-- of 9, the one line is
+-- @2026-12-08T09:00:00Z  review     example-user  APPROVED  https://...@.
 itemLines :: Int -> NewsItem -> [Text]
 itemLines kindWidth item = line : bodyBlock
   where
@@ -151,11 +151,11 @@ itemLines kindWidth item = line : bodyBlock
     urlWord url = plainText url.unUrl
 
 
--- | The next command an item names, the first clause that fits winning:
--- for a @behind@ item, and for a @mergeable@ item reading @CONFLICTING@,
--- @pr update N@ under the profile ('pullUpdateNext'), which brings the
--- base into the branch; for any other item, none. From pull request 7,
--- no profile and a @behind@ item, @agent-session-tools pr update 7@.
+-- | The next command an item names: for a @behind@ item, and for a
+-- @mergeable@ item reading @CONFLICTING@, @pr update N@ under the profile
+-- ('pullUpdateNext'), which brings the base into the branch; for any
+-- other item, none. From pull request 7, no profile and a @behind@ item,
+-- @agent-session-tools pr update 7@.
 itemNext :: Maybe ProfileName -> PullNumber -> NewsEvent -> Maybe NextCommand
 itemNext profile number = \case
     PullBehind _ -> Just $ pullUpdateNext profile number

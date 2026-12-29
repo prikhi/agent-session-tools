@@ -40,12 +40,7 @@
   because the reply is a refusal a test must not provoke, it is written in
   the shape a vendor page documents, the page named in the test home that
   reads it (`rejected-write.json`: the writes group's haddock in
-  `GitHub.WireTest`, the REST troubleshooting page's 422). A key a
-  capture holds that the tree does not read yet stays in the fixture, and
-  the note says so once it is read: the thread nodes of the activity and
-  conversation captures carry `resolvedBy`, which `decodeReviewThread`
-  reads into the thread's resolution. No actual login, title, body, host
-  or repository name, because the tree is public. Or, where no page
+  `GitHub.WireTest`, the REST troubleshooting page's 422). Or, where no page
   documents the record shapes and a capture would hold private text (the
   harness's transcripts under `test/fixtures/transcript/`: the harness's
   hooks page, https://code.claude.com/docs/en/hooks, "Common input
@@ -58,6 +53,14 @@
   of `AgentSessionTools.CensusTest` for the census session; the entry "A
   fixture is written from real files where no page documents the shapes
   and a capture would hold private text" in `docs/agents/decisions.md`).
+  A key a capture holds that the tree does not read yet stays in the
+  fixture; once a decoder reads it, the note on the fixture in its test
+  home (the haddock of the group that reads it) names that decoder: the
+  thread nodes of the conversation captures carry `resolvedBy`, and the conversation group's haddock in
+  `GitHub.WireTest` names its reader, the thread decoder
+  (`decodeReviewThread`), which reads it into the thread's resolution.
+  No fixture of any kind holds an actual login, title, body, host or
+  repository name, because the tree is public.
 - A GitHub effect's fake and its real interpreter agree: a parity test runs
   the same program through both, the real one against a local fixture
   server, and demands the same result from each.
@@ -134,8 +137,13 @@
   and change nothing the reads answer. The writes of `pr update` (the
   fetch, a merge, and the push, which `runGitPushFake` answers for the
   push's own effect) are logged too (`FetchedBranches`, `MergedRemote`,
-  `PushedBranch`; the fetch and the push count as calls to GitHub) and
-  move what the reads after them answer: the checkout holds linked
+  `PushedBranch`; the fetch and the push count as calls to GitHub toward
+  the request count alone, and take none of the three failure fields
+  below) and move what the reads after them answer: a fetch sets each
+  named branch's remote-tracking ref to the remote's tip
+  (`fetchRefused` refuses it), a merge moves the worktree's head or
+  leaves it in conflict, a push taken moves the remote's branch. The
+  fields those reads and writes answer from: the checkout holds linked
   worktrees (`worktrees`, each with its head, its rows and its operation
   in progress, which the reads of `HEAD`, the status and the operation
   in progress answer from for a directory in one), a commit graph
@@ -144,15 +152,13 @@
   diffs' names and hunks and the texts at a commit (`namesBetween`,
   `hunksBetween`, `blobs`, keyed by the pair of commits, a `CommitPair`,
   or by a commit and a path; a read over a pair of commits with no
-  scripted answer fails), each commit's message (`messagesByCommit`,
-  which the update reads for every commit a push would send, the commits
-  the head reaches that no remote-tracking ref reaches over the graph, a
-  commit with no scripted message read as its subject), and the answers
+  scripted answer fails), each commit's message (`messagesByCommit`:
+  the update reads the message of every commit a push would send, the
+  commits the head reaches over the graph that no remote-tracking ref
+  reaches, and it reads a commit with no scripted message as its
+  subject), and the answers
   of a merge that is no fast-forward (`mergeReplies`: a merge commit, a
-  conflict on paths, a decline) and of a push (`pushAnswers`); a fetch
-  sets each named branch's remote-tracking ref to the remote's tip
-  (`fetchRefused` refuses it), a merge moves the worktree's head or
-  leaves it in conflict, a push taken moves the remote's branch. The
+  conflict on paths, a decline) and of a push (`pushAnswers`). The
   checkout scripts the answers of the status read that lists each
   untracked file (`statusReads`, one consumed per read, the last
   repeating: the rows before a commit, then after it; the rows the last
@@ -160,17 +166,19 @@
   progress, the named paths that have a status row but whose file on
   disk is the same as in `HEAD` (a change put back, a submodule dirty
   inside alone: `workTreeAsHead`), and each commit's paths and message
-  (`pathsByCommit`, `messagesByCommit`), a commit it does not hold
-  failing its read. The read of the paths that differ from `HEAD`
-  answers as git's does. It lists each named path whose row in the last
-  status read is not untracked, and leaves out the paths in
+  (`pathsByCommit`, `messagesByCommit`), `commit`'s read-back of a
+  commit the checkout does not hold failing. The read of the paths that
+  differ from `HEAD` answers as git's does. It lists each named path
+  whose row in the last status read is not untracked, and leaves out the paths in
   `workTreeAsHead`, so an untracked, an ignored or an unchanged path is
   never listed.
   The checkout's added files (`addedFiles`) are held per base asked
   about, and a base the map lacks fails the read, with a line naming
   that base, so a case sees both the base the read asked about and
-  whether it was made (`ScanTest`, `PullTest`); real git with no base
-  lists the tree and does not fail so. The merge bases (`bases`) are
+  whether it was made (`ScanTest`, `PullTest`); the read with no base
+  (the map's `Nothing` key) fails the same way when the map lacks it,
+  where real git with no base lists every file of `HEAD` and never fails
+  for want of a base. The merge bases (`bases`) are
   held per base ref, and a ref the map lacks answers no merge base, as
   a ref never fetched does: `ScanTest`'s no-merge-base cases ask with
   `origin/HEAD` and with `origin/develop`, which the fake checkout
@@ -198,49 +206,56 @@
   follow a link among a path's directories, and a third lists a tree
   with a link to a directory and a link to a file inside the listed
   directory, each one entry and the directory link not walked. The
-  GitHub fakes
-  (`Pulls`; `Activity`, whose activity, conversation and checks reads all
-  answer from the next of a pull request's scripted activities (the
-  world's `activityReads`, through the fake's `activityFor`), the
-  activity read alone consuming it, and only when it answers, and cutting
-  the held comments at the window, and whose branches read (`getBranches` of
-  `GitHub.Effect.Activity`) answers the world's `pullBranches`;
-  `Runs`, answering jobs, logs,
-  runs and listings from the
-  world's maps, a job held with no log answering nothing as the storage's
-  404 does (the entry "A job's log is a redirect to GitHub's storage,
-  fetched without the token" in `docs/agents/decisions.md`); `RunWrites`,
-  recording the post and doing to the held run what the world's
-  `RerunReply` says: raising its attempt, holding it still, or losing
-  the run so the poll's read fails; `PullWrites`, recording each post and
-  doing to the held pull requests what GitHub would: an opened one joins
-  the held ones numbered after them, its head's commit the fake checkout's
-  pushed branch's, its author the world's `viewer`, and a head the fake
-  checkout's remote lacks is refused as GitHub's 422 would (`Rejected`); a
-  draft readied by node id is found among the search's summaries, the
-  mutation answering the world's `readyAnswer` (`Ready`, as GitHub's
-  payload does; `Draft` for a payload that still shows a draft); a
-  replaced body replaces the held one; a pull request read after a write
-  answers from the world's `pullReads` when scripted, so a read-back can
-  differ, a read consuming one only when it answers) are
-  `test/AgentSessionTools/GitHub/Fake.hs`, inside the GitHub fence, so the
-  window cut and the conversation's sort are reached as the real
-  interpreter reaches them. A scripted list (`activityReads`,
+  GitHub fakes are `test/AgentSessionTools/GitHub/Fake.hs`, inside the
+  GitHub fence, so the window cut and the conversation's sort are
+  reached as the real interpreter reaches them. The fakes, one per
+  effect:
+
+  - `Pulls`;
+  - `Activity`, whose activity, conversation and checks reads all
+    answer from the next of a pull request's scripted activities (the
+    world's `activityReads`, through the fake's `activityFor`), the
+    activity read alone consuming it, and only when it answers, and
+    cutting the held comments at the window, and whose branches read
+    (`getBranches` of `GitHub.Effect.Activity`) answers the world's
+    `pullBranches`;
+  - `Runs`, answering jobs, logs, runs and listings from the world's
+    maps, a job held with no log answering nothing as the storage's 404
+    does (the entry "A job's log is a redirect to GitHub's storage,
+    fetched without the token" in `docs/agents/decisions.md`);
+  - `RunWrites`, recording the post and doing to the held run what the
+    world's `RerunReply` says: raising its attempt, holding it still, or
+    losing the run so the poll's read fails;
+  - `PullWrites`, recording each post and doing to the held pull
+    requests what GitHub would: an opened one joins the held ones
+    numbered after them, its head's commit the fake checkout's pushed
+    branch's, its author the world's `viewer`, and a head the fake
+    checkout's remote lacks is refused as GitHub's 422 would
+    (`Rejected`); a draft readied by node id is found among the search's
+    summaries, the mutation answering the world's `readyAnswer` (`Ready`,
+    as GitHub's payload does; `Draft` for a payload that still shows a
+    draft); a replaced body replaces the held one; a pull request read
+    after a write answers from the world's `pullReads` when scripted, so
+    a read-back can differ, a read consuming one only when it answers.
+
+  A scripted list (`activityReads`,
   `pullReads`) repeats its last entry, and a pull request with no list,
   or an empty one, answers from the held record (`activity`, `pulls`). A
   call these fakes answer may fail before it answers, by three fields of
   the world, the first that fails it winning: `blockedBy` fails every
-  call; the call's entry of `callFailures`, which gives the successive
-  calls their entries in order, one each and taken by the call whether
-  it fails or not (an entry `Nothing` leaves the call to `failOn` and the
-  world, a failure fails it; once spent, it fails none), which is how a
-  test makes one read fail and the next answer; and `failOn`, which fails
-  every call it matches, by the call and its arguments, each time. A
+  call; `callFailures` fails a call by the call's entry; and `failOn`
+  fails every call it matches, by the call and its arguments, each time.
+  `callFailures` gives the successive calls their entries in order, one
+  entry each, which the call takes whether it fails or not; that is how
+  a test makes one read fail and the next answer. An entry `Nothing`
+  leaves the call to `failOn` and the world. An entry holding a failure
+  fails the call. Once the list is spent, it fails no call. A
   failed call is still logged and changes nothing else the world holds; a
   record the world does not hold answers `NotFound`, and a listing that
-  holds none answers empty. The fake git's fetch and push take none of
-  the three: their answers are the fake checkout's own fields
-  (`fetchRefused`, `pushAnswers`), fixed for the run.
+  holds none answers empty. The fake git's fetch and push answer from
+  the fake checkout's own fields (`fetchRefused`, `pushAnswers`), fixed
+  for the run; that they take none of the three is the fake's writes
+  paragraph's, above.
 - The fixture server (`test/AgentSessionTools/Fixture.hs`): a local warp
   server the real request layer talks to; each test gives a handler, and the
   server records every request it receives with its body, so a test checks
@@ -286,7 +301,7 @@
   leaves them, with `mergeable` and `mergeStateStatus` set to a behind
   branch's, its derivation the branches group's haddock in
   `GitHub.WireTest`.
-  The thirteen:
+  The thirteen synthetic and derived fixtures:
   - `rejected-write.json`
   - `pull-listed.json`
   - `checks-reply.json`
@@ -319,7 +334,8 @@
   config (`readyForTheTool`: the identity, no signing, an empty hooks dir
   beside the checkout, an empty excludes file), which wins over the
   machine's global and system config, one case reading each back with
-  `git config --local` as the receipt; the unborn-branch case alone
+  `git config --local` as the receipt; the unborn-branch case (git's
+  real read of the paths that differ from an unborn `HEAD`) alone
   runs in a repository of its own with none, since it makes no write and
   reads no ignore file. A case that
   needs a clone with no merge base makes one beside the checkout with
@@ -330,10 +346,11 @@
   on the clone, whatever the machine's `clone.defaultRemoteName` says).
   The printed fetch is run as printed, through `sh -c`, with the
   `isolationSettings` list in the environment as git's command-line
-  configuration (`GIT_CONFIG_COUNT`, `git-config(1)`), so it runs only
-  with the root quoted and its quote escaped, and it gives the clone its
-  merge base. `GitTest`'s update cases make what an update reads and
-  writes the same way: a linked and a detached worktree; a clone with
+  configuration (`GIT_CONFIG_COUNT`, `git-config(1)`), so the case
+  passes only when the root is quoted and its quote escaped, and the
+  fetch gives the clone its merge base. `GitTest`'s update cases make
+  what an update reads and writes the same way: a linked and a detached
+  worktree; a clone with
   `--single-branch --branch feature`, which has no `origin/main` until
   the update's fetch, whose explicit refspec makes it and moves it; a
   side branch merged with a merge commit, for a range's first parents; a
@@ -556,8 +573,8 @@
   the wait on the fake clock (woken by an approval; the bound with the
   held items, exit 4, the waits' sum; a set with nothing open ending
   after its one poll; a mixed set waiting on; a standing red not waking,
-  a second red and a head move waking; a read that fails for a reason
-  that may pass read again at the next poll, logged, its held items kept,
+  a second red and a head move waking; a read failing for a reason that
+  may pass, which is read again at the next poll, logged, its held items kept,
   never taken for a close, and ending the wait at the bound, the first of
   two failing reads in number order; a wake beside a failed read; a later
   lasting failure, the step timed from the end of the reads, the search
@@ -581,12 +598,12 @@
   a body file on the fake disk and the held pull requests: `open` opened
   and read back (the goldens `pr-open.json`, `pr-open-dry-run.json`; the
   state file holding the read-back's body), as a draft and as a dry run,
-  each refusal beside the case that passes and several at once, a
-  scratch file the branch adds against the merge base of
-  `origin/<base>` refused with nothing posted and no added-files read
-  with no scratch pattern, no merge base there with scratch patterns
-  the one `NoMergeBase` refusal with no file listed and nothing posted (and
-  opening with no pattern), GitHub
+  each refusal beside the case that passes and several at once, the
+  scratch cases (a scratch file the branch adds against the merge base
+  of `origin/<base>`, refused with nothing posted; with no scratch
+  pattern, no added-files read; with scratch patterns and no merge base
+  there, the one `NoMergeBase` refusal, with no file listed and nothing
+  posted; with no merge base and no pattern, the open going ahead), GitHub
   refusing or failing the post, a read-back that differs; `ready`
   (`pr-ready.json`, `pr-ready-dry-run.json`) with its refusals and a
   read-back still a draft; `body` never read, moved, unchanged with
@@ -642,8 +659,10 @@
   the not-open one before the skip and the rest after it, a worktree
   whose directory is gone, every skipped state with no fetch, `pr
   update` with no `N` (the search of your open pull requests), every
-  save after every pull request's step, a lone show whose head part is
-  longer than the bound saved and merged on the next call, no state file
+  save after every pull request's step, a lone show saved and merged on
+  the next call though its head part passes the text's 20,000-character
+  cut (the head part and the cut: the `updates/<pr>.json` item of the
+  State list in `docs/agents/cli.md`), no state file
   for a later show whose head part did not print, a failed save
   answering with the report, its verdict `FAIL` naming the save (the
   golden `pr-update-unsaved.json`), the failures before and after a
@@ -682,8 +701,9 @@
   new-form subagent's message 40, 340 over the session, and its queued
   message's user record follows its enqueue by 31.2 s, past the 2 s
   join span (`sameMessageWindow`: how far apart an enqueue and its
-  attachment may be written and still join into one turn; not the Words
-  list's window, the span a read covers), where its attachment pair lies
+  attachment may be written and still join into one turn; not the window
+  of the Words list of `AGENTS.md` (the span a read covers)), where its
+  attachment pair lies
   1.4 s apart; the derivation in the test's header, since no page
   documents the record shapes). Its cases:
   - `usage` by id and by path against the sums computed by hand (the
@@ -880,9 +900,11 @@
   `AgentSessionTools.Commit.DecisionsTest`, named under `Commit.` for
   the fence, covers the plan clause by clause and in order (the
   displacement by every changed path on disk whatever its row, a
-  submodule's among them, a removal displacing nothing; the unborn-`HEAD`
-  clause too, which `CommitTest` cannot reach, its fake's `HEAD` never
-  being unborn, so this test alone covers it), a path placed under the root and typed from the working
+  submodule's among them, a removal displacing nothing; the plan's
+  unborn-`HEAD` clause too, which `CommitTest` cannot reach, its fake's
+  `HEAD` never being unborn, so this test alone covers the plan's
+  clause, where `GitTest`'s unborn-branch case covers git's real read),
+  a path placed under the root and typed from the working
   directory, the message file's path, the paths still staged and those
   left out of the commit, the read-back's differences by enumeration of
   `CommitDifference`, and the subject; the still-staged rule by
@@ -978,7 +1000,7 @@
   transcript commands, the same way: the `[transcript]` table's
   requirement (`transcriptTableRequired` in
   `Console.AgentSessionTools.Setup`, `tableRequired` over
-  `transcriptKeys`, the key list `ProfileTest` reads) in
+  `transcriptKeys`) in
   `Console.AgentSessionTools.Command.Transcript`'s `runUsage` and
   `runTurns`; and the transcript stops' printing (`transcriptStop`
   called with the profile's projects dir, through `orStop`, as the pr
@@ -1072,10 +1094,11 @@
   `DoctorTest`). A wiring that handed the working directory instead would
   pass the suite; a doctor run from a subdirectory `sub` of the checkout
   would then print `<checkout-key>-sub` where `gate launch` writes under
-  `<checkout-key>`. Their live run at the close, as `DoctorTest`'s
-  coverage-gap note lists it: from a subdirectory of a checkout, doctor's
-  `state dir writable` note is the dir that holds the `gates/` dir of the
-  record `gate launch` keeps, and its `gate log dir writable` note is the
+  `<checkout-key>`. Their live run, made by hand at the close of the
+  change that added them, as `DoctorTest`'s coverage-gap note lists it:
+  from a subdirectory of a checkout, doctor's `state dir writable` note
+  is the dir that holds the `gates/` dir where `gate launch` keeps its
+  record, and its `gate log dir writable` note is the
   dir of the log path `gate launch` prints.
 
   Four more feed `commit`, the same way, in
@@ -1126,8 +1149,11 @@
 - `ModuleRulesTest`: the module rules over the real tree, and over decoys
   that break each one (a Main too long or importing a command; a suite Main
   importing a wiring module; an Internal module with no fence; a module
-  with no header haddock, or one opening on an empty line; a wiring module
-  and a module past their limits; fan-in past its limit; a line past the
+  with no header haddock, or one opening on an empty line; a command
+  wiring module (the command wiring modules: every
+  `Console.AgentSessionTools.Command.*` module, one per command group or
+  lone command) and a module past their
+  limits; fan-in past its limit; a line past the
   length limit; command words and flags past their budgets). The limits are
   named constants, each with its reason and its source: the measure it was
   set from or kept at, or, for the line length, the writing law's maximum.

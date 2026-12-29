@@ -32,8 +32,8 @@ import AgentSessionTools.Threads (ThreadsReport (..))
 
 
 -- | The verdict (@3 threads, 2 unresolved; 2 reviews; 3 comments@), then
--- one block per thread kept: its site line, then its root and every
--- reply, each as an author line and its body's lines; then @reviews:@
+-- one block per thread of the report: its site line, then its root and
+-- every reply, each as an author line and its body's lines; then @reviews:@
 -- with one review each as its author line, then its state, then @on@
 -- and the first seven characters of its commit's sha, all on one line,
 -- then its body's lines; then @comments:@, each as an author line and

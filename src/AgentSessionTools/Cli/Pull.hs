@@ -4,16 +4,16 @@ in "AgentSessionTools.Cli.Internal.PullCounts", re-exported here;
 @update@'s help in "AgentSessionTools.Cli.Internal.PullUpdate"); each
 command's words as one text ('openCommand', 'readyCommand',
 'bodyCommand', 'filesCommand', 'updateCommand'; 'openCommandWords', the
-words of @pr open@ as a list); and the state files @open@ and @body@,
-and @update@, keep, as the helps name them ('pullStateFileHelp',
-'updateStateFileHelp'). The choices here: @--title@ parses at the
-command line (one line, trimmed, not empty: 'parseTitle' is the rule);
-@N@ goes through the shared pull number argument, and @update@'s
-@N...@ are its rest argument, as @watch@'s are; @FILE@ is @body@'s
-second positional, and @--current@ its other form, which posts nothing,
-so with @--dry-run@ it is a usage error ('bodySource' refuses it). The
-command lines as they are read, and their setters, are
-"AgentSessionTools.Cli.Internal.PullLine".
+words of @pr open@ as a list); the state file @open@ and @body@ keep, as
+their helps name it ('pullStateFileHelp'); and the state file @update@
+keeps, as its help names it ('updateStateFileHelp'). The choices here:
+@--title@ parses at the command line (one line, trimmed, not empty:
+'parseTitle' is the rule); @N@ goes through the shared pull number
+argument, and @update@'s @N...@ are its rest argument, as @watch@'s
+are; @FILE@ is @body@'s second positional, and @--current@ its other
+form, which posts nothing, so with @--dry-run@ it is a usage error
+('bodySource' refuses it). The command lines as they are read, and
+their setters, are "AgentSessionTools.Cli.Internal.PullLine".
 -}
 module AgentSessionTools.Cli.Pull
     ( pr

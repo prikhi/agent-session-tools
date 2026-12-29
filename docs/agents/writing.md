@@ -44,9 +44,11 @@ as the Prose list says.
 - A one-field newtype carries the type's haddock alone, its constructor and
   field on the type's line (`newtype PullNumber = PullNumber {unPullNumber
   :: Int}`); the type's haddock says what the field holds.
-- One clause per sentence. A colon or a semicolon joining two clauses, the
-  second explaining or following from the first, is this project's voice
-  and counts as two sentences; this file's own examples do it.
+- One clause per sentence. Two clauses may be joined by a colon or a
+  semicolon when the second explains or follows from the first. That
+  joined form is this project's voice; this file's own examples use it.
+  It counts as two sentences, one per clause: the rule holds on each side
+  of the mark.
 - A read's haddock says what it answers, as a noun phrase (`getPull`: "One
   pull request by number."); a write's says what it does, with a verb
   (`writeState`: "Write the state whole, and log it.").
@@ -233,9 +235,10 @@ sortReply status retryAfter =
   not; a date inside an example value (the timestamp `transcript turns`
   prints, quoted in `docs/agents/cli.md`) is an example, not a record.
 - A block quoted from the tree, in any doc, is marked as a quote ("in the
-  tree", named by its file and declaration, as this page's two accepted
-  examples are) and changes in the same commit as the declaration it
-  quotes: the rule under the heading "Read first, by kind of change" of
+  tree", named by its file and declaration, as this page's accepted
+  examples of `Exit`'s haddock and `Module`'s fields are) and changes in
+  the same commit as the declaration it quotes: the rule under the
+  heading "Read first, by kind of change" of
   `AGENTS.md`, "A doc changes in the same commit as the code it
   describes". A fragment quoted inside a sentence (a name, a one-line
   haddock, a one-line declaration) carries no mark, and the same rule

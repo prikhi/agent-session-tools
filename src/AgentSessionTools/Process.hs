@@ -113,7 +113,7 @@ import AgentSessionTools.Text (decodeLenient)
 
 -- | The process operations.
 data Process :: Effect where
-    -- | Run a program to its end, with the environment edited so.
+    -- | Run a program to its end, the environment as the 'EnvironmentEdit' says.
     RunProgram :: EnvironmentEdit -> Argv -> Process m (Either ProcessFailure Finished)
     -- | Start a program detached, its output in the file.
     StartDetached :: Argv -> FilePath -> Process m (Either ProcessFailure ProcessIdentity)
@@ -151,7 +151,7 @@ data EnvironmentEdit = EnvironmentEdit
     { removed :: [Text]
     -- ^ Removed from the inherited environment.
     , set :: [(Text, Text)]
-    -- ^ Set after the removal, each replacing an inherited value.
+    -- ^ Set after the removal; each replaces any inherited variable of its name.
     }
     deriving stock (Eq, Show)
 
@@ -173,7 +173,7 @@ runProgramWithout :: (Process :> es) => [Text] -> Argv -> Eff es (Either Process
 runProgramWithout removed = send . RunProgram EnvironmentEdit {removed, set = []}
 
 
--- | 'runProgram' with the environment edited so.
+-- | 'runProgram' with the environment edited as the 'EnvironmentEdit' says.
 runProgramIn :: (Process :> es) => EnvironmentEdit -> Argv -> Eff es (Either ProcessFailure Finished)
 runProgramIn edit = send . RunProgram edit
 
@@ -384,7 +384,7 @@ runProcessIO = interpret $ \environment -> \case
                         pure $ Left $ notStarted run.argv.program failure
                     Right (_, _, _, child) ->
                         liftIO (P.getPid child) >>= \case
-                            Nothing -> pure $ Left $ ChildIdentityUnread "the child has no pid; it was never started"
+                            Nothing -> pure $ Left $ ChildIdentityUnread "the child has no pid; it was already reaped"
                             Just rawPid ->
                                 liftIO (identity $ Pid $ fromIntegral rawPid) >>= \case
                                     Left failure -> do

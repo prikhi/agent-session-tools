@@ -128,12 +128,13 @@ canonicalPath = send . CanonicalPath
 
 
 -- | The suffix of the file a whole write lands in before the rename:
--- @.new@, so a path's longest name on the disk is the path's plus it.
+-- @.new@, so the file's name during a write is the target's name plus the
+-- suffix's four bytes.
 temporarySuffix :: FilePath
 temporarySuffix = ".new"
 
 
--- | The most characters one file name may hold: @NAME_MAX@, 255 on
+-- | The most bytes one file name may hold: @NAME_MAX@, 255 on
 -- Linux (@limits.h@; @pathconf(3)@ reads it for a directory as
 -- @_PC_NAME_MAX@). A longer name fails as "File name too long".
 nameLengthMax :: Int

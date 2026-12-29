@@ -159,8 +159,8 @@ data WatchProfile = WatchProfile
 -- | @[checks]@.
 data ChecksProfile = ChecksProfile
     { recentRuns :: RecentRuns
-    -- ^ Base-branch runs (the pull request's base) @checks classify@
-    -- inspects per job (@recent-runs@).
+    -- ^ How many of the base branch's newest completed runs (the pull
+    -- request's base) @checks classify@ inspects per job (@recent-runs@).
     , setupSteps :: [Pattern]
     -- ^ Step names that are setup, not the change's own work
     -- (@setup-steps@); none when the key is absent.
@@ -213,7 +213,8 @@ parseLogDir = fmap LogDir . parseAbsoluteDir
 
 -- | A directory from its text: not empty, and absolute (@~@ is not
 -- expanded, since the tool expands it nowhere and a reader would guess
--- whose home); the one rule the log dir and the projects dir share.
+-- whose home); the one rule the log dir, the projects dir and the notes
+-- root share.
 -- From @/tmp@ it is @/tmp@; @logs@, @~/logs@ and the empty text are
 -- refused.
 parseAbsoluteDir :: Text -> Either Text FilePath
@@ -352,8 +353,9 @@ data EvalProfile = EvalProfile
     , wait :: Argv
     -- ^ The program whose exit is the verdict (@wait@).
     , firstPath :: Text
-    -- ^ Named by @eval run --help@ as the path to try first
-    -- (@first-path@).
+    -- ^ The command the designed @eval run@ tries first, before it appends
+    -- an eval comment, kept as profile data so the ordering is the
+    -- project's (@first-path@; a command, as the example's @cabal test@).
     }
     deriving stock (Eq, Show)
 
@@ -383,10 +385,11 @@ data Puppeteer = Puppeteer
 -- | @[private]@.
 data PrivateProfile = PrivateProfile
     { terms :: [Term]
-    -- ^ Each term is never posted; in the tree it is a hit everywhere
-    -- except at the paths that an allow entry of the profile in use names
-    -- for it (@terms@). The scan checks every profile's terms, so a term
-    -- listed here is a hit in other checkouts too.
+    -- ^ The private terms (@terms@). The tool refuses to post a text that
+    -- holds one. In the tree a term is a hit everywhere except at the
+    -- paths that an allow entry of the profile in use names for it. The
+    -- scan checks every profile's terms, so a term listed here is a hit in
+    -- other checkouts too.
     , allow :: [AllowEntry]
     -- ^ The allow entries (@[[private.allow]]@); none when the key is
     -- absent. Each allows one of this profile's terms at named tracked
@@ -406,10 +409,11 @@ data PrivateProfile = PrivateProfile
 -- scan.
 data AllowEntry = AllowEntry
     { term :: Term
-    -- ^ One of @[private]@'s @terms@, spelled as it is listed there;
-    -- never a spelling that matches the same lines as either term built
-    -- into the tool (the attribution trailer and the attribution line):
-    -- any letter case, the same word end (@term@).
+    -- ^ One of @[private]@'s @terms@, spelled as it is listed there
+    -- (@term@). It is never a spelling that matches the same lines as
+    -- either term built into the tool (the attribution trailer and the
+    -- attribution line). Such a spelling has the same text in any letter
+    -- case, and the same word end: a @\\b@ suffix on both or on neither.
     , paths :: NonEmpty FilePath
     -- ^ Regular or executable files git tracks, or symbolic links it
     -- tracks, each spelled as git names it from the checkout root (@git

@@ -34,9 +34,11 @@ exit: 0
 See what runs under the checkout while the gate runs: the shell these
 commands ran from, the gate's supervisor (the detached process that runs
 the command, writes the record and ends the log), the command and its
-sleep. A process of another account is counted, not listed. Nothing is
-killed. `ps` reads no profile; it finds the checkout root from the working
-directory, which may be any directory under that root.
+sleep. A process whose files your account may not read (another
+account's), or whose `stat` line does not parse, is counted, not listed:
+the number before `could not be read` on the verdict line counts both. Nothing is killed. `ps` reads no profile; it finds the
+checkout root from the working directory, which may be any directory
+under that root.
 
 ```
 $ agent-session-tools ps
@@ -85,10 +87,12 @@ EXIT=2
 exit: 1
 ```
 
-List every gate with a record. The verdict is `WARN` while any runs (exit
-4), `FAIL` when any failed or vanished (its supervisor gone with no `EXIT=`
+List every gate with a record. The verdict is `WARN` while any runs,
+`FAIL` when any failed or vanished (its supervisor gone with no `EXIT=`
 line in the log and no exit in the record), else `OK`; then one row per
-gate with its log's last line.
+gate with its log's last line. `gate status` exits 4 while any gate runs,
+else 0, for `FAIL` as for `OK`: its exit does not follow its verdict,
+where `gate wait`'s does (exit 1 above).
 
 ```
 $ agent-session-tools --profile example gate status
@@ -142,10 +146,12 @@ exit: 0
    For a build that runs longer than 540 s, one call can wait it out
    instead, in the background: `--bound` from 600 to 7200 (more is
    refused, exit 2), run as a Bash call with `run_in_background` (no
-   timeout of its own needed) or as a REPL command given a timeout of a
-   few seconds, past which the harness moves it to the background. The
-   harness tells the session when it ends, and the wait's report and its
-   exit are in that command's output, its verdict on the first line. Its
+   timeout of its own needed) or as a command of the harness's REPL tool
+   (a second tool of the harness's that runs commands, beside the Bash
+   tool) given a timeout of a few seconds, past which the harness moves it to
+   the background. The harness tells the session when it ends, and the
+   wait's report and its exit are in that command's output, its verdict
+   on the first line. Its
    `next:` line names no bound, so run it in the background again with
    the `--bound` added.
 2. Run `gate status` before any launch when a session resumes: a gate from
@@ -176,15 +182,16 @@ exit: 0
   is the profile's `[gate] log-dir` plus
   `agent-session-tools/<profile>/<checkout-key>/`.
 - `agent-session-tools doctor` prints the state dir on its `state dir
-  writable` line and the gate log dir on its `gate log dir writable` line
-  (`SKIP` when the profile has no `[gate]` table, or, when the `state dir
-  writable` line skips, with that line's reason: git missing, the profile
-  line broken, or no profile for the origin; `FAIL` with the next command
-  when the dir cannot be made or written). doctor makes each dir when it
+  writable` line and the gate log dir on its `gate log dir writable` line.
+  The `gate log dir writable` line reads `SKIP` when the profile has no
+  `[gate]` table, or, when the `state dir writable` line skips, with that
+  line's reason (git missing, the profile line broken, or no profile for
+  the origin). Either dir line reads `FAIL`, with the next command, when
+  its dir cannot be made or written. doctor makes each dir when it
   is missing (the probe file's write creates the dir and its parents): the
   state dir under `$XDG_STATE_HOME`, the gate log dir under the profile's
-  `log-dir`. A sandbox that moves the XDG dirs still gets a dir made
-  under its profile's `[gate] log-dir`, outside the sandbox's root
+  `[gate] log-dir`. A sandbox that moves the XDG dirs still gets a dir
+  made under its profile's `[gate] log-dir`, outside the sandbox's root
   when that key points outside it, and doctor's own probe writes there
   first; so a session checking that a sandbox keeps its writes inside
   its root sets that key under the root in the sandbox's copy of the

@@ -711,7 +711,7 @@ parsesTo (argv, expected) = testCase (unwords argv) $ parseArgv argv @?= Right (
 
 
 -- | The command words a row's arguments start with: the words before the
--- first flag or argument, @gate@'s and @checks@'s second word included;
+-- first flag or argument, each group's second word included;
 -- a row of shared flags before the command word has none here, which
 -- the every-command law reads over the rows that do.
 commandPath :: [String] -> [String]
@@ -1345,7 +1345,7 @@ invocations = do
 
 -- | The arguments that say this invocation, flags in their long form,
 -- the shared flags before the command word: every word after @--@
--- belongs to a gate's command.
+-- belongs to a gate's command, or to @commit@'s paths.
 render :: Invocation -> [String]
 render invocation =
     maybe [] (\profile -> ["--profile", T.unpack profile.unProfileName]) invocation.shared.profile

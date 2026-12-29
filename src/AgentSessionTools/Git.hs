@@ -239,9 +239,9 @@ runGitProcess = interpret_ $ \case
     OriginUrl root -> fmap (withoutUserInfo . firstLine) <$> git ReadOrigin root ["remote", "get-url", "origin"]
     HeadSha root -> (>>= parsed ReadHead parseSha . firstLine) <$> git ReadHead root ["rev-parse", "HEAD"]
     -- git-symbolic-ref's OPTIONS, --quiet: "exit with non-zero status
-    -- silently"; the 1 is a probe's (a detached HEAD exits 1 with
-    -- --quiet, 128 without; git 2.49.0), re-run by GitTest's detached
-    -- case.
+    -- silently". The exit code 1 is a spike's observation: a detached
+    -- HEAD exits 1 with --quiet, 128 without (git 2.49.0), which
+    -- GitTest's detached case runs again.
     CurrentBranch root ->
         (>>= zeroOrOne ReadBranch parseBranch) <$> run root ["symbolic-ref", "--short", "--quiet", "HEAD"]
     BranchStanding root branch sha ->

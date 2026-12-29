@@ -34,7 +34,9 @@ here, and each says where the repository checks it.
   are open"), and a subagent's meta file that does not decode, an
   invalid byte in it included, gives no description, as a meta file
   that is not there does (the file is read for one label; the entry "A
-  session's spend is its jsonl and every subagent file, with no flag");
+  session's spend is its jsonl and every subagent file, with no flag"),
+  while a meta file that is there and cannot be read stops the command
+  with exit 6, naming the file (the exit table's row 6);
   the `--json` form keeps the text exact.
   Checked by the render tests, which assert printable ASCII over the
   verdict line alone where a line after it, an echoed line or a next
@@ -44,7 +46,7 @@ here, and each says where the repository checks it.
   letter through an echoed line unchanged, and, in
   `AgentSessionTools.ThreadsTest`, print a body with `\r\n` line ends as
   two lines with no `?`.
-- A verdict says when its figure is a floor: `transcript usage` opens
+- A report says when its figure is a floor: `transcript usage` opens
   with `WARN` in place of `OK` when a model with tokens has no price row
   in the profile's `[transcript.prices]` (a model with no tokens at all,
   the `<synthetic>` records, costs 0 with or without a row), its row
@@ -53,11 +55,14 @@ here, and each says where the repository checks it.
   tokens priced at the five-minute rate` when the one-hour tier's tokens
   (`cache_creation.ephemeral_1h_input_tokens`, a part of the cache-write
   tokens, read apart) are not 0, since the profile holds the five-minute
-  price alone and the cost is then a floor; the text form shows a cost
-  to the cent, the `--json` form to
-  the microdollar (six decimals; aeson prints a value under 0.1 with an
-  exponent, `9.525e-3`, the page and the spike in the entry "`Cost` is
-  `Micro` and the report's model is the profile's `ModelName`").
+  price alone and the cost is then a floor; the verdict line keeps `OK`
+  when the one-hour tier alone makes the cost a floor, the `WARN:` line
+  after it marking the floor; the text form shows a cost to the cent, the
+  `--json` form to the microdollar (six decimals; aeson prints a value
+  under 0.1 with an exponent: the entry "`Cost` is `Micro` and the
+  report's model is the profile's `ModelName`" holds aeson 2.2.5.1's
+  `Data.Aeson` page and a spike in the dev shell's ghc, which printed
+  `9.525e-3`).
   `transcript turns` prints each turn's text as an indented block
   through the same fold as a body, under a heading line with its time
   at a fixed width with three fractional digits
@@ -75,8 +80,9 @@ here, and each says where the repository checks it.
   under --json`; the verb follows the count: `the 102 lines left out
   are in`). The harness's bound is in bytes (an output past about 30 KB
   goes to a file, the agent handed a short preview in its place) and the
-  count is in characters; the margin covers a character of more than
-  one byte. Checked by the two cut cases of
+  count is in characters; the margin covers about 1.5 bytes a
+  character on average (about 30 KB over 20,000 characters). Checked
+  by the two cut cases of
   `AgentSessionTools.PullTest`.
 - A refusal or an error is a line on stderr, the stop line (`Stop` in
   `AgentSessionTools.Render.Stop`, re-exported by `Render`, rendered once
@@ -94,14 +100,15 @@ here, and each says where the repository checks it.
   log's first statement that a next command is never folded is the
   Refused of the entry "Doctor's seventh line is the gate log dir,
   skipped without a `[gate]` table". A command that refuses on several
-  pre-checks prints every refusal, then one next line, or, where each
+  pre-checks prints every refusal, then one next line when one exists,
+  or, where each
   pre-check presupposes the one before, the first that fits (`checks
   rerun`). An error that names several paths prints one stop line per
   path, in the order the error names them. `scan` prints one for each
   path in an allow entry of the profile in use (see Writes, below) that
   is not a tracked file the scan reads (a regular or executable file git
-  tracks, or a symbolic link, whose content on disk is not scanned; a
-  submodule's path is refused). It exits 2 before it scans any file.
+  tracks, or a symbolic link; the scan reads no link's content on disk;
+  a submodule's path is refused). It exits 2 before it scans any file.
   Checked by the render test of each stop line; review.
 - No prompt, ever. A missing value is a usage error (exit 2) that names the
   flag. Checked by the parse-table test (`AgentSessionTools.CliTest`);
@@ -142,7 +149,8 @@ here, and each says where the repository checks it.
 
 Exit codes mean one thing each across every command. Every command can
 return 2 and 6, so a command's own list shows only the others. `--help`
-lists them, and the request count per run. Checked by derivation: `--help`
+lists the command's own exits (the exits beyond 2 and 6, which every
+command shares), and the request count per run. Checked by derivation: `--help`
 is built from the command's exit list (one list per command, in the
 command's spec module: `doctorExitHelp` in `AgentSessionTools.Cli.Doctor`,
 tied to `doctorExit` by tests; or, for a group, in its `Cli.Internal.*`
@@ -156,7 +164,7 @@ codes; the parse-table test reads every command's `--help`.
 | --- | --- | --- |
 | 0 | done: the report printed, the gate passed, the write landed as planned | continue |
 | 1 | the subject failed: a red required check, a gate that exited nonzero or vanished, a broken doctor line, a private term found that no `[[private.allow]]` entry of the profile in use allows (see Writes, below), a file the branch adds whose name a `[scratch]` pattern of the profile in use matches (`scan`), a stage or a commit git declined after the pre-checks passed (`commit`: a hook failed, or git refused; the report carries git's output), a pull request's outcome that failed (`pr update`: its Writes bullet below), or `mutate`'s: a mutant the suite survived; a mutant caught in only some of its runs (flaky); a mutant whose suite exited nonzero with no line the `failed-test` pattern matches, so no test is known to have run (untested; a build failure is one cause); or an unmutated run that failed before any mutant (a mutant: one planned edit of one file; the unmutated run: the suite run with no mutant applied) | read the report and fix the subject |
-| 2 | the call or the profile is what to fix: a usage or profile error, an allow entry naming a path that is not a tracked file the scan reads (a regular or executable file git tracks, or a symbolic link), a call naming a pull request GitHub does not have (`pr ready` refuses first with 3: its one search cannot tell a missing number from another's), a file the call names that is not there, or a mutants file that does not parse or is not UTF-8 (a name too long for its log's name or a repeat count below one among what does not parse), or a profile missing `[mutate]` or `[gate]`, or both (`mutate`); a read may have run, nothing was written | fix the call or the profile, or what the stop line names |
+| 2 | the call or the profile is what to fix: a usage or profile error, an allow entry naming a path that is not a tracked file the scan reads (a regular or executable file git tracks, or a symbolic link), a call naming a pull request GitHub does not have (`pr ready` refuses first with 3: its one search cannot tell a number GitHub lacks from another user's pull request), a file the call names that is not there, or a mutants file that does not parse or is not UTF-8 (a name too long for its log's name or a repeat count below one among what does not parse), or a profile missing `[mutate]` or `[gate]`, or both (`mutate`); a read may have run, nothing was written | fix the call or the profile, or what the stop line names |
 | 3 | refused before any write, by a pre-check (`pr update`'s among them: its Writes bullet below) or by GitHub's own refusal of the write (a 401 or 403 on a write, a 409 or a 422, or a mutation answered with `errors`); the message names the next command when one exists | run the next command, or fix what the refusal names |
 | 4 | not finished: the subject is still running (a wait's bound elapsed, or a status read found it pending); state saved where the command keeps state | call again, or wait |
 | 5 | written, but the read-back differs from the plan, or a write landed and could not be read back (`commit`), or a read, a write or a state file failed after a merge, a push or a saved state file of the run (`pr update`: its Writes bullet below), or a worktree's file restored after a mutant's run that read back otherwise, in bytes or in kind (plain or executable), or could not be read back, the worktree kept as the restore left it until the next run's reset, or a file the run removes still there (a previous run's log, the stale survivors file, a path the checkout deleted or renamed away, which the run removes from the worktree) (`mutate`) | check by hand before anything else |
@@ -188,8 +196,11 @@ coverage-gap note lists, a run of the built binary by hand, not a test
 
 ## Waiting
 
-- Two commands wait on a bound and exit 4; each command's `--help` lists
-  its flags and its exits:
+- Two commands wait on a bound that ends in 4, except `watch`'s wait,
+  which ends in 6 when the bound comes with a read still failing; two
+  other waits, below, end otherwise (`gate launch`'s record wait in 6,
+  `checks rerun`'s poll in 5). Each command's `--help` lists its
+  flags and its exits:
   - `agent-session-tools [--profile PROFILE] gate wait NAME [--bound SECS]`:
     its event is the gate's end; it writes nothing; on the bound it reports
     the gate still running (the table below).
@@ -203,7 +214,8 @@ coverage-gap note lists, a run of the built binary by hand, not a test
     `CONFLICTING` each print `pr update N` as their next line;
     news that does not wake it is held (kept unprinted, the window
     unmoved) and prints with the report that ends the wait; a wait that
-    wakes exits 0, a newly red check among the waking items; a poll that
+    wakes exits 0, even when a red check woke it, since `watch` reports
+    news and `checks status` judges the checks; a poll that
     finds no watched pull request open ends the wait with exit 0, the
     verdict saying so; the last wait before the bound is the remainder,
     timed from the end of the poll's reads, so the report comes when the
@@ -230,11 +242,14 @@ coverage-gap note lists, a run of the built binary by hand, not a test
     retry before the reset). A wait that ends with a failed read prints
     and writes nothing; a later call reads the pull requests again from
     the state saved before.
+
+  Checked by the wait cases of `GateTest` and `WatchTest`; review.
 - A wait names the event it waits for, has a bound (`--bound SECS`, else
   the profile's `bound-seconds` in the command's table, `[gate]` or
   `[watch]`), ends on the event, and on the bound exits 4 with the state
-  saved, where the command keeps state, so the next call resumes (but
-  `watch`'s wait with a read still failing at the bound, above). The
+  saved, where the command keeps state, so the next call resumes,
+  except `watch`'s wait with a read still failing at the bound, which
+  exits 6 (above). The
   profile's `bound-seconds` sits under the harness's 600 s ceiling on one
   foreground command, since a call with no `--bound` is a foreground
   one: the ceiling
@@ -262,7 +277,8 @@ coverage-gap note lists, a run of the built binary by hand, not a test
   for the last poll's reads, and calls again on 4. The example's 540
   leaves 60 s, room for reads that answer; a read at the last poll that
   gets no reply (about 90 s before it fails) or waits out a rate limit
-  (up to two minutes, twice) can carry the call past the ceiling, where
+  (up to two rate-limit waits, each up to two minutes) can carry the
+  call past the ceiling, where
   the harness stops it, nothing saved, and the next call reads again from
   the state saved before. Settled by a spike; its
   receipts are the entry "The waiting rule is settled by a spike" in
@@ -273,8 +289,9 @@ coverage-gap note lists, a run of the built binary by hand, not a test
   few seconds, past which the REPL tool moves it to the background (its
   shell documents that move); exit 4 then means the long bound elapsed.
   `watch`'s next line resumes the same wait with the call's `--bound`;
-  `gate wait`'s names no bound, so a background gate wait is called
-  again with its `--bound` added.
+  `gate wait`'s next line names no bound, so a background gate wait is called
+  again with its `--bound` added. Checked by review; the spike entry
+  named above holds the numbers' receipts.
 - Two waits end in 6, not 4. `gate launch`'s wait for the record its
   supervisor writes: nothing resumes that wait (`gate wait` has no record
   to read), so on the bound with the supervisor still live `launch` stops
@@ -282,11 +299,20 @@ coverage-gap note lists, a run of the built binary by hand, not a test
   it lives, and names `agent-session-tools ps` as the next command. And
   `watch`'s wait when the bound comes with a read still failing (above):
   its stop line names the failure, and a later call resumes from the
-  state saved before.
+  state saved before. Checked by `GateTest`'s case of a stale record
+  passed over (the supervisor live, the bound elapsed, no record
+  written), its exit checked by `GateTest`'s enumeration of the gate
+  errors, and by `RenderTest`'s case of a supervisor running past the
+  bound (the pid, a second launch refused, `ps` next); and by
+  `WatchTest`'s cases of a server error at every read (exit 6, no state
+  file written) and of two reads failing at the bound (the first failed
+  read in number order ending the wait).
 - One wait ends in 5, not 4: `checks rerun`'s read-back poll (30 s through
   the clock) exits 5 on its bound; nothing resumes it, since the rerun is
   recorded before the poll and a second call is refused, as the attempt
-  moved or as already rerun.
+  moved or as already rerun. Checked by `ChecksTest`'s case of the
+  attempt held still (six polls summing to 30 s, exit 5, the record
+  kept) and `Checks.DecisionsTest`'s enumeration of `RerunRefusal`.
 - A bounded run's limit is no wait of the tool: `mutate` runs the suite
   as a process group under a limit, a child's bound inside one command.
   A mutant (one planned edit of one file) whose run reaches its limit
@@ -318,7 +344,11 @@ What a poll of `gate wait` sees, the first row that fits winning:
 ## Writes
 
 - Anything that posts has `--dry-run`, which prints the exact requests and
-  exits 0; it runs every pre-check first; and it reads its write back,
+  exits as the real run would before the write: 1 or 3 where the real
+  run would end so, 0 otherwise, a run with nothing to send included
+  (`pr update --dry-run` exits 1 for no merge base or a
+  commit holding a term, and 3 for a refusal: its Writes bullet below);
+  it runs every pre-check first; and it reads its write back,
   because a remote write has no transaction and the read-back is the
   receipt (`pr update`'s push, a write to GitHub through git, reads back
   git's `--porcelain` line for the ref it pushed, its flag saying the ref
@@ -343,8 +373,9 @@ What a poll of `gate wait` sees, the first row that fits winning:
   term in ...`, or counts the hits alone (`FAIL: 1 private term hit in
   ...`). These are the verdicts with no scratch file found; with one,
   the verdict opens `FAIL: <n> scratch file(s) added by the branch; `
-  and the terms clause follows as above without its marker, whichever
-  of them it is (see the scratch-file bullet below). The entry "A
+  and the terms clause follows as above, whichever of them it is, with
+  its `OK:` or `FAIL:` marker dropped (see the scratch-file bullet
+  below). The entry "A
   profile's allow entries scope one of its terms to
   named paths of the checkout it is in use for" in
   `docs/agents/decisions.md` holds the reason. A hit in a commit
@@ -373,11 +404,13 @@ What a poll of `gate wait` sees, the first row that fits winning:
   patterns (`msg*.txt`, say), read from the profile in use alone, never
   the union of every profile's. A file counts as added when `HEAD` holds
   it and the merge base does not, so a staged draft, or one a later commit
-  removed, does not. `scan` fails (exit 1) on each file the branch
-  adds since the merge base whose name one matches, one `scratch
-  <path> <pattern>` line each after the hit lines, and its verdict
-  opens `FAIL: <n> scratch file(s) added by the branch; ` before the
-  terms clause. A commit that takes the file out of the branch clears
+  removed, does not. `scan` prints one hit line per hit, named by where
+  the hit lies (`file` in a tracked file on disk, `commit` in a commit
+  message, `added` in a line a commit added). It fails (exit 1) on each
+  file the branch adds since the merge base whose name one matches, one
+  `scratch <path> <pattern>` line each after the hit lines, and its
+  verdict opens `FAIL: <n> scratch file(s) added by the branch; ` before
+  the terms clause. A commit that takes the file out of the branch clears
   the line (`git rm --cached` keeps it on disk). No allow entry touches
   a scratch file.
 
@@ -418,8 +451,9 @@ What a poll of `gate wait` sees, the first row that fits winning:
   1. Run it, then `scan` again.
   2. When the fetch fails with git's `couldn't find remote ref`, read
      `git ls-remote --heads origin`. When it lists no branch at all, the
-     remote is empty (a repository's first push), and the lines are the
-     branch's own and true. When it lists branches but not the base, the
+     remote is empty (a repository's first push). The `scratch` and hit
+     lines are then the branch's own and true: act on them. When it
+     lists branches but not the base, the
      base's name is wrong: fix `default-base` (the profile's
      `[repository]` table), then run `scan` again.
   3. When the fetch runs and the clause remains, read `git rev-parse
@@ -446,7 +480,8 @@ What a poll of `gate wait` sees, the first row that fits winning:
 - The `pr` commands that post through GitHub's API (`pr open`, `pr ready`,
   `pr body N FILE`; `pr update` posts by its push through git, its Writes
   bullet below) run every
-  pre-check first and print every refusal at once, then one next line. A
+  pre-check first and print every refusal at once, then one next line
+  when one exists. A
   body is sent normalized (line ends to `\n`, trailing spaces and tabs
   and the blank lines at both ends dropped) and the read-back compares
   it normalized on both sides; a `body` whose file is GitHub's body once
@@ -487,9 +522,9 @@ What a poll of `gate wait` sees, the first row that fits winning:
     characters: no documentation page states the limit, its source is
     community captures of the API's own message, and the project's own
     refused body of 89,880 bytes was not quoted back; counted as
-    characters until a live rejection names bytes, so the stop line of a
-    rejection whose error names the body asks for the count sent beside
-    GitHub's message); and the body's
+    characters until a live rejection names bytes, so when a rejection's
+    error names the body, its stop line asks the agent to report the
+    body's size in characters beside GitHub's message); and the body's
     wrapped paragraphs (GitHub renders a newline
     in a pull request body as a line break, its page "Basic writing and
     formatting syntax", Line breaks, so a paragraph wrapped at a width
@@ -526,7 +561,9 @@ What a poll of `gate wait` sees, the first row that fits winning:
     many commits (`git-fetch(1)`), the depth git's own `--unshallow`
     asks for (`INFINITE_DEPTH`, git's `commit.h`), and git refuses
     `--unshallow` in a complete clone (`builtin/fetch.c`) where it
-    takes `--deepen` (the entry's spike). It mends a base not fetched here and a
+    takes `--deepen` (the spike in the entry "A branch that adds a file
+    whose name matches the profile's scratch patterns fails `scan` and
+    is refused by `pr open`"). It mends a base not fetched here and a
     shallow clone; a mistyped base needs `--base` or `default-base`
     fixed, or a rightly named base pushed first (the fetch then fails
     with `couldn't find remote ref`); a clone still shallow after the
@@ -537,7 +574,9 @@ What a poll of `gate wait` sees, the first row that fits winning:
     still there, gets a merge base from `git merge
     --allow-unrelated-histories 'origin/<base>'`, then a push, after
     which the open runs again. The stop's why says the same, in that
-    order.
+    order. The run's one next line is the first of these that fits:
+    the scratch-file line, the no-merge-base fetch, then the
+    already-open refusal's; the other refusals carry none.
   - `pr ready N`: the number among the logged-in user's open pull
     requests, and a draft (one search).
   - `pr body N FILE`: a body read before (`pr body N --current`),
@@ -571,11 +610,13 @@ What a poll of `gate wait` sees, the first row that fits winning:
   does not track and that shows no change (ignored, or not there), an
   unmerged one, one whose removal is staged while something is at its
   path, or one half of a rename (staged, or in the work tree) whose
-  other half is not named, unless the named half is the new path, a
-  file or a link on disk, and a named path on disk lies in the old path
-  or is one of its directories (the new path itself, after a file moved
-  into a directory at its old path or a directory's one file moved to
-  the directory's name; or a new file named under the old path). No
+  other half is not named. The rename refusal has one exception, for a
+  named half that is the new path with a file or a link on disk there.
+  It passes when the new path itself lies in the old path or is one of
+  the old path's directories (a file moved into a directory at its old
+  path, or a directory's one file moved to the directory's name). It
+  passes too when another named path, a new file on disk, lies in the
+  old path. No
   refusal prints a next line, since each fix is an edit of the message
   file, the checkout or the call: a merge or a cherry-pick is finished
   or aborted with git itself, and the staged-removal refusal's stop line
@@ -598,7 +639,11 @@ What a poll of `gate wait` sees, the first row that fits winning:
   committed message). The caller reads the commit (`git show --stat
   HEAD`) and checks that `HEAD`'s sha begins with the sha the `FAIL`
   line prints, where one prints it; when it does not, `HEAD` is another
-  commit, which this does not touch. To redo the commit while it is
+  commit, and the redo below is not for it: the redo's `git reset
+  --soft HEAD~1` would undo that other commit, so the caller first reads
+  the commit `commit` made, by the sha the `FAIL` line printed (`git show
+  --stat <sha>`), and resets nothing over the other commit (the exit
+  table's row 5). To redo the commit while it is
   unpushed, the caller undoes it with `git reset --soft HEAD~1`, which
   leaves every path it held staged and the rest of the index as it was,
   mends what made the difference (the repository's hooks run again on
@@ -684,7 +729,10 @@ What a poll of `gate wait` sees, the first row that fits winning:
   branch names can hold a term, or a hook's, which puts the term back on
   every rewrite until the hook is mended); each exits 1, as does no
   merge base here, and each ends that pull request alone, the run going
-  on to the next; each such line names its way out as whole commands run
+  on to the next; a run that ends with its report exits 1 when any pull
+  request ended so, whatever the others did (a failure that stops the
+  run exits as the sentences below say: 5 after a write, else as that
+  failure); each such line names its way out as whole commands run
   in the worktree (`git -C '<worktree>' ...`, and `agent-session-tools pr
   update N`, which carries `--profile NAME` when the call named one; the
   held-term line names the commits to reword and `pr update N` after); a
@@ -732,9 +780,10 @@ What a poll of `gate wait` sees, the first row that fits winning:
     change against them is the news (the pull request's state, the
     threads' last seen resolution, the last head, the required checks'
     vendor facts, never a bucket, and the last known mergeable value);
-    written whole at the end of every run that ended without a failed
-    read, for each pull request a poll of the run read (one whose every
-    read failed keeps its file as it was).
+    written whole at the end of every run that does not end with a
+    failed read (a run that a wake ends writes its files, even with a
+    failed read beside the wake), for each pull request a poll of the run read (one whose
+    every read failed keeps its file as it was).
   - `gates/<name>.json`: a gate's launch record, which the supervisor
     writes and every gate command reads.
   - `checks/<pr>.json`: a pull request's saved classifications (one per
@@ -799,6 +848,10 @@ What a poll of `gate wait` sees, the first row that fits winning:
   that lies there (a link there is one entry, removed itself, nothing
   under its target touched), and at the end the survivors file is
   written, or removed when no mutant survived or was flaky; the
-  report names each log relative to the gate log dir. Checked by
-  `MutateTest`'s logs cases and `CliTest`'s tie of the help's path to
-  `logsDirectory`.
+  report names each log relative to the gate log dir. Checked, for the
+  gate's log, by `GateTest`'s paths case, its supervisor cases (the
+  header, the output, then `EXIT=` last; a command that could not start
+  leaving the header alone) and its forget cases (the record and the log
+  removed), the supervisor's own stop line in the log by review; and,
+  for `mutate`'s logs, by `MutateTest`'s logs cases and `CliTest`'s tie
+  of the help's path to `logsDirectory`.

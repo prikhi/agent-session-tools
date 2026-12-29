@@ -33,14 +33,15 @@ import Data.Text qualified as T
 import Text.Regex.TDFA.Text qualified as Regex
 
 
--- | A regular expression (regex-tdfa syntax), compiled once as the
--- profile is read; equal when the sources are, since every pattern is
--- compiled with regex-tdfa's default options ('parsePattern').
+-- | A regular expression (regex-tdfa syntax), compiled once when built;
+-- equal when the sources are, since every pattern is compiled with
+-- regex-tdfa's default options ('parsePattern').
 data Pattern = Pattern
     { source :: Text
     -- ^ As written.
     , compiled :: Regex
-    -- ^ The compiled form 'patternMatches' runs.
+    -- ^ The compiled form every query runs ('patternMatches',
+    -- 'patternMatchStart', 'patternGroup' and 'patternGroupCount').
     }
 
 
