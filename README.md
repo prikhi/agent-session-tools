@@ -4,7 +4,7 @@ A Haskell command-line tool: one command for each question a coding agent
 keeps asking about a GitHub repository, its git checkout or its own session.
 Twelve commands exist today:
 
-* `doctor`: can this machine run the tool here, one line per check: a
+- `doctor`: can this machine run the tool here, one line per check: a
   profile for the checkout, gh's login, the token, the state dir, git and
   gh, and the gate log dir (where `gate`, below, keeps its logs). The
   gate log dir's line is skipped in two cases:
