@@ -236,8 +236,9 @@ brief.
   `<n>`th decision clause flipped, each with `-resumed` before `.log`
   for a resumed lane the same way, and
   `receipts/<round>-<lane>-build-untouched.log` for the BLOCKED line's
-  build of the untouched tree (a lane with no module in its write set:
-  its doc lint), which a resumed lane does not make (its
+  build of the untouched tree (for a lane the dev loop bullet of the
+  Checks section of `AGENTS.md` gives the doc lint as its loop: its doc
+  lint), which a resumed lane does not make (its
   tree holds its stopped self's edits, and its stopped self's log is
   the untouched tree's receipt), so that name takes no `-resumed`
   (`receipts/<lane>-red-first-<n>.log`, `receipts/<lane>-flip-<n>.log`
@@ -307,9 +308,9 @@ hpack has not seen, and a removed or renamed module leaves its line in
 the `.cabal` file stale), the `.cabal` diff read each time; `nix
 develop -c hlint app src test`; `nix develop -c markdownlint-cli2` for
 the docs; `nix fmt` in place, the files it touched re-read; a lane
-whose write set holds no module, and whose ripples reach none (a pages
-lane, an entries lane), runs `nix develop -c markdownlint-cli2` alone
-as its dev loop, the gate running whole as for every lane.
+the dev loop bullet of the Checks section of `AGENTS.md` gives the doc
+lint as its loop runs the loop that bullet gives it, the bullet being
+the condition's one home, the gate running whole as for every lane.
 Task: <one paragraph>. Phases: <one | two: draft the list of fixes you will
 make from the round's findings file <path> (the readers' findings with the
 session's dispositions, under the run notes), each with its site and its
@@ -380,7 +381,8 @@ BLOCKED if: `agent-session-tools doctor` in this checkout does not read OK
 on its `state dir writable`, `git present` and `gate log dir writable`
 lines (the lines `gate launch` and `gate forget` need; the gh lines are
 the GitHub commands' alone), or the dev loop's build on the untouched
-tree (for a lane whose write set holds no module, the doc lint on the
+tree (for a lane the dev loop bullet of the Checks section of
+`AGENTS.md` gives the doc lint as its loop, the doc lint on the
 untouched tree, under the same log name), run to its log
 `receipts/<round>-<lane>-build-untouched.log`
 (`receipts/<lane>-build-untouched.log` for a build lane) before any
@@ -450,8 +452,9 @@ whatever its stopped self made; a lane restarted under `-2` is a new
 dispatch too): after the
 copy to `-red.log`, `agent-session-tools gate forget <gate>`, make the
 mend, run the whole loop again (`hpack` where due, the build, the
-tests, `hlint`, `markdownlint`, `nix fmt` with its re-read; the doc
-lint alone for a lane with no module in its write set), each to a
+tests, `hlint`, `markdownlint`, `nix fmt` with its re-read; for a lane
+the dev loop bullet of `AGENTS.md` gives the doc lint as its loop, the
+loop that bullet gives it), each to a
 log with `-mend` after the step's word
 (`receipts/<round>-<lane>-<step>-mend.log`;
 `receipts/<lane>-<step>-mend.log` for a build lane;
@@ -666,15 +669,19 @@ Each line, with its reason:
   tree already holds its stopped self's edits and its stopped self's
   log is the untouched tree's receipt (the report item of Every brief).
 - The dev loop matches what the diff can break (the gate-matching bullet
-  of the Git and gates law), so a lane whose write set holds no module,
-  and whose ripples reach none, builds and tests nothing, its doc lint
-  being the one step of the loop that reads its edits, on the untouched
-  tree under the BLOCKED line's log name, so the report item's names
-  hold; the flake check whole is still its gate (pages lanes ran that
-  loop as a ledgered deviation from the old line, the receipts the entry
-  "The audit runs at the close of the Debt cadence's run, over the
-  window since the last audit" names when it takes the loop into the
-  template).
+  of the Git and gates law), so a lane the dev loop bullet of the Checks
+  section of `AGENTS.md` gives the doc lint as its loop builds and tests
+  nothing: its edits are Markdown alone, which the doc lint reads, and
+  `hpack` runs where it adds, removes or renames a page, since the
+  `.cabal` file names each page. The doc lint runs on the untouched tree
+  under the BLOCKED line's log name, so the report item's names hold;
+  the flake check whole is still its gate. The condition lives in that
+  bullet alone, and the template's four sites point at it, so a change of
+  the condition is one edit. Pages lanes ran that loop as a ledgered
+  deviation from the template's dev-loop line as it stood before the
+  entry "The audit runs at the close of the Debt cadence's run, over the
+  window since the last audit", which took the loop into the template
+  and names those lanes' receipts.
 - The gate runs through the gate commands because `nix flake check -L`
   outruns the harness's foreground ceiling (the Words list: 600 s on one
   command), the supervisor keeps the log whole with its exit, and a

@@ -13286,28 +13286,41 @@ session walks, stands, since the close of the Debt cadence's run is on
 that path); and the entry "Every ticket
 filed carries a priority, a size and its blockers as blocking
 relations, and the pickup reads the priority before the number" (its
-placement across the milestone's closed tickets, now across the tickets
-closed in the window).
+placement across the milestone's closed tickets, now across the
+window's tickets).
 
 The audit item of the close checklist (`docs/agents/process.md`) now
-runs at the close of the Debt cadence's run, the pickup's every third
-run, a sweep run or the Debt milestone's ticket as a ticket run, over
-the window since the last audit's entry: the pull requests merged
-after the merge that added that entry, of either queue, and the tickets
-completed after it, the entry naming its window's bounds. It ran before
-at the ticket close that brought a milestone to 100%. The milestone
-item still reads the closing ticket's milestone at every ticket close,
-and a 100% close runs the theorem read alone. The phrase "the milestone
+runs at the close of one run, the Debt cadence's run: the run the
+pickup draws from the Debt milestone every third run, whatever its tier
+(a sweep run, or the Debt milestone's ticket as a ticket run). Its
+window runs from the last audit's entry: the pull requests merged after
+the merge that added that entry, of either queue, and the tickets whose
+pull requests those are, a ticket closed with no pull request counted
+by its close time. A ticket moves to Done after its pull request
+merges, so a bound by completion time would take in the last audit's
+own tickets. The entry names its window's bounds. It ran before at the
+ticket close that brought a milestone to 100%. The milestone item still
+reads the closing ticket's milestone at every ticket close, and a 100%
+close runs the theorem read alone. The close checklist's opening names
+the two closes that run more, the 100% close (the theorem read) and the
+close of the Debt cadence's run (the audit). The Debt item ages a TODO
+by the last audit's entry for a project session, where it aged it by
+one milestone, which no open milestone reaches while the project files:
+a ripple of the trigger's move (the readings table's row for an issue
+session stands). The phrase "the milestone
 audit" becomes "the audit" on the pages (`AGENTS.md`,
 `docs/agents/process.md` and `docs/agents/briefs.md`), taught once in
 the Words list of `AGENTS.md` beside the milestone; the entries of this
 log keep their titles and their words, and a page's pointer keeps an
-entry's title verbatim. The audit item places each ticket closed in the
-window by its size and its time table, where it placed each closed
+entry's title verbatim. The audit item places each of the window's
+tickets by its size and its time table, where it placed each closed
 ticket of the milestone; its other bullets stand, and the two windows
-of its per-row rule are now cadence windows. The readings table's last
-row names the audit item among the four items an issue session writes
-`no tracker`. This change has neither ticket nor issue: its block is
+of its per-row rule are now cadence windows (a cadence window: the
+window one audit reads, from the last audit's entry to the close of the
+Debt cadence's run that writes the next). The readings table under The
+two queues of `docs/agents/process.md` named "the milestone audit" in
+its last row, among the four items an issue session writes `no
+tracker`; that row now names the audit item. This change has neither ticket nor issue: its block is
 the owner's word at the close of the second wording sweep, "we were
 supposed to do something at milestone close, but you keep throwing
 tickets into the miletsones so we're further from that then when we
@@ -13323,21 +13336,33 @@ run": the two are not the same run when no sweep ticket is Ready (the
 Debt cadence paragraph then takes the milestone's Ready ticket as a
 ticket run), and the cadence, every third run, is the substance the
 owner ruled on, so the page names the cadence's run whatever its tier.
-The overdue audit runs in this change, as the next entry, on that word
-and outside the cadence: this run is a ticket run (a change with
-neither ticket nor issue, by the tiers paragraph) and not the Debt
-cadence's run, so the audit item's trigger does not fire here. So the
-first audit's refusal of "an audit left for a fresh session" holds: the
-evidence is one read away, and the next audit, at the close of the next
-Debt cadence run, takes its window from that entry.
+The owner's "try it" is read as running the overdue audit in this
+session, since the first audit refused "an audit left for a fresh
+session" (the entry "The first milestone audit, one ticket late"): the
+evidence is one read away. So the overdue audit runs in this change, as
+the next entry, on that word and outside the cadence: this run is a
+ticket run (a change with neither ticket nor issue, by the tiers
+paragraph) and not the Debt cadence's run, so the audit item's trigger
+does not fire here. The next audit, at the close of the next Debt
+cadence run, takes its window from that entry.
 
-The builder template of `docs/agents/briefs.md` now gives a lane whose
-write set holds no module, and whose ripples reach none (a pages lane,
-an entries lane), the doc lint alone as its dev loop: its dev-loop
-sentence says so, its BLOCKED line takes the doc lint on the untouched
-tree under the same log name, its mend reruns the doc lint alone, and
-the reasons after the template say why; the flake check whole stays
-every lane's gate. The entry "A second wording sweep: two hundred and
+The dev loop bullet of the Checks section of `AGENTS.md`, the loop's
+one home, now gives a builder lane whose write set is Markdown files
+alone (the pages, `docs/use/`, `README.md` and the log's entries) the
+doc lint alone as its dev loop. Such a lane drops the build, the suite,
+`hlint` and `nix fmt`. It keeps `hpack`, with its `.cabal` diff read,
+when it adds, removes or renames a page, since `package.yaml`'s
+`extra-doc-files` key lists `AGENTS.md` and `docs/agents/*.md`: a page
+added with no `hpack` run left the `.cabal` file stale at pull request
+38's gate, the receipt that narrowed the clause from "a lane whose write
+set holds no module" (that wording also took a lane editing
+`package.yaml`, `flake.nix` or `.hlint.yaml`, files the suite and the
+flake read). The flake check whole stays every lane's gate, and every
+other lane keeps the whole loop. The builder template of
+`docs/agents/briefs.md` points at that bullet from its dev-loop
+sentence, its BLOCKED line (the doc lint on the untouched tree, under
+the same log name), its mend and the report item's log name, and the
+reasons after the template say why. The entry "A second wording sweep: two hundred and
 twenty-six lines, two hundred and twenty-three applied by four lanes,
 twenty sites widened, three left out" left that, in its Doubts, as "the
 next process change's call", and this is the next process change, so it
@@ -13347,28 +13372,33 @@ lane, each running the doc lint alone as a ledgered deviation from the
 template's line, under the gate-matching bullet of the Git and gates
 law of `AGENTS.md` ("a doc change runs the doc lint"); a deviation the
 law's own reading makes on every pages lane is the template's gap, not
-the lanes'. The suite's steps, `hpack` and `nix fmt` stay the loop of a
-lane with a module.
+the lanes'.
 
 Reason: the trigger did not fire while the project filed. One audit has
 run since the project began, the first, merged on 2026-12-17 as pull
-request 2, and twenty-nine pull requests merged after it, numbers 3 to
-122, with no audit (this run's file of merged pull requests, the one
+request 2, and twenty-nine pull requests merged after it, numbered from
+3 to 122, with no audit (the repository's issues and one closed
+unmerged pull request, 20, share that numbering; this run's file of
+merged pull requests, the one
 the readings table's first command saves:
 `jq '[.[] | select(.number >= 3)] | length'` over it prints 29). The
 four milestones read 100%, 34%, 69% and 4% in the tracker on
 2026-12-29, the first being the one the first audit covered. The filing rule (the entry "Two run tiers, a
 filing rule for small findings, the theorem read at milestone closes,
 and a shipped design section stops being patched") files a close's
-larger findings as tickets, and the three open milestones took one at
-nearly every close (the tracker, read at this run's start), so a
+larger findings as tickets, and the three open milestones took
+eighty-six tickets created on or after 2026-12-18, the day after the
+first audit (twenty-seven in the Commands milestone, five in Process,
+fifty-four in Debt: the session's read of the tracker, 2026-12-29),
+against eighteen tickets closed in the window (the next entry), so a
 milestone that takes findings is a queue, not a set, and its figure
 falls as often as it rises. The 100% trigger fires only for a milestone
 that takes no findings, which none of the three open ones is. The pages
 grew past their budgets after the first audit set them: `AGENTS.md`,
-632 lines at that audit against its 650, stands at 1051, and five of
-the seven pages stand over 650 (`wc -l AGENTS.md docs/agents/*.md`,
-the log left out, after this change's edits). The page budget item
+632 lines at that audit against its 650, stood at 1052 after this
+change's page edits, and five of the seven pages stood over 650 then
+(`git show 6a7db48:<page> | wc -l` for `AGENTS.md` and each topic file,
+the log left out; 6a7db48 is the commit of those edits). The page budget item
 reads the counts at every close; the audit is the loop that reads
 whether a count falls across closes, and none has read it since. The
 null, keeping the 100% trigger, is refuted by those counts. A counter
@@ -13377,9 +13407,14 @@ already there: two ticket runs, then a Debt run (the Debt cadence
 paragraph of the close checklist, and the tracker's pickup rule), which
 the theorem read already rides; a second counter would be a second
 schedule to keep in step by hand. The loop this change ships is the
-audit item's trigger, a page's; it was seen firing before the fix on
-the miss it moves: the tracker's milestone figures, with no audit entry
-in this log since the first. No behaviour changes, so no red is owed.
+audit item's trigger, a page's. What was seen before the fix is the old
+trigger not firing: the tracker's milestone figures, with no audit
+entry in this log since the first. The new trigger would have fired at
+the closes of the window's three runs drawn from the Debt milestone,
+its sweep runs (pull requests 21, 116 and 122: the tickets reader's
+table gives their milestone as Debt). A missed audit reached no
+reality, so this change fixes no miss in the Words list's sense; no
+behaviour changes, so no red is owed.
 
 Refused: keeping the 100% trigger with a floor beside it (every N
 closes), or any second counter beside the cadence (two schedules kept in
@@ -13397,8 +13432,10 @@ and this change moves no budget); editing an entry's title, the first
 audit's among them (the log is append-only, and the pages cite the
 entry "The first milestone audit, one ticket late" by that title).
 
-Doubts: a cadence window holds about three pull requests, thin for the
-per-row rule, which two windows decide, beside the first audit's own
+Doubts: a cadence window holds about three pull requests (the cadence's
+three runs, two ticket runs and a Debt run, each merging one, beside
+the issue runs of the owner's sessions merged in the same days: six of
+this window's twenty-nine), thin for the per-row rule, which two windows decide, beside the first audit's own
 doubt ("one window of two receipts is thin for the per-row rule"), so
 the next two audits read the rule's verdicts as a signal; the audit
 lengthens the close of the Debt cadence's run, which the time table's
@@ -13406,23 +13443,30 @@ close stage shows and the next audit's wall-time bullet reads; the
 theorem read keeps its trigger, a milestone's close and a sweep run's
 close (the item Tickets against the theorem, outside the owner's word),
 so a Debt cadence run that is a ticket run writes the audit and runs no
-theorem read, a gap left for the next process change; the last audit's
-entry is found by its title, the session reading which title says its entry is
-an audit (this entry's title names the audit and is no audit), and no
-check ties the two; the design document's process section still names
-the milestone trigger and is not patched here, as the two process
-changes before this one (the one-home change of 2026-12-25 and the
-re-pass rule of 2026-12-28) patched no design text, so that section
-lags the pages by every process change since 2026-12-20, and the close
-checklist's Tickets item is where a close judges whether to file it;
-the docs-only dev loop's receipts are pages lanes' (this change's page
-lane wrote an entry beside its pages), so a lane whose write set is an
-entry alone, which the template's clause also covers, has not yet run
-it.
+theorem read, a gap left for the next process change; the audit item
+finds the last audit's entry by its title's opening, `The <ordinal>
+audit` (the second audit's title has it, and this entry's, which names
+the audit and is none, does not: the item's grep over this log prints
+the first audit's heading and the second audit's alone); the grep reads
+the opening alone, so the title rule, not a check, keeps another entry
+from opening so; the design document's process section still names the
+milestone trigger and is not patched here; the two process changes
+before this one (the one-home change of 2026-12-25 and the re-pass rule
+of 2026-12-28) patched no design text either, so that section lags the
+pages by those two changes and this one at least, and the close files
+it by the filing rule where no ticket covers it; the tracker's pickup
+rule does not state a Debt turn that finds no sweep ticket and no Ready
+ticket in the Debt milestone; the session that meets it reads it as the
+next ticket by the pickup's rule, whose close writes the audit, since
+the cadence counts runs; the docs-only dev loop's receipts are pages
+lanes' (this change's page lane wrote an entry beside its pages), so a
+lane whose write set is entries alone, which the bullet's clause also
+covers, has not yet run it.
 
 Checked by: the close checklist's audit item (its trigger), read at the
 close of every Debt cadence run; the next audit's entry; for the dev
-loop, the builder brief's BLOCKED and Gate lines, read by every lane.
+loop, the dev loop bullet of the Checks section of `AGENTS.md` and the
+builder brief's BLOCKED and Gate lines, read by every lane.
 
 ## 2026-12-29: The second audit, on the owner's word, twelve days after the first
 
@@ -13439,19 +13483,24 @@ of the close checklist in `docs/agents/process.md` sets it, runs from the
 merge of pull request 2, which added the entry "The first milestone
 audit, one ticket late" (the base branch's commit eb75a6c, 2026-12-17
 19:12 EST), to this close. It holds the pull requests merged after that
-merge, of either queue: 3 to 122, twenty-nine of them (`git log
---first-parent --format=%h eb75a6c..4749e88 | wc -l` prints 29, 4749e88
-being pull request 122's merge). It holds the tickets completed in the
-tracker after that merge: twenty-two, the last the second wording
-sweep, "Sweep: Wording (2)", completed 2026-12-29 02:40 UTC. Four of the
-twenty-two (the run conduct, usage page, fold and module map tickets)
-closed with pull request 2 itself, the first audit's own run, and were
-moved to Done two minutes after its merge; they are in the window by the
-item's rule, completed after that merge, and none is placed (below).
+merge, of either queue: twenty-nine, numbered from 3 to 122, the issues
+and one closed unmerged pull request (20) sharing the numbering (`git
+log --first-parent --format=%h eb75a6c..4749e88 | wc -l` prints 29,
+4749e88 being pull request 122's merge). The run's file of merged pull
+requests reaches that merge: it holds all thirty-one merged pull
+requests, pull request 2 among them (`jq length` over it prints 31). It
+holds the window's tickets, each ticket whose close's pull request is
+among the twenty-nine: eighteen, the last the second wording sweep,
+"Sweep: Wording (2)", completed 2026-12-29 02:40 UTC; none closed with
+no pull request (the tickets reader's sections 1 and 4). Four more
+tickets completed after that merge (the run conduct, usage page, fold
+and module map tickets) closed with pull request 2 itself, the first
+audit's own run, and are outside the window.
 The receipts are two readers' reports under this run's notes, outside
 the tree. One read the twenty-nine pull request bodies (their review
 tables cell by cell, their time tables, their miss words) and the base
-branch's CI runs; the other read the twenty-two tickets in the tracker
+branch's CI runs; the other read the tickets completed in the tracker
+after that merge (twenty-two: the window's eighteen and those four)
 (sizes, time tables, census lists, state histories). Their figures are
 the readers': each cell's class is one reader's hand reading, under the
 review table's own rule that a cell states a count or a skip with its
@@ -13459,7 +13508,8 @@ reason. The tree's figures are this lane's, each with its command.
 
 The numbers, measured on this branch's tree at commit 6a7db48, after the
 previous entry's page edits (the window's last merge, 4749e88, beside a
-page it differs on), each command after the table and each budget's
+page it differs on), the log's rows at 5a3fbe4, the commit that
+appended this entry, each command after the table and each budget's
 reason after the commands:
 
 | measure | now | earlier (the first audit's "now") | budget |
@@ -13471,10 +13521,11 @@ reason after the commands:
 | command words | 30 | 15 (10 by today's counter) | 31 |
 | flags | 16 | 3 | 16 |
 | lines of `AGENTS.md` | 1052 (1043 at 4749e88) | 632 | 650 |
-| lines of each topic file of `docs/agents/` | `briefs.md` 1755 (1738 at 4749e88), `process.md` 1280 (1266 at 4749e88), `testing.md` 1169, `cli.md` 857, `architecture.md` 257, `writing.md` 251 | 546 for the four together | 650 per page |
+| lines of each topic file of `docs/agents/` | `briefs.md` 1755 (1738 at 4749e88), `process.md` 1280 (1266 at 4749e88), `testing.md` 1169, `cli.md` 857, `architecture.md` 257, `writing.md` 251 | 546 for the four together (`architecture.md`, `cli.md`, `testing.md` and `writing.md`, 2534 lines now; `process.md` and `briefs.md` came after the first audit) | 650 per page |
 | rows of the review table | 11 | 11 | 11 |
 | the decisions log | 13569 lines, 212 entries, this entry included | 2267 lines, 93 entries | none on its lines |
 | entries per pull request | 117 entries over the window's 29, about four | 17 at the first docs commit, 36 in the rest of the core ticket, 34 in the gate ticket's pull request | none: a signal |
+| `Supersedes` paragraphs naming what they supersede | 13, each naming it, one entry by its place alone | "whether an entry that supersedes another names it, as the fold's entry does" (the first audit's words, no count) | none: a signal |
 
 The commands, one per measure:
 
@@ -13483,15 +13534,15 @@ The commands, one per measure:
 - The largest: `find src -name '*.hs' -exec wc -l {} + | grep -v ' total$' | sort -n | tail -1` prints `500 src/AgentSessionTools/Process.hs`.
 - Fan-in: `fanIn` in `test/ModuleRulesTest.hs`, its haddock: "Each module with more importers outside its own tree (the module and its submodules) than the fan-in limit, with the count"; an importer is a module with a line starting `import ` (then an optional `qualified `) that names the module (`imports`, in the same file). The same rule over `src/`'s import lines: `grep -rH -E '^import ' src --include='*.hs' | sed -E 's#^src/([^:]*)\.hs:import +(qualified +)?([^ (]+).*#\1 \3#' | awk '{gsub("/", ".", $1); print}' | sort -u | awk '$2 ~ /^(AgentSessionTools|Console)\./ && $1 != $2 && index($1, $2 ".") != 1 {c[$2]++} END {for (m in c) if (c[m] > 10) print c[m], m}' | sort -rn` prints 28 lines: `GitHub.Types` 102, `Text` 61, `Profile` 52, `Files` 44, `Exit` 42, `Git` 41, `Cli.Types` 29, `Process` 28, `State` 25, `GitHub.Pull` 24, `Private`, `GitHub.Failure` and `GitHub.Checks` 22 each, `Log`, `GitHub.Write` and `Clock` 16 each, `Transcript.Types`, `Pull.Types` and `GitHub.Activity` 15 each, `Render` and the wiring's `Finish` 14 each, `GitHub.Effect.Pulls` and `Cli.Internal.Spec` 12 each, and the wiring's `Stack`, `Setup` and `Print`, `Watch.Types` and `Gate.Types` 11 each.
 - Command words and flags: the test counts them from the program's `--help` (`AgentSessionTools.HelpText` in the test tree): the words are `wordPaths`, "the distinct non-empty prefixes of the command paths the help lists", each group's word once and each command's word once; the flags are `programFlags`, "Every distinct long flag of the program and its commands, from their helps", cmdargs' own (`--help`, `--version`, `--numeric-version`) left out. The same rules were run over the installed tool's helps. The installed tool is built from pull request 117's merge (53efde5, the nix profile's locked revision), and `git diff 53efde5 HEAD -- src/AgentSessionTools/Cli src/Console src/AgentSessionTools/Cli.hs` changes haddocks and comments alone, so no command or flag changed since. The words: doctor, scan, gate and its six (`gate run` among them), ps, threads, checks and its three, watch, pr and its five, transcript and its two, census and its two, commit, mutate. The flags: `--profile`, `--json`, `--bound`, `--unresolved`, `--all`, `--dry-run`, `--since`, `--wait`, `--wake`, `--title`, `--body`, `--base`, `--draft`, `--current`, `--last`, `--message-file`. The suite's own lines, in the log of this change's flake check, print the same: `30 of 31 command words, one per path (...)`, `16 of 16 flags (...)`, and the fan-in line names the 28 modules above with their counts. The first audit's 15 was its day's counter, which counted a group's word once per command; today's counter (the entry "The command-word counter counts each command path once") reads that tree's commands as 10.
-- The pages: `wc -l AGENTS.md docs/agents/*.md`, `decisions.md` left out of the budgets; at the window's last merge, `git show 4749e88:<page> | wc -l`.
+- The pages: `wc -l AGENTS.md docs/agents/*.md`, `decisions.md` left out of the budgets; at the window's last merge, `git show 4749e88:<page> | wc -l`; the first audit's four: `git show eb75a6c:docs/agents/` lists them beside `decisions.md`.
 - The review table's rows: `awk '/^\| pass \| what it checks \|/{f=1; next} f && /^\| ---/{next} f && /^\|/{n++; next} f{exit} END{print n}' docs/agents/process.md` prints 11.
-- The log: `wc -l docs/agents/decisions.md` prints 13569 and `grep -c '^## ' docs/agents/decisions.md` prints 212, with this entry.
+- The log: `git show 5a3fbe4:docs/agents/decisions.md | wc -l` prints 13569 and `git show 5a3fbe4:docs/agents/decisions.md | grep -c '^## '` prints 212, this entry included.
 - Entries per pull request: `git show eb75a6c:docs/agents/decisions.md | grep -c '^## '` prints 93 and `git show 4749e88:docs/agents/decisions.md | grep -c '^## '` prints 210: the window's twenty-nine pull requests added 117 entries, about four each (the previous entry and this one are this branch's, unmerged).
-- Supersedes: `grep -n '^Supersedes' docs/agents/decisions.md` prints thirteen lines, twelve in the window's entries and one in the previous entry. Each names the entry it supersedes by its title; two also name "the first entry" by its place in the log. `grep -n 'Supersedes' docs/agents/decisions.md` adds three lines mid-paragraph: a second clause inside the entry "A session re-scopes or cancels an issue itself; the release machinery goes; the previous entry's source is named", naming its entry, and two pointers at a Supersedes paragraph. An entry that supersedes another without the word is invisible to this grep.
+- Supersedes: `grep -n '^Supersedes' docs/agents/decisions.md` prints thirteen lines, twelve in the window's entries and one in the previous entry. Each names the entry it supersedes by its title, but one reference: the Supersedes paragraph of the entry of 2026-12-28 on the re-pass's grouped readers names "the re-pass entry above" by its place alone; two others also name "the first entry" by its place in the log. `grep -n 'Supersedes' docs/agents/decisions.md` adds three lines mid-paragraph: a second clause inside the entry "A session re-scopes or cancels an issue itself; the release machinery goes; the previous entry's source is named", naming its entry, and two pointers at a Supersedes paragraph. An entry that supersedes another without the word is invisible to this grep.
 
 The 500, 10, 31 and 16 are the named constants `sizeLimit`, `fanInLimit`, `commandWordBudget` and `flagBudget` in `test/ModuleRulesTest.hs`, each with its reason in its haddock there: a module past 500 holds more than one topic; 10 is an estimate kept at the first measure, printed and never failed, since a shared type is meant to be imported widely; 31 is the design's map, 24 commands under 7 groups; 16 is the design's usage lines. The 650 per page: the first audit set it for `AGENTS.md`, and the entry "One home per enumerated list, the page budget per page, and the law pass by the Read-first table" restated it per page, each page being one reader's whole read. The 11 rows: set by the first audit, since each row is a fresh reader at every close. No budget on the log's lines: it is append-only and read by heading (the first audit's refusal).
 
-What the numbers say. The largest module sits at the size limit, which fails a module only past it, so the next line added to `Process` splits it by topic (its split filed at the second wording sweep's close, by the session's read of the tracker at this run's start): the rule working as written, as the first audit found the request layer one line under it. The flags stand at their budget, so the next flag retires or merges one, the budget's own reason. The command words stand one under theirs, `gate run`, the supervisor's internal command, still counted (the Doubts of the counter's entry). Fan-in past 10 rose from nine modules to 28 and its widest from 32 importers to 102; the limit prints and fails nothing, and its haddock calls it an estimate. The counts that did not fall are the pages, and a count that does not fall across audits is a finding against the loops. `AGENTS.md` stood at 632 against 650 at the first audit. The loop that moves a section ran once in the window, under the old budget: the process sections left `AGENTS.md` on 2026-12-21, 770 lines to 587 (the entry "The process sections move to their own page, and a text finding carries its replacement"). Since the budget became per page (2026-12-25), the page budget item has read the counts at every close and filed each page over by the filing rule, so the loop that files fired; no section has moved, and every page then over has grown: `AGENTS.md` 786 then, 1052 now; `process.md` 1091, now 1280; `briefs.md` 1280, now 1755; `testing.md` 656, now 1169 (the then figures are that entry's). Five of the seven pages are over 650, two under. The ticket that moves the sections was filed at Low (the session's read of the tracker at this run's start), and the pickup reads the priority before the number, so it waits behind every Medium ticket in the pickup's order: the finding is against the filing's priority, not the budget. The close's Tickets item judges whether that ticket meets the rubric's Medium row, "its defect misleads every session", a page over its budget being read whole at every session's start; the audit sets no priority. The definitions ticket the one-home law line names, "The Topic Pages' Definitions Point At The Words List", has not landed either: that line still holds its exception (b) until it does.
+What the numbers say. The largest module sits at the size limit, which fails a module only past it, so the next line added to `Process` splits it by topic (its split filed at the second wording sweep's close, by the session's read of the tracker at this run's start): the rule working as written, as the first audit found the request layer one line under it. The flags stand at their budget, so the next flag retires or merges one, the budget's own reason. The command words stand one under theirs, `gate run`, the supervisor's internal command, still counted (the Doubts of the counter's entry). Fan-in past 10 rose from nine modules to 28 and its widest from 32 importers to 102; the limit prints and fails nothing, and its haddock calls it an estimate. Every `Supersedes` paragraph names what it supersedes, one entry by its place alone ("the re-pass entry above"), which a reader still finds; an entry that supersedes another without the word is invisible to the grep, so the measure reads the paragraphs and not every supersession. The counts that did not fall are the pages, and a count that does not fall across audits is a finding against the loops. `AGENTS.md` stood at 632 against 650 at the first audit. The loop that moves a section ran once in the window, under the old budget: the process sections left `AGENTS.md` on 2026-12-21, 770 lines to 587 (the entry "The process sections move to their own page, and a text finding carries its replacement"). Since the budget became per page (2026-12-25), the page budget item has read the counts at every close and filed each page over by the filing rule, so the loop that files fired; no section has moved, and every page then over has grown: `AGENTS.md` 786 then, 1052 now; `process.md` 1091, now 1280; `briefs.md` 1280, now 1755; `testing.md` 656, now 1169 (the then figures are that entry's). Five of the seven pages are over 650, two under. The ticket that moves the sections was filed at Low (the session's read of the tracker at this run's start), and the pickup reads the priority before the number, so it waits behind every Medium ticket in the pickup's order: the finding is against the filing's priority, not the budget. The priority goes to the close that finds it stale, by hand, since no checklist item re-reads a priority (the priority entry's Doubts: "no checklist item re-reads a priority (the theorem read re-reads a ticket's scope, not its priority), so the close that finds one stale changes it by hand"): this run's close raised it to the rubric's Medium row, "its defect misleads every session", a page over its budget being read whole at every session's start, this finding the reason in its comment; the audit itself sets no priority. The definitions ticket the one-home law line names, "The Topic Pages' Definitions Point At The Words List", has not landed either: until it does, that line (the Process group of `AGENTS.md`) keeps its exception (b), which lets a definition restated (a word of the Words list defined again, the dev loop and the other items it lists) stand on any page.
 
 Each ticket closed in the window placed by its size and its time table's sum, the sum of the stage rows' wall times as each close comment gives them, overlapping rows summed as written (the tickets reader's sums, re-added from its rows):
 
@@ -13501,7 +13552,7 @@ Each ticket closed in the window placed by its size and its time table's sum, th
 | `S` | One Home Per List (72): 167; A Re-Pass Runs Delta-Scoped Lanes Alone (121): 186; The Second Pass (60): 188.25; Add the Threads Command (3): 239; The Third Pass (103): 298; Show the Gate Log Dir in Doctor (35): 318; Add the Pull Request Commands (10): 463.33; Add the Census Commands (30): 502 |
 | `M` | Add the Watch Command (5): 390; Add a Mutation Run Command (117): 674 |
 
-Thirteen placed. Four pairs are findings against the rubric (the filing rule's table), each ticket's sum over the smallest sum of a larger size: Sweep: Wording (2) over One Home Per List, 169 against 167; Sweep: Wording (1) over One Home Per List, 214 against 167; Add the Pull Request Commands over Add the Watch Command, 463.33 against 390; Add the Census Commands over Add the Watch Command, 502 against 390. So the order the sizes predict holds for `XS` under `M` in every case, fails for two `S` tickets against the smaller `M`, and fails between `XS` and `S` for the two wording sweeps, whose lines (two hundred and twenty-six in the second) are a sweep's, not a one-module fix's. The rubric's `XS` row names "a sweep ticket of any kind", so the finding touches that row; the close's Tickets item judges whether it is a finding to file, and the audit files nothing. One Home Per List's and The Second Pass's tables gave clock spans, not minutes: their figures are the reader's differences of the spans, and the first pair holds by those two minutes. Nine are not placed, each with its case: The Command-Word Counter and Add the Transcript Commands (16), one table for the two, closed in a bundled pull request; Add the Checks Commands, Give Scan Its Render Module and The Activity Query's move (4), one table for the three, bundled; and the run conduct, usage page, fold and module map tickets (2), handed off and then closed in one bundled pull request. No ticket closed with no close run. The ticket comments give a tier word from the headers sweep on; the twelve tickets before it, none a sweep ticket, are ticket runs by the tiers paragraph, and One Home Per List's comments name none while its body (72) says "a ticket run".
+Thirteen placed. Four pairs are findings against the rubric (the filing rule's table), each ticket's sum over the smallest sum of a larger size: Sweep: Wording (2) over One Home Per List, 169 against 167; Sweep: Wording (1) over One Home Per List, 214 against 167; Add the Pull Request Commands over Add the Watch Command, 463.33 against 390; Add the Census Commands over Add the Watch Command, 502 against 390. So the order the sizes predict holds for `XS` under `M` in every case, fails for two `S` tickets against the smaller `M`, and fails between `XS` and `S` for the two wording sweeps, whose lines (two hundred and twenty-six in the second) are a sweep's, not a one-module fix's. The rubric's `XS` row names "a sweep ticket of any kind", so the finding touches that row; the close's reading of its findings judges whether it is one to file, by the filing rule, since no checklist item reads it, and the audit files nothing. One Home Per List's and The Second Pass's tables gave clock spans, not minutes: their figures are the reader's differences of the spans, and the first pair holds by those two minutes. Five are not placed, each with its case: The Command-Word Counter and Add the Transcript Commands (16), one table for the two, closed in a bundled pull request; and Add the Checks Commands, Give Scan Its Render Module and The Activity Query's move (4), one table for the three, bundled. No ticket closed with no close run. The ticket comments give a tier word from the headers sweep on; the eight tickets of the window before it, none a sweep ticket, are ticket runs by the tiers paragraph, and One Home Per List's comments name none while its body (72) says "a ticket run".
 
 Per review row, across the twenty-nine bodies, by the tier of run, a row counted where it fired in any column (the receipts reader's table; the issue runs are 41, 57, 62, 79, 87 and 104, the sweep runs 21, 116 and 122, and the rest ticket runs, eight of them process changes):
 
@@ -13519,23 +13570,24 @@ Per review row, across the twenty-nine bodies, by the tier of run, a row counted
 | compile the samples | 1 | 0 | 0 | 1 |
 | architecture conformance | 0 | 1 | 0 | 1 |
 
-The per-row rule names no row this time. No row never fired across this window and the first audit's: the first audit found every row firing at least once, and each row fired here too, the rarest once (compile the samples in pull request 23's third round, three of its 71 samples failing; architecture conformance in 21's theorem read, five tickets re-scoped). No row always fired across both: the three that fired most, the law pass, readability and coherence, are blank in two bodies, 18 (cells naming what was read, with no count) and 117 (reader counts alone, "8 readers", "7 pairs by file group"). The cells of 117 are blank to the audit by the review table's rule, and its findings sit in a `collated` row of its own (383, 205, 169 and 149 by round): a finding against the body's form, not against its readers, for the close's filing rule. The signals for the next audit, whose window with this one makes the rule's two cadence windows:
+The per-row rule (the audit item's second bullet: a row that never fires across two windows is mechanized or retired, and one that always fires across both becomes a check) names no row this time. Every row fired at least once in each window: the first audit found every row firing at least once, and each row fired here too, the rarest once (compile the samples in pull request 23's third round, three of its 71 samples failing; architecture conformance in 21's theorem read, five tickets re-scoped). Whether a row always fires is undecided on this window: the three that fired most, the law pass, readability and coherence, are blank in two bodies, 18 (cells naming what was read, with no count) and 117 (reader counts alone, "8 readers", "7 pairs by file group"), and a blank cell is a skipped duty (the review table's opening in `docs/agents/process.md`), not a row that found nothing. So the next window decides it, and no row becomes a check on one window either way. The cells of 117 are blank to the audit by the review table's rule, and its findings sit in a `collated` row of its own (383, 205, 169 and 149 by round): a finding against the body's form, not against its readers, for the close's filing rule. This window, run outside the cadence, counts as the first of the rule's two cadence windows (the previous entry teaches the term), so the next audit's window makes the second. The signals for it:
 
-- Three rows at the floor. Compile the samples fired once: its trigger is a code block in a block or a design section, which the window's changes seldom carried (eighteen bodies write `no trigger` in every column). Architecture conformance fired once: its cell is the close checklist's log, which the bodies carry as a pointer to section 5 (blank to the audit in twelve bodies), so the row reads the checklist's results and seldom names a finding. The shape check fired in seven ticket runs, all merged by 2026-12-23 (3, 4, 5, 10, 16, 30, 35); the later changes were pages, process and issue fixes that minted no type.
-- The miss loop fired in fifteen bodies up to pull request 62 and in none from 68 (2026-12-25) to 122: ten of those eleven read zero, and 117's table has no such row.
+- The three rows that fired least. Compile the samples fired once: its trigger is a code block in a block or a design section, which the window's changes seldom carried (eighteen bodies write `no trigger` in every column). Architecture conformance fired once: its cell is the close checklist's log, which the bodies from 41 on carry as a pointer to section 5 (thirteen round-one cells), and a pointer is blank to the audit: the row's round-one cell is blank in twenty-four bodies, and blank in every column in twelve (the receipts reader's rows, counted by `awk` over that row's cells), so the row reads the checklist's results and seldom names a finding. The shape check fired in seven ticket runs, all merged by 2026-12-23 (3, 4, 5, 10, 16, 30, 35); the later changes were pages, process and issue fixes that minted no type.
+- The miss loop fired in fifteen bodies up to pull request 62 and in none of the eleven from 68 (merged 2026-12-24 20:32 EST, 31dd8be) to 122 (68, 69, 72, 79, 87, 103, 104, 116, 117, 121 and 122): ten read zero, and 117's table has no such row.
 - Decided scope, test honesty and the coinage report fired in 15, 13 and 12 bodies. From pull request 38 on, a decided-scope cell that is the session's own read carries no count in eleven bodies (38, 41, 50, 60, 62, 68, 69's round one, 72, 104, 116, 121); the reader lists cells of the same kind for test honesty (a trace of every pin, no count) and for the coinage report (a list of taught nouns, no finding). The review table's cell rule already forbids such a cell, so the signal is the cells' form, not a retirement.
 - The re-pass rule's grouped readers (the entry of 2026-12-28) ran in one re-pass of the window, 121's second round over four files with two law readers, and the grouped rule for every round landed in 122 itself: one receipt, for the next audit's read of reader counts against delta sizes.
 
-The sweep tier against the ticket tier, which the entry "Two run tiers, a filing rule for small findings, the theorem read at milestone closes, and a shipped design section stops being patched" routed here. The three sweep runs' round one fired the law pass, readability, adversarial and coherence each time, the four rows a sweep keeps whole, and never the shape check, compile the samples or the miss loop, which a sweep's one-line fixes cannot trigger. Two of the three had a re-pass (21, 116; 122 had none), and in each the same four rows fired again, 21's later re-passes over smaller deltas firing fewer (its third round the law pass, adversarial and test honesty, its fourth adversarial alone). No miss reached the base branch from a sweep run or from a ticket run. The sensors are three (a red check, a revert, a reopened ticket) and read zero over the whole window, so the comparison rests on the bodies' own miss counts: by them, the sweep tier's lens set lost nothing the receipts can see.
+The sweep tier against the ticket tier, which the entry "Two run tiers, a filing rule for small findings, the theorem read at milestone closes, and a shipped design section stops being patched" routed here. The three sweep runs' round one fired the law pass, readability, adversarial and coherence each time, the four rows a sweep keeps whole, and never the shape check, compile the samples or the miss loop, which a sweep's one-line fixes cannot trigger. Two of the three had a re-pass (21, 116; 122 had none), and in each the same four rows fired again, 21's later re-passes over smaller deltas firing fewer (its third round the law pass, adversarial and test honesty, its fourth adversarial alone). No defect of the tree reached the base branch from a sweep run or from a ticket run; one record's figure did, in the doctor ticket's (35) squashed commit 9fd5033, its red count "seven" where its follow-up comment counts nine of 1281 (the tickets reader's section 7). The sensors are three (a red check, a revert, a reopened ticket) and read zero over the whole window, so the comparison rests on the bodies' own miss counts: by them, the sweep tier's lens set lost nothing the receipts can see.
 
-Observed misses by class. By the three reality sensors, zero. CI on the base branch: 32 runs, every one completed with success, 29 of them the window's merges (the receipts reader's `gh run list --branch master --limit 100 --json databaseId,conclusion,status,createdAt,headSha,displayTitle,workflowName`). Reverts: none (`git log --format='%s' eb75a6c..4749e88 | grep -ic revert` prints 0, and the reader found no title or body that reverts another pull request). Reopened tickets: none (the tickets reader: no state history shows a completed state followed by another). Below the sensors, the classes the bodies and the close comments name, with the loop each names, counted as the first audit counted its five:
+Observed misses by class. By the three reality sensors, zero. CI on the base branch: 32 runs, every one completed with success, 29 of them the window's merges; the other three precede the window: a commit pushed to the base branch before the first pull request (8694b8d), pull request 1's merge and pull request 2's, the first audit's (the receipts reader's `gh run list --branch master --limit 100 --json databaseId,conclusion,status,createdAt,headSha,displayTitle,workflowName`). Reverts: none (`git log --format='%s' eb75a6c..4749e88 | grep -ic revert` prints 0, and the reader found no title or body that reverts another pull request). Reopened tickets: none (the tickets reader: no state history shows a completed state followed by another). Below the sensors, the classes the bodies and the close comments name, with the loop each names, counted as the first audit counted its five:
 
 | class | pull requests | the loop |
 | --- | --- | --- |
 | a defect that reached the base branch through a merge and was found by a later change's reader, which no sensor counts | 41's merge, found by 57 and 62 | 57: the verdict's clause and its tests, red against the pre-fix build, and the adversarial row's fallback line as the standing check; 62: the enumeration case, red against the pre-fix reads |
-| a lane's gate red on its own lines, mended before any push | 30, 57, 79 (and 104's `-Werror` shadowing, caught before any push) | the Gate line's mend test of the builder template (the entries "A second run on the owner's word, a hold on the owner's word, ..." and "A reader names its repository by `-C`, a lane mends a red its edit raised on an older line, ...") |
+| a record's figure on the base branch, mended by a later comment, which no sensor counts | 35 (its squashed commit 9fd5033 says "seven" red cases where the follow-up comment counts nine of 1281) | none: no code loop |
+| a lane's gate red raised by its own edit, on its lines or older ones, mended before any push | 30, 57, 79 (and 104's `-Werror` shadowing, caught before any push) | the Gate line's mend test of the builder template (the entries "A second run on the owner's word, a hold on the owner's word, ..." and "A reader names its repository by `-C`, a lane mends a red its edit raised on an older line, ...") |
 | a reader writing in the real checkout | 79 (a `git checkout --detach`), 87 (a fetch after a failed `cd`) | `-C` on every git call (the second entry above); issue #78 |
-| the decision text edited under the lanes' md5 pins | 117 (twice, each reverted within the minute) | the series rule of the design round paragraph of `docs/agents/process.md` |
+| the decision text edited under the lanes' md5 pins | 117 (twice, each reverted within the minute) | the hash pin of the reader template in `docs/agents/briefs.md`, its clause "the dispatch batch included", which 117 shipped (the series rule of the design round paragraph landed with 103, before 117) |
 | a push chained after other commands | 69 (the session's own) | none new: the Git and gates law already said it |
 | a line of the tree edited with `sed` by a lane | 87 | the row `a lane` of the session process: the session re-makes the slipped lines |
 | a worklist typed by hand that omitted items | 10 | the fix brief's worklist derived by grep (10's named change) |
@@ -13543,27 +13595,28 @@ Observed misses by class. By the three reality sensors, zero. CI on the base bra
 | a template slot wrapped across a line, missed by a whole-slot replace | 87 | the read of every generated brief before the dispatch (the row `a lane`) |
 | a stale generated file at the gate, the cabal file after a new page | 38 | the builder template names `hpack` after a new file under the globs |
 
-The first audit's five classes were seen once each; this window names ten, the gate red three times (four with 104's) and the real-checkout write twice, the rest once. A gate red mended before the push, and a slip of a lane's, reached no reality, so neither is a miss as the Words list defines one; they are named apart from the first row, a defect that reached the base branch. The census: the last three closes judged 28 candidates each, none new; three tickets were filed from the census in the window (at the closes of the census commands, the pull request commands and the threads command), per the close comments.
+The first audit's five classes were seen once each; this window names eleven, the gate red three times (four with 104's) and the real-checkout write twice, the rest once. A gate red mended before the push, and a slip of a lane's, reached no reality, so neither is a miss as the Words list defines one; they are named apart from the first two rows, a defect and a record's figure that reached the base branch. The census: the last three closes judged 28 candidates each, none new; three tickets were filed from the census in the window (at the closes of the census commands, the pull request commands and the threads command), per the close comments.
 
-Close work against ticket work, in wall minutes from the time tables. By the rows' own names (the close, the close checklist, the census, the posts, the check to green), the thirteen placed tickets spent 215.33 of 3944.58 minutes in close stages, 5.5%; counting the body, the theorem read and the close-filer rows as close work too, 372.33, 9.4%. With the three shared tables of the not-placed tickets, each counted once, 339.33 of 5034.58 by the names, 6.7%. The issue runs' bodies, the one source for their times, give 115 of 1009, 11.4%. The ticket runs' bodies before the close comments carried the tables (10, 16, 17, 18, 21, 30) write their close rows as `?`; the close comments of the tickets among them carry the times read above, and 17's and 18's, process changes with no ticket, are in no record. The first audit's figures, the close two fifths of a build run at the core and three fifths at the gate ticket, counted the review and fix stages as close work, before the time table split them into stages. Read like for like, the close in that sense (review rounds, fix lanes and the close) is still most of a run: Add a Mutation Run Command spent 521 of its 674 minutes so (its rounds 150, its fix lanes 346, its close 25), beside its kickoff 43, its design round 23 and its build lane 87 (the sums this lane's, of the reader's rows). The time table item's stages name no close row but the check to green, so the close's share rests on each table's own row names, and the next audit reads them the same way.
+Close work against ticket work, in wall minutes from the time tables. By the rows' own names (the close, the close checklist, the census, the posts, the check to green), the thirteen placed tickets spent 215.33 of 3944.58 minutes in close stages, 5.5%; counting the body, the theorem read and the close-filer rows as close work too, 372.33, 9.4%. With the two shared tables of the not-placed tickets (the transcript pair's and the checks three's), each counted once, 336.33 of 4884.58 by the names, 6.9% (the tables' sums the tickets reader's: 522 and 418 minutes, 25 and 96 in close stages). The issue runs' bodies, the one source for their times, give 115 of 1009, 11.4%. The bodies written before the close comments carried the tables, the ticket runs 10, 16, 17, 18 and 30 and the sweep run 21, write their close rows as `?`; the close comments of the tickets among them carry the times read above, and 17's and 18's, process changes with no ticket, are in no record. The first audit's figures, the close two fifths of a build run at the core and three fifths at the gate ticket, counted the review and fix stages as close work, before the time table split them into stages. Read like for like, the close in that sense (review rounds, fix lanes and the close) is still most of a run: Add a Mutation Run Command spent 521 of its 674 minutes so (its rounds 150, its fix lanes 346, its close 25), beside its kickoff 43, its design round 23 and its build lane 87 (the sums this lane's, of the reader's rows). The time table item's stages name no close row but the check to green, so the close's share rests on each table's own row names, and the next audit reads them the same way.
 
 The doubts routed to this audit, answered:
 
-- "One window of two receipts is thin for the per-row rule" (the first audit's Doubts). This window holds twenty-nine receipts; a cadence window holds about three (the previous entry's Doubts), so the rule's next windows are unlike this one in size.
-- "The numbers are the follow-ups branch's, not the milestone's tree's" (the first audit's Doubts). This audit measures this branch's tree after the previous entry's page edits, named so, with the window's last merge beside each page that differs.
-- "A budget set at the first audit is set by the session that just grew the docs; the second audit reads the first's number as a signal, not a target" (the entry "Three budgets of the milestone audit wait for the first audit"). Read so: two of the seven pages are within 650, and the finding is against the loop that moves sections, not against the number.
-- "The next milestone audit counts the misses found in sweep pull requests against those found in ticket runs" (the tiers entry of 2026-12-20). Answered in the sweep paragraph above.
-- "A law whose words the diff does not carry goes unread in a sweep, and the next audit's miss count says whether that matters" (the tiers entry), with the same doubt for a re-pass (the entry "The re-pass's rows and cap, the readability grain, one brief file per lane, the session's lane duties and the context floor land on the pages, from the first issue run"). The grep derivation went at pull request 72, which derives the documents from the Read-first table's paths column, and no miss reached the base branch from a sweep or a re-pass. The round-one law pass cells name their documents in 19 of the 29 bodies and the paths that put each there in 8, every one of the 8 merged after 72. So from 72 on a body shows which law it read against its diff's paths, and the next audit can count a law unread; for the earlier twenty-one this one cannot.
-- "No audit reads the body's law pass cell today, a gap for the next audit's rule; the audit's per-row count cannot show a [reader never started]", and "the audit cannot show that loss either", of the coherence reader's narrowed trigger (the one-home entry's Doubts, 2026-12-25). This audit read the cells (the figures above). A reader never started is still invisible to a per-row count, and the paths the cell names are what lets the next audit hold each round's documents against its diff's paths. The coherence loss stays unseen: no receipt records what a reader not started would have found.
-- "A sweep run has one reader over the fixes where a ticket run's new text has two, and here the round's readers found fifty-four of sixty headers wanting a second pass, which the next milestone audit weighs against the tier's saving" (the header entry of 2026-12-21, "A header says what its module holds, not who uses it"). The headers sweep (21) ran four rounds within 136 minutes, the smallest sum of the thirteen placed tables, its readability stops 90 in round one and 14 in round two, so its second pass cost less than any ticket run's whole table. Whether the first pass sufficed, read from header lines filed since, is in neither report, and is unread here.
-- "The next milestone audit's per-row count says whether [the design round's] findings changed any build" (the issue-design entry of 2026-12-24), and the design round retired on one window, refused (the re-scope entry of 2026-12-25). Two issue runs ran a design round, 79 and 87: its law pass found 71 in each, adversarial 11 and 16, coherence 13 and 10, each column headed `rd (amended)` by the reader's reading. The round changed both designs before their builds, so it stands; its retirement count is the issue queue's sweep run's (the design round paragraph of `docs/agents/process.md`), not this audit's.
-- "The milestone audit reads each closed ticket's size against its time table" (the priority entry of 2026-12-27). The first placement is above.
-- "The next milestone audit reads the sidecars' auditor verdicts (agree, widen, disagree, counted per round)" (the entry "A review's readers run on a model other than the builder's"). Neither report counted the verdicts, so this audit does not answer it, and it stands for the next.
-- "The readability pair on a ticket run's re-pass is a cost no run has measured against one reader's" (the re-pass entry of 2026-12-24). The entry of 2026-12-28 weighed it on its run's counts and kept the pair; this audit adds no count.
-- "Whether sessions merged carefully when nothing watched ... The next audit asks again" (the first audit). Twenty-nine merges by sessions on green, the owner reading after the fact: no red on the base branch, no revert, no ticket reopened; two defects reached the base branch through one merge (41), found by the next issue runs' adversarial readers (57, 62), each with its loop shipped. That is the data point the first audit lacked.
+- The first audit's Doubts: "one window of two receipts is thin for the per-row rule". This window holds twenty-nine receipts; a cadence window holds about three (the previous entry's Doubts), so the rule's next windows are unlike this one in size.
+- The first audit's Doubts again: "the numbers are the follow-ups branch's, not the milestone's tree's". This audit measures this branch's tree after the previous entry's page edits, named so, with the window's last merge beside each page that differs.
+- The entry "Three budgets of the milestone audit wait for the first audit", in its Doubts: "a budget set at the first audit is set by the session that just grew the docs; the second audit reads the first's number as a signal, not a target". Read so: two of the seven pages are within 650, and the finding is against the loop that moves sections, not against the number.
+- The tiers entry of 2026-12-20: "the next milestone audit counts the misses found in sweep pull requests against those found in ticket runs". Answered in the sweep paragraph above.
+- The tiers entry again: "a law whose words the diff does not carry goes unread in a sweep, and the next audit's miss count says whether that matters", with the same doubt for a re-pass (the entry "The re-pass's rows and cap, the readability grain, one brief file per lane, the session's lane duties and the context floor land on the pages, from the first issue run"). The grep derivation went at pull request 72, which derives the documents from the Read-first table's paths column, and no miss reached the base branch from a sweep or a re-pass. The round-one law pass cells name their documents in 19 of the 29 bodies and the paths that put each there in 8, every one of the 8 merged after 72. So after 72 a body shows which law it read against its diff's paths, and the next audit can count a law unread; for the earlier twenty-one this one cannot.
+- The one-home entry's Doubts (2026-12-25): "no audit reads the body's law pass cell today, a gap for the next audit's rule; the audit's per-row count cannot show a reader never started", and, of the coherence reader's narrowed trigger, "the audit cannot show that loss either". This audit read the cells (the figures above). A reader never started is still invisible to a per-row count, and the paths the cell names are what lets the next audit hold each round's documents against its diff's paths. The coherence loss stays unseen: no receipt records what a reader not started would have found.
+- The header entry of 2026-12-21, "A header says what its module holds, not who uses it": "a sweep run has one reader over the fixes where a ticket run's new text has two, and here the round's readers found fifty-four of sixty headers wanting a second pass, which the next milestone audit weighs against the tier's saving". The headers sweep (21) ran four rounds, its readability stops 90 in round one and 14 in round two, but no receipt gives the second pass's cost apart from the rest of its run, or what a ticket run's pair would have cost there, so the weighing the doubt asks is unread here; whether the first pass sufficed, read from header lines filed since, is in neither report either.
+- The issue-design entry of 2026-12-24: "the next milestone audit's per-row count says whether its findings changed any build", "its" being the design round's; and the design round retired on one window, refused (the re-scope entry of 2026-12-25). Three runs ran a design round. In the issue runs 79 and 87 its law pass found 71 in each, adversarial 11 and 16, coherence 13 and 10, each column headed `rd (amended)` by the reader's reading. In 117 its cells give reader counts alone (nine law readers, one adversarial reader), blank to the audit. The round changed both counted designs before their builds, so it stands; its retirement count is the issue queue's sweep run's (the design round paragraph of `docs/agents/process.md`), not this audit's.
+- The priority entry of 2026-12-27: "the milestone audit reads each closed ticket's size against its time table". The first placement is above.
+- The entry "A review's readers run on a model other than the builder's": "the next milestone audit reads the sidecars' auditor verdicts (agree, widen, disagree, counted per round)". Neither report counted the verdicts, so this audit does not answer it, and it stands for the next.
+- The re-pass entry of 2026-12-24: "the readability pair on a ticket run's re-pass is a cost no run has measured against one reader's". The entry of 2026-12-28 weighed it on its run's counts and kept the pair. The receipts reader's report (its section 2) gives the readability readers per round of each body, pairs in the re-passes of 50, 60, 72, 117 and 121, but no body gives a time or a finding count per reader, so those counts say how many readers ran and not what a pair cost against one reader; this audit adds no measure.
+- The entry "The re-pass's rows and cap, the readability grain, one brief file per lane, the session's lane duties and the context floor land on the pages, from the first issue run", in its Reason: five findings of the audit of pull request 41's close, noted "for the next audit's verdict" (that pull request's test-honesty cells, its architecture row's fourth `no tracker` line, its TODO age unjudged, its time rows overlapping, the owner's own move of that run's notes after the run). The test-honesty cells are a case of the cells' form named above. The fourth `no tracker` line stands, since the readings table's last row still names four items. The TODO age now has a bound that closes, the last audit's entry for a project session (the previous entry), an issue session's anchor staying the readings table's. Overlapping time rows are summed as written, the Doubt below kept. The notes' move was the owner's, outside the audit's sensors.
+- The first audit's open question: "Whether sessions merged carefully when nothing watched ... The next audit asks again". Twenty-nine merges on green, every one under the one login that every session and the owner share, so GitHub records no second merger (`gh pr list --state merged --json number,mergedBy` prints one group of twenty-nine: the adversarial reader of this change's first review round). The bodies and the close comments put the owner present at some closes by their own words (122's time table holds a row for the grouped rule on the owner's word; 69's body waits 84 minutes on the owner's ruling), and which merges the owner watched is unread in this window. The sensors read zero over it: no red on the base branch, no revert, no ticket reopened; two defects reached the base branch through one merge (41), found by the next issue runs' adversarial readers (57, 62), each with its loop shipped. That is a partial data point, where the first audit had none.
 
 Debt swept. No test is marked expected to fail: `grep -rn -i -E 'expect.?fail|ignoreTest|xfail' test` prints nothing. `grep -rn 'TODO' src test` prints three lines. The first audit's TODO, the GitHub types becoming their own package at a second consumer (`src/AgentSessionTools/GitHub/Types.hs:113`), is swept and kept: no second consumer exists. A TODO added by pull request 23 and moved by 87 (`src/AgentSessionTools/Git/Internal/Diff.hs:170`: a path git quotes keeps its quotes in the diff header's parse, so no allow entry matches it, until a profile first needs one) is swept and kept, its trigger named in it and in the Doubts of the allow entries' decision. The third line is a test comment (`test/AgentSessionTools/ScanTest.hs:838`) naming that TODO's module before the move, `Git.Internal.Output`, stale since 87: a one-line wording fix for the close's filing rule. The census's candidates are the close's Census item's, not the audit's.
 
-Refused: retiring or mechanizing a review row on this window (two windows decide, and this is the first cadence window: the previous entry); a budget on anything, a priority among them (the audit reads numbers as signals and sets none); re-reading the readers' cells by a second hand (the reader's classes stand under the review table's cell rule, and its uncertainties are named in its report); patching the rubric's `XS` row (the close's Tickets item judges whether the pairs are a finding to file).
+Refused: retiring or mechanizing a review row on this window (two windows decide, and this is the first cadence window: the previous entry); a budget on anything, a priority among them (the audit reads numbers as signals and sets none); re-reading the readers' cells by a second hand (the reader's classes stand under the review table's cell rule, and its uncertainties are named in its report); patching the rubric's `XS` row (the close's filing rule judges whether the pairs are a finding to file).
 
-Doubts: the first cadence window is twelve days and twenty-nine receipts, where the next will be about three, so the per-row rule's two windows are unlike in size; each cell's class is one reader's hand reading, and the reader names the readings a second hand might make otherwise (a list of taught nouns read as blank, a "(count 0)" read as zero); the close share depends on which rows count as the close, which is why it is given two ways; the wall-time sums count overlapping rows as written, so a wall-clock span would be smaller, and the first pair against the rubric holds by two minutes of a subtraction of clock spans; the four tickets of pull request 2 are in the window by the audit item's rule (completed after the merge) though their pull request is the first audit's own, which changes no placement, all four being not placed.
+Doubts: the first cadence window is twelve days and twenty-nine receipts, where the next will be about three, so the per-row rule's two windows are unlike in size; each cell's class is one reader's hand reading, and the reader names the readings a second hand might make otherwise (a list of taught nouns read as blank, a "(count 0)" read as zero); the close share depends on which rows count as the close, which is why it is given two ways; the wall-time sums count overlapping rows as written, so a wall-clock span would be smaller, and the first pair against the rubric holds by two minutes of a subtraction of clock spans.
