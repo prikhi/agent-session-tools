@@ -152,7 +152,7 @@ tests =
 -- missing and fails once it lands, so the entry comes off with the
 -- landing (the form of @knownLongLines@ in @ModuleRulesTest@).
 pagesNotYetLanded :: [FilePath]
-pagesNotYetLanded = ["docs/use/threads-checks-and-watch.md", "docs/use/scan.md"]
+pagesNotYetLanded = []
 
 
 -- | Why the table and the shipped pages disagree, given the files under

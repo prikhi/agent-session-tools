@@ -54,10 +54,11 @@ nix profile install github:prikhi/agent-session-tools
 
 Then run `agent-session-tools doctor` in a checkout: it runs anywhere,
 and inside a checkout it checks that checkout's profile. It names what
-is missing. Every command but `doctor` runs inside a checkout. Every
-command but `doctor`, `scan`, `ps` and `commit` also needs a profile:
-the one whose origin matches the checkout's, or the one `--profile
-NAME` names. `commit` needs no `origin` remote either.
+is missing. Every command but `doctor` and `page` runs inside a
+checkout. Every command but `doctor`, `scan`, `ps`, `commit` and `page`
+also needs a profile: the one whose origin matches the checkout's, or
+the one `--profile NAME` names. `commit` needs no `origin` remote
+either.
 
 To work on it, clone `git@github.com:prikhi/agent-session-tools.git`, enter
 `nix develop`, and run `nix flake check` for every check.

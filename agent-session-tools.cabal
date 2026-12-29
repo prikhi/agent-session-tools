@@ -66,6 +66,8 @@ extra-doc-files:
     docs/agents/writing.md
 data-files:
     docs/use/gate-and-ps.md
+    docs/use/scan.md
+    docs/use/threads-checks-and-watch.md
 
 library
   exposed-modules:
