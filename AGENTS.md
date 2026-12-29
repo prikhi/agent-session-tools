@@ -194,7 +194,19 @@ Words these docs use, each defined once:
   path in `docs/agents/cli.md`), one per command subject.
 - A milestone: a group of tickets with a progress figure in the tracker;
   the ticket close that brings that figure to 100% is the milestone's
-  close and runs the audit.
+  close and runs the theorem read (the item Tickets against the theorem
+  of the close checklist in `docs/agents/process.md`).
+- The audit: the read a project session runs at the close of the Debt
+  cadence's run (the Debt cadence paragraph of the close checklist in
+  `docs/agents/process.md`) over the counts (the numbers bullet of the
+  audit item) and the receipts (the pull request bodies and the close
+  comments) since the last audit, written as an entry in
+  `docs/agents/decisions.md`, so that a count that does not fall across
+  audits shows a loop that does not catch its class. Its window and what
+  it holds are the audit item of the close checklist in
+  `docs/agents/process.md`, and a session that reads the readings table
+  there (a session whose work is an issue, or a change with neither
+  ticket nor issue) runs none.
 - The census: the count of what sessions typed by hand instead of running a
   command; the command group `census` counts it. The procedure table: the
   generic rows built into the tool, the profile's `[census.procedures]`
@@ -873,7 +885,7 @@ Checked by: the render tests; one test case per output law; `scan`.
 - Master takes no red: a red required check never merges.
 
 Checked by: the review table's miss-loop row, and its coherence row for
-the one-home law line; the milestone audit; the required checks on master.
+the one-home law line; the audit; the required checks on master.
 
 ## Layout
 
@@ -999,7 +1011,14 @@ leaves are under `Pull`).
   name, so a removed or renamed one leaves a stale line; fourmolu reads a
   module's extensions from its component, so `nix fmt` refuses a module
   `hpack` has not seen); `hlint app src test`; `markdownlint-cli2` for
-  the docs.
+  the docs. A builder lane whose write set is Markdown files alone (the
+  pages of `AGENTS.md` and `docs/agents/`, `docs/use/`, `README.md` and
+  the decisions log's entries) runs `markdownlint-cli2` alone as its dev
+  loop. It also runs `hpack`, and reads the `.cabal` diff, whenever it
+  adds, removes or renames a file under `package.yaml`'s globs, since the
+  `extra-doc-files` key lists `AGENTS.md` and `docs/agents/*.md` and the
+  `.cabal` file names each page. The flake check whole stays its gate, as
+  every lane's; every other lane keeps the whole loop.
 - The pre-push hook (`.githooks/pre-push`) runs `scan` (the private-terms
   scan over the tracked files and the commits about to leave, their messages
   and their added lines, and, when the profile in use has a scratch
