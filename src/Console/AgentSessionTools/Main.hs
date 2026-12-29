@@ -18,6 +18,7 @@ import Console.AgentSessionTools.Command.Commit qualified as Commit
 import Console.AgentSessionTools.Command.Doctor qualified as Doctor
 import Console.AgentSessionTools.Command.Gate qualified as Gate
 import Console.AgentSessionTools.Command.Mutate qualified as Mutate
+import Console.AgentSessionTools.Command.Page qualified as Page
 import Console.AgentSessionTools.Command.Ps qualified as Ps
 import Console.AgentSessionTools.Command.Pull qualified as Pull
 import Console.AgentSessionTools.Command.Threads qualified as Threads
@@ -65,3 +66,4 @@ dispatch Invocation {shared, command} = case command of
     CensusCommands options -> Census.runCommands shared options
     CommitPaths options -> Commit.runCommit shared options
     Mutate options -> Mutate.runMutate shared options
+    Page word -> Page.runPage shared word

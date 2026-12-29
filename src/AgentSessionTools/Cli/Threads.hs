@@ -9,11 +9,12 @@ module AgentSessionTools.Cli.Threads
     ) where
 
 import AgentSessionTools.Cli.Internal.PullNumber (numberArgument, numberOf)
-import AgentSessionTools.Cli.Internal.Spec (Node, Spec (..), leaf, switch)
+import AgentSessionTools.Cli.Internal.Spec (Node, Spec (..), leaf, pageLine, switch)
 import AgentSessionTools.Cli.Types (Command (..), ThreadsOptions (..))
 import AgentSessionTools.Exit (Exit (..))
 import AgentSessionTools.GitHub.Effect.Activity (getConversationRequests)
 import AgentSessionTools.GitHub.Types (PullNumber)
+import AgentSessionTools.Page.Types (UsePage (..))
 import AgentSessionTools.Threads.Types (ThreadSelection (..))
 
 
@@ -23,6 +24,7 @@ threads =
     leaf
         Spec
             { name = "threads"
+            , summary = "Print every review thread of a pull request, whole"
             , help =
                 "Run it before any reply or fix on pull request N, so the reply or the fix "
                     <> "answers each thread's last reply, not its root. Print every review "
@@ -32,7 +34,8 @@ threads =
                     <> "in order; then the review bodies with their states; then the "
                     <> "conversation comments; each list oldest first. --unresolved prints only "
                     <> "the threads not marked resolved. Each further page of 100 threads, 100 "
-                    <> "reviews or 100 comments adds one request to the requests per run."
+                    <> "reviews or 100 comments adds one request to the requests per run. "
+                    <> pageLine ThreadsChecksAndWatchPage "One session, start to end" "threads"
             , exits = threadsExitHelp
             , requests = threadsRequests
             , stateFiles = "none"

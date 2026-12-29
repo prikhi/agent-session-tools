@@ -22,6 +22,11 @@
           ./AGENTS.md
           # The package's extra-doc-files (package.yaml lists docs/agents/*.md).
           ./docs/agents
+          # The package's data-files (package.yaml lists docs/use/*.md): the
+          # pages page prints, which PageTest reads.
+          ./docs/use
+          # CliTest's README case reads the command table.
+          ./README.md
           # ModuleRulesTest reads the fences.
           ./.hlint.yaml
           ./profiles

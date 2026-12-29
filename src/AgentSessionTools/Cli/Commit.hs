@@ -41,6 +41,7 @@ commit =
     leaf
         Spec
             { name = commitWord
+            , summary = "Commit the named paths alone, then read the commit back"
             , help =
                 "Run it in place of git commit, to commit the named paths and nothing else: what is staged "
                     <> "outside the named paths stays staged and out of the commit. The one exception: a named new "

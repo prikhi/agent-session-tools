@@ -320,9 +320,10 @@ hlint run the suite's checks take (testing), `profiles/` the example
 profile, the suite's fixture (testing) and every key a command reads
 (cli), and `.githooks/` the pre-push hook's `scan` (cli);
 `test/ModuleRulesTest.hs`, inside `test/`, marks architecture too, since
-it holds the module rules. `docs/use/` and `README.md` mark cli, since
-they show a command's flags, output and exits to the sessions and people
-who use it. `AGENTS.md` and `docs/agents/process.md` mark the briefs
+it holds the module rules. `docs/use/` marks cli, since its pages show a
+command's output, exits and workflow to the sessions that use it, and
+`README.md` marks cli, since its command table says what each command
+answers and where to read on, one row per command of the dispatch table. `AGENTS.md` and `docs/agents/process.md` mark the briefs
 page, since its templates quote this file's laws and the process page's
 rules. `.github/` marks cli, since CI runs `scan`. `package.yaml` and
 `flake.nix` mark testing, since the testing page holds the suite's stanza
@@ -539,8 +540,8 @@ Checked by: the suite; review.
   bullet below), and the rewording of the commits `pr update`'s check
   names, which the command makes no push for (the attribution bullet of
   the Output group). The "never a bare `git commit --amend`" of
-  `commit`'s help, of the `commit` bullet of `docs/agents/cli.md` and of
-  the README speaks of a commit `commit` made (the recovery after
+  `commit`'s help and of the `commit` bullet of `docs/agents/cli.md`
+  speaks of a commit `commit` made (the recovery after
   `commit`'s exit 5), so this law and that line do not conflict.
 - A commit names its files (an explicit pathspec), never the whole index; a
   rename commit names both paths. Three exceptions take no pathspec.
@@ -934,7 +935,9 @@ leaves are under `Pull`).
   - a constructor of the `Command` sum (`AgentSessionTools.Cli.Types`)
     carrying the command's options as a record;
   - the command's cmdargs spec in the group's `AgentSessionTools.Cli.<Group>`
-    module: its help text, its flags and arguments, its exit list, tied to
+    module: its summary (the one line a listing, the program's help or its
+    group's, shows after its word), its help text, its flags and
+    arguments, its exit list, tied to
     the report's exit function by tests, the request count (API requests
     per run) as a constant with a test against the fakes' call count (a
     group may keep a command's help text, and its exit lists and counts,
@@ -955,7 +958,10 @@ leaves are under `Pull`).
     plus the dispatch-table line in `Console.AgentSessionTools.Main`;
   - a row in the parse table (`AgentSessionTools.CliTest`); a golden for the
     `--json` form; a header haddock per new module, its first line the
-    module's map entry.
+    module's map entry;
+  - for a new top-level command, a row in the README's command table
+    (the command, the question it answers, where to read on), which
+    `CliTest`'s README case holds to the dispatch table.
 - An endpoint (a new read of the API): a constructor in one of the effects
   under `AgentSessionTools.GitHub.Effect.*` (`Pulls`, `Activity`), or a new
   one; its case in the real interpreter over

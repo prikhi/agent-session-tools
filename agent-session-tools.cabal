@@ -64,6 +64,8 @@ extra-doc-files:
     docs/agents/process.md
     docs/agents/testing.md
     docs/agents/writing.md
+data-files:
+    docs/use/gate-and-ps.md
 
 library
   exposed-modules:
@@ -96,6 +98,7 @@ library
       AgentSessionTools.Cli.Internal.PullUpdate
       AgentSessionTools.Cli.Internal.Spec
       AgentSessionTools.Cli.Mutate
+      AgentSessionTools.Cli.Page
       AgentSessionTools.Cli.Pull
       AgentSessionTools.Cli.Threads
       AgentSessionTools.Cli.Transcript
@@ -172,6 +175,9 @@ library
       AgentSessionTools.Mutate.Internal.Plan
       AgentSessionTools.Mutate.Render
       AgentSessionTools.Mutate.Types
+      AgentSessionTools.Page
+      AgentSessionTools.Page.Render
+      AgentSessionTools.Page.Types
       AgentSessionTools.Private
       AgentSessionTools.Process
       AgentSessionTools.Process.Failure
@@ -247,6 +253,7 @@ library
       Console.AgentSessionTools.Command.Doctor
       Console.AgentSessionTools.Command.Gate
       Console.AgentSessionTools.Command.Mutate
+      Console.AgentSessionTools.Command.Page
       Console.AgentSessionTools.Command.Ps
       Console.AgentSessionTools.Command.Pull
       Console.AgentSessionTools.Command.Threads
@@ -353,6 +360,7 @@ test-suite agent-session-tools-test
       AgentSessionTools.LogTest
       AgentSessionTools.Mutate.DecisionsTest
       AgentSessionTools.MutateTest
+      AgentSessionTools.PageTest
       AgentSessionTools.PrivateTest
       AgentSessionTools.ProcessTest
       AgentSessionTools.ProfileTest

@@ -84,6 +84,20 @@ here, and each says where the repository checks it.
   character on average (about 30 KB over 20,000 characters). Checked
   by the two cut cases of
   `AgentSessionTools.PullTest`.
+- `page COMMAND` prints the `docs/use/` page of a command as the file
+  holds it, with no verdict line of its own: the page is the answer. It
+  reads the copy the tool ships, cabal's data files under the directory
+  `Paths_agent_session_tools.getDataDir` names (`package.yaml`'s
+  `data-files`), so a session reads a workflow without the repository;
+  it reads no profile and no checkout. `COMMAND` is one command's word
+  as the program's help lists it, a group's word naming the page of its
+  commands; the table of the commands with a page is `pageTable` in
+  `AgentSessionTools.Page`. A word with no page is a refusal, exit 3,
+  its stop line naming the commands with one, with `agent-session-tools
+  COMMAND --help` next; a page the tool could not read exits 6, naming
+  its path. `--json` prints the command's word, the page's file and the
+  text. Checked by `AgentSessionTools.PageTest`, whose table case ties
+  `pageTable` to the files under `docs/use/` both ways.
 - A refusal or an error is a line on stderr, the stop line (`Stop` in
   `AgentSessionTools.Render.Stop`, re-exported by `Render`, rendered once
   by `renderStop`), in this form:
@@ -259,7 +273,8 @@ coverage-gap note lists, a run of the built binary by hand, not a test
   `--bound SECS` takes 1 to 7200 (two hours, `longestBound`: the
   harness's REPL tool documents a command's timeout as at most 7200000
   ms), a bound at or over the ceiling being for a background command
-  alone, as `--bound`'s help says; more than 7200 is refused as a usage
+  alone, as the command's `docs/use/` page says (`--bound`'s help points
+  there, with no figure of a limit); more than 7200 is refused as a usage
   error (exit 2) naming 7200. Checked
   through the `Clock` effect: `.hlint.yaml` lets only
   `AgentSessionTools.Clock` call `threadDelay`, so a test runs every
@@ -446,32 +461,13 @@ What a poll of `gate wait` sees, the first row that fits winning:
   such clause and no fetch line follows; `scan` prints no other next
   command.
 
-  When the report ends in the `next:` fetch line:
-
-  1. Run it, then `scan` again.
-  2. When the fetch fails with git's `couldn't find remote ref`, read
-     `git ls-remote --heads origin`. When it lists no branch at all, the
-     remote is empty (a repository's first push). The `scratch` and hit
-     lines are then the branch's own and true: act on them. When it
-     lists branches but not the base, the
-     base's name is wrong: fix `default-base` (the profile's
-     `[repository]` table), then run `scan` again.
-  3. When the fetch runs and the clause remains, read `git rev-parse
-     --is-shallow-repository`. While it prints `true`, `origin` lacks the
-     history the clone's boundary needs (a clone of a fork whose `origin`
-     names the base): fetch it whole from the remote the clone's history
-     came from (`git fetch --unshallow <that remote>`), then `scan`
-     again, and never merge. Once it prints `false` and the clause
-     remains, the branch shares no history with its base (an orphan):
-     `git merge --allow-unrelated-histories 'origin/<base>'` gives it a
-     merge base (`git-merge(1)`, `--allow-unrelated-histories`), then
-     `scan` runs again.
-
-  The merge comes after the fetch and the shallow check, never before
-  them: in a shallow clone it makes a merge commit over history the
-  clone does not hold and silences the clause. Act on a `scratch`,
-  `commit` or `added` line only when the verdict names no missing merge
-  base, or when step 2 found the remote with no branch at all. `pr open`
+  The way out, when the report ends in the `next:` fetch line or names
+  no merge base with `origin/HEAD` (the steps in order, the merge's
+  place after the fetch and the shallow check, and when to act on a
+  `scratch`, `commit` or `added` line), is the section "When scan finds
+  no merge base" of `docs/use/scan.md`, its one home, which
+  `agent-session-tools page scan` prints; `scan`'s help and `pr open`'s
+  name it in one line. `pr open`
   refuses the same scratch files, and refuses on a missing merge base
   instead of counting every file (the pre-checks below). Without a
   `[scratch]` table no added file is checked.

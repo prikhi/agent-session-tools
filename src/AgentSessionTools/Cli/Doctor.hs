@@ -1,6 +1,7 @@
 {- | The @doctor@ and @scan@ specs: their help, the one exit list of each
 (the exits beyond 2 and 6, which every command shares), and the requests
-each makes per run.
+each makes per run; and the line naming the scan page ('scanPageLine'),
+which @pr open@'s help names too.
 -}
 module AgentSessionTools.Cli.Doctor
     ( doctor
@@ -9,11 +10,15 @@ module AgentSessionTools.Cli.Doctor
     , scanRequests
     , doctorExitHelp
     , scanExitHelp
+    , scanPageLine
     ) where
 
-import AgentSessionTools.Cli.Internal.Spec (Node, Spec (..), leaf)
+import System.Console.CmdArgs.Explicit (Help)
+
+import AgentSessionTools.Cli.Internal.Spec (Node, Spec (..), leaf, pageLine)
 import AgentSessionTools.Cli.Types (Command (..))
 import AgentSessionTools.Exit (Exit (..))
+import AgentSessionTools.Page.Types (UsePage (..))
 
 
 -- | @doctor@: the seven checks.
@@ -22,6 +27,7 @@ doctor =
     leaf
         Spec
             { name = "doctor"
+            , summary = "Check that this machine can run the tool in this checkout"
             , help =
                 "Run it first in a checkout, and when another command's error line names it. Check that this "
                     <> "machine can run the tool here: a profile matches the checkout's origin, gh is logged in, the "
@@ -44,6 +50,7 @@ scan =
     leaf
         Spec
             { name = "scan"
+            , summary = "Scan the tree and the branch's commits for private terms"
             , help =
                 "Scan for private terms: the tracked files on disk, the commit messages since the merge base "
                     <> "with the default branch, and the lines those commits added. Run it before a push. It "
@@ -72,8 +79,8 @@ scan =
                     <> "failed with couldn't find remote ref and git ls-remote --heads origin lists no branch at "
                     <> "all (a repository's first push); when it lists branches but not the base, fix "
                     <> "default-base, then scan again. The other cases (a clone still shallow after the fetch, a "
-                    <> "branch with no history shared with its base) and what to do in each are in the README's "
-                    <> "scan section."
+                    <> "branch with no history shared with its base) and what to do in each are on the page. "
+                    <> scanPageLine
             , exits = scanExitHelp
             , requests = scanRequests
             , stateFiles = "none"
@@ -82,6 +89,13 @@ scan =
             , arguments = ([], Nothing)
             , finish = \_ () -> Right Scan
             }
+
+
+-- | The line @scan@'s help and @pr open@'s name the scan page in: its
+-- section on a missing merge base, which holds the way out of the cases
+-- the helps leave to it.
+scanPageLine :: Help
+scanPageLine = pageLine ScanPage "When scan finds no merge base" "scan"
 
 
 -- | The requests one @doctor@ run makes: @gh auth status@, which checks

@@ -19,12 +19,14 @@ The same three layers at every level (the program, a command, a module):
    `Census` group (`Census.Scripts`, `Census.Commands`, over `Files`
    alone, the second through `Transcript`'s `sessionCommands`),
    `Commit` (over `Git` and `Files` alone, the one command that commits
-   chosen paths through `Git`) and `Mutate` (over `Git`, `Process`,
+   chosen paths through `Git`), `Mutate` (over `Git`, `Process`,
    `Files` and `Clock`, calling the `ps` command's function for the
    processes under its worktree: the one command that runs the suite,
    in a detached worktree of the checkout under the state dir, never in
    the checkout, each mutant's run bounded by a limit, a mutant being
-   one planned edit of one file) today; the
+   one planned edit of one file) and `Page` (over `Files` alone, the
+   `docs/use/` page of a command read from the tool's data directory)
+   today; the
    design's remaining groups when their tickets land): gather facts
    through the effects, decide with a pure function over the typed facts
    (a plan or a verdict), carry the plan out through effects, return a
@@ -157,6 +159,8 @@ The same three layers at every level (the program, a command, a module):
    - `mutantVerdict` and `mutateVerdict`, beside their sums in
      `Mutate.Types`: a mutant's verdict from its runs and a report's
      verdict;
+   - `pageFor` over `pageTable`, in the command's own module `Page`
+     (one table, no IO): which `docs/use/` page a command's word names;
    - `Profile.Pattern`, public, since the profile parses it and `checks`,
      `census`, `pr update` and `mutate` match by it: what a profile's
      pattern answers;

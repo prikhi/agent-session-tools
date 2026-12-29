@@ -23,12 +23,11 @@ import System.Console.CmdArgs.Explicit (Arg (..))
 import AgentSessionTools.Checks.Types
     ( CheckScope (..)
     , WriteMode (..)
-    , logTailLength
     , rerunPollBound
     , rerunPollSeconds
     )
 import AgentSessionTools.Cli.Internal.PullNumber (numberArgument, numberOf)
-import AgentSessionTools.Cli.Internal.Spec (Node, Spec (..), group, leaf, nonEmptyText, switch)
+import AgentSessionTools.Cli.Internal.Spec (Node, Spec (..), group, leaf, nonEmptyText, pageLine, switch)
 import AgentSessionTools.Cli.Types (ChecksStatusOptions (..), ClassifyOptions (..), Command (..), RerunOptions (..))
 import AgentSessionTools.Exit (Exit (..))
 import AgentSessionTools.GitHub.Checks (JobName (..))
@@ -36,6 +35,7 @@ import AgentSessionTools.GitHub.Effect.Activity (getChecksRequests)
 import AgentSessionTools.GitHub.Effect.RunWrites (rerunJobRequests)
 import AgentSessionTools.GitHub.Effect.Runs (getRunRequests)
 import AgentSessionTools.GitHub.Types (PullNumber, Seconds (..))
+import AgentSessionTools.Page.Types (UsePage (..))
 
 
 -- | @checks@: the three commands.
@@ -43,6 +43,7 @@ checks :: Node
 checks =
     group
         "checks"
+        "Read, classify and rerun the checks on a pull request's head"
         ( "The checks on a pull request's head: the required ones by default, a red check classified from its "
             <> "evidence before any rerun, and one rerun per workflow run and job name, guarded on the run's "
             <> "attempt (the number a rerun raises). Typical use: checks status N after a push and before a "
@@ -88,19 +89,14 @@ status =
     leaf
         Spec
             { name = "status"
+            , summary = "Print the head's required checks and whether they pass"
             , help =
-                "Run it after a push and before a merge on pull request N. Print the head's required checks by "
-                    <> "default: a verdict first (FAIL when a required check is red or the head conflicts with "
-                    <> "its base, WARN while a required check is pending or none is registered yet, else OK), "
-                    <> "then one line per required check: its bucket (pass, fail, cancel, pending, skipping), "
-                    <> "its name and its details page; a cancelled check is red, and a skipping required check "
-                    <> "counts as passing (the OK line reads 'pass or skip'). The next command follows on its "
-                    <> "own line: checks classify N after a red required check, git merge of the base for a "
-                    <> "conflicting head, watch N --wait for a pending head or one with no check yet, which waits "
-                    <> "for the change. "
-                    <> "--all adds the optional checks under their own heading, each red one with a job behind "
-                    <> "it followed by the classify command that names it. One request reads 100 checks; each "
-                    <> "further 100 adds one."
+                "Print the head's required checks: a verdict (OK, WARN while one is pending or none is "
+                    <> "registered, FAIL when one is red or the head conflicts with its base), then one line per "
+                    <> "check with its bucket, its name and its details page, then the next command on its own "
+                    <> "line. Run it after a push and before a merge on pull request N. One request reads 100 "
+                    <> "checks; each further 100 adds one. "
+                    <> pageLine ThreadsChecksAndWatchPage "The next command after each verdict" "checks"
             , exits = checksStatusExitHelp
             , requests = checksStatusRequests
             , stateFiles = "none"
@@ -121,30 +117,14 @@ classify =
     leaf
         Spec
             { name = "classify"
+            , summary = "Classify each red job from its evidence before any rerun"
             , help =
-                "Run it before any rerun or fix on a red check of pull request N. For each red required job, "
-                    <> "or for JOB alone (red whether required or not; JOB is the job's name as checks status "
-                    <> "lists it, in single quotes for the shell, as the tool's next: lines print it), read the "
-                    <> "job, its log, this workflow run's jobs and the newest completed runs of the workflow on "
-                    <> "the base branch, as many as the profile's [checks] recent-runs (a key the profile must "
-                    <> "set), and print a heading with its name, its class, its runner and the run's attempt, "
-                    <> "then the evidence: the failing step and its exit code, the base's buckets newest first "
-                    <> "(a skipping base run decides nothing), whether another job of the same matrix passed the "
-                    <> "step, and the log's last "
-                    <> show logTailLength
-                    <> " lines up to its last ##[error] line; a red check with no job behind it prints as "
-                    <> "'no job behind: <name>' (an app's check or a status context: nothing to rerun; its "
-                    <> "details page is the place to look). The classes, tried in this order with the first "
-                    <> "that fits winning: Stopped (cancelled, timed out, failed at startup or stale, which is "
-                    <> "GitHub's conclusion for a superseded check run), RunnerFailed (no step concluded), Setup "
-                    <> "(the failing step matches the profile's [checks] setup-steps), BaseRed (the base is red "
-                    <> "on the same job), Flaky (another job of the same matrix passed the step), Ours (the "
-                    <> "change's own failure), or Undecided where the evidence runs out before a clause can "
-                    <> "decide, with what it lacked; a rerun is allowed for Stopped, RunnerFailed, Setup and "
-                    <> "Flaky. The evidence is saved per run id and job name, in the state file, under the state "
-                    <> "dir that doctor prints, for rerun. The request count per run below is the floor, a head "
-                    <> "with no red job; each red job adds 2 (its job and its log) and each distinct run adds 3 "
-                    <> "plus recent-runs (the run, its jobs, the base's runs and each of their job lists)."
+                "Print, for each red required job or for JOB alone, a heading with its class (Stopped, "
+                    <> "RunnerFailed, Setup, BaseRed, Flaky, Ours or Undecided) and the evidence behind it, saved "
+                    <> "for rerun. Run it before any rerun or fix on a red check of pull request N; JOB is the job's "
+                    <> "name as checks status lists it, in single quotes for the shell. Each red job adds 2 "
+                    <> "requests, and each distinct run 3 plus the profile's [checks] recent-runs. "
+                    <> pageLine ThreadsChecksAndWatchPage "The classes and the evidence lines" "checks"
             , exits = classifyExitHelp
             , requests = classifyRequests
             , stateFiles = checksStateFileHelp
@@ -168,6 +148,7 @@ rerun =
     leaf
         Spec
             { name = "rerun"
+            , summary = "Rerun a red job once, after classify allows it"
             , help =
                 "Run it once, after classify, to rerun the red job JOB of pull request N with the jobs that "
                     <> "depend on it; another red job of the run is its own call (JOB is the job's name as "
@@ -260,7 +241,7 @@ checksStatusExitHelp :: [(Exit, String)]
 checksStatusExitHelp =
     [ (Done, "every required check passes or skips")
     , (SubjectFailed, "a required check is red, or the head conflicts with its base")
-    , (NotFinished, "a required check is pending, or none is registered yet (watch N --wait waits for the change)")
+    , (NotFinished, "a required check is pending, or none is registered yet")
     ]
 
 

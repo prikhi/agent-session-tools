@@ -85,11 +85,14 @@
   shell, `cabal test`.
 - The suite reads `.hlint.yaml`, `profiles/example.toml`,
   `agent-session-tools.cabal` (`MutateTest`'s `-threaded` case, the
-  mutate group below),
+  mutate group below), `README.md` (`CliTest`'s README case),
+  `docs/use/` (`PageTest`'s table case),
   `test/fixtures/github/`, `test/fixtures/transcript/` and `test/golden/`
   from the working directory;
   the flake's file set carries them, so the check sees the same files as
-  the dev shell.
+  the dev shell. `PageTest` also reads one page through cabal's data
+  directory (`Paths_agent_session_tools.getDataDir`), which a test run
+  points at the package's own directory, so the read is the same file.
 - The fake World (`test/AgentSessionTools/Fake.hs`): in-memory interpreters
   of the local effects (`Files`, `Process`, `Git`, `Clock`, `Log`) over one
   `World` record: a disk, the programs the fake machine has with their
@@ -373,7 +376,21 @@
   command, holds a character outside printable ASCII (the stop-line bullet
   of `docs/agents/cli.md`));
   `test/AgentSessionTools/HelpText.hs` reads the command words and the flags
-  from the program's own `--help`.
+  from the program's own `--help`, and a help's parts as rendered: its
+  description paragraph, its flag entries and a listing's lines (the
+  `Commands:` block of the program's help or of a group's help).
+- The help tests beside the laws' cases in `CliTest`: the help budget
+  holds each command's description paragraph and each flag entry within
+  two named constants, `descriptionLineBudget` and
+  `flagEntryLineBudget`, each with its reason and the measure it was set
+  from (the help is read whole on every call, so its length is a cost
+  paid per call), the helps over either listed in `knownLongHelps`,
+  which fails an entry once its help is within both (the
+  `knownLongLines` form); every listing shows one line per command; and
+  the README's command table has one row per top-level command of the
+  dispatch table, in its order, no cell past `readmeCellLength`, a
+  derived listing held to its source as the hpack check holds the
+  `.cabal` file, its cells parsed and never their words.
 - Hedgehog properties, beside the unit cases: an invocation rendered as
   arguments parses back to itself (`CliTest`); a success is no failure, and a
   rate-limited reply is rate limited for the stated time (`StatusTest`); any
@@ -932,6 +949,22 @@
   each against an independent spelling) cover scan's parts; the six
   wiring lines that feed `scan`, and the seven runs by hand that check
   them, are in the wiring bullet below.
+- The page group: `AgentSessionTools.PageTest` runs `page` on the fakes
+  over a fake disk holding a short page under a data directory: the
+  report and its golden (`page.json`), the text form the file's text,
+  every word of `pageTable` to its page, a word with no page refused
+  (exit 3, its stop line naming the commands with one and the command's
+  own help next), a page missing from the data directory (exit 6, its
+  path the stop line's site), the request count at 0 and the exit list
+  tied both ways; then the table against the tree (every page it names
+  is a file under `docs/use/`, a page on `pagesNotYetLanded` passing
+  while missing and failing once it lands; every file there a command's
+  page; every `UsePage` in the table; every word of it a top-level
+  command); and one real read, the shipped page through cabal's data
+  directory and the real `Files` interpreter. The wiring's own call of
+  `getDataDir` is a coverage gap no test closes; its receipt is one run
+  of the built binary (`nix build`, then `result/bin/agent-session-tools
+  page watch`).
 - The doctor group: `AgentSessionTools.DoctorTest` runs the command on
   the fakes through its public surface: every check's three outcomes in
   the checks' order, the one request counted against the fake's program
@@ -1162,7 +1195,7 @@
   the six gate lists, `psExitHelp`, `threadsExitHelp`, the three checks
   lists, `watchExitHelp`, the five pr lists, `usageExitHelp`,
   `turnsExitHelp`, `scriptsExitHelp`, `commandsExitHelp`,
-  `commitExitHelp` and `mutateExitHelp`, in the
+  `commitExitHelp`, `mutateExitHelp` and `pageExitHelp`, in the
   command's spec module, or in its group's counts module, which the spec
   module re-exports: the pr lists in `Cli.Internal.PullCounts`) is tied
   by tests to the help it prints and to

@@ -33,6 +33,7 @@ mutate =
     leaf
         Spec
             { name = mutateWord
+            , summary = "Prove a test can fail: run the suite under each planned edit"
             , help =
                 "Run it after writing a test, to prove the test can fail: each mutant of FILE (a planned edit of "
                     <> "one file: a name, the file, the text to replace, its replacement) is applied in a worktree of "
