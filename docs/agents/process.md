@@ -1224,8 +1224,11 @@ queues (above) says.
       against the theorem, above) in the same close (the first audit, when
       a milestone's close ran it, was missed for want of this read: the
       entry "The first milestone audit, one ticket late").
-- [ ] At a sweep run's close, the audit (the Words list of `AGENTS.md`),
-      written as an entry in `docs/agents/decisions.md`, over the window
+- [ ] At the close of the Debt cadence's run (the run the pickup draws
+      from the Debt milestone every third run: a sweep run, else the
+      milestone's Ready ticket as a ticket run; the Debt cadence paragraph
+      above), the audit (the Words list of `AGENTS.md`), written as an
+      entry in `docs/agents/decisions.md`, over the window
       since the last audit's entry (the newest entry of the log that is
       an audit, its title saying so, as the title "The first milestone
       audit, one ticket late" does): from the merge on the base branch of

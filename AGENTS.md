@@ -197,8 +197,9 @@ Words these docs use, each defined once:
   close and runs the theorem read (the item Tickets against the theorem
   of the close checklist in `docs/agents/process.md`).
 - The audit: the entry in `docs/agents/decisions.md` that a project
-  session's sweep run writes at its close, reading the counts and the
-  receipts since the last audit's entry, so that a count that does not
+  session writes at the close of the Debt cadence's run (the Debt
+  cadence paragraph of the close checklist in `docs/agents/process.md`),
+  reading the counts and the receipts since the last audit's entry, so that a count that does not
   fall shows a loop that does not catch its class; its window and what
   it holds are the audit item of the close checklist in
   `docs/agents/process.md`, and a session whose work is an issue runs

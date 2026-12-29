@@ -13274,23 +13274,25 @@ for the change (the owner's second word). Doubt: the change rode a
 closed review round and was read by no reader of its own; the next
 round under it is its receipt.
 
-## 2026-12-29: The audit runs at every sweep run's close, over the window since the last audit
+## 2026-12-29: The audit runs at the close of the Debt cadence's run, over the window since the last audit
 
 Supersedes, in part: the entry "The first milestone audit, one ticket
 late" (its loop, the close checklist's milestone item as the audit's
-trigger, now a sweep run's close; the milestone item stays, for the
-theorem read); the answer added to the Doubts of the entry "How the
-project governs itself" (the milestone item as the audit's trigger; its
-rule, that a duty needs its trigger on the path a session walks, stands,
-since a sweep run's close is on that path); and the entry "Every ticket
+trigger, now the close of the Debt cadence's run; the milestone item
+stays, for the theorem read); the answer added to the Doubts of the
+entry "How the project governs itself" (the milestone item as the
+audit's trigger; its rule, that a duty needs its trigger on the path a
+session walks, stands, since the close of the Debt cadence's run is on
+that path); and the entry "Every ticket
 filed carries a priority, a size and its blockers as blocking
 relations, and the pickup reads the priority before the number" (its
 placement across the milestone's closed tickets, now across the tickets
 closed in the window).
 
 The audit item of the close checklist (`docs/agents/process.md`) now
-runs at every sweep run's close, the third run of the Debt cadence,
-over the window since the last audit's entry: the pull requests merged
+runs at the close of the Debt cadence's run, the pickup's every third
+run, a sweep run or the Debt milestone's ticket as a ticket run, over
+the window since the last audit's entry: the pull requests merged
 after the merge that added that entry, of either queue, and the tickets
 completed after it, the entry naming its window's bounds. It ran before
 at the ticket close that brought a milestone to 100%. The milestone
@@ -13315,13 +13317,38 @@ cadence (at every sweep run's close, every third run) instead of at
 100%, over the window since the last audit; a milestone's 100% close
 still runs the theorem read, but the audit no longer waits for it. The
 first one is overdue, so the next session runs it first." The owner's
-next word, "try it", is the ruling. The overdue audit runs in this
-change, as the next entry, on that word and outside the cadence: this
-run is a ticket run (a change with neither ticket nor issue, by the
-tiers paragraph), so the audit item's trigger does not fire here. So
-the first audit's refusal of "an audit left for a fresh session" holds:
-the evidence is one read away, and the next audit, at the next sweep
-run's close, takes its window from that entry.
+next word, "try it", is the ruling. The page's words differ from the
+proposal's parenthetical, "at every sweep run's close, every third
+run": the two are not the same run when no sweep ticket is Ready (the
+Debt cadence paragraph then takes the milestone's Ready ticket as a
+ticket run), and the cadence, every third run, is the substance the
+owner ruled on, so the page names the cadence's run whatever its tier.
+The overdue audit runs in this change, as the next entry, on that word
+and outside the cadence: this run is a ticket run (a change with
+neither ticket nor issue, by the tiers paragraph) and not the Debt
+cadence's run, so the audit item's trigger does not fire here. So the
+first audit's refusal of "an audit left for a fresh session" holds: the
+evidence is one read away, and the next audit, at the close of the next
+Debt cadence run, takes its window from that entry.
+
+The builder template of `docs/agents/briefs.md` now gives a lane whose
+write set holds no module, and whose ripples reach none (a pages lane,
+an entries lane), the doc lint alone as its dev loop: its dev-loop
+sentence says so, its BLOCKED line takes the doc lint on the untouched
+tree under the same log name, its mend reruns the doc lint alone, and
+the reasons after the template say why; the flake check whole stays
+every lane's gate. The entry "A second wording sweep: two hundred and
+twenty-six lines, two hundred and twenty-three applied by four lanes,
+twenty sites widened, three left out" left that, in its Doubts, as "the
+next process change's call", and this is the next process change, so it
+is taken here. The receipts: that sweep's three pages lanes, green on
+the lint and the flake check (its Doubts), and this change's own page
+lane, each running the doc lint alone as a ledgered deviation from the
+template's line, under the gate-matching bullet of the Git and gates
+law of `AGENTS.md` ("a doc change runs the doc lint"); a deviation the
+law's own reading makes on every pages lane is the template's gap, not
+the lanes'. The suite's steps, `hpack` and `nix fmt` stay the loop of a
+lane with a module.
 
 Reason: the trigger did not fire while the project filed. One audit has
 run since the project began, the first, merged on 2026-12-17 as pull
@@ -13329,9 +13356,8 @@ request 2, and twenty-nine pull requests merged after it, numbers 3 to
 122, with no audit (this run's file of merged pull requests, the one
 the readings table's first command saves:
 `jq '[.[] | select(.number >= 3)] | length'` over it prints 29). The
-four milestones read 100%, 34%,
-69% and 4% in the tracker on 2026-12-29, the first being the one the
-first audit covered. The filing rule (the entry "Two run tiers, a
+four milestones read 100%, 34%, 69% and 4% in the tracker on
+2026-12-29, the first being the one the first audit covered. The filing rule (the entry "Two run tiers, a
 filing rule for small findings, the theorem read at milestone closes,
 and a shipped design section stops being patched") files a close's
 larger findings as tickets, and the three open milestones took one at
@@ -13375,12 +13401,13 @@ Doubts: a cadence window holds about three pull requests, thin for the
 per-row rule, which two windows decide, beside the first audit's own
 doubt ("one window of two receipts is thin for the per-row rule"), so
 the next two audits read the rule's verdicts as a signal; the audit
-lengthens a sweep run's close, which the time table's close stage shows
-and the next audit's wall-time bullet reads; a Debt run that finds no
-sweep ticket Ready takes a ticket at the tier its kind gives, a ticket
-run, so that cadence writes no audit and runs no theorem read, and the
-next sweep run's window spans two cadences; the last audit's entry is
-found by its title, the session reading which title says its entry is
+lengthens the close of the Debt cadence's run, which the time table's
+close stage shows and the next audit's wall-time bullet reads; the
+theorem read keeps its trigger, a milestone's close and a sweep run's
+close (the item Tickets against the theorem, outside the owner's word),
+so a Debt cadence run that is a ticket run writes the audit and runs no
+theorem read, a gap left for the next process change; the last audit's
+entry is found by its title, the session reading which title says its entry is
 an audit (this entry's title names the audit and is no audit), and no
 check ties the two; the design document's process section still names
 the milestone trigger and is not patched here, as the two process
@@ -13388,11 +13415,11 @@ changes before this one (the one-home change of 2026-12-25 and the
 re-pass rule of 2026-12-28) patched no design text, so that section
 lags the pages by every process change since 2026-12-20, and the close
 checklist's Tickets item is where a close judges whether to file it;
-the second wording sweep's doubt, that whether the builder template
-carries a per-kind dev loop is the next process change's call, is not
-taken here, the template being outside this change: this change's page
-lane ran the doc lint alone under the gate-matching bullet, as that
-sweep's pages lanes did, a second receipt for that call.
+the docs-only dev loop's receipts are pages lanes' (this change's page
+lane wrote an entry beside its pages), so a lane whose write set is an
+entry alone, which the template's clause also covers, has not yet run
+it.
 
-Checked by: the close checklist's audit item (its trigger), read at
-every sweep run's close; the next audit's entry.
+Checked by: the close checklist's audit item (its trigger), read at the
+close of every Debt cadence run; the next audit's entry; for the dev
+loop, the builder brief's BLOCKED and Gate lines, read by every lane.
