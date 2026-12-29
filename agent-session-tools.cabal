@@ -178,6 +178,7 @@ library
       AgentSessionTools.Mutate.Render
       AgentSessionTools.Mutate.Types
       AgentSessionTools.Page
+      AgentSessionTools.Page.Internal.Table
       AgentSessionTools.Page.Render
       AgentSessionTools.Page.Types
       AgentSessionTools.Private
@@ -362,6 +363,7 @@ test-suite agent-session-tools-test
       AgentSessionTools.LogTest
       AgentSessionTools.Mutate.DecisionsTest
       AgentSessionTools.MutateTest
+      AgentSessionTools.Page.DecisionsTest
       AgentSessionTools.PageTest
       AgentSessionTools.PrivateTest
       AgentSessionTools.ProcessTest

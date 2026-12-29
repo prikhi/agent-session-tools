@@ -2,8 +2,9 @@
 ('CommandWord', with its parse 'parseCommandWord'); the @docs/use/@ pages
 the tool ships ('UsePage', with each one's file 'usePageFile'); the
 report ('PageReport') with its exit function 'pageExit' beside it; why
-@page@ refused ('PageRefusal') with 'pageRefusalExit'; and why it
-stopped after the refusal's check ('PageError') with 'pageErrorExit'.
+@page@ refused ('PageRefusal', its word and its 'NoPageReason') with
+'pageRefusalExit'; and why it stopped after the table named the page
+('PageError') with 'pageErrorExit'.
 -}
 module AgentSessionTools.Page.Types
     ( CommandWord (..)
@@ -13,6 +14,7 @@ module AgentSessionTools.Page.Types
     , PageReport (..)
     , pageExit
     , PageRefusal (..)
+    , NoPageReason (..)
     , pageRefusalExit
     , PageError (..)
     , pageErrorExit
@@ -101,14 +103,29 @@ pageExit :: PageReport -> Exit
 pageExit _ = Done
 
 
--- | Why @page@ refused before any read: the command's word names no
--- command with a @docs/use/@ page; the word, as given.
-newtype PageRefusal = NoPageFor {unNoPageFor :: CommandWord}
+-- | Why @page@ refused before any read: the command's word, as given, and
+-- why it names no page.
+data PageRefusal = PageRefusal
+    { command :: CommandWord
+    -- ^ The command's word, as given.
+    , reason :: NoPageReason
+    -- ^ Why the word names no page.
+    }
     deriving stock (Eq, Show)
 
 
+-- | Why a word names no @docs/use/@ page.
+data NoPageReason
+    = -- | No command of the program's listing has the word (a leaf's word,
+      -- such as @status@, among them).
+      NotACommand
+    | -- | A command of the listing has the word and no page.
+      CommandWithoutPage
+    deriving stock (Eq, Show, Bounded, Enum)
+
+
 -- | A refusal is 'Refused': nothing was read, and the stop line names the
--- commands with a page and the command whose help to read instead.
+-- commands with a page and the command to run next.
 pageRefusalExit :: PageRefusal -> Exit
 pageRefusalExit _ = Refused
 
@@ -119,7 +136,7 @@ newtype PageError = PageUnread {unPageUnread :: FileFailure}
     deriving stock (Eq, Show)
 
 
--- | A page the tool could not read is 'Unreachable': a file it was told
--- to read.
+-- | A page the tool could not read is 'Unreachable': a file the tool
+-- ships, which the install lacks or the account cannot read.
 pageErrorExit :: PageError -> Exit
 pageErrorExit _ = Unreachable

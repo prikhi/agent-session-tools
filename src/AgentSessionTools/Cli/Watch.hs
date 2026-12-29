@@ -1,8 +1,9 @@
-{- | The @watch@ spec: its help, cut to the contract (what it prints, when
-to run it, its page, its flags, its exits, its cost and its state file;
-the wake rules, the figures and the way to call a wait are on the page),
-its one exit list, its request count, and its state file as the help
-names it ('watchStateFileHelp'). The
+{- | The @watch@ spec: its summary and its help, cut to what it prints, its
+next line, when to run it, its cost, its page, its flags, its exits and
+its state file (the wake rules, the first window's length, the body's
+cut in text and how to call a wait are on the page), its one exit list,
+its request count, and its state file as the help names it
+('watchStateFileHelp'). The
 choices here: the numbers are the spec's rest argument (watch has no
 positional one), zero or more, each through the shared pull number
 parser; @--since TIME@ is RFC 3339 with a zone (@Z@ or an offset),
@@ -48,7 +49,6 @@ import AgentSessionTools.Watch.Types
     , WaitSettings (..)
     , WakeRule (..)
     , parseWakeRule
-    , wakeRuleHelp
     , wakeRuleName
     )
 
@@ -59,15 +59,17 @@ watch =
     leaf
         Spec
             { name = "watch"
-            , summary = "Print what changed on your pull requests since the last poll"
+            , summary = "Print what changed on pull requests N, or on yours by default"
             , help =
                 "Print what changed on the pull requests N... (none given: the logged-in user's open pull "
                     <> "requests of this repository) since each one's last poll, or over a fixed window back on its "
-                    <> "first: a verdict, then per pull request one line per item in time order (comment, edited, "
-                    <> "review, line, thread, head, checks, mergeable, behind, closed, merged, reopened). Run it after "
-                    <> "a push, before a reply, or instead of polling by hand. Each poll costs one request per "
-                    <> "watched pull request, plus one per further 100 items of one. "
-                    <> pageLine ThreadsChecksAndWatchPage "The wake rules" "watch"
+                    <> "first: OK (WARN on the bound), then per pull request one line per item in time order "
+                    <> "(comment, edited, review, line, thread, head, checks, mergeable, behind, closed, merged, "
+                    <> "reopened), and pr update N after a behind or conflicting item. Run it after a push, before a "
+                    <> "reply, or instead of polling by hand. A poll costs one request per pull request, one more per "
+                    <> "further 100 items of one, and with no N one per 100 open pull requests for the search; the "
+                    <> "figure below is one pull request polled once. Its docs/use page is "
+                    <> pageLine ThreadsChecksAndWatchPage "What a first poll prints" "watch"
             , exits = watchExitHelp
             , requests = watchRequests
             , stateFiles = watchStateFileHelp
@@ -84,27 +86,24 @@ watch =
                     withSinceFlag
                 , switch
                     ["wait"]
-                    ( "Poll every poll-seconds of the profile's [watch] table until an item wakes the wait, nothing "
+                    ( "Poll every [watch] poll-seconds until an item not yet reported wakes the wait, nothing "
                         <> "watched is open, or the bound elapses (exit 4; call again)"
                     )
                     withWait
                 , valued
                     ["bound"]
                     "SECS"
-                    ("With --wait: " <> boundHelp "watch")
+                    (boundHelp "watch" <> "; needs --wait")
                     parseBoundFlag
                     withBound
                 , valued
                     ["wake"]
                     "RULE"
-                    ( "With --wait: "
-                        <> decisions
-                        <> " (the default: the items an agent acts on, the required checks all passing or one newly "
-                        <> "red among them) or "
+                    ( decisions
+                        <> " (the default) or "
                         <> everyEvent
-                        <> " ("
-                        <> T.unpack (wakeRuleHelp EveryEvent)
-                        <> ")"
+                        <> "; needs --wait; only required checks are watched; what each wakes on: the page's section "
+                        <> "The wake rules"
                     )
                     parseWake
                     withWake
@@ -243,5 +242,8 @@ watchRequests = getActivityRequests
 watchExitHelp :: [(Exit, String)]
 watchExitHelp =
     [ (Done, "the report printed")
-    , (NotFinished, "the bound elapsed first (the held news printed, the state saved; call again)")
+    ,
+        ( NotFinished
+        , "the bound elapsed first (the news that did not wake the wait printed, the state saved; call again)"
+        )
     ]

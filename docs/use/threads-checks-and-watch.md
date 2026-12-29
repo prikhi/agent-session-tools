@@ -17,8 +17,8 @@ line. In a file's name below, `<pr>` is a pull request's number, which
 the commands take as `N`. Each command's exit code is on the line after
 its output. The line `agent-session-tools: state written: ...` is on
 stderr, the rest on stdout. No command here names `--profile`, since a
-profile names the checkout's origin; give `--profile NAME` where none
-does.
+profile names the checkout's origin; give `--profile NAME` when no
+profile names the checkout's origin.
 
 ## One session, start to end
 
@@ -26,7 +26,7 @@ The pull request's first commit added two trailing spaces to a README
 line, which the doc lint allows, so its check passed. Its second commit
 marked a README bullet with an asterisk, which the lint refuses, so its
 check failed; its third commit restored the dash. The waits use a bound
-of 540, a foreground call's (How to call a wait, below), and one uses
+of 540, the bound a foreground call uses (How to call a wait, below), and one uses
 30, so the page shows a wait that hits its bound.
 
 Right after the first push the check is still running: `WARN`, exit 4,
@@ -59,7 +59,8 @@ The second commit was then pushed, and this wait
 woke on its red. The `head` item names the move; the two `pending`
 items did not wake the wait, so they were held and print with the
 report; the `fail` summary with `new red: check` woke it. Exit 0, and no
-next line: a wait that wakes prints none.
+resume line: a wait that wakes prints none, its one next line being
+`pr update N` after a `behind` or `CONFLICTING` item.
 
 ```
 $ agent-session-tools watch 124 --wait --bound 540
@@ -86,7 +87,8 @@ exit: 1
 Classify reads the red job's evidence and names its class. Here it is
 `Ours`, the change's own failure: a step failed, the base's newest five
 runs of the job passed, no other job of a matrix passed the step, and
-the log's tail ends at the lint's three errors. The evidence is saved
+the log's tail, which runs to the job's last `##[error]` line, holds the
+lint's three errors. The evidence is saved
 for `checks rerun`, which refuses a rerun of an `Ours`.
 
 ```
@@ -381,8 +383,8 @@ keeps it whole.
 - News that does not wake the wait is held: kept unprinted, and printed
   with the report that ends the wait, on the wake, on the bound, or
   when no watched pull request is open (the Words list of `AGENTS.md`,
-  Held). The `head` and `pending` items of the two waits above were
-  held.
+  Held). Every wait above held the items that did not wake it, such as
+  the `head` and `pending` items of the second.
 - Each item prints once. The state keeps a mark for each item reported
   and a baseline of what the last poll saw, and a change against the
   baseline is the news (the Words list of `AGENTS.md`, A mark and A
@@ -405,8 +407,9 @@ keeps it whole.
   `watch` reports news and `checks status` judges the checks
   (`docs/agents/cli.md`, Waiting): read `checks status N` for the
   checks as they stand.
-- A wait that wakes prints no next line. To wait again, run the same
-  command again.
+- A wait that wakes prints no resume line; its one next line is
+  `pr update N`, after a `behind` or a `CONFLICTING` item. To wait
+  again, run the same command again.
 - On the bound the wait exits 4: the held news prints under the `WARN`
   verdict, the state is saved, and the next line resumes the same wait
   with the call's `--bound` (`docs/agents/cli.md`, Waiting).
@@ -428,7 +431,7 @@ tool timeout), with `watch`'s own next line:
 1. In the foreground, set the tool call's timeout to 600000 ms, and
    wait with `--bound 540` or with no `--bound`, which waits the
    profile's `[watch] bound-seconds` (540 in the example profile; a
-   value of 600 or more is refused, exit 2). Exit 4 means the bound
+   `[watch] bound-seconds` of 600 or more is refused, exit 2). Exit 4 means the bound
    elapsed: call the `next:` line, whole, the same way; it carries the
    call's `--bound`. A bound under 600 must leave room for the last
    poll's reads: 540 leaves 60 s, room for reads that answer. A read
@@ -439,12 +442,13 @@ tool timeout), with `watch`'s own next line:
    saved before (`docs/agents/cli.md`, Waiting).
 2. For a longer wait, make one background call: `--bound` from 600 up
    to 7200 (two hours; more is refused, exit 2), run as a Bash call with
-   `run_in_background`, or as a command of the harness's REPL tool given
+   `run_in_background`, or as a command of the harness's REPL tool (a
+   second tool of the harness that runs commands, beside the Bash tool) given
    a timeout of a few seconds, past which the harness moves it to the
    background. The harness tells the session when it ends, and the
    report's verdict is the first line of its output. Its `next:` line
    carries the same `--bound`, so run it in the background again.
-3. The last wait before the bound is the rest of the bound, timed from
+3. The last pause between polls before the bound is the rest of the bound, timed from
    the end of the poll's reads, so the report comes when the bound has
    elapsed.
 
@@ -532,6 +536,10 @@ rerun already recorded, or the run still in progress.
 
 ## The next command after each verdict
 
+`checks status` prints each check's bucket: `pass`, `fail`, `cancel`,
+`pending` or `skipping`; a `cancel` on a required check is red, and a
+skipping required check passes.
+
 | after | the tool's next line | then |
 | --- | --- | --- |
 | `checks status`: `OK`, exit 0 | none | merge, or go on |
@@ -570,6 +578,6 @@ rerun already recorded, or the run still in progress.
   `[checks]` table is the classes section's. Where the profile lives,
   and how one is picked: `docs/use/gate-and-ps.md`, Where the files
   are.
-- The three commands read GitHub through gh, so `doctor`'s gh lines
+- The three commands read GitHub with the token gh holds, so `doctor`'s gh lines
   (`gh present`, `gh logged in`, `token readable`) matter to them, and
   `watch` and `checks classify` write under `<state-dir>`.

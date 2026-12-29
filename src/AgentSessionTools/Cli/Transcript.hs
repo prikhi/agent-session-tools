@@ -1,5 +1,6 @@
 {- | The @transcript@ group's specs: @usage@ and @turns@, each with its
-help, its exit list and its request count (none), and the one text each
+summary, its help, its exit list and its request count (none), and the
+one text each
 stop line names the command by ('usageCommand', 'turnsCommand'). The
 choices here: @SESSION@ goes through the shared session parse
 ('parseSessionRaw': an id, or a path when it holds a @/@ or ends in

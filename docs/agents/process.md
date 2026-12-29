@@ -1258,8 +1258,11 @@ queues (above) says.
       not against the sessions. The audit holds:
   - the numbers: the module count and the median size (counted, no
     budget: a signal), the largest size against the size limit, fan-in
-    against its limit, command words and flags against their budgets (each
-    limit and budget a named constant in `ModuleRulesTest`); lines of
+    against its limit, command words and flags against their budgets,
+    each help's description paragraph and flag entries against the help
+    budgets with the length of `knownLongHelps` (each limit and budget a
+    named constant: the help budgets and the list in `CliTest`, the rest
+    in `ModuleRulesTest`); lines of
     `AGENTS.md` and of each topic file in `docs/agents/`, each against
     its budget, 650 lines per page (the page budget item above), since
     each is one reader's whole read (not

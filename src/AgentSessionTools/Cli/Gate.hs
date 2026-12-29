@@ -1,6 +1,7 @@
 {- | The @gate@ group's specs: @launch@, @run@ (internal: the supervisor
 @launch@ starts), @wait@, @status@, @log@ and @forget@, each with its
-help, its exit list and its request count (none), and the state file
+summary, its help, its exit list and its request count (none), and the
+state file
 the gate commands keep, as the help names it ('gateStateFileHelp').
 The @ps@ spec sits beside the group, as "AgentSessionTools.Cli.Doctor"
 holds @scan@ beside @doctor@: a lone command's spec joins the module of
@@ -30,11 +31,22 @@ import System.Console.CmdArgs.Explicit (Arg (..))
 
 import Data.Text qualified as T
 
-import AgentSessionTools.Cli.Internal.Spec (Node, Parse, Spec (..), boundHelp, group, leaf, parseBoundFlag, valued)
+import AgentSessionTools.Cli.Internal.Spec
+    ( Node
+    , Parse
+    , Spec (..)
+    , boundHelp
+    , group
+    , leaf
+    , pageLine
+    , parseBoundFlag
+    , valued
+    )
 import AgentSessionTools.Cli.Types (Command (..), GateCommandOptions (..), WaitOptions (..))
 import AgentSessionTools.Exit (Exit (..))
 import AgentSessionTools.Gate.Types (GateName, parseGateName, tailLength)
 import AgentSessionTools.GitHub.Types (Seconds)
+import AgentSessionTools.Page.Types (UsePage (..))
 import AgentSessionTools.Process (Argv (..))
 
 
@@ -98,7 +110,7 @@ run =
     leaf
         Spec
             { name = "run"
-            , summary = "Internal: the supervisor gate launch starts"
+            , summary = "Internal: the supervisor that gate launch starts"
             , help =
                 "Internal: the supervisor that gate launch starts detached. Write the log's header, run CMD "
                     <> "with its output appended to the log, write the record, wait, end the log with EXIT=<code> "
@@ -126,7 +138,8 @@ wait =
                     <> "(its supervisor gone with no EXIT line), the seconds since the launch and the last "
                     <> show tailLength
                     <> " lines; still running after the bound (the profile's [gate] bound-seconds, or --bound), "
-                    <> "exit 4; call again to resume."
+                    <> "exit 4; call again to resume. Its docs/use page is "
+                    <> pageLine GateAndPsPage "The three rules under a tool timeout" "gate"
             , exits = waitExitHelp
             , requests = gateRequests
             , stateFiles = gateStateFileHelp

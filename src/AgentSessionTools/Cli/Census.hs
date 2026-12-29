@@ -1,5 +1,6 @@
 {- | The @census@ group's specs: @scripts@ and @commands@, each with its
-help, its exit list and its request count (none), and the command name
+summary, its help, its exit list and its request count (none), and the
+command name
 each stop line prints ('scriptsCommand', 'commandsCommand'). The
 choices here: @[DIR]@ is a path, refused when empty with the words
 @DIR is a directory's path, not an empty name@ ('parseDirectory');

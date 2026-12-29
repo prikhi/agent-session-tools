@@ -273,7 +273,7 @@ read its file too, where the rules and facts of that topic live.
 | the layers; a module; an effect and its interpreters; a failure, error or refusal type; a module's header | `docs/agents/architecture.md` | `src/`, `app/`, `.hlint.yaml`, `test/ModuleRulesTest.hs`, `docs/agents/architecture.md` |
 | a command's flags, its output, its messages, its exit codes, how it waits, a write, or a state file | `docs/agents/cli.md` | `src/`, `app/`, `docs/use/`, `README.md`, `profiles/`, `.githooks/`, `.github/`, `docs/agents/cli.md` |
 | a haddock, a name, a comment, a doc | `docs/agents/writing.md` | every path |
-| a test case; a fake interpreter; a fixture or a golden | `docs/agents/testing.md` | `test/`, `.hlint.yaml`, `profiles/`, `package.yaml`, `flake.nix`, `docs/agents/testing.md` |
+| a test case; a fake interpreter; a fixture or a golden | `docs/agents/testing.md` | `test/`, `.hlint.yaml`, `profiles/`, `README.md`, `docs/use/`, `package.yaml`, `flake.nix`, `docs/agents/testing.md` |
 | starting or closing a run: the pickup and the handoff, the review round, the pull request body, the close | `docs/agents/process.md` | every change |
 | a brief: the text a session hands an agent it delegates to, a builder lane (which edits the tree) or a reader (which reviews it) | `docs/agents/briefs.md` | this file, `docs/agents/briefs.md`, `docs/agents/process.md` |
 | a practice, a limit, a row or a line of this file or of `docs/agents/` | `docs/agents/decisions.md`, then add your entry there | this file, `docs/agents/` |
@@ -322,8 +322,11 @@ profile, the suite's fixture (testing) and every key a command reads
 `test/ModuleRulesTest.hs`, inside `test/`, marks architecture too, since
 it holds the module rules. `docs/use/` marks cli, since its pages show a
 command's output, exits and workflow to the sessions that use it, and
-`README.md` marks cli, since its command table says what each command
-answers and where to read on, one row per command of the dispatch table. `AGENTS.md` and `docs/agents/process.md` mark the briefs
+testing, since the suite reads them (`PageTest`,
+`Page.DecisionsTest`); `README.md` marks cli, since its command table
+says what each command answers and where to read on, one row per
+top-level command of the program's help (`programCommands`), and
+testing, since `CliTest`'s README case reads it. `AGENTS.md` and `docs/agents/process.md` mark the briefs
 page, since its templates quote this file's laws and the process page's
 rules. `.github/` marks cli, since CI runs `scan`. `package.yaml` and
 `flake.nix` mark testing, since the testing page holds the suite's stanza
@@ -843,7 +846,10 @@ The rules in full, with the exit table, are in `docs/agents/cli.md`.
 - Nothing internal in the tree: no internal hostname, company name,
   repository `owner/name`, check name, bot login, ticket id or person, in code,
   tests, fixtures, docs, commit messages or examples; every such value is
-  profile data on the machine.
+  profile data on the machine; the one exception: a `docs/use/` page's
+  quoted output may keep the tool's own public repository's name, its
+  owner's login and its check names, since the repository is public and
+  the README's Install section names it.
 
 Checked by: the render tests; one test case per output law; `scan`.
 
@@ -961,7 +967,8 @@ leaves are under `Pull`).
     module's map entry;
   - for a new top-level command, a row in the README's command table
     (the command, the question it answers, where to read on), which
-    `CliTest`'s README case holds to the dispatch table.
+    `CliTest`'s README case holds to the program's top-level commands
+    (`programCommands`).
 - An endpoint (a new read of the API): a constructor in one of the effects
   under `AgentSessionTools.GitHub.Effect.*` (`Pulls`, `Activity`), or a new
   one; its case in the real interpreter over
@@ -1020,10 +1027,14 @@ leaves are under `Pull`).
   the docs. A builder lane whose write set is Markdown files alone (the
   pages of `AGENTS.md` and `docs/agents/`, `docs/use/`, `README.md` and
   the decisions log's entries) runs `markdownlint-cli2` alone as its dev
-  loop. It also runs `hpack`, and reads the `.cabal` diff, whenever it
-  adds, removes or renames a file under `package.yaml`'s globs, since the
+  loop. A lane whose Markdown files include a `docs/use/` page or
+  `README.md` also runs the build and the suite, since the suite reads
+  both (`PageTest` and `Page.DecisionsTest`, `CliTest`'s README case). It
+  also runs `hpack`, and reads the `.cabal` diff, whenever it adds,
+  removes or renames a file under `package.yaml`'s globs, since the
   `extra-doc-files` key lists `AGENTS.md` and `docs/agents/*.md` and the
-  `.cabal` file names each page. The flake check whole stays its gate, as
+  `data-files` key `docs/use/*.md`, and the `.cabal` file names each
+  page. The flake check whole stays its gate, as
   every lane's; every other lane keeps the whole loop.
 - The pre-push hook (`.githooks/pre-push`) runs `scan` (the private-terms
   scan over the tracked files and the commits about to leave, their messages

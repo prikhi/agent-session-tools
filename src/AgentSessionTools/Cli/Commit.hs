@@ -1,4 +1,5 @@
-{- | The @commit@ spec: its help, its exit list, its request count (none)
+{- | The @commit@ spec: its summary, its help, its exit list, its request
+count (none)
 and the command's text a stop line prints ('commitCommand'). The
 choices here: @--message-file FILE@ is required, a path not empty;
 @PATH...@: each word that is neither a flag nor a flag's value is a

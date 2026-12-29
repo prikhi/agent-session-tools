@@ -13621,116 +13621,197 @@ Refused: retiring or mechanizing a review row on this window (two windows decide
 
 Doubts: the first cadence window is twelve days and twenty-nine receipts, where the next will be about three, so the per-row rule's two windows are unlike in size; each cell's class is one reader's hand reading, and the reader names the readings a second hand might make otherwise (a list of taught nouns read as blank, a "(count 0)" read as zero); the close share depends on which rows count as the close, which is why it is given two ways; the wall-time sums count overlapping rows as written, so a wall-clock span would be smaller, and the first pair against the rubric holds by two minutes of a subtraction of clock spans.
 
-## 2026-12-29: The reading commands get a usage page from a staged pull request, their helps are cut to the contract under a budget, every listing shows one line per command, `page` prints a shipped page, and the README and the repository description say the purpose
+## 2026-12-29: Threads, checks and watch get a usage page from a staged pull request, their helps are cut to the contract under a budget, every listing shows one line per command, `page` prints a shipped page, and the README and the repository description say the purpose
 
-`docs/use/threads-checks-and-watch.md` shows one session's `threads`,
-`checks status`, `checks classify`, `watch` and `watch --wait` on pull
-request #124 of this repository, which the session opened for the page
-and closes unmerged once the change merges: no earlier pull request of
-this repository had a review thread, and no check of it had ever been red
-(thirty-three pull requests, seventy-three green runs, read before the
-staging), so the route the ticket set, a session on a public pull request
-with threads and a red check, had no pull request to run on. Its second
-commit marks a README bullet with an asterisk, which the doc lint
-refuses, so the required check fails on it; its third restores the dash;
-the owner's account wrote its review, its two threads, the reply, the
-resolutions and its one conversation comment; the page says all this and
-keeps the repository's name, the owner's login and the check name as the
-outputs print them, since the repository is public and the README's
-Install section names it, with one placeholder for the state dir. A
-first staged commit changed a test expectation and never reached origin:
-the pre-push hook runs `scan` through `nix run .#agent-session-tools`,
-which builds the package with its suite, so a tree whose tests fail
-cannot push; a lint red can, since README.md is outside the package's
-source set and the flake check's doc lint reads the whole repository.
-The page's sections are titled by the question each answers (what a
-first poll prints; the item kinds; the wake rules; how to call a wait
-under the harness's timeout; how `--since` widens; the classes and the
-evidence lines; the next command after each verdict; where the files
-are), and the wake rules section states, in the pages' own words with
-their homes and in words of its own where no page said it yet, that each
+The commands that read a pull request, `threads`, `checks` and `watch`,
+get one usage page. `docs/use/threads-checks-and-watch.md` shows one
+session's `threads`, `checks status`, `checks classify`, `watch` and
+`watch --wait` on pull request #124 of this repository, which the
+session opened for the page and closed unmerged before this change
+merged: no earlier pull request of this repository had a review thread,
+and no check of it had ever been red (thirty-three pull requests by `gh
+pr list` and seventy-three green workflow runs by the Actions runs
+listing, read before the staging: the run notes' reports/recon-github.md),
+so the route the ticket "A Usage Page for the GitHub-Reading Commands,
+the Helps Cut to the Contract, and a README & Repository Description
+That Say the Purpose" set, a session on a public pull request with
+threads and a red check, had no pull request to run on. Its first commit
+added two trailing spaces to a README line, which the doc lint allows,
+so its check passed (the decision text had taken them for a lint red);
+its second commit marks a README bullet with an asterisk, which the doc
+lint refuses, so the required check fails on it; its third restores the
+dash. The owner's account wrote its review, its two threads, the reply,
+the resolutions and its one conversation comment; the page says all this
+and keeps the repository's name, the owner's login and the check name as
+the outputs print them, since the repository is public and the README's
+Install section names it, with one placeholder for the state dir. The
+Output law's nothing-internal line now names this exception, read as
+the entry "The package's author field is the owning account" read the
+author field: a value the repository already makes public is not
+internal. A staged commit that changed a test expectation never reached
+origin. The pre-push hook runs `scan` through `nix run
+.#agent-session-tools` outside the dev shell, which builds the package
+with its suite, and through `cabal run` inside it, which runs no suite;
+the staged pushes ran outside it (receipts/samples/push-a.out under the
+run notes, its `fetching git input` line), so a tree whose tests fail
+could not push, while a lint red could, since README.md was outside the
+package's source set at the staging. The flake's file set now carries
+it for `CliTest`'s README case, so a README edit that breaks the table
+cannot push by that arm, and a lint-only red still can. The page's
+sections are titled by the question each answers (what a first poll
+prints; the item kinds; the wake rules; how to call a wait under the
+harness's timeout; how `--since` widens; the classes and the evidence
+lines; the next command after each verdict; where the files are). The
+wake rules section states the rules in the pages' own words with their
+homes, and states first, where no page said them yet, five: that each
 item prints once, so a state already reported never wakes a later wait;
 that only the required checks are watched; that a pull request with no
-required check never wakes on checks; that a woken wait prints no next
-line; and that a push makes the new head's checks a first sighting. The
-figures the helps keep out (the 400-character body cut in text, the
-24-hour first window, the bound a background call may take) live there.
+required check never wakes on checks; that a woken wait prints no resume
+line, its one next line being `pr update N` after a `behind` or
+conflicting item; and that a push makes the new head's checks a first
+sighting.
 
 `docs/use/scan.md` holds the way out of a missing merge base, moved from
 the README's `scan` item word for word (de-indented, one blank line added
 for the lint) under the section "When scan finds no merge base", which
 `scan --help` and `pr open --help` now name in place of "the README's scan
-section"; the cli page keeps the tool's behaviour in that case and points
-at the page for the way out. This is the move the entry "With no merge
+section". The section also takes the cli page's own routes (the merge's
+place after the fetch and the shallow check with its reason, the
+`git-merge(1)` citation, the `origin/HEAD` arm's `set-head` route), so
+the cli page keeps the tool's behaviour in that case alone and points at
+the page for every route. This is the move the entry "With no merge
 base `scan` says so on its verdict line and names the fetch of a branch
 base" deferred to the day a usage page landed.
 
 The `watch`, `checks status` and `checks classify` helps are cut to the
-contract the entry "The review reads the decisions log by heading, and a
-help's reader reads its usage page with it" names: one sentence on what
-the command prints, one on when to run it, one line naming the page and
-its section (`Spec.pageLine`, one home: `The workflow is in
-docs/use/<file>.md (<Section>); agent-session-tools page <word> prints
-it.`), the exits, the request count and the state files, and one entry
-per flag of at most three rendered lines; `threads` gains the page line
-alone. From the ticket's drawn target the cut departs four times: "the
-logged-in user's" for "the signed-in user's" (the word the wording sweeps
-ruled); `--profile` and `--json` keep their one shared text; `--bound`'s
-text, shared with `gate wait`, is cut for both with no figure of a limit
-("under 600" would contradict the two-hour bound of a background call);
-and the figures go to the page. A help budget in `CliTest` holds every
-command's description paragraph within `descriptionLineBudget` (11) and
+contract the ticket's Also bullet and the readability row of the review
+table (`docs/agents/process.md`) list, the rule the entry "The review
+reads the decisions log by heading, and a help's reader reads its usage
+page with it" set: what the command prints, its next command, when to
+run it, a line naming its page and section, its flags, its exits, its
+request count and its state files; the flag entry's three-line bound is
+new here, from the measure of the cut `watch --help`. The page line's
+tail has one home, `Spec.pageLine` (`docs/use/<file>.md, section
+"<Section>"; agent-session-tools page <word> prints it.`), each help
+writing its lead (`Its docs/use page is ` for a command's own page);
+`threads` gains the page line alone. From the ticket's drawn target the
+cut departs five times: "the logged-in user's" for "the signed-in
+user's" (the word the entry "The fix pass's renames" ruled); `--profile`
+and `--json` keep their one shared text; `--bound`'s text, shared with
+`gate wait`, is cut for both with no figure of a limit ("under 600", 600
+s being the harness's foreground timeout, would contradict the two-hour
+bound a background call may take, in the threads page's section "How to
+call a wait under the harness's 600 s tool timeout"); the figures (the
+400-character body cut in text, the 24-hour first window, the bound a
+background call may take) go to the page; and the helps keep their next
+commands, which the target left out (`checks status` names `checks
+classify N` after a red head, the `git merge` of the base it prints after
+a conflicting one and `watch N --wait` after a pending one; `watch` names
+`pr update N` after a `behind` or conflicting item; `checks classify`,
+which prints no next line, says `checks rerun N JOB` is the command to
+run next after a class that allows one): the target drew the form, and
+the contract's list is the law. This engages the entries "The checks'
+next lines name `watch N --wait`" and "The review reads the decisions
+log by heading, and a help's reader reads its usage page with it" by
+name. Issue #105's two help asks are in the flag entries: `--wait` says
+only an item not yet reported wakes the wait, and `--wake` that only the
+required checks are watched. The `--wake` entry names the two rules and
+points at the page's wake rules: the `decisions` words, which the entry
+"The wait holds its news, keeps its window, and exits 4 on the bound"
+gave one spelling (`wakeRuleHelp`) in the help and in the cli page, keep
+their prose homes in the cli page and the page that quotes it, and
+`wakeRuleHelp` goes with its last consumer. `gate wait`'s help gains its
+page line, the gate page's section "The three rules under a tool
+timeout", since the shared `--bound` text sends both commands to their
+page for the ceiling, the refusal above it and the background-call rule,
+which the entry "A wait's read that fails for the network is read again
+at its next poll, and `--bound` takes up to two hours for a background
+call" put in the helps; its Refused line's "which the help already asks
+for" now holds through the page. A help budget in `CliTest` holds every
+command's description paragraph within `descriptionLineBudget` (14) and
 every flag entry within `flagEntryLineBudget` (3), both measured from the
-cut `watch --help` as rendered, never set first; `knownLongHelps` lists
-the twelve helps over a budget at the base (scan, checks rerun, the four
-pr helps, the two transcript helps, the two census helps, commit,
-mutate), each coming off the list when its help is cut, the form of
-`knownLongLines`; the case was seen red on `watch`, `checks status` and
-`checks classify` before the cut. The page line is given to the helps
-this change cuts or re-points; the gate leaves, `ps` and `checks rerun`
-have a page and no line yet (filed at the close).
+cut `watch --help` as rendered, never set first: the first measure was
+11, and the next command and the search's cost that the cut had dropped
+and review round one restored make it 14. Thirteen helps beside the three
+were over a budget at the base, `gate wait` among them
+(receipts/build-red-first-1b.log under the run notes); `gate wait`,
+whose one long entry was the `--bound` text it shares with `watch`, came
+off with that cut, so `knownLongHelps` lists twelve (scan, checks rerun,
+`pr open`, `pr ready`, `pr body` and `pr update`, the two transcript
+helps, the two census helps, commit, mutate), each coming off the list
+when its help is cut, the form of `knownLongLines`; the case was seen red
+on `watch`, `checks status` and `checks classify` before the cut (that
+log). The page line is given to the helps this change cuts or re-points,
+and to `gate wait`, whose `--bound` text it shares; `gate launch`, `gate
+run`, `gate status`, `gate log`, `gate forget`, `ps` and `checks rerun`
+have a page and no line yet, listed in the test as `pagelessHelps`, and
+the close files the ticket "Every Help Whose Command Has A Page Names It
+In One Line: The Gate Leaves, ps And checks rerun" for them.
 
 Every listing, the program's help and each group's, shows one line per
 child in dispatch order, the command word and a summary from a new field
-of the spec and of the group (the child's `shape` carries the summary
-while the command's own mode keeps its whole help); the program's help
-says `COMMAND --help` holds the contract and `page COMMAND` prints the
-page, and fell from 369 lines to 30; the listing case was seen red first.
+of the spec and of the group (the child node's `shape` field, the tool's
+`Node` field for the mode a listing shows, carries the summary, while the
+cmdargs mode a command's own `--help` comes from keeps the whole help);
+the program's help says `COMMAND --help` holds the contract and `page
+COMMAND` prints the page, and fell from 369 lines to 30 (`agent-session-tools
+--help | wc -l` at the base and at the change); the listing case was seen
+red first (receipts/build-red-first-2.log under the run notes).
 
 `page COMMAND` prints the `docs/use/` page of a command's word as the
 shipped file holds it (the pages are cabal data files, read through the
 `Paths_` module the tree already imports for its version; the flake's
 file set gains `./docs/use` and `./README.md`), exits 0 when printed and
-3 when the word has no page, the refusal naming the words that have one
-and `COMMAND --help` next; it reads no profile, makes no request, keeps
-no state and takes no flag (the flag budget is full). The name is `page`,
-not the ticket's `usage`, which collides with `transcript usage` and with
-the "usage error" phrase of the exit-2 stops. A test ties the mapping to
-the files both ways (every target a shipped file; every shipped file a
-target), and the suite reads the shipped page through the real data
-directory in the flake's check phase. The command words stand at 31 of
-31: the counter's rule binds the next command.
+3 when the word names no page: a word no command of the program's listing
+has is refused with `agent-session-tools --help` next, and a command with
+no page with `COMMAND --help` next (the default an earlier lane took, one
+refusal for every word, printed a next line that exits 2). It reads no
+profile, makes no request, keeps no state and adds no flag of its own:
+the shared `--profile` and `--json` are accepted, `--profile` ignored
+(the flags stand at 16 of 16 on `ModuleRulesTest`'s count line, as the
+entry "`mutate` runs a mutants file against the suite in a worktree of
+the checkout, each mutant under a limit derived from the unmutated run"
+read it). The name is `page`, not the ticket's `usage`, which collides
+with `transcript usage` and with the "usage error" phrase of the exit-2
+stops. The table lives in `AgentSessionTools.Page.Internal.Table`, the
+command module calling it, and the wiring hands the command the words of
+the program's listing. A test ties the mapping to the files both ways
+(every target a shipped file; every shipped file a target), a test ties
+each help's page line to a `## ` heading of the page it names and its
+word's page to that file, and the suite reads the shipped page through
+the real data directory in the flake's check phase. `PageReport` carries
+the page's name for the `--json` form, though the command's word
+determines it. The command words stand at 31 of 31 on the same count
+line, so under the entry "The command-word counter counts each command
+path once" the next new command retires or merges one.
 
-The README is the ticket's target text extended: one row per command of
-the dispatch table in its order (thirteen, with `page`), the question
-each answers and where to read on (a page's link where one exists, else
-the help); a test holds the table equal to the dispatch table's words, in
-order, with no cell past `readmeCellLength` (76, the target's longest),
-seen red against the old README (427 lines of command items; now 67); the
-purpose paragraph's last sentence says what the commands answer today;
-the Install sentence that said every command but `doctor` runs inside a
-checkout names `page` too; the way out and every command item are gone.
-The law pages follow: the Read-first paragraph's reason for `README.md`
-and `docs/use/` marking the cli page, the Git law's mention of the README
-among the homes of `commit`'s amend rule, a new command's README row and
-summary, the Layout line's three pages, the cli page's `page` bullet and
-scan pointer, the testing page's files the suite reads and its help
-tests, the map's lines for the `Page` modules. The repository's
-description is set after the merge to "One command for each question a
+The README is the ticket's target text extended: one row per top-level
+command of the program's help (`programCommands`), in its order
+(thirteen, with `page`), the question each answers and where to read on
+(a page's link where one exists, else the help); a test holds the table
+equal to those words, in order, with no cell past `readmeCellLength` (76,
+the target's longest), seen red against the old README
+(receipts/build-red-first-3.log under the run notes; 427 lines in all
+then, 73 now); the purpose paragraph's last sentence says what the
+commands answer today; the Install sentence that said every command but
+`doctor` runs inside a checkout names `page` too; the way out and every
+command item are gone. The law pages follow: the Read-first paragraph's
+reasons for `README.md` and `docs/use/` marking the cli page and the
+testing page, and the testing row's paths, the Markdown-only lane's
+suite and its hpack reason, the Git law's mention of the README among
+the homes of `commit`'s amend rule, a new command's README row and
+summary, the Output law's exception and the writing page's restatement
+of it, the Layout line's three pages, the cli page's `page` bullet, scan
+pointer and exit table's row for 6, the testing page's files the suite
+reads, its help tests and its wiring paragraph for `page`, the map's
+lines for the `Page` modules, and the audit's numbers sentence, which
+now reads each help's parts against the help budgets and the length of
+`knownLongHelps`. The close sets the repository's description after the
+merge to "One command for each question a
 coding agent keeps asking about a GitHub repository, its checkout or its
 own session: a typed report, one meaning per exit code, the rule the
 hand-typed version kept breaking enforced, generic over any repository
-through a profile on the machine." and the topics gain `coding-agents`
+through a profile on the machine." and adds the topics `coding-agents`
 and `developer-tools`; the README's first paragraph and it say one thing.
 
 Reason: a help is read whole by the agent on every call, so its length is
@@ -13740,7 +13821,8 @@ one real session beside the help" refused more help text, and the watch
 and checks helps had grown past it through "the help does not say"
 findings routed into the help. One home per workflow (the page) and per
 contract (the help), and the listing and the README's table derived from
-the dispatch table rather than kept by hand ("Derive before hand-keeping"),
+the program's commands rather than kept by hand (the bullet "Derive
+before hand-keeping" of the Modules law in `AGENTS.md`),
 since the README had drifted into a third hand-kept copy of each contract
 checked by nothing. The budget engages "One home per enumerated list, the
 page budget per page, and the law pass by the Read-first table", which
@@ -13758,22 +13840,29 @@ the hpack check holds the committed .cabal equal to package.yaml, and the
 refusal in "The module map goes; a module's header is its map entry" of a
 parser for a header's wording is engaged the same way (the test parses
 cells, never words). The figures stay out of the helps ("What review
-round two found in the census commands", the mutate entry). The staged
-pull request engages the gate page's entry: its Doubt that pasted output
-ages is inherited, the version and the date on the page; the samples
+round two found in the census commands", and the entry "`mutate` runs a
+mutants file against the suite in a worktree of the checkout, each
+mutant under a limit derived from the unmutated run"). The staged pull
+request engages the gate page's entry: its Doubt that pasted output
+ages is inherited, the version and the date on the page. The staging is
+one real session under that entry's title: the outputs are pasted from
+actual runs, and the threads were written by the owner's account for
+the page, which the page says; a departure from nothing. The samples
 could not come from the run's own pull request, which opens at the close
 after the rounds, and a draft opened by hand for them would be the
-procedure the tool retires.
+hand-typed `gh pr create` that `pr open` retires.
 
 Refused: keeping the README's command items (the README is for people
 and holds no rules); a help sentence per wake rule (the page's); `usage`
 as the word (the collisions above); file-embed or a generated module for
 the pages (a dependency and an extension, or two copies); the budget
-with no list of the helps over it today (twelve more helps would go red
-in a change that cuts three); a figure of a limit in a help; a draft pull
-request opened by hand for the samples; the run's own pull request as
-the samples' source; a page line in the gate, ps and checks rerun helps
-in this change (filed); `<checkout>` as a second placeholder (the state
+with no list of the helps over it today (thirteen more helps would go
+red in a change that cuts three); a figure of a limit in a help; a draft
+pull request opened by hand for the samples; the run's own pull request
+as the samples' source; a page line in the other gate helps, `ps` and
+`checks rerun` in this change (the ticket "Every Help Whose Command Has A
+Page Names It In One Line: The Gate Leaves, ps And checks rerun", filed
+at the close); `<checkout>` as a second placeholder (the state
 dir's placeholder covers the whole path).
 
 Doubts: a staged thread reads as staged, and the page says so; the
@@ -13785,7 +13874,8 @@ finding; the help budget's two numbers are the cut watch help's measure,
 and a help cut later may sit above or below them for a reason the
 numbers do not know; the twelve helps on the known list stay over the
 contract until their cut; the pages kind and the helps kind of the
-readability row both fire on a change like this (a help, its page and
+readability row of the review table (`docs/agents/process.md`, the
+matrix's re-pass column) both fire on a change like this (a help, its page and
 the README together), and whether they fold into one pair is open; the
 first wait's capture was overwritten by a later capture under the same
 name and restored from the session's transcript of its output, so that

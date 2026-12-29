@@ -85,10 +85,9 @@ descriptionLines help =
 
 
 -- | A command's flag entries as rendered, each its lines: the table after
--- the @Common flags:@ heading, an entry starting at a line whose first
--- character that is not a space is @-@ with at most six spaces before
--- it, and running over the lines indented past that, to the entry's
--- text column. A wrapped line can itself start with @--@ at the text
+-- the @Common flags:@ heading. An entry starts at a line indented at most
+-- six spaces whose first text is @-@, and runs to the next such line. A
+-- wrapped line can itself start with @--@ at the text
 -- column, so an entry's first line is told by its indent, not by its
 -- first character. From @     --json   JSON@, @                text@ and
 -- @  -? --help  Help@ the entries are the first two lines and the third.

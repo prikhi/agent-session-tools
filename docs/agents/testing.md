@@ -86,13 +86,15 @@
 - The suite reads `.hlint.yaml`, `profiles/example.toml`,
   `agent-session-tools.cabal` (`MutateTest`'s `-threaded` case, the
   mutate group below), `README.md` (`CliTest`'s README case),
-  `docs/use/` (`PageTest`'s table case),
+  `docs/use/` (`Page.DecisionsTest`'s table and page-line cases),
   `test/fixtures/github/`, `test/fixtures/transcript/` and `test/golden/`
   from the working directory;
   the flake's file set carries them, so the check sees the same files as
   the dev shell. `PageTest` also reads one page through cabal's data
   directory (`Paths_agent_session_tools.getDataDir`), which a test run
-  points at the package's own directory, so the read is the same file.
+  points at the package's own directory, so the read is the same file
+  (observed, through that case passing in the dev shell and in the
+  flake's check phase; no Cabal page read for it).
 - The fake World (`test/AgentSessionTools/Fake.hs`): in-memory interpreters
   of the local effects (`Files`, `Process`, `Git`, `Clock`, `Log`) over one
   `World` record: a disk, the programs the fake machine has with their
@@ -385,12 +387,13 @@
   `flagEntryLineBudget`, each with its reason and the measure it was set
   from (the help is read whole on every call, so its length is a cost
   paid per call), the helps over either listed in `knownLongHelps`,
-  which fails an entry once its help is within both (the
-  `knownLongLines` form); every listing shows one line per command; and
-  the README's command table has one row per top-level command of the
-  dispatch table, in its order, no cell past `readmeCellLength`, a
-  derived listing held to its source as the hpack check holds the
-  `.cabal` file, its cells parsed and never their words.
+  which fails an entry once its help is within both (the form of
+  `knownLongLines` in `ModuleRulesTest`); every listing shows one line
+  per command; and the README's command table has one row per top-level
+  command of the program's help (`programCommands`), in its order, no
+  cell past `readmeCellLength`: the case reads each row's first cell for
+  its command's word, the rows' order and each cell's length, and leaves
+  the cells' words alone.
 - Hedgehog properties, beside the unit cases: an invocation rendered as
   arguments parses back to itself (`CliTest`); a success is no failure, and a
   rate-limited reply is rate limited for the stated time (`StatusTest`); any
@@ -951,20 +954,27 @@
   them, are in the wiring bullet below.
 - The page group: `AgentSessionTools.PageTest` runs `page` on the fakes
   over a fake disk holding a short page under a data directory: the
-  report and its golden (`page.json`), the text form the file's text,
-  every word of `pageTable` to its page, a word with no page refused
-  (exit 3, its stop line naming the commands with one and the command's
-  own help next), a page missing from the data directory (exit 6, its
-  path the stop line's site), the request count at 0 and the exit list
-  tied both ways; then the table against the tree (every page it names
-  is a file under `docs/use/`, a page on `pagesNotYetLanded` passing
-  while missing and failing once it lands; every file there a command's
-  page; every `UsePage` in the table; every word of it a top-level
-  command); and one real read, the shipped page through cabal's data
-  directory and the real `Files` interpreter. The wiring's own call of
-  `getDataDir` is a coverage gap no test closes; its receipt is one run
-  of the built binary (`nix build`, then `result/bin/agent-session-tools
-  page watch`).
+  report and its golden (`page.json`), the text form equal to the file's
+  text, the two refusals (exit 3: a command with no page, its stop line
+  naming the commands with one and the command's own help next; a word
+  no command of the program's listing has, a leaf's word among them,
+  with the program's help next), every refusal's next command parsed as
+  a command line of the program, a page missing from the data directory
+  (exit 6, its path the stop line's site), the request count at 0 and
+  the exit list tied both ways; and one real read, the shipped page
+  through cabal's data directory and the real `Files` interpreter.
+  `AgentSessionTools.Page.DecisionsTest`, named under `Page.` for the
+  fence, covers the table (`Page.Internal.Table`): every word of
+  `pageTable` to its page through `page`, `pageFor` clause by clause
+  and in order, the table against the tree (every page it names is a
+  file under `docs/use/`, a page on `pagesNotYetLanded` passing while
+  missing and failing once it lands; every file there a command's page;
+  every `UsePage` in the table; every word of it a top-level command),
+  every help's page line naming a `## ` heading of the page it names,
+  its word's page that file, and every help whose command has a page
+  naming it, but those on `pagelessHelps`, each with its positive
+  control. The wiring lines that feed `page` are in the wiring bullet
+  below.
 - The doctor group: `AgentSessionTools.DoctorTest` runs the command on
   the fakes through its public surface: every check's three outcomes in
   the checks' order, the one request counted against the fake's program
@@ -1179,6 +1189,18 @@
   and a stop of the tool by a signal while a mutant's suite runs, the
   group ended and the tool dead by the signal, the shell showing 128
   plus the signal (the receipt of the catch and the dying).
+
+  Three more feed `page`, the same way, in
+  `Console.AgentSessionTools.Command.Page`'s `runPage`: the data
+  directory (`getDataDir`, which an installed binary resolves to its
+  install's data directory, while a test run points it at the package's
+  own directory); the words of the program's listing (`programWords`,
+  which `PageTest` passes itself); and the stops' printing (`orStop`
+  with `pageStop` and `pageRefusalStop`, whose lines are `PageTest`'s).
+  Their live runs at the close, as `PageTest`'s coverage-gap note lists
+  them: `nix build`, then `result/bin/agent-session-tools page watch`
+  printing the page, and `page nope` stopping with `agent-session-tools
+  --help` next.
 - `ModuleRulesTest`: the module rules over the real tree, and over decoys
   that break each one (a Main too long or importing a command; a suite Main
   importing a wiring module; an Internal module with no fence; a module

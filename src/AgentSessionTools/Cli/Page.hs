@@ -1,7 +1,7 @@
-{- | The @page@ spec: its help, its summary, its one exit list and its
+{- | The @page@ spec: its summary, its help, its one exit list and its
 request count. The one choice here: @COMMAND@ is one command's word, as
 the program's help lists it, through 'parseCommandWord'; a group's word
-names the page of every command of the group.
+names its commands' page where the group has one.
 -}
 module AgentSessionTools.Cli.Page
     ( page
@@ -26,12 +26,13 @@ page =
     leaf
         Spec
             { name = "page"
-            , summary = "Print a command's workflow page, as shipped under docs/use"
+            , summary = "Print a command's docs/use page, as the tool ships it"
             , help =
-                "Print the docs/use page of COMMAND as the shipped file holds it: the workflow behind the "
-                    <> "command, where COMMAND --help holds its contract. Run it before a command's first use in a "
-                    <> "session, or when its help names the page. COMMAND is one command's word as the program's "
-                    <> "help lists it; a group's word names the page of the group's commands. No profile is read."
+                "Print the docs/use page of COMMAND as the tool ships it. The page holds the command's workflow; "
+                    <> "COMMAND --help holds its contract (its flags, its exits, its request count and its state "
+                    <> "files). Run it before a command's first use in a session, or when its help names its docs/use "
+                    <> "page. COMMAND is one command's word as the program's help lists it; a group's word names its "
+                    <> "commands' page where the group has one. --profile is accepted and ignored: no profile is read."
             , exits = pageExitHelp
             , requests = pageRequests
             , stateFiles = "none"
@@ -69,5 +70,9 @@ pageRequests = 0
 pageExitHelp :: [(Exit, String)]
 pageExitHelp =
     [ (Done, "the page printed")
-    , (Refused, "no page for COMMAND (the stop line names the commands with one, and COMMAND --help next)")
+    ,
+        ( Refused
+        , "no page for COMMAND (the stop line names the commands with a page; the next line is "
+            <> "agent-session-tools --help for a word no command has, else COMMAND --help)"
+        )
     ]

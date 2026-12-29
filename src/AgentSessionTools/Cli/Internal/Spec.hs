@@ -1,6 +1,7 @@
 {- | The command line's machinery over cmdargs' Explicit interface: a
 'Node' is a command ('leaf', from its 'Spec') or a group of them
-('group'); every command takes the shared flags, @--help@ and
+('group'), named by its own word ('nodeWord'); every command takes the
+shared flags, @--help@ and
 @--version@, and a group takes the shared flags before its command word
 and carries them into the command. A listing (the @Commands:@ block of
 the program's help or of a group's help) shows each command and group
@@ -10,8 +11,8 @@ from the spec's own list, its request count and the state files it
 reads; 'toolVersion'
 is the text @--version@ prints. A flag is built by 'switch' (yes or no)
 or 'valued' (a value through a 'Parse'); 'nonEmptyText' is the 'Parse'
-of a text that is not empty; 'pageLine' is the one line a help names
-its @docs/use/@ page in. Three shared parses live here: 'parseBoundFlag',
+of a text that is not empty; 'pageLine' is the tail of the line a help
+names a @docs/use/@ page in. Three shared parses live here: 'parseBoundFlag',
 a wait's @--bound SECS@ (at most 'longestBound') with its help
 ('boundHelp'); 'parseSince',
 the parse of a @--since TIME@ flag, RFC 3339 with a zone, with the two
@@ -24,6 +25,7 @@ module AgentSessionTools.Cli.Internal.Spec
     , Spec (..)
     , leaf
     , group
+    , nodeWord
     , commandHelp
     , Parse
     , valued
@@ -282,10 +284,7 @@ group name summary help noCommandProblem children = Node {shape, parse}
                 [] -> Left $ usage $ "unknown command " <> word <> "; give one of: " <> known
                 several ->
                     Left $ usage $ "ambiguous command " <> word <> "; it begins " <> intercalate ", " (map fst several)
-    -- A mode's name is its whole path ("agent-session-tools doctor"); the
-    -- child's own word is the last.
-    named = [(ownWord child, child) | child <- children]
-    ownWord child = fromMaybe "" $ listToMaybe child.shape.modeNames >>= listToMaybe . reverse . words
+    named = [(nodeWord child, child) | child <- children]
     known = intercalate ", " $ map fst named
     groupMode shared commandWords = self
       where
@@ -305,6 +304,13 @@ group name summary help noCommandProblem children = Node {shape, parse}
     oneMode = \case
         HelpFormatDefault -> HelpFormatOne
         other -> other
+
+
+-- | A node's own word: the last word of its mode's name, which is its
+-- whole path. From the mode named @agent-session-tools checks@ it is
+-- @checks@.
+nodeWord :: Node -> Name
+nodeWord node = fromMaybe "" $ listToMaybe node.shape.modeNames >>= listToMaybe . reverse . words
 
 
 -- | The index of the command word in the arguments: the first word that
@@ -382,7 +388,8 @@ nonEmptyText = \case
 -- 'longestBound', the first clause that fits winning; the one parse
 -- @gate wait@ and @watch@ share. A bound at or over the harness's
 -- ceiling ('AgentSessionTools.Profile.harnessCeiling') is taken, since a background command runs
--- past it, and the help says so ('boundHelp'); the profile's
+-- past it, and the command's @docs/use/@ page says so (its help points
+-- there: 'boundHelp'); the profile's
 -- @bound-seconds@ keys keep the ceiling's rule
 -- ('AgentSessionTools.Profile.parseBound'), since a plain call is a
 -- foreground one. From @600@ it is 600 s; from @7201@, a refusal naming
@@ -410,35 +417,36 @@ longestBound :: Seconds
 longestBound = Seconds 7200
 
 
--- | The one line a help names its @docs/use/@ page in, the same form in
--- every help that has a page: the page's file ('usePageFile'), the
--- section the help's reader wants, and the @page@ command that prints
--- the page, by the word given. From 'ScanPage', @When scan finds no
--- merge base@ and @scan@ it is @The workflow is in docs/use/scan.md (When
--- scan finds no merge base); agent-session-tools page scan prints it.@
+-- | The tail of the line a help names a @docs/use/@ page in, the same
+-- form in every help that names one: the page's file ('usePageFile'), the
+-- section the help's reader wants, named as a section of it, and the
+-- @page@ command that prints the page, by the word given; the help writes
+-- the lead. From 'ScanPage', @When scan finds no merge base@ and @scan@ it
+-- is @docs/use/scan.md, section \"When scan finds no merge base\";
+-- agent-session-tools page scan prints it.@
 pageLine :: UsePage -> String -> String -> Help
 pageLine usePage section commandWord =
-    "The workflow is in "
-        <> usePageFile usePage
-        <> " ("
+    usePageFile usePage
+        <> ", section \""
         <> section
-        <> "); agent-session-tools page "
+        <> "\"; agent-session-tools page "
         <> commandWord
         <> " prints it."
 
 
 -- | The help of a wait's @--bound SECS@, for the command whose profile
 -- table (@gate@ or @watch@) holds the default: the one text @gate wait@
--- and @watch@ share, with no figure of a limit, since the bound a call
--- may give and how to size it under the harness's timeout are on the
--- command's @docs/use/@ page. From @gate@ it is @Report after SECS
--- instead of the profile's [gate] bound-seconds; the command's docs/use
--- page says how to size it under the harness's timeout@.
+-- and @watch@ share, with no figure of a limit, since the bound's
+-- ceiling, the refusal of a bound above it and the rule for a background
+-- call are on the command's @docs/use/@ page, which its help names. From
+-- @gate@ it is @Report after SECS, not the [gate] bound-seconds; the
+-- ceiling, the refusal above it and the background-call rule are on its
+-- docs/use page@.
 boundHelp :: String -> Help
 boundHelp table =
-    "Report after SECS instead of the profile's ["
+    "Report after SECS, not the ["
         <> table
-        <> "] bound-seconds; the command's docs/use page says how to size it under the harness's timeout"
+        <> "] bound-seconds; the ceiling, the refusal above it and the background-call rule are on its docs/use page"
 
 
 -- | The two forms a @--since TIME@ takes, as its help and its refusal

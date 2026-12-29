@@ -1,7 +1,7 @@
-{- | The @doctor@ and @scan@ specs: their help, the one exit list of each
-(the exits beyond 2 and 6, which every command shares), and the requests
-each makes per run; and the line naming the scan page ('scanPageLine'),
-which @pr open@'s help names too.
+{- | The @doctor@ and @scan@ specs: their summary, their help, the one exit
+list of each (the exits beyond 2 and 6, which every command shares), and
+the requests each makes per run; and the scan page's line
+('scanPageLine'), which ends @scan@'s help and @pr open@'s.
 -}
 module AgentSessionTools.Cli.Doctor
     ( doctor
@@ -79,7 +79,7 @@ scan =
                     <> "failed with couldn't find remote ref and git ls-remote --heads origin lists no branch at "
                     <> "all (a repository's first push); when it lists branches but not the base, fix "
                     <> "default-base, then scan again. The other cases (a clone still shallow after the fetch, a "
-                    <> "branch with no history shared with its base) and what to do in each are on the page. "
+                    <> "branch with no history shared with its base) and what to do in each are in its docs/use page, "
                     <> scanPageLine
             , exits = scanExitHelp
             , requests = scanRequests
@@ -91,9 +91,9 @@ scan =
             }
 
 
--- | The line @scan@'s help and @pr open@'s name the scan page in: its
--- section on a missing merge base, which holds the way out of the cases
--- the helps leave to it.
+-- | The tail of the line that ends @scan@'s help and @pr open@'s: the scan
+-- page's section on a missing merge base, which holds the way out of the
+-- cases the helps leave to it.
 scanPageLine :: Help
 scanPageLine = pageLine ScanPage "When scan finds no merge base" "scan"
 

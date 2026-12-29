@@ -1,4 +1,5 @@
-{- | The @mutate@ spec: its help, its exit list, its request count (none)
+{- | The @mutate@ spec: its summary, its help, its exit list, its request
+count (none)
 and the command's text a stop line prints ('mutateCommand'). The one
 choice here: @FILE@, the mutants file, is a positional argument, a path
 not empty, refused in the tool's words at the spec's finish step (the
@@ -43,8 +44,9 @@ mutate =
                     <> "the suite runs the checkout as it is on disk, an uncommitted test included; the checkout's "
                     <> "files are never written and nothing runs in the checkout (the worktree is registered in the "
                     <> "repository: git worktree list shows it). Run it through gate launch NAME -- "
-                    <> "agent-session-tools mutate FILE, then gate wait NAME --bound SECS (gate wait --help gives "
-                    <> "SECS's cap and when a wait runs in the background), called again while it exits 4 (NAME a "
+                    <> "agent-session-tools mutate FILE, then gate wait NAME --bound SECS (the gate page, "
+                    <> "agent-session-tools page gate, gives SECS's cap and when a wait runs in the background), "
+                    <> "called again while it exits 4 (NAME a "
                     <> "word of your own; mutate's exit is the gate's EXIT line, and after a stop of the tool by a "
                     <> "signal that line reads 128 plus the signal: 143, 130 or 129 after TERM, INT or HUP, the "
                     <> "next run resetting the worktree; 137 or 131 after KILL or QUIT, which leave the suite's "

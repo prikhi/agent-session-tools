@@ -1,4 +1,5 @@
-{- | The @threads@ spec: its help, its one exit list and its request count.
+{- | The @threads@ spec: its summary, its help, its one exit list and its
+request count.
 @N@ goes through the shared pull number argument
 ("AgentSessionTools.Cli.Internal.PullNumber"), whose refusal names @N@.
 -}
@@ -24,7 +25,7 @@ threads =
     leaf
         Spec
             { name = "threads"
-            , summary = "Print every review thread of a pull request, whole"
+            , summary = "Print every thread, review and comment of a pull request, whole"
             , help =
                 "Run it before any reply or fix on pull request N, so the reply or the fix "
                     <> "answers each thread's last reply, not its root. Print every review "
@@ -34,7 +35,7 @@ threads =
                     <> "in order; then the review bodies with their states; then the "
                     <> "conversation comments; each list oldest first. --unresolved prints only "
                     <> "the threads not marked resolved. Each further page of 100 threads, 100 "
-                    <> "reviews or 100 comments adds one request to the requests per run. "
+                    <> "reviews or 100 comments adds one request to the requests per run. Its docs/use page is "
                     <> pageLine ThreadsChecksAndWatchPage "One session, start to end" "threads"
             , exits = threadsExitHelp
             , requests = threadsRequests

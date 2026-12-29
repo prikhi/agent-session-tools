@@ -16,8 +16,8 @@ the stop lines ("AgentSessionTools.Render.Stop" and, for @ps@, the
 "AgentSessionTools.Render.Stop.Transcript",
 "AgentSessionTools.Render.Stop.Census",
 "AgentSessionTools.Render.Stop.Commit" and
-"AgentSessionTools.Render.Stop.Mutate"; @page@'s two beside its text, in
-"AgentSessionTools.Page.Render") and the JSON form of a report
+"AgentSessionTools.Render.Stop.Mutate"; and @page@'s two stop lines,
+beside its report's renderer in "AgentSessionTools.Page.Render") and the JSON form of a report
 ('encodeReport', the typed report through aeson's generic encoding, so
 every echoed text stays exact), all re-exported here, so the wiring
 imports one module.

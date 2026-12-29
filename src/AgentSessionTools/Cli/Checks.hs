@@ -1,5 +1,6 @@
 {- | The @checks@ group's specs: @status@, @classify@ and @rerun@, each
-with its help, its exit list and its request count, and the state file
+with its summary, its help, its exit list and its request count, and the
+state file
 @classify@ and @rerun@ keep, as the help names it
 ('checksStateFileHelp'). The two choices here: @N@ goes through the
 shared pull number argument; @JOB@ is the job's name as @checks status@
@@ -93,17 +94,23 @@ status =
             , help =
                 "Print the head's required checks: a verdict (OK, WARN while one is pending or none is "
                     <> "registered, FAIL when one is red or the head conflicts with its base), then one line per "
-                    <> "check with its bucket, its name and its details page, then the next command on its own "
-                    <> "line. Run it after a push and before a merge on pull request N. One request reads 100 "
-                    <> "checks; each further 100 adds one. "
+                    <> "check with its bucket, its name and its details page, then, after a red, a conflicting or a "
+                    <> "pending head, the next command on its own line (checks classify N, a git merge of the base, "
+                    <> "watch N --wait); OK prints none. Run it after a push and before a merge on pull request N. "
+                    <> "One request reads 100 checks; each further 100 adds one. Its docs/use page is "
                     <> pageLine ThreadsChecksAndWatchPage "The next command after each verdict" "checks"
             , exits = checksStatusExitHelp
             , requests = checksStatusRequests
             , stateFiles = "none"
             , start = StatusLine {number = Nothing, scope = RequiredOnly}
             , flags =
-                [ switch ["all"] "Print the optional checks too, after the required ones" $ \on line ->
-                    StatusLine {number = line.number, scope = if on then EveryCheck else RequiredOnly}
+                [ switch
+                    ["all"]
+                    ( "Print the optional checks too, after the required ones, each red one with a job followed by "
+                        <> "its classify line"
+                    )
+                    $ \on line ->
+                        StatusLine {number = line.number, scope = if on then EveryCheck else RequiredOnly}
                 ]
             , arguments = ([numberArgument statusNumbered], Nothing)
             , finish = \_ line ->
@@ -117,13 +124,15 @@ classify =
     leaf
         Spec
             { name = "classify"
-            , summary = "Classify each red job from its evidence before any rerun"
+            , summary = "Classify each red required job, or JOB alone, before any rerun"
             , help =
                 "Print, for each red required job or for JOB alone, a heading with its class (Stopped, "
                     <> "RunnerFailed, Setup, BaseRed, Flaky, Ours or Undecided) and the evidence behind it, saved "
-                    <> "for rerun. Run it before any rerun or fix on a red check of pull request N; JOB is the job's "
-                    <> "name as checks status lists it, in single quotes for the shell. Each red job adds 2 "
-                    <> "requests, and each distinct run 3 plus the profile's [checks] recent-runs. "
+                    <> "for rerun; after a class that allows a rerun, the command to run next is checks rerun N JOB. "
+                    <> "Run it before any rerun or fix on a red check of pull request N; JOB is the job's name as "
+                    <> "checks status lists it, in single quotes for the shell. Each red job adds 2 requests, and each "
+                    <> "distinct workflow run 3 plus the profile's [checks] recent-runs; the figure below is a head "
+                    <> "with no red job. Its docs/use page is "
                     <> pageLine ThreadsChecksAndWatchPage "The classes and the evidence lines" "checks"
             , exits = classifyExitHelp
             , requests = classifyRequests

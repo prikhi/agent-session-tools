@@ -27,6 +27,7 @@
     - {name: [AgentSessionTools.Census.Internal, AgentSessionTools.Census.Internal.**], within: [AgentSessionTools.Census, AgentSessionTools.Census.**]}
     - {name: [AgentSessionTools.Commit.Internal, AgentSessionTools.Commit.Internal.**], within: [AgentSessionTools.Commit, AgentSessionTools.Commit.**]}
     - {name: [AgentSessionTools.Mutate.Internal, AgentSessionTools.Mutate.Internal.**], within: [AgentSessionTools.Mutate, AgentSessionTools.Mutate.**]}
+    - {name: [AgentSessionTools.Page.Internal, AgentSessionTools.Page.Internal.**], within: [AgentSessionTools.Page, AgentSessionTools.Page.**]}
 
 # Waits end on an event or a bound, never after a fixed sleep: only the clock
 # sleeps, in the Clock effect's real interpreter; a child's bound

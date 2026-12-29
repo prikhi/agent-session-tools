@@ -1,5 +1,6 @@
 {- | The @pr@ group's specs: @open@, @ready@, @body@, @files@ and
-@update@, each with its help, its exit list and its request count (both
+@update@, each with its summary, its help, its exit list and its request
+count (both
 in "AgentSessionTools.Cli.Internal.PullCounts", re-exported here;
 @update@'s help in "AgentSessionTools.Cli.Internal.PullUpdate"); each
 command's words as one text ('openCommand', 'readyCommand',
@@ -103,7 +104,7 @@ pr :: Node
 pr =
     group
         prWord
-        "Write a pull request after its pre-checks, and read it back"
+        "Open, ready, rewrite or update a pull request; list its files"
         ( "A pull request opened, marked ready or given a new body only after the pre-checks (for open and body: "
             <> "no private term of any profile and no attribution trailer in the text, the body's size, its "
             <> "paragraphs one line each; for open, also the branch pushed and no scratch file (a session's own "
@@ -219,8 +220,9 @@ open =
                     <> "command fetching B into origin/B and deepening the history: run it, then open again. When "
                     <> "the fetch fails with couldn't find remote ref, origin has no branch B: check B's name (git "
                     <> "ls-remote --heads origin) and fix --base or the profile's default-base, or push B first. "
-                    <> "The other cases (a clone still shallow after the fetch, a branch with no history shared "
-                    <> "with B, whose way out is a merge, a push, then the open again) are on the scan page. "
+                    <> "The way out of a missing merge base in the other cases (a clone still shallow after the "
+                    <> "fetch, a branch with no history shared with B, whose way out is a merge, a push, then the "
+                    <> "open again) is in "
                     <> scanPageLine
                     <> " Every refusal prints at once, then the next command when one exists. The base is "
                     <> "GitHub's to refuse (a 422 at the post, which the dry run cannot see), except a base with no "

@@ -159,8 +159,9 @@ The same three layers at every level (the program, a command, a module):
    - `mutantVerdict` and `mutateVerdict`, beside their sums in
      `Mutate.Types`: a mutant's verdict from its runs and a report's
      verdict;
-   - `pageFor` over `pageTable`, in the command's own module `Page`
-     (one table, no IO): which `docs/use/` page a command's word names;
+   - `Page.Internal.Table`: which `docs/use/` page a command's word
+     names, and whether a word with no page names a command of the
+     program's listing;
    - `Profile.Pattern`, public, since the profile parses it and `checks`,
      `census`, `pr update` and `mutate` match by it: what a profile's
      pattern answers;
