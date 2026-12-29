@@ -1555,7 +1555,7 @@ Each line, with its reason:
   it read, since the decisions readers of both review rounds of the
   second issue run filtered an extract of about eighteen hundred lines
   as too large to read whole and said so in their reports alone, and a
-  read the report names is one the session and the milestone audit can
+  read the report names is one the session and the audit can
   weigh; it is identical on the process page and here, pipe-free
   since a table cell cannot hold `|`, and on one line, since a wrapped
   copy pasted as wrapped runs awk with no file.

@@ -13273,3 +13273,126 @@ same diff. Refused, by this amendment: a separate process pull request
 for the change (the owner's second word). Doubt: the change rode a
 closed review round and was read by no reader of its own; the next
 round under it is its receipt.
+
+## 2026-12-29: The audit runs at every sweep run's close, over the window since the last audit
+
+Supersedes, in part: the entry "The first milestone audit, one ticket
+late" (its loop, the close checklist's milestone item as the audit's
+trigger, now a sweep run's close; the milestone item stays, for the
+theorem read); the answer added to the Doubts of the entry "How the
+project governs itself" (the milestone item as the audit's trigger; its
+rule, that a duty needs its trigger on the path a session walks, stands,
+since a sweep run's close is on that path); and the entry "Every ticket
+filed carries a priority, a size and its blockers as blocking
+relations, and the pickup reads the priority before the number" (its
+placement across the milestone's closed tickets, now across the tickets
+closed in the window).
+
+The audit item of the close checklist (`docs/agents/process.md`) now
+runs at every sweep run's close, the third run of the Debt cadence,
+over the window since the last audit's entry: the pull requests merged
+after the merge that added that entry, of either queue, and the tickets
+completed after it, the entry naming its window's bounds. It ran before
+at the ticket close that brought a milestone to 100%. The milestone
+item still reads the closing ticket's milestone at every ticket close,
+and a 100% close runs the theorem read alone. The phrase "the milestone
+audit" becomes "the audit" on the pages (`AGENTS.md`,
+`docs/agents/process.md` and `docs/agents/briefs.md`), taught once in
+the Words list of `AGENTS.md` beside the milestone; the entries of this
+log keep their titles and their words, and a page's pointer keeps an
+entry's title verbatim. The audit item places each ticket closed in the
+window by its size and its time table, where it placed each closed
+ticket of the milestone; its other bullets stand, and the two windows
+of its per-row rule are now cadence windows. The readings table's last
+row names the audit item among the four items an issue session writes
+`no tracker`. This change has neither ticket nor issue: its block is
+the owner's word at the close of the second wording sweep, "we were
+supposed to do something at milestone close, but you keep throwing
+tickets into the miletsones so we're further from that then when we
+started?" The session's answer proposed the change: "What I would
+change, as the project's own process change: the audit runs on the Debt
+cadence (at every sweep run's close, every third run) instead of at
+100%, over the window since the last audit; a milestone's 100% close
+still runs the theorem read, but the audit no longer waits for it. The
+first one is overdue, so the next session runs it first." The owner's
+next word, "try it", is the ruling. The overdue audit runs in this
+change, as the next entry, on that word and outside the cadence: this
+run is a ticket run (a change with neither ticket nor issue, by the
+tiers paragraph), so the audit item's trigger does not fire here. So
+the first audit's refusal of "an audit left for a fresh session" holds:
+the evidence is one read away, and the next audit, at the next sweep
+run's close, takes its window from that entry.
+
+Reason: the trigger did not fire while the project filed. One audit has
+run since the project began, the first, merged on 2026-12-17 as pull
+request 2, and twenty-nine pull requests merged after it, numbers 3 to
+122, with no audit (this run's file of merged pull requests, the one
+the readings table's first command saves:
+`jq '[.[] | select(.number >= 3)] | length'` over it prints 29). The
+four milestones read 100%, 34%,
+69% and 4% in the tracker on 2026-12-29, the first being the one the
+first audit covered. The filing rule (the entry "Two run tiers, a
+filing rule for small findings, the theorem read at milestone closes,
+and a shipped design section stops being patched") files a close's
+larger findings as tickets, and the three open milestones took one at
+nearly every close (the tracker, read at this run's start), so a
+milestone that takes findings is a queue, not a set, and its figure
+falls as often as it rises. The 100% trigger fires only for a milestone
+that takes no findings, which none of the three open ones is. The pages
+grew past their budgets after the first audit set them: `AGENTS.md`,
+632 lines at that audit against its 650, stands at 1051, and five of
+the seven pages stand over 650 (`wc -l AGENTS.md docs/agents/*.md`,
+the log left out, after this change's edits). The page budget item
+reads the counts at every close; the audit is the loop that reads
+whether a count falls across closes, and none has read it since. The
+null, keeping the 100% trigger, is refuted by those counts. A counter
+of its own (every N closes, every N days) is refuted by the cadence
+already there: two ticket runs, then a Debt run (the Debt cadence
+paragraph of the close checklist, and the tracker's pickup rule), which
+the theorem read already rides; a second counter would be a second
+schedule to keep in step by hand. The loop this change ships is the
+audit item's trigger, a page's; it was seen firing before the fix on
+the miss it moves: the tracker's milestone figures, with no audit entry
+in this log since the first. No behaviour changes, so no red is owed.
+
+Refused: keeping the 100% trigger with a floor beside it (every N
+closes), or any second counter beside the cadence (two schedules kept in
+step by hand, where the cadence exists and the theorem read rides it);
+closing the milestones to filings so they can reach 100% (the filing
+rule is the owner's ruling on cruft, "seems like cruft is building up
+and you continue to defer via new tickets instead of address", quoted
+in the entry "Two run tiers, a filing rule for small findings, the
+theorem read at milestone closes, and a shipped design section stops
+being patched", and a milestone that takes a command ticket is a queue
+by design); raising a page budget (the first audit's rule, restated by
+the entry "One home per enumerated list, the page budget per page, and
+the law pass by the Read-first table": a budget is not raised to fit,
+and this change moves no budget); editing an entry's title, the first
+audit's among them (the log is append-only, and the pages cite the
+entry "The first milestone audit, one ticket late" by that title).
+
+Doubts: a cadence window holds about three pull requests, thin for the
+per-row rule, which two windows decide, beside the first audit's own
+doubt ("one window of two receipts is thin for the per-row rule"), so
+the next two audits read the rule's verdicts as a signal; the audit
+lengthens a sweep run's close, which the time table's close stage shows
+and the next audit's wall-time bullet reads; a Debt run that finds no
+sweep ticket Ready takes a ticket at the tier its kind gives, a ticket
+run, so that cadence writes no audit and runs no theorem read, and the
+next sweep run's window spans two cadences; the last audit's entry is
+found by its title, the session reading which title says its entry is
+an audit (this entry's title names the audit and is no audit), and no
+check ties the two; the design document's process section still names
+the milestone trigger and is not patched here, as the two process
+changes before this one (the one-home change of 2026-12-25 and the
+re-pass rule of 2026-12-28) patched no design text, so that section
+lags the pages by every process change since 2026-12-20, and the close
+checklist's Tickets item is where a close judges whether to file it;
+the second wording sweep's doubt, that whether the builder template
+carries a per-kind dev loop is the next process change's call, is not
+taken here, the template being outside this change: this change's page
+lane ran the doc lint alone under the gate-matching bullet, as that
+sweep's pages lanes did, a second receipt for that call.
+
+Checked by: the close checklist's audit item (its trigger), read at
+every sweep run's close; the next audit's entry.

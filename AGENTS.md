@@ -194,7 +194,15 @@ Words these docs use, each defined once:
   path in `docs/agents/cli.md`), one per command subject.
 - A milestone: a group of tickets with a progress figure in the tracker;
   the ticket close that brings that figure to 100% is the milestone's
-  close and runs the audit.
+  close and runs the theorem read (the item Tickets against the theorem
+  of the close checklist in `docs/agents/process.md`).
+- The audit: the entry in `docs/agents/decisions.md` that a project
+  session's sweep run writes at its close, reading the counts and the
+  receipts since the last audit's entry, so that a count that does not
+  fall shows a loop that does not catch its class; its window and what
+  it holds are the audit item of the close checklist in
+  `docs/agents/process.md`, and a session whose work is an issue runs
+  none (the readings table there).
 - The census: the count of what sessions typed by hand instead of running a
   command; the command group `census` counts it. The procedure table: the
   generic rows built into the tool, the profile's `[census.procedures]`
@@ -873,7 +881,7 @@ Checked by: the render tests; one test case per output law; `scan`.
 - Master takes no red: a red required check never merges.
 
 Checked by: the review table's miss-loop row, and its coherence row for
-the one-home law line; the milestone audit; the required checks on master.
+the one-home law line; the audit; the required checks on master.
 
 ## Layout
 
