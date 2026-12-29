@@ -5,10 +5,13 @@ keeps asking about a GitHub repository, its git checkout or its own session.
 Twelve commands exist today:
 
 - `doctor`: can this machine run the tool here (a profile for the checkout,
-  gh's login, the token, the state dir, git and gh, and the gate log dir,
-  which is skipped when the profile has no `[gate]` table, or, when
-  doctor's `state dir writable` line skips, with that line's reason). The
-  files it names:
+  gh's login, the token, the state dir, git and gh, and the gate log dir).
+  The gate log dir's line is skipped in two cases:
+  - when the profile has no `[gate]` table;
+  - when doctor's `state dir writable` line skips, with that line's
+    reason.
+
+  The files it names:
   [docs/use/gate-and-ps.md](docs/use/gate-and-ps.md#where-the-files-are).
 - `scan`: finds private terms (the names, hosts and paths the profiles list,
   plus the two AI-attribution terms built into the tool, the attribution
@@ -46,8 +49,10 @@ Twelve commands exist today:
   history), with a `[scratch]` table or without, every commit `HEAD`
   reaches in this clone is scanned, and the verdict line ends by saying
   so, naming the base ref; under scratch patterns it adds that every
-  file of `HEAD` was counted as added. A `scratch`, `commit` or `added`
-  line may then be the base's own history, and a shallow clone holds no
+  file of `HEAD` was counted as added. A `scratch` line (a scratch file
+  the branch adds) or a `commit` or `added` hit line (a hit in a commit
+  message, or in a line a commit added) may then be the base's own
+  history, and a shallow clone holds no
   commit past its depth, so older commits stay unread until fetched.
   When the profile sets `default-base` (the base is then a branch), the
   report's last line is the next command, the fetch `pr open` prints.
@@ -122,8 +127,8 @@ Twelve commands exist today:
   newly red, a conflict, the pull request behind its base, a close or a
   merge) or any item (`--wake all`),
   under a bound (`--bound SECS`, else the profile's `[watch]
-  bound-seconds`), exits 0 when an item wakes it (a newly red check among
-  them), exits 4 on the bound with the news held so far (run the printed
+  bound-seconds`), exits 0 on a wake, even when a red check woke it,
+  exits 4 on the bound with the news held so far (run the printed
   `next:` line to go on), and ends at once, exit 0, when no watched pull
   request is open; a read that fails for the network, a server error, a
   search GitHub cut short or a listing that changed while read is read
@@ -152,12 +157,13 @@ Twelve commands exist today:
   body hold no private term or attribution line, the body is within the
   size limit with one line per paragraph, the branch is pushed at `HEAD`,
   nothing is open from it, and the branch adds no file the profile's
-  `[scratch]` patterns name (the refusal's next command takes each such
-  file out of the index, keeping it on disk, and the removal is then
-  committed and pushed; with no merge base with `origin/<base>` it
-  refuses on that, its next command fetching the base into
-  `origin/<base>` and deepening a shallow clone, which mends a base not
-  fetched here or a shallow clone, not a mistyped base). The other cases
+  `[scratch]` patterns name. The scratch file's refusal has a next
+  command that takes each such file out of the index, keeping it on
+  disk; the removal is then committed and pushed. With no merge base
+  with `origin/<base>`, `pr open` refuses on that, and its next command
+  fetches the base into `origin/<base>` and deepens a shallow clone,
+  which mends a base not fetched here or a shallow clone, not a
+  mistyped base. The other cases
   (a failed fetch, a clone still shallow after it, a branch with no
   history shared with its base) take the way out the `scan` entry above
   lists, a push before the second `pr open`. It answers the number, draft or ready, the head's commit, the base and
@@ -226,10 +232,11 @@ Twelve commands exist today:
   worked, as delivered; `enqueue`: the same message as it entered the
   queue), oldest first, each message once with the channels it was seen
   in, so a session resumed after a compaction reads your last instruction
-  before trusting any summary. `SESSION` is a session id, found as
-  `<id>.jsonl` in the first directory, in name order, beneath the
-  profile's `projects-dir` (the harness's projects dir, one directory per
-  session's start directory) that holds it, or a jsonl's path.
+  before trusting any summary. `SESSION` is a session id or a jsonl's
+  path. An id is found as `<id>.jsonl` in the first directory beneath
+  the profile's `projects-dir` that holds it, in name order (the
+  `projects-dir` is the harness's projects dir, one directory per
+  session's start directory).
 - `census`: what sessions typed by hand instead of running a command, for
   a run's close. `census commands [SESSION...]` reads every Bash tool call
   of the sessions' transcripts (each session's jsonl and every jsonl under
@@ -294,11 +301,12 @@ Twelve commands exist today:
   unmerged one, one whose removal is staged while something is at its
   path (after `git rm --cached`), and one half of a rename git's status
   shows (after `git mv`, or a `mv` then `git add -N`) whose other half
-  is not named, unless the named half is the new path, a file or a link
-  on disk, and a named path on disk lies in the old path or is one of
-  its directories (the new path itself, after a file moved into a
-  directory at its old path or a directory's one file moved to the
-  directory's name; or a new file named under the old path). When
+  is not named. The rename refusal has one exception: the named half
+  passes when it is the new path, with a file or a link on disk there,
+  and a named path on disk lies in the old path or is one of its
+  directories (the new path itself, after a file moved into a directory
+  at its old path or a directory's one file moved to the directory's
+  name; or a new file named under the old path). When
   nothing is refused, a named path whose file on disk is the same as in
   `HEAD` is listed as unchanged: nothing of it is committed, and
   whatever of it is staged stays staged, listed under a `WARN` line;
@@ -403,10 +411,10 @@ nix profile install github:prikhi/agent-session-tools
 ```
 
 Then, in a checkout: `agent-session-tools doctor`. It names what is
-missing. Every command but `doctor`, `scan`, `ps` and `commit` runs
-inside a checkout and needs a profile: the one whose origin matches the
-checkout's, or the one `--profile NAME` names; `commit` runs inside a
-checkout and needs none, nor an `origin` remote.
+missing. Every command but `doctor` runs inside a checkout. Every
+command but `doctor`, `scan`, `ps` and `commit` also needs a profile:
+the one whose origin matches the checkout's, or the one `--profile
+NAME` names. `commit` needs no `origin` remote either.
 
 To work on it, clone `git@github.com:prikhi/agent-session-tools.git`, enter
 `nix develop`, and run `nix flake check` for every check.
