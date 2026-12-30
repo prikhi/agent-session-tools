@@ -47,7 +47,7 @@ import Data.Aeson.Types (Parser, parseEither)
 import Data.Bifunctor (first)
 import Data.Either (fromRight)
 import Data.List.NonEmpty (NonEmpty (..))
-import Data.Maybe (fromMaybe)
+import Data.Maybe (fromMaybe, mapMaybe)
 import Data.Text (Text)
 import Data.Time (UTCTime)
 import Effectful (Eff, IOE, liftIO, (:>))
@@ -60,7 +60,7 @@ import Network.HTTP.Req qualified as Req
 import Text.URI qualified as URI
 
 import AgentSessionTools.Clock (Clock, now)
-import AgentSessionTools.GitHub.Failure (ApiFailure (..))
+import AgentSessionTools.GitHub.Failure (ApiFailure (..), Challenge (..), ChallengeReply (..), saidOf)
 import AgentSessionTools.GitHub.Internal.Http.Paging
     ( Connection (..)
     , PageStep (..)
@@ -191,8 +191,10 @@ patchOne client path body decode = do
 
 -- | POST a JSON body and ignore the reply's body: a write, never sent
 -- again, whose 2xx carries nothing to decode (a 201 with an empty body,
--- which a JSON decode would refuse). From a 201 the answer is @Right
--- ()@; from a 403, 'Challenged'.
+-- which a JSON decode would refuse); a 401's or 403's body is read for
+-- its @message@, and a 409's or 422's for what GitHub said of the write.
+-- From a 201 the answer is @Right ()@; from a 403
+-- saying @no@, 'Challenged' with 'Forbidden' and the words @no@.
 postEmpty
     :: (IOE :> es, Log :> es, Clock :> es)
     => Client
@@ -253,7 +255,9 @@ redirectTarget reply
 -- @data@; a query is a read, a mutation a write. An answer with @errors@
 -- comes with HTTP 200; its errors are read by their @type@: @NOT_FOUND@
 -- is 'NotFound' at the GraphQL path, @FORBIDDEN@ and
--- @INSUFFICIENT_SCOPES@ are 'Challenged', @RATE_LIMITED@ is
+-- @INSUFFICIENT_SCOPES@ are 'Challenged' with 'GraphQLForbidden' and
+-- those errors' messages unless an error typed @RATE_LIMITED@ is among
+-- them, which wins over both, and @RATE_LIMITED@ is
 -- 'RateLimited' with the wait the reply's rate-limit headers state
 -- ("Rate limits and node limits for the GraphQL API" names
 -- @RATE_LIMITED@; the other values were read from live replies, GitHub
@@ -320,7 +324,16 @@ followConnection client document variablesAfter decode cut firstPage = go [] [] 
                             Right following -> go (next : used) collected' following
 
 
--- | A GraphQL answer's @data@, or the failure its @errors@ stand for.
+-- | A GraphQL answer's @data@, or the failure its @errors@ stand for, the
+-- first of these that fits: rate limited, challenged, not found, else
+-- the errors' messages. An error typed @FORBIDDEN@ or
+-- @INSUFFICIENT_SCOPES@ is a forbidden error here. From errors typed
+-- @FORBIDDEN@ saying @a@ and @INSUFFICIENT_SCOPES@ saying @b@ it is
+-- 'Challenged' with 'GraphQLForbidden' and the words @a; b@. A forbidden
+-- error with no message, or with one empty or of white space alone, adds
+-- no words ('saidOf'); the refusal carries none when no forbidden error
+-- has words. An unclassified error with no @message@ stands in the
+-- 'GraphQLErrors' list as @an error with no message@.
 graphQLData :: UTCTime -> Reply -> Either ApiFailure Value
 graphQLData at reply =
     case parseEither answerFields =<< Aeson.eitherDecode reply.body of
@@ -330,18 +343,26 @@ graphQLData at reply =
         Right (Nothing, _) -> Left $ Undecodable "no data and no errors"
   where
     answerFields = withObject "GraphQL" $ \answer -> (,) <$> answer .:? "data" <*> answer .:? "errors"
-    errorFields :: Value -> (Maybe Text, Text)
+    errorFields :: Value -> (Maybe Text, Maybe Text)
     errorFields =
-        fromRight (Nothing, "an error with no message")
-            . parseEither
-                ( withObject "error" $ \failure ->
-                    (,) <$> failure .:? "type" <*> (fromMaybe "an error with no message" <$> failure .:? "message")
-                )
+        fromRight (Nothing, Nothing)
+            . parseEither (withObject "error" $ \failure -> (,) <$> failure .:? "type" <*> failure .:? "message")
     failureOf errors
         | any ((== Just "RATE_LIMITED") . fst) errors = RateLimited $ statedWait at reply.headers
-        | any ((`elem` [Just "FORBIDDEN", Just "INSUFFICIENT_SCOPES"]) . fst) errors = Challenged
+        | not (null forbidden) = Challenged Challenge {how = GraphQLForbidden, said = joined $ mapMaybe snd forbidden}
         | any ((== Just "NOT_FOUND") . fst) errors = NotFound graphqlPath
-        | otherwise = GraphQLErrors $ map snd errors
+        | otherwise = GraphQLErrors $ map (fromMaybe "an error with no message" . snd) errors
+      where
+        -- The errors typed as a refusal of the token or the account, in
+        -- GitHub's order.
+        forbidden = filter ((`elem` [Just "FORBIDDEN", Just "INSUFFICIENT_SCOPES"]) . fst) errors
+        -- The messages the forbidden errors carry, as one text, each that
+        -- names nothing dropped first ('saidOf'); none when no message is
+        -- left, since the words are GitHub's or absent, never the tool's
+        -- placeholder.
+        joined messages = case mapMaybe saidOf messages of
+            [] -> Nothing
+            kept -> Just $ T.intercalate "; " kept
 
 
 -- | Decode a body with a parser; the failure names aeson's path into the

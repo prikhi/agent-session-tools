@@ -3,7 +3,8 @@ the repository, logins, branches, commit ids, node ids, titles, times,
 pull requests and the files they change, their summaries as a search
 lists them, a private term, a body's bytes on disk and a body of a given
 length, a checkout with its branch pushed, a rejected write and its coded
-error, a comment, a review and a review thread. A pull request's
+error, a refusal of the token with GitHub's words, a comment, a review
+and a review thread. A pull request's
 activity: the activity whole, a conversation comment, an edited one and a
 line comment, a numbered review, and the timeline's commit, force push,
 closing, merging and reopening. Checks: a job's reference, a check run
@@ -42,6 +43,7 @@ module AgentSessionTools.Build
     , prCheckout
     , rejectedWrite
     , codedError
+    , challenged
     , comment
     , review
     , thread
@@ -165,7 +167,10 @@ import AgentSessionTools.GitHub.Checks
     , WorkflowId (..)
     )
 import AgentSessionTools.GitHub.Failure
-    ( GitHubSaidData (..)
+    ( ApiFailure (..)
+    , Challenge (..)
+    , ChallengeReply (..)
+    , GitHubSaidData (..)
     , RejectedCode
     , RejectedError (..)
     , RejectedReason (..)
@@ -349,6 +354,15 @@ rejectedWrite path status message errors =
 -- field or resource.
 codedError :: RejectedCode -> RejectedError
 codedError code = RejectedError {code, message = Nothing, field = Nothing, resource = Nothing}
+
+
+-- | GitHub's refusal of the token or the account as a 403 with words:
+-- @Resource not accessible by personal access token@, the message the
+-- page "Troubleshooting the REST API" names for a token without the
+-- permissions a request needs.
+challenged :: ApiFailure
+challenged =
+    Challenged Challenge {how = Forbidden, said = Just "Resource not accessible by personal access token"}
 
 
 -- | A ready pull request as a search lists it.

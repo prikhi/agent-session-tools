@@ -453,7 +453,7 @@ gitHubStop command what profile failure =
         , site = "GitHub"
         , why = describeApiFailure failure
         , next = case failure of
-            Challenged -> Just $ doctorNext profile
+            Challenged _ -> Just $ doctorNext profile
             NotFound _ -> Nothing
             RateLimited _ -> Nothing
             ServerError _ -> Nothing

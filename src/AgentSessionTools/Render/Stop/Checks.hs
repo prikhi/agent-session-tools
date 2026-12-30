@@ -33,10 +33,17 @@ import AgentSessionTools.Checks.Failure
 import AgentSessionTools.Checks.Render (redClassWords)
 import AgentSessionTools.Checks.Types (RedClass (..))
 import AgentSessionTools.GitHub.Checks (CheckName (..), JobName (..), RunAttempt (..), RunId (..))
-import AgentSessionTools.GitHub.Failure (ApiFailure (..), rejectedWords)
+import AgentSessionTools.GitHub.Failure
+    ( ApiFailure (..)
+    , Challenge (..)
+    , ChallengeReply (..)
+    , challengedWords
+    , rejectedWords
+    , saidAfter
+    )
 import AgentSessionTools.GitHub.Types (PullNumber)
 import AgentSessionTools.Profile (ProfileName)
-import AgentSessionTools.Render.Stop (Stop (..), gitHubStop, stateStop)
+import AgentSessionTools.Render.Stop (Stop (..), doctorNext, gitHubStop, stateStop)
 import AgentSessionTools.State (StateFailure (..), describeStateProblem)
 import AgentSessionTools.Text (showText)
 import AgentSessionTools.Watch.Types (watchWaitNext)
@@ -79,22 +86,38 @@ checksClassifyStop profile number = \case
 -- | @rerun@ could not read GitHub, post, or use its state file, or the
 -- job named is not on the rollup with a job behind it. A read's failure
 -- is in its own words, @doctor@ next for a refused token. A post GitHub
--- refused (a 403: the token's scope, or a run that cannot be re-run,
--- the two refusals the endpoint's documentation lists; a 422, typed
--- 'Rejected': a request GitHub would not take) says so once, the why
--- being GitHub's status and words ('rejectedWords'), with @checks
--- status N@ next; a post that could not be made is in its own words. A
--- post that landed
--- whose record could not be written says both, names the file, and
--- warns that a second rerun of the job would stack on the first. A name
--- the rollup lacks, or one with no job behind it, names @checks status
--- N@ next, which lists the checks.
+-- refused says the refusal once: the what is @GitHub refused the rerun@,
+-- and the why is GitHub's reply and words. A 403's why is the two
+-- refusals the job rerun post's page lists ("Re-run a job from a workflow
+-- run", the 403 Forbidden row), then GitHub's words marked off by
+-- 'saidAfter', with @checks status N@ next. A 401's why is
+-- 'challengedWords', the token not accepted, with @doctor@ next. A
+-- GraphQL refusal, which the REST post never gets, has 'challengedWords'
+-- and @doctor@ next too; the match names it because 'ChallengeReply' has
+-- it. A 409 or a 422, typed 'Rejected' (a request GitHub would not take),
+-- has GitHub's status and words as its why ('rejectedWords'), with
+-- @checks status N@ next. A post that could not be made is in its own
+-- words. A post that landed whose record could not be written says both,
+-- names the file, and warns that a second rerun of the job would stack on
+-- the first. A name the rollup lacks, or one with no job behind it, names
+-- @checks status N@ next, which lists the checks. From a 403 saying
+-- @Resource not accessible by personal access token@ the line is
+-- @agent-session-tools: checks rerun: GitHub refused the rerun (GitHub);
+-- a 403, the token lacks the scope, or the run cannot be re-run; GitHub
+-- said: Resource not accessible by personal access token.@, then @next:
+-- agent-session-tools checks status N@.
 checksRerunStop :: Maybe ProfileName -> PullNumber -> RerunError -> Stop
 checksRerunStop profile number = \case
     RerunReadFailed failure -> gitHubStop command "GitHub could not be read" profile failure
-    RerunPostFailed Challenged ->
-        gitHub "GitHub refused the rerun (403)" "the token lacks the scope, or the run cannot be re-run" statusAgain
-    RerunPostFailed (Rejected rejected) -> gitHub "GitHub refused the rerun" (rejectedWords rejected) statusAgain
+    RerunPostFailed (Challenged challenge) -> case challenge.how of
+        Forbidden ->
+            gitHub
+                refusedRerun
+                ("a 403, the token lacks the scope, or the run cannot be re-run" <> saidAfter challenge.said)
+                statusAgain
+        Unauthorized -> gitHub refusedRerun (challengedWords challenge) doctorAgain
+        GraphQLForbidden -> gitHub refusedRerun (challengedWords challenge) doctorAgain
+    RerunPostFailed (Rejected rejected) -> gitHub refusedRerun (rejectedWords rejected) statusAgain
     RerunPostFailed failure -> gitHubStop command "the rerun could not be posted" profile failure
     RerunStateUnusable failure -> stateStop command failure
     RerunRecordUnwritten failure ->
@@ -114,6 +137,8 @@ checksRerunStop profile number = \case
   where
     command = "checks rerun"
     statusAgain = Just $ checksStatusNext profile number
+    doctorAgain = Just $ doctorNext profile
+    refusedRerun = "GitHub refused the rerun"
     gitHub what why next = Stop {command, what, site = "GitHub", why, next}
 
 

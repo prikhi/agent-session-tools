@@ -32,7 +32,7 @@ import Data.Map.Strict qualified as Map
 import Data.Text qualified as T
 
 import AgentSessionTools.Assert (assertContains, assertNotContains, assertRight, assertVerdictAscii)
-import AgentSessionTools.Build (branch, comment, fullSha, login, repository, review, thread, utc)
+import AgentSessionTools.Build (branch, challenged, comment, fullSha, login, repository, review, thread, utc)
 import AgentSessionTools.Cli.Threads (threadsExitHelp, threadsRequests)
 import AgentSessionTools.Exit (Exit (..), exitCode)
 import AgentSessionTools.Fake (FakeCall (..), World (..), emptyWorld, isGitHubCall, runFake)
@@ -121,9 +121,9 @@ tests =
             run EveryThread (PullNumber 8) @?= Left missing
             exitCode (threadsErrorExit missing) @?= exitCode UsageError
         , testCase "a refused token is the read's failure, unreachable" $ do
-            runWith world {blockedBy = Just Challenged} EveryThread (PullNumber 7)
-                @?= Left (ConversationUnread Challenged)
-            exitCode (threadsErrorExit $ ConversationUnread Challenged) @?= exitCode Unreachable
+            runWith world {blockedBy = Just challenged} EveryThread (PullNumber 7)
+                @?= Left (ConversationUnread challenged)
+            exitCode (threadsErrorExit $ ConversationUnread challenged) @?= exitCode Unreachable
         , testCase "the exits the reports of threads produce are exactly its help's list" $ do
             report <- assertRight $ run EveryThread (PullNumber 7)
             -- The report as read and an empty one: the exit is one constant, whatever the report holds.
@@ -211,9 +211,10 @@ textTests =
         filter (T.isPrefixOf "src/x.hs") (T.lines text)
             @?= ["src/x.hs:4 resolved", "src/x.hs:5 (old side) resolved", "src/x.hs resolved", "src/x.hs:? resolved"]
     , testCase "the stop line's next command carries the run's profile, quoted, for a refused token" $
-        T.lines (renderStop $ threadsStop (Just $ ProfileName "example") $ ConversationUnread Challenged)
+        T.lines (renderStop $ threadsStop (Just $ ProfileName "example") $ ConversationUnread challenged)
             @?= [ "agent-session-tools: threads: the conversation could not be read (GitHub); "
-                    <> "GitHub refused the token or the account (401 or 403); run doctor."
+                    <> "GitHub refused the token or the account (403); GitHub said: Resource not accessible by "
+                    <> "personal access token."
                 , "next: agent-session-tools --profile 'example' doctor"
                 ]
     ]

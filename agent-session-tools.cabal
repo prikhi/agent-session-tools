@@ -24,6 +24,7 @@ extra-source-files:
     test/fixtures/github/activity-paged-1.json
     test/fixtures/github/activity-paged-2.json
     test/fixtures/github/blob-not-found.xml
+    test/fixtures/github/challenged-401.json
     test/fixtures/github/checks-reply.json
     test/fixtures/github/conversation-paged-1.json
     test/fixtures/github/conversation-paged-2.json
@@ -145,6 +146,7 @@ library
       AgentSessionTools.GitHub.Effect.Runs
       AgentSessionTools.GitHub.Effect.RunWrites
       AgentSessionTools.GitHub.Failure
+      AgentSessionTools.GitHub.Failure.Challenge
       AgentSessionTools.GitHub.Internal.Activity.Query
       AgentSessionTools.GitHub.Internal.Http
       AgentSessionTools.GitHub.Internal.Http.Paging

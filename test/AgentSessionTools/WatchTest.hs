@@ -63,6 +63,7 @@ import Data.Text qualified as T
 import AgentSessionTools.Assert (assertContains, assertLastLine, assertNotContains, assertRight, assertVerdictAscii)
 import AgentSessionTools.Build
     ( branch
+    , challenged
     , checkRun
     , closing
     , committed
@@ -378,10 +379,10 @@ waitTests =
             mixed =
                 (waitWorld [activity9Of []])
                     { activity = Map.fromList [((repository, PullNumber 8), open8)]
-                    , callFailures = [Just connectionRefused, Just Challenged]
+                    , callFailures = [Just connectionRefused, Just challenged]
                     }
             ((result, _, _, waits), events) = watchLoggedOn mixed $ input [8, 9] Nothing decisions
-        result @?= Left (ActivityUnread ActivityUnreadData {number = PullNumber 9, failure = Challenged})
+        result @?= Left (ActivityUnread ActivityUnreadData {number = PullNumber 9, failure = challenged})
         (waits, events) @?= ([], [failedOf 8 connectionRefused WaitEndedFirst])
     , testCase "the search read again waits what is left to the bound: a bound no multiple of the poll" $ do
         let failing = world {failOn = serverErrorOn (== ListedMyOpenPulls)}
@@ -389,9 +390,9 @@ waitTests =
             (result, _, calls, waits) = watchOn failing $ input [] Nothing hundred
         (result, waits, length calls) @?= (Left $ OpenPullsUnlisted $ ServerError 502, [60, 40], 3)
     , testCase "a search failing under --wait for a reason that will not pass ends the wait at once" $ do
-        let refusedSearch = world {failOn = \call -> if call == ListedMyOpenPulls then Just Challenged else Nothing}
+        let refusedSearch = world {failOn = \call -> if call == ListedMyOpenPulls then Just challenged else Nothing}
             (result, _, calls, waits) = watchOn refusedSearch $ input [] Nothing decisions
-        (result, waits, calls) @?= (Left $ OpenPullsUnlisted Challenged, [], [ListedMyOpenPulls])
+        (result, waits, calls) @?= (Left $ OpenPullsUnlisted challenged, [], [ListedMyOpenPulls])
     , testCase "a failed read is never taken for a close: beside a merged pull request the wait runs to the bound" $ do
         let merged8 = pullActivity 8 Merged (fullSha "d") MergeableUnknown [] [] [] [] []
             mixed =
@@ -682,14 +683,14 @@ setTests =
         result @?= Left missing
         exitCode (watchErrorExit missing) @?= exitCode UsageError
     , testCase "a refused token is the read's failure, unreachable, and no state file is written" $ do
-        let blocked = (waitWorld [activity9Of []]) {blockedBy = Just Challenged}
+        let blocked = (waitWorld [activity9Of []]) {blockedBy = Just challenged}
             (result, after, _, _) = watchOn blocked $ input [9] Nothing PollOnce
-            unread = ActivityUnread ActivityUnreadData {number = PullNumber 9, failure = Challenged}
+            unread = ActivityUnread ActivityUnreadData {number = PullNumber 9, failure = challenged}
         result @?= Left unread
         exitCode (watchErrorExit unread) @?= exitCode Unreachable
         Map.lookup (file 9) after.disk @?= Nothing
         let (listing, _, _, _) = watchOn blocked $ input [] Nothing PollOnce
-        listing @?= Left (OpenPullsUnlisted Challenged)
+        listing @?= Left (OpenPullsUnlisted challenged)
     , testCase "a state file the disk refuses to read is unusable, unreachable, before any request" $ do
         let refused = world {readRefused = \path -> if path == file 7 then Just NoPermission else Nothing}
             (result, _, calls, _) = watchOn refused $ input [7] Nothing PollOnce
