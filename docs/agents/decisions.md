@@ -13968,21 +13968,24 @@ session do that, you could also decide to do whatever with that internal
 gate cmd you mentioned, its up to you, just don't hurt an agent's ability
 to use this program or it's ux or discoverability because of internal
 rules like "no more than 31"". The budgets (`commandWordBudget` and
-`flagBudget` in `test/ModuleRulesTest.hs`) were to be re-read by the
-next milestone audit (the close checklist's milestone audit item in
-`docs/agents/process.md`), and that audit does not come: this
-repository has no milestone (`gh api 'repos/{owner}/{repo}/milestones?state=all'`
-answered 0, and no issue carries one), the readings table under The two
-queues gives the audit to the project's sessions alone, and the owner's
-word on the same turn says the tracker's milestone gains tickets faster
-than it closes. A deferral to an event that never comes is the deferral
-the Design law of `AGENTS.md` gives a trigger on its own path; the path
-that does fire is the budget's own test, which fails on the change that
-adds the word or the flag. So that change decides: it retires or merges a
+`flagBudget` in `test/ModuleRulesTest.hs`) were set by the first
+audit's entry and are "re-read by the next audit" (the close checklist's
+audit item in `docs/agents/process.md`), and no audit sets one: the
+audit, which runs at the close of the Debt cadence's run since the entry
+"The audit runs at the close of the Debt cadence's run, over the window
+since the last audit", read both budgets in the entry "The second audit,
+on the owner's word, twelve days after the first" and refused "a budget
+on anything, a priority among them (the audit reads numbers as signals
+and sets none)", and an issue session runs no audit at all (the readings
+table under The two queues gives the audit item to the project's
+sessions alone). So the re-read the budgets wait on never decides a
+budget, which is the deferral the Design law of `AGENTS.md` gives a
+trigger on its own path; the path that does fire is the budget's own
+test, which fails on the change that adds the word or the flag. So that change decides: it retires or merges a
 word or a flag where an agent loses nothing by it, and otherwise raises
 the constant in the same pull request, its entry saying why the new word
-serves an agent better than a field of an existing command (the Output
-law's "commands grow by field within a subject, never by shape" read as a
+serves an agent better than a field of an existing command (the cli
+page's "commands grow by field within a subject, never by shape" read as a
 question about the agent's use, not as a count), the constant's haddock
 naming this entry. A word or a flag is never squeezed into another
 command's shape to stay under the number, since the ruling puts an
@@ -13999,14 +14002,13 @@ commands beyond it.
 
 Refused: a print-only budget, as the fan-in limit is (a crossing would
 then pass unread, where the red asks the crossing change for its case);
-leaving the re-read with the audit (its trigger does not fire in either
-queue); retiring `gate run` from the listing only to free a word for this
+leaving the decision with the audit (it reads numbers as signals and
+sets none, and an issue session runs none); retiring `gate run` from the listing only to free a word for this
 change (a help an agent never runs is a fair thing to hide on its own
 merits, which is its own ticket's, not a word bought for another
 command).
 
 Doubts: the agent's case for a word is a judgment the review rounds read,
-with no test; the other audit-only rules (a review row retired or
-mechanized after two windows, a count that does not fall across audits)
-wait on the same audit and are filed as an issue at this change's close,
-not changed here.
+with no test; the cli page's budget sentence, both constants' haddocks
+and the test's over-budget message change with the command that first
+crosses the word budget under this entry.
