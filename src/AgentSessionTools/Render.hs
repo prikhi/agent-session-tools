@@ -4,6 +4,7 @@ per-command renderers ("AgentSessionTools.Doctor.Render",
 "AgentSessionTools.Ps.Render", "AgentSessionTools.Threads.Render",
 "AgentSessionTools.Checks.Render", "AgentSessionTools.Watch.Render",
 "AgentSessionTools.Pull.Render", "AgentSessionTools.Pull.Update.Render",
+"AgentSessionTools.Pull.Finish.Render",
 "AgentSessionTools.Transcript.Render",
 "AgentSessionTools.Census.Render", "AgentSessionTools.Commit.Render",
 "AgentSessionTools.Mutate.Render", "AgentSessionTools.Page.Render"),
@@ -13,6 +14,7 @@ the stop lines ("AgentSessionTools.Render.Stop" and, for @ps@, the
 "AgentSessionTools.Render.Stop.Checks",
 "AgentSessionTools.Render.Stop.Pull",
 "AgentSessionTools.Render.Stop.PullUpdate",
+"AgentSessionTools.Render.Stop.PullFinish",
 "AgentSessionTools.Render.Stop.Transcript",
 "AgentSessionTools.Render.Stop.Census",
 "AgentSessionTools.Render.Stop.Commit" and
@@ -44,6 +46,7 @@ module AgentSessionTools.Render
     , renderPullFiles
     , renderPullUpdate
     , renderPullUpdateUnsaved
+    , renderPullFinish
     , renderUsage
     , renderTurns
     , renderScripts
@@ -79,6 +82,8 @@ module AgentSessionTools.Render
     , pullBodyRefusalStop
     , pullUpdateStop
     , pullUpdateRefusalStops
+    , pullFinishStop
+    , pullFinishRefusalStops
     , transcriptStop
     , scriptsStop
     , commandsStop
@@ -104,6 +109,7 @@ import AgentSessionTools.Gate.Render (renderForgotten, renderGateLog, renderGate
 import AgentSessionTools.Mutate.Render (renderMutate)
 import AgentSessionTools.Page.Render (pageRefusalStop, pageStop, renderPage)
 import AgentSessionTools.Ps.Render (renderPs)
+import AgentSessionTools.Pull.Finish.Render (renderPullFinish)
 import AgentSessionTools.Pull.Render
     ( renderPullBody
     , renderPullBodyCurrent
@@ -144,6 +150,7 @@ import AgentSessionTools.Render.Stop.Pull
     , pullReadyRefusalStop
     , pullStop
     )
+import AgentSessionTools.Render.Stop.PullFinish (pullFinishRefusalStops, pullFinishStop)
 import AgentSessionTools.Render.Stop.PullUpdate (pullUpdateRefusalStops, pullUpdateStop)
 import AgentSessionTools.Render.Stop.Transcript (transcriptStop)
 import AgentSessionTools.Scan.Render (renderScan)

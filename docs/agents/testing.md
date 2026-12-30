@@ -217,7 +217,11 @@
   reached as the real interpreter reaches them. The fakes, one per
   effect:
 
-  - `Pulls`;
+  - `Pulls`, its close-out read answering from the world's `closeOuts`;
+  - `Issues`, answering from the world's scripted `issueReads`, else
+    its held `issues`, a read consuming one only when it answers, and
+    `IssueWrites`, recording each post and putting the new body on the
+    held issue, so a read-back can differ;
   - `Activity`, whose activity, conversation and checks reads all
     answer from the next of a pull request's scripted activities (the
     world's `activityReads`, through the fake's `activityFor`), the
@@ -307,7 +311,12 @@
   leaves them, with `mergeable` and `mergeStateStatus` set to a behind
   branch's, its derivation the branches group's haddock in
   `GitHub.WireTest`.
-  The thirteen synthetic and derived fixtures:
+  `pull-merged.json` is derived from `pull-open.json` (a merged pull
+  request's keys and values, its head's repository the base's own),
+  and `issue.json` is synthetic in the shape of the REST page "Get an
+  issue" with a body of CRLF line ends; each derivation is named in the
+  parity case that reads it (`GitHub.EffectsTest`).
+  The fifteen synthetic and derived fixtures:
   - `rejected-write.json`
   - `pull-listed.json`
   - `checks-reply.json`
@@ -321,6 +330,8 @@
   - `job-log-failed.txt`
   - `job-log-cancelled.txt`
   - `blob-not-found.xml`
+  - `pull-merged.json`
+  - `issue.json`
 - Scratch repositories (`test/AgentSessionTools/Scratch.hs`): a real git
   checkout under a temporary directory with a bare `origin` beside it and one
   commit pushed, made through the tool's own `Process` effect; every git call
@@ -705,6 +716,34 @@
   line under `--dry-run` and after a failed save, the next lines with
   `--profile`); and its stop
   lines, every refusal by enumeration.
+  `AgentSessionTools.Pull.FinishTest`, named under `Pull.` for the
+  fence, runs `pr finish` on the fakes through its public surface over
+  one checkout at `/w` whose pull request 7 is merged and its branch in
+  a linked worktree with a scratch file and an ignored dir: the whole run
+  (the golden `pr-finish.json`: the tick first, the copy, the removal,
+  the deletion, the fast-forward, the `cd` line) and its request count,
+  the dry run (`pr-finish-dry-run.json`: the tick's request, no local
+  write), a tick present unchanged, a `Part of` issue with no tick line
+  a `WARN`, every refusal alone and at once in order with its next line,
+  each proof failing, the main checkout switched (to the base there, and
+  to one made at `origin/<base>`), a base held, git declining a deletion,
+  the failures before and after a write, the text and the stop lines.
+  The close-out's git fake (`runGitWorktreeFake` in
+  `test/AgentSessionTools/Fake.hs`) logs each write (`FetchedClosing`,
+  `RemovedWorktree`, `SwitchedBranch`, `SwitchedNewBranch`,
+  `DeletedBranch`, `FastForwarded`, `MovedBranchRef`) and moves what its
+  reads answer after it, from the checkout's `localBranches`,
+  `lockedWorktrees`, `submodulesIn` and `remoteObjects`, declining each
+  write as git does. `AgentSessionTools.Pull.Finish.DecisionsTest` covers
+  the pure decisions clause by clause and in order: the `Ticks:` items,
+  the `Part of` issues, the boxes, a tick's match, the ticked line and
+  body, the two proofs, the base's move, `keptBy`, `cdAfter` and the
+  report's exit by enumeration. `GitTest`'s close-out cases run the
+  effect's real interpreter on scratch repositories: the removal declined
+  by an untracked file and taking an ignored entry, the pruning fetch in a
+  single-branch clone, the ref move and the fast-forward declined, the
+  removal and the deletion from inside the removed worktree, and every
+  operation once.
   `AgentSessionTools.ScratchFilesTest` covers the
   scratch patterns' match: a file's own name at any depth and never a
   directory's, a leading dot taken by `*` and `?`, case, the first
@@ -1045,7 +1084,17 @@
   N --dry-run` after a show reports the merge and the push and leaves the
   remote branch where it was; a run refused on two pre-checks prints two
   stop lines; and a show under `--profile P` names `--profile P` in its
-  next line. Two more feed the
+  next line. Three more feed `pr finish`, the same way: the in-use
+  profile's scratch patterns, the working directory (`directory = cwd`
+  in `located`, carried by `Located`) and the profile's state root (the
+  state dir's parent), handed in `finishInput` in
+  `Console.AgentSessionTools.PullInput`, which `Pull.FinishTest` passes
+  itself. Their live runs at the close, as `Pull.FinishTest`'s
+  coverage-gap note lists them: on a scratch repository with the built
+  binary, an untracked file only another profile's patterns name
+  refusing; the `cd` line printed when the tool runs inside the worktree
+  it removes; and this run's own pull request finished after its merge,
+  which records whether GitHub kept `refs/pull/<n>/head`. Two more feed the
   transcript commands, the same way: the `[transcript]` table's
   requirement (`transcriptTableRequired` in
   `Console.AgentSessionTools.Setup`, `tableRequired` over

@@ -11,9 +11,15 @@ The same three layers at every level (the program, a command, a module):
    prints and probes the gate log dir `Gate`'s `logDirectory` builds),
    `Scan`, `Gate`, `Ps`, `Threads`, `Checks`, `Watch`, the `Pull` group
    (`Pull.Open`, `Pull.Ready`, `Pull.Body`, `Pull.Files`, `Pull.Update`,
-   the last over the GitHub reads, `Git`, `GitPush` and `Files`, the one
-   command that writes a worktree and the remote: a fetch and a merge
-   through `Git`, a push through `GitPush`, the push's posting effect),
+   `Pull.Finish`; `Pull.Update` over the GitHub reads, `Git`, `GitPush`
+   and `Files`, the one command that writes the remote through git: a
+   fetch and a merge through `Git`, a push through `GitPush`, the push's
+   posting effect; `Pull.Finish` over the GitHub reads, the issue write,
+   `Git`, `GitWorktree` and `Files`, the one command that removes a
+   worktree and a branch: a merged pull request's close-out, its pruning
+   fetch, its removal, its switch, its deletion and its base's move
+   through `GitWorktree`, its scratch files' copies and removals through
+   `Files`, its ticks through the issue write's posting effect),
    `Transcript`
    (its two commands, `usage` and `turns`, over `Files` alone), the
    `Census` group (`Census.Scripts`, `Census.Commands`, over `Files`
@@ -56,7 +62,8 @@ The same three layers at every level (the program, a command, a module):
      lines), `Git.Internal.Answer` (what git answered a write, a push's
      `--porcelain` line among it) and `Git.Internal.Arguments` (the
      longer argument lists of the git interpreter's reads and writes, the
-     fetch among the writes, each with its reason);
+     fetch among the writes, and the close-out fetch's refspecs, each with
+     its reason);
    - the wire decoders, `<Command>.Render` composed by `Render`, and
      `Exit`.
 
@@ -90,15 +97,23 @@ The same three layers at every level (the program, a command, a module):
      `isActedOn`, beside the type);
    - `Pull.Internal.Shown`: what a show prints and how several shows are
      cut;
+   - `Pull.Internal.Finish`: what `pr finish` refuses before any write,
+     the merge proof, the branch proof, the base's move, which proof keeps
+     a pull request's local state, the `cd` line, and the issues named
+     after `Part of` with no `Ticks:` line;
+   - `Pull.Internal.Ticks`: a body's `Ticks:` items and its `Part of`
+     issues, an issue's task-list boxes (by the code-fence rule, `Text`'s
+     `fenceOf` and `closesFence`), a tick's match and the ticked body;
    - `RulePaths`, public, since the profile parses it and `pr update`
      decides by it: which changed paths a rule-paths entry names and what
      a rule path is;
    - `Scan.Internal.Allow`: which private-term hits an allow entry of the
      profile in use allows, and which such entries name a path that is
      not a tracked file the scan reads;
-   - `ScratchFiles`, public, since `scan` and `pr open` both decide by
-     it: which of the files a branch adds a scratch pattern names, by the
-     file's own name, and what a scratch pattern is;
+   - `ScratchFiles`, public, since `scan`, `pr open` and `pr finish`
+     decide by it: which of the files a branch adds, or of a worktree's
+     untracked files, a scratch pattern names, by the file's own name, and
+     what a scratch pattern is;
    - `GitNextCommand`, public, since `scan`'s report and `pr open`'s stop
      both print the fetch: the git next command run in the checkout root
      with its values quoted and the fetch of a base branch;

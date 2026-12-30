@@ -4,8 +4,8 @@ one in use (@--profile NAME@, else the one matching the origin); every
 profile alone, for a command that reads no origin ('everyProfile'); for a
 command with state, that profile as a requirement with the state dir
 ('located', the one sequence every such command runs: 'Located' carries
-every profile's private terms, which a posting command scans with, and
-the scratch patterns of the profile in use), the table the command
+every profile's private terms, which a posting command scans with, the
+scratch patterns of the profile in use and the working directory), the table the command
 requires ('tableRequired'):
 
 - a gate command, its @[gate]@ table;
@@ -195,6 +195,9 @@ data Located = Located
     -- built into the tool ('scanTerms').
     , scratch :: [ScratchPattern]
     -- ^ The scratch patterns of the profile in use ('scratchPatterns').
+    , directory :: FilePath
+    -- ^ The working directory the tool runs in, which @pr finish@'s
+    -- @cd@ line reads.
     }
 
 
@@ -217,6 +220,7 @@ located command shared = do
             , profilesDir
             , terms = scanTerms setting.profiles
             , scratch = scratchPatterns entry
+            , directory = cwd
             }
 
 

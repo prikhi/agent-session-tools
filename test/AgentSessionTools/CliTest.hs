@@ -80,6 +80,10 @@ import AgentSessionTools.Cli.Pull
     , filesCommand
     , filesExitHelp
     , filesRequests
+    , finishCommand
+    , finishCopiesHelp
+    , finishExitHelp
+    , finishRequests
     , openCommand
     , openExitHelp
     , openRequests
@@ -99,6 +103,7 @@ import AgentSessionTools.Cli.Types
     , Command (..)
     , CommandLineError (..)
     , FilesOptions (..)
+    , FinishOptions (..)
     , GateCommandOptions (..)
     , Invocation (..)
     , OpenOptions (..)
@@ -133,6 +138,7 @@ import AgentSessionTools.Mutate.Types (MutateOptions (..))
 import AgentSessionTools.Page (CommandWord (..))
 import AgentSessionTools.Process (Argv (..))
 import AgentSessionTools.Profile (ProfileName (..))
+import AgentSessionTools.Pull.Finish.Types (copiesDirectory)
 import AgentSessionTools.Pull.Types (BodyFile (..), BodySource (..))
 import AgentSessionTools.State (StateDir (..))
 import AgentSessionTools.Threads (ThreadSelection (..))
@@ -355,7 +361,9 @@ lawTests =
         requestsIn <$> helpOf ["pr", "body"] @?= Just bodyRequests
         requestsIn <$> helpOf ["pr", "files"] @?= Just filesRequests
         requestsIn <$> helpOf ["pr", "update"] @?= Just updateRequests
+        requestsIn <$> helpOf ["pr", "finish"] @?= Just finishRequests
         (openRequests, readyRequests, bodyRequests, bodyCurrentRequests, updateRequests) @?= (3, 3, 3, 1, 3)
+        finishRequests @?= 5
         requestsIn <$> helpOf ["transcript", "usage"] @?= Just usageRequests
         requestsIn <$> helpOf ["transcript", "turns"] @?= Just turnsRequests
         (usageRequests, turnsRequests) @?= (0, 0)
@@ -370,9 +378,14 @@ lawTests =
         pageRequests @?= 0
     , testCase "commit's stop lines name the command commit" $ commitCommand @?= "commit"
     , testCase "mutate's stop lines name the command mutate" $ mutateCommand @?= "mutate"
-    , testCase "the stop lines' command texts are pr then the leaf's word: pr open, ready, body, files, update" $
-        [openCommand, readyCommand, bodyCommand, filesCommand, updateCommand]
-            @?= ["pr open", "pr ready", "pr body", "pr files", "pr update"]
+    , testCase "the stop lines' command texts are pr then the leaf's word: open, ready, body, files, update, finish" $
+        [openCommand, readyCommand, bodyCommand, filesCommand, updateCommand, finishCommand]
+            @?= ["pr open", "pr ready", "pr body", "pr files", "pr update", "pr finish"]
+    , testCase "pr finish's help names the copies' dir as copiesDirectory builds it, under the state dir" $ do
+        finishHelpText <- T.unwords . T.words <$> flatHelp ["pr", "finish"]
+        assertContains (T.pack finishCopiesHelp <> " under the state dir") finishHelpText
+        copiesDirectory "/s" "/w" (PullNumber 7) @?= "/s/-w/finished/7"
+        assertContains "finished/<pr>/" $ T.pack finishCopiesHelp
     , testCase "the stop lines' command texts are census then the leaf's word: census scripts, census commands" $
         [scriptsCommand, commandsCommand] @?= ["census scripts", "census commands"]
     , testCase "the exits each help lists are the one list in the command's spec module, in order" $ do
@@ -394,7 +407,7 @@ lawTests =
         map (codeOf . fst) watchExitHelp @?= [0, 4]
         forM_ prLists $ \(commandWord, list) ->
             assertEqual commandWord (Just $ map (codeOf . fst) list) $ helpOf ["pr", commandWord] >>= codesIn
-        map (map (codeOf . fst) . snd) prLists @?= [[0, 3, 5], [0, 3, 5], [0, 3, 5], [0], [0, 1, 3, 5]]
+        map (map (codeOf . fst) . snd) prLists @?= [[0, 3, 5], [0, 3, 5], [0, 3, 5], [0], [0, 1, 3, 5], [0, 1, 3, 5]]
         forM_ transcriptLists $ \(commandWord, list) ->
             assertEqual commandWord (Just $ map (codeOf . fst) list) $ helpOf ["transcript", commandWord] >>= codesIn
         map (map (codeOf . fst) . snd) transcriptLists @?= [[0], [0]]
@@ -768,6 +781,7 @@ lawTests =
         , ("body", bodyExitHelp)
         , ("files", filesExitHelp)
         , ("update", updateExitHelp)
+        , ("finish", finishExitHelp)
         ]
     transcriptLists = [("usage", usageExitHelp), ("turns", turnsExitHelp)]
     censusLists = [("scripts", scriptsExitHelp), ("commands", commandsExitHelp)]
@@ -798,7 +812,7 @@ lawTests =
 
 -- | The pr group's command words, in help order.
 prWords :: [String]
-prWords = ["open", "ready", "body", "files", "update"]
+prWords = ["open", "ready", "body", "files", "update", "finish"]
 
 
 -- | The transcript group's command words, in help order.
@@ -1180,6 +1194,12 @@ table =
         , plain $ PullUpdate UpdateOptions {numbers = [PullNumber 9, PullNumber 7], mode = Post}
         )
     , (["pr", "update", "7", "--dry-run"], plain $ PullUpdate UpdateOptions {numbers = [PullNumber 7], mode = DryRun})
+    , (["pr", "finish", "7"], plain $ PullFinish FinishOptions {numbers = PullNumber 7 :| [], mode = Post})
+    ,
+        ( ["pr", "finish", "9", "7", "--dry-run"]
+        , plain $ PullFinish FinishOptions {numbers = PullNumber 9 :| [PullNumber 7], mode = DryRun}
+        )
+    , (["pr", "fin", "7"], plain $ PullFinish FinishOptions {numbers = PullNumber 7 :| [], mode = Post})
     ,
         ( ["--profile", "p", "--json", "pr", "files", "7"]
         , Invocation (Shared (Just $ ProfileName "p") True) $ PullFiles FilesOptions {number = PullNumber 7}
@@ -1498,6 +1518,9 @@ refusals =
         body'
     , refused "pr body refuses an empty FILE" "FILE is the file holding the new body" ["pr", "body", "7", ""] body'
     , refused "pr files needs N" "give N, the pull request's number" ["pr", "files"] ["pr", "files"]
+    , refused "pr finish needs N..." "give N..., the merged pull requests to finish" ["pr", "finish"] ["pr", "finish"]
+    , refused "pr f is ambiguous between files and finish" "it begins files, finish" ["pr", "f", "7"] ["pr"]
+    , refused "pr fi is ambiguous between files and finish" "it begins files, finish" ["pr", "fi", "7"] ["pr"]
     , refused "pr files takes one N" "8" ["pr", "files", "7", "8"] ["pr", "files"]
     , refused
         "pr update's N is a pull request number"
@@ -1630,6 +1653,8 @@ invocations = do
             , PullFiles . FilesOptions <$> numbers
             , PullUpdate
                 <$> (UpdateOptions <$> Gen.list (Range.linear 0 3) numbers <*> Gen.element [minBound .. maxBound])
+            , PullFinish
+                <$> (FinishOptions <$> Gen.nonEmpty (Range.linear 1 3) numbers <*> Gen.element [minBound .. maxBound])
             , TranscriptUsage . UsageOptions <$> sessionRefs
             , TranscriptTurns <$> (TurnsOptions <$> sessionRefs <*> Gen.maybe times <*> Gen.maybe turnCounts)
             , CensusScripts . ScriptsOptions <$> Gen.maybe word
@@ -1750,6 +1775,10 @@ render invocation =
         PullFiles options -> ["pr", "files", show options.number.unPullNumber]
         PullUpdate options ->
             ["pr", "update"] <> map (show . (.unPullNumber)) options.numbers <> ["--dry-run" | options.mode == DryRun]
+        PullFinish options ->
+            ["pr", "finish"]
+                <> map (show . (.unPullNumber)) (NE.toList options.numbers)
+                <> ["--dry-run" | options.mode == DryRun]
         TranscriptUsage options -> ["transcript", "usage", sessionWord options.session]
         TranscriptTurns options ->
             ["transcript", "turns", sessionWord options.session]

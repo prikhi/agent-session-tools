@@ -1,8 +1,9 @@
 {- | The @pr@ group's counts: each command's request count per run
 ('openRequests', 'readyRequests', 'bodyRequests',
-'bodyCurrentRequests', 'filesRequests', 'updateRequests') and its exit
-list with what each exit means there ('openExitHelp', 'readyExitHelp',
-'bodyExitHelp', 'filesExitHelp', 'updateExitHelp'), which the specs of
+'bodyCurrentRequests', 'filesRequests', 'updateRequests',
+'finishRequests') and its exit list with what each exit means there
+('openExitHelp', 'readyExitHelp', 'bodyExitHelp', 'filesExitHelp',
+'updateExitHelp', 'finishExitHelp'), which the specs of
 "AgentSessionTools.Cli.Pull" print and re-export, and the suite ties
 to the fakes' call counts and to the reports' exits. A name ending in
 @Requests@ is a request count, the effects' convention.
@@ -14,20 +15,26 @@ module AgentSessionTools.Cli.Internal.PullCounts
     , bodyCurrentRequests
     , filesRequests
     , updateRequests
+    , finishRequests
     , openExitHelp
     , readyExitHelp
     , bodyExitHelp
     , filesExitHelp
     , updateExitHelp
+    , finishExitHelp
     ) where
 
 import AgentSessionTools.Exit (Exit (..))
 import AgentSessionTools.Git (fetchBranchesRequests)
 import AgentSessionTools.Git.Push (pushBranchRequests)
+import AgentSessionTools.Git.Worktree (fetchClosingRequests)
 import AgentSessionTools.GitHub.Effect.Activity (getBranchesRequests)
+import AgentSessionTools.GitHub.Effect.IssueWrites (replaceIssueBodyRequests)
+import AgentSessionTools.GitHub.Effect.Issues (getIssueRequests)
 import AgentSessionTools.GitHub.Effect.PullWrites (createPullRequests, markReadyRequests, replaceBodyRequests)
 import AgentSessionTools.GitHub.Effect.Pulls
     ( getFilesRequests
+    , getPullCloseOutRequests
     , getPullRequests
     , listMyOpenPullsRequests
     , listOpenPullsFromHeadRequests
@@ -75,6 +82,18 @@ filesRequests = getFilesRequests 1
 -- named adds the search, one request per 100 open pull requests.
 updateRequests :: Int
 updateRequests = getBranchesRequests + fetchBranchesRequests + pushBranchRequests
+
+
+-- | The requests one @finish@ run makes with one pull request ticking
+-- one issue: the pull request's read, the fetch (the git call that asks
+-- GitHub), the issue's read, its write and its read-back. Each further
+-- pull request adds its read; each further issue ticked adds its read,
+-- its write and its read-back, an issue whose ticks are all present its
+-- read alone; under @--dry-run@ an issue's write and read-back make
+-- none; @Part of@ costs none.
+finishRequests :: Int
+finishRequests =
+    getPullCloseOutRequests + fetchClosingRequests + getIssueRequests + replaceIssueBodyRequests + getIssueRequests
 
 
 -- | @open@'s exits with what each means here: every exit
@@ -154,6 +173,20 @@ updateExitHelp =
             <> "origin/<head> and the state file; the next call fetches again and shows again when a tip or HEAD "
             <> "moved, else it merges or pushes on the show already saved"
         )
+    ]
+
+
+-- | @finish@'s exits with what each means here: every exit
+-- 'AgentSessionTools.Pull.Finish.Types.pullFinishExit',
+-- 'AgentSessionTools.Pull.Finish.Types.pullFinishRefusalExit' and
+-- 'AgentSessionTools.Pull.Finish.Types.pullFinishErrorExit' produce is in
+-- this list.
+finishExitHelp :: [(Exit, String)]
+finishExitHelp =
+    [ (Done, "every pull request closed out, or under --dry-run its plan printed")
+    , (SubjectFailed, "a proof failed, the base could not move, or git declined a write: its line says which")
+    , (Refused, "a pre-check refused, or GitHub refused the first tick; nothing written")
+    , (ReadBackDiffers, "written, then a failure: the stop line names every write made")
     ]
 
 

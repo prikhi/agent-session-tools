@@ -1,4 +1,4 @@
-{- | The Pulls, Activity, Runs and RunWrites effects' GitHub interpreters
+{- | The Pulls, Activity, Runs, RunWrites, Issues and IssueWrites effects' GitHub interpreters
 against a local server laid out as GitHub's API is, answering with the
 recorded replies, and the fakes with the same world, for the same
 program: equal results. Each operation's requests are counted against
@@ -88,6 +88,14 @@ import AgentSessionTools.GitHub.Effect.Activity
     , getConversationRequests
     , runActivityGitHub
     )
+import AgentSessionTools.GitHub.Effect.IssueWrites
+    ( IssueWrites
+    , replaceIssueBody
+    , replaceIssueBodyRequests
+    , runIssueWritesFor
+    , runIssueWritesGitHub
+    )
+import AgentSessionTools.GitHub.Effect.Issues (Issues, getIssue, getIssueRequests, issuePath, runIssuesGitHub)
 import AgentSessionTools.GitHub.Effect.PullWrites
     ( PullWrites
     , createPull
@@ -104,6 +112,8 @@ import AgentSessionTools.GitHub.Effect.Pulls
     , getFiles
     , getFilesRequests
     , getPull
+    , getPullCloseOut
+    , getPullCloseOutRequests
     , getPullRequests
     , listMyOpenPulls
     , listMyOpenPullsRequests
@@ -146,6 +156,8 @@ import AgentSessionTools.GitHub.Failure
     )
 import AgentSessionTools.GitHub.Fake
     ( runActivityFake
+    , runIssueWritesFake
+    , runIssuesFake
     , runPullWritesFake
     , runPullsFake
     , runRunWritesFake
@@ -154,7 +166,9 @@ import AgentSessionTools.GitHub.Fake
 import AgentSessionTools.GitHub.Internal.Http.Paging (Connection (..))
 import AgentSessionTools.GitHub.Internal.Wire
     ( SearchPage (..)
+    , decodeIssue
     , decodePull
+    , decodePullCloseOut
     , decodePullSummary
     , decodeSearchPage
     , readyMutation
@@ -170,9 +184,12 @@ import AgentSessionTools.GitHub.Internal.Wire.Runs
     , decodeWorkflowRun
     , decodeWorkflowRunsPage
     )
+import AgentSessionTools.GitHub.Issue (Issue (..), IssueNumber (..))
 import AgentSessionTools.GitHub.Pull
-    ( FileStatus (..)
+    ( CloseOutStanding (..)
+    , FileStatus (..)
     , NewPull (..)
+    , PullCloseOut (..)
     , PullFile (..)
     , PullHead (..)
     , PullRequest (..)
@@ -188,6 +205,8 @@ import AgentSessionTools.GitHub.Types
     , PullNumber (..)
     , Readiness (..)
     , apiPath
+    , parseSha
+    , renderRepository
     )
 import AgentSessionTools.GitHub.Write (WriteAnswer (..), WriteMode (..), writeRequestLine)
 import AgentSessionTools.Log (Log)
@@ -199,7 +218,72 @@ tests :: TestTree
 tests =
     testGroup
         "Effects"
-        [ testCase "getPull: found, and missing as NotFound at the same path; one request each" $ do
+        [ testCase
+            ( "getPullCloseOut: a merged pull request's merge commit and head repository, and a missing one as"
+                <> " NotFound at the same path; one request each"
+            )
+            $ do
+                -- pull-merged.json is derived from pull-open.json, no capture of a merged pull request having
+                -- been kept: the same keys, with state closed, merged true, merged_at and closed_at set,
+                -- mergeable null as GitHub sends for a closed pull request, and the head's repository the
+                -- base's own (full_name, name, owner login and label), as a branch of the same repository is.
+                raw <- gh "pull-merged.json"
+                held <- decoded decodePullCloseOut raw
+                let world = emptyWorld {closeOuts = Map.fromList [((repository, PullNumber 5821), held)]}
+                    handler request = pure $ case request.path of
+                        ["repos", "example-org", "example-repo", "pulls", "5821"] -> ok raw
+                        _ -> missing
+                    program :: (Pulls :> es) => Eff es (Either ApiFailure PullCloseOut, Either ApiFailure PullCloseOut)
+                    program = (,) <$> getPullCloseOut repository (PullNumber 5821) <*> getPullCloseOut repository (PullNumber 13)
+                (real, seen) <- viaServer handler $ \client -> runPullsGitHub client program
+                let (onFake, calls) = fake world $ runPullsFake program
+                real @?= onFake
+                real @?= (Right held, Left $ NotFound $ pullPath repository $ PullNumber 13)
+                held.standing @?= either (error . T.unpack) StandingMerged (parseSha "4b7e104cd292ae4b34f36f889da6c704fd6061d9")
+                held.headRepository @?= Just repository
+                calls @?= [GotPullCloseOut $ PullNumber 5821, GotPullCloseOut $ PullNumber 13]
+                length seen @?= 2 * getPullCloseOutRequests
+        , testCase "decodePullCloseOut: an open pull request holds no merge commit, though GitHub sends one" $ do
+            raw <- gh "pull-open.json"
+            opened <- decoded decodePullCloseOut raw
+            opened.standing @?= StandingOpen
+            renderRepository <$> opened.headRepository @?= Just "example-user/example-repo"
+        , testCase
+            ( "getIssue and replaceIssueBody: the issue read with its CRLF body kept, its body patched alone, and"
+                <> " under DryRun the request answered with nothing sent; one request each"
+            )
+            $ do
+                -- issue.json is synthetic, in the shape of the REST page "Get an issue": a subset of its keys
+                -- with neutral values, and a body with CRLF line ends, as a body written in the web form has.
+                raw <- gh "issue.json"
+                held <- decoded decodeIssue raw
+                assertContains "\r\n- [ ] Tick the box it finished\r\n" held.body
+                let world = emptyWorld {issues = Map.fromList [((repository, IssueNumber 34), held)]}
+                    patched = "{\"number\": 34, \"body\": \"A body.\"}"
+                    handler request = pure $ case (request.method, request.path) of
+                        ("GET", ["repos", "example-org", "example-repo", "issues", "34"]) -> ok raw
+                        ("PATCH", ["repos", "example-org", "example-repo", "issues", "34"]) -> ok patched
+                        _ -> missing
+                    readBoth :: (Issues :> es) => Eff es (Either ApiFailure Issue, Either ApiFailure Issue)
+                    readBoth = (,) <$> getIssue repository (IssueNumber 34) <*> getIssue repository (IssueNumber 13)
+                    replace :: (IssueWrites :> es) => Eff es (Either ApiFailure (WriteAnswer Issue))
+                    replace = replaceIssueBody repository (IssueNumber 34) "A body."
+                (realRead, seenRead) <- viaServer handler $ \client -> runIssuesGitHub client readBoth
+                let (onFake, calls) = fake world $ runIssuesFake readBoth
+                realRead @?= onFake
+                realRead @?= (Right held, Left $ NotFound $ issuePath repository $ IssueNumber 13)
+                calls @?= [GotIssue $ IssueNumber 34, GotIssue $ IssueNumber 13]
+                length seenRead @?= 2 * getIssueRequests
+                (realReplaced, seenReplacing) <- viaServer handler $ \client -> runIssueWritesGitHub client replace
+                realReplaced @?= fst (fake world $ runIssueWritesFake replace)
+                realReplaced @?= Right (Posted Issue {number = IssueNumber 34, body = "A body."})
+                length seenReplacing @?= replaceIssueBodyRequests
+                map (.method) seenReplacing @?= ["PATCH"]
+                map (.body) seenReplacing @?= ["{\"body\":\"A body.\"}"]
+                (dryReplaced, seenDry) <- viaServer handler $ \client -> runIssueWritesFor DryRun client replace
+                length seenDry @?= 0
+                requestLine dryReplaced @?= Right "PATCH /repos/example-org/example-repo/issues/34"
+        , testCase "getPull: found, and missing as NotFound at the same path; one request each" $ do
             raw <- gh "pull-open.json"
             held <- decoded decodePull raw
             let world = emptyWorld {pulls = Map.fromList [(repository, [held])]}

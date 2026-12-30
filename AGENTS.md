@@ -145,7 +145,9 @@ Words these docs use, each defined once:
   `docs/agents/process.md` says what a line holds and where the list is
   posted.
 - A scratch file: a session's own draft (a commit message, a patch, a
-  review's diff) that a branch must not add; a scratch pattern: a shell
+  review's diff) that a branch must not add, and the one untracked file
+  `pr finish` copies aside and removes with a merged pull request's
+  worktree; a scratch pattern: a shell
   glob over a file's own name (its base name, the last path component), in
   the profile's `[scratch]` table, that names such files. "Scratch file"
   and "scratch pattern" are the profile's terms; "scratch" before any
@@ -574,7 +576,11 @@ Checked by: the suite; review.
   forms).
 - A commit subject is Title Case with no ticket id.
 - Destructive git is never chained: commit, verify, merge, verify, then
-  remove the branch or worktree, each a separate call.
+  remove the branch or worktree, each a separate call; a merged pull
+  request's worktree and branch go through `pr finish N` where the
+  installed tool has it (`agent-session-tools pr finish --help` exits 0
+  there), its merge proof and branch proof being the verify this bullet
+  asks for.
 - `git push` is never chained into another command; one retry at most.
 - A gate's output is written whole to a file with its raw exit, under
   `set -o pipefail`; never cut with `head` while it runs.
@@ -995,7 +1001,9 @@ leaves are under `Pull`).
   interpreter for `--dry-run` that posts nothing, and the report carries
   the request. The push through git is one: `GitPush`, in
   `AgentSessionTools.Git.Push`, run over `Process`. A
-  local effect (`Files`, `Process`, `Git`) holds its reads and its writes
+  local effect (`Files`, `Process`, `Git`, and `GitWorktree` in
+  `AgentSessionTools.Git.Worktree`, a merged pull request's close-out,
+  run over `Process` as `GitPush` is) holds its reads and its writes
   together.
 - A profile key: the keys are closed, so the table parser in
   `AgentSessionTools.Profile.Internal.Toml` (toml-parser's `ParseTable`), the

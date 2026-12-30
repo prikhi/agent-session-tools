@@ -11,6 +11,9 @@ module AgentSessionTools.GitHub.Pull
     , parsePullState
     , PullHead (..)
     , PullRequest (..)
+    , CloseOutStanding (..)
+    , PullCloseOut (..)
+    , closeOutMerged
     , PullSummary (..)
     , Title (unTitle)
     , parseTitle
@@ -36,6 +39,7 @@ import AgentSessionTools.GitHub.Types
     , Path
     , PullNumber
     , Readiness
+    , Repository
     , Sha
     , Url
     , fromName
@@ -110,6 +114,55 @@ data PullRequest = PullRequest
     -- ^ Its page on the web.
     }
     deriving stock (Eq, Show)
+
+
+-- | Where a pull request stands for its close-out: open, closed
+-- unmerged, or merged with the commit GitHub put on the base.
+data CloseOutStanding
+    = -- | Open.
+      StandingOpen
+    | -- | Closed without merging.
+      StandingClosed
+    | -- | Merged: the commit on the base (@merge_commit_sha@), the merge
+      -- commit, the squash commit or the last rebased commit alike (the
+      -- REST page "Get a pull request").
+      StandingMerged Sha
+    deriving stock (Eq, Show, Generic)
+
+
+instance ToJSON CloseOutStanding
+
+
+-- | One pull request as its close-out reads it: the merge commit held
+-- for a merged pull request alone (GitHub sets @merge_commit_sha@ on an
+-- open one too, as its test merge: the REST page "Get a pull request"),
+-- with its head, the head's repository, its base and its body.
+data PullCloseOut = PullCloseOut
+    { number :: PullNumber
+    -- ^ Its number.
+    , standing :: CloseOutStanding
+    -- ^ Open, closed unmerged, or merged with the commit on the base.
+    , head :: PullHead
+    -- ^ The head branch and its commit.
+    , headRepository :: Maybe Repository
+    -- ^ The repository the head branch is in; 'Nothing' when GitHub sent
+    -- @null@ (the repository deleted).
+    , base :: Branch
+    -- ^ The branch it merges into.
+    , body :: Text
+    -- ^ The body; empty when GitHub sent @null@.
+    }
+    deriving stock (Eq, Show)
+
+
+-- | Whether the close-out reads the pull request as merged. From
+-- 'StandingMerged' it is 'True'; from 'StandingOpen' and 'StandingClosed',
+-- 'False'.
+closeOutMerged :: PullCloseOut -> Bool
+closeOutMerged closeOut = case closeOut.standing of
+    StandingMerged _ -> True
+    StandingOpen -> False
+    StandingClosed -> False
 
 
 -- | A pull request as a search lists it: what a listing shows, which

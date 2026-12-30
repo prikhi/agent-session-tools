@@ -61,6 +61,7 @@ module AgentSessionTools.Fake
     , runProcessFake
     , runGitFake
     , runGitPushFake
+    , runGitWorktreeFake
     , runClockFake
     , runClockFakeStepping
     , runLogCollect
@@ -101,16 +102,27 @@ import AgentSessionTools.Git
     , InProgress (..)
     , RangeCommit (..)
     , RemoteStanding (..)
-    , StatusLetter (Unmerged, Untracked)
+    , StatusLetter (Ignored, Unmerged, Untracked)
     , StatusRow (..)
     , TrackedFile
     , Worktree (..)
     )
 import AgentSessionTools.Git.Push (GitPush (..), PushAnswer (..), PushDeclinedData (..))
+import AgentSessionTools.Git.Worktree
+    ( ClosingFetch (..)
+    , GitWorktree (..)
+    , GitWorktreeFailure (..)
+    , ListedWorktree (..)
+    , Revision (..)
+    , WorktreeExitedData (..)
+    , WorktreeLock (..)
+    , WorktreeRead (..)
+    )
 import AgentSessionTools.GitHub.Activity (PullActivity, PullBranches)
 import AgentSessionTools.GitHub.Checks (JobId, RunId, WorkflowId)
 import AgentSessionTools.GitHub.Failure (ApiFailure)
-import AgentSessionTools.GitHub.Pull (PullFile, PullRequest, PullSummary)
+import AgentSessionTools.GitHub.Issue (Issue, IssueNumber)
+import AgentSessionTools.GitHub.Pull (PullCloseOut, PullFile, PullRequest, PullSummary)
 import AgentSessionTools.GitHub.Runs (Job, JobLog, WorkflowRun)
 import AgentSessionTools.GitHub.Types
     ( Branch (..)
@@ -274,6 +286,16 @@ data World = World
     -- each call taking one: 'Nothing' answers as the rest of the world
     -- says, a failure fails the call; once the list is spent every call
     -- answers as the rest of the world says.
+    , closeOuts :: Map (Repository, PullNumber) PullCloseOut
+    -- ^ What the close-out's read of a pull request answers; a pull
+    -- request not here is 'NotFound'.
+    , issues :: Map (Repository, IssueNumber) Issue
+    -- ^ The issues the fake GitHub holds; a replaced body lands here.
+    , issueReads :: Map (Repository, IssueNumber) [Issue]
+    -- ^ What the successive reads of an issue answer, in order, each read
+    -- that answers consuming one and the last repeating: an issue read
+    -- back after its write as something other than what was written. An
+    -- issue not here, or whose list is empty, answers from 'issues'.
     }
 
 
@@ -323,6 +345,9 @@ emptyWorld =
         , blockedBy = Nothing
         , failOn = const Nothing
         , callFailures = []
+        , closeOuts = Map.empty
+        , issues = Map.empty
+        , issueReads = Map.empty
         }
 
 
@@ -409,6 +434,16 @@ data FakeCheckout = FakeCheckout
     -- a branch not here is declined with exit 128.
     , pushAnswers :: Map Branch PushAnswer
     -- ^ What a push of the branch answers; a branch not here is taken.
+    , localBranches :: Map Branch Sha
+    -- ^ The local branches and their tips, which the close-out's reads
+    -- of a local branch answer from and its writes move.
+    , lockedWorktrees :: [FilePath]
+    -- ^ The linked worktrees that are locked.
+    , submodulesIn :: Map FilePath [FilePath]
+    -- ^ The submodules checked out in a worktree, by its root.
+    , remoteObjects :: Map Sha FakeCommit
+    -- ^ The commits the remote holds that the clone lacks (a pull ref's
+    -- head among them), which the close-out's fetch brings into 'graph'.
     }
 
 
@@ -501,6 +536,10 @@ fakeCheckout root origin headSha =
         , blobs = Map.empty
         , mergeReplies = Map.empty
         , pushAnswers = Map.empty
+        , localBranches = Map.empty
+        , lockedWorktrees = []
+        , submodulesIn = Map.empty
+        , remoteObjects = Map.empty
         }
 
 
@@ -647,6 +686,27 @@ data FakeCall
       MergedRemote GitWriteAtData
     | -- | A branch pushed from a worktree.
       PushedBranch GitWriteAtData
+    | -- | One pull request read as its close-out reads it.
+      GotPullCloseOut PullNumber
+    | -- | One issue read.
+      GotIssue IssueNumber
+    | -- | An issue's body replaced.
+      ReplacedIssueBody IssueNumber
+    | -- | The close-out's pruning fetch.
+      FetchedClosing (NonEmpty ClosingFetch)
+    | -- | A linked worktree removed, by its path.
+      RemovedWorktree FilePath
+    | -- | A worktree switched to a local branch.
+      SwitchedBranch GitWriteAtData
+    | -- | A worktree switched to a new local branch at its remote-tracking
+      -- branch.
+      SwitchedNewBranch GitWriteAtData
+    | -- | A local branch deleted.
+      DeletedBranch Branch
+    | -- | A branch fast-forwarded in a worktree.
+      FastForwarded GitWriteAtData
+    | -- | A branch's ref moved from the tip read.
+      MovedBranchRef Branch
     deriving stock (Eq, Show)
 
 
@@ -725,6 +785,17 @@ isGitHubCall = \case
     FetchedBranches _ -> True
     MergedRemote _ -> False
     PushedBranch _ -> True
+    GotPullCloseOut _ -> True
+    GotIssue _ -> True
+    ReplacedIssueBody _ -> True
+    -- The close-out's fetch asks GitHub through git.
+    FetchedClosing _ -> True
+    RemovedWorktree _ -> False
+    SwitchedBranch _ -> False
+    SwitchedNewBranch _ -> False
+    DeletedBranch _ -> False
+    FastForwarded _ -> False
+    MovedBranchRef _ -> False
 
 
 -- | The state every fake shares: the world and the calls so far (newest
@@ -873,6 +944,19 @@ runFilesFake = interpret_ $ \case
         unless (world.removeRefused path) $
             modify $
                 \held -> held {disk = Map.delete path held.disk, writes = path : held.writes}
+    -- A removal the disk refuses to write fails by the path; one
+    -- 'removeRefused' names leaves the file there with no failure, so
+    -- the caller's read-back finds it; a file not on the disk is Missing.
+    DeleteFile path -> do
+        world :: World <- get
+        case (world.writeRefused path, Map.member path world.disk) of
+            (Just problem, _) -> pure $ Left $ FileFailure path problem
+            (Nothing, False) -> pure $ Left $ FileFailure path Missing
+            (Nothing, True) -> do
+                unless (world.removeRefused path) $
+                    modify $
+                        \held -> held {disk = Map.delete path held.disk, writes = path : held.writes}
+                pure $ Right ()
 
 
 -- | The disk's line for a read of a path of another kind (a socket, a
@@ -1355,6 +1439,163 @@ runGitPushFake = interpret_ $ \case
                                 , stderr = "fatal: not a git repository (or any of the parent directories): .git\n"
                                 , stdout = ""
                                 }
+
+
+-- | The close-out's git on the world's one checkout. The reads: the
+-- worktrees (the main checkout first, a linked one locked when
+-- 'lockedWorktrees' names it), a revision's commit (a local branch from
+-- 'localBranches', a remote-tracking one from 'remoteBranches', a commit
+-- when 'graph' holds it), a worktree's rows (its ignored entries among
+-- them) and its submodules ('submodulesIn'). The fetch, logged as
+-- 'FetchedClosing', refused with 'fetchRefused''s line, or by a base the
+-- remote lacks, as git's explicit refspec is, sets each base's
+-- remote-tracking ref to the remote's tip, sets the head's branches by
+-- name prefix and prunes those the remote lacks, and brings
+-- 'remoteObjects' into 'graph'. Each write is logged and declined as git
+-- declines it, exit 128 with git's own line, else it moves what the reads
+-- answer: a removal (declined for a worktree not linked, locked, or with
+-- a tracked change or an untracked file) drops the worktree and every
+-- file under it from the disk, its ignored entries with it; a switch moves
+-- the main checkout's branch and head (declined for a branch not there,
+-- or a new branch already there or with no remote-tracking ref); a
+-- deletion drops the branch (declined for one a worktree has checked
+-- out); a fast-forward moves the branch and the head of the worktree
+-- that has it to its remote-tracking ref, declined when that does not
+-- hold the branch's tip; a ref move sets the branch, declined when it is
+-- no longer at the old tip. A directory outside the checkout is git's
+-- own failure for a read, its decline for a write.
+runGitWorktreeFake :: (FakeState es) => Eff (GitWorktree : es) a -> Eff es a
+runGitWorktreeFake = interpret_ $ \case
+    ListWorktrees root -> reading root ReadListedWorktrees $ \held ->
+        Right $
+            ListedWorktree {path = held.root, branch = held.currentBranch, lock = Unlocked}
+                : [ ListedWorktree
+                        { path = linked.path
+                        , branch = linked.branch
+                        , lock = if linked.path `elem` held.lockedWorktrees then Locked else Unlocked
+                        }
+                  | linked <- held.worktrees
+                  ]
+    RevisionCommit root revision -> reading root ReadRevision $ \held -> Right $ case revision of
+        LocalBranch named -> Map.lookup named held.localBranches
+        RemoteBranch named -> Map.lookup named held.remoteBranches
+        CommitById sha -> if Map.member sha held.graph then Just sha else Nothing
+    StatusWithIgnored path -> reading path ReadStatusWithIgnored $ Right . (.rows) . viewAt path
+    CheckedOutSubmodules path -> reading path ReadSubmodules $ Right . Map.findWithDefault [] path . (.submodulesIn)
+    FetchClosing root fetches -> do
+        modify (FetchedClosing fetches :)
+        answered <- reading root ReadClosingFetch $ \held -> case held.fetchRefused of
+            Just line -> Left line
+            Nothing -> case [base | base <- map (.base) (NE.toList fetches), not (Map.member base held.upstream)] of
+                missing : _ -> Left $ "fatal: couldn't find remote ref refs/heads/" <> missing.unBranch
+                [] -> Right $ fetched held
+        case answered of
+            Left failure -> pure $ Left failure
+            Right after -> do
+                changeCheckout $ const after
+                pure $ Right ()
+      where
+        fetched held =
+            let bases =
+                    Map.fromList
+                        [ (base, tip)
+                        | base <- map (.base) (NE.toList fetches)
+                        , Just tip <- [Map.lookup base held.upstream]
+                        ]
+                starts = map (.headBranch.unBranch) $ NE.toList fetches
+                byHead named = any (`T.isPrefixOf` named.unBranch) starts
+                kept = Map.filterWithKey (\named _ -> not (byHead named)) held.remoteBranches
+                heads = Map.filterWithKey (\named _ -> byHead named) held.upstream
+             in held
+                    { remoteBranches = Map.unions [bases, heads, kept]
+                    , graph = Map.union held.graph held.remoteObjects
+                    }
+    RemoveWorktree root path -> do
+        modify (RemovedWorktree path :)
+        before :: World <- get
+        -- An untracked row whose file has left the disk since the status
+        -- read (a scratch file copied and removed) no longer declines it.
+        let present row = row.index /= Untracked || Map.member (path <> "/" <> row.path) before.disk
+        writing root $ \held -> case find ((== path) . (.path)) held.worktrees of
+            Nothing -> Left $ "fatal: '" <> T.pack path <> "' is not a working tree"
+            Just linked
+                | path `elem` held.lockedWorktrees -> Left "fatal: cannot remove a locked working tree"
+                | any (\row -> row.index /= Ignored && present row) linked.rows ->
+                    Left $
+                        "fatal: '" <> T.pack path <> "' contains modified or untracked files, use --force to delete it"
+                | otherwise -> Right (held {worktrees = filter ((/= path) . (.path)) held.worktrees}, [path])
+    SwitchToBranch root named -> do
+        modify (SwitchedBranch GitWriteAtData {worktree = root, branch = named} :)
+        writing root $ \held -> case Map.lookup named held.localBranches of
+            Nothing -> Left $ "fatal: invalid reference: " <> named.unBranch
+            Just tip -> Right (held {currentBranch = Just named, headSha = tip}, [])
+    SwitchToNewBranch root named -> do
+        modify (SwitchedNewBranch GitWriteAtData {worktree = root, branch = named} :)
+        writing root $ \held -> case (Map.lookup named held.localBranches, Map.lookup named held.remoteBranches) of
+            (Just _, _) -> Left $ "fatal: a branch named '" <> named.unBranch <> "' already exists"
+            (Nothing, Nothing) -> Left $ "fatal: invalid reference: refs/remotes/origin/" <> named.unBranch
+            (Nothing, Just tip) ->
+                Right
+                    ( held
+                        { currentBranch = Just named
+                        , headSha = tip
+                        , localBranches = Map.insert named tip held.localBranches
+                        }
+                    , []
+                    )
+    DeleteBranch root named -> do
+        modify (DeletedBranch named :)
+        writing root $ \held ->
+            if held.currentBranch == Just named || any ((== Just named) . (.branch)) held.worktrees
+                then Left $ "error: cannot delete branch '" <> named.unBranch <> "' used by worktree"
+                else case Map.lookup named held.localBranches of
+                    Nothing -> Left $ "error: branch '" <> named.unBranch <> "' not found"
+                    Just _ -> Right (held {localBranches = Map.delete named held.localBranches}, [])
+    FastForwardBranch root named -> do
+        modify (FastForwarded GitWriteAtData {worktree = root, branch = named} :)
+        writing root $ \held -> case (Map.lookup named held.localBranches, Map.lookup named held.remoteBranches) of
+            (Just tip, Just remote)
+                | tip `elem` ancestorsIn held.graph remote ->
+                    Right
+                        ( withWorktree
+                            root
+                            (\tree -> tree {head = remote})
+                            held {localBranches = Map.insert named remote held.localBranches}
+                        , []
+                        )
+            _ -> Left "fatal: Not possible to fast-forward, aborting."
+    MoveBranchRef root named new old -> do
+        modify (MovedBranchRef named :)
+        writing root $ \held ->
+            if Map.lookup named held.localBranches == Just old
+                then Right (held {localBranches = Map.insert named new held.localBranches}, [])
+                else Left $ "fatal: cannot lock ref 'refs/heads/" <> named.unBranch <> "': is at another value"
+  where
+    reading directory which answerOf = do
+        world :: World <- get
+        pure $ case world.checkout of
+            Just held | inside directory held -> first (failedAs which) $ answerOf held
+            _ -> Left $ failedAs which "fatal: not a git repository (or any of the parent directories): .git"
+    failedAs which line = WorktreeGitExited WorktreeExitedData {read = which, code = code128, line}
+    -- A write: git's decline with its line, or the checkout as the write
+    -- left it and the worktrees whose files leave the disk.
+    writing directory change = do
+        world :: World <- get
+        case world.checkout of
+            Just held | inside directory held -> case change held of
+                Left line -> pure $ Right $ declined line
+                Right (after, removed) -> do
+                    modify $ \changed ->
+                        changed
+                            { checkout = Just after
+                            , disk = Map.filterWithKey (\path _ -> not (any (under path) removed)) changed.disk
+                            }
+                    pure $ Right WriteTaken
+            _ -> pure $ Right $ declined "fatal: not a git repository (or any of the parent directories): .git"
+    under path top = path == top || (top <> "/") `isPrefixOf` path
+    declined line = WriteDeclined GitDeclinedData {code = code128, stderr = line <> "\n", stdout = ""}
+    changeCheckout change = modify $ \world -> world {checkout = change <$> world.checkout}
+    code128 = fromMaybe (error "128 is nonzero") $ parseNonZeroExit 128
 
 
 -- | Whether a directory is the checkout's: at or under its root, or at

@@ -1,5 +1,6 @@
 {- | Decoders from GitHub's JSON, and the encoders of what the tool sends:
 the decoders read into "AgentSessionTools.GitHub.Pull",
+"AgentSessionTools.GitHub.Issue",
 "AgentSessionTools.GitHub.Types" and, for a write GitHub rejected,
 "AgentSessionTools.GitHub.Failure", one fixture per decoder under
 @test/fixtures/github/@. Fields the tool does not use are ignored; an
@@ -9,11 +10,15 @@ of the wire's fields (open and merged, say) are refused at decoding.
 module AgentSessionTools.GitHub.Internal.Wire
     ( -- * Pull requests
       decodePull
+    , decodePullCloseOut
     , decodeNodeId
     , decodePullSummary
     , SearchPage (..)
     , decodeSearchPage
     , decodePullFile
+
+      -- * Issues
+    , decodeIssue
 
       -- * Writes
     , encodeNewPull
@@ -49,8 +54,11 @@ import AgentSessionTools.GitHub.Failure
     , RejectedWrite (..)
     , parseRejectedCode
     )
+import AgentSessionTools.GitHub.Issue (Issue (..), IssueNumber (..))
 import AgentSessionTools.GitHub.Pull
-    ( NewPull (..)
+    ( CloseOutStanding (..)
+    , NewPull (..)
+    , PullCloseOut (..)
     , PullFile (..)
     , PullHead (..)
     , PullRequest (..)
@@ -68,11 +76,13 @@ import AgentSessionTools.GitHub.Types
     , Path (..)
     , PullNumber (..)
     , Readiness (..)
+    , Repository
     , Sha
     , Url (..)
     , parseBranch
     , parseLogin
     , parseNodeId
+    , parseRepository
     , parseSha
     )
 
@@ -84,7 +94,7 @@ decodePull :: Value -> Parser PullRequest
 decodePull = withObject "PullRequest" $ \pull -> do
     number <- PullNumber <$> pull .: "number"
     state <- pull .:? "merged_at" >>= pullState pull
-    headRef <- pull .: "head" >>= withObject "head" headOf
+    headRef <- pull .: "head" >>= withObject "head" pullHeadOf
     base <- pull .: "base" >>= withObject "base" ((.: "ref") >=> decodeBranch)
     title <- pull .: "title"
     body <- fromMaybe "" <$> pull .:? "body"
@@ -93,11 +103,46 @@ decodePull = withObject "PullRequest" $ \pull -> do
     author <- pull .: "user" >>= decodeLogin
     url <- Url <$> pull .: "html_url"
     pure PullRequest {number, state, head = headRef, base, title, body, readiness, mergeable, author, url}
-  where
-    headOf headObject = do
-        branch <- headObject .: "ref" >>= decodeBranch
-        sha <- headObject .: "sha" >>= decodeSha
-        pure PullHead {branch, sha}
+
+
+-- | A pull request as its close-out reads it (@GET
+-- /repos/{owner}/{repo}/pulls/{number}@, the REST page "Get a pull
+-- request"): the state as 'decodePull' reads it, the merge commit
+-- (@merge_commit_sha@) read for a merged pull request alone and refused
+-- when missing there, the head's repository from @head.repo.full_name@
+-- ('Nothing' for a @null@ repository, a deleted one), the base and the
+-- body. From a closed pull request with @merged_at@ set and a
+-- @merge_commit_sha@ of forty hex digits it is 'StandingMerged' with
+-- that commit.
+decodePullCloseOut :: Value -> Parser PullCloseOut
+decodePullCloseOut = withObject "PullRequest" $ \pull -> do
+    number <- PullNumber <$> pull .: "number"
+    state <- pull .:? "merged_at" >>= pullState pull
+    standing <- case state of
+        Open -> pure StandingOpen
+        Closed -> pure StandingClosed
+        Merged -> StandingMerged <$> (pull .: "merge_commit_sha" >>= decodeSha)
+    headObject <- pull .: "head"
+    headRef <- withObject "head" pullHeadOf headObject
+    headRepository <- withObject "head" (\found -> found .:? "repo" >>= traverse decodeRepository) headObject
+    base <- pull .: "base" >>= withObject "base" ((.: "ref") >=> decodeBranch)
+    body <- fromMaybe "" <$> pull .:? "body"
+    pure PullCloseOut {number, standing, head = headRef, headRepository, base, body}
+
+
+-- | A pull request's head object: its branch (@ref@) and its commit
+-- (@sha@).
+pullHeadOf :: Object -> Parser PullHead
+pullHeadOf headObject = do
+    branch <- headObject .: "ref" >>= decodeBranch
+    sha <- headObject .: "sha" >>= decodeSha
+    pure PullHead {branch, sha}
+
+
+-- | A repository object's @full_name@, through 'parseRepository'.
+decodeRepository :: Value -> Parser Repository
+decodeRepository =
+    withObject "Repository" $ \repository -> repository .: "full_name" >>= ruled "full_name" parseRepository
 
 
 -- | An object's GraphQL id (@node_id@), which GraphQL mutations take,
@@ -156,6 +201,18 @@ decodePullFile = withObject "DiffEntry" $ \entry -> do
     additions <- entry .: "additions"
     deletions <- entry .: "deletions"
     pure PullFile {path, status, additions, deletions}
+
+
+-- | An issue (@GET /repos/{owner}/{repo}/issues/{number}@, the REST page
+-- "Get an issue"; the reply of "Update an issue" too): its number and
+-- its body, kept byte for byte, empty when GitHub sends @null@. From
+-- @{"number": 34, "body": "- [ ] A box\r\n"}@ it is issue 34 with that
+-- body, its carriage return kept.
+decodeIssue :: Value -> Parser Issue
+decodeIssue = withObject "Issue" $ \issue -> do
+    number <- IssueNumber <$> issue .: "number"
+    body <- fromMaybe "" <$> issue .:? "body"
+    pure Issue {number, body}
 
 
 -- | @POST /repos/{owner}/{repo}/pulls@: the head branch of the same
