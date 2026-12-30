@@ -13959,3 +13959,70 @@ name and restored from the session's transcript of its output, so that
 one block rests on the transcript, not on a file written at the run; the
 `page` word's other sense on the law pages (the pages of `AGENTS.md` and
 `docs/agents/`) is a prose ambiguity each page manages in its sentence.
+
+## 2026-12-30: A 401 or 403 carries GitHub's words and the reply it came in, and the rerun's stop names doctor for a 401
+
+`Challenged` carries a `Challenge`: the reply the refusal came in
+(`ChallengeReply`: `Unauthorized`, a 401; `Forbidden`, a 403 with no
+rate-limit headers; `GraphQLForbidden`, a GraphQL reply, an HTTP 200,
+whose errors hold one typed `FORBIDDEN` or `INSUFFICIENT_SCOPES`) and
+GitHub's words (`said`: a REST reply's top-level `message`, or the
+messages of the matching GraphQL errors that carry one, joined by `; `;
+`Nothing` when the body is not a JSON object with a `message` string,
+or when no matching GraphQL error carries one), read in `classify`
+beside the status, as the 409 or 422 arm reads its body there (the
+`message` decoder in `GitHub.Internal.Wire`, beside
+`decodeRejectedWrite`), and in `graphQLData`'s forbidden arm.
+`describeApiFailure` prints the reply true and the words after a colon
+(`GitHub refused the token or the account (401): Bad credentials; run
+doctor`); `checksRerunStop` prints the words after the class for a 403
+(`GitHub refused the rerun (403) (GitHub); the token lacks the scope, or
+the run cannot be re-run: Resource not accessible by personal access
+token.`, `checks status N` next, as before) and routes a 401, and the
+GraphQL reply no REST post can answer, through `gitHubStop` with
+`doctor` next. Every other site matches `Challenged _` and keeps its
+answer (`doctor` next on a read, exit 3 on a refused post,
+`WriteRefused`, `Unreachable`, not transient); no exit changes. Reason:
+the stop line named a class and not the fact (the Output law: a refusal
+names the fact it found), and the classify step merged the one fact it
+already reads, the status, so the rerun's stop printed `(403)` and
+`checks status N` for a 401 whose body said `Bad credentials`, a false
+number and a wrong next command; the two facts the reply carries are
+the two the record keeps, and the words are GitHub's own, sourced from
+the reply, where the 403 stop's why had been cut to the two refusals the
+endpoint's page lists so as to carry no reason the record did not
+source (the entry "The rerun decision is pure, refuses an unclassified
+job, and records the post before the poll"). The words are GitHub's or
+absent, never the tool's: a forbidden GraphQL error with no `message`
+adds none, where the tool's placeholder `an error with no message`
+stays the `GraphQLErrors` line's, which names what the tool did not get
+(the build's first form put the placeholder in the words; the fix was
+seen red first).
+
+Refused: `Challenged (Maybe Text)`, the words alone (the rerun's stop
+cannot then tell a 401 from a 403, and the block's "doctor stays the
+next command for a 401" asks it to; a line reading `(401 or 403)` for
+both keeps the number true and loses the next command); a `Forbidden`
+for the GraphQL challenge (an HTTP 200 printed as a 403: the false word
+in the stderr line that the entry "The request-failure sum keeps the
+design's six constructors and adds three" refused); the two GraphQL
+types as a vendor enum (an open list on GitHub's side, that entry's
+Doubts, and the message says which); a fold or a cut of the words
+(`GitHubSaidData.message` is kept as sent; a fold of GitHub's words is
+one finding for both, by the filing rule); a fixture file for the
+`message` decoder (no page documents a 401's or 403's body, so a
+written fixture would claim a documented shape the tree has no page
+for, and the decoder reads one string: its inputs are written inline by
+its tests, the module header saying so); the
+`X-Accepted-GitHub-Permissions` header (a second fact with its own
+shape, outside the ticket's block).
+
+Doubts: that a 401's or 403's body is a JSON object with a `message`
+string rests on the suite's written replies and on the REST
+troubleshooting page's words for "Resource not accessible" (the page
+shows no example body for either status), so a body of another shape
+costs the words alone and the line is the old one; the
+`X-Accepted-GitHub-Permissions` header of a 403 names the permissions
+the token lacks, the next fact a session may want on the line; some of
+GitHub's messages end with a period, and the stop line adds its own
+after them, as the rejected write's line did before this change.
