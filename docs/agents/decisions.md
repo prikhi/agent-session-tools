@@ -14012,3 +14012,79 @@ Doubts: the agent's case for a word is a judgment the review rounds read,
 with no test; the cli page's budget sentence, both constants' haddocks
 and the test's over-budget message change with the command that first
 crosses the word budget under this entry.
+
+## 2026-12-30: `pr finish` closes out a merged pull request in this checkout, acting by default, and the wiring limit is 170
+
+`pr finish N...` confirms each pull request merged, refuses every state
+it cannot finish before any write, fetches the base, the head's ref
+pattern and the pull request's head ref in one call with `--prune`, then
+ticks the boxes its body's `- Ticks: #M <opening words>` items name (each
+issue read once and written once per run, read back), copies each
+scratch file of the head's worktree to the main checkout's state dir
+under `finished/<pr>/` and removes it, removes the linked worktree or
+switches the main checkout to the base, deletes the local branch only
+when its tip is carried by the pull request's head, and fast-forwards the
+local base. Every git call after a removal names the main checkout, since
+the root the wiring locates is the removed worktree when the tool ran
+from inside it (the design round's readers' spikes: by `-C` the removed
+path, exit 128; by `-C` the main checkout, exit 0). It acts by default:
+every write it makes is recoverable (the copies, the branch on its proof,
+the fast-forward, a tick an edit undoes) or is the one git's own removal
+makes by hand, the ignored entries of a linked worktree, each named in
+the plan; `--dry-run` prints the plan and the issue writes' requests and
+writes nothing local. The issue's body asked for a dry run by default;
+the owner's ruling on this run puts an agent's use first, and a default
+dry run would cost every finish a second call and teach agents to pass
+the acting flag unread. The merge proof is GitHub's `merge_commit_sha` on
+`origin/<base>` (the commit on the base for a merge commit, a squash and
+a rebase: the REST page "Get a pull request"), so the tree-match proof
+the body offered is not built; the branch proof covers what a tree match
+cannot, a local commit the pull request never carried. GitHub keeps
+`refs/pull/<n>/head` after the head branch is deleted (the build lane's
+spike over this repository's merged pull requests), which the branch
+proof reads. The finish's git work is a local effect of its own,
+`AgentSessionTools.Git.Worktree`, its reads and its writes together, run
+over `Process` as `Git.Push` is, since `Git`'s interpreter stood at 488 of
+the size limit's 500.
+
+Re-scoped (An issue's design, part 3): ticking every remaining box of a
+closed issue is not built, since it enforces no rule and breaks the one
+the ticks serve, a ticked box being a finished one (#24's receipt of a
+criterion closed unmet); the tracked diff is not saved, since a tracked
+change in a linked worktree refuses, so the diff is empty whenever a
+removal runs. The rest of #34's ask stays #34's.
+
+The wiring limit rises from 150 to 170. The `pr` group's wiring module
+stood at 149 with five chains and no helper to move; after the finish's
+input building moved to `Console.AgentSessionTools.PullInput`, as `pr
+update`'s had, the sixth chain left it at 169. The limit's reason is that
+a wiring module past it "holds a decision that belongs in a command
+module", and each chain calls a command on an input built elsewhere and
+prints its answer, so the sixth chain is wiring, not a decision. This
+engages the two refusals of a raise: "raising the wiring limit" in the
+entries "A branch that adds a file whose name matches the profile's
+scratch patterns fails `scan` and is refused by `pr open`" and "`pr
+update` merges a behind pull request's base only after showing what the
+base gained, and `watch` reports `behind` once per head". Each refused a
+raise when a decision could move out first, and each moved one; here the
+moves were made and what is left is chains, a count that grows by one
+per leaf of the group.
+
+Refused: `pr update N` taking the merged pull request (no new word, but an
+agent looking for the close-out would not look in a command named for a
+merge of the base); a show before the act, as `pr update` merges only
+after one (a merge brings code to read, a close-out none); `git worktree
+remove --force` (it would take untracked files the guard exists for); the
+wildcard `refs/heads/*` prune (in a single-branch clone it tracks every
+branch of the remote); a Markdown parser for the boxes (the entry "The
+wrapped-paragraph refusal is added, lifted from the client's rule" refused
+one as a dependency, and that stands: the boxes are read by a hand parse
+over `Text`'s fence rule); a second wiring module for the `pr` group (one
+per group is the layout's rule, and the raise costs less).
+
+Doubts: an issue body another session edits between this run's read and
+its write is overwritten with the read text and the ticks; ignored
+entries go with the worktree uncopied, as by hand; a process other than
+the tool's own sitting in the removed worktree loses its directory, a
+check `ps` could make, filed as an issue; the wiring limit will cross
+again at the group's next leaf.
