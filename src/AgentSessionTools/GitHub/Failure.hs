@@ -91,8 +91,9 @@ data Challenge = Challenge
     , said :: Maybe Text
     -- ^ GitHub's words, kept as sent: a REST reply's top-level @message@,
     -- or the messages of the GraphQL errors typed @FORBIDDEN@ or
-    -- @INSUFFICIENT_SCOPES@, joined by @; @; 'Nothing' when a REST body is
-    -- not a JSON object with a @message@ string.
+    -- @INSUFFICIENT_SCOPES@ that carry one, joined by @; @; 'Nothing' when
+    -- a REST body is not a JSON object with a @message@ string, or when no
+    -- such GraphQL error carries a @message@.
     }
     deriving stock (Eq, Show)
 

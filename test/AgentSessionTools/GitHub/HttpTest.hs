@@ -216,6 +216,27 @@ graphql =
                 client <- testClient port
                 (result, _, _) <- run $ postGraphQL client (Query "query { x }") (object []) anyValue
                 assertLeft result >>= (@?= Challenged Challenge {reply = GraphQLForbidden, said = Just "a; c"})
+        , testCase
+            ( "a GraphQL refusal whose forbidden errors carry no message carries no words, never the tool's"
+                <> " placeholder; one with a message beside one without carries that message alone"
+            )
+            $ do
+                withFixture (\_ -> pure $ errorObjectsReply [object ["type" .= ("FORBIDDEN" :: Text)]]) $ \port _ -> do
+                    client <- testClient port
+                    (result, _, _) <- run $ postGraphQL client (Query "query { x }") (object []) anyValue
+                    assertLeft result >>= (@?= Challenged Challenge {reply = GraphQLForbidden, said = Nothing})
+                withFixture
+                    ( \_ ->
+                        pure $
+                            errorObjectsReply
+                                [ object ["type" .= ("FORBIDDEN" :: Text)]
+                                , object ["type" .= ("INSUFFICIENT_SCOPES" :: Text), "message" .= ("c" :: Text)]
+                                ]
+                    )
+                    $ \port _ -> do
+                        client <- testClient port
+                        (result, _, _) <- run $ postGraphQL client (Query "query { x }") (object []) anyValue
+                        assertLeft result >>= (@?= Challenged Challenge {reply = GraphQLForbidden, said = Just "c"})
         , testCase "cursor paging: after moves along the end cursors, and the nodes are checked against totalCount" $
             withFixture (cursorPages 250 250) $ \port seen -> do
                 client <- testClient port
@@ -268,6 +289,10 @@ graphql =
                     ]
     graphQLError (errorType, saying) =
         object $ ["message" .= (saying :: Text)] <> maybe [] (\kind -> ["type" .= (kind :: Text)]) errorType
+    -- A reply with no data and the error objects given as they are, so an
+    -- error may carry a type and no message.
+    errorObjectsReply errors =
+        jsonReply status200 [] $ Aeson.encode $ object ["data" .= Aeson.Null, "errors" .= (errors :: [Aeson.Value])]
     afterVariables cursor = KeyMap.fromList [("after", maybe Null String cursor)]
 
 
