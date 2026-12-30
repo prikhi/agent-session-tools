@@ -13959,3 +13959,54 @@ name and restored from the session's transcript of its output, so that
 one block rests on the transcript, not on a file written at the run; the
 `page` word's other sense on the law pages (the pages of `AGENTS.md` and
 `docs/agents/`) is a prose ambiguity each page manages in its sentence.
+
+## 2026-12-30: The command-word and flag budgets are decided by the change that crosses them, and an agent's use of the tool outranks them
+
+The owner's ruling, on the issue run that hit the word budget at 31 of
+31: "you have freedom to decide unless you want me to make the project
+session do that, you could also decide to do whatever with that internal
+gate cmd you mentioned, its up to you, just don't hurt an agent's ability
+to use this program or it's ux or discoverability because of internal
+rules like "no more than 31"". The budgets (`commandWordBudget` and
+`flagBudget` in `test/ModuleRulesTest.hs`) were to be re-read by the
+next milestone audit (the close checklist's milestone audit item in
+`docs/agents/process.md`), and that audit does not come: this
+repository has no milestone (`gh api 'repos/{owner}/{repo}/milestones?state=all'`
+answered 0, and no issue carries one), the readings table under The two
+queues gives the audit to the project's sessions alone, and the owner's
+word on the same turn says the tracker's milestone gains tickets faster
+than it closes. A deferral to an event that never comes is the deferral
+the Design law of `AGENTS.md` gives a trigger on its own path; the path
+that does fire is the budget's own test, which fails on the change that
+adds the word or the flag. So that change decides: it retires or merges a
+word or a flag where an agent loses nothing by it, and otherwise raises
+the constant in the same pull request, its entry saying why the new word
+serves an agent better than a field of an existing command (the Output
+law's "commands grow by field within a subject, never by shape" read as a
+question about the agent's use, not as a count), the constant's haddock
+naming this entry. A word or a flag is never squeezed into another
+command's shape to stay under the number, since the ruling puts an
+agent's use of the tool, its ease and its discoverability, above the
+count. This engages two refusals: "raising the constant here (a number
+read as a target)" (the entry "The budgets land at 31 of 31 words and 14
+of 16 flags") and "raising the constant to pass" (the entry "The
+command-word counter counts each command path once"). Both refused a
+raise whose reason was the red test; a raise under this entry carries the
+agent's case for the word, and a raise with no such case is still the
+refused one. The budget's first reason, the design's map of 24 commands
+under 7 groups, is spent: the map shipped, and the open issues propose
+commands beyond it.
+
+Refused: a print-only budget, as the fan-in limit is (a crossing would
+then pass unread, where the red asks the crossing change for its case);
+leaving the re-read with the audit (its trigger does not fire in either
+queue); retiring `gate run` from the listing only to free a word for this
+change (a help an agent never runs is a fair thing to hide on its own
+merits, which is its own ticket's, not a word bought for another
+command).
+
+Doubts: the agent's case for a word is a judgment the review rounds read,
+with no test; the other audit-only rules (a review row retired or
+mechanized after two windows, a count that does not fall across audits)
+wait on the same audit and are filed as an issue at this change's close,
+not changed here.
