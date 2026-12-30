@@ -46,8 +46,9 @@ import Data.Text.Encoding qualified as TE
 import Hedgehog.Gen qualified as Gen
 import Hedgehog.Range qualified as Range
 
-import AgentSessionTools.Assert (assertLeft, assertNotContains, assertRight)
+import AgentSessionTools.Assert (assertContains, assertLeft, assertNotContains, assertRight)
 import AgentSessionTools.Build (codedError, rejectedWrite)
+import AgentSessionTools.Checks.Failure (RerunError (..))
 import AgentSessionTools.Clock (Clock)
 import AgentSessionTools.Fake (runClockFake, runLogCollect)
 import AgentSessionTools.Fixture
@@ -65,6 +66,8 @@ import AgentSessionTools.Fixture
     )
 import AgentSessionTools.GitHub.Failure
     ( ApiFailure (..)
+    , Challenge (..)
+    , ChallengeReply (..)
     , EntryCounts (..)
     , PageCounts (..)
     , PagingProblem (..)
@@ -96,8 +99,10 @@ import AgentSessionTools.GitHub.Internal.Http.Types
     , renderBaseUrl
     , toolUserAgent
     )
-import AgentSessionTools.GitHub.Types (ApiPath, Seconds (..), apiPath, graphqlPath)
+import AgentSessionTools.GitHub.Types (ApiPath, PullNumber (..), Seconds (..), apiPath, graphqlPath)
 import AgentSessionTools.Log (Log, LogEvent (..), RateLimitWaitData (..), RetriedData (..), renderLogEvent)
+import AgentSessionTools.Render.Stop (renderStop)
+import AgentSessionTools.Render.Stop.Checks (checksRerunStop)
 
 
 -- | The groups.
@@ -195,11 +200,22 @@ graphql =
             "errors with HTTP 200 are read by their type: not found, forbidden and insufficient scopes, rate limited with the headers' wait, and the rest as messages"
             $ do
                 failing (Just "NOT_FOUND") >>= (@?= NotFound graphqlPath)
-                failing (Just "FORBIDDEN") >>= (@?= Challenged)
-                failing (Just "INSUFFICIENT_SCOPES") >>= (@?= Challenged)
+                failing (Just "FORBIDDEN") >>= (@?= Challenged Challenge {reply = GraphQLForbidden, said = Just "m"})
+                failing (Just "INSUFFICIENT_SCOPES")
+                    >>= (@?= Challenged Challenge {reply = GraphQLForbidden, said = Just "m"})
                 failing (Just "RATE_LIMITED") >>= (@?= RateLimited (Seconds 9))
                 failing (Just "SOMETHING_ELSE") >>= (@?= GraphQLErrors ["m"])
                 failing Nothing >>= (@?= GraphQLErrors ["m"])
+        , testCase
+            ( "a GraphQL refusal carries the messages of the errors typed FORBIDDEN or INSUFFICIENT_SCOPES alone,"
+                <> " in GitHub's order, joined by a semicolon"
+            )
+            $ withFixture
+                (\_ -> pure $ errorsReply [(Just "FORBIDDEN", "a"), (Nothing, "b"), (Just "INSUFFICIENT_SCOPES", "c")])
+            $ \port _ -> do
+                client <- testClient port
+                (result, _, _) <- run $ postGraphQL client (Query "query { x }") (object []) anyValue
+                assertLeft result >>= (@?= Challenged Challenge {reply = GraphQLForbidden, said = Just "a; c"})
         , testCase "cursor paging: after moves along the end cursors, and the nodes are checked against totalCount" $
             withFixture (cursorPages 250 250) $ \port seen -> do
                 client <- testClient port
@@ -237,17 +253,21 @@ graphql =
                 seen >>= (@?= 2) . length
         ]
   where
-    failing errorType = withFixture (\_ -> pure $ reply errorType) $ \port _ -> do
+    failing errorType = withFixture (\_ -> pure $ errorsReply [(errorType, "m")]) $ \port _ -> do
         client <- testClient port
         (result, _, _) <- run $ postGraphQL client (Query "query { x }") (object []) anyValue
         assertLeft result
-    reply errorType =
+    -- A reply with no data and the errors given, each typed or not, with
+    -- its message.
+    errorsReply errors =
         jsonReply status200 [("retry-after", "9")] $
             Aeson.encode $
                 object
                     [ "data" .= Aeson.Null
-                    , "errors" .= [object $ ["message" .= ("m" :: Text)] <> maybe [] (\kind -> ["type" .= (kind :: Text)]) errorType]
+                    , "errors" .= map graphQLError errors
                     ]
+    graphQLError (errorType, saying) =
+        object $ ["message" .= (saying :: Text)] <> maybe [] (\kind -> ["type" .= (kind :: Text)]) errorType
     afterVariables cursor = KeyMap.fromList [("after", maybe Null String cursor)]
 
 
@@ -260,15 +280,15 @@ statuses =
                 client <- testClient port
                 (result, _, _) <- run $ getOne client version [] anyValue
                 assertLeft result >>= (@?= NotFound version)
-        , testCase "a 401, and a 403 with no rate-limit header, are Challenged" $ do
+        , testCase "a 401, and a 403 with no rate-limit header, are Challenged with their replies and their words" $ do
             withFixture (\_ -> pure $ jsonReply status401 [] "{\"message\":\"Bad credentials\"}") $ \port _ -> do
                 client <- testClient port
                 (result, _, _) <- run $ getOne client version [] anyValue
-                assertLeft result >>= (@?= Challenged)
+                assertLeft result >>= (@?= Challenged Challenge {reply = Unauthorized, said = Just "Bad credentials"})
             withFixture (\_ -> pure $ jsonReply status403 [("x-ratelimit-remaining", "12")] "{\"message\":\"no\"}") $ \port _ -> do
                 client <- testClient port
                 (result, _, _) <- run $ getOne client version [] anyValue
-                assertLeft result >>= (@?= Challenged)
+                assertLeft result >>= (@?= Challenged Challenge {reply = Forbidden, said = Just "no"})
         , testCase "a 500 is ServerError, not retried" $
             withFixture (\_ -> pure $ jsonReply status500 [] "{}") $ \port seen -> do
                 client <- testClient port
@@ -563,7 +583,7 @@ redirects =
                     client <- testClient port
                     (result, _, _) <- run $ getRedirectedBody client logs
                     assertLeft result >>= (@?= UnexpectedStatus 200)
-        , testCase "postEmpty: a 201 with an empty body is Right (); a 403 is Challenged; one request each" $ do
+        , testCase "postEmpty: a 201 with an empty body is Right (); a 403 Challenged with its words; one request each" $ do
             withFixture (\_ -> pure $ responseLBS status201 [] "") $ \port seen -> do
                 client <- testClient port
                 (result, _, _) <- run $ postEmpty client version (object [])
@@ -574,8 +594,16 @@ redirects =
             withFixture (\_ -> pure $ jsonReply status403 [] "{\"message\":\"no\"}") $ \port seen -> do
                 client <- testClient port
                 (result, _, _) <- run $ postEmpty client version (object [])
-                assertLeft result >>= (@?= Challenged)
+                assertLeft result >>= (@?= Challenged Challenge {reply = Forbidden, said = Just "no"})
                 seen >>= (@?= 1) . length
+        , testCase "a rerun post GitHub answers with a 401 stops with doctor next, not checks status" $
+            withFixture (\_ -> pure $ jsonReply status401 [] "{\"message\":\"Bad credentials\"}") $ \port _ -> do
+                client <- testClient port
+                (result, _, _) <- run $ postEmpty client version (object [])
+                failure <- assertLeft result
+                let stop = renderStop $ checksRerunStop Nothing (PullNumber 7) $ RerunPostFailed failure
+                assertContains "next: agent-session-tools doctor\n" stop
+                assertNotContains "checks status" stop
         ]
   where
     logs = apiPath ["api", "logs"]

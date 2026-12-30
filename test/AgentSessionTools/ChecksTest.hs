@@ -54,6 +54,7 @@ import Data.Text qualified as T
 import AgentSessionTools.Assert (assertContains, assertNotContains, assertRight, assertVerdictAscii)
 import AgentSessionTools.Build
     ( branch
+    , challenged
     , checkRun
     , codedError
     , fullSha
@@ -160,7 +161,13 @@ import AgentSessionTools.GitHub.Effect.Runs
     , listRunJobsRequests
     , listWorkflowRunsRequests
     )
-import AgentSessionTools.GitHub.Failure (ApiFailure (..), RejectedCode (..), RejectedError (..), RejectedWrite)
+import AgentSessionTools.GitHub.Failure
+    ( ApiFailure (..)
+    , Challenge (..)
+    , RejectedCode (..)
+    , RejectedError (..)
+    , RejectedWrite
+    )
 import AgentSessionTools.GitHub.Fake (runActivityFake, runRunWritesFake, runRunsFake)
 import AgentSessionTools.GitHub.Pull (PullState (..))
 import AgentSessionTools.GitHub.Runs (Job (..), JobLog (..), Runner (..), WorkflowRun)
@@ -341,8 +348,8 @@ classifyTests =
         let (unnamed, _, _, _) = classifyOn redContextWorld $ classifyInput Nothing (utc 9 0)
         fmap (.noJobBehind) unnamed @?= Right [CheckName "external-gate"]
     , testCase "a blocked GitHub fails the read as ClassifyReadFailed; a state file the disk refuses is unusable" $ do
-        let (blocked, _, calls, _) = classifyOn world {blockedBy = Just Challenged} $ classifyInput Nothing (utc 9 0)
-        blocked @?= Left (ClassifyReadFailed Challenged)
+        let (blocked, _, calls, _) = classifyOn world {blockedBy = Just challenged} $ classifyInput Nothing (utc 9 0)
+        blocked @?= Left (ClassifyReadFailed challenged)
         calls @?= [GotChecks $ PullNumber 7]
         let refused = world {readRefused = \path -> if path == stateFile then Just NoPermission else Nothing}
             (unusable, after, refusedCalls, _) = classifyOn refused $ classifyInput Nothing (utc 9 0)
@@ -356,7 +363,7 @@ classifyTests =
                 assertEqual (show failure) (exitCode expected) $ exitCode $ classifyErrorExit failure
             )
             -- One row per constructor, in the sum's order.
-            [ (ClassifyReadFailed Challenged, Unreachable)
+            [ (ClassifyReadFailed challenged, Unreachable)
             , (ClassifyReadFailed $ NotFound $ pullPath repository $ PullNumber 8, UsageError)
             , (ClassifyStateUnusable unwritable, Unreachable)
             , (ClassifyJobNotOnRollup $ JobName "x", UsageError)
@@ -461,14 +468,14 @@ rerunTests =
                 ]
         state <- stateOn after'
         length state.reruns @?= 1
-    , testCase "a post GitHub refuses is RerunPostFailed, exit 3, nothing recorded and no poll" $ do
+    , testCase "a post GitHub refuses with a 403 and words is RerunPostFailed, exit 3, nothing recorded, no poll" $ do
         let (_, after, _, _) = classifyOn world $ classifyInput Nothing (utc 9 0)
-            -- The post alone fails, as GitHub's 403 would make it.
-            refusing = after {failOn = \call -> if call == posted then Just Challenged else Nothing}
+            -- The post alone fails, as GitHub's 403 with its words would make it.
+            refusing = after {failOn = \call -> if call == posted then Just challenged else Nothing}
             posted = PostedRerun $ JobId 100000000201
             (result, after', calls, waits) = rerunOn refusing $ rerunInput Post
-        result @?= Left (RerunPostFailed Challenged)
-        exitCode (rerunErrorExit $ RerunPostFailed Challenged) @?= exitCode Refused
+        result @?= Left (RerunPostFailed challenged)
+        exitCode (rerunErrorExit $ RerunPostFailed challenged) @?= exitCode Refused
         waits @?= []
         calls @?= [GotChecks $ PullNumber 7, GotRun $ RunId 10000000200, PostedRerun $ JobId 100000000201]
         state <- stateOn after'
@@ -480,19 +487,25 @@ rerunTests =
         exitCode (rerunErrorExit $ RerunPostFailed $ Rejected rejectedRerun) @?= exitCode Refused
         rejectedCalls @?= calls
         stateOn afterRejected >>= \kept -> kept.reruns @?= []
-    , testCase "every RerunError through rerunErrorExit: a post GitHub refused is 3, a record unwritten after it 5" $
-        mapM_
+    , testCase "every RerunError through rerunErrorExit: a post GitHub refused is 3, a record unwritten after it 5"
+        $ mapM_
             (\(failure, expected) -> assertEqual (show failure) (exitCode expected) $ exitCode $ rerunErrorExit failure)
-            [ (RerunReadFailed Challenged, Unreachable)
-            , (RerunReadFailed $ NotFound $ pullPath repository $ PullNumber 8, UsageError)
-            , (RerunPostFailed Challenged, Refused)
-            , (RerunPostFailed $ Rejected rejectedRerun, Refused)
-            , (RerunPostFailed $ ServerError 502, Unreachable)
-            , (RerunStateUnusable unwritable, Unreachable)
-            , (RerunRecordUnwritten unwritable, ReadBackDiffers)
-            , (RerunJobNotOnRollup $ JobName "x", UsageError)
-            , (RerunNoJobBehind $ CheckName "x", UsageError)
-            ]
+        $ [ (RerunReadFailed challenged, Unreachable)
+          , (RerunReadFailed $ NotFound $ pullPath repository $ PullNumber 8, UsageError)
+          , (RerunPostFailed challenged, Refused)
+          ]
+            -- A post refused in any reply, with words or without, is 3.
+            <> [ (RerunPostFailed $ Challenged Challenge {reply, said}, Refused)
+               | reply <- [minBound .. maxBound]
+               , said <- [Nothing, Just "Bad credentials"]
+               ]
+            <> [ (RerunPostFailed $ Rejected rejectedRerun, Refused)
+               , (RerunPostFailed $ ServerError 502, Unreachable)
+               , (RerunStateUnusable unwritable, Unreachable)
+               , (RerunRecordUnwritten unwritable, ReadBackDiffers)
+               , (RerunJobNotOnRollup $ JobName "x", UsageError)
+               , (RerunNoJobBehind $ CheckName "x", UsageError)
+               ]
     , testCase "the refusals through the command: a fresh state is NotClassified; after a rerun, AttemptMoved; 3" $ do
         let (fresh, _, _, _) = rerunOn world $ rerunInput Post
         fresh @?= Right (Left $ NotClassified $ JobName "Build (fast, p0:2)")
@@ -560,7 +573,7 @@ rerunTests =
                 [ checksRerunExit movedReport
                 , checksRerunExit stillReport
                 , rerunRefusalExit $ NotClassified $ JobName "x"
-                , rerunErrorExit $ RerunPostFailed Challenged
+                , rerunErrorExit $ RerunPostFailed challenged
                 , rerunErrorExit $ RerunRecordUnwritten unwritable
                 ]
         sort (nub $ map exitCode exits) @?= sort (map (exitCode . fst) rerunExitHelp)

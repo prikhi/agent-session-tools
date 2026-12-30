@@ -32,6 +32,7 @@ import Data.Text qualified as T
 import AgentSessionTools.Assert (assertContains, assertRight)
 import AgentSessionTools.Build
     ( branch
+    , challenged
     , codedError
     , fullSha
     , login
@@ -774,7 +775,7 @@ tests =
                 length seen @?= 2 * rerunJobRequests
                 map (.body) seen @?= ["{}", "{}"]
         , testCase "a blocked world fails every GitHub call with its failure, the calls logged in order" $ do
-            let world = emptyWorld {blockedBy = Just Challenged}
+            let world = emptyWorld {blockedBy = Just challenged}
                 program
                     :: (Pulls :> es, Activity :> es, Runs :> es, RunWrites :> es, PullWrites :> es)
                     => Eff es [Either ApiFailure ()]
@@ -825,7 +826,7 @@ tests =
                     , PostedRerun (JobId 1)
                     ]
             fake world (runPullsFake $ runActivityFake $ runRunsFake $ runRunWritesFake $ runPullWritesFake program)
-                @?= (replicate 16 (Left Challenged), calls)
+                @?= (replicate 16 (Left challenged), calls)
         ]
 
 

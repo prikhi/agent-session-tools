@@ -33,7 +33,7 @@ import AgentSessionTools.Checks.Failure
 import AgentSessionTools.Checks.Render (redClassWords)
 import AgentSessionTools.Checks.Types (RedClass (..))
 import AgentSessionTools.GitHub.Checks (CheckName (..), JobName (..), RunAttempt (..), RunId (..))
-import AgentSessionTools.GitHub.Failure (ApiFailure (..), rejectedWords)
+import AgentSessionTools.GitHub.Failure (ApiFailure (..), Challenge (..), ChallengeReply (..), rejectedWords)
 import AgentSessionTools.GitHub.Types (PullNumber)
 import AgentSessionTools.Profile (ProfileName)
 import AgentSessionTools.Render.Stop (Stop (..), gitHubStop, stateStop)
@@ -79,21 +79,32 @@ checksClassifyStop profile number = \case
 -- | @rerun@ could not read GitHub, post, or use its state file, or the
 -- job named is not on the rollup with a job behind it. A read's failure
 -- is in its own words, @doctor@ next for a refused token. A post GitHub
--- refused (a 403: the token's scope, or a run that cannot be re-run,
--- the two refusals the endpoint's documentation lists; a 422, typed
--- 'Rejected': a request GitHub would not take) says so once, the why
--- being GitHub's status and words ('rejectedWords'), with @checks
--- status N@ next; a post that could not be made is in its own words. A
--- post that landed
+-- refused says so once, by the reply it came in, the first that fits: a
+-- 403 names the two refusals the endpoint's documentation lists (the
+-- token's scope, or a run that cannot be re-run), then GitHub's words
+-- after a colon where it gave any, with @checks status N@ next; a 401,
+-- or a GraphQL refusal (a constructor no REST post reaches), has the
+-- describer's line as its why, so the status and the words print once,
+-- with @doctor@ next; a 422, typed 'Rejected' (a request GitHub would
+-- not take), has GitHub's status and words as its why ('rejectedWords'),
+-- with @checks status N@ next. A post that could not be made is in its
+-- own words. A post that landed
 -- whose record could not be written says both, names the file, and
 -- warns that a second rerun of the job would stack on the first. A name
 -- the rollup lacks, or one with no job behind it, names @checks status
--- N@ next, which lists the checks.
+-- N@ next, which lists the checks. From a 403 saying @Resource not
+-- accessible by personal access token@ the line is @agent-session-tools:
+-- checks rerun: GitHub refused the rerun (403) (GitHub); the token lacks
+-- the scope, or the run cannot be re-run: Resource not accessible by
+-- personal access token.@, then @next: agent-session-tools checks status
+-- N@.
 checksRerunStop :: Maybe ProfileName -> PullNumber -> RerunError -> Stop
 checksRerunStop profile number = \case
     RerunReadFailed failure -> gitHubStop command "GitHub could not be read" profile failure
-    RerunPostFailed Challenged ->
-        gitHub "GitHub refused the rerun (403)" "the token lacks the scope, or the run cannot be re-run" statusAgain
+    RerunPostFailed (Challenged challenge) -> case challenge.reply of
+        Forbidden -> gitHub "GitHub refused the rerun (403)" (forbiddenWhy challenge.said) statusAgain
+        Unauthorized -> gitHubStop command "GitHub refused the rerun" profile $ Challenged challenge
+        GraphQLForbidden -> gitHubStop command "GitHub refused the rerun" profile $ Challenged challenge
     RerunPostFailed (Rejected rejected) -> gitHub "GitHub refused the rerun" (rejectedWords rejected) statusAgain
     RerunPostFailed failure -> gitHubStop command "the rerun could not be posted" profile failure
     RerunStateUnusable failure -> stateStop command failure
@@ -115,6 +126,9 @@ checksRerunStop profile number = \case
     command = "checks rerun"
     statusAgain = Just $ checksStatusNext profile number
     gitHub what why next = Stop {command, what, site = "GitHub", why, next}
+    -- The two refusals the endpoint's documentation lists for a 403, then
+    -- GitHub's own words where it gave any.
+    forbiddenWhy said = "the token lacks the scope, or the run cannot be re-run" <> maybe "" (": " <>) said
 
 
 -- | @rerun@ refused, the site being where the fact was found. The run

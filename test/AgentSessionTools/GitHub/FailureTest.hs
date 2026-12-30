@@ -1,7 +1,9 @@
 {- | The one line of every GitHub failure, by enumeration through its
 describer: every 'ApiFailure' constructor and every 'PagingProblem'
-constructor, each line ASCII and naming its cause; the exit every
-'ApiFailure' constructor stands for, by enumeration through
+constructor, each line ASCII and naming its cause, and a refusal of the
+token's line for every 'ChallengeReply', with GitHub's words and
+without; the exit every 'ApiFailure' constructor stands for, by
+enumeration through
 'apiFailureExit'; and whether each may pass on its own, by enumeration
 through 'transientFailure'.
 -}
@@ -18,6 +20,8 @@ import AgentSessionTools.Build (codedError, rejectedWrite)
 import AgentSessionTools.Exit (Exit (..))
 import AgentSessionTools.GitHub.Failure
     ( ApiFailure (..)
+    , Challenge (..)
+    , ChallengeReply (..)
     , EntryCounts (..)
     , PageCounts (..)
     , PagingProblem (..)
@@ -49,7 +53,7 @@ tests =
                 (\(failure, fragment) -> describes fragment $ describeApiFailure failure)
                 [ (NotFound $ apiPath ["repos", "x"], "/repos/x: not found")
                 , (RateLimited $ Seconds 9, "after 9 s")
-                , (Challenged, "refused the token")
+                , (forbidden, "refused the token")
                 , (ServerError 502, "server error 502")
                 , (NoReply ConnectionRefused, "nothing listens")
                 , (Undecodable "field", "did not decode: field")
@@ -66,6 +70,34 @@ tests =
                 , -- The status is the rejection's own: a 409 says so.
                   (Rejected conflict, "GitHub refused the write (409): Conflict")
                 ]
+        , testCase
+            ( "a refusal of the token names its reply, a 401 as 401, a 403 as 403, a GraphQL error by its types,"
+                <> " then GitHub's words after a colon where it gave any, then doctor"
+            )
+            $ do
+                let graphQLTypes = "(a GraphQL error typed FORBIDDEN or INSUFFICIENT_SCOPES)"
+                    lines' =
+                        [ (Unauthorized, Just "Bad credentials", "(401): Bad credentials; run doctor")
+                        , (Unauthorized, Nothing, "(401); run doctor")
+                        , (Forbidden, Just "Must have admin rights", "(403): Must have admin rights; run doctor")
+                        , (Forbidden, Nothing, "(403); run doctor")
+                        ,
+                            ( GraphQLForbidden
+                            , Just "Resource not accessible"
+                            , graphQLTypes <> ": Resource not accessible; run doctor"
+                            )
+                        , (GraphQLForbidden, Nothing, graphQLTypes <> "; run doctor")
+                        ]
+                -- Every reply is enumerated, with words and without.
+                [reply | reply <- [minBound .. maxBound], (reply', _, _) <- lines', reply' == reply]
+                    @?= concatMap (replicate 2) [minBound .. maxBound]
+                mapM_
+                    ( \(reply, said, after) -> do
+                        let line = describeApiFailure $ Challenged Challenge {reply, said}
+                        assertPlainAscii line
+                        assertEqual (show (reply, said)) ("GitHub refused the token or the account " <> after) line
+                    )
+                    lines'
         , testCase "a rejection's why for a stop line is its own status, a 409 as 409, then what GitHub said" $ do
             rejectedWords conflict @?= "a 409: Conflict"
             rejectedWords rejected @?= "a 422: Validation Failed; m1; missing_field on head of PullRequest"
@@ -85,7 +117,7 @@ tests =
                 (\(failure, exit) -> assertEqual (show failure) exit $ apiFailureExit failure)
                 [ (NotFound $ apiPath ["repos", "x"], UsageError)
                 , (RateLimited $ Seconds 9, Unreachable)
-                , (Challenged, Unreachable)
+                , (forbidden, Unreachable)
                 , (ServerError 502, Unreachable)
                 , (NoReply ConnectionRefused, Unreachable)
                 , (Undecodable "field", Unreachable)
@@ -99,7 +131,7 @@ tests =
             mapM_
                 (\(failure, expected) -> assertEqual (show failure) expected $ writeFailureClass failure)
                 [ (Rejected rejected, WriteRefused)
-                , (Challenged, WriteRefused)
+                , (forbidden, WriteRefused)
                 , (GraphQLErrors ["m1"], WriteRefused)
                 , (NotFound path, WriteNotTaken)
                 , (RateLimited $ Seconds 9, WriteNotTaken)
@@ -119,7 +151,7 @@ tests =
                 , (ServerError 502, True)
                 , (NotFound path, False)
                 , (RateLimited $ Seconds 9, False)
-                , (Challenged, False)
+                , (forbidden, False)
                 , (Undecodable "field", False)
                 , (UnexpectedStatus 302, False)
                 , (DownloadFailed 403, False)
@@ -154,6 +186,8 @@ tests =
     path = apiPath ["repos", "x"]
     noErrors = rejectedWrite path 422 "Validation Failed" []
     conflict = rejectedWrite path 409 "Conflict" []
+    -- A 403 refusing the token, with GitHub's words.
+    forbidden = Challenged Challenge {reply = Forbidden, said = Just "Must have admin rights"}
     describes :: Text -> Text -> IO ()
     describes fragment line = do
         assertPlainAscii line

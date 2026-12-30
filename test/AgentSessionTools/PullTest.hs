@@ -74,6 +74,7 @@ import AgentSessionTools.Assert
 import AgentSessionTools.Build
     ( bodyOnDisk
     , branch
+    , challenged
     , codedError
     , fullSha
     , login
@@ -779,9 +780,9 @@ lawTests =
   where
     -- Every PullError constructor with the exit it stands for.
     everyPullError =
-        [ (PullReadFailed Challenged, Unreachable)
+        [ (PullReadFailed challenged, Unreachable)
         , (PullReadFailed $ NotFound $ pullsPath repository, UsageError)
-        , (PullWriteFailed Challenged, Refused)
+        , (PullWriteFailed challenged, Refused)
         , (PullWriteFailed $ Rejected rejectedOpen, Refused)
         , (PullWriteFailed $ GraphQLErrors ["Pull request is not a draft."], Refused)
         , -- A write GitHub would not take: the path not found is the caller's, 2; a rate limit 6.

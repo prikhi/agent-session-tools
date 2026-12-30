@@ -60,7 +60,7 @@ import Network.HTTP.Req qualified as Req
 import Text.URI qualified as URI
 
 import AgentSessionTools.Clock (Clock, now)
-import AgentSessionTools.GitHub.Failure (ApiFailure (..))
+import AgentSessionTools.GitHub.Failure (ApiFailure (..), Challenge (..), ChallengeReply (..))
 import AgentSessionTools.GitHub.Internal.Http.Paging
     ( Connection (..)
     , PageStep (..)
@@ -191,8 +191,9 @@ patchOne client path body decode = do
 
 -- | POST a JSON body and ignore the reply's body: a write, never sent
 -- again, whose 2xx carries nothing to decode (a 201 with an empty body,
--- which a JSON decode would refuse). From a 201 the answer is @Right
--- ()@; from a 403, 'Challenged'.
+-- which a JSON decode would refuse); a refusal's body is read for
+-- GitHub's words alone. From a 201 the answer is @Right ()@; from a 403
+-- saying @no@, 'Challenged' with 'Forbidden' and the words @no@.
 postEmpty
     :: (IOE :> es, Log :> es, Clock :> es)
     => Client
@@ -253,7 +254,8 @@ redirectTarget reply
 -- @data@; a query is a read, a mutation a write. An answer with @errors@
 -- comes with HTTP 200; its errors are read by their @type@: @NOT_FOUND@
 -- is 'NotFound' at the GraphQL path, @FORBIDDEN@ and
--- @INSUFFICIENT_SCOPES@ are 'Challenged', @RATE_LIMITED@ is
+-- @INSUFFICIENT_SCOPES@ are 'Challenged' with 'GraphQLForbidden' and
+-- those errors' messages, @RATE_LIMITED@ is
 -- 'RateLimited' with the wait the reply's rate-limit headers state
 -- ("Rate limits and node limits for the GraphQL API" names
 -- @RATE_LIMITED@; the other values were read from live replies, GitHub
@@ -320,7 +322,11 @@ followConnection client document variablesAfter decode cut firstPage = go [] [] 
                             Right following -> go (next : used) collected' following
 
 
--- | A GraphQL answer's @data@, or the failure its @errors@ stand for.
+-- | A GraphQL answer's @data@, or the failure its @errors@ stand for, the
+-- first of these that fits: rate limited, challenged, not found, else
+-- the errors' messages. From errors typed @FORBIDDEN@ saying @a@ and
+-- @INSUFFICIENT_SCOPES@ saying @b@ it is 'Challenged' with
+-- 'GraphQLForbidden' and the words @a; b@.
 graphQLData :: UTCTime -> Reply -> Either ApiFailure Value
 graphQLData at reply =
     case parseEither answerFields =<< Aeson.eitherDecode reply.body of
@@ -339,9 +345,14 @@ graphQLData at reply =
                 )
     failureOf errors
         | any ((== Just "RATE_LIMITED") . fst) errors = RateLimited $ statedWait at reply.headers
-        | any ((`elem` [Just "FORBIDDEN", Just "INSUFFICIENT_SCOPES"]) . fst) errors = Challenged
+        | not (null forbidden) =
+            Challenged Challenge {reply = GraphQLForbidden, said = Just $ T.intercalate "; " $ map snd forbidden}
         | any ((== Just "NOT_FOUND") . fst) errors = NotFound graphqlPath
         | otherwise = GraphQLErrors $ map snd errors
+      where
+        -- The errors typed as a refusal of the token or the account, in
+        -- GitHub's order.
+        forbidden = filter ((`elem` [Just "FORBIDDEN", Just "INSUFFICIENT_SCOPES"]) . fst) errors
 
 
 -- | Decode a body with a parser; the failure names aeson's path into the
