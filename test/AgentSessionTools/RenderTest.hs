@@ -946,8 +946,8 @@ stopTests =
     , testCase "threads: the next command carries --profile NAME quoted, so a name with a space runs as is" $ do
         T.lines (renderStop $ threadsStopOf (Just $ ProfileName "my profile") challenged)
             @?= [ "agent-session-tools: threads: the conversation could not be read (GitHub); "
-                    <> "GitHub refused the token or the account (403): Resource not accessible by personal access "
-                    <> "token; run doctor."
+                    <> "GitHub refused the token or the account (403); GitHub said: Resource not accessible by "
+                    <> "personal access token."
                 , "next: agent-session-tools --profile 'my profile' doctor"
                 ]
         assertContains "next: agent-session-tools --profile 'example' doctor\n" $
@@ -1028,53 +1028,61 @@ stopTests =
                 renderStop $
                     checksStatusStop Nothing $
                         StatusRead challenged
-    , testCase "checks: a post GitHub refused with a 403 names the refusal and checks status next, never doctor" $ do
-        let refused =
-                renderStop $
-                    checksRerunStop Nothing (PullNumber 7) $
-                        RerunPostFailed $
-                            refusedIn Forbidden Nothing
-            refusedWhat = "agent-session-tools: checks rerun: GitHub refused the rerun (403) (GitHub); "
-        -- The why names the two refusals the endpoint's documentation lists (a 403 alone), and no other reason.
-        T.lines refused
-            @?= [ refusedWhat <> "the token lacks the scope, or the run cannot be re-run."
-                , "next: agent-session-tools checks status 7"
-                ]
-        assertNotContains "doctor" refused
-        -- GitHub's words, where the 403 carried any, end the why, after the two refusals.
-        let saying =
-                renderStop $
-                    checksRerunStop Nothing (PullNumber 7) $
-                        RerunPostFailed $
-                            refusedIn Forbidden $
-                                Just "Resource not accessible by personal access token"
-        T.lines saying
-            @?= [ refusedWhat
-                    <> "the token lacks the scope, or the run cannot be re-run: Resource not accessible by personal"
-                    <> " access token."
-                , "next: agent-session-tools checks status 7"
-                ]
-        assertNotContains "doctor" saying
-        -- A write's 422 is typed Rejected by the classifier now; an UnexpectedStatus is a post that could not be made.
-        let unprocessable = renderStop $ checksRerunStop Nothing (PullNumber 7) $ RerunPostFailed $ UnexpectedStatus 422
-        assertContains "the rerun could not be posted (GitHub); unexpected status 422" unprocessable
-        assertNotContains "next:" unprocessable
-        assertContains "next: agent-session-tools doctor\n" $
-            renderStop $
-                checksRerunStop Nothing (PullNumber 7) $
-                    RerunReadFailed challenged
-        let unwritten =
-                renderStop $
-                    checksRerunStop Nothing (PullNumber 7) $
-                        RerunRecordUnwritten $
-                            StateFailure "/s/checks/7.json" $
-                                StateUnwritable NoPermission
-        assertContains "the rerun posted, and its record could not be written (/s/checks/7.json)" unwritten
-        assertContains "a second rerun of the job would stack on it" unwritten
-        assertNotContains "next:" unwritten
     , testCase
-        ( "checks: a post GitHub refused with a 401, or a GraphQL refusal, names doctor next, the describer's line"
-            <> " the why, the status and the words printed once"
+        ( "checks: a post GitHub refused with a 403 says the refusal once, GitHub's words ending the why where it"
+            <> " gave any, checks status next, never doctor"
+        )
+        $ do
+            let refused =
+                    renderStop $
+                        checksRerunStop Nothing (PullNumber 7) $
+                            RerunPostFailed $
+                                refusedIn Forbidden Nothing
+                refusedWhat = "agent-session-tools: checks rerun: GitHub refused the rerun (GitHub); "
+            -- Without words, the why is the reply and the two refusals the job rerun post's page lists for a
+            -- 403, and no other reason.
+            T.lines refused
+                @?= [ refusedWhat <> "a 403, the token lacks the scope, or the run cannot be re-run."
+                    , "next: agent-session-tools checks status 7"
+                    ]
+            assertNotContains "doctor" refused
+            -- GitHub's words, where the 403 carried any, end the why, marked off as GitHub's.
+            let saying =
+                    renderStop $
+                        checksRerunStop Nothing (PullNumber 7) $
+                            RerunPostFailed $
+                                refusedIn Forbidden $
+                                    Just "Resource not accessible by personal access token"
+            T.lines saying
+                @?= [ refusedWhat
+                        <> "a 403, the token lacks the scope, or the run cannot be re-run; GitHub said: Resource not"
+                        <> " accessible by personal access token."
+                    , "next: agent-session-tools checks status 7"
+                    ]
+            assertNotContains "doctor" saying
+            -- A write's 422 is typed Rejected by the classifier now; an UnexpectedStatus is a post that could not
+            -- be made.
+            let unprocessable =
+                    renderStop $ checksRerunStop Nothing (PullNumber 7) $ RerunPostFailed $ UnexpectedStatus 422
+            assertContains "the rerun could not be posted (GitHub); unexpected status 422" unprocessable
+            assertNotContains "next:" unprocessable
+            assertContains "next: agent-session-tools doctor\n" $
+                renderStop $
+                    checksRerunStop Nothing (PullNumber 7) $
+                        RerunReadFailed challenged
+            let unwritten =
+                    renderStop $
+                        checksRerunStop Nothing (PullNumber 7) $
+                            RerunRecordUnwritten $
+                                StateFailure "/s/checks/7.json" $
+                                    StateUnwritable NoPermission
+            assertContains "the rerun posted, and its record could not be written (/s/checks/7.json)" unwritten
+            assertContains "a second rerun of the job would stack on it" unwritten
+            assertNotContains "next:" unwritten
+    , testCase
+        ( "checks: a post GitHub refused with a 401 says the refusal once, the token not accepted and GitHub's"
+            <> " words its why, doctor next; a GraphQL refusal, which no REST post gets, is pinned so every reply"
+            <> " is covered"
         )
         $ do
             let refusedWhat = "agent-session-tools: checks rerun: GitHub refused the rerun (GitHub); "
@@ -1085,20 +1093,19 @@ stopTests =
                                 refusedIn Unauthorized $
                                     Just "Bad credentials"
             T.lines unauthorized
-                @?= [ refusedWhat <> "GitHub refused the token or the account (401): Bad credentials; run doctor."
+                @?= [ refusedWhat <> "a 401, the token was not accepted; GitHub said: Bad credentials."
                     , "next: agent-session-tools --profile 'example' doctor"
                     ]
             assertNotContains "checks status" unauthorized
             assertNotContains "(403)" unauthorized
+            -- No REST post gets a GraphQL refusal; its stop is pinned so the sum is covered whole.
             let graphQL =
                     renderStop $
                         checksRerunStop Nothing (PullNumber 7) $
                             RerunPostFailed $
                                 refusedIn GraphQLForbidden Nothing
             T.lines graphQL
-                @?= [ refusedWhat
-                        <> "GitHub refused the token or the account (a GraphQL error typed FORBIDDEN or"
-                        <> " INSUFFICIENT_SCOPES); run doctor."
+                @?= [ refusedWhat <> "a GraphQL error typed FORBIDDEN or INSUFFICIENT_SCOPES."
                     , "next: agent-session-tools doctor"
                     ]
     , testCase "checks: a rerun GitHub rejected (a 422, Rejected) names the rejection, checks status next" $ do
@@ -1301,8 +1308,8 @@ stopTests =
     , testCase "watch: the failed read named; a refused token names doctor; an undecodable state names rm -f" $ do
         T.lines (renderStop $ watchStop exampleProfile $ OpenPullsUnlisted challenged)
             @?= [ "agent-session-tools: watch: your open pull requests could not be listed (GitHub); "
-                    <> "GitHub refused the token or the account (403): Resource not accessible by personal access "
-                    <> "token; run doctor."
+                    <> "GitHub refused the token or the account (403); GitHub said: Resource not accessible by "
+                    <> "personal access token."
                 , "next: agent-session-tools --profile 'example' doctor"
                 ]
         let unread = watchStop Nothing $ ActivityUnread unread8
@@ -1385,7 +1392,7 @@ stopTests =
     exampleProfile = Just $ ProfileName "example"
     threadsStopOf profile failure = threadsStop profile $ ConversationUnread failure
     -- A refusal of the token in the reply given, with GitHub's words or none.
-    refusedIn reply said = Challenged Challenge {reply, said}
+    refusedIn how said = Challenged Challenge {how, said}
     shardJob = JobName "Build (fast, p0:2)"
     attemptsMoved = AttemptMovedData {classifiedAttempt = RunAttempt 1, currentAttempt = RunAttempt 2}
     missingPull = NotFound $ pullPath repository $ PullNumber 8
@@ -1461,7 +1468,7 @@ stopTests =
         , StopCase (tokenStop "watch" $ GhNoToken 1) "watch" "no token"
         , StopCase (tokenStop "watch" $ GhNotStarted "why") "watch" "no token"
         , StopCase (threadsStopOf exampleProfile challenged) "threads" "the conversation could not be read"
-        , StopCase (threadsStopOf Nothing challenged) "threads" "run doctor"
+        , StopCase (threadsStopOf Nothing challenged) "threads" "GitHub said: Resource not accessible"
         , StopCase (threadsStopOf Nothing missingPull) "threads" "/pulls/8: not found"
         , StopCase (threadsStopOf Nothing $ GraphQLErrors ["x."]) "threads" "GraphQL errors: x"
         , StopCase
@@ -1494,9 +1501,13 @@ stopTests =
         , classifyCase (ClassifyJobNotRed $ CheckName "check") "the job named check is not red"
         , classifyCase (ClassifyNoJobBehind $ CheckName "deploy-approval") "deploy-approval has no workflow job"
         , rerunCase (RerunReadFailed challenged) "GitHub could not be read"
-        , rerunCase (RerunPostFailed challenged) "GitHub refused the rerun (403)"
-        , rerunCase (RerunPostFailed $ refusedIn Unauthorized Nothing) "GitHub refused the rerun (GitHub); GitHub"
-        , rerunCase (RerunPostFailed $ refusedIn GraphQLForbidden Nothing) "GitHub refused the rerun (GitHub); GitHub"
+        , rerunCase (RerunPostFailed challenged) "the rerun (GitHub); a 403, the token lacks the scope"
+        , rerunCase
+            (RerunPostFailed $ refusedIn Unauthorized Nothing)
+            "the rerun (GitHub); a 401, the token was not accepted"
+        , rerunCase
+            (RerunPostFailed $ refusedIn GraphQLForbidden Nothing)
+            "the rerun (GitHub); a GraphQL error typed FORBIDDEN or INSUFFICIENT"
         , rerunCase (RerunPostFailed $ Rejected topicRejected) "GitHub refused the rerun (GitHub); a 422: Validation"
         , rerunCase (RerunPostFailed $ UnexpectedStatus 422) "the rerun could not be posted (GitHub); unexpected"
         , rerunCase (RerunPostFailed $ ServerError 502) "the rerun could not be posted"

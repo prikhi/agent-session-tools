@@ -362,7 +362,7 @@ codedError code = RejectedError {code, message = Nothing, field = Nothing, resou
 -- permissions a request needs.
 challenged :: ApiFailure
 challenged =
-    Challenged Challenge {reply = Forbidden, said = Just "Resource not accessible by personal access token"}
+    Challenged Challenge {how = Forbidden, said = Just "Resource not accessible by personal access token"}
 
 
 -- | A ready pull request as a search lists it.

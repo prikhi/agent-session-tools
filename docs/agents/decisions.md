@@ -13962,67 +13962,151 @@ one block rests on the transcript, not on a file written at the run; the
 
 ## 2026-12-30: A 401 or 403 carries GitHub's words and the reply it came in, and the rerun's stop names doctor for a 401
 
-`Challenged` carries a `Challenge`: the reply the refusal came in
-(`ChallengeReply`: `Unauthorized`, a 401; `Forbidden`, a 403 with no
-rate-limit headers; `GraphQLForbidden`, a GraphQL reply, an HTTP 200,
-whose errors hold one typed `FORBIDDEN` or `INSUFFICIENT_SCOPES`) and
-GitHub's words (`said`: a REST reply's top-level `message`, or the
-messages of the matching GraphQL errors that carry one, joined by `; `;
-`Nothing` when the body is not a JSON object with a `message` string,
-or when no matching GraphQL error carries one), read in `classify`
-beside the status, as the 409 or 422 arm reads its body there (the
-`message` decoder in `GitHub.Internal.Wire`, beside
-`decodeRejectedWrite`), and in `graphQLData`'s forbidden arm.
-`describeApiFailure` prints the reply true and the words after a colon
-(`GitHub refused the token or the account (401): Bad credentials; run
-doctor`); `checksRerunStop` prints the words after the class for a 403
-(`GitHub refused the rerun (403) (GitHub); the token lacks the scope, or
-the run cannot be re-run: Resource not accessible by personal access
-token.`, `checks status N` next, as before) and routes a 401, and the
-GraphQL reply no REST post can answer, through `gitHubStop` with
-`doctor` next. Every other site matches `Challenged _` and keeps its
-answer (`doctor` next on a read, exit 3 on a refused post,
-`WriteRefused`, `Unreachable`, not transient); no exit changes. Reason:
-the stop line named a class and not the fact (the Output law: a refusal
-names the fact it found), and the classify step merged the one fact it
-already reads, the status, so the rerun's stop printed `(403)` and
-`checks status N` for a 401 whose body said `Bad credentials`, a false
-number and a wrong next command; the two facts the reply carries are
-the two the record keeps, and the words are GitHub's own, sourced from
-the reply, where the 403 stop's why had been cut to the two refusals the
-endpoint's page lists so as to carry no reason the record did not
-source (the entry "The rerun decision is pure, refuses an unclassified
-job, and records the post before the poll"). The words are GitHub's or
-absent, never the tool's: a forbidden GraphQL error with no `message`
-adds none, where the tool's placeholder `an error with no message`
-stays the `GraphQLErrors` line's, which names what the tool did not get
-(the build's first form put the placeholder in the words; the fix was
-seen red first).
+`Challenged` carries a `Challenge`: how GitHub refused, and GitHub's
+words. How GitHub refused is the field `how`, a `ChallengeReply`:
+`Unauthorized`, a 401; `Forbidden`, a 403 that is not a rate limit as
+`rateLimitOf` reads one (no `retry-after`, and no remaining budget of
+zero); `GraphQLForbidden`, an HTTP 200 whose GraphQL errors hold at
+least one typed `FORBIDDEN` or `INSUFFICIENT_SCOPES` and none typed
+`RATE_LIMITED`. GitHub's words are the field `said`: the top-level
+`message` of a 401's or 403's body, whatever the request, or the
+messages of the forbidden GraphQL errors that carry one, joined by `; `.
+It is `Nothing` when the body is not a JSON object with a `message`
+string, when no forbidden error carries a message, or when every message
+is empty or white space alone; `saidOf`, beside `Challenge`, holds that
+last rule for both readers. The refusal's types and its words sit in
+`GitHub.Failure.Challenge`, which `GitHub.Failure` re-exports, since
+`GitHub.Failure` passed the size limit with them (520 lines against 500,
+`ModuleRulesTest`). `classify`, in
+`GitHub.Internal.Http.Status`, reads the words beside the status through
+`decodeMessage` (`GitHub.Internal.Wire`, beside `decodeRejectedWrite`),
+as it reads a write's 409 or 422 body. `graphQLData`, in
+`GitHub.Internal.Http`, reads them from the forbidden errors; a
+forbidden error with no message adds none. `decodeMessage` reads a
+captured fixture, `test/fixtures/github/challenged-401.json`: the body
+of the 401 GitHub answered to a placeholder token's `gh api -i /user`,
+read 2026-12-30, its documentation URL's host neutralized as
+`rejected-write.json`'s is, since no fixture holds an actual host (the
+testing page). `GitHub.WireTest` decodes it, and `GitHub.HttpTest`
+serves it in its two 401 cases.
 
-Refused: `Challenged (Maybe Text)`, the words alone (the rerun's stop
-cannot then tell a 401 from a 403, and the block's "doctor stays the
-next command for a 401" asks it to; a line reading `(401 or 403)` for
-both keeps the number true and loses the next command); a `Forbidden`
-for the GraphQL challenge (an HTTP 200 printed as a 403: the false word
-in the stderr line that the entry "The request-failure sum keeps the
-design's six constructors and adds three" refused); the two GraphQL
-types as a vendor enum (an open list on GitHub's side, that entry's
-Doubts, and the message says which); a fold or a cut of the words
-(`GitHubSaidData.message` is kept as sent; a fold of GitHub's words is
-one finding for both, by the filing rule); a fixture file for the
-`message` decoder (no page documents a 401's or 403's body, so a
-written fixture would claim a documented shape the tree has no page
-for, and the decoder reads one string: its inputs are written inline by
-its tests, the module header saying so); the
-`X-Accepted-GitHub-Permissions` header (a second fact with its own
-shape, outside the ticket's block).
+`describeApiFailure` names the reply's status (401, 403), or the GraphQL
+error's two types, where it had said `401 or 403`. It marks GitHub's
+words off as GitHub's, ending the line: `GitHub refused the token or the
+account (401); GitHub said: Bad credentials`. The line no longer ends
+with `; run doctor`: every stop that prints it names `doctor` on its
+next line (`gitHubStop`'s next; the rerun stop's 401 and GraphQL
+refusals), so the advice printed twice, the first time without the
+profile. `checksRerunStop` says a refused post's refusal once, its what
+`GitHub refused the rerun` for every refusal. A 403's why is the two
+refusals the job rerun post's page lists, then GitHub's words after
+`saidAfter`'s marker: `agent-session-tools: checks rerun: GitHub refused
+the rerun (GitHub); a 403, the token lacks the scope, or the run cannot
+be re-run; GitHub said: Resource not accessible by personal access
+token.`, then `next: agent-session-tools checks status N`, as before. A
+401's why is `challengedWords`, beside `Challenge` as `rejectedWords` is
+beside `RejectedWrite`: `agent-session-tools: checks rerun: GitHub
+refused the rerun (GitHub); a 401, the token was not accepted; GitHub
+said: Bad credentials.`, then `next: agent-session-tools doctor`, the
+profile carried. `challengedWords` holds no endpoint's reading of a 403
+(`a 403; GitHub said: <words>`); the two documented refusals are the
+rerun post's alone, so the rerun stop composes that why itself. A REST
+post never receives the GraphQL refusal; the stop still names it, with
+`challengedWords` and `doctor` next, because `ChallengeReply` admits it.
+Every other site matches `Challenged _` and keeps its answer:
+`gitHubStop` names `doctor` next; `rerunErrorExit` answers `Refused`,
+exit 3, for a refused post; `writeFailureClass` answers `WriteRefused`;
+`apiFailureExit` answers `Unreachable`; `transientFailure` answers
+`False`. No exit changes: `ChecksTest`'s rerun exit table holds every
+reply with words and without, and its classify exit table holds the
+refused read.
 
-Doubts: that a 401's or 403's body is a JSON object with a `message`
-string rests on the suite's written replies and on the REST
-troubleshooting page's words for "Resource not accessible" (the page
-shows no example body for either status), so a body of another shape
-costs the words alone and the line is the old one; the
+Reason: before this change, `classify` mapped a 401 and a 403 both to
+one `Challenged` with no payload. The status was lost, and the body was
+never read. So two lines named the kind of refusal and not what GitHub
+answered: `describeApiFailure` printed `401 or 403` for both, and the
+rerun stop guessed `(403)`, with the two documented refusals as its why.
+The Output law says a refusal names the fact it found. Its refusal is
+the tool's own stop, exit 3; a stop for GitHub's refusal of the token
+exits 3 too, and the same line binds it. The rerun stop's old form was
+read from the code, not seen live: `RerunPostFailed Challenged -> gitHub
+"GitHub refused the rerun (403)" ...` printed `(403)` and `checks status
+N` for every `Challenged`, a 401 among them (receipts/build-red-first-2.log
+under the run notes holds the red). That stop differs from a read's only
+where GitHub accepted the token for the rerun's two reads and refused it
+at the post: the rerun reads the checks and the run before it posts
+(`ChecksTest`'s call list), and a read's 401 already named doctor. The
+ticket's block asks that doctor stay the next command for a 401, so
+`Challenge` keeps the two facts the reply carries. The 403's why keeps
+the two refusals the job rerun post's page lists ("Re-run a job from a
+workflow run", the 403 Forbidden row). The entry "The rerun decision is
+pure, refuses an unclassified job, and records the post before the poll"
+had cut that why to those two, so as to carry no reason its source, that
+page, did not give; GitHub's words come from the reply itself. That
+entry's fix-pass amendment ruled `checks status N` next for
+`RerunPostFailed Challenged` on the premise of a 403; the 401 parts from
+it there, and the 403 keeps it. The one-refusal form is the form the
+entry "A write's failure exits by its failure; every differing field is
+named" settled for a rejection: the what says the refusal, and the why
+is the reply, then what GitHub said. The entry "The GraphQL error `type`
+field, and what each classified value rests on" doubted that an
+unreceipted value's message may matter more than its class; the message
+now rides the challenge. `INSUFFICIENT_SCOPES` is still read as a
+refusal from its name alone, its live receipt still open, as that entry
+says; its "challenged says run doctor" now holds through the stop's next
+line. The words are GitHub's or absent, never the tool's: the tool's
+placeholder `an error with no message` stays the `GraphQLErrors` line's,
+which names what the tool did not get. The build's first form put the
+placeholder in the words; the HttpTest case "a GraphQL refusal whose
+forbidden errors carry no message carries no words ..." was seen red
+first (receipts/session-red-first-1.log under the run notes). A message
+empty or white space alone is no words either, since a line ending
+`GitHub said: ` names nothing; that fix was seen red first too
+(receipts/rr1-fix-red-first-1.log under the run notes).
+
+Refused: `Challenged (Maybe Text)`, the words alone. The rerun stop
+could not then tell a 401 from a 403, and the ticket's block asks for
+doctor next on a 401. The only true line that shape could print would
+read `(401 or 403)` for both, and it would lose doctor on a 401. A
+`Forbidden` for the GraphQL challenge: an HTTP 200 printed as a 403, the
+false word in the stderr line that the entry "The request-failure sum
+keeps the design's six constructors and adds three" refused. The two
+GraphQL types as a vendor enum: GitHub does not document the `type`
+field as a closed list (that entry's Doubts), and the tree reads both
+types as one fact. A fold or a cut of GitHub's words in `said`: `said`
+is kept as sent, as `GitHubSaidData.message` is. The stop line already
+shows a control as `?` (`renderStop`'s `plainText`); a cut, a length
+limit like `UnshapedBody`'s 200 characters, is not added. Whether the
+two fields' words are folded or cut before the stop is one question for
+both; it is left to the close's filing rule (the close checklist of
+`docs/agents/process.md`), and this entry files nothing. The
+`X-Accepted-GitHub-Permissions` header: a second fact with its own
+shape, outside the ticket's block.
+
+Doubts: that a 401's body is a JSON object with a `message` string rests
+on one capture, the fixture above. That a 403's is too is UNCHECKED: the
+page "Troubleshooting the REST API" names the message for "Resource not
+accessible" and shows no example body. The first live 403 on a rerun
+post records it, copied into a fixture by the session that meets it. A
+body of another shape loses only the words; the line still names the
+reply and the next command this change gave it. The
 `X-Accepted-GitHub-Permissions` header of a 403 names the permissions
-the token lacks, the next fact a session may want on the line; some of
-GitHub's messages end with a period, and the stop line adds its own
-after them, as the rejected write's line did before this change.
+the token lacks, the next fact a session may want on the line. The page
+"Troubleshooting the REST API" ("Resource not accessible") names it;
+that GitHub sends it on a rerun post's 403 is UNCHECKED, and the same
+first live 403 records it. Some of GitHub's messages end with a period.
+GitHub's words end the line, so `renderStop` drops that period before it
+adds its own, and the line ends with one. No gloss before `; GitHub
+said: ` ends with a period, so no `.;` appears there; the one left is
+between GitHub's joined GraphQL messages where one ends with a period,
+as in a rejection's words. The 403's next stays `checks status N`. The
+tool cannot tell the two documented refusals apart without matching
+GitHub's words, and no page fixes them; the agent reads the words, now
+on the line, and runs `doctor` itself when they name the token. GitHub's
+secondary rate limit may come as a 403 with neither header; it reads as
+`Forbidden` with GitHub's words, as it read as `Challenged` before. A
+class for it is outside the ticket's block and is filed at the close.
+The pull request writes' refused line still doubles the refusal
+(`GitHub refused the write (GitHub); GitHub refused the token or the
+account (403)...`); that text is older than this change, and it is filed
+as a wording-sweep line naming `challengedWords` as its fix.

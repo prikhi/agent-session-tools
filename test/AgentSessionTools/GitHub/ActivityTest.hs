@@ -581,7 +581,7 @@ errors =
             )
             $ do
                 let gone = graphqlError (Just "NOT_FOUND") "Could not resolve to a PullRequest with the number of 13."
-                    refused = Challenged Challenge {reply = GraphQLForbidden, said = Just "Resource not accessible"}
+                    refused = Challenged Challenge {how = GraphQLForbidden, said = Just "Resource not accessible"}
                 answering gone >>= (@?= Left (NotFound $ Pulls.pullPath repository $ PullNumber 13))
                 answering (graphqlError (Just "FORBIDDEN") "Resource not accessible") >>= (@?= Left refused)
                 answering (graphqlError Nothing "Something went wrong")

@@ -213,8 +213,8 @@ textTests =
     , testCase "the stop line's next command carries the run's profile, quoted, for a refused token" $
         T.lines (renderStop $ threadsStop (Just $ ProfileName "example") $ ConversationUnread challenged)
             @?= [ "agent-session-tools: threads: the conversation could not be read (GitHub); "
-                    <> "GitHub refused the token or the account (403): Resource not accessible by personal access "
-                    <> "token; run doctor."
+                    <> "GitHub refused the token or the account (403); GitHub said: Resource not accessible by "
+                    <> "personal access token."
                 , "next: agent-session-tools --profile 'example' doctor"
                 ]
     ]

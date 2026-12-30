@@ -4,7 +4,7 @@ the User-Agent on every request, the token as a Bearer header and in no
 output or log event, spacing by the request's kind, retries and rate
 limits, every wait through the clock; the redirect read, whose second
 request leaves the API path with the User-Agent and no token, and the
-empty-bodied post.
+empty-bodied post, whose 401 reaches the rerun stop with doctor next.
 -}
 module AgentSessionTools.GitHub.HttpTest
     ( tests
@@ -200,9 +200,9 @@ graphql =
             "errors with HTTP 200 are read by their type: not found, forbidden and insufficient scopes, rate limited with the headers' wait, and the rest as messages"
             $ do
                 failing (Just "NOT_FOUND") >>= (@?= NotFound graphqlPath)
-                failing (Just "FORBIDDEN") >>= (@?= Challenged Challenge {reply = GraphQLForbidden, said = Just "m"})
+                failing (Just "FORBIDDEN") >>= (@?= Challenged Challenge {how = GraphQLForbidden, said = Just "m"})
                 failing (Just "INSUFFICIENT_SCOPES")
-                    >>= (@?= Challenged Challenge {reply = GraphQLForbidden, said = Just "m"})
+                    >>= (@?= Challenged Challenge {how = GraphQLForbidden, said = Just "m"})
                 failing (Just "RATE_LIMITED") >>= (@?= RateLimited (Seconds 9))
                 failing (Just "SOMETHING_ELSE") >>= (@?= GraphQLErrors ["m"])
                 failing Nothing >>= (@?= GraphQLErrors ["m"])
@@ -215,16 +215,16 @@ graphql =
             $ \port _ -> do
                 client <- testClient port
                 (result, _, _) <- run $ postGraphQL client (Query "query { x }") (object []) anyValue
-                assertLeft result >>= (@?= Challenged Challenge {reply = GraphQLForbidden, said = Just "a; c"})
+                assertLeft result >>= (@?= Challenged Challenge {how = GraphQLForbidden, said = Just "a; c"})
         , testCase
-            ( "a GraphQL refusal whose forbidden errors carry no message carries no words, never the tool's"
-                <> " placeholder; one with a message beside one without carries that message alone"
+            ( "a GraphQL refusal whose forbidden errors carry no message carries no words, never the text"
+                <> " \"an error with no message\"; one with a message beside one without carries that message alone"
             )
             $ do
                 withFixture (\_ -> pure $ errorObjectsReply [object ["type" .= ("FORBIDDEN" :: Text)]]) $ \port _ -> do
                     client <- testClient port
                     (result, _, _) <- run $ postGraphQL client (Query "query { x }") (object []) anyValue
-                    assertLeft result >>= (@?= Challenged Challenge {reply = GraphQLForbidden, said = Nothing})
+                    assertLeft result >>= (@?= Challenged Challenge {how = GraphQLForbidden, said = Nothing})
                 withFixture
                     ( \_ ->
                         pure $
@@ -236,7 +236,17 @@ graphql =
                     $ \port _ -> do
                         client <- testClient port
                         (result, _, _) <- run $ postGraphQL client (Query "query { x }") (object []) anyValue
-                        assertLeft result >>= (@?= Challenged Challenge {reply = GraphQLForbidden, said = Just "c"})
+                        assertLeft result >>= (@?= Challenged Challenge {how = GraphQLForbidden, said = Just "c"})
+        , testCase "a forbidden error whose message is empty or white space alone adds no words" $ do
+            withFixture (\_ -> pure $ errorsReply [(Just "FORBIDDEN", "")]) $ \port _ -> do
+                client <- testClient port
+                (result, _, _) <- run $ postGraphQL client (Query "query { x }") (object []) anyValue
+                assertLeft result >>= (@?= Challenged Challenge {how = GraphQLForbidden, said = Nothing})
+            withFixture (\_ -> pure $ errorsReply [(Just "FORBIDDEN", "  "), (Just "INSUFFICIENT_SCOPES", "c")]) $
+                \port _ -> do
+                    client <- testClient port
+                    (result, _, _) <- run $ postGraphQL client (Query "query { x }") (object []) anyValue
+                    assertLeft result >>= (@?= Challenged Challenge {how = GraphQLForbidden, said = Just "c"})
         , testCase "cursor paging: after moves along the end cursors, and the nodes are checked against totalCount" $
             withFixture (cursorPages 250 250) $ \port seen -> do
                 client <- testClient port
@@ -278,8 +288,9 @@ graphql =
         client <- testClient port
         (result, _, _) <- run $ postGraphQL client (Query "query { x }") (object []) anyValue
         assertLeft result
-    -- A reply with no data and the errors given, each typed or not, with
-    -- its message.
+    -- A 200 with a nine-second retry-after and no data, carrying the errors
+    -- given, each typed or not, with its message; the rate-limited case
+    -- reads its wait from that header.
     errorsReply errors =
         jsonReply status200 [("retry-after", "9")] $
             Aeson.encode $
@@ -287,6 +298,8 @@ graphql =
                     [ "data" .= Aeson.Null
                     , "errors" .= map graphQLError errors
                     ]
+    -- One GraphQL error object: its message, and its type where one is
+    -- given.
     graphQLError (errorType, saying) =
         object $ ["message" .= (saying :: Text)] <> maybe [] (\kind -> ["type" .= (kind :: Text)]) errorType
     -- A reply with no data and the error objects given as they are, so an
@@ -305,15 +318,21 @@ statuses =
                 client <- testClient port
                 (result, _, _) <- run $ getOne client version [] anyValue
                 assertLeft result >>= (@?= NotFound version)
-        , testCase "a 401, and a 403 with no rate-limit header, are Challenged with their replies and their words" $ do
-            withFixture (\_ -> pure $ jsonReply status401 [] "{\"message\":\"Bad credentials\"}") $ \port _ -> do
-                client <- testClient port
-                (result, _, _) <- run $ getOne client version [] anyValue
-                assertLeft result >>= (@?= Challenged Challenge {reply = Unauthorized, said = Just "Bad credentials"})
-            withFixture (\_ -> pure $ jsonReply status403 [("x-ratelimit-remaining", "12")] "{\"message\":\"no\"}") $ \port _ -> do
-                client <- testClient port
-                (result, _, _) <- run $ getOne client version [] anyValue
-                assertLeft result >>= (@?= Challenged Challenge {reply = Forbidden, said = Just "no"})
+        , testCase
+            ( "a 401 (the captured body), and a 403 that is not a rate limit (a remaining budget of 12), are"
+                <> " Challenged with their replies and their words"
+            )
+            $ do
+                captured <- fixtureFile "github/challenged-401.json"
+                withFixture (\_ -> pure $ jsonReply status401 [] captured) $ \port _ -> do
+                    client <- testClient port
+                    (result, _, _) <- run $ getOne client version [] anyValue
+                    assertLeft result >>= (@?= Challenged Challenge {how = Unauthorized, said = Just "Bad credentials"})
+                withFixture (\_ -> pure $ jsonReply status403 [("x-ratelimit-remaining", "12")] "{\"message\":\"no\"}") $
+                    \port _ -> do
+                        client <- testClient port
+                        (result, _, _) <- run $ getOne client version [] anyValue
+                        assertLeft result >>= (@?= Challenged Challenge {how = Forbidden, said = Just "no"})
         , testCase "a 500 is ServerError, not retried" $
             withFixture (\_ -> pure $ jsonReply status500 [] "{}") $ \port seen -> do
                 client <- testClient port
@@ -608,7 +627,7 @@ redirects =
                     client <- testClient port
                     (result, _, _) <- run $ getRedirectedBody client logs
                     assertLeft result >>= (@?= UnexpectedStatus 200)
-        , testCase "postEmpty: a 201 with an empty body is Right (); a 403 Challenged with its words; one request each" $ do
+        , testCase "postEmpty: a 201 with an empty body is Right (); a 403 is Challenged with its words; one request each" $ do
             withFixture (\_ -> pure $ responseLBS status201 [] "") $ \port seen -> do
                 client <- testClient port
                 (result, _, _) <- run $ postEmpty client version (object [])
@@ -619,10 +638,11 @@ redirects =
             withFixture (\_ -> pure $ jsonReply status403 [] "{\"message\":\"no\"}") $ \port seen -> do
                 client <- testClient port
                 (result, _, _) <- run $ postEmpty client version (object [])
-                assertLeft result >>= (@?= Challenged Challenge {reply = Forbidden, said = Just "no"})
+                assertLeft result >>= (@?= Challenged Challenge {how = Forbidden, said = Just "no"})
                 seen >>= (@?= 1) . length
-        , testCase "a rerun post GitHub answers with a 401 stops with doctor next, not checks status" $
-            withFixture (\_ -> pure $ jsonReply status401 [] "{\"message\":\"Bad credentials\"}") $ \port _ -> do
+        , testCase "a rerun post that GitHub answers with a 401 stops with doctor next, not checks status" $ do
+            captured <- fixtureFile "github/challenged-401.json"
+            withFixture (\_ -> pure $ jsonReply status401 [] captured) $ \port _ -> do
                 client <- testClient port
                 (result, _, _) <- run $ postEmpty client version (object [])
                 failure <- assertLeft result

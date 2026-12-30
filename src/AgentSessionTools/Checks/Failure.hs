@@ -120,13 +120,13 @@ data RerunError
 
 
 -- | A GitHub read's failure through 'apiFailureExit'. A post GitHub
--- itself refused is 'Refused' (a 401 or 403, 'Challenged': the token,
--- its scope, or a run that cannot be re-run; a 422, 'Rejected': a
--- request GitHub would not take, with what it said, which
--- 'apiFailureExit' answers 'Refused' already), as a pre-check's refusal
--- is, since nothing was
--- written; a post that could not be made goes through
--- 'apiFailureExit'. A state file the tool could not read is
+-- itself refused is 'Refused', as a pre-check's refusal is, since nothing
+-- was written: any 'Challenged' reply (a 401, the token not accepted; a
+-- 403, the token's scope or a run that cannot be re-run; a GraphQL
+-- refusal, which the REST post never gets), or a 409 or a 422,
+-- 'Rejected' (a request GitHub would not take, with what it said, which
+-- 'apiFailureExit' answers 'Refused' already). A post that could not be
+-- made goes through 'apiFailureExit'. A state file the tool could not read is
 -- unreachable; a record the tool could not write after a landed post is
 -- 'ReadBackDiffers', since the write landed and the record the plan
 -- expected did not. A job the call named wrongly is the call's to fix.

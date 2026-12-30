@@ -508,8 +508,9 @@ What a poll of `gate wait` sees, the first row that fits winning:
   three classes, read once (`writeFailureClass` in
   `AgentSessionTools.GitHub.Failure`) for the exit and the stop line
   both. GitHub refused the write (`Rejected`, a 409 or 422;
-  `Challenged`, a 401 or 403; `GraphQLErrors`, a mutation answered with
-  errors): `GitHub refused the write`, exit 3, nothing written; a
+  `Challenged`, a 401 or 403, or a mutation's error typed `FORBIDDEN` or
+  `INSUFFICIENT_SCOPES`; `GraphQLErrors`, a mutation answered with errors
+  of no classified type): `GitHub refused the write`, exit 3, nothing written; a
   rejection's stop says the refusal once, GitHub's status and words as
   the why (`agent-session-tools: pr open: GitHub refused the write
   (GitHub); a 422: Validation Failed; <each error's words>.`). GitHub

@@ -1,6 +1,8 @@
-{- | Classifying replies: each status to its failure, the rate limit read
-before the status from the headers GitHub documents, and when a read may
-wait a limit out.
+{- | Classifying replies: each status to its failure, a 401 or 403 keeping
+its reply and its body's message, which reaches the failure's one line,
+and carrying no words where the body has no message or a blank one; the
+rate limit read before the status from the headers GitHub documents, and
+when a read may wait a limit out.
 -}
 module AgentSessionTools.GitHub.Http.StatusTest
     ( tests
@@ -113,13 +115,17 @@ tests =
             )
             $ do
                 judge (Reply 401 json "{\"message\":\"Bad credentials\"}")
-                    @?= Just (Challenged Challenge {reply = Unauthorized, said = Just "Bad credentials"})
+                    @?= Just (Challenged Challenge {how = Unauthorized, said = Just "Bad credentials"})
                 judge (Reply 403 json "{\"message\":\"  Spaced\\tand tabbed \"}")
                     @?= Just (challenge Forbidden "  Spaced\tand tabbed ")
                 judge (Reply 403 json "{}") @?= Just (wordless Forbidden)
                 judge (Reply 403 [] "<html>Forbidden</html>") @?= Just (wordless Forbidden)
                 judge (Reply 401 json "[\"Bad credentials\"]") @?= Just (wordless Unauthorized)
                 judge (Reply 403 json "{\"message\":7}") @?= Just (wordless Forbidden)
+        , testCase "a 401 or 403 whose message is empty or white space alone carries no words" $ do
+            judge (Reply 403 json "{\"message\":\"\"}") @?= Just (wordless Forbidden)
+            judge (Reply 403 json "{\"message\":\"   \"}") @?= Just (wordless Forbidden)
+            judge (Reply 401 json "{\"message\":\"\\t\"}") @?= Just (wordless Unauthorized)
         , testCase
             "the wait a reply states: retry-after first, else the reset at least a second away, else the fallback; no limit on a 200"
             $ do
@@ -165,9 +171,10 @@ tests =
   where
     path = apiPath ["version"]
     judge = classify Read clockNow path
-    -- A refusal in the reply given, with GitHub's words, and with none.
-    challenge reply saying = Challenged Challenge {reply, said = Just saying}
-    wordless reply = Challenged Challenge {reply, said = Nothing}
+    -- Each makes a 'Challenged' failure for the kind of refusal given: with
+    -- GitHub's words, and with none.
+    challenge how saying = Challenged Challenge {how, said = Just saying}
+    wordless how = Challenged Challenge {how, said = Nothing}
 
 
 -- | When the replies are judged: 1796972400 seconds into the epoch.

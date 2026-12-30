@@ -1,8 +1,8 @@
 {- | Why a request to GitHub failed: the one failure sum every GitHub
 call returns (the design document's Shared types block, its failures;
 'ApiFailure'), the refusal of the token or the account that it may wrap
-('Challenge': the reply the refusal came in, and GitHub's words), the
-write GitHub rejected that it may wrap
+('Challenge', re-exported from "AgentSessionTools.GitHub.Failure.Challenge"
+with its words), the write GitHub rejected that it may wrap
 ('RejectedWrite': what GitHub said, as typed facts, its codes spelt and
 parsed as the vendor lists them), the problem below HTTP it may wrap
 ('TransportProblem'), the paging problem it may wrap ('PagingProblem'),
@@ -17,6 +17,7 @@ module AgentSessionTools.GitHub.Failure
     ( ApiFailure (..)
     , Challenge (..)
     , ChallengeReply (..)
+    , saidOf
     , RejectedWrite (..)
     , RejectedReason (..)
     , GitHubSaidData (..)
@@ -25,6 +26,8 @@ module AgentSessionTools.GitHub.Failure
     , rejectedCodeName
     , parseRejectedCode
     , describeApiFailure
+    , challengedWords
+    , saidAfter
     , rejectedWords
     , apiFailureExit
     , transientFailure
@@ -43,6 +46,14 @@ import Data.Text (Text)
 import Data.Text qualified as T
 
 import AgentSessionTools.Exit (Exit (..))
+import AgentSessionTools.GitHub.Failure.Challenge
+    ( Challenge (..)
+    , ChallengeReply (..)
+    , challengeLine
+    , challengedWords
+    , saidAfter
+    , saidOf
+    )
 import AgentSessionTools.GitHub.Types (ApiPath, Seconds (..), fromName, renderApiPath)
 import AgentSessionTools.Text (showText)
 
@@ -53,9 +64,11 @@ data ApiFailure
       NotFound ApiPath
     | -- | The wait GitHub asked for.
       RateLimited Seconds
-    | -- | GitHub refused the token or the account (a 401, a 403 with no
-      -- rate-limit headers, or a GraphQL error typed @FORBIDDEN@ or
-      -- @INSUFFICIENT_SCOPES@): the reply it came in, and GitHub's words.
+    | -- | GitHub refused the token or the account: a 401, a 403 that is not
+      -- a rate limit as @rateLimitOf@ reads one (no @retry-after@, and no
+      -- remaining budget of zero), or an HTTP 200 whose GraphQL @errors@
+      -- hold at least one typed @FORBIDDEN@ or @INSUFFICIENT_SCOPES@ and
+      -- none typed @RATE_LIMITED@; how GitHub refused, and GitHub's words.
       Challenged Challenge
     | -- | The status.
       ServerError Int
@@ -80,38 +93,6 @@ data ApiFailure
       -- GitHub said. Nothing was written.
       Rejected RejectedWrite
     deriving stock (Eq, Show)
-
-
--- | What GitHub answered when it refused the token or the account: the
--- reply the refusal came in, and GitHub's own words where the body
--- carried any.
-data Challenge = Challenge
-    { reply :: ChallengeReply
-    -- ^ The reply the refusal came in.
-    , said :: Maybe Text
-    -- ^ GitHub's words, kept as sent: a REST reply's top-level @message@,
-    -- or the messages of the GraphQL errors typed @FORBIDDEN@ or
-    -- @INSUFFICIENT_SCOPES@ that carry one, joined by @; @; 'Nothing' when
-    -- a REST body is not a JSON object with a @message@ string, or when no
-    -- such GraphQL error carries a @message@.
-    }
-    deriving stock (Eq, Show)
-
-
--- | The reply a refusal of the token or the account came in: one
--- constructor per way GitHub answers one, so a line never names a status
--- the reply did not carry.
-data ChallengeReply
-    = -- | A 401: GitHub did not accept the token.
-      Unauthorized
-    | -- | A 403 with no rate-limit headers: the token or the account may not
-      -- do this (the token's scope, a resource the account cannot reach, or
-      -- an endpoint's own refusal).
-      Forbidden
-    | -- | An HTTP 200 whose GraphQL @errors@ hold one typed @FORBIDDEN@ or
-      -- @INSUFFICIENT_SCOPES@.
-      GraphQLForbidden
-    deriving stock (Eq, Show, Bounded, Enum)
 
 
 -- | What GitHub said of a write it rejected: where, with which status,
@@ -205,8 +186,8 @@ parseRejectedCode = fromName rejectedCodeName
 
 -- | One line: what failed, and what to do where there is something to do.
 -- A refusal of the token or the account names the reply it came in, then
--- GitHub's words after a colon where it gave any ('challengeWords'). A
--- rejected write's line is GitHub's message, then each error's own
+-- GitHub's words after @; GitHub said: @ where it gave any
+-- ('challengeLine'). A rejected write's line is GitHub's message, then each error's own
 -- message where it has one, else its code with its field and resource
 -- in words. From a 422 saying @Validation Failed@ with one error of code
 -- @missing_field@ on the field @head@ of @PullRequest@ the line is
@@ -216,7 +197,7 @@ describeApiFailure :: ApiFailure -> Text
 describeApiFailure = \case
     NotFound path -> renderApiPath path <> ": not found"
     RateLimited wait -> "rate limited; try again after " <> showText wait.unSeconds <> " s"
-    Challenged challenge -> challengeWords challenge
+    Challenged challenge -> challengeLine challenge
     ServerError code -> "server error " <> showText code <> "; retry later"
     NoReply problem -> describeTransportProblem problem
     Undecodable why -> "the reply did not decode: " <> why
@@ -225,30 +206,6 @@ describeApiFailure = \case
     PagingBroken problem -> "paging broken: " <> describePagingProblem problem
     GraphQLErrors messages -> "GraphQL errors: " <> T.intercalate "; " messages
     Rejected rejected -> "GitHub refused the write (" <> showText rejected.status <> "): " <> saidWords rejected.reason
-
-
--- | A refusal of the token or the account in words: the reply it came in,
--- GitHub's words after a colon where it gave any, then @run doctor@,
--- since doctor reads the token and the login. From a 401 saying @Bad
--- credentials@ it is @GitHub refused the token or the account (401): Bad
--- credentials; run doctor@; from a 403 with no words, @GitHub refused the
--- token or the account (403); run doctor@.
-challengeWords :: Challenge -> Text
-challengeWords challenge =
-    "GitHub refused the token or the account ("
-        <> challengeReplyWords challenge.reply
-        <> ")"
-        <> maybe "" (": " <>) challenge.said
-        <> "; run doctor"
-
-
--- | The reply a refusal came in, as a line names it: the status of a REST
--- reply, and the error's types for a GraphQL one, whose status was a 200.
-challengeReplyWords :: ChallengeReply -> Text
-challengeReplyWords = \case
-    Unauthorized -> "401"
-    Forbidden -> "403"
-    GraphQLForbidden -> "a GraphQL error typed FORBIDDEN or INSUFFICIENT_SCOPES"
 
 
 -- | A rejected write's why for a stop line whose what says the refusal
@@ -341,10 +298,12 @@ transientFailure = \case
 -- command's exit and its stop line both follow, so the words and the
 -- code never part.
 data WriteFailureClass
-    = -- | GitHub refused the write as it stood; nothing was written: a 401
-      -- or 403, or a mutation's error typed @FORBIDDEN@ or
-      -- @INSUFFICIENT_SCOPES@ ('Challenged'), a 409 or 422 ('Rejected'), or
-      -- a mutation answered with other errors ('GraphQLErrors').
+    = -- | GitHub refused the write as it stood; nothing was written: a 401,
+      -- a 403 that is not a rate limit as @rateLimitOf@ reads one (no
+      -- @retry-after@, and no remaining budget of zero), or a mutation's
+      -- error typed @FORBIDDEN@ or @INSUFFICIENT_SCOPES@ ('Challenged'), a
+      -- 409 or 422 ('Rejected'), or a mutation answered with errors of no
+      -- classified type ('GraphQLErrors').
       WriteRefused
     | -- | GitHub answered before taking the write; nothing was written: the
       -- path not found, a rate limit, or a status the tool does not handle.

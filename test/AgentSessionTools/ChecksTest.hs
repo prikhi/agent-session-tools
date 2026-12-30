@@ -468,25 +468,29 @@ rerunTests =
                 ]
         state <- stateOn after'
         length state.reruns @?= 1
-    , testCase "a post GitHub refuses with a 403 and words is RerunPostFailed, exit 3, nothing recorded, no poll" $ do
-        let (_, after, _, _) = classifyOn world $ classifyInput Nothing (utc 9 0)
-            -- The post alone fails, as GitHub's 403 with its words would make it.
-            refusing = after {failOn = \call -> if call == posted then Just challenged else Nothing}
-            posted = PostedRerun $ JobId 100000000201
-            (result, after', calls, waits) = rerunOn refusing $ rerunInput Post
-        result @?= Left (RerunPostFailed challenged)
-        exitCode (rerunErrorExit $ RerunPostFailed challenged) @?= exitCode Refused
-        waits @?= []
-        calls @?= [GotChecks $ PullNumber 7, GotRun $ RunId 10000000200, PostedRerun $ JobId 100000000201]
-        state <- stateOn after'
-        state.reruns @?= []
-        -- GitHub's 422 on the post, now typed as Rejected: the same path, exit 3, nothing recorded.
-        let rejecting = after {failOn = \call -> if call == posted then Just (Rejected rejectedRerun) else Nothing}
-            (rejected, afterRejected, rejectedCalls, _) = rerunOn rejecting $ rerunInput Post
-        rejected @?= Left (RerunPostFailed $ Rejected rejectedRerun)
-        exitCode (rerunErrorExit $ RerunPostFailed $ Rejected rejectedRerun) @?= exitCode Refused
-        rejectedCalls @?= calls
-        stateOn afterRejected >>= \kept -> kept.reruns @?= []
+    , testCase
+        ( "a post GitHub refuses, a 403 with GitHub's words or a 422 typed Rejected, is RerunPostFailed, exit 3,"
+            <> " nothing recorded, no poll"
+        )
+        $ do
+            let (_, after, _, _) = classifyOn world $ classifyInput Nothing (utc 9 0)
+                -- The post alone fails, as GitHub's 403 with its words would make it.
+                refusing = after {failOn = \call -> if call == posted then Just challenged else Nothing}
+                posted = PostedRerun $ JobId 100000000201
+                (result, after', calls, waits) = rerunOn refusing $ rerunInput Post
+            result @?= Left (RerunPostFailed challenged)
+            exitCode (rerunErrorExit $ RerunPostFailed challenged) @?= exitCode Refused
+            waits @?= []
+            calls @?= [GotChecks $ PullNumber 7, GotRun $ RunId 10000000200, PostedRerun $ JobId 100000000201]
+            state <- stateOn after'
+            state.reruns @?= []
+            -- GitHub's 422 on the post, now typed as Rejected: the same path, exit 3, nothing recorded.
+            let rejecting = after {failOn = \call -> if call == posted then Just (Rejected rejectedRerun) else Nothing}
+                (rejected, afterRejected, rejectedCalls, _) = rerunOn rejecting $ rerunInput Post
+            rejected @?= Left (RerunPostFailed $ Rejected rejectedRerun)
+            exitCode (rerunErrorExit $ RerunPostFailed $ Rejected rejectedRerun) @?= exitCode Refused
+            rejectedCalls @?= calls
+            stateOn afterRejected >>= \kept -> kept.reruns @?= []
     , testCase "every RerunError through rerunErrorExit: a post GitHub refused is 3, a record unwritten after it 5"
         $ mapM_
             (\(failure, expected) -> assertEqual (show failure) (exitCode expected) $ exitCode $ rerunErrorExit failure)
@@ -495,8 +499,8 @@ rerunTests =
           , (RerunPostFailed challenged, Refused)
           ]
             -- A post refused in any reply, with words or without, is 3.
-            <> [ (RerunPostFailed $ Challenged Challenge {reply, said}, Refused)
-               | reply <- [minBound .. maxBound]
+            <> [ (RerunPostFailed $ Challenged Challenge {how, said}, Refused)
+               | how <- [minBound .. maxBound]
                , said <- [Nothing, Just "Bad credentials"]
                ]
             <> [ (RerunPostFailed $ Rejected rejectedRerun, Refused)

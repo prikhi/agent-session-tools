@@ -1,11 +1,9 @@
 {- | Decoders from GitHub's JSON, and the encoders of what the tool sends:
 the decoders read into "AgentSessionTools.GitHub.Pull",
 "AgentSessionTools.GitHub.Types" and, for a write GitHub rejected,
-"AgentSessionTools.GitHub.Failure", one fixture per decoder under
-@test/fixtures/github/@; and GitHub's words in a refusal's body, its
-top-level @message@ ('decodeMessage', no fixture of its own: a 401's or
-403's body is one string, written inline by its tests). Fields the tool
-does not use are ignored; an enum value the tool does not know fails by
+"AgentSessionTools.GitHub.Failure", and GitHub's words in a 401's or
+403's body ('decodeMessage'); one fixture per decoder under
+@test/fixtures/github/@. Fields the tool does not use are ignored; an enum value the tool does not know fails by
 name; impossible combinations of the wire's fields (open and merged, say)
 are refused at decoding.
 -}
@@ -24,9 +22,9 @@ module AgentSessionTools.GitHub.Internal.Wire
     , readyMutation
     , decodeReadyAnswer
     , decodeRejectedWrite
-    , decodeMessage
 
       -- * Shared readers
+    , decodeMessage
     , decodeLogin
     , decodeBranch
     , decodeSha
@@ -225,10 +223,11 @@ decodeRejectedWrite path status = withObject "rejection" $ \rejection -> do
         pure RejectedError {code, message, field, resource}
 
 
--- | GitHub's words in a reply's body: the JSON object's top-level
--- @message@ string, kept as sent; a value that is not an object, or an
--- object with no @message@ string, fails. From @{"message": "Bad
--- credentials"}@ it is @Bad credentials@; from @{}@ it fails.
+-- | GitHub's words in a 401's or 403's body, whatever the request: the
+-- JSON object's top-level @message@ string, kept as sent; a value that is
+-- not an object, or an object with no @message@ string, fails. From
+-- @{"message": "Bad credentials"}@ it is @Bad credentials@; from @{}@ it
+-- fails.
 decodeMessage :: Value -> Parser Text
 decodeMessage = withObject "reply" (.: "message")
 
