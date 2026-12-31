@@ -14804,7 +14804,10 @@ section stops being patched" (here, the tiers entry): its Debt
 cadence's draw, "the fullest sweep ticket first", now second to a
 `Medium` ticket of the milestone; its cadence's count, "two ticket
 runs then one sweep run", now two runs that were not the cadence's,
-then the cadence's run; and its theorem read "at every sweep run's
+then the cadence's run; its Doubt that the cadence (two then one) "is
+read from the two newest Done tickets", now read from the two most
+recently picked tickets whose runs ended or are under way; and its
+theorem read "at every sweep run's
 close", now at the close of the Debt cadence's run, whatever its tier.
 The entry "Every ticket filed carries a priority, a size and its
 blockers as blocking relations, and the pickup reads the priority
@@ -14837,11 +14840,14 @@ pickup, widened after review round one to a milestone whose Ready
 tickets all wait on an open blocker; the `Medium` step's exclusion of a
 sweep ticket, after that round; the cadence's count by whether a run
 was the cadence's, after that round (the description's own updated-at
-stamp, 14:04 EST on 2026-12-31); and, after review round two, the
-count's readings of the runs it could not read (the paragraph after
-the third ruling; the first of them stamped 14:29 EST and the last
-14:45 EST, and all of them read in the description whole at 14:56 EST,
-the session's read).
+stamp, 14:04 EST on 2026-12-31); after review round two, the count's
+readings of the runs it could not read (the paragraph that opens
+"Round two's readers found"; the first of them stamped 14:29 EST and
+the last 14:45 EST, and all of them read in the description whole at
+14:56 EST, the session's read); and, after review round three, the
+count's two most recent pickups (the description's stamp 15:11 EST)
+and the pickup's read of a skipped audit (its stamp 15:16 EST; both in
+the paragraph that opens "Round three's readers found").
 
 First, the pickup's order (ruled 2026-12-30, at the close of the change
 the entry "A 401 or 403 carries GitHub's words and the reply it came in,
@@ -14863,25 +14869,23 @@ milestone is named here by its description, since its name is an
 internal repository's abbreviation, which the Output law of
 `AGENTS.md` keeps out of the tree. A milestone no longer orders the
 pickup. A milestone's close stays what the close checklist says, the
-theorem read at 100%, expected of Process and not of Commands, whose
-figure is a signal. The owner made two suggestions, and each was read
+theorem read at 100%, and every milestone's figure is a signal (the
+third ruling's paragraph). The owner made two suggestions, and each was read
 against the simplest change and not taken. The first suggestion was a
 cadence for the milestone close's duties. That cadence is already in
 force: the audit at the close of the Debt cadence's run since the
 audit-cadence entry, and the theorem read at that same close, whatever
-its tier, from this change. Of the cadence's runs, the theorem read
-rode a sweep run's close alone since the tiers entry, of 2026-12-20,
-and the second ruling's draw would have left it unread for a long
-stretch (the paragraph after the third ruling). The second suggestion
+its tier, from this change (the paragraph that opens "Two of the
+project's own calls" says why). The second suggestion
 was a frozen milestone, with the later tickets in dated cohorts under
 a label, which would make milestones close. But the close's one
 remaining duty already runs on the cadence, so the layout buys the
 figure alone, at the cost of freeze and cohort rules and the move of
 twenty-five open tickets (the Commands milestone's open tickets at the
 2026-12-30 close, that close's read of the tracker). The trigger for
-revisiting the layout is the audit's tracker count: the count of open
-tickets higher at each of two consecutive audits than at the audit
-before it reopens the question. One audit's rise alone is the audit's
+revisiting the layout is the audit's tracker count. When the count of
+open tickets rises at each of two consecutive audits, each count higher
+than the one at the audit before it, the question reopens. One audit's rise alone is the audit's
 finding against the loops that file and close tickets, and leaves the
 layout question closed.
 
@@ -14890,13 +14894,13 @@ first one-line-fixes sweep, on the owner's question whether the
 long-help and page-budget tickets should be grouped and raised,
 "doesn't every session pay that cost?"). The Debt cadence's run drew the
 fullest sweep ticket first, and the closes' filings refill the sweep
-tickets. So a `Medium` Debt ticket, a page over its budget or a help
-over its contract, was unreachable: every third run went to a sweep,
-and the `Medium` tickets waited behind a queue that never emptied (six,
-the Debt milestone's `Medium` Ready tickets at this run's pickup,
-each a usage page, a help over its contract, a page over its budget or
-a loop that misleads every session: the session's read of the tracker
-at 13:39 EST on 2026-12-31). The draw is now, first, the milestone's
+tickets. So a `Medium` Debt ticket was unreachable: every third run
+went to a sweep, and the `Medium` tickets waited behind a queue that
+never emptied. There were six, the Debt milestone's `Medium` Ready
+tickets at this run's pickup (the session's read of the tracker at
+13:39 EST on 2026-12-31), of four kinds: a usage page, a help over its
+contract, a page over its budget and a loop that misleads every
+session. The draw is now, first, the milestone's
 `Medium` Ready ticket with no open blocker that is not a sweep ticket,
 the lowest number among equals, as a ticket run; else the fullest
 Ready sweep ticket with no open blocker, at any priority, as a sweep
@@ -14904,12 +14908,18 @@ run; else the milestone's remaining Ready ticket with no open blocker,
 the lowest number first, as a ticket run. The reason: the rubric's
 `Medium` row has two halves, other work waiting on the ticket and a
 defect that misleads every session, and the Debt milestone's `Medium`
-tickets are of the second, as that read shows. A page every session
-reads, `AGENTS.md` or the process page (the Read-first section of
-`AGENTS.md`), is read whole at every session's start, as the second
-audit's entry says, and at every law pass; a help over its contract is
-read at every call of the command; a sweep ticket's lines cost no
-session until its run. So the one outranks the other. A sweep ticket
+tickets are of the second, each of the four kinds. A page over its
+budget costs every run that reads it whole: `AGENTS.md` and the
+process page are read in every law pass, the process page at every
+run's pickup and close too (the Read-first table of `AGENTS.md` and
+the paragraph under it), and `AGENTS.md` at every session's start, as
+the second audit's entry says. A help over its contract is read
+whenever the agent calls its command with `--help`, the first read the
+README's reading table gives a session that uses the tool. A usage
+page is the read that table gives next, and the help's page line sends
+the agent there. A loop that misleads every session is the row's own
+case. A sweep ticket's lines cost no session until its run. So a
+`Medium` ticket outranks a sweep ticket. A sweep ticket
 is left out of the first step since its lines are fixed in its sweep
 run, which the second step gives it at any priority. The Debt cadence
 paragraph of the close checklist follows the description's words in
@@ -14922,7 +14932,8 @@ theorem read and writing the audit, since the run is the cadence's.
 The audit-cadence entry's Doubts read the audit half of that and the
 case of an empty milestone alone; the case where every Ready ticket
 waits on an open blocker is round one's readers', and the theorem read
-at that close is this change's (the paragraph after the third ruling).
+at that close is this change's (the paragraph that opens "Two of the
+project's own calls").
 
 Third, the audit reads the tracker (ruled 2026-12-30 with the first, on
 the owner's question "do you need a project management duty cycle at
@@ -14930,7 +14941,8 @@ every session close or on a cadence"): on the cadence, as one bullet of
 the audit, not a new item at every close. One close sees one point and
 no trend; the close checklist is long already; and the audit runs every
 third run with a window and the rule that a count which does not fall
-across audits is a finding against the loops. No loop on the path a
+across audits is a finding against the loops, which this change
+qualifies below. No loop on the path a
 session walks read the backlog's growth. The close checklist's
 milestone item asked only whether this close brings the figure to
 100%, and the audit's numbers held no tracker count, so the tiers
@@ -14945,36 +14957,51 @@ sweep closed on 2026-12-31. The audit item's numbers bullet gains the
 tracker's counts: the tickets open at the audit, Ready, In Progress and
 Planned by milestone; the tickets filed and the tickets closed in the
 window; and each milestone's figure against the previous audit's
-entry's. Each count is read in the direction a working loop would move
-it. The open and the filed counts are counts a loop should bring down,
-read under the audit's rule. The closed count is read against the
-window's filed count, never alone: a window is three runs by its own
-definition, so the closed count alone measures runs per window, and
-the backlog's growth, the filed count less the closed, is the count
-that should fall. A milestone's figure is a finding only for a
-milestone expected to close, the Process milestone, read the other
-way, a figure that does not rise being the finding. For a milestone
-that takes filings, the Commands and Debt milestones, the figure is a
-signal with no direction, since it "falls as often as it rises" (the
-audit-cadence entry). The audit item's general rule and the Words
-list's definition of the audit say so: the rule binds the counts a
-loop should bring down, and the audit item says which way each count
-reads. The first comparison takes the figures the
+entry's. The open count is the one of them a loop should bring down,
+read under the audit's rule. The filed and the closed counts are
+signals read together as the window's growth. The filing rule raises
+the filed count at every close by design. The closed count alone
+measures the window's length: a window holds about the three runs the
+cadence gives it, and a close closed one to four tickets in the tiers
+entry's reading ("each close had filed 4 to 11 and closed 1 to 4"). No
+milestone's figure is a finding. Every figure is a signal with no
+direction, since every open milestone takes filings and its figure
+"falls as often as it rises" (the audit-cadence entry): the Process
+milestone took five of the eighty-six tickets that entry counts, and
+its figure fell from 69% on 2026-12-29 to 58% at this run's pickup.
+The 100% test stays the theorem read's trigger. The audit item's
+general rule and the Words list's definition of the audit say so: the
+rule binds the counts a loop should bring down, which the audit item
+names (the open count, the pages' lines against their budgets and the
+misses by class), and every other number is a signal read across
+audits. The first comparison takes the figures the
 audit-cadence entry records in passing, "100%, 34%, 69% and 4% in the
 tracker on 2026-12-29", of which that entry names only the first, as
 the milestone the first audit covered; this run's pickup read them as
 the Spike & Core, Commands, Process and Debt milestones (100%, 38%, 58%
-and 6% at this pickup, in that order). A new bullet, the tracker read
-as it stands, holds four reads. The first is starvation, in two halves.
+and 6% at this pickup, in that order). A new bullet holds the tracker,
+read at the audit's close: its state as it stands for the counts, the
+triage and the pickup rule's read, and its history for the starvation
+read. It holds four reads. The first is starvation, in two halves.
 The order check reads the first comment of every ticket picked in the
-window, Done or In Progress at the audit, each naming the rule's draw,
-against the tracker's state at that pickup; a draw the order would not
-have made is the finding against the pickup rule. The age figure names
-each open milestone's oldest Ready ticket and the ticket's age in
-audits, its Ready date in the tracker's state history the receipt, the
-Debt milestone among them, judged against the cadence's own order. The
-age figure is a signal with no finding of its own, read across audits
-as every count is, since a ticket that waits across audits is the
+window, Done or In Progress at the audit, each naming the rule's draw.
+It holds each draw, as its comment states it, against the tracker's
+state history where that history reaches and against the comment's
+own statement for the rest. A pickup handed off is read by its first
+pickup's draw; one the owner's word gave stands outside the order and
+is passed over; a first comment written before this change with no
+draw is passed over too (round three's prose, decisions, coherence,
+pages and adversarial readers). A draw the order would not have made is
+the finding against the pickup rule. The age figure names
+the oldest Ready ticket of each milestone the pickup draws from, the
+ticket run's order's and the Debt milestone, never the independent
+milestone of the owner's work-repository procedures, which nothing
+draws from (round three's decisions reader), with the ticket's age in
+audits, its Ready date in the tracker's state history the receipt. The
+Debt milestone's figure is read beside the cadence's own order, which
+explains a `Low` ticket's wait behind the sweep queue. The age figure
+is a signal with no finding of its own, read across audits as every
+signal is, since a ticket that waits across audits is the
 normal case under the order: about three runs fall in a window, two of
 them drawn by the order, against 81 Ready tickets at this pickup and
 four to eleven filed at each close (the tiers entry's reading). The
@@ -14982,22 +15009,35 @@ draw's place on the first comment follows: the pickup row's list gains
 it, and the readings table gives it no place for an issue session or a
 change with neither, whose pick is not the tracker's rule. The second
 read is the Planned triage, whose outcomes are tried in order: promoted
-to Ready when the ticket's block passes the three tests, a census
-ticket's recurrence test passing at a second session's receipt; kept
-with a named trigger (the fact whose arrival promotes or cancels the
-ticket, written on it) when a test waits on such a fact; cancelled,
-with the test named on the ticket, when a test fails and no named fact
-can pass it. The triage never cancels a ticket for its one receipt
-alone, since a ticket short of a second receipt is what the state is
-for. The Process law of `AGENTS.md`, the states' one home, gains
-`Planned`, the state this read reads, with who may promote a ticket;
-the filing rule says a filed ticket is Ready unless its recurrence test
-rests on one session's receipt or a named trigger makes it Planned. The
+to Ready when the ticket's block passes the three tests and its
+trigger, where one is written on it, has arrived, a ticket's recurrence
+test passing at a second session's receipt; kept with a named trigger
+(any fact written on the ticket whose arrival promotes or cancels it)
+when a test waits on such a fact; cancelled, with the test named on the
+ticket, when a test fails and no named fact can pass it. The triage
+never cancels a ticket for its one receipt alone, since a ticket short
+of a second receipt is what the state is for. The Process law of
+`AGENTS.md`, the states' one home, gains `Planned`, the state this read
+reads, with who may promote a ticket; the filing rule says a filed
+ticket is Ready unless it is a command ticket filed on one session's
+receipt, short of the two sessions its recurrence test asks, or it
+waits on a named trigger, either of which makes it Planned. A defect,
+a page or a process ticket is filed Ready, since the theorem read
+judges such a ticket by whether it mends what the tree holds, not by a
+recurrence (round three's adversarial reader found the earlier wording
+made every ticket filed from one session Planned). The theorem read
+judges a Planned ticket by its written trigger, never by the test that
+trigger waits on, and leaves its promotion or its cancel to the triage,
+so the read at every close of the cadence's run cannot cancel what the
+triage keeps (the same reader). The
 third read is the tracker's pickup rule against the tracker as it
 stands, a state the rule does not decide being a finding. The fourth
 is the items routed to the owner in the window, read from the window's
 close comments, whose one list now names each such item with its
-ruling, and from the pull request bodies' section 4. Its test is the
+ruling, and from the pull request bodies' section 4, Decisions and
+deviations, which holds each item routed to the owner; a close comment
+written before this change names none, so the read takes its pull
+request's section 4 for it. Its test is the
 owner's line's own: an item routed with the ruling that makes it the
 owner's quoted is no finding, so a question stamp, a decision point's
 result or a doubt's stop counts as none; one routed with no ruling is
@@ -15043,9 +15083,8 @@ cadence's fallback gave is the cadence's: the posts item).
 Round two's readers found five kinds of run the count could not read,
 and the project decided each; the tracker's description carries the
 same clauses (the session's read of it whole at 14:56 EST on
-2026-12-31). The count reads runs through their tickets: the two
-newest tickets whose runs ended, each from a different run, since a
-bundled pull request closes several tickets in one run and would
+2026-12-31). The count reads runs through their tickets, each from a
+different run, since a bundled pull request closes several tickets in one run and would
 otherwise count as two (the coherence and prose readers); a bundle is
 read from the comment on the ticket whose id names its run notes. A
 run ends at its close or at a hold's or a doubt's stop, which leaves
@@ -15053,28 +15092,74 @@ its ticket In Progress; the stop's comment names the run's tier and
 whether it was the cadence's, as the close comment does, since a count
 of Done tickets alone would give the cadence a second turn while its
 first run waits on the owner (the second reader of the pages). A close
-comment that does not say, one written before this change among them,
-and a Done ticket with no close comment, one the owner closed, are
-read by the run's tier, a sweep run the cadence's and a ticket run
-not, since before this change every cadence run drew a sweep ticket
-(the pages, prose and decisions readers). Whether a ticket's run is
-the cadence's is its first pickup's draw, which its first comment
-names, whatever session closes the ticket, since a ticket is one run's
-work however many sessions it took (the Words list's run); a session
-that takes a handed-off ticket carries the draw into its close
+comment written before this change, which does not say, is read by the
+run's tier, a sweep run the cadence's and a ticket run not, since every
+cadence run before this change drew a sweep ticket (the pages, prose
+and decisions readers): the one-line-fixes sweep was the last cadence
+run before this change, and this run was drawn by the ticket run's
+order, so no cadence run fell between the `Medium`-first ruling and
+this change's merge (the receipt, which round three's decisions reader
+asked for). Whether a ticket's run is the cadence's is its first
+pickup's draw, which its first comment names, whatever session closes
+the ticket. The rule is this change's own: the Words list makes a run
+one session's work and a handoff one of a run's ends, so a handed-off
+ticket is two runs' work, and its cadence standing follows its first
+pickup, whichever run closes it (round three's entries, prose,
+decisions and adversarial readers found the earlier reason cited the
+Words list for the opposite). A session that takes a handed-off ticket carries the draw into its close
 comment, and its close runs the theorem read and writes the audit
 where the draw was the cadence's (the pages, coherence, prose and
 decisions readers). A change with neither ticket nor issue closes no
 ticket, so the count never sees it and it is never the cadence's; the
 audit-cadence entry's own run was one (the prose reader).
 
+Round three's readers found four more states the count misread, and
+the project decided each; the tracker's description carries the same
+clauses. A pickup made while a cadence run was under way would have
+drawn the cadence again, since the count read only runs that had ended
+(the pages and adversarial readers), and "newest" named no order (the
+entries and pages readers). The count now reads the two most recently
+picked tickets, by the times of their first comments, which every
+counted ticket has, whose runs ended or are under way: Done; In
+Progress under a hold's or a doubt's stop; or In Progress with no
+`Handed off` label, a run under way, read by its first comment's draw.
+A ticket under a handoff is not read until its successor's run ends or
+is under way. A comment that does not say is read by its ticket's
+first comment's draw where that names one, else, for a ticket picked
+before this change, by the run's tier; a ticket with no first comment,
+one the owner closed with no session's pickup, is no run's and is not
+counted (the prose and adversarial readers). A ticket the owner's word
+gave at its first pickup was read three ways across the pages (the
+prose, decisions, coherence and adversarial readers): the count now
+reads it as any ticket, it is never the cadence's, and its first
+comment names the owner's word in the draw's place, the Debt cadence
+paragraph being that reading's one home. A successor of held or
+handed-off work carries its ticket's first pickup's draw. The order
+check reads each draw as its first comment states it, against the
+tracker's state history where that history reaches: the session's
+read of this run's ticket at its pickup, between 13:40 and 13:45 EST on
+2026-12-31, listed each state with its start and end times. And the
+audit's trigger had gone by once with no read noticing it: the
+one-line-fixes sweep, the cadence's run after the second audit, closed
+without writing the audit (its close comment names none, and the log
+holds two audit titles), which the adversarial reader found and the
+session checked. The pickup's first comment now says, where the newer
+counted ticket closed as the cadence's, whether that close wrote the
+audit, read from whether that close's pull request added the entry the
+audit item's grep prints last, since an entry's heading carries a date
+and no time; a missing audit is named there and written at the next
+close of the cadence's run, whose window still runs from the last
+audit's entry, so the harm is a delay and not a loss. The reason: the
+next pickup is the read that walks past a skipped audit.
+
 The null, argued and refuted. Do nothing: the tracker's half of each
 ruling had landed, so a session's pickup followed the first two
 rulings. But the description lacked the fallback, the `Medium` step's
 exclusion of a sweep ticket, and the count above with its readings of
 a close comment that does not say, a handed-off ticket, a bundled pull
-request, a change with neither ticket nor issue and a run ended at a
-stop;
+request, a change with neither ticket nor issue, a run ended at a stop,
+a run under way and a ticket the owner's word gave; the next pickup had
+no read of a skipped audit;
 the page's Debt cadence paragraph contradicted the description at every
 pickup (a session that reads the page first draws a sweep where the
 description draws a `Medium` ticket); the theorem read would have gone
@@ -15095,9 +15180,12 @@ their filing to the 2026-12-30 close while Commands held a Ready
 ticket; the `Medium` Debt tickets unreached across the Debt cadence's
 runs, every one a sweep (the second audit's three sweep runs and the
 one-line-fixes sweep after them); the 2026-12-20 backlog reading with
-no later reading of the count. The fourth read is the counter for a
-class no sensor counted, the deferral to the owner. A missed read and a
-deferral reached no reality, so this change fixes no miss in the Words
+no later reading of the count; the one-line-fixes sweep's close, the
+cadence's run, with no audit written. The fourth read is the counter
+for a class no sensor counted, the deferral to the owner, and the
+pickup's read of the last close of the cadence's run is the loop for a
+skipped audit. A missed read, a skipped audit and a deferral reached no
+reality, so this change fixes no miss in the Words
 list's sense: no behaviour of the tool changes, no red is owed, and the
 miss loop row reads zero.
 
@@ -15108,7 +15196,11 @@ tickets; the audit's count is the trigger for reopening it); a cadence
 of its own for the project's management or for the theorem read (a
 second schedule beside the Debt cadence, kept in step by hand, where
 the audit and now the theorem read ride the cadence: the audit-cadence
-entry's refusal of a second counter, applied); a per-close management
+entry's refusal of a second counter, applied); a milestone's figure
+read as a finding for a milestone expected to close (round three's
+prose, decisions and adversarial readers found the Process milestone
+takes filings too, its figure falling from 69% to 58% by this run's
+pickup, so no figure has a direction); a per-close management
 item (one close sees one point); a priority set by the audit (the
 second audit's refusal stands: the audit reads numbers as signals and
 sets none, and a stale priority is changed on the ticket by the hand of
@@ -15123,25 +15215,31 @@ milestone holds the question whether to mark it history).
 Doubts: the order check depends on every first comment naming the
 draw, which no command checks: the fixed texts rule binds a public
 issue's comments alone, and the tracker is not public; a first comment
-with no draw is a missing receipt, which the order check names. The
+written after this change with no draw is a missing receipt, which the
+order check names. The check holds each draw, as its comment states it,
+against the tracker's state history where it reaches; a priority or a
+blocking relation as it stood at a past pickup is in no read this
+session made: UNCHECKED, the next audit's order check its first
+observation. The
 cadence's count depends on every close comment and every stop's
 comment saying whether its run was the cadence's, which no command
 checks either; the audit's read of the window's close comments for it
 is the check, and a close comment that does not say is a missing
-receipt that read names. The count reads a close comment written
-before this change by its run's tier, a reading that holds only while
-every cadence run before this change drew a sweep ticket, as the
-second ruling's reason says. The `Medium`-first draw moves the Debt
+receipt that read names. The count reads a comment that does not
+say by its first comment's draw, and a ticket picked before this change
+by its run's tier, a reading whose receipt is in the paragraph that
+opens "Round two's readers found". The `Medium`-first draw moves the Debt
 milestone's wait: its `Low` tickets that are not sweep tickets wait
 behind the sweep tickets, which the closes refill, and the sweep
 tickets wait behind the `Medium` tickets, which the closes may file
-too; the age figure is the trigger for both, the Debt milestone's
-oldest Ready ticket's age in audits read across audits. The theorem
+too; the age figure is where both waits show (the Debt milestone's
+oldest Ready ticket's age in audits), a signal read across audits. The
+theorem
 read at every Debt cadence run's close lengthens that close, which the
 time table's close stage shows and the next audit's wall-time bullet
 reads. The Planned triage at the audit re-reads every Planned ticket,
-eight at this pickup, every third run, a cost the time table's close
-stage, which the audit's wall-time bullet reads, shows. A state the
+eight at this pickup, every third run, a cost read the same way. A
+state the
 rule does not decide is met by the session that meets it, so the
 audit's read of the rule against the tracker catches it after the
 fact, where the audit-cadence entry's Doubt foresaw the Debt turn's
