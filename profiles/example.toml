@@ -226,6 +226,6 @@ terms = []
 # file a pattern names is copied to finished/<pr>/ under the state dir
 # and removed before the worktree is; any other untracked file refuses
 # the finish, and with no [scratch] table every untracked file does. An
-# empty list checks nothing for scan and pr open, and for pr finish is
-# no table: every untracked file refuses.
+# empty list checks nothing for scan and pr open, and counts as no
+# [scratch] table for pr finish: every untracked file refuses.
 patterns = ["msg*.txt", "*.patch", "review.diff"]

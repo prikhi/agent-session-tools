@@ -187,16 +187,17 @@ updateExitHelp =
 -- this list.
 finishExitHelp :: [(Exit, String)]
 finishExitHelp =
-    [ (Done, "every pull request closed out; under --dry-run, its plan printed with no failed proof or held base")
+    [ (Done, "every pull request closed out, or, under --dry-run, its plan printed with no failed proof or held base")
     ,
         ( SubjectFailed
-        , "a proof failed or could not be read, the base could not move, or git exited nonzero on a write, the"
-            <> " earlier writes standing: the pull request's line of the report says which"
+        , "a proof failed or could not be read, the base could not move, an earlier pull request of the run moved"
+            <> " its head, or git exited nonzero on a write, the earlier writes standing: the pull request's line of"
+            <> " the report says which"
         )
     ,
         ( Refused
-        , "a pre-check refused, or GitHub refused the first issue write, before any other write but the fetch's"
-            <> " refs; nothing else written"
+        , "a pre-check refused, nothing written; or GitHub refused the first issue write, nothing written but the"
+            <> " fetch's remote-tracking refs and FETCH_HEAD"
         )
     ,
         ( ReadBackDiffers

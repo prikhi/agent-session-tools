@@ -286,7 +286,7 @@ data World = World
     -- each call taking one: 'Nothing' answers as the rest of the world
     -- says, a failure fails the call; once the list is spent every call
     -- answers as the rest of the world says.
-    , closeOuts :: Map (Repository, PullNumber) PullWithMerge
+    , pullsWithMerge :: Map (Repository, PullNumber) PullWithMerge
     -- ^ What the read of a pull request for its merge answers (for a
     -- close-out, what @pr finish@ does for a merged pull request); a pull
     -- request not here is 'NotFound'.
@@ -346,7 +346,7 @@ emptyWorld =
         , blockedBy = Nothing
         , failOn = const Nothing
         , callFailures = []
-        , closeOuts = Map.empty
+        , pullsWithMerge = Map.empty
         , issues = Map.empty
         , issueReads = Map.empty
         }

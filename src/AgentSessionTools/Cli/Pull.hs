@@ -127,8 +127,8 @@ pr =
             <> "--title T --body FILE after the push; pr ready N when a draft is ready for review; pr body N "
             <> "--current then pr body N FILE to replace a body; pr files N before writing a body that lists the "
             <> "files; pr update N, twice, when watch prints a behind or a CONFLICTING item; pr finish N after the "
-            <> "merge, its body's \"- Ticks: #M opening words\" items naming the boxes of issue M it finished. One "
-            <> "command's flags: pr COMMAND --help."
+            <> "merge, where pull request N's body names each box of issue M it completed in an item \"- Ticks: #M "
+            <> "opening words\". One command's flags: pr COMMAND --help."
         )
         "give a command (open, ready, body, files, update, finish)"
         [open, ready, body, files, update, finishSpec finishWord]

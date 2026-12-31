@@ -79,6 +79,9 @@ module AgentSessionTools.Pull.Finish.Types
     , PullFinishWrite (..)
     , removedIn
     , pullFinishErrorExit
+    , MovedFact (..)
+    , WorktreeMovedData (..)
+    , TipMovedData (..)
     ) where
 
 import Data.Aeson (ToJSON)
@@ -102,6 +105,7 @@ import AgentSessionTools.Pull.Finish.Proof
     )
 import AgentSessionTools.Pull.Finish.Refusal
     ( BaseInLinkedData (..)
+    , MovedFact (..)
     , PullFinishError (..)
     , PullFinishFailure (..)
     , PullFinishRefusal (..)
@@ -114,7 +118,9 @@ import AgentSessionTools.Pull.Finish.Refusal
     , TickSharedData (..)
     , TickWordsData (..)
     , TickWriteData (..)
+    , TipMovedData (..)
     , UntrackedData (..)
+    , WorktreeMovedData (..)
     , WorktreePathData (..)
     , WorktreeRowData (..)
     , pullFinishErrorExit
@@ -184,7 +190,7 @@ instance ToJSON PullFinishReport
 
 
 -- | The subject failed when any pull request's verdict kind is kept,
--- declined or a base left as it is; else done, a @Part of@ issue's
+-- declined, a base left as it is or stopped by a moved fact; else done, a @Part of@ issue's
 -- warning included. Under @--dry-run@ the same, from the plan.
 pullFinishExit :: PullFinishReport -> Exit
 pullFinishExit report
@@ -197,6 +203,7 @@ pullFinishExit report
         VerdictKept -> True
         VerdictDeclined -> True
         VerdictBaseLeft -> True
+        VerdictMoved -> True
 
 
 -- | One pull request's close-out: its plan and what came of it.
@@ -225,7 +232,8 @@ data PullFinishEntry = PullFinishEntry
     , remoteHead :: RemoteHead
     -- ^ Whether @origin/\<head\>@ is still there after the prune.
     , outcome :: PullFinishOutcome
-    -- ^ Planned, done, kept by a proof, or a write git declined.
+    -- ^ Planned, done, kept by a proof, a write git declined, or stopped
+    -- by a fact an earlier pull request of the run moved.
     }
     deriving stock (Eq, Show, Generic)
 
@@ -290,7 +298,7 @@ instance ToJSON RemoteHead
 -- | What came of a pull request's close-out.
 data PullFinishOutcome
     = -- | Under @--dry-run@: every proof passed and nothing but the
-      -- fetch's remote-tracking refs was written.
+      -- fetch's remote-tracking refs and @FETCH_HEAD@ was written.
       OutcomePlanned
     | -- | Every write made, or already made and skipped.
       OutcomeDone
@@ -305,6 +313,10 @@ data PullFinishOutcome
     | -- | The branch proof kept the worktree and the branch, then git
       -- declined the base's move: its exit and output.
       OutcomeKeptBaseDeclined GitDeclinedData
+    | -- | An earlier pull request of the run moved a fact its local writes
+      -- rest on, after the plan read it: none of its local writes made;
+      -- the ticks made as for any.
+      OutcomeMoved MovedFact
     deriving stock (Eq, Show, Generic)
 
 
@@ -379,6 +391,9 @@ data ItemFate
       FateNotReached
     | -- | Git declined it.
       FateDeclined
+    | -- | Not made: an earlier pull request of the run moved a fact it
+      -- rests on.
+      FateStopped
     deriving stock (Eq, Show, Bounded, Enum)
 
 
@@ -404,6 +419,7 @@ itemFate mode outcome item = case outcome of
         ItemScratch -> FateKept
         ItemWorktree -> FateKept
         ItemBranch -> FateKept
+    OutcomeMoved _ -> FateStopped
     OutcomeDeclined declined -> case compare (fromEnum item) (fromEnum $ itemOf declined.step) of
         LT -> FateMade
         EQ -> FateDeclined
@@ -429,15 +445,20 @@ data VerdictKind
     | -- | Done or planned, its base left as it is (diverged, held by a
       -- tracked change, or not on the remote).
       VerdictBaseLeft
+    | -- | Stopped before its local writes: an earlier pull request of the
+      -- run moved a fact they rest on.
+      VerdictMoved
     deriving stock (Eq, Show, Bounded, Enum)
 
 
 -- | A pull request's verdict kind, the first that fits: a write git
--- declined; kept by a proof; a base that cannot move; done; planned.
+-- declined; stopped by a moved fact; kept by a proof; a base that cannot
+-- move; done; planned.
 verdictKindOf :: PullFinishEntry -> VerdictKind
 verdictKindOf entry = case entry.outcome of
     OutcomeDeclined _ -> VerdictDeclined
     OutcomeKeptBaseDeclined _ -> VerdictDeclined
+    OutcomeMoved _ -> VerdictMoved
     OutcomeKept _ -> VerdictKept
     OutcomeDone
         | baseMoveFails entry.baseMove -> VerdictBaseLeft

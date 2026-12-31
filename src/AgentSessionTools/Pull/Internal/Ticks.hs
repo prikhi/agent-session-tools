@@ -206,9 +206,10 @@ sharedTicks ticks =
 
 
 -- | The body with every tick's line replaced by its 'tickedLine', every
--- other line and byte kept; a line two ticks name takes the first, which
--- a run never sends, since the pre-checks refuse a box two pull requests
--- share ('sharedTicks'). From
+-- other line and byte kept; a line two ticks name takes the first: two
+-- items of one pull request whose words start the same box's text both
+-- name it, and both ticks write the same ticked line; a box two pull
+-- requests share is refused before any write ('sharedTicks'). From
 -- @"- [ ] A\r\n- [ ] B"@ and a tick of line 2 by pull request 7 it is
 -- @"- [ ] A\r\n- [x] B (#7)"@.
 tickedBody :: [Tick] -> Text -> Text

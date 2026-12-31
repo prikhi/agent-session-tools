@@ -204,6 +204,7 @@ library
       AgentSessionTools.Pull.Failure
       AgentSessionTools.Pull.Files
       AgentSessionTools.Pull.Finish
+      AgentSessionTools.Pull.Finish.LocalWrites
       AgentSessionTools.Pull.Finish.Proof
       AgentSessionTools.Pull.Finish.Refusal
       AgentSessionTools.Pull.Finish.Render

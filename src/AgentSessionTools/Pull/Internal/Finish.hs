@@ -8,7 +8,8 @@ worktree's step ('worktreeStepOf'), the scratch copies and the ignored
 entries ('scratchCopiesOf'), which switch the main checkout takes
 ('switchOf'), whether an issue is written and with what body
 ('issueWriteOf'), what its read-back must hold ('readBackHolds'),
-whether the base's move is still due ('baseMoveDue'), whether the tool's
+the local writes a pull request still calls for when the run reads its
+facts again just before them ('localWritesOf'), whether the tool's
 working directory went with a removed worktree ('cdAfter'), and the
 issues a body names after @Part of@ with no @Ticks:@ line
 ('partOfIssuesWithoutTicks'). Pure; the reads that give the facts are
@@ -43,12 +44,17 @@ module AgentSessionTools.Pull.Internal.Finish
     , switchOf
     , issueWriteOf
     , readBackHolds
-    , baseMoveDue
+    , FreshFacts (..)
+    , WriteNow (..)
+    , LocalWrites (..)
+    , localWritesOf
     , cdAfter
     , partOfIssuesWithoutTicks
     ) where
 
+import Data.Foldable (find)
 import Data.List (isPrefixOf)
+import Data.Maybe (isNothing)
 import Data.Text (Text)
 import System.FilePath (addTrailingPathSeparator, (</>))
 
@@ -56,6 +62,7 @@ import Data.Map.Strict qualified as Map
 
 import AgentSessionTools.Files (isFileKind)
 import AgentSessionTools.Git (RangeCommit, StatusLetter (..), StatusRow (..))
+import AgentSessionTools.Git.Worktree (Worktree (..), WorktreeList (..))
 import AgentSessionTools.GitHub.Types (Branch, PullNumber, Sha)
 import AgentSessionTools.Pull.Finish.Types
     ( BaseDivergedData (..)
@@ -66,10 +73,14 @@ import AgentSessionTools.Pull.Finish.Types
     , KeptBy (..)
     , MergeProof (..)
     , MergeUnreadable (..)
+    , MovedFact (..)
     , PartOfWithoutTicks (..)
+    , PullFinishEntry (..)
     , ScratchCopy (..)
     , Tick (..)
     , TickState (..)
+    , TipMovedData (..)
+    , WorktreeMovedData (..)
     , WorktreeStep (..)
     , tickedLine
     )
@@ -339,12 +350,74 @@ readBackHolds ticks body = all holds ticks
     holds tick = take 1 (drop (tick.lineNumber - 1) backLines) == [tickedLine tick]
 
 
--- | Whether the base's fast-forward is still due, from the local base's
--- tip read now: not when it is at the target already (an earlier pull
--- request of the run moved it). From the target as the tip it is
--- 'False'.
-baseMoveDue :: BaseFastForwardData -> Maybe Sha -> Bool
-baseMoveDue move now = now /= Just move.to
+-- | What the run reads again just before a pull request's local writes,
+-- after every earlier pull request's writes, beside the base, which it
+-- reads again too and decides as at the plan ('baseMoveOf').
+data FreshFacts = FreshFacts
+    { worktrees :: WorktreeList
+    -- ^ The main checkout and the linked worktrees, as listed now.
+    , headTip :: Maybe Sha
+    -- ^ The local branch named like the head, at its tip now, if any.
+    }
+
+
+-- | Whether a planned write is still to make.
+data WriteNow
+    = -- | Still to make, or no write of its kind is planned.
+      WriteDue
+    | -- | Made already, by an earlier pull request of the run: skipped.
+      WriteMadeAlready
+    deriving stock (Eq, Show, Bounded, Enum)
+
+
+-- | The local writes a pull request still calls for, beside its base's
+-- move.
+data LocalWrites = LocalWrites
+    { worktreeStep :: WriteNow
+    -- ^ The linked worktree's removal or the main checkout's switch.
+    , deletion :: WriteNow
+    -- ^ The local branch's deletion.
+    }
+    deriving stock (Eq, Show)
+
+
+-- | The local writes a planned pull request still calls for, from what
+-- the run reads again just before them, else the fact an earlier pull
+-- request of the run moved. The worktree first, the first that fits: the
+-- head still checked out where the plan found it, due; checked out
+-- nowhere, with the linked worktree gone or the main checkout on the
+-- base, made already; else moved. Then the deletion of a carried branch:
+-- at the tip the plan read, due; gone, made already; at another tip,
+-- moved. From the plan's removal of @\/wt@ on @topic@ and a fresh read
+-- with no @\/wt@ and no local @topic@, both are 'WriteMadeAlready'.
+localWritesOf :: PullFinishEntry -> FreshFacts -> Either MovedFact LocalWrites
+localWritesOf entry fresh = do
+    worktreeStep <- worktreeNow
+    deletion <- deletionNow
+    pure LocalWrites {worktreeStep, deletion}
+  where
+    headAt = (.path) <$> find ((== Just entry.head) . (.branch)) (fresh.worktrees.main : fresh.worktrees.linked)
+    moved planned = Left $ MovedWorktree WorktreeMovedData {head = entry.head, planned, now = headAt}
+    worktreeNow = case entry.worktree of
+        RemoveLinked path
+            | headAt == Just path -> Right WriteDue
+            | isNothing headAt, path `notElem` map (.path) fresh.worktrees.linked -> Right WriteMadeAlready
+            | otherwise -> moved $ Just path
+        SwitchMain path
+            | headAt == Just path -> Right WriteDue
+            | isNothing headAt, fresh.worktrees.main.branch == Just entry.base -> Right WriteMadeAlready
+            | otherwise -> moved $ Just path
+        NoWorktree
+            | isNothing headAt -> Right WriteDue
+            | otherwise -> moved Nothing
+    deletionNow = case (entry.branchProof, fresh.headTip) of
+        (BranchCarried tip, Just now)
+            | now == tip -> Right WriteDue
+            | otherwise -> Left $ MovedBranch TipMovedData {branch = entry.head, planned = tip, now}
+        (BranchCarried _, Nothing) -> Right WriteMadeAlready
+        (NoLocalBranch, _) -> Right WriteDue
+        (BranchAhead _, _) -> Right WriteDue
+        (BranchUnreadable _, _) -> Right WriteDue
 
 
 -- | The main checkout's root when the working directory (the first path)

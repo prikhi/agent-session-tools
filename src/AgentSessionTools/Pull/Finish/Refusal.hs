@@ -1,8 +1,9 @@
 {- | Why @pr finish@ refused before any write, and why it stopped.
 Each refusal for its pull request ('PullFinishRefusedPull', its
-'PullFinishRefusal'), and the run's error ('PullFinishError': the
+'PullFinishRefusal'), the run's error ('PullFinishError': the
 failure, every write made before it and the @cd@ line), each with its
-exit function beside it. Re-exported by
+exit function beside it, and the fact an earlier pull request of the run
+moved that stopped a later one before its local writes ('MovedFact'). Re-exported by
 "AgentSessionTools.Pull.Finish.Types"; the stop lines are
 "AgentSessionTools.Render.Stop.PullFinish"'s.
 -}
@@ -26,11 +27,16 @@ module AgentSessionTools.Pull.Finish.Refusal
     , PullFinishWrite (..)
     , removedIn
     , pullFinishErrorExit
+    , MovedFact (..)
+    , WorktreeMovedData (..)
+    , TipMovedData (..)
     ) where
 
+import Data.Aeson (ToJSON)
 import Data.List.NonEmpty (NonEmpty)
 import Data.Maybe (mapMaybe)
 import Data.Text (Text)
+import GHC.Generics (Generic)
 
 import AgentSessionTools.Exit (Exit (..))
 import AgentSessionTools.Files (FileFailure, PathKind)
@@ -38,7 +44,7 @@ import AgentSessionTools.Git (GitFailure, StatusRow, gitFailureExit)
 import AgentSessionTools.Git.Worktree (GitWorktreeFailure, gitWorktreeFailureExit)
 import AgentSessionTools.GitHub.Failure (ApiFailure, WriteFailureClass (..), apiFailureExit, writeFailureClass)
 import AgentSessionTools.GitHub.Issue (IssueNumber)
-import AgentSessionTools.GitHub.Types (Branch, PullNumber)
+import AgentSessionTools.GitHub.Types (Branch, PullNumber, Sha)
 
 
 -- | A pull request with one of its refusals.
@@ -315,3 +321,48 @@ pullFinishErrorExit stopped
         PullFinishWorktreeGitFailed failure -> gitWorktreeFailureExit failure
         PullFinishFileFailed _ -> Unreachable
         PullFinishFileStayed _ -> ReadBackDiffers
+
+
+-- | What an earlier pull request of the run moved after the plan read it,
+-- which a pull request's local writes rest on and the read before them
+-- cannot derive again.
+data MovedFact
+    = -- | The head branch is checked out somewhere the plan did not find
+      -- it, or has left the worktree the plan found it in.
+      MovedWorktree WorktreeMovedData
+    | -- | The local branch named like the head is at another tip.
+      MovedBranch TipMovedData
+    deriving stock (Eq, Show, Generic)
+
+
+instance ToJSON MovedFact
+
+
+-- | Where the head branch was checked out at the plan, and where now.
+data WorktreeMovedData = WorktreeMovedData
+    { head :: Branch
+    -- ^ The head branch.
+    , planned :: Maybe FilePath
+    -- ^ The worktree that had it checked out at the plan, if any.
+    , now :: Maybe FilePath
+    -- ^ The worktree that has it checked out now, if any.
+    }
+    deriving stock (Eq, Show, Generic)
+
+
+instance ToJSON WorktreeMovedData
+
+
+-- | A local branch's tip at the plan and now.
+data TipMovedData = TipMovedData
+    { branch :: Branch
+    -- ^ The branch.
+    , planned :: Sha
+    -- ^ Its tip at the plan.
+    , now :: Sha
+    -- ^ Its tip now.
+    }
+    deriving stock (Eq, Show, Generic)
+
+
+instance ToJSON TipMovedData

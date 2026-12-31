@@ -44,8 +44,8 @@ finishSpec word =
             , flags =
                 [ switch
                     ["dry-run"]
-                    ( "Run the reads, the pre-checks, then the fetch, which writes the remote-tracking refs (pruning"
-                        <> " among them) and FETCH_HEAD; send no tick, and copy, remove, switch, delete or move nothing"
+                    ( "Run the reads, the pre-checks, then the fetch, which prunes and writes the remote-tracking refs"
+                        <> " and FETCH_HEAD; send no tick, and copy, remove, switch, delete or move nothing"
                     )
                     withFinishDryRun
                 ]
@@ -87,30 +87,34 @@ withFinishDryRun on line = PullFinishLine {numbers = line.numbers, mode = if on 
 -- fetch and the two proofs in plain words; the ticks and their item
 -- form; the local writes (the scratch files' copies and their dir, a
 -- linked worktree removed with its ignored entries, the main checkout
--- switched and never removed, the branch deleted, the base moved); what
--- a failed proof leaves; the run the request count measures; and that a
--- dry run exits as the real run would.
+-- switched and never removed, the branch deleted, the base moved); the
+-- read again before each pull request's local writes; what a failed
+-- proof leaves; the run the request count measures; and that a dry run
+-- exits as the real run would.
 finishHelp :: String
 finishHelp =
     "Run it after pull requests N... merge, from any worktree of the checkout; when it removes the worktree "
         <> "your shell is in, its last line is cd '<main checkout>'. Refused unless each is merged (an open one: "
         <> "watch N --wait next), its head branch in this repository, and the worktree holding its head ready: "
-        <> "a linked one with no tracked change, submodule, lock (git worktree lock) or untracked file no "
+        <> "a linked one with no tracked change, submodule or lock (git worktree lock), each untracked file one a "
         <> "[scratch] pattern of the profile names; the main checkout with no tracked change and the base in no "
         <> "linked worktree. After one fetch, two proofs: the merge proof (the commit GitHub put on the base is on "
         <> "origin/<base>) and the branch proof (the local branch holds no commit the pull request's head lacks). "
         <> "Then the ticks: each item \"- Ticks: #M <the box's opening words>\" of the pull request's body ticks "
-        <> "the one box of issue M whose text starts with those words and adds (#N) to its line (no Ticks line, "
-        <> "no tick; a line starting no box's text, or several, refuses, pr body N --current next). Then the "
-        <> "local writes: the scratch files (untracked, or ignored and named by a pattern) copied to "
+        <> "the one box of issue M whose text starts with those words and adds (#N) to its line (no Ticks item, "
+        <> "no tick; an item whose words start no box's text or several, a box ticked with another number, or a "
+        <> "box two pull requests of the run share refuses, pr body N --current next). Then the local writes: a "
+        <> "linked worktree's scratch files (untracked, or ignored and named by a pattern) copied to "
         <> finishCopiesHelp
         <> " under the main checkout's state dir, then removed; a linked worktree removed with its other ignored "
-        <> "entries (as git's matching listing names them: an ignored dir once, its files with it), uncopied, or "
-        <> "the main checkout switched to the base, never removed; the local branch "
-        <> "deleted; the base fast-forwarded. A failed merge proof writes nothing local; a failed branch proof "
-        <> "keeps the worktree, the scratch files and the branch, and still moves the base; the ticks are made "
-        <> "either way. The request count is one pull request ticking one issue; each further pull request adds "
-        <> "1, each further issue 3. --dry-run exits as the real run would, never 5."
+        <> "entries uncopied (an ignored dir named once, its files going with it), or the main checkout switched "
+        <> "to the base, never removed; the local branch deleted; the base fast-forwarded. Before each pull "
+        <> "request's local writes the worktrees and the tips are read again: a write an earlier pull request "
+        <> "made is skipped, and a head an earlier one moved stops it (exit 1). A failed merge proof writes "
+        <> "nothing local for that pull request; a failed branch proof keeps the worktree, the scratch files and "
+        <> "the branch, and still moves the base; the ticks are made either way. The request count below is for "
+        <> "one pull request ticking one issue; each further pull request adds 1, each further issue 3. "
+        <> "--dry-run exits as the real run would, never 5."
 
 
 -- | The copies' dir as the help names it, under the main checkout's

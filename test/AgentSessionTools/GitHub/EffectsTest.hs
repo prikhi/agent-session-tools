@@ -229,7 +229,7 @@ tests =
                 -- branch of the same repository has them (pull.json's head is a fork's).
                 raw <- gh "pull-merged.json"
                 held <- decoded decodePullWithMerge raw
-                let world = emptyWorld {closeOuts = Map.fromList [((repository, PullNumber 5714), held)]}
+                let world = emptyWorld {pullsWithMerge = Map.fromList [((repository, PullNumber 5714), held)]}
                     handler request = pure $ case request.path of
                         ["repos", "example-org", "example-repo", "pulls", "5714"] -> ok raw
                         _ -> missing

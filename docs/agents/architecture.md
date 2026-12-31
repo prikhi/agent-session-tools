@@ -14,7 +14,9 @@ The same three layers at every level (the program, a command, a module):
    `Pull.Finish`; `Pull.Update` over the GitHub reads, `Git`, `GitPush`
    and `Files`, the one command that writes the remote through git: a
    fetch and a merge through `Git`, a push through `GitPush`, the push's
-   posting effect; `Pull.Finish` over the GitHub reads, the issue write,
+   posting effect; `Pull.Finish` (each pull request's local writes, with
+   the read again just before them, in `Pull.Finish.LocalWrites`) over
+   the GitHub reads, the issue write,
    `Git`, `GitWorktree` and `Files`, the one command that removes a
    worktree and a branch: a merged pull request's close-out (what `pr
    finish` does for it in this checkout), its pruning fetch, the
@@ -102,10 +104,12 @@ The same three layers at every level (the program, a command, a module):
    - `Pull.Internal.FinishRefusals`: what `pr finish` refuses before any
      write, and the ticks a pull request's `Ticks:` lines make or refuse;
    - `Pull.Internal.Finish`: the merge proof, the branch proof, the base's
-     move and where its holder is found, which proof keeps a pull
-     request's local state, each worktree's step, the scratch copies,
-     the main checkout's switch, whether an issue is written and what its
-     read-back holds, whether the base's move is due, the `cd` line, and
+     move and the worktree that has the base checked out when it moves,
+     which proof keeps a pull request's local state, each worktree's step,
+     the scratch copies, the main checkout's switch, whether an issue is
+     written and what its read-back holds, the local writes a pull
+     request still calls for when its facts are read again just before
+     them, the `cd` line, and
      the issues named after `Part of` with no `Ticks:` line;
    - `Pull.Internal.Ticks`: a body's `Ticks:` items and its `Part of`
      issues, an issue's task-list boxes (by the code-fence rule, `Text`'s

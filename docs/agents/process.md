@@ -1284,13 +1284,13 @@ queues (above) says.
     closed in a bundled pull request (one table for several tickets) is
     listed as not placed, with which of these it is; the page budget
     and the review rows' counts were set by the first audit's entry, the
-    topic budget restated per page by the entry "One home per enumerated
+    page budget restated per page by the entry "One home per enumerated
     list, the page budget per page, and the law pass by the Read-first
     table"; the command-word and flag budgets were set at the first
     command line from the design's map and usage lines, and the change
     that crosses one decides it (the budget sentence under Output and
     messages in `docs/agents/cli.md`); each audit reads every budget and
-    sets none;
+    sets neither the command-word budget nor the flag budget;
   - per review row, how often it found something across the pull request
     receipts since the last audit: a row that never fires across that
     window and the previous audit's is mechanized or retired with its

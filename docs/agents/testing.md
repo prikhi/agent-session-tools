@@ -732,11 +732,12 @@
   the removal, the deletion, the fast-forward, the `cd` line) and its
   request count against the effects' constants, the dry run
   (`pr-finish-dry-run.json`: the tick's request, no local write but the
-  fetch), a tick present unchanged, a `Part of` issue with no tick line a
+  fetch's refs and `FETCH_HEAD`), a tick present unchanged, a `Part of` issue with no tick line a
   `WARN`, two pull requests ticking one issue and one ticking two (the
   call log pinned); the linked worktree's four refusals at once, the main
-  checkout's two at once and the rest alone, the next line read for the
-  open one, the closed one and the Ticks ones, a box two pull requests
+  checkout's two at once, the other refusals one at a time with their
+  next lines checked for the open one, the closed one and the Ticks ones,
+  a box two pull requests
   share, an issue GitHub lacks, a head in a fork and one whose
   repository is gone, a dry run refusing alike; each proof failing or
   unreadable, the base held, diverged, at its tip whatever its worktree
@@ -744,9 +745,13 @@
   the main checkout switched (to the base there, and to one made at
   `origin/<base>`), or, its head kept by the branch proof, its base
   moved by its ref; git declining a deletion; GitHub keeping the head
-  branch; the failures before and after a write, a refused fetch among
-  them; the text, each outcome's and each item's fate by enumeration over
-  built reports, and every refusal's and every failure's stop line. The
+  branch; two pull requests of one run read again before the second's
+  writes (a stacked one whose base the first deleted, a base the first
+  checked out, one head made already by the first or stopped by its moved
+  head); the failures before and after a write, a refused fetch and a
+  second pull request's failure after the first's removal among them; the
+  text, each outcome, and each item's fate, by enumeration over built
+  reports, and every refusal's and every failure's stop line. The
   close-out's git fake (`runGitWorktreeFake` in
   `test/AgentSessionTools/Fake.hs`) logs each write (`FetchedPullRefs`,
   `RemovedWorktree`, `SwitchedBranch`, `SwitchedNewBranch`,

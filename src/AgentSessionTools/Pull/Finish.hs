@@ -22,24 +22,30 @@ failed or could not be read keeps the worktree, the scratch files and
 the branch, the base still moved. Under @--dry-run@ the command sends
 the issue write's request through the interpreter the wiring installed,
 which answers it unsent, and makes no local write but the fetch's
-remote-tracking refs. The worktrees are listed from the root the wiring
+remote-tracking refs and @FETCH_HEAD@. The worktrees are listed from the root the wiring
 located, which may be a linked worktree the run removes; every call
 after that names a path the listing gave: the main checkout's root for
 the fetch, the reads of refs and commits and every write, the worktree
 it reads for a status or a gitlinks read, and the base's worktree for a
-fast-forward. A write already made reads as unchanged and is skipped.
-The types are "AgentSessionTools.Pull.Finish.Types".
+fast-forward. Each pull request's local writes are
+"AgentSessionTools.Pull.Finish.LocalWrites"'s: before them the worktrees,
+the head branch's tip and the base are read again, so a write an earlier
+pull request of the run made reads as made and is skipped, the base's
+move is decided again from what is read, and a fact an earlier one
+moved that nothing read can decide again stops that pull request, none
+of its local writes made. The types are
+"AgentSessionTools.Pull.Finish.Types".
 -}
 module AgentSessionTools.Pull.Finish
     ( finishPulls
     ) where
 
-import Control.Monad (unless)
+import Control.Monad (filterM, unless)
 import Control.Monad.Trans.Class (lift)
 import Control.Monad.Trans.Except (ExceptT (..), runExceptT, throwE)
-import Control.Monad.Trans.State.Strict (StateT, evalStateT, get, modify')
+import Control.Monad.Trans.State.Strict (evalStateT, get)
 import Data.Bifunctor (first)
-import Data.Foldable (find, for_, toList)
+import Data.Foldable (find, toList)
 import Data.List (nub, sort)
 import Data.List.NonEmpty (NonEmpty, nonEmpty)
 import Data.Map.Strict (Map)
@@ -50,8 +56,8 @@ import System.FilePath ((</>))
 import Data.List.NonEmpty qualified as NE
 import Data.Map.Strict qualified as Map
 
-import AgentSessionTools.Files (Files, copyFile, pathExists, pathKind, removeFileAnsweringFailure)
-import AgentSessionTools.Git (Git, GitWriteExit (..), StatusLetter (..), StatusRow (..), isAncestor, isTrackedRow)
+import AgentSessionTools.Files (Files, pathExists, pathKind)
+import AgentSessionTools.Git (Git, StatusLetter (..), StatusRow (..), isAncestor)
 import AgentSessionTools.Git.Worktree
     ( GitWorktree
     , PullFetchRefs (..)
@@ -59,17 +65,11 @@ import AgentSessionTools.Git.Worktree
     , Worktree (..)
     , WorktreeList (..)
     , aheadCommits
-    , deleteBranch
-    , fastForwardBranch
     , fetchPullRefs
     , gitlinkPaths
     , listWorktrees
-    , moveBranchRef
-    , removeWorktree
     , revisionCommit
     , statusWithIgnored
-    , switchToBranch
-    , switchToNewBranch
     )
 import AgentSessionTools.GitHub.Effect.IssueWrites (IssueWrites, replaceIssueBody)
 import AgentSessionTools.GitHub.Effect.Issues (Issues, getIssue)
@@ -77,13 +77,19 @@ import AgentSessionTools.GitHub.Effect.Pulls (Pulls, getPullWithMerge)
 import AgentSessionTools.GitHub.Failure (ApiFailure (..))
 import AgentSessionTools.GitHub.Issue (Issue (..), IssueNumber)
 import AgentSessionTools.GitHub.Pull (PullHead (..), PullWithMerge (..), isMergedPull)
-import AgentSessionTools.GitHub.Write (WriteAnswer (..), WriteMode (..))
+import AgentSessionTools.GitHub.Write (WriteAnswer (..))
+import AgentSessionTools.Pull.Finish.LocalWrites
+    ( Context (..)
+    , Writing
+    , afterChecks
+    , baseReadBy
+    , finishOne
+    , holderBy
+    , stopWith
+    , wrote
+    )
 import AgentSessionTools.Pull.Finish.Types
-    ( BaseFastForwardData (..)
-    , BaseMove (..)
-    , BranchProof (..)
-    , IssueTicks (..)
-    , KeptBy (..)
+    ( IssueTicks (..)
     , PullFinishEntry (..)
     , PullFinishError (..)
     , PullFinishFailure (..)
@@ -91,36 +97,26 @@ import AgentSessionTools.Pull.Finish.Types
     , PullFinishOutcome (..)
     , PullFinishRefusedPull
     , PullFinishReport (..)
-    , PullFinishStep (..)
     , PullFinishWrite (..)
     , RemoteHead (..)
     , ScratchCopies (..)
-    , ScratchCopy (..)
-    , StepDeclinedData (..)
     , Tick
     , TickWriteData (..)
     , TicksWrite (..)
-    , WorktreeStep (..)
     , copiesDirectory
     , removedIn
     )
 import AgentSessionTools.Pull.Internal.Finish
     ( BaseFacts (..)
-    , BaseHolder (..)
-    , BaseHolderSource (..)
-    , BaseRead (..)
     , BranchFacts (..)
     , CarriedRead (..)
     , CommitRead (..)
     , HeadRead (..)
-    , LocalBaseRead (..)
     , LocalBranchRead (..)
     , MergeFacts (..)
     , RemoteBaseRead (..)
-    , SwitchKind (..)
     , ancestryOf
     , baseHolderSourceOf
-    , baseMoveDue
     , baseMoveOf
     , branchProofOf
     , cdAfter
@@ -130,7 +126,6 @@ import AgentSessionTools.Pull.Internal.Finish
     , partOfIssuesWithoutTicks
     , readBackHolds
     , scratchCopiesOf
-    , switchOf
     , worktreeStepOf
     )
 import AgentSessionTools.Pull.Internal.FinishRefusals
@@ -146,21 +141,6 @@ import AgentSessionTools.Pull.Internal.FinishRefusals
     )
 import AgentSessionTools.Pull.Internal.Ticks (TickName (..), tickNames)
 import AgentSessionTools.ScratchFiles (ScratchFile (..), scratchFilesAmong)
-
-
--- | What every step after the listing is given: the input and the
--- worktrees.
-data Context = Context
-    { input :: PullFinishInput
-    -- ^ The run's input.
-    , worktrees :: WorktreeList
-    -- ^ The main checkout and the linked worktrees.
-    }
-
-
--- | The run after the pre-checks: the writes made so far, newest first,
--- over the run's error.
-type Writing es = StateT [PullFinishWrite] (ExceptT PullFinishError (Eff es))
 
 
 -- | Close out the pull requests. The outcomes: every
@@ -225,7 +205,7 @@ holderOf context pull
     | Just tree <- find ((== Just headBranch) . (.branch)) context.worktrees.linked = do
         rows <- beforeWrites PullFinishWorktreeGitFailed $ statusWithIgnored tree.path
         gitlinks <- beforeWrites PullFinishWorktreeGitFailed $ gitlinkPaths tree.path
-        submodules <- filterM' (\sub -> lift $ pathExists (tree.path </> sub </> ".git")) gitlinks
+        submodules <- filterM (\sub -> lift $ pathExists (tree.path </> sub </> ".git")) gitlinks
         let candidates = [row.path | row <- rows, row.index `elem` [Untracked, Ignored]]
             namedPaths = map (.path) $ scratchFilesAmong context.input.scratch candidates
         kinds <-
@@ -238,7 +218,6 @@ holderOf context pull
   where
     mainTree = context.worktrees.main
     headBranch = pull.head.branch
-    filterM' keep = fmap concat . traverse (\item -> (\kept -> [item | kept]) <$> keep item)
 
 
 -- | After the pre-checks: the one fetch, each pull request's plan read
@@ -308,22 +287,14 @@ planOne context each = do
                             TipAhead
                                 <$> beforeWrites PullFinishWorktreeGitFailed (aheadCommits mainRoot headCommit tip)
     remoteHeadTip <- revision $ RemoteBranch headBranch
-    localBase <- revision $ LocalBranch base
-    baseRead <- case (remoteBase, localBase) of
-        (Nothing, _) -> pure BaseRemoteMissing
-        (Just tip, Nothing) -> pure $ BaseRemoteAt tip LocalBaseMissing
-        (Just tip, Just at)
-            | at == tip -> pure $ BaseRemoteAt tip (LocalBaseAt at $ ancestryOf True)
-            | otherwise -> BaseRemoteAt tip . LocalBaseAt at . ancestryOf <$> ancestor at tip
+    baseRead <- baseReadBy revision ancestor base
     let mergeProof = mergeProofOf MergeFacts {commit = each.commit, base, remote}
         branchProof = branchProofOf BranchFacts {headSha = headCommit, local}
         kept = keptBy mergeProof branchProof
         step = worktreeStepOf each.candidate.holder
         copiesDir = copiesDirectory context.input.stateRoot mainRoot pull.number
         (copies, ignored) = scratchCopiesOf context.input.scratch copiesDir each.candidate.holder
-    holder <- case baseHolderSourceOf step kept of
-        MainAfterSwitch path -> pure $ Just BaseHolder {path, changed = False}
-        HolderAsListed -> baseHolderNow
+    holder <- holderBy status context.worktrees base $ baseHolderSourceOf step kept
     pure
         PullFinishEntry
             { number = pull.number
@@ -346,13 +317,7 @@ planOne context each = do
     mainRoot = context.worktrees.main.path
     revision = beforeWrites PullFinishWorktreeGitFailed . revisionCommit mainRoot
     ancestor older newer = beforeWrites PullFinishGitFailed $ isAncestor mainRoot older newer
-    -- The worktree that has the base checked out now, with whether it
-    -- has a tracked change.
-    baseHolderNow = case find ((== Just base) . (.branch)) (context.worktrees.main : context.worktrees.linked) of
-        Nothing -> pure Nothing
-        Just tree -> do
-            rows <- beforeWrites PullFinishWorktreeGitFailed $ statusWithIgnored tree.path
-            pure $ Just BaseHolder {path = tree.path, changed = any isTrackedRow rows}
+    status = beforeWrites PullFinishWorktreeGitFailed . statusWithIgnored
 
 
 -- | One issue's ticks: nothing sent when each is present already; else
@@ -376,88 +341,6 @@ tickIssue context issue ticks = case issueWriteOf ticks issue.body of
                 pure IssueTicks {issue = issue.number, ticks, write = TicksReplaced}
 
 
--- | One pull request's local writes under 'Post', as its plan says:
--- none for a failed merge proof; the base's move alone for a failed
--- branch proof; else each scratch file copied and removed, the worktree
--- removed or the main checkout switched, the branch deleted when
--- carried, then the base moved; a write git declines ends the pull
--- request there. Under 'DryRun' the plan as it is.
-finishOne :: (GitWorktree :> es, Files :> es) => Context -> PullFinishEntry -> Writing es PullFinishEntry
-finishOne context entry = case (context.input.mode, entry.outcome) of
-    (DryRun, _) -> pure entry
-    (Post, OutcomeKept KeptByMergeProof) -> pure entry
-    (Post, OutcomeKept KeptByBranchProof) -> do
-        moved <- movedBase context entry
-        pure entry {outcome = either (OutcomeKeptBaseDeclined . (.output)) (const entry.outcome) moved}
-    (Post, OutcomePlanned) -> do
-        for_ (maybe [] (toList . (.files)) entry.copies) $ copiedAside context
-        switchedOrRemoved <- case entry.worktree of
-            RemoveLinked path -> made StepRemoveWorktree (WorktreeRemoved path) $ removeWorktree mainRoot path
-            SwitchMain _ ->
-                made StepSwitch (MainSwitched entry.base) $ case switchOf entry.baseMove of
-                    SwitchToNewBase -> switchToNewBranch mainRoot entry.base
-                    SwitchToLocalBase -> switchToBranch mainRoot entry.base
-            NoWorktree -> pure $ Right ()
-        answerSoFar <- case (switchedOrRemoved, entry.branchProof) of
-            (Right (), BranchCarried _) ->
-                made StepDeleteBranch (BranchDeleted entry.head) $ deleteBranch mainRoot entry.head
-            (other, _) -> pure other
-        case answerSoFar of
-            Left declined -> pure entry {outcome = OutcomeDeclined declined}
-            Right () -> do
-                moved <- movedBase context entry
-                pure entry {outcome = either OutcomeDeclined (const OutcomeDone) moved}
-    (Post, OutcomeDone) -> pure entry
-    (Post, OutcomeDeclined _) -> pure entry
-    (Post, OutcomeKeptBaseDeclined _) -> pure entry
-  where
-    mainRoot = context.worktrees.main.path
-    made step write action = do
-        answer <- afterChecks context PullFinishWorktreeGitFailed action
-        case answer of
-            WriteTaken -> wrote write >> pure (Right ())
-            WriteDeclined output -> pure $ Left StepDeclinedData {step, output}
-
-
--- | A scratch file copied to its copy, then removed, then read back
--- gone.
-copiedAside :: (Files :> es) => Context -> ScratchCopy -> Writing es ()
-copiedAside context scratch = do
-    afterChecks context PullFinishFileFailed $ copyFile scratch.path scratch.copy
-    wrote $ ScratchCopied scratch.copy
-    afterChecks context PullFinishFileFailed $ removeFileAnsweringFailure scratch.path
-    stayed <- lift $ lift $ pathExists scratch.path
-    if stayed then stopWith context $ PullFinishFileStayed scratch.path else wrote $ ScratchRemoved scratch.path
-
-
--- | The base's fast-forward, when the plan has one and it is still due
--- ('baseMoveDue': an earlier pull request of the run may have moved it):
--- by @git merge --ff-only@ in the worktree that has the base, else its
--- ref moved while it still points at the tip read; git declining it ends
--- the pull request.
-movedBase :: (GitWorktree :> es) => Context -> PullFinishEntry -> Writing es (Either StepDeclinedData ())
-movedBase context entry = case entry.baseMove of
-    BaseFastForward move -> do
-        now <- afterChecks context PullFinishWorktreeGitFailed $ revisionCommit mainRoot (LocalBranch entry.base)
-        if not (baseMoveDue move now)
-            then pure $ Right ()
-            else do
-                answer <- afterChecks context PullFinishWorktreeGitFailed $ moveOf move entry.base
-                case answer of
-                    WriteTaken -> wrote (BaseMoved entry.base) >> pure (Right ())
-                    WriteDeclined output -> pure $ Left StepDeclinedData {step = StepMoveBase, output}
-    BaseUnchanged _ -> pure $ Right ()
-    NoLocalBase -> pure $ Right ()
-    BaseDiverged _ -> pure $ Right ()
-    BaseHeldByChange _ -> pure $ Right ()
-    BaseNotOnRemote -> pure $ Right ()
-  where
-    mainRoot = context.worktrees.main.path
-    moveOf move base = case move.holder of
-        Just tree -> fastForwardBranch tree base
-        Nothing -> moveBranchRef mainRoot base move.to move.from
-
-
 -- | A read before any write, lifted into the run's error.
 beforeWrites :: (Monad m) => (failure -> PullFinishFailure) -> m (Either failure a) -> ExceptT PullFinishError m a
 beforeWrites wrap reading = ExceptT $ first (unwritten . wrap) <$> reading
@@ -466,35 +349,3 @@ beforeWrites wrap reading = ExceptT $ first (unwritten . wrap) <$> reading
 -- | A failure with no write made, so no @cd@ line.
 unwritten :: PullFinishFailure -> PullFinishError
 unwritten failure = PullFinishError {failure, writes = [], cd = Nothing}
-
-
--- | A read or a write after the pre-checks, lifted into the run's error
--- with every write made so far and the @cd@ line they call for.
-afterChecks
-    :: (Monad m)
-    => Context
-    -> (failure -> PullFinishFailure)
-    -> m (Either failure a)
-    -> StateT [PullFinishWrite] (ExceptT PullFinishError m) a
-afterChecks context wrap reading = do
-    answered <- lift $ lift reading
-    either (stopWith context . wrap) pure answered
-
-
--- | Stop the run with the failure, every write made so far and the
--- @cd@ line they call for.
-stopWith :: (Monad m) => Context -> PullFinishFailure -> StateT [PullFinishWrite] (ExceptT PullFinishError m) a
-stopWith context failure = do
-    madeSoFar <- get
-    lift $
-        throwE
-            PullFinishError
-                { failure
-                , writes = reverse madeSoFar
-                , cd = cdAfter context.input.directory context.worktrees.main.path $ removedIn madeSoFar
-                }
-
-
--- | One more write made.
-wrote :: (Monad m) => PullFinishWrite -> StateT [PullFinishWrite] m ()
-wrote write = modify' (write :)

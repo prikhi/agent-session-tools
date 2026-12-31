@@ -44,6 +44,7 @@ import AgentSessionTools.Pull.Finish.Types
     , KeptBy (..)
     , MergeProof (..)
     , MergeUnreadable (..)
+    , MovedFact (..)
     , PartOfWithoutTicks (..)
     , PullFinishEntry (..)
     , PullFinishItem (..)
@@ -56,7 +57,9 @@ import AgentSessionTools.Pull.Finish.Types
     , StepDeclinedData (..)
     , Tick (..)
     , TicksWrite (..)
+    , TipMovedData (..)
     , VerdictKind (..)
+    , WorktreeMovedData (..)
     , WorktreeStep (..)
     , itemFate
     , pullFinishExit
@@ -70,7 +73,7 @@ import AgentSessionTools.Text (count, plainText, quoted, showText)
 -- had a write declined, or left its base as it is; else @WARN@ when an
 -- issue named after @Part of@ has no @Ticks:@ line; else @OK@; under
 -- @--dry-run@ the words @dry run, nothing written but the fetch's
--- remote-tracking refs@; then each verdict kind counted. Then a block per
+-- remote-tracking refs and FETCH_HEAD@; then each verdict kind counted. Then a block per
 -- pull request, a block per issue ticked, the @WARN@ lines, and @next: cd
 -- \<main checkout\>@ when the run removed the tool's working directory.
 -- From pull request 7 done, merged as @d1@ on @main@, its branch @topic@
@@ -98,7 +101,7 @@ renderPullFinish report =
         | not (null report.partOfWithoutTicks) = "WARN: "
         | otherwise = "OK: "
     dryRunWords = case report.mode of
-        DryRun -> "dry run, nothing written but the fetch's remote-tracking refs; "
+        DryRun -> "dry run, nothing written but the fetch's remote-tracking refs and FETCH_HEAD; "
         Post -> ""
     counts =
         [ showText found <> " " <> kindWord kind
@@ -124,6 +127,7 @@ kindWord = \case
     VerdictKept -> "kept"
     VerdictDeclined -> "declined"
     VerdictBaseLeft -> "base left as it is"
+    VerdictMoved -> "stopped"
 
 
 -- | The @cd@ next command to the main checkout, its root through the
@@ -150,11 +154,17 @@ entryLines mode entry =
         OutcomeKeptBaseDeclined _ ->
             pull <> " kept by the branch proof, then git declined the base's fast-forward"
         OutcomeDeclined declined -> pull <> " declined: git declined " <> stepWords declined.step
+        OutcomeMoved fact ->
+            pull
+                <> " stopped: an earlier pull request of the run moved "
+                <> movedWords fact
+                <> "; nothing local written"
         OutcomeDone -> pull <> " " <> kindWord (verdictKindOf entry)
         OutcomePlanned -> pull <> " " <> kindWord (verdictKindOf entry)
     declinedLines = case entry.outcome of
         OutcomeDeclined declined -> outputLines declined.output
         OutcomeKeptBaseDeclined output -> outputLines output
+        OutcomeMoved _ -> []
         OutcomeKept _ -> []
         OutcomeDone -> []
         OutcomePlanned -> []
@@ -174,7 +184,7 @@ entryLines mode entry =
                         <> scratchFate (fate ItemScratch)
                   | copy <- toList copies.files
                   ]
-                    <> ["copies: " <> plainText (T.pack copies.dir)]
+                    <> ["copies: " <> plainText (T.pack copies.dir) | copiesListed (fate ItemScratch)]
                 | Just copies <- [entry.copies]
                 ]
             <> [ "ignored: " <> plainText (T.pack path) <> " " <> ignoredFate (fate ItemWorktree)
@@ -237,6 +247,7 @@ removalFate = \case
     FateKept -> "kept"
     FateNotReached -> "not removed, an earlier write declined"
     FateDeclined -> "not removed: git declined its removal"
+    FateStopped -> "not removed, stopped"
 
 
 -- | The main checkout's switch by its fate, before the base's name.
@@ -247,6 +258,7 @@ switchFate = \case
     FateKept -> "kept, not switched to"
     FateNotReached -> "not switched, an earlier write declined, to"
     FateDeclined -> "not switched: git declined the switch to"
+    FateStopped -> "not switched, stopped, to"
 
 
 -- | The local branch's deletion by its fate.
@@ -257,6 +269,7 @@ deletionFate = \case
     FateKept -> "kept"
     FateNotReached -> "not deleted, an earlier write declined"
     FateDeclined -> "not deleted: git declined its deletion"
+    FateStopped -> "not deleted, stopped"
 
 
 -- | A scratch file's copy and removal by its fate.
@@ -267,6 +280,7 @@ scratchFate = \case
     FateKept -> "kept"
     FateNotReached -> "kept, an earlier write declined"
     FateDeclined -> "kept"
+    FateStopped -> "kept, stopped"
 
 
 -- | An ignored entry by its worktree's fate.
@@ -277,6 +291,7 @@ ignoredFate = \case
     FateKept -> "(kept with the worktree)"
     FateNotReached -> "(kept with the worktree)"
     FateDeclined -> "(kept with the worktree)"
+    FateStopped -> "(kept with the worktree)"
 
 
 -- | The base's move as words, its branch named, a fast-forward with its
@@ -318,6 +333,44 @@ baseWords base move fate = case move of
         FateKept -> "not moved"
         FateNotReached -> "not moved, an earlier write declined"
         FateDeclined -> "not moved: git declined it"
+        FateStopped -> "not moved, stopped"
+
+
+-- | Whether the copies' dir is listed, by the scratch files' fate: only
+-- where a copy was made or, under @--dry-run@, is planned.
+copiesListed :: ItemFate -> Bool
+copiesListed = \case
+    FateMade -> True
+    FateToMake -> True
+    FateKept -> False
+    FateNotReached -> False
+    FateDeclined -> False
+    FateStopped -> False
+
+
+-- | The fact an earlier pull request of the run moved, as words. From
+-- the head @topic@ found in @\/wt@ at the plan and in no worktree now it
+-- is @the head topic (in \/wt at the plan, now in no worktree)@.
+movedWords :: MovedFact -> Text
+movedWords = \case
+    MovedWorktree moved ->
+        "the head "
+            <> branchWord moved.head
+            <> " (in "
+            <> treeWord moved.planned
+            <> " at the plan, now in "
+            <> treeWord moved.now
+            <> ")"
+    MovedBranch moved ->
+        "the branch "
+            <> branchWord moved.branch
+            <> " ("
+            <> shortSha moved.planned
+            <> " at the plan, now "
+            <> shortSha moved.now
+            <> ")"
+  where
+    treeWord = maybe "no worktree" (plainText . T.pack)
 
 
 -- | A write's words, as the declined line names it.

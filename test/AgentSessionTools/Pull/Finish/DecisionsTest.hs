@@ -29,7 +29,7 @@ import AgentSessionTools.Build (branch, fullSha, scratchPattern)
 import AgentSessionTools.Exit (Exit (..))
 import AgentSessionTools.Files (PathKind (..))
 import AgentSessionTools.Git (GitDeclinedData (..), RangeCommit (..), StatusLetter (..), StatusRow (..))
-import AgentSessionTools.Git.Worktree (WorktreeLock (..))
+import AgentSessionTools.Git.Worktree (Worktree (..), WorktreeList (..), WorktreeLock (..))
 import AgentSessionTools.GitHub.Issue (IssueNumber (..))
 import AgentSessionTools.GitHub.Types (Branch, PullNumber (..), Sha, parseNonZeroExit)
 import AgentSessionTools.GitHub.Write (WriteMode (..))
@@ -43,6 +43,7 @@ import AgentSessionTools.Pull.Finish.Types
     , KeptBy (..)
     , MergeProof (..)
     , MergeUnreadable (..)
+    , MovedFact (..)
     , PartOfWithoutTicks (..)
     , PullFinishEntry (..)
     , PullFinishItem (..)
@@ -55,6 +56,8 @@ import AgentSessionTools.Pull.Finish.Types
     , Tick (..)
     , TickSharedData (..)
     , TickState (..)
+    , TipMovedData (..)
+    , WorktreeMovedData (..)
     , WorktreeStep (..)
     , itemFate
     , pullFinishExit
@@ -69,19 +72,22 @@ import AgentSessionTools.Pull.Internal.Finish
     , BranchFacts (..)
     , CarriedRead (..)
     , CommitRead (..)
+    , FreshFacts (..)
     , HeadRead (..)
     , LocalBaseRead (..)
     , LocalBranchRead (..)
+    , LocalWrites (..)
     , MergeFacts (..)
     , RemoteBaseRead (..)
     , SwitchKind (..)
+    , WriteNow (..)
     , baseHolderSourceOf
-    , baseMoveDue
     , baseMoveOf
     , branchProofOf
     , cdAfter
     , issueWriteOf
     , keptBy
+    , localWritesOf
     , mergeProofOf
     , partOfIssuesWithoutTicks
     , readBackHolds
@@ -244,11 +250,44 @@ decisionTests =
     , testCase "readBackHolds: each tick's ticked line at its line number, and not otherwise" $ do
         readBackHolds [tickOn 2 "- [ ] B\r" BoxWasOpen] "- [ ] A\r\n- [x] B (#7)\r\n" @?= True
         readBackHolds [tickOn 2 "- [ ] B\r" BoxWasOpen] "- [ ] A\r\n- [ ] B\r\n" @?= False
-    , testCase "baseMoveDue: not when the base is at the target already" $ do
-        let move = BaseFastForwardData {from = b0, to = m1, holder = Nothing}
-        baseMoveDue move (Just m1) @?= False
-        baseMoveDue move (Just b0) @?= True
-        baseMoveDue move Nothing @?= True
+    , testCase
+        ( "localWritesOf: the worktree's step due where the head still is, made where it is gone and its"
+            <> " worktree gone or switched to the base, else moved"
+        )
+        $ do
+            let removal = entry7 {worktree = RemoveLinked "/wt/topic"}
+                switch = entry7 {worktree = SwitchMain "/w"}
+                none = entry7 {worktree = NoWorktree}
+                on mainBranch linked = FreshFacts {worktrees = treesWith mainBranch linked, headTip = Just h1}
+                movedFrom planned now = Left $ MovedWorktree WorktreeMovedData {head = topic, planned, now}
+            assertEqual "the linked worktree still on the head: due" (Right due) $
+                localWritesOf removal (on main' [("/wt/topic", topic)])
+            assertEqual "the linked worktree gone, the head nowhere: made" (Right madeTree) $
+                localWritesOf removal (on main' [])
+            assertEqual "the linked worktree on another branch: moved" (movedFrom (Just "/wt/topic") Nothing) $
+                localWritesOf removal (on main' [("/wt/topic", branch "other")])
+            assertEqual "the head moved to another worktree: moved" (movedFrom (Just "/wt/topic") (Just "/wt/b")) $
+                localWritesOf removal (on main' [("/wt/b", topic)])
+            assertEqual "the main checkout still on the head: due" (Right due) $ localWritesOf switch (on topic [])
+            assertEqual "the main checkout on the base: made" (Right madeTree) $ localWritesOf switch (on main' [])
+            assertEqual "the main checkout on another branch: moved" (movedFrom (Just "/w") Nothing) $
+                localWritesOf switch (on (branch "other") [])
+            assertEqual "no worktree, the head nowhere: due" (Right due) $ localWritesOf none (on main' [])
+            assertEqual "no worktree, the head checked out now: moved" (movedFrom Nothing (Just "/wt/b")) $
+                localWritesOf none (on main' [("/wt/b", topic)])
+    , testCase "localWritesOf: a carried branch's deletion due at its tip, made when gone, moved at another tip" $ do
+        let fresh headTip = FreshFacts {worktrees = treesWith main' [("/wt/topic", topic)], headTip}
+        assertEqual "at the planned tip: due" (Right due) $ localWritesOf entry7 (fresh $ Just h1)
+        assertEqual "gone: made" (Right LocalWrites {worktreeStep = WriteDue, deletion = WriteMadeAlready}) $
+            localWritesOf entry7 (fresh Nothing)
+        assertEqual
+            "at another tip: moved"
+            (Left $ MovedBranch TipMovedData {branch = topic, planned = h1, now = m1})
+            (localWritesOf entry7 $ fresh $ Just m1)
+        assertEqual
+            "no local branch at the plan: no deletion, due"
+            (Right due)
+            (localWritesOf entry7 {branchProof = NoLocalBranch} $ fresh Nothing)
     , testCase "cdAfter: the working directory at or under a removed worktree, and not a sibling with its prefix" $ do
         cdAfter "/wt/topic" "/w" ["/wt/topic"] @?= Just "/w"
         cdAfter "/wt/topic/sub" "/w" ["/wt/topic"] @?= Just "/w"
@@ -332,6 +371,31 @@ entry7 =
         , remoteHead = HeadGone
         , outcome = OutcomeDone
         }
+
+
+-- | Both local writes due.
+due :: LocalWrites
+due = LocalWrites {worktreeStep = WriteDue, deletion = WriteDue}
+
+
+-- | The worktree's step made already, the deletion due.
+madeTree :: LocalWrites
+madeTree = LocalWrites {worktreeStep = WriteMadeAlready, deletion = WriteDue}
+
+
+-- | The worktrees as listed: the main checkout at @\/w@ on the branch,
+-- then each linked one at its path on its branch.
+treesWith :: Branch -> [(FilePath, Branch)] -> WorktreeList
+treesWith mainBranch linked =
+    WorktreeList
+        { main = Worktree {path = "/w", branch = Just mainBranch, lock = Unlocked}
+        , linked = [Worktree {path, branch = Just named, lock = Unlocked} | (path, named) <- linked]
+        }
+
+
+-- | The head branch.
+topic :: Branch
+topic = branch "topic"
 
 
 -- | A report of 7's entry alone.

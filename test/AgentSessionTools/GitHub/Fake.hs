@@ -18,7 +18,7 @@ ready (the mutation reporting what the world's 'readyAnswer' says); a
 body replace puts the new body on the held one; a pull request read after a write
 answers from the world's scripted reads when it has them, so a
 read-back can differ. The read of a pull request for its merge answers
-from the world's held 'closeOuts' (a close-out: what @pr finish@ does
+from the world's held 'pullsWithMerge' (a close-out: what @pr finish@ does
 for a merged pull request). The issue reads answer from the
 world's scripted reads when it has them, else its held issues; the
 issue write records the post and puts the new body on the held issue.
@@ -108,7 +108,7 @@ runPullsFake = interpret_ $ \case
         traverse_ (\_ -> modify $ \world -> world {pullReads = Map.adjust advance (repository, number) world.pullReads}) held
         pure held
     GetPullWithMerge repository number -> answer (GotPullWithMerge number) $ \world ->
-        maybe (Left $ NotFound $ pullPath repository number) Right $ Map.lookup (repository, number) world.closeOuts
+        maybe (Left $ NotFound $ pullPath repository number) Right $ Map.lookup (repository, number) world.pullsWithMerge
     ListMyOpenPulls repository -> answer ListedMyOpenPulls $ \world ->
         Right $ Map.findWithDefault [] repository world.mine
     GetFiles repository number -> answer (GotFiles number) $ \world ->

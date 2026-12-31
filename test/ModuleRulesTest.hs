@@ -184,8 +184,10 @@ tests =
 -- the first command line: Main is 31 lines and the one command wiring
 -- module 76. The limit came from the client, whose Main is about 70
 -- lines and whose wiring modules are each under 150 (the Words list of
--- AGENTS.md, The client); it is 170, the @pr@ wiring module's six chains
--- at 169 lines, each chain a command called on an input built in
+-- AGENTS.md, The client); it is 170, for the reason the decisions entry
+-- "`pr finish` closes out a merged pull request in this checkout, acting
+-- by default; the word budget is 32 and the wiring limit is 170" gives:
+-- the @pr@ wiring module's six chains at 169 lines, each chain a command called on an input built in
 -- "Console.AgentSessionTools.PullInput" and its answer printed, so a
 -- sixth chain of wiring is no decision. A change that crosses it reads
 -- whether the module holds a decision: one that does moves it to a
