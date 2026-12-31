@@ -1,0 +1,32 @@
+{
+  "source": "docs/flow.mmd",
+  "initLine": "FromProfile",
+  "outcome": {
+    "tag": "RendererFailed",
+    "contents": {
+      "exitCode": 1,
+      "stderrTail": [
+        "renderer line 6",
+        "renderer line 7",
+        "renderer line 8",
+        "renderer line 9",
+        "renderer line 10",
+        "renderer line 11",
+        "renderer line 12",
+        "renderer line 13",
+        "renderer line 14",
+        "renderer line 15",
+        "renderer line 16",
+        "renderer line 17",
+        "renderer line 18",
+        "renderer line 19",
+        "renderer line 20",
+        "renderer line 21",
+        "renderer line 22",
+        "Parse error:\tbad \u001barrow",
+        "renderer line 24",
+        "renderer line 25"
+      ]
+    }
+  }
+}

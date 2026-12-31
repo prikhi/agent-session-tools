@@ -16,6 +16,7 @@ import Data.Text qualified as T
 import AgentSessionTools.Cli.Census (census)
 import AgentSessionTools.Cli.Checks (checks)
 import AgentSessionTools.Cli.Commit (commit)
+import AgentSessionTools.Cli.Diagram (diagram)
 import AgentSessionTools.Cli.Doctor (doctor, scan)
 import AgentSessionTools.Cli.Gate (gate, ps)
 import AgentSessionTools.Cli.Internal.Spec (Node (..), group, isGroupNode, nodeWord)
@@ -63,7 +64,7 @@ program =
             <> "read or run); a command's own list shows its other exits."
         )
         ( "give a command (doctor, scan, gate, ps, threads, checks, watch, pr, transcript, census, commit, mutate, "
-            <> "page)"
+            <> "page, diagram)"
         )
         topLevel
 
@@ -71,4 +72,4 @@ program =
 -- | The program's commands and command groups, in the order help lists
 -- them.
 topLevel :: [Node]
-topLevel = [doctor, scan, gate, ps, threads, checks, watch, pr, transcript, census, commit, mutate, page]
+topLevel = [doctor, scan, gate, ps, threads, checks, watch, pr, transcript, census, commit, mutate, page, diagram]

@@ -34,8 +34,12 @@ The same three layers at every level (the program, a command, a module):
    processes under its worktree: the one command that runs the suite,
    in a detached worktree of the checkout under the state dir, never in
    the checkout, each mutant's run bounded by a limit, a mutant being
-   one planned edit of one file) and `Page` (over `Files` alone, the
+   one planned edit of one file), `Page` (over `Files` alone, the
    `docs/use/` page of a command read from the tool's data directory)
+   and `Diagram` (`diagram render`, over `Files` and `Process`: the
+   source read, the prepared source and the puppeteer config written
+   under the state dir, the profile's renderer run on them as an argv,
+   the image read back)
    today; the
    design's remaining groups when their tickets land): gather facts
    through the effects, decide with a pure function over the typed facts
@@ -199,6 +203,12 @@ The same three layers at every level (the program, a command, a module):
    - `Page.Internal.Table`: which `docs/use/` page a command's word
      names, and, for a word with none, whether it names a command or a
      group of the program's listing;
+   - `Diagram.Internal.Prepare`: where a source's init line comes from
+     (its first non-blank line, its leading blanks dropped, starting
+     `%%{init:`), the prepared source's bytes, the image's path, the
+     scratch paths under the state dir, the puppeteer config's text, the
+     renderer's argv, the image's read-back and the renderer's stderr's
+     last lines;
    - `Profile.Pattern`, public, since the profile parses it and `checks`,
      `census`, `pr update` and `mutate` match by it: what a profile's
      pattern answers;

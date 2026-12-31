@@ -1,0 +1,11 @@
+{
+  "source": "docs/flow.mmd",
+  "initLine": "FromProfile",
+  "outcome": {
+    "tag": "Rendered",
+    "contents": {
+      "output": "docs/flow.png",
+      "bytes": 8
+    }
+  }
+}

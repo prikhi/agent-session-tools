@@ -1,7 +1,8 @@
 {- | The profile file: the example parses to every key's typed value, the
 smallest profile parses, and each rule refuses what it should with the
 file otherwise valid (the positive control); the @[census]@ table's
-optional keys and its absolute root; the origin match in the three
+optional keys and its absolute root; the @[diagram]@ table's optional
+renderer and its key list; the origin match in the three
 spellings; the profiles directory read through the fake disk.
 -}
 module AgentSessionTools.ProfileTest
@@ -64,6 +65,7 @@ import AgentSessionTools.Profile
     , TranscriptProfile (..)
     , WatchProfile (..)
     , describeProfileError
+    , diagramKeys
     , gateKeys
     , groupedPattern
     , literalPattern
@@ -237,6 +239,20 @@ tests =
                 gateKeys @?= ["log-dir", "poll-seconds", "bound-seconds"]
                 for_ mutateKeys $ \key -> refusedWith key $ withTable $ "[mutate]\n" <> mutateWithout key
                 for_ gateKeys $ \key -> refusedWith key $ withTable $ "[gate]\n" <> gateWithout key
+        , testCase
+            ( "diagramKeys are [diagram]'s keys in the example's order; renderer is optional, mmdc with no argument"
+                <> " when absent; init and puppeteer are required, each refused by key when missing"
+            )
+            $ do
+                diagramKeys @?= ["renderer", "init", "puppeteer"]
+                let rest = diagramWithout "renderer"
+                bare <- assertRight $ parseProfile $ withTable $ "[diagram]\n" <> rest
+                assertEqual "the renderer's default: mmdc on the PATH" (Just $ Argv "mmdc" []) $
+                    fmap (.renderer) bare.diagram
+                given <- assertRight $ parseProfile $ withTable $ "[diagram]\nrenderer = [\"r\", \"-q\"]\n" <> rest
+                assertEqual "a renderer given is kept as given" (Just $ Argv "r" ["-q"]) $ fmap (.renderer) given.diagram
+                refusedWith "renderer" $ withTable $ "[diagram]\nrenderer = []\n" <> rest
+                for_ ["init", "puppeteer"] $ \key -> refusedWith key $ withTable $ "[diagram]\n" <> diagramWithout key
         , testCase
             ( "a grouped pattern's first group at its first match, none with no match; a two-group source parses"
                 <> " as grouped; a pattern with no group is refused as a grouped one"
@@ -502,6 +518,20 @@ gateWithout key =
             [ ("log-dir", "log-dir = \"/tmp\"")
             , ("poll-seconds", "poll-seconds = 15")
             , ("bound-seconds", "bound-seconds = 540")
+            ]
+        , held /= key
+        ]
+
+
+-- | The @[diagram]@ table's lines with the named key left out.
+diagramWithout :: Text -> Text
+diagramWithout key =
+    T.unlines
+        [ line
+        | (held, line) <-
+            [ ("renderer", "renderer = [\"mmdc\"]")
+            , ("init", "init = \"%%{init: {}}%%\"")
+            , ("puppeteer", "puppeteer = { headless = \"new\", args = [] }")
             ]
         , held /= key
         ]

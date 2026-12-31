@@ -40,6 +40,7 @@ command and one page per workflow, where the command has one.
 | `commit` | commit only the paths I named: does the commit read back as just those | `commit --help` |
 | `mutate` | can each of my new tests fail | `mutate --help` |
 | `page` | what is the workflow behind this command, where it has a page | `page --help` |
+| `diagram` | render this Mermaid source as the owner's style, and did the image land | `diagram --help` |
 
 | you want to | read |
 | --- | --- |

@@ -58,6 +58,7 @@ import AgentSessionTools.Cli.Checks
     , rerunRequestsAtMost
     )
 import AgentSessionTools.Cli.Commit (commitCommand, commitExitHelp, commitRequests)
+import AgentSessionTools.Cli.Diagram (renderCommand, renderExitHelp, renderRequests)
 import AgentSessionTools.Cli.Doctor (doctorExitHelp, doctorRequests, scanExitHelp, scanRequests)
 import AgentSessionTools.Cli.Gate
     ( forgetExitHelp
@@ -118,6 +119,7 @@ import AgentSessionTools.Cli.Types
     )
 import AgentSessionTools.Cli.Watch (watchExitHelp, watchRequests)
 import AgentSessionTools.Commit.Types (CommitOptions (..))
+import AgentSessionTools.Diagram (RenderOptions (..), scratchDirectory)
 import AgentSessionTools.Exit (Exit (NotFinished), exitCode)
 import AgentSessionTools.Gate.Types (GateName (unGateName))
 import AgentSessionTools.GitHub.Checks (JobName (..))
@@ -170,7 +172,7 @@ tests =
             unknown <- assertLeft $ parseArgv ["bogus"]
             unknown.problem
                 @?= "unknown command bogus; give one of: doctor, scan, gate, ps, threads, checks, watch, pr, "
-                    <> "transcript, census, commit, mutate, page"
+                    <> "transcript, census, commit, mutate, page, diagram"
             lateUnknown <- assertLeft $ parseArgv ["--json", "bogus"]
             lateUnknown.problem @?= unknown.problem
             inGroup <- assertLeft $ parseArgv ["gate", "bogus"]
@@ -206,7 +208,7 @@ lawTests =
                 <> map (\commandWord -> ["pr", commandWord]) prWords
                 <> map (\commandWord -> ["transcript", commandWord]) transcriptWords
                 <> map (\commandWord -> ["census", commandWord]) censusWords
-                <> [["commit"], ["mutate"], ["page"]]
+                <> [["commit"], ["mutate"], ["page"], ["diagram", "render"]]
     , testCase "every listing shows one line per command: the program's help, and each group's help" $
         listingProblems [(path, help) | path <- [] : groupPaths, Just help <- [helpOf path]] @?= []
     , testCase "a listing with a command's wrapped line is found; one line per command passes (positive control)" $ do
@@ -265,6 +267,7 @@ lawTests =
                 , "current"
                 , "last"
                 , "message-file"
+                , "output"
                 ]
     , testGroup
         "a command's help is ASCII, says what its exit codes mean, and states its request count and state files"
@@ -343,6 +346,10 @@ lawTests =
         exitProblems "Check the config. Reports a challenge." @?= noCodes
         exitProblems "Do it. Exits: 0 done, 1 broken." @?= []
         exitProblems "Do it. Exits: when it fails" @?= noCodes
+    , testCase "the codes a help lists are each entry's first word; a number inside a meaning is none" $ do
+        codesIn "Do it. Exits: 0 done, 1 the last 20 lines printed, 5 it exited 0 and left none." @?= Just [0, 1, 5]
+        codesIn "Do it. Exits: 0 done, 3 refused." @?= Just [0, 3]
+        codesIn "Do it." @?= Nothing
     , testCase "the request count in each help is the command's constant, the one checked against the fake" $ do
         requestsIn <$> helpOf ["doctor"] @?= Just doctorRequests
         requestsIn <$> helpOf ["scan"] @?= Just scanRequests
@@ -376,7 +383,10 @@ lawTests =
         mutateRequests @?= 0
         requestsIn <$> helpOf ["page"] @?= Just pageRequests
         pageRequests @?= 0
+        requestsIn <$> helpOf ["diagram", "render"] @?= Just renderRequests
+        renderRequests @?= 0
     , testCase "commit's stop lines name the command commit" $ commitCommand @?= "commit"
+    , testCase "diagram render's stop lines name the command diagram render" $ renderCommand @?= "diagram render"
     , testCase "mutate's stop lines name the command mutate" $ mutateCommand @?= "mutate"
     , testCase "the stop lines' command texts are pr then the leaf's word: open, ready, body, files, update, finish" $
         [openCommand, readyCommand, bodyCommand, filesCommand, updateCommand, finishCommand]
@@ -422,6 +432,8 @@ lawTests =
         map (codeOf . fst) mutateExitHelp @?= [0, 1, 3, 5]
         (helpOf ["page"] >>= codesIn) @?= Just (map (codeOf . fst) pageExitHelp)
         map (codeOf . fst) pageExitHelp @?= [0, 3]
+        (helpOf ["diagram", "render"] >>= codesIn) @?= Just (map (codeOf . fst) renderExitHelp)
+        map (codeOf . fst) renderExitHelp @?= [0, 1, 5]
     , testCase "each census help opens with when to run it, names its argument's form, its exits and its cost" $ do
         groupHelp <- flatHelp ["census"]
         assertContains "The census: the commands sessions typed by hand, counted per procedure" groupHelp
@@ -880,6 +892,7 @@ knownLongHelps =
     , ["census", "commands"]
     , ["commit"]
     , ["mutate"]
+    , ["diagram", "render"]
     ]
 
 
@@ -1032,17 +1045,24 @@ exitProblems help
     isCode code = not (T.null code) && T.all isDigit code
 
 
--- | The exit codes a help lists after @Exits:@, in order.
+-- | The exit codes a help lists after @Exits:@, in order: each entry's
+-- first word, the word after @Exits:@ or after a word ending in a comma,
+-- when it is a number, so a number inside an entry's meaning (the last
+-- 20 lines) is no code.
 codesIn :: Text -> Maybe [Int]
 codesIn help = case dropWhile (/= "Exits:") $ T.words help of
     [] -> Nothing
     _ : rest ->
         Just
-            [ read $ T.unpack $ T.dropWhileEnd (== ',') chunk
-            | chunk <- takeWhile (not . T.isSuffixOf ".") rest <> take 1 (dropWhile (not . T.isSuffixOf ".") rest)
-            , T.all isDigit (T.dropWhileEnd (`elem` [',', '.']) chunk)
-            , not (T.null (T.dropWhileEnd (`elem` [',', '.']) chunk))
+            [ read $ T.unpack bare
+            | (entryStart, chunk) <- zip (True : map ("," `T.isSuffixOf`) listed) listed
+            , let bare = T.dropWhileEnd (`elem` [',', '.']) chunk
+            , entryStart
+            , T.all isDigit bare
+            , not (T.null bare)
             ]
+      where
+        listed = takeWhile (not . T.isSuffixOf ".") rest <> take 1 (dropWhile (not . T.isSuffixOf ".") rest)
 
 
 -- | The request count a help states after @Requests per run:@.
@@ -1068,6 +1088,7 @@ commandPath = \case
     "pr" : commandWord : _ -> ["pr", commandWord]
     "transcript" : commandWord : _ -> ["transcript", commandWord]
     "census" : commandWord : _ -> ["census", commandWord]
+    "diagram" : commandWord : _ -> ["diagram", commandWord]
     commandWord : _ -> [commandWord]
     [] -> []
 
@@ -1285,6 +1306,24 @@ table =
         , Invocation (Shared (Just $ ProfileName "p") False) $ Page $ CommandWord "scan"
         )
     , (["pa", "gate"], plain $ Page $ CommandWord "gate")
+    , (["diagram", "render", "d.mmd"], plain $ DiagramRender RenderOptions {source = "d.mmd", output = Nothing})
+    ,
+        ( ["diagram", "render", "d.mmd", "-o", "out.png"]
+        , plain $ DiagramRender RenderOptions {source = "d.mmd", output = Just "out.png"}
+        )
+    ,
+        ( ["diagram", "render", "--output", "out.png", "d.mmd"]
+        , plain $ DiagramRender RenderOptions {source = "d.mmd", output = Just "out.png"}
+        )
+    ,
+        ( ["--json", "--profile", "p", "diagram", "render", "d.mmd"]
+        , Invocation (Shared (Just $ ProfileName "p") True) $
+            DiagramRender RenderOptions {source = "d.mmd", output = Nothing}
+        )
+    ,
+        ( ["di", "r", "--output=o.svg", "d.mmd"]
+        , plain $ DiagramRender RenderOptions {source = "d.mmd", output = Just "o.svg"}
+        )
     ]
   where
     plain = Invocation (Shared Nothing False)
@@ -1331,8 +1370,13 @@ helpTests =
                         , "commit"
                         , "mutate"
                         , "page"
+                        , "diagram"
                         ]
                 pageHelp <- shown ["page", "--help"]
+                renderHelp <- T.unwords . T.words <$> shown ["diagram", "render", "--help"]
+                mapM_ (`assertContains` renderHelp) ["--profile=NAME", "--json", "-o --output=OUT", " SRC"]
+                -- The help's scratch dir is the builder's, so it cannot drift from the code.
+                assertContains (T.pack (scratchDirectory $ StateDir "<state dir>") <> " ") renderHelp
                 mapM_ (`assertContains` pageHelp) ["--profile=NAME", "--json", " COMMAND"]
                 mutateHelp <- T.unwords . T.words <$> shown ["mutate", "--help"]
                 mapM_ (`assertContains` mutateHelp) ["--profile=NAME", "--json", "FILE"]
@@ -1397,7 +1441,7 @@ modePaths =
         <> map (\commandWord -> ["transcript", commandWord]) transcriptWords
         <> [["census"]]
         <> map (\commandWord -> ["census", commandWord]) censusWords
-        <> [["commit"], ["mutate"], ["page"]]
+        <> [["commit"], ["mutate"], ["page"], ["diagram"], ["diagram", "render"]]
 
 
 -- | Each validated flag and argument refuses a bad value, naming it;
@@ -1612,12 +1656,26 @@ refusals =
         ["page", "checks status"]
         ["page"]
     , refused "page refuses an empty COMMAND" "give COMMAND" ["page", ""] ["page"]
+    , refused "diagram needs a command" "give a command (render)" ["diagram"] ["diagram"]
+    , refused "diagram render needs SRC" "give SRC, the Mermaid source's path" ["diagram", "render"] render'
+    , refused
+        "diagram render refuses an empty SRC"
+        "SRC is the Mermaid source's path, not an empty name"
+        ["diagram", "render", ""]
+        render'
+    , refused
+        "diagram render refuses an empty OUT"
+        "--output: OUT is the image's path, not an empty name"
+        ["diagram", "render", "d.mmd", "-o", ""]
+        render'
+    , refused "diagram render takes one SRC" "other" ["diagram", "render", "d.mmd", "other"] render'
     ]
   where
     usage' = ["transcript", "usage"]
     turns' = ["transcript", "turns"]
     scripts' = ["census", "scripts"]
     commands' = ["census", "commands"]
+    render' = ["diagram", "render"]
     open' = ["pr", "open"]
     body' = ["pr", "body"]
     gateWait = ["gate", "wait"]
@@ -1673,6 +1731,7 @@ invocations = do
             , CommitPaths <$> (CommitOptions <$> word <*> Gen.nonEmpty (Range.linear 1 3) word)
             , Mutate . MutateOptions <$> word
             , Page . CommandWord . T.pack <$> commandWordText
+            , DiagramRender <$> (RenderOptions <$> word <*> Gen.maybe word)
             ]
     profile <- Gen.maybe $ ProfileName . T.pack <$> word
     json <- Gen.bool
@@ -1800,6 +1859,8 @@ render invocation =
         CommitPaths options -> ["commit", "--message-file", options.messageFile, "--"] <> NE.toList options.paths
         Mutate options -> ["mutate", options.mutantsFile]
         Page commandWord -> ["page", T.unpack commandWord.unCommandWord]
+        DiagramRender options ->
+            ["diagram", "render", options.source] <> maybe [] (\out -> ["--output", out]) options.output
     withCommand options =
         [T.unpack options.name.unGateName, "--", options.command.program] <> map T.unpack options.command.arguments
     sessionWord = \case

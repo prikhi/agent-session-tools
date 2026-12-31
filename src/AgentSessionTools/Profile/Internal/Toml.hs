@@ -4,7 +4,7 @@ once into "AgentSessionTools.Profile.Types" with toml-parser's
 a value that breaks its rule is an error naming the key. The
 @ProfileFile@ newtype keeps the TOML instance off the domain types. The
 key names of the tables a command requires ('watchKeys', 'checksKeys',
-'gateKeys', 'transcriptKeys', 'censusKeys', 'mutateKeys'), the
+'gateKeys', 'transcriptKeys', 'censusKeys', 'mutateKeys', 'diagramKeys'), the
 harness's ceiling on one foreground command ('harnessCeiling') and the
 rule of a profile's bound ('parseBound') live here beside the reader of
 the keys they rule.
@@ -17,6 +17,7 @@ module AgentSessionTools.Profile.Internal.Toml
     , transcriptKeys
     , censusKeys
     , mutateKeys
+    , diagramKeys
     , harnessCeiling
     , parseBound
     ) where
@@ -334,13 +335,21 @@ evalTable = do
     pure EvalProfile {marker, wait, firstPath}
 
 
--- | @[diagram]@ and its inline @puppeteer@ table.
+-- | @[diagram]@ and its inline @puppeteer@ table: @renderer@ an argv,
+-- optional, @mmdc@ with no argument when absent; @init@ and @puppeteer@
+-- required.
 diagramTable :: ParseTable l DiagramProfile
 diagramTable = do
-    renderer <- reqKeyOf "renderer" $ argv "renderer"
+    renderer <- fromMaybe (Argv "mmdc" []) <$> optKeyOf "renderer" (argv "renderer")
     initLine <- reqKeyOf "init" $ validated "init" nonEmpty
     puppeteer <- reqKeyOf "puppeteer" $ parseTableFromValue puppeteerTable
     pure DiagramProfile {renderer, initLine, puppeteer}
+
+
+-- | The @[diagram]@ table's keys, in @profiles/example.toml@'s order:
+-- what the table's parser reads, and what a missing table's error names.
+diagramKeys :: [Text]
+diagramKeys = ["renderer", "init", "puppeteer"]
 
 
 -- | The @puppeteer@ table.

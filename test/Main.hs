@@ -26,6 +26,8 @@ import AgentSessionTools.CliTest qualified
 import AgentSessionTools.ClockTest qualified
 import AgentSessionTools.Commit.DecisionsTest qualified
 import AgentSessionTools.CommitTest qualified
+import AgentSessionTools.Diagram.DecisionsTest qualified
+import AgentSessionTools.DiagramTest qualified
 import AgentSessionTools.DoctorTest qualified
 import AgentSessionTools.ExitTest qualified
 import AgentSessionTools.FilesTest qualified
@@ -119,6 +121,8 @@ main = withSystemTempDirectory "fake-gh" $ \scripts -> do
                 , AgentSessionTools.MutateTest.tests
                 , AgentSessionTools.Page.DecisionsTest.tests
                 , AgentSessionTools.PageTest.tests
+                , AgentSessionTools.Diagram.DecisionsTest.tests
+                , AgentSessionTools.DiagramTest.tests
                 , AgentSessionTools.RenderTest.tests
                 , AgentSessionTools.CliTest.tests
                 , AgentSessionTools.GitHub.FailureTest.tests

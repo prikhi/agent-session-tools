@@ -35,6 +35,7 @@ module AgentSessionTools.Profile
     , transcriptKeys
     , censusKeys
     , mutateKeys
+    , diagramKeys
     , harnessCeiling
     , parseBound
     , TranscriptProfile (..)
@@ -107,6 +108,7 @@ import AgentSessionTools.GitHub.Types (Repository, parseRepository)
 import AgentSessionTools.Profile.Internal.Toml
     ( censusKeys
     , checksKeys
+    , diagramKeys
     , gateKeys
     , harnessCeiling
     , mutateKeys

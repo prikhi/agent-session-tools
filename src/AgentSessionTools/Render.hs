@@ -7,7 +7,8 @@ per-command renderers ("AgentSessionTools.Doctor.Render",
 "AgentSessionTools.Pull.Finish.Render",
 "AgentSessionTools.Transcript.Render",
 "AgentSessionTools.Census.Render", "AgentSessionTools.Commit.Render",
-"AgentSessionTools.Mutate.Render", "AgentSessionTools.Page.Render"),
+"AgentSessionTools.Mutate.Render", "AgentSessionTools.Page.Render",
+"AgentSessionTools.Diagram.Render"),
 the stop lines ("AgentSessionTools.Render.Stop" and, for @ps@, the
 @checks@, @pr@, @transcript@, @census@, @commit@ and @mutate@ commands,
 "AgentSessionTools.Render.Stop.Ps",
@@ -19,7 +20,9 @@ the stop lines ("AgentSessionTools.Render.Stop" and, for @ps@, the
 "AgentSessionTools.Render.Stop.Census",
 "AgentSessionTools.Render.Stop.Commit" and
 "AgentSessionTools.Render.Stop.Mutate"; and @page@'s two stop lines,
-beside its report's renderer in "AgentSessionTools.Page.Render") and the JSON form of a report
+beside its report's renderer in "AgentSessionTools.Page.Render"; and
+@diagram render@'s stop line, beside its report's renderer in
+"AgentSessionTools.Diagram.Render") and the JSON form of a report
 ('encodeReport', the typed report through aeson's generic encoding, so
 every echoed text stays exact), all re-exported here, so the wiring
 imports one module.
@@ -54,6 +57,7 @@ module AgentSessionTools.Render
     , renderCommit
     , renderMutate
     , renderPage
+    , renderDiagram
     , encodeReport
 
       -- * Stop lines
@@ -101,6 +105,7 @@ module AgentSessionTools.Render
     , mutateRefusalStops
     , pageRefusalStop
     , pageStop
+    , diagramStop
     ) where
 
 import Data.Aeson (ToJSON, encode)
@@ -112,6 +117,7 @@ import Data.Text.Encoding qualified as TE
 import AgentSessionTools.Census.Render (renderCommands, renderScripts)
 import AgentSessionTools.Checks.Render (renderChecksClassify, renderChecksRerun, renderChecksStatus)
 import AgentSessionTools.Commit.Render (renderCommit)
+import AgentSessionTools.Diagram.Render (diagramStop, renderDiagram)
 import AgentSessionTools.Doctor.Render (renderDoctor)
 import AgentSessionTools.Gate.Render (renderForgotten, renderGateLog, renderGateStatus, renderLaunched, renderWaited)
 import AgentSessionTools.Mutate.Render (renderMutate)

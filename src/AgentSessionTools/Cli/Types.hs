@@ -20,7 +20,8 @@ given); @census scripts@ and @commands@ each with an options record
 (the directory, if given; the sessions, where none means every
 session); @commit@ with an options record (the message file and the
 paths); @mutate@ with an options record (the mutants file); @page@ with
-the command's word. 'Parsed' is
+the command's word; @diagram render@ with an options record (the source
+and the image's path, if given). 'Parsed' is
 the outcome of a parse: run the 'Invocation', or print a text (help or
 the version) and stop. The command line error and its exit function are
 here too.
@@ -53,6 +54,7 @@ import Data.Time (UTCTime)
 import AgentSessionTools.Census.Types (CommandsOptions, ScriptsOptions)
 import AgentSessionTools.Checks.Types (CheckScope)
 import AgentSessionTools.Commit.Types (CommitOptions)
+import AgentSessionTools.Diagram.Types (RenderOptions)
 import AgentSessionTools.Exit (Exit (UsageError))
 import AgentSessionTools.Gate.Types (GateName)
 import AgentSessionTools.GitHub.Checks (JobName)
@@ -175,6 +177,9 @@ data Command
     | -- | @page COMMAND@: the @docs/use/@ page of the command, printed as
       -- the shipped file holds it.
       Page CommandWord
+    | -- | @diagram render SRC [-o OUT]@: a Mermaid source rendered as the
+      -- owner's style, and the image read back.
+      DiagramRender RenderOptions
     deriving stock (Eq, Show)
 
 

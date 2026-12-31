@@ -95,6 +95,7 @@ library
       AgentSessionTools.Cli.Census
       AgentSessionTools.Cli.Checks
       AgentSessionTools.Cli.Commit
+      AgentSessionTools.Cli.Diagram
       AgentSessionTools.Cli.Doctor
       AgentSessionTools.Cli.Gate
       AgentSessionTools.Cli.Internal.PullCounts
@@ -115,6 +116,10 @@ library
       AgentSessionTools.Commit.Internal.Plan
       AgentSessionTools.Commit.Render
       AgentSessionTools.Commit.Types
+      AgentSessionTools.Diagram
+      AgentSessionTools.Diagram.Internal.Prepare
+      AgentSessionTools.Diagram.Render
+      AgentSessionTools.Diagram.Types
       AgentSessionTools.Doctor
       AgentSessionTools.Doctor.Render
       AgentSessionTools.Doctor.Types
@@ -273,6 +278,7 @@ library
       Console.AgentSessionTools.Command.Census
       Console.AgentSessionTools.Command.Checks
       Console.AgentSessionTools.Command.Commit
+      Console.AgentSessionTools.Command.Diagram
       Console.AgentSessionTools.Command.Doctor
       Console.AgentSessionTools.Command.Gate
       Console.AgentSessionTools.Command.Mutate
@@ -360,6 +366,8 @@ test-suite agent-session-tools-test
       AgentSessionTools.ClockTest
       AgentSessionTools.Commit.DecisionsTest
       AgentSessionTools.CommitTest
+      AgentSessionTools.Diagram.DecisionsTest
+      AgentSessionTools.DiagramTest
       AgentSessionTools.DoctorTest
       AgentSessionTools.ExitTest
       AgentSessionTools.Fake

@@ -13,7 +13,8 @@ requires ('tableRequired'):
 - @watch@, its @[watch]@ table;
 - a @transcript@ command and @census commands@, its @[transcript]@
   table;
-- @census scripts@ without a @DIR@, its @[census]@ table.
+- @census scripts@ without a @DIR@, its @[census]@ table;
+- @diagram render@, its @[diagram]@ table.
 
 Then, for @pr open@, its base ('baseRequired': @--base@, else the
 profile's @default-base@, else a usage stop); the repository the
@@ -45,6 +46,7 @@ module Console.AgentSessionTools.Setup
     , watchTableRequired
     , transcriptTableRequired
     , censusTableRequired
+    , diagramTableRequired
     , profileFile
     , baseRequired
     ) where
@@ -69,6 +71,7 @@ import AgentSessionTools.Process (Process)
 import AgentSessionTools.Profile
     ( CensusProfile
     , ChecksProfile
+    , DiagramProfile
     , GateProfile
     , OriginHasNoProfileData (..)
     , Profile (..)
@@ -83,6 +86,7 @@ import AgentSessionTools.Profile
     , WatchProfile
     , censusKeys
     , checksKeys
+    , diagramKeys
     , gateKeys
     , profileErrorExit
     , profileForOrigin
@@ -354,3 +358,10 @@ transcriptTableRequired = tableRequired "transcript" transcriptKeys (.transcript
 -- 'transcriptTableRequired'.
 censusTableRequired :: Located -> Either ProfileError CensusProfile
 censusTableRequired = tableRequired "census" censusKeys (.census)
+
+
+-- | The profile's @[diagram]@ table, which @diagram render@ reads: the
+-- table, or the error naming the file, the table and its keys. Takes
+-- only 'Located' (no client), like 'transcriptTableRequired'.
+diagramTableRequired :: Located -> Either ProfileError DiagramProfile
+diagramTableRequired = tableRequired "diagram" diagramKeys (.diagram)

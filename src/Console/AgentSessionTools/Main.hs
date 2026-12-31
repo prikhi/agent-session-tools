@@ -15,6 +15,7 @@ import AgentSessionTools.Cli.Types (Command (..), Invocation (..), Parsed (..))
 import Console.AgentSessionTools.Command.Census qualified as Census
 import Console.AgentSessionTools.Command.Checks qualified as Checks
 import Console.AgentSessionTools.Command.Commit qualified as Commit
+import Console.AgentSessionTools.Command.Diagram qualified as Diagram
 import Console.AgentSessionTools.Command.Doctor qualified as Doctor
 import Console.AgentSessionTools.Command.Gate qualified as Gate
 import Console.AgentSessionTools.Command.Mutate qualified as Mutate
@@ -68,3 +69,4 @@ dispatch Invocation {shared, command} = case command of
     CommitPaths options -> Commit.runCommit shared options
     Mutate options -> Mutate.runMutate shared options
     Page word -> Page.runPage shared word
+    DiagramRender options -> Diagram.runRender shared options

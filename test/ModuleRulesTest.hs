@@ -261,27 +261,37 @@ knownLongLines =
 -- @pr finish@ is the 32nd, since an agent looking for a merged pull
 -- request's close-out would not look for it as a field of an existing
 -- command (commands grow by field within a subject, never by shape, and
--- the close-out is a subject of its own). Past this,
+-- the close-out is a subject of its own). @diagram@ and @diagram render@
+-- are the 33rd and 34th, since a render is a subject of its own (an
+-- image from a source file), a field of no existing command's report,
+-- and the group's word keeps the design's later diagram commands under
+-- one listing (the entry of @docs/agents/decisions.md@ that adds
+-- @diagram render@ holds the case). Past this,
 -- the change that crosses it retires or merges a word where an agent
 -- loses nothing by it, else raises this constant with the agent's case
 -- in its entry (the entry "The command-word and flag budgets are decided
 -- by the change that crosses them, and an agent's use of the tool
 -- outranks them" in @docs/agents/decisions.md@).
 commandWordBudget :: Int
-commandWordBudget = 32
+commandWordBudget = 34
 
 
 -- | The most distinct flags the command line may have, cmdargs' own
 -- (@--help@, @--version@, @--numeric-version@) left out. Measured at the
 -- first command line: 2 (@--profile@, @--json@); the design's usage lines
 -- carry 14 more. A question answered by a report is never answered by a
--- flag. Past this, the change that crosses it retires or merges a flag
--- where an agent loses nothing by it, else raises this constant with the
--- agent's case in its entry (the entry "The command-word and flag
--- budgets are decided by the change that crosses them, and an agent's use
--- of the tool outranks them" in @docs/agents/decisions.md@).
+-- flag. @diagram render@'s @-o OUT@ (@--output@) is the 17th, since it
+-- is the renderer's own flag, which an agent that knows the renderer
+-- already types, and a second positional path after @SRC@ would read as
+-- a second source (the entry of @docs/agents/decisions.md@ that adds
+-- @diagram render@ holds the case). Past this, the change that crosses it retires or
+-- merges a flag where an agent loses nothing by it, else raises this
+-- constant with the agent's case in its entry (the entry "The
+-- command-word and flag budgets are decided by the change that crosses
+-- them, and an agent's use of the tool outranks them" in
+-- @docs/agents/decisions.md@).
 flagBudget :: Int
-flagBudget = 16
+flagBudget = 17
 
 
 -- | The library's source directory.
