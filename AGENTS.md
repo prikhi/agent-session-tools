@@ -203,8 +203,10 @@ Words these docs use, each defined once:
 - The audit: the read a project session runs at the close of the Debt
   cadence's run (the Debt cadence paragraph of the close checklist in
   `docs/agents/process.md`) over the counts (the numbers bullet of the
-  audit item) and the receipts (the pull request bodies and the close
-  comments) since the last audit, written as an entry in
+  audit item), the tracker as it stands (that item's tracker bullet: the
+  project's own management, read on the cadence and at no close) and the
+  receipts (the pull request bodies and the close comments) since the
+  last audit, written as an entry in
   `docs/agents/decisions.md`, so that a count that does not fall across
   audits shows a loop that does not catch its class. Its window and what
   it holds are the audit item of the close checklist in
