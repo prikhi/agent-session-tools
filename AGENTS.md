@@ -203,15 +203,17 @@ Words these docs use, each defined once:
 - The audit: the read a project session runs at the close of the Debt
   cadence's run (the Debt cadence paragraph of the close checklist in
   `docs/agents/process.md`), written as an entry in
-  `docs/agents/decisions.md`. It reads three sources, each for the
-  window since the last audit: the counts (the numbers bullet of the
-  audit item, the tracker's counts among them); the tracker as it
-  stands beyond its counts (that item's tracker bullet: the tracker's
-  project, which the sessions own, read at that run's close and at no
-  other close, since one close sees one point); and the receipts (the
-  pull request bodies and the close comments). So a count that does
-  not fall across audits, or a state the tracker read finds, shows a
-  loop that does not catch its class. Its window and what
+  `docs/agents/decisions.md`. It reads three sources. The counts (the
+  numbers bullet of the audit item, the tracker's counts among them)
+  and the receipts (the pull request bodies and the close comments)
+  cover the window since the last audit. The tracker beyond its counts
+  is read as it stands at that run's close (that item's tracker
+  bullet: the tracker's project, which the sessions own), at that close
+  and at no other, since the trend needs the window's reads, which no
+  other close has. So a count that does not move across audits as a
+  working loop would move it (the audit item says which way each count
+  reads), or a state the tracker read finds, shows a loop that does not
+  catch its class. Its window and what
   it holds are the audit item of the close checklist in
   `docs/agents/process.md`, and a session that reads the readings table
   there (a session whose work is an issue, or a change with neither
@@ -889,8 +891,12 @@ Checked by: the render tests; one test case per output law; `scan`.
   the claim rule, the handoff and the stops are `docs/agents/process.md`'s
   (The two queues; the stops table and the owner's line of the session
   process); the tracker's states are listed here alone: Planned (a
-  ticket filed on one session's receipt or kept on a named trigger, not
-  picked until a session promotes it to Ready), Ready, In Progress,
+  ticket filed as not yet Ready (a ticket whose recurrence test rests
+  on one session's receipt, short of the two sessions the test asks;
+  or a ticket kept on a named trigger, the fact whose arrival promotes
+  or cancels it, written on the ticket), not picked until a session
+  promotes it to Ready, which any session may do at a filing, at a
+  close that touches it or at the audit's triage), Ready, In Progress,
   Done, and the duplicate and cancelled states a pickup or a close
   marks.
 - A list the pages enumerate (a run's ends, the stops, the fixed texts,
