@@ -892,7 +892,6 @@ knownLongHelps =
     , ["census", "commands"]
     , ["commit"]
     , ["mutate"]
-    , ["diagram", "render"]
     ]
 
 

@@ -363,7 +363,8 @@ data EvalProfile = EvalProfile
 -- | @[diagram]@.
 data DiagramProfile = DiagramProfile
     { renderer :: Argv
-    -- ^ The renderer (@renderer@).
+    -- ^ The renderer (@renderer@); @mmdc@ with no arguments when the key
+    -- is absent.
     , initLine :: Text
     -- ^ Prepended when the source has no init line (@init@).
     , puppeteer :: Puppeteer

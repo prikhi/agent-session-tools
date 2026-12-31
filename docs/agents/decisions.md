@@ -15354,3 +15354,132 @@ reads are the first receipt; the pickup row's list, the posts item's
 close-comment list and the stops table's hold's-stop and doubt's-stop
 rows, read at every pickup, every close and every such stop; the coherence
 row over `AGENTS.md` and `docs/agents/process.md`.
+
+## 2026-12-31: `diagram render` prepares the source with the profile's init line, runs the renderer as an argv and reads the output back
+
+The eighth command group of the design's Commands table: `diagram
+render SRC [-o OUT]` reads a Mermaid source, prepends the profile's
+`[diagram] init` line when the source's first non-blank line does not
+start with `%%{init:`, writes the prepared source and the profile's
+puppeteer settings as files under the state dir's `diagrams/`, runs the
+profile's renderer as an argv with `-i`, `-o` and `-p` (never a shell),
+reads the output back and prints its size. The census row
+`mermaid-render` (seven sessions, 256 commands at this close; four and
+134 at the filing) is the recurrence: each session re-found the
+renderer's flags, re-wrote the browser settings and forgot the owner's
+init line, so the diagram came out in the wrong style and was rendered
+again. The law the hand form broke: the read-back as the receipt, and the
+owner's diagram style as profile data, never in a session's head. The
+null, the one-line `nix shell` call by hand, is what the census shows and
+what each session re-derived (the flag probes and the five-attempt retry
+loop are its samples), so it stands refuted by the row itself.
+
+Four readings go beyond the ticket's block, each for a law of
+`AGENTS.md`. First, the renderer's nonzero exit is the report's second
+outcome, `RendererFailed`, and not an error: the exit table's 1 is "the
+subject failed", the diagram is the subject, and a twenty-line stderr
+tail is report detail (the lines printed after a `FAIL:` verdict, as
+`gate wait` prints a failed gate's tail) that no one-line stop holds; the
+`source` and the `initLine` the block kept in its `Rendered` record are
+lifted into the report, since the failed outcome carries them in the same
+role (the Types law), and the `WARN` line that names the profile's init
+line prints under a `FAIL` as under an `OK`, since the renderer read the
+source with that line before it. Second, the error sum wraps each read's
+failure whole (the Errors law): the block's `RendererMissing FilePath` is
+`RendererNotStarted ProcessFailure`, so a renderer that is not installed
+and one that could not start keep their own lines, and its
+`OutputMissing FilePath` is `OutputUnread FileFailure` (absent, or
+unreadable) beside `OutputEmpty FilePath`; the source that cannot be read
+and a scratch file that cannot be written are errors of their own, the
+missing source exiting 2 as `mutate`'s missing mutants file does. Third,
+the profile's `renderer` key becomes optional, its default the argv
+`mmdc`, as the block declares and as the example profile's own comment
+said before any command read the table; `init` and `puppeteer` stay
+required, since a `[diagram]` table exists to carry the owner's style.
+Fourth, the command crosses both budgets: 34 of 32 command words
+(`diagram`, `diagram render`) and 17 of 16 flags (`output`), so the
+constants rise with this entry as their case, as the entry "The
+command-word and flag budgets are decided by the change that crosses
+them, and an agent's use of the tool outranks them" asks. The case: a
+render is a new subject, an image made from a source file, which no
+existing command's report carries as a field; the group word keeps the
+design's later diagram commands discoverable under one listing; and `-o`
+is the renderer's own flag, which the census samples typed, so an agent
+that knows the renderer knows the flag. A positional `OUT` after `SRC`
+was weighed and refused: a second path after the source reads as a
+second source, and the usage line would say less than the renderer's own.
+
+The scratch files are not state: `diagrams/puppeteer.json` and
+`diagrams/prepared/<the source's file name>` under the state dir carry no
+version, are never read by a later run and are written over by the next;
+the help names the dir, as `mutate`'s names its worktree, and the state
+list of `docs/agents/cli.md` gains a paragraph, not an item. The prepared
+source keeps its own extension, since the renderer reads the kind from
+it: a `.md` source renders as Markdown with Mermaid blocks (UNCHECKED
+until the first live render of one; the cli page marks it so). The
+renderer runs through `Process`'s `runProgram`, to its end with no bound:
+a limit would be a knob the block does not declare (one new option at
+most per change), and `doctor` runs its programs the same way. The
+command runs in a checkout, as every command over a profile table does:
+the state dir's key is the checkout's, and the profile in use is the
+checkout's or the named one. The help's description was cut to the
+contract at the build, from nineteen rendered lines to the budget's
+fourteen, since every session that calls the command pays the help's
+length; the test helper that ties a help's exit list to its codes now
+reads a code as an entry's first word alone, since the exit texts carry
+digits ("20", "exited 0") that the old reading took for codes.
+
+Refused: the renderer's failure as a stop line (the tail folded into
+one line, or dropped); a next command on the output stops that re-runs
+the renderer by hand (the argv with three paths quoted for a shell is a
+line the agent can build from the help, and the block names no next
+command: the stops' why names the scratch dir instead); a `--dry-run`
+(a local write; the entry "`--dry-run` and the printing interpreter are
+for what posts to GitHub"); a bounded run with a limit of the tool's
+(a knob beyond the block); a JSON instance on the profile's `Puppeteer`
+record (the config file is the renderer's wire shape, encoded where the
+command prepares it, with puppeteer's own keys); a positional `OUT` to
+stay under the flag budget (a word or a flag is never squeezed into
+another shape to stay under the number); the budgets left as they were
+with the test red (a raise with no case is the refused one); removing
+OUT before the run so the read-back is this run's (the suite's fake
+renderer writes no file, so the happy path could then be tested only by
+teaching the fake's program replies to land files, a change of the
+reply type that reaches every test scripting a program; the read-back
+as the block defines it, present and non-empty, stands, with the doubt
+below); the help left at nineteen lines on the known list (a help born
+over its budget is a cost every session pays).
+
+Doubts: a file already at OUT from an earlier run is what the read-back
+reads when the renderer exits 0 and writes nothing, so the read-back
+proves a file is there, not that this run wrote it; no renderer is known
+to exit 0 without writing, and a render whose OUT predates the run,
+which a modification-time read through `Files` would catch, is the
+trigger for a check. Mermaid's own tolerance of blanks inside the
+directive (`%%{ init:`) is not read here, so a source spelling it so
+gets the profile's line prepended before it, and the renderer reads two
+directives; the first such source records what it renders. A renderer
+that hangs holds the tool until the harness's own timeout ends it, since
+no bound is set; a census row of hung renders would be the trigger for a
+limit. The `diagrams/` dir holds the last run's files only, so two
+renders of sources with one file name from different directories write
+over each other's prepared copy, which is scratch and read by no later
+run. The profile parser's module stands at 495 of its 500-line limit
+with the three `[diagram]` keys spelled as literals, where the sibling
+tables name each key in a constant, the drift held by a test; the
+module's split by topic is a Debt ticket of this close, where the keys
+become constants. The config writes `headless` as a JSON string, as the
+profile spells it, so a profile value `true` reaches puppeteer as the
+string `"true"`; the first profile that wants the boolean changes the
+type, and the live run at this close, with the owner's `"new"`, is the
+first observation of the renderer's reading of the file. The budgets'
+constants now carry two entries in their haddocks, this one and the
+ruling's; the next crossing adds a third, which is where a budget that
+is crossed at every command would show itself.
+
+Checked by: `DiagramTest` and `Diagram.DecisionsTest` (the command on
+the fakes and the pure decisions, the nine decision clauses each flipped
+once at the build); `CliTest`'s budget, listing and help cases;
+`ProfileTest`'s tie of `diagramKeys` and the optional renderer's
+default; `ModuleRulesTest`'s budgets; the live runs at the close that
+`DiagramTest`'s coverage-gap note lists.

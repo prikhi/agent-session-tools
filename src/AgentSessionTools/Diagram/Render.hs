@@ -1,7 +1,7 @@
 {- | The @diagram render@ text and stop line: the report as text
-('renderDiagram': the image's path and size under @OK@, with a @WARN@
-line when the profile's init line was prepended; or the renderer's exit
-under @FAIL@, with its stderr's last lines), and, in the one stop-line
+('renderDiagram': the image's path and size under @OK@, or the renderer's
+exit under @FAIL@ with its stderr's last lines, either with a @WARN@
+line when the profile's init line was prepended), and, in the one stop-line
 form of "AgentSessionTools.Render.Stop", why the command stopped
 ('diagramStop').
 -}
@@ -30,26 +30,30 @@ import AgentSessionTools.Text (plainText, showText)
 
 
 -- | The report as text. A rendered image: the verdict line @OK: rendered
--- OUT BYTES B@, then @WARN: init line from the profile@ when the
--- profile's line was prepended. A renderer that exited nonzero: the
--- verdict line @FAIL: the renderer exited CODE on SRC@, then the
--- stderr's last lines, each indented by two spaces. The paths and the
--- stderr's lines are echoed lines, each control that would break a line
--- shown as @?@. From @flow.png@ at 2048 bytes with the profile's line
--- prepended the text is @OK: rendered flow.png 2048 B@, then @WARN: init
--- line from the profile@.
+-- OUT BYTES B@. A renderer that exited nonzero: the verdict line @FAIL:
+-- the renderer exited CODE on SRC@, then the stderr's last lines, each
+-- indented by two spaces. Under either verdict line, @WARN: init line
+-- from the profile@ when the profile's line was prepended, since the
+-- renderer read the source with it. The paths and the stderr's lines are
+-- echoed lines, each control that would break a line shown as @?@. From
+-- @flow.png@ at 2048 bytes with the profile's line prepended the text is
+-- @OK: rendered flow.png 2048 B@, then @WARN: init line from the
+-- profile@.
 renderDiagram :: RenderReport -> Text
 renderDiagram report = T.unlines $ case report.outcome of
     Rendered rendered ->
         ("OK: rendered " <> plainText (T.pack rendered.output) <> " " <> showText rendered.bytes <> " B")
-            : ["WARN: init line from the profile" | report.initLine == FromProfile]
+            : initLineWarning
     RendererFailed failed ->
         ( "FAIL: the renderer exited "
             <> showText failed.exitCode.unNonZeroExit
             <> " on "
             <> plainText (T.pack report.source)
         )
-            : map (("  " <>) . plainText) failed.stderrTail
+            : initLineWarning
+                <> map (("  " <>) . plainText) failed.stderrTail
+  where
+    initLineWarning = ["WARN: init line from the profile" | report.initLine == FromProfile]
 
 
 -- | Why @diagram render@ stopped, for the command's text and the scratch

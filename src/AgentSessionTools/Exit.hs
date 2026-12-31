@@ -29,12 +29,15 @@ data Exit
       -- a deletion or a fast-forward git declined (@pr finish@). For
       -- @mutate@: a mutant
       -- that survived, was flaky or was untested, or an unmutated run
-      -- that failed.
+      -- that failed. For @diagram render@: the renderer exited nonzero.
       SubjectFailed
-    | -- | The call or the profile is what to fix: a usage or profile error,
-      -- an allow entry naming a path that is not a tracked file the scan
-      -- reads, or a call naming a pull request GitHub does not have; a
-      -- read may have run, nothing was written.
+    | -- | The call or the profile is what to fix: a usage or profile error
+      -- (a profile missing the table a command needs among them), an
+      -- allow entry naming a path that is not a tracked file the scan
+      -- reads, a call naming a pull request GitHub does not have, or a
+      -- file the call names that is not there (@mutate@'s mutants file,
+      -- @diagram render@'s source); a read may have run, nothing was
+      -- written.
       UsageError
     | -- | Refused before any write, by a pre-check or by GitHub's own
       -- refusal; the message names the next command when one exists.
@@ -48,7 +51,8 @@ data Exit
       -- a failure after a tick or a local write (@pr finish@), a
       -- worktree's file restored after a mutant read back otherwise,
       -- in bytes or in kind, or could not be read back, or a file the
-      -- run removed is still there (@mutate@).
+      -- run removed is still there (@mutate@), or an image absent, empty
+      -- or unread after the renderer's zero exit (@diagram render@).
       ReadBackDiffers
     | -- | The tool could not reach or read: GitHub, the network, a file
       -- it was told to read, or a git call or a program it could not run
@@ -58,7 +62,9 @@ data Exit
       -- @mutate@, the worktree's root read ran and named another root,
       -- so the path is no worktree of this checkout and the suite's git
       -- calls there would reach that other checkout, which nothing of
-      -- the tool's can mend.
+      -- the tool's can mend; or, for @diagram render@, the source the
+      -- disk would not read, a scratch file it would not write, or the
+      -- renderer not started.
       Unreachable
     deriving stock (Eq, Show, Bounded, Enum)
 

@@ -141,9 +141,11 @@ tests =
                 renderExit report @?= SubjectFailed
                 let text = renderDiagram report
                 assertVerdictAscii text
-                -- The tail's lines indented, the escape folded to ? and the tab kept.
+                -- The WARN line after the verdict, since the profile's line was prepended before the renderer
+                -- read the source; then the tail's lines indented, the escape folded to ? and the tab kept.
                 T.lines text
                     @?= "FAIL: the renderer exited 1 on docs/flow.mmd"
+                        : "WARN: init line from the profile"
                         : map (("  " <>) . T.replace "\ESC" "?") failedTail
                 assertContains "  Parse error:\tbad ?arrow\n" text
         , testCase "the image absent after the renderer's zero exit stops, exit 5, naming it and the scratch dir" $
@@ -205,6 +207,13 @@ tests =
             ]
                 @?= [ (InSource, ["OK: rendered docs/flow.png 8 B"])
                     , (FromProfile, ["OK: rendered docs/flow.png 8 B", "WARN: init line from the profile"])
+                    ]
+        , testCase "every init line through the text form of a renderer's failure: the profile's adds the WARN line" $
+            [ (initLine, take 2 $ T.lines $ renderDiagram $ failedWith initLine)
+            | initLine <- [minBound .. maxBound]
+            ]
+                @?= [ (InSource, failedVerdict : map ("  " <>) (take 1 failedTail))
+                    , (FromProfile, [failedVerdict, "WARN: init line from the profile"])
                     ]
         , testCase "the exit list of render's help is the one its reports and errors end with, both ways, but 2 and 6" $
             filter (`notElem` [UsageError, Unreachable]) (nub everyExit) @?= map fst renderExitHelp
@@ -346,6 +355,16 @@ failedReport =
                     , stderrTail = failedTail
                     }
         }
+
+
+-- | The failed report with its init line's source changed.
+failedWith :: InitLine -> RenderReport
+failedWith initLine = RenderReport {source, initLine, outcome = failedReport.outcome}
+
+
+-- | The failed report's verdict line.
+failedVerdict :: Text
+failedVerdict = "FAIL: the renderer exited 1 on docs/flow.mmd"
 
 
 -- | One error of each kind, in the order the enumeration case states

@@ -265,8 +265,9 @@ knownLongLines =
 -- are the 33rd and 34th, since a render is a subject of its own (an
 -- image from a source file), a field of no existing command's report,
 -- and the group's word keeps the design's later diagram commands under
--- one listing (the entry of @docs/agents/decisions.md@ that adds
--- @diagram render@ holds the case). Past this,
+-- one listing (the entry "@diagram render@ prepares the source with the
+-- profile's init line, runs the renderer as an argv and reads the output
+-- back" in @docs/agents/decisions.md@ holds the case). Past this,
 -- the change that crosses it retires or merges a word where an agent
 -- loses nothing by it, else raises this constant with the agent's case
 -- in its entry (the entry "The command-word and flag budgets are decided
@@ -283,8 +284,10 @@ commandWordBudget = 34
 -- flag. @diagram render@'s @-o OUT@ (@--output@) is the 17th, since it
 -- is the renderer's own flag, which an agent that knows the renderer
 -- already types, and a second positional path after @SRC@ would read as
--- a second source (the entry of @docs/agents/decisions.md@ that adds
--- @diagram render@ holds the case). Past this, the change that crosses it retires or
+-- a second source (the entry "@diagram render@ prepares the source with
+-- the profile's init line, runs the renderer as an argv and reads the
+-- output back" in @docs/agents/decisions.md@ holds the case). Past this,
+-- the change that crosses it retires or
 -- merges a flag where an agent loses nothing by it, else raises this
 -- constant with the agent's case in its entry (the entry "The
 -- command-word and flag budgets are decided by the change that crosses

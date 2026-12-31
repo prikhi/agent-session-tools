@@ -56,22 +56,19 @@ renderNode =
             { name = renderWord
             , summary = "Render a Mermaid source in the owner's style; read the image back"
             , help =
-                "Run it before a diagram is uploaded to a tracker or a document. SRC is a Mermaid source, a path "
-                    <> "from the current directory. When SRC's first non-blank line does not start with %%{init:, "
-                    <> "the profile's [diagram] init line (the owner's style) is prepended, and a WARN line says "
-                    <> "so. The prepared source and the profile's puppeteer config are written under the scratch "
-                    <> "dir (State files, below), and the profile's [diagram] renderer (mmdc on the PATH when the "
-                    <> "key is absent) runs on them with -i, -o and -p, never through a shell. OUT is read back "
-                    <> "after the renderer's zero exit: OK names it and its size; a nonzero exit prints FAIL and "
-                    <> "the last 20 lines of the renderer's stderr. Exits 2 when SRC is not there or the profile has "
-                    <> "no [diagram] table; 6 when SRC could not be read, a scratch file not written, or the "
-                    <> "renderer not started. --profile NAME names the profile, else the checkout's is used."
+                "Run it before a diagram is uploaded. SRC is the Mermaid source's path. When its first non-blank "
+                    <> "line does not start with %%{init:, the profile's [diagram] init line is prepended and a WARN "
+                    <> "line says so. The prepared source and the profile's puppeteer config are written under the "
+                    <> "scratch dir, and the profile's [diagram] renderer (mmdc when the key is absent) runs on them "
+                    <> "with -i, -o and -p. OUT is read back after a zero exit: OK names it and its size; a nonzero "
+                    <> "exit prints FAIL and the renderer's last 20 stderr lines. Exits 2 when SRC is not there or "
+                    <> "the profile has no [diagram] table; 6 when SRC could not be read, a scratch file not written "
+                    <> "or the renderer not started."
             , exits = renderExitHelp
             , requests = renderRequests
             , stateFiles =
-                "none; the scratch dir <state dir>/diagrams (the state dir doctor's state dir line prints) holds "
-                    <> "the prepared source and the puppeteer config, written over by each run, so a render can be "
-                    <> "run again by hand"
+                "none; the scratch dir <state dir>/diagrams holds the prepared source and the puppeteer config, "
+                    <> "written over by each run"
             , start = RenderLine {source = Nothing, output = Nothing}
             , flags =
                 [ valued
@@ -137,10 +134,7 @@ renderRequests = 0
 -- would not read, a scratch file not written or a renderer not started.
 renderExitHelp :: [(Exit, String)]
 renderExitHelp =
-    [ (Done, "rendered: OUT written by the renderer and read back, its size printed")
-    ,
-        ( SubjectFailed
-        , "the renderer exited nonzero (the diagram's own fault; the last 20 lines of its stderr are printed)"
-        )
+    [ (Done, "rendered: OUT written and read back, its size printed")
+    , (SubjectFailed, "the renderer exited nonzero (the diagram's own fault; its last 20 stderr lines are printed)")
     , (ReadBackDiffers, "the renderer exited 0 and OUT is absent, empty or could not be read back")
     ]
