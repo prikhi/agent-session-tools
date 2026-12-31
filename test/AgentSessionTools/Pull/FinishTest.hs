@@ -106,6 +106,7 @@ import AgentSessionTools.GitHub.Effect.IssueWrites (replaceIssueBodyRequests, ru
 import AgentSessionTools.GitHub.Effect.Issues (getIssueRequests)
 import AgentSessionTools.GitHub.Effect.Pulls (getPullWithMergeRequests)
 import AgentSessionTools.GitHub.Failure (ApiFailure (..))
+import AgentSessionTools.GitHub.Failure.Challenge (Challenge (..), ChallengeReply (..))
 import AgentSessionTools.GitHub.Fake (runIssueWritesFake, runIssuesFake, runPullsFake)
 import AgentSessionTools.GitHub.Issue (Issue (..), IssueNumber (..))
 import AgentSessionTools.GitHub.Pull (PullHead (..), PullHeadRepository (..), PullMergeState (..), PullWithMerge (..))
@@ -1354,7 +1355,7 @@ textTests =
             cases =
                 [ (PullFinishGitHubUnread (NotFound $ apiPath ["repos"]), UsageError, "GitHub could not be read")
                 ,
-                    ( PullFinishTickWriteFailed TickWriteData {issue = IssueNumber 34, failure = Challenged}
+                    ( PullFinishTickWriteFailed TickWriteData {issue = IssueNumber 34, failure = tickRefusal}
                     , Refused
                     , "GitHub refused the write of issue #34's ticks; nothing of it was written"
                     )
@@ -1437,7 +1438,12 @@ finishOn held input = case input.mode of
 -- | Issue 34's write refused as a 401 or 403 would; any other call
 -- answers.
 refusedTick :: FakeCall -> Maybe ApiFailure
-refusedTick call = if call == ReplacedIssueBody (IssueNumber 34) then Just Challenged else Nothing
+refusedTick call = if call == ReplacedIssueBody (IssueNumber 34) then Just tickRefusal else Nothing
+
+
+-- | GitHub's refusal of a write as a 403 gives it, with no words.
+tickRefusal :: ApiFailure
+tickRefusal = Challenged Challenge {how = Forbidden, said = Nothing}
 
 
 -- | What a run of the finish answers.
