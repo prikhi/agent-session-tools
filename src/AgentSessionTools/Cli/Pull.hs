@@ -1,13 +1,16 @@
-{- | The @pr@ group's specs: @open@, @ready@, @body@, @files@ and
-@update@, each with its summary, its help, its exit list and its request
-count (both
+{- | The @pr@ group's specs: @open@, @ready@, @body@, @files@, @update@
+and @finish@, each with its summary, its help, its exit list and its
+request count (both
 in "AgentSessionTools.Cli.Internal.PullCounts", re-exported here;
-@update@'s help in "AgentSessionTools.Cli.Internal.PullUpdate"); each
+@update@'s help in "AgentSessionTools.Cli.Internal.PullUpdate",
+@finish@'s and its line in "AgentSessionTools.Cli.Internal.PullFinish"); each
 command's words as one text ('openCommand', 'readyCommand',
-'bodyCommand', 'filesCommand', 'updateCommand'; 'openCommandWords', the
+'bodyCommand', 'filesCommand', 'updateCommand', 'finishCommand'; 'openCommandWords', the
 words of @pr open@ as a list); the state file @open@ and @body@ keep, as
 their helps name it ('pullStateFileHelp'); and the state file @update@
-keeps, as its help names it ('updateStateFileHelp'). The choices here:
+keeps, as its help names it ('updateStateFileHelp'); and the dir
+@finish@'s copies go under, as its help names it ('finishCopiesHelp',
+re-exported). The choices here:
 @--title@ parses at the command line (one line, trimmed, not empty:
 'parseTitle' is the rule); @N@ goes through the shared pull number
 argument, and @update@'s @N...@ are its rest argument, as @watch@'s
@@ -24,12 +27,14 @@ module AgentSessionTools.Cli.Pull
     , bodyCommand
     , filesCommand
     , updateCommand
+    , finishCommand
     , openRequests
     , readyRequests
     , bodyRequests
     , bodyCurrentRequests
     , filesRequests
     , updateRequests
+    , finishRequests
     , pullStateFileHelp
     , updateStateFileHelp
     , openExitHelp
@@ -37,6 +42,8 @@ module AgentSessionTools.Cli.Pull
     , bodyExitHelp
     , filesExitHelp
     , updateExitHelp
+    , finishExitHelp
+    , finishCopiesHelp
     ) where
 
 import Data.Bifunctor (first)
@@ -52,6 +59,8 @@ import AgentSessionTools.Cli.Internal.PullCounts
     , bodyRequests
     , filesExitHelp
     , filesRequests
+    , finishExitHelp
+    , finishRequests
     , openExitHelp
     , openRequests
     , readyExitHelp
@@ -59,6 +68,7 @@ import AgentSessionTools.Cli.Internal.PullCounts
     , updateExitHelp
     , updateRequests
     )
+import AgentSessionTools.Cli.Internal.PullFinish (finishCopiesHelp, finishSpec)
 import AgentSessionTools.Cli.Internal.PullLine
     ( BodyLine (..)
     , FilesLine (..)
@@ -99,12 +109,12 @@ import AgentSessionTools.GitHub.Write (WriteMode (..))
 import AgentSessionTools.Pull.Types (bodyLimit, currentBodyShown)
 
 
--- | @pr@: the five commands.
+-- | @pr@: the six commands.
 pr :: Node
 pr =
     group
         prWord
-        "Open, ready, rewrite or update a pull request; list its files"
+        "Open, ready, rewrite, update, finish a pull request; its files"
         ( "A pull request opened, marked ready or given a new body only after the pre-checks (for open and body: "
             <> "no private term of any profile and no attribution trailer in the text, the body's size, its "
             <> "paragraphs one line each; for open, also the branch pushed and no scratch file (a session's own "
@@ -116,11 +126,12 @@ pr =
             <> "Typical use: pr open "
             <> "--title T --body FILE after the push; pr ready N when a draft is ready for review; pr body N "
             <> "--current then pr body N FILE to replace a body; pr files N before writing a body that lists the "
-            <> "files; pr update N, twice, when watch prints a behind or a CONFLICTING item. One command's flags: "
-            <> "pr COMMAND --help."
+            <> "files; pr update N, twice, when watch prints a behind or a CONFLICTING item; pr finish N after the "
+            <> "merge, where pull request N's body names each box of issue M it completed in an item \"- Ticks: #M "
+            <> "opening words\". One command's flags: pr COMMAND --help."
         )
-        "give a command (open, ready, body, files, update)"
-        [open, ready, body, files, update]
+        "give a command (open, ready, body, files, update, finish)"
+        [open, ready, body, files, update, finishSpec finishWord]
 
 
 -- | The group's word.
@@ -189,6 +200,16 @@ updateCommand = prCommand updateWord
 -- | @update@'s word.
 updateWord :: String
 updateWord = "update"
+
+
+-- | @pr finish@ as one text, the form the stop lines name a command in.
+finishCommand :: Text
+finishCommand = prCommand finishWord
+
+
+-- | @finish@'s word.
+finishWord :: String
+finishWord = "finish"
 
 
 -- | @pr open --title T --body FILE [--base B] [--draft] [--dry-run]@.

@@ -221,5 +221,11 @@ terms = []
 # origin/<base> and deepening a shallow clone (a mistyped base needs
 # fixing instead; a clone still shallow after the fetch, or a branch with
 # no history shared with the base, takes the way out `scan --help`
-# points to). An empty list checks nothing.
+# points to). `pr finish` takes the same files as a session's own drafts
+# in a merged pull request's linked worktree: each untracked or ignored
+# file a pattern names is copied to finished/<pr>/ under the state dir
+# and removed before the worktree is; any other untracked file refuses
+# the finish, and with no [scratch] table every untracked file does. An
+# empty list checks nothing for scan and pr open, and counts as no
+# [scratch] table for pr finish: every untracked file refuses.
 patterns = ["msg*.txt", "*.patch", "review.diff"]

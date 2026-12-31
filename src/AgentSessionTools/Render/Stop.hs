@@ -12,7 +12,8 @@ removes by hand a file the tool could not remove or use. @ps@'s builder
 is "AgentSessionTools.Render.Stop.Ps",
 the @checks@ commands' "AgentSessionTools.Render.Stop.Checks", the @pr@
 commands' "AgentSessionTools.Render.Stop.Pull" (@update@'s
-"AgentSessionTools.Render.Stop.PullUpdate"), the @transcript@ commands'
+"AgentSessionTools.Render.Stop.PullUpdate", @finish@'s
+"AgentSessionTools.Render.Stop.PullFinish"), the @transcript@ commands'
 "AgentSessionTools.Render.Stop.Transcript", the @census@ commands'
 "AgentSessionTools.Render.Stop.Census", @commit@'s
 "AgentSessionTools.Render.Stop.Commit" and @mutate@'s

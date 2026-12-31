@@ -1,9 +1,12 @@
 {- | The @pr@ group's counts: each command's request count per run
 ('openRequests', 'readyRequests', 'bodyRequests',
-'bodyCurrentRequests', 'filesRequests', 'updateRequests') and its exit
-list with what each exit means there ('openExitHelp', 'readyExitHelp',
-'bodyExitHelp', 'filesExitHelp', 'updateExitHelp'), which the specs of
-"AgentSessionTools.Cli.Pull" print and re-export, and the suite ties
+'bodyCurrentRequests', 'filesRequests', 'updateRequests',
+'finishRequests') and its exit list with what each exit means there
+('openExitHelp', 'readyExitHelp', 'bodyExitHelp', 'filesExitHelp',
+'updateExitHelp', 'finishExitHelp'), which the specs print (those of
+"AgentSessionTools.Cli.Pull", and @finish@'s in
+"AgentSessionTools.Cli.Internal.PullFinish"), which
+"AgentSessionTools.Cli.Pull" re-exports, and which the suite ties
 to the fakes' call counts and to the reports' exits. A name ending in
 @Requests@ is a request count, the effects' convention.
 -}
@@ -14,21 +17,27 @@ module AgentSessionTools.Cli.Internal.PullCounts
     , bodyCurrentRequests
     , filesRequests
     , updateRequests
+    , finishRequests
     , openExitHelp
     , readyExitHelp
     , bodyExitHelp
     , filesExitHelp
     , updateExitHelp
+    , finishExitHelp
     ) where
 
 import AgentSessionTools.Exit (Exit (..))
 import AgentSessionTools.Git (fetchBranchesRequests)
 import AgentSessionTools.Git.Push (pushBranchRequests)
+import AgentSessionTools.Git.Worktree (fetchPullRefsRequests)
 import AgentSessionTools.GitHub.Effect.Activity (getBranchesRequests)
+import AgentSessionTools.GitHub.Effect.IssueWrites (replaceIssueBodyRequests)
+import AgentSessionTools.GitHub.Effect.Issues (getIssueRequests)
 import AgentSessionTools.GitHub.Effect.PullWrites (createPullRequests, markReadyRequests, replaceBodyRequests)
 import AgentSessionTools.GitHub.Effect.Pulls
     ( getFilesRequests
     , getPullRequests
+    , getPullWithMergeRequests
     , listMyOpenPullsRequests
     , listOpenPullsFromHeadRequests
     )
@@ -75,6 +84,19 @@ filesRequests = getFilesRequests 1
 -- named adds the search, one request per 100 open pull requests.
 updateRequests :: Int
 updateRequests = getBranchesRequests + fetchBranchesRequests + pushBranchRequests
+
+
+-- | The requests one @finish@ run makes with one pull request ticking
+-- one issue: the pull request's read, the fetch (the git call that asks
+-- GitHub), the issue's read, its write and its read-back. Each further
+-- pull request adds its read; each further issue ticked adds its read,
+-- its write and its read-back, an issue whose ticks are all present its
+-- read alone; under @--dry-run@ an issue's write and read-back make
+-- none; an issue a body names after @Part of@ is not read, so it adds
+-- no request.
+finishRequests :: Int
+finishRequests =
+    getPullWithMergeRequests + fetchPullRefsRequests + getIssueRequests + replaceIssueBodyRequests + getIssueRequests
 
 
 -- | @open@'s exits with what each means here: every exit
@@ -153,6 +175,34 @@ updateExitHelp =
             <> "failure does): the stop line names every write made; check by hand the worktree's HEAD against "
             <> "origin/<head> and the state file; the next call fetches again and shows again when a tip or HEAD "
             <> "moved, else it merges or pushes on the show already saved"
+        )
+    ]
+
+
+-- | @finish@'s exits with what each means here: every exit
+-- 'AgentSessionTools.Pull.Finish.Types.pullFinishExit',
+-- 'AgentSessionTools.Pull.Finish.Types.pullFinishRefusalExit' and
+-- 'AgentSessionTools.Pull.Finish.Types.pullFinishErrorExit' produce,
+-- beyond the usage and unreachable exits every command shares, is in
+-- this list.
+finishExitHelp :: [(Exit, String)]
+finishExitHelp =
+    [ (Done, "every pull request closed out, or, under --dry-run, its plan printed with no failed proof or held base")
+    ,
+        ( SubjectFailed
+        , "a proof failed or could not be read, the base could not move, something other than the run moved"
+            <> " its head, or git exited nonzero on a write, the earlier writes standing: the pull request's line of"
+            <> " the report says which"
+        )
+    ,
+        ( Refused
+        , "a pre-check refused, nothing written; or GitHub refused the first issue write, nothing written but the"
+            <> " fetch's remote-tracking refs and FETCH_HEAD"
+        )
+    ,
+        ( ReadBackDiffers
+        , "a write made, then a read or a write that could not be made or read back: the stop line names every"
+            <> " write made; a dry run never exits so"
         )
     ]
 

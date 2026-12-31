@@ -9,10 +9,11 @@ options record (the number and the scope; the number and the job, if
 named; the number, the job and whether to post); @watch@ with an
 options record (the numbers, the window's start if given, and the wait
 with its bound and rule when asked); @pr open@, @ready@, @body@,
-@files@ and @update@ each with an options record (the title, the body
-file, the base if given, the readiness and whether to post; the number
-and whether to post; the number and where the body comes from; the
-number; the numbers);
+@files@, @update@ and @finish@ each with an options record (the title,
+the body file, the base if given, the readiness and whether to post; the
+number and whether to post; the number and where the body comes from;
+the number; the numbers and whether to merge and push; the numbers, one
+at least, and whether to write);
 @transcript usage@ and @turns@ each with an options record (the session;
 the session, the time floor if given and how many newest turns if
 given); @census scripts@ and @commands@ each with an options record
@@ -40,11 +41,13 @@ module AgentSessionTools.Cli.Types
     , BodyOptions (..)
     , FilesOptions (..)
     , UpdateOptions (..)
+    , PullFinishOptions (..)
     , Parsed (..)
     , CommandLineError (..)
     , commandLineErrorExit
     ) where
 
+import Data.List.NonEmpty (NonEmpty)
 import Data.Time (UTCTime)
 
 import AgentSessionTools.Census.Types (CommandsOptions, ScriptsOptions)
@@ -143,6 +146,10 @@ data Command
       -- branch in its worktree and pushed, after what the base gained was
       -- shown.
       PullUpdate UpdateOptions
+    | -- | @pr finish N... [--dry-run]@: each merged pull request closed
+      -- out in this checkout, the boxes its body names ticked in any
+      -- number of issues.
+      PullFinish PullFinishOptions
     | -- | @transcript usage SESSION@: a session's tokens and cost per
       -- model, and each subagent's tokens and cost beneath it.
       TranscriptUsage UsageOptions
@@ -294,6 +301,16 @@ data UpdateOptions = UpdateOptions
     -- ^ The pull requests named; none for the logged-in user's open ones.
     , mode :: WriteMode
     -- ^ Merge and push, or report the merges and pushes under @--dry-run@.
+    }
+    deriving stock (Eq, Show)
+
+
+-- | What @pr finish@ takes: @N...@ and @--dry-run@.
+data PullFinishOptions = PullFinishOptions
+    { numbers :: NonEmpty PullNumber
+    -- ^ The pull requests named, one at least.
+    , mode :: WriteMode
+    -- ^ Write, or report the plan and the requests under @--dry-run@.
     }
     deriving stock (Eq, Show)
 

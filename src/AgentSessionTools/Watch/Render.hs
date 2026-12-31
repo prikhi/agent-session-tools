@@ -1,8 +1,10 @@
 {- | The text of the @watch@ report: the verdict from the report's own
 ending ('WatchEnding') and counts, then per pull request a heading and
 one line per item in time order, a body as an indented block under its
-line, cut at 'bodyCutLength', and @pr update N@ as the next command
-after an item that names it; after a wait that ended on its bound, the
+line, cut at 'bodyCutLength', and the next command after an item that
+names it (@pr update N@ after a @behind@ item or a @mergeable@ item
+reading @CONFLICTING@, @pr finish N@ after a @merged@ item); after a wait
+that ended on its bound, the
 next command. The tool's own words are ASCII; a login, a title, a path,
 a check's name, a url and a body, which it echoes, keep their characters,
 folded by 'plainText' (a control that would break a line is shown as
@@ -32,7 +34,7 @@ import AgentSessionTools.GitHub.Types
     , reviewStateName
     )
 import AgentSessionTools.Profile (ProfileName)
-import AgentSessionTools.Pull.Failure (pullUpdateNext)
+import AgentSessionTools.Pull.Failure (pullFinishNext, pullUpdateNext)
 import AgentSessionTools.Render.Conversation (bodyLines, resolutionWords, siteWords, wholeSeconds)
 import AgentSessionTools.Text (count, plainText, showText)
 import AgentSessionTools.Watch.Types
@@ -67,13 +69,14 @@ import AgentSessionTools.Watch.Types
 -- TITLE@, then one line per item ('itemLines'), the kind column as wide
 -- as the longest kind word in the report, each @behind@ item and each
 -- @mergeable@ item reading @CONFLICTING@ followed by its own next line,
--- @pr update N@ under the profile ('itemNext'). After a wait that ended
--- on its bound, the next command on its own line resumes the same wait:
--- @watch [N...] --wait@ on the numbers the call named, with the call's
--- @--bound@ and @--wake all@ when it gave them, under the profile
--- ('watchWaitSetNext'). From a report of one new comment by
--- @example-user@ at 09:10 on pull request 7 titled @Add it@, saying
--- @Done.@, the text is @OK: 1 item on 1 pull request since ...@,
+-- @pr update N@ under the profile, and each @merged@ item by @pr finish
+-- N@ ('itemNext'). After a wait that ended on its bound, the next command
+-- on its own line resumes the same wait: @watch [N...] --wait@ on the
+-- numbers the call named, with the call's @--bound@ and @--wake all@ when
+-- it gave them, under the profile ('watchWaitSetNext'). From a report of
+-- one new comment by @example-user@ at 09:10 on pull request 7 titled
+-- @Add it@, saying @Done.@, the text is @OK: 1 item on 1 pull request
+-- since ...@,
 -- @== #7 Add it@, the comment's line and @    Done.@.
 renderWatch :: Maybe ProfileName -> [PullNumber] -> WaitMode -> WatchReport -> Text
 renderWatch profile numbers mode report = T.unlines $ verdict : concatMap pullLines report.pulls <> nextLines
@@ -155,9 +158,12 @@ itemLines kindWidth item = line : bodyBlock
 
 -- | The next command an item names: for a @behind@ item, and for a
 -- @mergeable@ item reading @CONFLICTING@, @pr update N@ under the profile
--- ('pullUpdateNext'), which brings the base into the branch; for any
+-- ('pullUpdateNext'), which brings the base into the branch; for a
+-- @merged@ item, @pr finish N@ under the profile ('pullFinishNext'),
+-- which closes the merged pull request out in this checkout; for any
 -- other item, none. From pull request 7, no profile and a @behind@ item,
--- @agent-session-tools pr update 7@.
+-- @agent-session-tools pr update 7@; from a @merged@ item,
+-- @agent-session-tools pr finish 7@.
 itemNext :: Maybe ProfileName -> PullNumber -> NewsEvent -> Maybe NextCommand
 itemNext profile number = \case
     PullBehind _ -> Just $ pullUpdateNext profile number
@@ -172,7 +178,7 @@ itemNext profile number = \case
     HeadMoved _ -> Nothing
     ChecksChanged _ -> Nothing
     PullClosed _ -> Nothing
-    PullMerged _ -> Nothing
+    PullMerged _ -> Just $ pullFinishNext profile number
     PullReopened _ -> Nothing
 
 

@@ -99,6 +99,7 @@ import AgentSessionTools.Cli.Pull
     , bodyRequests
     , filesExitHelp
     , filesRequests
+    , finishExitHelp
     , openExitHelp
     , openRequests
     , pullStateFileHelp
@@ -136,6 +137,7 @@ import AgentSessionTools.GitHub.Effect.PullWrites (runPullWritesDryRun)
 import AgentSessionTools.GitHub.Effect.Pulls (Pulls, getFilesRequests, pullFilesPath, pullsPath)
 import AgentSessionTools.GitHub.Failure (ApiFailure (..), RejectedCode (..), RejectedError (..), RejectedWrite)
 import AgentSessionTools.GitHub.Fake (runPullWritesFake, runPullsFake)
+import AgentSessionTools.GitHub.Issue (IssueNumber (..))
 import AgentSessionTools.GitHub.Pull (FileStatus (..), PullFile, PullHead (..), PullRequest (..), PullState (..), Title)
 import AgentSessionTools.GitHub.Types
     ( Branch
@@ -157,6 +159,7 @@ import AgentSessionTools.Process (ProcessFailure (..))
 import AgentSessionTools.Pull.Body (BodyInput (..), CurrentInput (..), currentBody, replacePullBody)
 import AgentSessionTools.Pull.Failure (PullError (..), pullErrorExit)
 import AgentSessionTools.Pull.Files (FilesInput (..), listFiles)
+import AgentSessionTools.Pull.Finish.Types qualified as Finish
 import AgentSessionTools.Pull.Open (OpenInput (..), openBase, openPull)
 import AgentSessionTools.Pull.Ready (ReadyInput (..), readyPull)
 import AgentSessionTools.Pull.State (SavedBody (..), pullStateCodec, pullStateFile, updateStateFile)
@@ -764,6 +767,46 @@ lawTests =
                         }
                 ]
         map exitCode updateExits @?= map (exitCode . fst) updateExitHelp
+    , testCase "finish's exits are its help's list, both ways: done, kept, a refusal, a failure after a write" $ do
+        -- Pull.FinishTest runs the command to each of these; a failure before any write is the universal 2 or
+        -- 6, or 3 for GitHub refusing the first issue write, which the refusal's 3 stands for here.
+        let commit = fullSha "d1"
+            entry outcome =
+                Finish.PullFinishEntry
+                    { number = PullNumber 7
+                    , base = branch "main"
+                    , head = branch "topic"
+                    , mergeProof = Finish.MergeOnBase commit
+                    , branchProof = Finish.BranchCarried commit
+                    , worktree = Finish.NoWorktree
+                    , copies = Nothing
+                    , ignored = []
+                    , baseMove = Finish.BaseUnchanged commit
+                    , remoteHead = Finish.HeadGone
+                    , outcome
+                    }
+            report outcome =
+                Finish.PullFinishReport
+                    { mode = Post
+                    , mainCheckout = "/w"
+                    , pulls = entry outcome :| []
+                    , issueTicks = []
+                    , partOfWithoutTicks = []
+                    , workingDirectoryRemoved = False
+                    }
+            finishExits =
+                [ Finish.pullFinishExit $ report Finish.OutcomeDone
+                , Finish.pullFinishExit $ report $ Finish.OutcomeKept Finish.KeptByMergeProof
+                , Finish.pullFinishRefusalExit $
+                    Finish.PullFinishRefusedPull {number = PullNumber 7, refusal = Finish.PullStillOpen} :| []
+                , Finish.pullFinishErrorExit
+                    Finish.PullFinishError
+                        { failure = Finish.PullFinishTickReadBack $ IssueNumber 34
+                        , writes = [Finish.TicksWritten $ IssueNumber 34]
+                        , cd = Nothing
+                        }
+                ]
+        map exitCode finishExits @?= map (exitCode . fst) finishExitHelp
     , testCase "update's state file in the help is the path rule's: updates/<pr>.json under the state dir" $ do
         let held = updateStateFile (StateDir "/s") (PullNumber 7)
         held @?= "/s/updates/7.json"

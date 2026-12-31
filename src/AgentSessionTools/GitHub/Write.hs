@@ -32,8 +32,9 @@ import AgentSessionTools.GitHub.Types (ApiPath, renderApiPath)
 -- it installs the one that sends nothing, so nothing posts whatever the
 -- command does. A local write with no interpreter of its own is the
 -- command's to skip on the mode: @pr update@ skips its merges and state
--- files and still runs its fetch, which writes the remote-tracking refs
--- and @FETCH_HEAD@.
+-- files, and @pr finish@ its copies, removals, switches, deletions and
+-- base moves; each still runs its fetch, which writes the
+-- remote-tracking refs and @FETCH_HEAD@.
 data WriteMode
     = -- | Record nothing and read nothing back; the interpreter installed
       -- with it posts nothing: a pull write answers the request it would

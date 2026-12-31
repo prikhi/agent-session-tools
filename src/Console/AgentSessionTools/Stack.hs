@@ -3,9 +3,11 @@ runs on 'LocalStack': git over the real programs, the real disk, the
 wall clock and stderr logging; the gate's supervisor runs the same stack
 with the log's events dropped, since its stderr is the gate's log. A
 GitHub command runs on 'GitHubStack': the same, with the pull-request,
-activity and workflow-run reads and the run and pull writes over the
-client the wiring built with the token, and git's push; under
-@--dry-run@ the writes post nothing and the push runs nothing. A command asks only for the effects it uses; running
+activity, workflow-run and issue reads and the run, pull and issue
+writes over the client the wiring built with the token, git's push, and
+git's close-out of a merged pull request; under @--dry-run@ the writes
+post nothing, the push runs nothing and the close-out writes nothing but
+its fetch's remote-tracking refs and @FETCH_HEAD@. A command asks only for the effects it uses; running
 it here gives it no more than its own constraints allow.
 -}
 module Console.AgentSessionTools.Stack
@@ -24,8 +26,11 @@ import AgentSessionTools.Clock (Clock, runClockIO)
 import AgentSessionTools.Files (Files, runFilesIO)
 import AgentSessionTools.Git (Git, runGitProcess)
 import AgentSessionTools.Git.Push (GitPush, runGitPushFor)
+import AgentSessionTools.Git.Worktree (GitWorktree, runGitWorktreeProcess)
 import AgentSessionTools.GitHub.Client (Client)
 import AgentSessionTools.GitHub.Effect.Activity (Activity, runActivityGitHub)
+import AgentSessionTools.GitHub.Effect.IssueWrites (IssueWrites, runIssueWritesFor)
+import AgentSessionTools.GitHub.Effect.Issues (Issues, runIssuesGitHub)
 import AgentSessionTools.GitHub.Effect.PullWrites (PullWrites, runPullWritesFor)
 import AgentSessionTools.GitHub.Effect.Pulls (Pulls, runPullsGitHub)
 import AgentSessionTools.GitHub.Effect.RunWrites (RunWrites, runRunWritesFor)
@@ -52,7 +57,8 @@ runLocalSilent = runEff . runLogNowhere . runClockIO . runFilesIO . runProcessIO
 
 -- | The effects of a command that reads GitHub, and may post to it or
 -- push to it through git.
-type GitHubStack = GitPush : PullWrites : RunWrites : Runs : Activity : Pulls : LocalStack
+type GitHubStack =
+    GitWorktree : IssueWrites : Issues : GitPush : PullWrites : RunWrites : Runs : Activity : Pulls : LocalStack
 
 
 -- | Run a GitHub command's effects on the real machine, the reads and
@@ -71,7 +77,10 @@ runGitHubDryRun = runGitHubFor DryRun
 
 -- | The stack under the mode: every read real, each write effect's
 -- interpreter picked by the effect's own function ('runRunWritesFor',
--- 'runPullWritesFor', 'runGitPushFor'), so the wiring decides nothing.
+-- 'runPullWritesFor', 'runGitPushFor', 'runIssueWritesFor'), so the
+-- wiring decides nothing; the close-out's git runs as git always does,
+-- the command itself making no local write under @--dry-run@ but its
+-- fetch's remote-tracking refs and @FETCH_HEAD@.
 runGitHubFor :: WriteMode -> Client -> Eff GitHubStack a -> IO a
 runGitHubFor mode client =
     runLocal
@@ -81,3 +90,6 @@ runGitHubFor mode client =
         . runRunWritesFor mode client
         . runPullWritesFor mode client
         . runGitPushFor mode
+        . runIssuesGitHub client
+        . runIssueWritesFor mode client
+        . runGitWorktreeProcess

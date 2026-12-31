@@ -1,6 +1,7 @@
 {-# LANGUAGE TypeFamilies #-}
 
-{- | Reading pull requests: one by number, the logged-in user's open ones
+{- | Reading pull requests: one by number (whole, or read for its merge,
+with the merge commit and where its head is), the logged-in user's open ones
 (a search, paginated), a pull request's files (paginated), and the open
 ones from a head branch into a base (a paged listing that GitHub's
 filter keeps to one page). A function whose effects include 'Pulls' and
@@ -12,6 +13,7 @@ its entries' count), the paths ('pullPath', 'pullsPath',
 module AgentSessionTools.GitHub.Effect.Pulls
     ( Pulls (..)
     , getPull
+    , getPullWithMerge
     , listMyOpenPulls
     , getFiles
     , listOpenPullsFromHead
@@ -19,6 +21,7 @@ module AgentSessionTools.GitHub.Effect.Pulls
 
       -- * Requests per operation
     , getPullRequests
+    , getPullWithMergeRequests
     , listMyOpenPullsRequests
     , getFilesRequests
     , listOpenPullsFromHeadRequests
@@ -50,9 +53,10 @@ import AgentSessionTools.GitHub.Internal.Wire
     , decodePull
     , decodePullFile
     , decodePullSummary
+    , decodePullWithMerge
     , decodeSearchPage
     )
-import AgentSessionTools.GitHub.Pull (PullFile, PullRequest, PullSummary)
+import AgentSessionTools.GitHub.Pull (PullFile, PullRequest, PullSummary, PullWithMerge)
 import AgentSessionTools.GitHub.Types
     ( ApiPath
     , Branch (unBranch)
@@ -71,6 +75,8 @@ import AgentSessionTools.Log (Log)
 data Pulls :: Effect where
     -- | One pull request by number.
     GetPull :: Repository -> PullNumber -> Pulls m (Either ApiFailure PullRequest)
+    -- | One pull request by number, read for its merge.
+    GetPullWithMerge :: Repository -> PullNumber -> Pulls m (Either ApiFailure PullWithMerge)
     -- | The logged-in user's open pull requests of the repository.
     ListMyOpenPulls :: Repository -> Pulls m (Either ApiFailure [PullSummary])
     -- | Every file a pull request changes.
@@ -86,6 +92,14 @@ type instance DispatchOf Pulls = Dynamic
 -- | One pull request by number.
 getPull :: (Pulls :> es) => Repository -> PullNumber -> Eff es (Either ApiFailure PullRequest)
 getPull repository number = send $ GetPull repository number
+
+
+-- | One pull request by number read for its merge: the commit GitHub
+-- put on the base for a merged one, the head and where its branch is,
+-- the base and the body. The by-number reads share 'pullPath' and differ
+-- by their decoder.
+getPullWithMerge :: (Pulls :> es) => Repository -> PullNumber -> Eff es (Either ApiFailure PullWithMerge)
+getPullWithMerge repository number = send $ GetPullWithMerge repository number
 
 
 -- | The logged-in user's open pull requests of the repository, as the
@@ -124,6 +138,7 @@ listOpenPullsFromHead repository headBranch base = send $ ListOpenPullsFromHead 
 runPullsGitHub :: (IOE :> es, Log :> es, Clock :> es) => Client -> Eff (Pulls : es) a -> Eff es a
 runPullsGitHub client = interpret_ $ \case
     GetPull repository number -> getOne client (pullPath repository number) [] decodePull
+    GetPullWithMerge repository number -> getOne client (pullPath repository number) [] decodePullWithMerge
     ListMyOpenPulls repository ->
         getPagesWith client searchPath [("q", myOpenPullsQuery repository)] decodeSearch (.items)
             <&> (>>= complete)
@@ -144,6 +159,12 @@ runPullsGitHub client = interpret_ $ \case
 -- | The requests one 'getPull' makes.
 getPullRequests :: Int
 getPullRequests = 1
+
+
+-- | The requests one 'getPullWithMerge' makes: the one read of the pull
+-- request, the path 'getPull' reads.
+getPullWithMergeRequests :: Int
+getPullWithMergeRequests = 1
 
 
 -- | The requests one 'listMyOpenPulls' makes for this many matches: one

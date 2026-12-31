@@ -2,11 +2,12 @@
 could not read, write or read back ('PullError'), with the exit
 function beside it, and the next commands a stop line or a report
 names, spelled in full with no placeholder (@pr body N FILE@, @pr body
-N --current@, @pr update N...@ and its dry run as JSON, under the
-profile the command named).
-@pr update@'s own error is in "AgentSessionTools.Pull.Update.Types".
-The refusal sums,
-each with its exit function beside it, are
+N --current@, @pr update N...@ and its dry run as JSON, @pr finish N@,
+under the profile the command named).
+@pr update@'s own error is in "AgentSessionTools.Pull.Update.Types",
+and @pr finish@'s error and refusals in
+"AgentSessionTools.Pull.Finish.Refusal". The refusal sums of @open@,
+@ready@ and @body@, each with its exit function beside it, are
 "AgentSessionTools.Pull.Types".
 -}
 module AgentSessionTools.Pull.Failure
@@ -20,6 +21,7 @@ module AgentSessionTools.Pull.Failure
     , pullUpdateNext
     , pullUpdateSetNext
     , pullUpdateDryRunJsonNext
+    , pullFinishNext
     ) where
 
 import Data.Foldable (toList)
@@ -129,6 +131,14 @@ pullUpdateSetNext profile numbers = pullCommandNext profile $ "update" : map num
 -- @agent-session-tools pr update 7 --dry-run --json@.
 pullUpdateDryRunJsonNext :: Maybe ProfileName -> PullNumber -> NextCommand
 pullUpdateDryRunJsonNext profile number = pullCommandNext profile ["update", numberText number, "--dry-run", "--json"]
+
+
+-- | The next command that closes out a merged pull request in this
+-- checkout: @agent-session-tools pr finish N@, under the profile when
+-- one was named. From no profile and pull request 7 it is
+-- @agent-session-tools pr finish 7@.
+pullFinishNext :: Maybe ProfileName -> PullNumber -> NextCommand
+pullFinishNext profile number = pullCommandNext profile ["finish", numberText number]
 
 
 -- | A pr command as the agent runs it: the tool, @--profile NAME@ when

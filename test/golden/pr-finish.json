@@ -1,0 +1,65 @@
+{
+  "workingDirectoryRemoved": true,
+  "issueTicks": [
+    {
+      "issue": 34,
+      "ticks": [
+        {
+          "line": "- [ ] Tick the box it finished\r",
+          "lineNumber": 4,
+          "pull": 7,
+          "state": "BoxWasOpen"
+        }
+      ],
+      "write": {
+        "tag": "TicksReplaced"
+      }
+    }
+  ],
+  "mainCheckout": "/w",
+  "mode": "Post",
+  "pulls": [
+    {
+      "base": "main",
+      "baseMove": {
+        "contents": {
+          "from": "b000000000000000000000000000000000000001",
+          "holder": "/w",
+          "to": "d100000000000000000000000000000000000001"
+        },
+        "tag": "BaseFastForward"
+      },
+      "branchProof": {
+        "contents": "c100000000000000000000000000000000000001",
+        "tag": "BranchCarried"
+      },
+      "copies": {
+        "dir": "/s/-w/finished/7",
+        "files": [
+          {
+            "copy": "/s/-w/finished/7/msg.txt",
+            "path": "/wt/topic/msg.txt"
+          }
+        ]
+      },
+      "head": "topic",
+      "ignored": [
+        "build/"
+      ],
+      "mergeProof": {
+        "contents": "d100000000000000000000000000000000000001",
+        "tag": "MergeOnBase"
+      },
+      "number": 7,
+      "outcome": {
+        "tag": "OutcomeDone"
+      },
+      "remoteHead": "HeadGone",
+      "worktree": {
+        "contents": "/wt/topic",
+        "tag": "RemoveLinked"
+      }
+    }
+  ],
+  "partOfWithoutTicks": []
+}

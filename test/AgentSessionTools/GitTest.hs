@@ -64,6 +64,7 @@ import System.Directory
     ( canonicalizePath
     , createDirectory
     , createFileLink
+    , doesDirectoryExist
     , doesFileExist
     , getPermissions
     , removeDirectory
@@ -71,6 +72,7 @@ import System.Directory
     , removeFile
     , setOwnerExecutable
     , setPermissions
+    , withCurrentDirectory
     )
 import System.FilePath (takeDirectory, takeFileName, (</>))
 import System.IO.Temp (withSystemTempDirectory)
@@ -166,7 +168,34 @@ import AgentSessionTools.Git.Push
     , runGitPushFor
     , runGitPushProcess
     )
-import AgentSessionTools.GitHub.Types (NonZeroExit (unNonZeroExit), Sha (..), parseNonZeroExit)
+import AgentSessionTools.Git.Worktree
+    ( GitWorktree
+    , GitWorktreeFailure (..)
+    , PullFetchRefs (..)
+    , Revision (..)
+    , WorktreeExitedData (..)
+    , WorktreeList (..)
+    , WorktreeLock (..)
+    , WorktreeRead (..)
+    , WorktreeUnexpectedData (..)
+    , aheadCommits
+    , deleteBranch
+    , describeGitWorktreeFailure
+    , fastForwardBranch
+    , fetchPullRefs
+    , gitWorktreeFailureExit
+    , gitlinkPaths
+    , listWorktrees
+    , moveBranchRef
+    , pullFetchRefspecs
+    , removeWorktree
+    , revisionCommit
+    , runGitWorktreeProcess
+    , statusWithIgnored
+    , switchToBranch
+    , switchToNewBranch
+    )
+import AgentSessionTools.GitHub.Types (NonZeroExit (unNonZeroExit), PullNumber (..), Sha (..), parseNonZeroExit)
 import AgentSessionTools.GitHub.Write (WriteMode (..))
 import AgentSessionTools.Process
     ( Argv (..)
@@ -641,6 +670,7 @@ tests =
             describes "could not be started: a fault" notStarted
         , testGroup "a commit of chosen paths" commitTests
         , testGroup "an update of a branch" updateTests
+        , testGroup "a merged pull request's close-out" worktreeGitTests
         , testCase "every git failure exits 6, a read the tool could not make, by enumeration" $
             mapM_
                 (\failure -> assertEqual (show failure) Unreachable $ gitFailureExit failure)
@@ -1450,13 +1480,53 @@ updateTests =
                             ]
                         )
                     ]
+    , testCase "an empty worktree listing is git's unexpected output: git listed no worktree" $ do
+        let emptyRun :: Process m r -> Eff '[] r
+            emptyRun = \case
+                RunProgram _ _ -> pure $ Right Finished {exit = ExitedZero, stdout = "", stderr = ""}
+                StartDetached argv _ -> pure $ Left $ ProgramNotFound argv.program
+                RunLogged _ _ -> pure $ Left $ ProgramNotFound "git"
+                RunBounded _ -> pure $ Left $ ProgramNotFound "git"
+        assertEqual
+            "the listing refused"
+            ( Left $
+                WorktreeOutputUnexpected
+                    WorktreeUnexpectedData {read = ReadListedWorktrees, why = "git listed no worktree"}
+            )
+            (runPureEff $ interpret_ emptyRun $ runGitWorktreeProcess $ listWorktrees "/w")
+    , testCase "every close-out git failure's words and exit, each read by enumeration" $ do
+        let readWords =
+                [ (ReadListedWorktrees, "listing the worktrees")
+                , (ReadRevision, "reading a commit")
+                , (ReadStatusWithIgnored, "reading the status with the ignored entries")
+                , (ReadGitlinks, "listing the index's gitlinks")
+                , (ReadAheadCommits, "listing the commits a branch is ahead by")
+                , (ReadPullFetch, "fetching from origin")
+                ]
+            code128 = fromMaybe (error "128 is nonzero") $ parseNonZeroExit 128
+        assertEqual "every read named once" [minBound .. maxBound] (map fst readWords)
+        for_ readWords $ \(which, words') -> do
+            let exited = WorktreeGitExited WorktreeExitedData {read = which, code = code128, line = "fatal: x"}
+                unexpected = WorktreeOutputUnexpected WorktreeUnexpectedData {read = which, why = "odd"}
+            assertEqual ("the words of git exiting " <> show which) ("git exited 128 " <> words' <> ": fatal: x") $
+                describeGitWorktreeFailure exited
+            assertEqual
+                ("the words of odd output " <> show which)
+                ("git printed something unexpected " <> words' <> ": odd")
+                (describeGitWorktreeFailure unexpected)
+            assertEqual ("the exit of git exiting " <> show which) Unreachable $ gitWorktreeFailureExit exited
+            assertEqual ("the exit of odd output " <> show which) Unreachable $ gitWorktreeFailureExit unexpected
+        assertEqual "the exit of git not running" Unreachable $
+            gitWorktreeFailureExit $
+                WorktreeGitUnavailable $
+                    ProgramNotFound "git"
     , testCase "the worktrees' porcelain record, a range's commit line and a -U0 hunk, parsed; bad ones refused" $ do
         parseWorktrees "worktree /w\0HEAD a\0branch refs/heads/main\0\0worktree /w/t\0HEAD b\0detached\0\0"
-            @?= Right [Worktree "/w" (Just $ branch "main"), Worktree "/w/t" Nothing]
+            @?= Right [Worktree "/w" (Just $ branch "main") Unlocked, Worktree "/w/t" Nothing Unlocked]
         parseWorktrees "HEAD a\0\0" @?= Left "not a worktree record: HEAD a"
         assertEqual
             "a record git marks prunable is left out"
-            (Right [Worktree "/w" (Just $ branch "main")])
+            (Right [Worktree "/w" (Just $ branch "main") Unlocked])
             ( parseWorktrees $
                 "worktree /w\0HEAD a\0branch refs/heads/main\0\0worktree /gone\0HEAD b\0branch refs/heads/topic\0"
                     <> "prunable gitdir file points to non-existent location\0\0"
@@ -1526,3 +1596,247 @@ messageFileBeside hooks = takeDirectory hooks </> "msg.txt"
 gitInMayFail :: FilePath -> [Text] -> IO ()
 gitInMayFail repo arguments =
     void $ runEff $ runProcessIO $ runProgram Argv {program = "git", arguments = ["-C", T.pack repo] <> arguments}
+
+
+-- | The reads and the writes a merged pull request's close-out makes
+-- (what @pr finish@ does for one merged pull request), against real git
+-- through 'runGitWorktreeProcess', each case what git does that the run
+-- rests on: an untracked file declining the worktree's removal and an
+-- ignored entry going with it; the head's pattern refspec under
+-- @--prune@ in a single-branch clone (the branches whose names start with
+-- the head's name tracked, no other, the deleted head's ref pruned, the
+-- pull ref's commit, @refs\/pull\/\<n\>\/head@, brought in); the ref
+-- move declining a tip that moved since the caller read it; the
+-- fast-forward declining a diverged branch; the removal and then the
+-- branch's deletion run while the process's working directory is the
+-- worktree being removed, git called on the main checkout's path; every
+-- operation once, each read answering and each write taken, with the
+-- switch to a new branch in a single-branch clone among them; a base the
+-- remote deleted, which fails no fetch; a gitlink with no @.gitmodules@
+-- entry, read; every commit a branch is ahead by; a fast-forward that
+-- merges into the branch checked out, not the one named; and the
+-- worktree list's parse and the refspecs, a pure case. Each case with
+-- real git runs under the repository's own config ('readyForTheTool').
+worktreeGitTests :: [TestTree]
+worktreeGitTests =
+    [ testCase "a worktree with an untracked file is declined; with an ignored entry alone it is removed with it" $
+        withScratchRepo $ \repo -> do
+            _ <- readyForTheTool repo
+            writeIn repo ".gitignore" "build/\n"
+            _ <- commitIn repo "Ignore the build"
+            let linked = takeDirectory repo </> "linked"
+            _ <- gitIn repo ["worktree", "add", "-q", "-b", "topic", T.pack linked]
+            writeIn linked "notes.txt" "a draft\n"
+            declined <- assertRight =<< worktreeGit (removeWorktree repo linked)
+            case declined of
+                WriteDeclined output -> assertContains "untracked" output.stderr
+                WriteTaken -> assertFailure "git took the removal of a worktree with an untracked file"
+            removeFile $ linked </> "notes.txt"
+            writeIn linked "build/out.o" "object\n"
+            rows <- assertRight =<< worktreeGit (statusWithIgnored linked)
+            assertEqual "the ignored directory is one ignored row" [StatusRow Ignored Ignored "build/" Nothing] rows
+            worktreeGit (removeWorktree repo linked) >>= (@?= Right WriteTaken)
+            doesDirectoryExist linked
+                >>= assertEqual "the worktree's directory, its ignored entry with it, is gone" False
+    , testCase
+        ( "the pruning fetch in a single-branch clone: the head's branches tracked and no other, a pull ref's commit"
+            <> " brought in, and the head's ref pruned once the remote deleted the branch"
+        )
+        $ withScratchRepo
+        $ \repo -> do
+            _ <- readyForTheTool repo
+            for_ ["feature", "feature-two", "other"] $ \name -> gitIn repo ["push", "-q", "origin", "main:" <> name]
+            _ <- gitIn repo ["checkout", "-q", "-b", "elsewhere"]
+            writeIn repo "e.txt" "e\n"
+            pullHead <- commitIn repo "A commit only the pull ref holds"
+            _ <- gitIn repo ["push", "-q", "origin", "elsewhere:refs/pull/1/head"]
+            let clone = takeDirectory repo </> "single"
+                origin = takeDirectory repo </> "origin.git"
+                fetches =
+                    PullFetchRefs {number = PullNumber 1, base = branch "main", headBranch = branch "feature"} :| []
+            -- Over file://, so git's transport runs and the clone holds what it fetched alone (a plain
+            -- local path copies the whole object store).
+            _ <-
+                gitIn
+                    (takeDirectory repo)
+                    ["clone", "-q", "--single-branch", "--branch", "main", "file://" <> T.pack origin, T.pack clone]
+            _ <- readyForTheTool clone
+            worktreeGit (revisionCommit clone $ CommitById pullHead) >>= (@?= Right Nothing)
+            worktreeGit (fetchPullRefs clone fetches) >>= (@?= Right ())
+            tracked <- T.lines <$> gitIn clone ["for-each-ref", "--format=%(refname)", "refs/remotes"]
+            assertEqual
+                "the base and the branches the head's name starts, no other"
+                ["refs/remotes/origin/feature", "refs/remotes/origin/feature-two", "refs/remotes/origin/main"]
+                (sort tracked)
+            pulled <- worktreeGit (revisionCommit clone $ CommitById pullHead)
+            assertEqual "the pull ref's commit is in the clone after the fetch" (Right $ Just pullHead) pulled
+            _ <- gitIn repo ["push", "-q", "origin", "--delete", "feature"]
+            worktreeGit (fetchPullRefs clone fetches) >>= (@?= Right ())
+            worktreeGit (revisionCommit clone $ RemoteBranch $ branch "feature") >>= (@?= Right Nothing)
+            kept <- worktreeGit (revisionCommit clone $ RemoteBranch $ branch "feature-two")
+            assertEqual "a branch the head's name starts, still on the remote, stays" True $
+                either (const False) (/= Nothing) kept
+    , testCase "the ref move declines once the branch left the tip read, and moves it from the tip read" $
+        withScratchRepo $ \repo -> do
+            _ <- readyForTheTool repo
+            first' <- assertRight =<< run (headSha repo)
+            writeIn repo "a.txt" "a\n"
+            second <- commitIn repo "Second"
+            _ <- gitIn repo ["branch", "side", second.unSha]
+            moved <- assertRight =<< worktreeGit (moveBranchRef repo (branch "side") first' first')
+            case moved of
+                WriteDeclined _ -> pure ()
+                WriteTaken -> assertFailure "git moved a ref from a tip it no longer pointed at"
+            worktreeGit (moveBranchRef repo (branch "side") first' second) >>= (@?= Right WriteTaken)
+            worktreeGit (revisionCommit repo $ LocalBranch $ branch "side") >>= (@?= Right (Just first'))
+    , testCase "the fast-forward takes a branch behind its remote-tracking branch and declines a diverged one" $
+        withScratchRepo $ \repo -> do
+            _ <- readyForTheTool repo
+            writeIn repo "a.txt" "a\n"
+            ahead <- commitIn repo "Ahead"
+            _ <- gitIn repo ["push", "-q", "origin", "main"]
+            _ <- gitIn repo ["reset", "-q", "--hard", "HEAD~1"]
+            worktreeGit (fastForwardBranch repo $ branch "main") >>= (@?= Right WriteTaken)
+            worktreeGit (revisionCommit repo $ LocalBranch $ branch "main") >>= (@?= Right (Just ahead))
+            _ <- gitIn repo ["checkout", "-q", "-b", "other"]
+            writeIn repo "d.txt" "d\n"
+            _ <- commitIn repo "The remote's side"
+            _ <- gitIn repo ["push", "-q", "-f", "origin", "other:main"]
+            _ <- gitIn repo ["checkout", "-q", "main"]
+            writeIn repo "c.txt" "c\n"
+            _ <- commitIn repo "The local side"
+            _ <- gitIn repo ["fetch", "-q", "origin"]
+            diverged <- assertRight =<< worktreeGit (fastForwardBranch repo $ branch "main")
+            case diverged of
+                WriteDeclined _ -> pure ()
+                WriteTaken ->
+                    assertFailure "git fast-forwarded a branch holding a commit its remote-tracking branch lacks"
+    , testCase "the removal, then the branch's deletion, from inside the removed worktree by the main checkout's path" $
+        withScratchRepo $ \repo -> do
+            _ <- readyForTheTool repo
+            let linked = takeDirectory repo </> "linked"
+            _ <- gitIn repo ["worktree", "add", "-q", "-b", "topic", T.pack linked]
+            (removed, deleted) <- withCurrentDirectory linked $ do
+                removed <- worktreeGit (removeWorktree repo linked)
+                deleted <- worktreeGit (deleteBranch repo $ branch "topic")
+                pure (removed, deleted)
+            assertEqual "the removal, from inside the worktree it removes" (Right WriteTaken) removed
+            assertEqual "the deletion after it, from the directory now gone" (Right WriteTaken) deleted
+            worktreeGit (revisionCommit repo $ LocalBranch $ branch "topic") >>= (@?= Right Nothing)
+    , testCase "every operation once: each read answers, each write is taken, the new branch in a single-branch clone" $
+        withScratchRepo $ \repo -> do
+            _ <- readyForTheTool repo
+            _ <- gitIn repo ["push", "-q", "origin", "main:base", "main:refs/pull/3/head"]
+            let clone = takeDirectory repo </> "single"
+                origin = takeDirectory repo </> "origin.git"
+                linked = takeDirectory repo </> "linked"
+            _ <-
+                gitIn
+                    (takeDirectory repo)
+                    ["clone", "-q", "--single-branch", "--branch", "main", T.pack origin, T.pack clone]
+            _ <- readyForTheTool clone
+            tip <- assertRight =<< run (headSha clone)
+            _ <- gitIn clone ["worktree", "add", "-q", "-b", "topic", T.pack linked]
+            _ <- gitIn clone ["worktree", "lock", T.pack linked]
+            listed <- assertRight =<< worktreeGit (listWorktrees clone)
+            assertEqual
+                "the main checkout, then the linked one, locked"
+                [(clone, Just $ branch "main", Unlocked), (linked, Just $ branch "topic", Locked)]
+                [(found.path, found.branch, found.lock) | found <- listed.main : listed.linked]
+            _ <- gitIn clone ["worktree", "unlock", T.pack linked]
+            worktreeGit (revisionCommit clone $ LocalBranch $ branch "main") >>= (@?= Right (Just tip))
+            worktreeGit (revisionCommit clone $ RemoteBranch $ branch "main") >>= (@?= Right (Just tip))
+            worktreeGit (revisionCommit clone $ CommitById tip) >>= (@?= Right (Just tip))
+            worktreeGit (statusWithIgnored linked) >>= (@?= Right [])
+            worktreeGit (gitlinkPaths linked) >>= (@?= Right [])
+            worktreeGit (aheadCommits clone tip tip) >>= (@?= Right [])
+            let fetches = PullFetchRefs {number = PullNumber 3, base = branch "base", headBranch = branch "topic"} :| []
+            worktreeGit (fetchPullRefs clone fetches) >>= (@?= Right ())
+            worktreeGit (removeWorktree clone linked) >>= (@?= Right WriteTaken)
+            worktreeGit (switchToNewBranch clone $ branch "base") >>= (@?= Right WriteTaken)
+            worktreeGit (switchToBranch clone $ branch "main") >>= (@?= Right WriteTaken)
+            worktreeGit (deleteBranch clone $ branch "topic") >>= (@?= Right WriteTaken)
+            worktreeGit (fastForwardBranch clone $ branch "main") >>= (@?= Right WriteTaken)
+            worktreeGit (moveBranchRef clone (branch "base") tip tip) >>= (@?= Right WriteTaken)
+    , testCase "a base the remote deleted fails no fetch, and its stale remote-tracking ref is pruned" $
+        withScratchRepo $ \repo -> do
+            _ <- readyForTheTool repo
+            _ <- gitIn repo ["push", "-q", "origin", "main:stack", "main:topic", "main:refs/pull/1/head"]
+            let clone = takeDirectory repo </> "single"
+                origin = takeDirectory repo </> "origin.git"
+                fetches =
+                    PullFetchRefs {number = PullNumber 1, base = branch "stack", headBranch = branch "topic"} :| []
+            _ <-
+                gitIn
+                    (takeDirectory repo)
+                    ["clone", "-q", "--single-branch", "--branch", "main", "file://" <> T.pack origin, T.pack clone]
+            _ <- readyForTheTool clone
+            worktreeGit (fetchPullRefs clone fetches) >>= (@?= Right ())
+            fetched <- worktreeGit (revisionCommit clone $ RemoteBranch $ branch "stack")
+            assertEqual "the base fetched while the remote has it" True (either (const False) (/= Nothing) fetched)
+            _ <- gitIn repo ["push", "-q", "origin", "--delete", "stack"]
+            worktreeGit (fetchPullRefs clone fetches) >>= (@?= Right ())
+            worktreeGit (revisionCommit clone $ RemoteBranch $ branch "stack") >>= (@?= Right Nothing)
+    , testCase "a gitlink with no .gitmodules entry is read, where git submodule status fails" $
+        withScratchRepo $ \repo -> do
+            _ <- readyForTheTool repo
+            let nested = repo </> "sub"
+            _ <- gitIn repo ["init", "-q", T.pack nested]
+            writeIn nested "s.txt" "s\n"
+            _ <- commitIn nested "The nested commit"
+            _ <- gitIn repo ["add", "sub"]
+            worktreeGit (gitlinkPaths repo) >>= (@?= Right ["sub"])
+    , testCase "every commit a tip holds that a commit lacks, a merged side branch's among them" $
+        withScratchRepo $ \repo -> do
+            _ <- readyForTheTool repo
+            base <- assertRight =<< run (headSha repo)
+            _ <- gitIn repo ["checkout", "-q", "-b", "side"]
+            writeIn repo "s.txt" "s\n"
+            _ <- commitIn repo "Side work"
+            _ <- gitIn repo ["checkout", "-q", "main"]
+            writeIn repo "l.txt" "l\n"
+            _ <- commitIn repo "Local work"
+            _ <- gitIn repo ["merge", "-q", "--no-ff", "-m", "Local merge", "side"]
+            tip <- assertRight =<< run (headSha repo)
+            ahead <- assertRight =<< worktreeGit (aheadCommits repo base tip)
+            assertEqual "every commit, the side branch's among them" ["Local merge", "Local work", "Side work"] $
+                sort (map (.subject) ahead)
+    , testCase "git merges into the branch a worktree has checked out, whatever the fast-forward names" $
+        withScratchRepo $ \repo -> do
+            _ <- readyForTheTool repo
+            writeIn repo "a.txt" "a\n"
+            ahead <- commitIn repo "Ahead"
+            _ <- gitIn repo ["push", "-q", "origin", "main"]
+            _ <- gitIn repo ["reset", "-q", "--hard", "HEAD~1"]
+            before <- assertRight =<< run (headSha repo)
+            _ <- gitIn repo ["checkout", "-q", "-b", "topic"]
+            worktreeGit (fastForwardBranch repo $ branch "main") >>= (@?= Right WriteTaken)
+            worktreeGit (revisionCommit repo $ LocalBranch $ branch "topic") >>= (@?= Right (Just ahead))
+            worktreeGit (revisionCommit repo $ LocalBranch $ branch "main") >>= (@?= Right (Just before))
+    , testCase
+        ( "the worktree list's parse and the close-out's refspecs: a locked record, a prunable one left out, a"
+            <> " field that only starts with a mark's name passed over"
+        )
+        $ do
+            parseWorktrees
+                ( "worktree /w\0HEAD x\0branch refs/heads/main\0\0worktree /l\0HEAD y\0detached\0locked why\0\0"
+                    <> "worktree /p\0prunable gone\0\0worktree /q\0HEAD z\0prunablex\0\0"
+                )
+                @?= Right
+                    [ Worktree {path = "/w", branch = Just $ branch "main", lock = Unlocked}
+                    , Worktree {path = "/l", branch = Nothing, lock = Locked}
+                    , Worktree {path = "/q", branch = Nothing, lock = Unlocked}
+                    ]
+            pullFetchRefspecs
+                (PullFetchRefs {number = PullNumber 7, base = branch "main", headBranch = branch "topic"} :| [])
+                @?= [ "+refs/heads/main*:refs/remotes/origin/main*"
+                    , "+refs/heads/topic*:refs/remotes/origin/topic*"
+                    , "refs/pull/7/head"
+                    ]
+    ]
+
+
+-- | The close-out's git interpreter and the git interpreter over the
+-- real programs.
+worktreeGit :: Eff '[GitWorktree, Git, GitPush, Process, IOE] a -> IO a
+worktreeGit = runEff . runProcessIO . runGitPushProcess . runGitProcess . runGitWorktreeProcess

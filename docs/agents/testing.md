@@ -79,7 +79,9 @@
   no clock to fake. The fake-gh scripts the token tests run are written and
   closed by `TokenTest.setup`, each in a directory of its own, before any
   test starts, so the race that first forced one thread is gone; the Process
-  race alone keeps the option.
+  race keeps the option, and so does `GitTest`'s close-out case that
+  changes the process's working directory (`withCurrentDirectory`), a
+  change every thread of the process would see.
 - `nix flake check` runs the suite inside the package build, under
   `-Werror`, with git added to the build (the sandbox has none); in the dev
   shell, `cabal test`.
@@ -97,7 +99,8 @@
   observed by that case passing in the dev shell and in the flake's check
   phase, and not checked against Cabal's documentation.
 - The fake World (`test/AgentSessionTools/Fake.hs`): in-memory interpreters
-  of the local effects (`Files`, `Process`, `Git`, `Clock`, `Log`) over one
+  of the local effects (`Files`, `Process`, `Git`, the git effects beside
+  it, `GitPush` and `GitWorktree`, `Clock`, `Log`) over one
   `World` record: a disk, the programs the fake machine has with their
   scripted replies, one checkout, what the fake GitHub holds, the files
   carrying the execute bit (`executables`, which a copy carries to its
@@ -217,7 +220,12 @@
   reached as the real interpreter reaches them. The fakes, one per
   effect:
 
-  - `Pulls`;
+  - `Pulls`, its close-out read answering from the world's `closeOuts`;
+  - `Issues`, answering from the world's scripted `issueReads`, else
+    its held `issues`, a read consuming one only when it answers, so a
+    scripted read answers a read-back otherwise than the write left it;
+    and `IssueWrites`, recording each post and putting the new body on
+    the held issue;
   - `Activity`, whose activity, conversation and checks reads all
     answer from the next of a pull request's scripted activities (the
     world's `activityReads`, through the fake's `activityFor`), the
@@ -307,7 +315,14 @@
   leaves them, with `mergeable` and `mergeStateStatus` set to a behind
   branch's, its derivation the branches group's haddock in
   `GitHub.WireTest`.
-  The thirteen synthetic and derived fixtures:
+  `pull-merged.json` is derived from `pull.json`, the capture of a merged
+  pull request, its head's repository, user and label changed to the
+  base's own; `issue.json` is derived from a live "Get an issue" reply,
+  its keys and shape whole (35 top-level keys) and every value neutral,
+  its body's CRLF line ends written in, since no live body of this
+  repository holds one; each derivation is named in the parity case that
+  reads it (`GitHub.EffectsTest`).
+  The fifteen synthetic and derived fixtures:
   - `rejected-write.json`
   - `pull-listed.json`
   - `checks-reply.json`
@@ -321,6 +336,8 @@
   - `job-log-failed.txt`
   - `job-log-cancelled.txt`
   - `blob-not-found.xml`
+  - `pull-merged.json`
+  - `issue.json`
 - Scratch repositories (`test/AgentSessionTools/Scratch.hs`): a real git
   checkout under a temporary directory with a bare `origin` beside it and one
   commit pushed, made through the tool's own `Process` effect; every git call
@@ -332,9 +349,10 @@
   names `*.patch` cannot keep such a file out of a scratch commit). The
   tool's own reads under test (`runGitProcess`) take no such settings, so
   they still read the machine's git config and ignore file. Its writes
-  (the stage, the commit, the fetch, the merge and the push, and the
-  worktree's add, reset and clean) read them too, so each of
-  `GitTest`'s commit, update and worktree cases, and its case over
+  (the stage, the commit, the fetch, the merge and the push, the
+  worktree's add, reset and clean, and the close-out's fetch, removal,
+  switches, deletion, fast-forward and ref move) read them too, so each of
+  `GitTest`'s commit, update, worktree and close-out cases, and its case over
   every `GitRead` constructor, first writes the
   same values into the repository's own
   config (`readyForTheTool`: the identity, no signing, an empty hooks dir
@@ -706,6 +724,59 @@
   line under `--dry-run` and after a failed save, the next lines with
   `--profile`); and its stop
   lines, every refusal by enumeration.
+  `AgentSessionTools.Pull.FinishTest`, named under `Pull.` beside
+  `Pull.UpdateTest`, runs `pr finish` (the close-out of a merged pull
+  request in this checkout) on the fakes through its public surface
+  over one checkout at `/w` whose pull request 7 is merged and its
+  branch in a linked worktree with a scratch file and an ignored dir:
+  the whole run (the golden `pr-finish.json`: the tick first, the copy,
+  the removal, the deletion, the fast-forward, the `cd` line) and its
+  request count against the effects' constants, the dry run
+  (`pr-finish-dry-run.json`: the tick's request, no local write but the
+  fetch's refs and `FETCH_HEAD`), a tick present unchanged, a `Part of` issue with no tick line a
+  `WARN`, two pull requests ticking one issue and one ticking two (the
+  call log pinned); the linked worktree's four refusals at once, the main
+  checkout's two at once, the other refusals one at a time with their
+  next lines checked for the open one, the closed one and the Ticks ones,
+  a box two pull requests
+  share, an issue GitHub lacks, a head in a fork and one whose
+  repository is gone, a dry run refusing alike; each proof failing or
+  unreadable, the base held, diverged, at its tip whatever its worktree
+  holds, held by no worktree and moved by its ref, not on the remote;
+  the main checkout switched (to the base there, and to one made at
+  `origin/<base>`), or, its head kept by the branch proof, its base
+  moved by its ref; git declining a deletion; GitHub keeping the head
+  branch; two pull requests of one run read again before the second's
+  writes (a stacked one whose base the first deleted, a base the first
+  checked out, one head made already by the first, one head into two
+  bases read in no worktree, an integration branch whose tip the first's
+  base move set, proved again, carried or kept, and the main checkout the
+  first switched onto a later one's head); the failures before and after a write, a refused fetch and a
+  second pull request's failure after the first's removal among them; the
+  text, each outcome, and each item's fate, by enumeration over built
+  reports, and every refusal's and every failure's stop line. The
+  close-out's git fake (`runGitWorktreeFake` in
+  `test/AgentSessionTools/Fake.hs`) logs each write (`FetchedPullRefs`,
+  `RemovedWorktree`, `SwitchedBranch`, `SwitchedNewBranch`,
+  `DeletedBranch`, `FastForwarded`, `MovedBranchRef`) and moves what its
+  reads answer after it, from the checkout's `localBranches`,
+  `lockedWorktrees`, `gitlinksIn` and `remoteObjects`, declining each
+  write as git does. `AgentSessionTools.Pull.Finish.DecisionsTest`
+  covers the pure decisions, one case per function, its rows in the
+  order the function tries its alternatives: the `Ticks:` items, the
+  `Part of` issues, the boxes, a tick's match, the ticks two pull
+  requests share, the ticked line and body, the two proofs, the base's
+  move and where its holder is found, `keptBy` by enumeration, each
+  worktree's step, the scratch copies, the switch, the issue's write and
+  its read-back, whether the base's move is due, `cdAfter`, each item's
+  fate and the report's exit by enumeration. `GitTest`'s close-out cases
+  run the effect's real interpreter on scratch repositories: the removal
+  declined by an untracked file and taking an ignored entry, the pruning
+  fetch in a single-branch clone, a base the remote deleted, the ref
+  move and the fast-forward declined, a fast-forward merging into the
+  branch checked out, a gitlink with no `.gitmodules` entry, every
+  commit a branch is ahead by, the removal and the deletion from inside
+  the removed worktree, and every operation once.
   `AgentSessionTools.ScratchFilesTest` covers the
   scratch patterns' match: a file's own name at any depth and never a
   directory's, a leading dot taken by `*` and `?`, case, the first
@@ -1013,7 +1084,7 @@
   own root); the write mode's choice
   of interpreter (`runPullWritesFor mode client` and `runRunWritesFor
   mode client` in `Console.AgentSessionTools.Stack`, a library function
-  per write effect, each with a parity case); `pr open`'s base default
+  per write effect of these commands, each with a parity case); `pr open`'s base default
   (`baseRequired` in `Console.AgentSessionTools.Setup` calling
   `openBase`, whose three-row case is in `PullTest`); and the stops'
   printing (`orStops` in `Console.AgentSessionTools.Finish` calling
@@ -1046,7 +1117,25 @@
   N --dry-run` after a show reports the merge and the push and leaves the
   remote branch where it was; a run refused on two pre-checks prints two
   stop lines; and a show under `--profile P` names `--profile P` in its
-  next line. Two more feed the
+  next line. Six more feed `pr finish`, the same way: the in-use
+  profile's scratch patterns, the working directory (`directory = cwd`
+  in `located`, carried by `Located`) and the profile's state root as
+  read (`stateRoot` in `located`), handed in `finishInput` in
+  `Console.AgentSessionTools.PullInput`, which `Pull.FinishTest` passes
+  itself; `--profile` handed to the stops; the stops' printing (`orStop`
+  with `pullFinishStop`, `orStops` with `pullFinishRefusalStops`); and
+  the mode handed to `runGitHubFor` in `Console.AgentSessionTools.Stack`,
+  which installs the issue write's interpreter (`runIssueWritesFor`) and
+  decides whether the local writes run. Their live runs at the close,
+  with the built binary on a scratch repository, as `Pull.FinishTest`'s
+  coverage-gap note lists them: an untracked file only another profile's
+  patterns name refusing; the `cd` line printed when the tool runs
+  inside the worktree it removes; a finish from inside the worktree with
+  a scratch file putting its copy under the main checkout's
+  `finished/<pr>/`; a refusal under `--profile P` whose next line names
+  it; two refusals printing two stop lines; a `--dry-run` writing nothing
+  local; and a merged pull request finished by the built binary, its
+  branch proof read from the pull ref. Two more feed the
   transcript commands, the same way: the `[transcript]` table's
   requirement (`transcriptTableRequired` in
   `Console.AgentSessionTools.Setup`, `tableRequired` over
@@ -1222,7 +1311,7 @@
 - `AgentSessionTools.ExitTest`: the seven exits through `exitCode`, by
   enumeration. Each command's exit list (`doctorExitHelp`, `scanExitHelp`,
   the six gate lists, `psExitHelp`, `threadsExitHelp`, the three checks
-  lists, `watchExitHelp`, the five pr lists, `usageExitHelp`,
+  lists, `watchExitHelp`, the six pr lists, `usageExitHelp`,
   `turnsExitHelp`, `scriptsExitHelp`, `commandsExitHelp`,
   `commitExitHelp`, `mutateExitHelp` and `pageExitHelp`, in the
   command's spec module, or in its group's counts module, which the spec

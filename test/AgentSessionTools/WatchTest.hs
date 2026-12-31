@@ -37,7 +37,8 @@ their exits and what is written, the exit list tied both ways, the
 help's state file tied to the path rule, and the text form (the verdict
 words per ending, the heading, every kind's line, the fold, the cut at
 its boundary, the next lines: @pr update N@ after a behind item and a
-@CONFLICTING@ one, under the profile, and the bound's).
+@CONFLICTING@ one, @pr finish N@ after a merged item, under the profile
+too, and the bound's).
 -}
 module AgentSessionTools.WatchTest
     ( tests
@@ -793,7 +794,8 @@ textTests =
         assertContains "2026-12-08T09:00:00Z  checks     pass 1\n" text
         assertContains "2026-12-08T09:00:00Z  mergeable  MERGEABLE\n2026-12-08T09:00:00Z  behind     main\n" text
         assertContains "  behind     main\nnext: agent-session-tools pr update 8\n" text
-        -- The next lines are the two items' alone: CONFLICTING and behind name pr update; nothing else does.
+        -- The next lines are the two items' alone: CONFLICTING and behind name pr update; with no merged
+        -- item, nothing else does (a merged item names pr finish: the later poll's case).
         filter ("next:" `T.isPrefixOf`) (T.lines text)
             @?= ["next: agent-session-tools pr update 7", "next: agent-session-tools pr update 8"]
         assertNotContains "\x1b" text
@@ -824,6 +826,13 @@ textTests =
         assertContains "2026-12-08T09:00:00Z  thread    src/a.hs:12  resolved by example-reviewer\n" text
         assertContains "2026-12-08T09:05:00Z  closed    example-reviewer\n" text
         assertContains "== #8 Pull request 8\n2026-12-08T09:10:00Z  merged    example-user\n" text
+    , testCase "a merged item names pr finish N as its next line, under --profile too" $ do
+        report <- assertRight $ resultOf $ watchOn laterWorld $ input [6, 7, 8] Nothing PollOnce
+        let text = renderWatch Nothing [PullNumber 6, PullNumber 7, PullNumber 8] PollOnce report
+            profiled =
+                renderWatch (Just $ ProfileName "example") [PullNumber 6, PullNumber 7, PullNumber 8] PollOnce report
+        assertContains "2026-12-08T09:10:00Z  merged    example-user\nnext: agent-session-tools pr finish 8\n" text
+        assertContains "merged    example-user\nnext: agent-session-tools --profile 'example' pr finish 8\n" profiled
     , testCase "every bucket's word, the empty summary and a plain push with no count have their lines" $ do
         -- Pull request 7 keeps its seen head and loses its one required
         -- check; pull request 8's head moves with no commit item.

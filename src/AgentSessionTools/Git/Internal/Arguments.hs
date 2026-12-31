@@ -6,8 +6,10 @@ as a table: the files a branch adds against a base or every file of
 branch's remote-tracking ref and the refspec of the fetch, a read of
 the remote that writes the remote-tracking refs ('remoteRef',
 'refspec'), the add of a detached worktree ('worktreeAddArguments'),
-and the log of the commits a head holds that no remote-tracking ref
-holds ('logBeyondOrigin'). Pure.
+the log of the commits a head holds that no remote-tracking ref
+holds ('logBeyondOrigin'), and the refspecs of a merged pull request's
+close-out fetch ('pullFetchRefspecs', over each pull request's
+'PullFetchRefs'). Pure.
 -}
 module AgentSessionTools.Git.Internal.Arguments
     ( addedFilesArguments
@@ -17,15 +19,18 @@ module AgentSessionTools.Git.Internal.Arguments
     , refspec
     , worktreeAddArguments
     , logBeyondOrigin
+    , PullFetchRefs (..)
+    , pullFetchRefspecs
     ) where
 
+import Data.List (nub)
 import Data.List.NonEmpty (NonEmpty)
 import Data.Text (Text)
 
 import Data.List.NonEmpty qualified as NE
 import Data.Text qualified as T
 
-import AgentSessionTools.GitHub.Types (Branch (..), Sha (..))
+import AgentSessionTools.GitHub.Types (Branch (..), PullNumber, Sha (..), numberText)
 
 
 -- | The arguments listing the files @HEAD@ adds against a base, or every
@@ -121,3 +126,40 @@ logBeyondOrigin :: Text -> Sha -> [Text]
 logBeyondOrigin format head' =
     ["-c", "log.showSignature=false", "log", "-z", "--format=" <> format]
         <> [head'.unSha, "--not", "--remotes=origin", "--"]
+
+
+-- | One pull request's refs the close-out's fetch names: its base, its
+-- head branch and its pull ref.
+data PullFetchRefs = PullFetchRefs
+    { number :: PullNumber
+    -- ^ The pull request, whose pull ref is fetched.
+    , base :: Branch
+    -- ^ Its base.
+    , headBranch :: Branch
+    -- ^ Its head branch.
+    }
+    deriving stock (Eq, Show)
+
+
+-- | The close-out fetch's refspecs: each base once, in order, then per
+-- pull request its head, each branch as a pattern over its name, which
+-- fetches every branch whose name begins with that name into its
+-- remote-tracking ref, so a single-branch clone's @origin/\<base\>@ is
+-- written (git-fetch(1), CONFIGURED REMOTE-TRACKING BRANCHES), and under
+-- @--prune@ prunes each such ref the remote no longer has; a pattern
+-- that matches no branch fails no fetch, where an explicit refspec of a
+-- deleted branch fails the whole fetch (exit 128, "couldn't find remote
+-- ref"); and the pull request's pull ref, @refs\/pull\/\<n\>\/head@,
+-- GitHub's ref for its head commit, with no destination, which brings
+-- that commit into the clone (GitHub's page "Checking out pull requests
+-- locally"). From pull request 7 of @topic@ into @main@ they are
+-- @+refs\/heads\/main*:refs\/remotes\/origin\/main*@,
+-- @+refs\/heads\/topic*:refs\/remotes\/origin\/topic*@ and
+-- @refs\/pull\/7\/head@.
+pullFetchRefspecs :: NonEmpty PullFetchRefs -> [Text]
+pullFetchRefspecs fetches =
+    map branchPattern (nub $ map (.base) listed) <> concatMap pullRefspecs listed
+  where
+    listed = NE.toList fetches
+    branchPattern branch = "+refs/heads/" <> branch.unBranch <> "*:refs/remotes/origin/" <> branch.unBranch <> "*"
+    pullRefspecs one = [branchPattern one.headBranch, "refs/pull/" <> numberText one.number <> "/head"]

@@ -1,7 +1,8 @@
 {- | The wiring for the @pr@ commands: the checkout, the profile its
 origin URL selects, the client with gh's token and the state dir, every
 profile's private terms and the in-use profile's scratch patterns, rule
-paths and definitions, the command under the GitHub stack, print, exit;
+paths and definitions, the command under the GitHub stack, print, exit (@finish@'s
+working directory and state root in its input too);
 @open@'s base is 'baseRequired', and the inputs that carry more than a
 number are "Console.AgentSessionTools.PullInput"'s. Each chain reads the
 command's answer (an @Either@ error of an @Either@ refusals of the
@@ -17,15 +18,17 @@ module Console.AgentSessionTools.Command.Pull
     , runBody
     , runFiles
     , runUpdate
+    , runFinish
     ) where
 
 import Effectful (liftIO)
 
-import AgentSessionTools.Cli.Pull (bodyCommand, filesCommand, openCommand, readyCommand, updateCommand)
+import AgentSessionTools.Cli.Pull (bodyCommand, filesCommand, finishCommand, openCommand, readyCommand, updateCommand)
 import AgentSessionTools.Cli.Types
     ( BodyOptions (..)
     , FilesOptions (..)
     , OpenOptions (..)
+    , PullFinishOptions (..)
     , ReadyOptions (..)
     , Shared (..)
     , UpdateOptions (..)
@@ -33,6 +36,8 @@ import AgentSessionTools.Cli.Types
 import AgentSessionTools.Pull.Body (currentBody, replacePullBody)
 import AgentSessionTools.Pull.Failure (pullErrorExit)
 import AgentSessionTools.Pull.Files (FilesInput (..), listFiles)
+import AgentSessionTools.Pull.Finish (finishPulls)
+import AgentSessionTools.Pull.Finish.Types (pullFinishErrorExit, pullFinishExit, pullFinishRefusalExit)
 import AgentSessionTools.Pull.Open (openPull)
 import AgentSessionTools.Pull.Ready (ReadyInput (..), readyPull)
 import AgentSessionTools.Pull.Types
@@ -56,6 +61,8 @@ import AgentSessionTools.Pull.Update.Types
     )
 import AgentSessionTools.Render
     ( pullBodyRefusalStops
+    , pullFinishRefusalStops
+    , pullFinishStop
     , pullOpenRefusalStops
     , pullReadyRefusalStop
     , pullStop
@@ -64,6 +71,7 @@ import AgentSessionTools.Render
     , renderPullBody
     , renderPullBodyCurrent
     , renderPullFiles
+    , renderPullFinish
     , renderPullOpen
     , renderPullReady
     , renderPullUpdate
@@ -71,7 +79,7 @@ import AgentSessionTools.Render
     )
 import Console.AgentSessionTools.Finish (orStop, orStops)
 import Console.AgentSessionTools.Print (reportAndFinish, reportOfError)
-import Console.AgentSessionTools.PullInput (bodyInput, currentInput, openInput, updateInput)
+import Console.AgentSessionTools.PullInput (bodyInput, currentInput, finishInput, openInput, updateInput)
 import Console.AgentSessionTools.Setup (GitHubSetting (..), Located (..), baseRequired, gitHubSetting, repositoryInUse)
 import Console.AgentSessionTools.Stack (runGitHub, runGitHubFor, runLocal)
 
@@ -147,3 +155,15 @@ runUpdate shared options = do
             >>= orStop (pullUpdateStop updateCommand shared.profile) pullUpdateErrorExit
             >>= orStops (pullUpdateRefusalStops updateCommand) pullUpdateRefusalExit
             >>= liftIO . reportAndFinish shared (renderPullUpdate shared.profile) pullUpdateExit
+
+
+-- | Run @pr finish@: the reads, the pre-checks, the fetch, the ticks and
+-- the local writes under the GitHub stack in the mode @--dry-run@ picks.
+runFinish :: Shared -> PullFinishOptions -> IO ()
+runFinish shared options = do
+    setting <- runLocal $ gitHubSetting finishCommand shared
+    runGitHubFor options.mode setting.client $
+        finishPulls (finishInput setting options)
+            >>= orStop (pullFinishStop finishCommand shared.profile) pullFinishErrorExit
+            >>= orStops (pullFinishRefusalStops finishCommand shared.profile) pullFinishRefusalExit
+            >>= liftIO . reportAndFinish shared renderPullFinish pullFinishExit

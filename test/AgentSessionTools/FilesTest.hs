@@ -57,6 +57,7 @@ import AgentSessionTools.Files
     , readBytes
     , readLink
     , removeFile
+    , removeFileAnsweringFailure
     , runFilesIO
     , writeBytes
     )
@@ -96,6 +97,27 @@ tests =
                 let (onFake, _, _) = runPureEff $ runFake emptyWorld $ runFilesFake program
                 real @?= onFake
                 real @?= (Right (), Right "hello", True, Right ["a/b.txt"], False, Left (FileFailure file Missing))
+        , testCase
+            ( "removeFileAnsweringFailure: a file removed and a path with nothing there failing as Missing, the same"
+                <> " through both interpreters; a directory refused by the disk"
+            )
+            $ withSystemTempDirectory "files"
+            $ \dir -> do
+                let file = dir </> "a.txt"
+                    program :: (Files :> es) => Eff es (Either FileFailure (), Bool, Either FileFailure ())
+                    program = do
+                        _ <- writeBytes file "hello"
+                        removed <- removeFileAnsweringFailure file
+                        there <- pathExists file
+                        again <- removeFileAnsweringFailure file
+                        pure (removed, there, again)
+                real <- runEff $ runFilesIO program
+                let (onFake, _, _) = runPureEff $ runFake emptyWorld $ runFilesFake program
+                real @?= onFake
+                real @?= (Right (), False, Left (FileFailure file Missing))
+                createDirectory (dir </> "d")
+                refused <- runEff $ runFilesIO $ removeFileAnsweringFailure (dir </> "d")
+                assertEqual "a directory is the disk's refusal" True (either (const True) (const False) refused)
         , testCase "a write lands whole: nothing half-written stays beside the file, and a second write replaces the first" $
             withSystemTempDirectory "files" $ \dir -> do
                 let file = dir </> "state.json"

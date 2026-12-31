@@ -61,7 +61,8 @@ items did not wake the wait, so they were held and print with the
 report; the `fail` summary with `new red: check` woke it. Exit 0, and no
 resume line, the `next:` line a wait prints on its bound to run the same
 wait again: a wait that wakes prints none. Its only next lines are
-`pr update N`, one after each `behind` or `CONFLICTING` item.
+`pr update N`, one after each `behind` or `CONFLICTING` item, and `pr
+finish N`, one after each `merged` item.
 
 ```
 $ agent-session-tools watch 124 --wait --bound 540
@@ -367,7 +368,7 @@ keeps it whole.
 | `mergeable` | GitHub's mergeable value became known, or changed | `MERGEABLE` or `CONFLICTING`; after `CONFLICTING`, a `next:` line naming `pr update N` | on `CONFLICTING` |
 | `behind` | GitHub's merge state reads `BEHIND`: the head is out of date with the base; once per head | the base's name, then a `next:` line naming `pr update N` | yes |
 | `closed` | the pull request was closed | the login, or `ghost` where GitHub's timeline does not show who | yes |
-| `merged` | the pull request was merged | the login, or `ghost` | yes |
+| `merged` | the pull request was merged | the login, or `ghost`, then a `next:` line naming `pr finish N` | yes |
 | `reopened` | the pull request was reopened | the login, or `ghost` | no |
 
 ## The wake rules
@@ -409,7 +410,10 @@ keeps it whole.
   (`docs/agents/cli.md`, Waiting): read `checks status N` for the
   checks as they stand.
 - A wait that wakes prints no resume line; its only next lines are
-  `pr update N`, one after each `behind` or `CONFLICTING` item. To wait
+  `pr update N`, one after each `behind` or `CONFLICTING` item, and `pr
+  finish N`, one after each `merged` item, which closes the merged pull
+  request out in this checkout (its ticks, its worktree, its branch and
+  its base). To wait
   again, run the same command again.
 - On the bound the wait exits 4: the held news prints under the `WARN`
   verdict, the state is saved, and the next line resumes the same wait
@@ -553,7 +557,7 @@ skipping required check passes.
 | `checks classify`: `BaseRed` | none | no rerun: wait for the base's own fix |
 | `checks classify`: `Undecided` | none | read the evidence and the check's details page; no rerun |
 | `threads` | none | the reply or the fix, answering each thread's last reply |
-| `watch`: woken, exit 0 | none, except `pr update N` after a `behind` or a `CONFLICTING` item | by the item: `threads N` before a reply to a `review` or a `line` item; `checks status N` after a `checks` item; `pr update N` as printed; the same `watch` command to wait again |
+| `watch`: woken, exit 0 | none, except `pr update N` after a `behind` or a `CONFLICTING` item and `pr finish N` after a `merged` item | by the item: `threads N` before a reply to a `review` or a `line` item; `checks status N` after a `checks` item; `pr update N` and `pr finish N` as printed; the same `watch` command to wait again |
 | `watch`: the bound, exit 4 | the same wait, with the call's `--bound` | run it the same way |
 | `watch`: nothing open, exit 0 | none | nothing is left to wait for |
 

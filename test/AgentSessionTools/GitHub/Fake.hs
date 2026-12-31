@@ -17,8 +17,13 @@ readied by its node id, found among the search's summaries, is marked
 ready (the mutation reporting what the world's 'readyAnswer' says); a
 body replace puts the new body on the held one; a pull request read after a write
 answers from the world's scripted reads when it has them, so a
-read-back can differ. Inside the GitHub fence, so the window cut and
-the sort are reached as the real interpreter reaches them.
+read-back can differ. The read of a pull request for its merge answers
+from the world's held 'pullsWithMerge' (a close-out: what @pr finish@ does
+for a merged pull request). The issue reads answer from the
+world's scripted reads when it has them, else its held issues; the
+issue write records the post and puts the new body on the held issue.
+Inside the GitHub fence, so the window cut and the sort are reached as
+the real interpreter reaches them.
 -}
 module AgentSessionTools.GitHub.Fake
     ( runPullsFake
@@ -26,6 +31,8 @@ module AgentSessionTools.GitHub.Fake
     , runActivityFake
     , runRunsFake
     , runRunWritesFake
+    , runIssuesFake
+    , runIssueWritesFake
     ) where
 
 import Data.Foldable (traverse_)
@@ -53,6 +60,8 @@ import AgentSessionTools.Fake
 import AgentSessionTools.GitHub.Activity (HeadChecks (..), PullActivity (..))
 import AgentSessionTools.GitHub.Checks (RunAttempt (..))
 import AgentSessionTools.GitHub.Effect.Activity (Activity (..))
+import AgentSessionTools.GitHub.Effect.IssueWrites (IssueWrites (..))
+import AgentSessionTools.GitHub.Effect.Issues (Issues (..), issuePath)
 import AgentSessionTools.GitHub.Effect.PullWrites (PullWrites (..))
 import AgentSessionTools.GitHub.Effect.Pulls (Pulls (..), pullFilesPath, pullPath, pullsPath)
 import AgentSessionTools.GitHub.Effect.RunWrites (RunWrites (..), jobRerunPath)
@@ -61,6 +70,7 @@ import AgentSessionTools.GitHub.Failure (ApiFailure (..), RejectedCode (..), Rej
 import AgentSessionTools.GitHub.Internal.Http.Paging (WindowCut (..))
 import AgentSessionTools.GitHub.Internal.Wire.Activity (cutAtWindow)
 import AgentSessionTools.GitHub.Internal.Wire.Conversation (conversationOf)
+import AgentSessionTools.GitHub.Issue (Issue (..))
 import AgentSessionTools.GitHub.Pull
     ( NewPull (..)
     , PullHead (..)
@@ -98,6 +108,9 @@ runPullsFake = interpret_ $ \case
         -- the next read.
         traverse_ (\_ -> modify $ \world -> world {pullReads = Map.adjust advance (repository, number) world.pullReads}) held
         pure held
+    GetPullWithMerge repository number -> answer (GotPullWithMerge number) $ \world ->
+        maybe (Left $ NotFound $ pullPath repository number) Right $
+            Map.lookup (repository, number) world.pullsWithMerge
     ListMyOpenPulls repository -> answer ListedMyOpenPulls $ \world ->
         Right $ Map.findWithDefault [] repository world.mine
     GetFiles repository number -> answer (GotFiles number) $ \world ->
@@ -331,3 +344,44 @@ runRunWritesFake = interpret_ $ \case
             , workflowId = run.workflowId
             , progress = run.progress
             }
+
+
+-- | Answer from the world: an issue from the next of its scripted reads
+-- when the world holds one (a read that answers consuming it, the last
+-- repeating), else the held issue; one not held is 'NotFound' at the
+-- issue's path.
+runIssuesFake :: (FakeState es) => Eff (Issues : es) a -> Eff es a
+runIssuesFake = interpret_ $ \case
+    GetIssue repository number -> do
+        held <- answer (GotIssue number) $ \world ->
+            case Map.lookup (repository, number) world.issueReads of
+                Just (next : _) -> Right next
+                _ ->
+                    maybe (Left $ NotFound $ issuePath repository number) Right $
+                        Map.lookup (repository, number) world.issues
+        -- A read that failed answered nothing, so the script waits for
+        -- the next read.
+        traverse_
+            (\_ -> modify $ \world -> world {issueReads = Map.adjust advance (repository, number) world.issueReads})
+            held
+        pure held
+  where
+    advance = \case
+        _ : rest@(_ : _) -> rest
+        lastRead -> lastRead
+
+
+-- | Record the post and put the new body on the held issue, answering the
+-- issue as GitHub's 200 does; an issue not held is 'NotFound' at its
+-- path.
+runIssueWritesFake :: (FakeState es) => Eff (IssueWrites : es) a -> Eff es a
+runIssueWritesFake = interpret_ $ \case
+    ReplaceIssueBody repository number body -> do
+        replaced <- answer (ReplacedIssueBody number) $ \world ->
+            maybe (Left $ NotFound $ issuePath repository number) (\held -> Right Issue {number = held.number, body}) $
+                Map.lookup (repository, number) world.issues
+        case replaced of
+            Left failure -> pure $ Left failure
+            Right issue -> do
+                modify $ \world -> world {issues = Map.insert (repository, number) issue world.issues}
+                pure $ Right $ Posted issue

@@ -145,7 +145,10 @@ Words these docs use, each defined once:
   `docs/agents/process.md` says what a line holds and where the list is
   posted.
 - A scratch file: a session's own draft (a commit message, a patch, a
-  review's diff) that a branch must not add; a scratch pattern: a shell
+  review's diff) that a branch must not add, and the only kind of file
+  `pr finish` copies aside before it removes a merged pull request's
+  linked worktree (untracked, or ignored and named by a pattern); any
+  other untracked file there refuses the finish. A scratch pattern: a shell
   glob over a file's own name (its base name, the last path component), in
   the profile's `[scratch]` table, that names such files. "Scratch file"
   and "scratch pattern" are the profile's terms; "scratch" before any
@@ -180,8 +183,9 @@ Words these docs use, each defined once:
 - A golden: a stored expected value a test compares a fresh value against.
 - A refusal: a command declining before any write, returned, exit 3, the
   caller's to fix. A rejection: GitHub's own refusal of a write it was
-  sent (`Rejected`, a 409 or a 422), exit 3 as a refusal is, since nothing
-  was written; what else exits 3 is the row for exit 3 of the exit table
+  sent (`Rejected`, a 409 or a 422). It exits 3, as a refusal does, since
+  nothing was written. A rejection of a later write of a run that wrote
+  already exits 5 (`pr finish`'s later issue: the exit table's rows 3 and 5); what else exits 3 is the row for exit 3 of the exit table
   of `docs/agents/cli.md` (Exit codes). A failure: a read or a write the
   tool could not make, returned in `Either` and rendered once by the wiring. The stop line: the
   stderr line a command prints when it refuses or errors, in the one form
@@ -413,7 +417,7 @@ Checked by: the types themselves; review.
   exit.
 - One failure sum per effect, named `<Effect>Failure`, its constructors
   naming the operation and why (`GitFailure`, `GitPushFailure`,
-  `FileFailure`, `ProcessFailure`; `ApiFailure` for the GitHub effects);
+  `GitWorktreeFailure`, `FileFailure`, `ProcessFailure`; `ApiFailure` for the GitHub effects);
   a problem below
   the effect (the transport, the paging, the file system) is its own sum,
   named `<Thing>Problem`, wrapped by the failure.
@@ -574,7 +578,12 @@ Checked by: the suite; review.
   forms).
 - A commit subject is Title Case with no ticket id.
 - Destructive git is never chained: commit, verify, merge, verify, then
-  remove the branch or worktree, each a separate call.
+  remove the branch or worktree, each a separate call; a merged pull
+  request's worktree and branch go through `pr finish N` where the
+  installed tool has it (`agent-session-tools pr finish --help` exits 0
+  there), its two checks (the commit GitHub put on the base is on
+  `origin/<base>`; the local branch holds no commit the pull request's
+  head lacks) being the verify this bullet asks for.
 - `git push` is never chained into another command; one retry at most.
 - A gate's output is written whole to a file with its raw exit, under
   `set -o pipefail`; never cut with `head` while it runs.
@@ -817,7 +826,9 @@ The rules in full, with the exit table, are in `docs/agents/cli.md`.
 - One new option or flag at most per change (a new command's flags as its
   ticket's block declares them are decided scope).
 - `--dry-run` on every command that posts (a write to GitHub); a local write
-  (a state file, a gate's log) has none.
+  (a state file, a gate's log) has none, and a command that posts and
+  writes locally skips its local writes under its `--dry-run`, all but
+  the fetch's remote-tracking refs and `FETCH_HEAD` (`pr finish`).
 - The exit codes in every `--help`.
 - Every timed wait goes through the `Clock` effect; a bound a real
   interpreter puts on a child's wait is no timed wait of the tool's: it
@@ -949,7 +960,9 @@ leaves are under `Pull`).
     per run) as a constant with a test against the fakes' call count (a
     group may keep a command's help text, and its exit lists and counts,
     in `Cli.Internal.*` modules the spec module imports or re-exports, as
-    `pr`'s `Cli.Internal.PullUpdate` and `Cli.Internal.PullCounts`);
+    `pr`'s `Cli.Internal.PullUpdate` and `Cli.Internal.PullCounts`, and a
+    leaf's whole spec and its line in a `Cli.Internal.*` module the
+    group's spec module lists, as `pr finish`'s `Cli.Internal.PullFinish`);
   - the group listed in `AgentSessionTools.Cli`'s program (the cmdargs
     program);
   - a module `AgentSessionTools.<Command>` (for such a group, one per leaf
@@ -984,7 +997,9 @@ leaves are under `Pull`).
   interpreter against the fixture server and the fake must agree).
 - An effect: one module, under `AgentSessionTools.GitHub.Effect` for a
   GitHub effect, or `AgentSessionTools.<Name>` for a local one (`Files`, `Log`,
-  `Clock`, `Process`, `Git`; `State` is a codec over `Files`, not an
+  `Clock`, `Process`, `Git`, and the git effects beside `Git` under
+  `AgentSessionTools.Git.`: `GitPush` in `Git.Push`, `GitWorktree` in
+  `Git.Worktree`; `State` is a codec over `Files`, not an
   effect), with its real interpreter and its fake;
   `Console.AgentSessionTools.Stack` is the one place it is wired. An
   effect's operations and its real interpreter may sit in two modules
@@ -995,7 +1010,10 @@ leaves are under `Pull`).
   interpreter for `--dry-run` that posts nothing, and the report carries
   the request. The push through git is one: `GitPush`, in
   `AgentSessionTools.Git.Push`, run over `Process`. A
-  local effect (`Files`, `Process`, `Git`) holds its reads and its writes
+  local effect (`Files`, `Process`, `Git`, and `GitWorktree` in
+  `AgentSessionTools.Git.Worktree`, which holds the git work of `pr
+  finish`'s close-out of a merged pull request in this checkout and runs
+  over `Process` as `GitPush` does) holds its reads and its writes
   together.
 - A profile key: the keys are closed, so the table parser in
   `AgentSessionTools.Profile.Internal.Toml` (toml-parser's `ParseTable`), the
@@ -1070,7 +1088,8 @@ how the command line names a session, and `JobRef`, the job behind a
 check); `meta` (the harness's own names, its file `<agent>.meta.json`
 and its record key `isMeta`, as the `/proc` names are the kernel's);
 `spec` (the ticket's word for a command's definition); the command words
-`pr`, `ps`; and `gh`, the CLI the tool runs.
+`pr`, `ps`; `cd` (the shell's own command word: the `cd` line `pr finish`
+prints); and `gh`, the CLI the tool runs.
 
 ## Language and extensions
 

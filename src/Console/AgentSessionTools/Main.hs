@@ -60,6 +60,7 @@ dispatch Invocation {shared, command} = case command of
     PullBody options -> Pull.runBody shared options
     PullFiles options -> Pull.runFiles shared options
     PullUpdate options -> Pull.runUpdate shared options
+    PullFinish options -> Pull.runFinish shared options
     TranscriptUsage options -> Transcript.runUsage shared options
     TranscriptTurns options -> Transcript.runTurns shared options
     CensusScripts options -> Census.runScripts shared options

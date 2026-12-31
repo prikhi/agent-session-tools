@@ -161,6 +161,13 @@ tests =
             wordPaths [["gate", "wait"], ["gate", "log"], ["ps"]]
                 @?= [["gate"], ["gate", "wait"], ["gate", "log"], ["ps"]]
             wordPaths [] @?= []
+        , testCase
+            ( "past a budget the message asks the crossing change to retire or merge a word or a flag no agent"
+                <> " would miss, else to raise the budget and say in its decisions entry why an agent needs the new one"
+            )
+            $ overBudget
+                @?= ": retire or merge one no agent using the tool would miss, else raise the budget and say in this"
+                    <> " change's entry of docs/agents/decisions.md why an agent needs the new one"
         , testCase "command words and flags past their budgets are found; within them passes" $ do
             budgetProblems (wordPaths $ oneWordCommands commandWordBudget) (replicate flagBudget "f") @?= []
             budgetProblems (wordPaths $ oneWordCommands $ commandWordBudget + 1) (replicate (flagBudget + 1) "f")
@@ -175,12 +182,18 @@ tests =
 
 -- | The most lines Main and a command wiring module may have. Measured at
 -- the first command line: Main is 31 lines and the one command wiring
--- module 76. The limit comes from the client, whose Main is about 70
+-- module 76. The limit came from the client, whose Main is about 70
 -- lines and whose wiring modules are each under 150 (the Words list of
--- AGENTS.md, The client). A command wiring module past this holds a
--- decision that belongs in a command module.
+-- AGENTS.md, The client); it is 170, for the reason the decisions entry
+-- "`pr finish` closes out a merged pull request in this checkout, acting
+-- by default; the word budget is 32 and the wiring limit is 170" gives:
+-- the @pr@ wiring module's six chains at 169 lines, each chain a command called on an input built in
+-- "Console.AgentSessionTools.PullInput" and its answer printed, so a
+-- sixth chain of wiring is no decision. A change that crosses it reads
+-- whether the module holds a decision: one that does moves it to a
+-- command module; one that does not raises this limit with its reason.
 wiringLimit :: Int
-wiringLimit = 150
+wiringLimit = 170
 
 
 -- | The most lines any @src@ module may have (the test tree carries no
@@ -244,18 +257,29 @@ knownLongLines =
 -- | The most command words (every group's and command's word) the command
 -- line may have, each group's word once and each command's word once
 -- ('wordPaths'). Measured at the first command line: 2 (doctor, scan);
--- the design's map plans 24 commands under 7 groups, 31 words. Past this,
--- a new command retires or merges one: commands grow by field within a
--- subject, never by shape.
+-- the design's map planned 24 commands under 7 groups, 31 words, and
+-- @pr finish@ is the 32nd, since an agent looking for a merged pull
+-- request's close-out would not look for it as a field of an existing
+-- command (commands grow by field within a subject, never by shape, and
+-- the close-out is a subject of its own). Past this,
+-- the change that crosses it retires or merges a word where an agent
+-- loses nothing by it, else raises this constant with the agent's case
+-- in its entry (the entry "The command-word and flag budgets are decided
+-- by the change that crosses them, and an agent's use of the tool
+-- outranks them" in @docs/agents/decisions.md@).
 commandWordBudget :: Int
-commandWordBudget = 31
+commandWordBudget = 32
 
 
 -- | The most distinct flags the command line may have, cmdargs' own
 -- (@--help@, @--version@, @--numeric-version@) left out. Measured at the
 -- first command line: 2 (@--profile@, @--json@); the design's usage lines
--- carry 14 more. Past this, a new flag retires or merges one: a question
--- answered by a report is never answered by a flag.
+-- carry 14 more. A question answered by a report is never answered by a
+-- flag. Past this, the change that crosses it retires or merges a flag
+-- where an agent loses nothing by it, else raises this constant with the
+-- agent's case in its entry (the entry "The command-word and flag
+-- budgets are decided by the change that crosses them, and an agent's use
+-- of the tool outranks them" in @docs/agents/decisions.md@).
 flagBudget :: Int
 flagBudget = 16
 
@@ -516,9 +540,14 @@ budgetProblems paths flags =
            ]
 
 
--- | What a count past its budget asks for.
+-- | What a count past its budget asks of the change that crosses it:
+-- retire or merge a command word (or a flag) no agent using the tool
+-- would miss, else raise the budget and say in that change's entry of
+-- @docs/agents/decisions.md@ why an agent needs the new one.
 overBudget :: Text
-overBudget = ": retire or merge one"
+overBudget =
+    ": retire or merge one no agent using the tool would miss, else raise the budget and say in this"
+        <> " change's entry of docs/agents/decisions.md why an agent needs the new one"
 
 
 -- | The counts as one line, for the test's output: one word per path,

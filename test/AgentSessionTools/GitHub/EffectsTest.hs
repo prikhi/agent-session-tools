@@ -1,4 +1,4 @@
-{- | The Pulls, Activity, Runs and RunWrites effects' GitHub interpreters
+{- | The Pulls, Activity, Runs, RunWrites, Issues and IssueWrites effects' GitHub interpreters
 against a local server laid out as GitHub's API is, answering with the
 recorded replies, and the fakes with the same world, for the same
 program: equal results. Each operation's requests are counted against
@@ -90,6 +90,14 @@ import AgentSessionTools.GitHub.Effect.Activity
     , getConversationRequests
     , runActivityGitHub
     )
+import AgentSessionTools.GitHub.Effect.IssueWrites
+    ( IssueWrites
+    , replaceIssueBody
+    , replaceIssueBodyRequests
+    , runIssueWritesFor
+    , runIssueWritesGitHub
+    )
+import AgentSessionTools.GitHub.Effect.Issues (Issues, getIssue, getIssueRequests, issuePath, runIssuesGitHub)
 import AgentSessionTools.GitHub.Effect.PullWrites
     ( PullWrites
     , createPull
@@ -107,6 +115,8 @@ import AgentSessionTools.GitHub.Effect.Pulls
     , getFilesRequests
     , getPull
     , getPullRequests
+    , getPullWithMerge
+    , getPullWithMergeRequests
     , listMyOpenPulls
     , listMyOpenPullsRequests
     , listOpenPullsFromHead
@@ -148,6 +158,8 @@ import AgentSessionTools.GitHub.Failure
     )
 import AgentSessionTools.GitHub.Fake
     ( runActivityFake
+    , runIssueWritesFake
+    , runIssuesFake
     , runPullWritesFake
     , runPullsFake
     , runRunWritesFake
@@ -156,8 +168,10 @@ import AgentSessionTools.GitHub.Fake
 import AgentSessionTools.GitHub.Internal.Http.Paging (Connection (..))
 import AgentSessionTools.GitHub.Internal.Wire
     ( SearchPage (..)
+    , decodeIssue
     , decodePull
     , decodePullSummary
+    , decodePullWithMerge
     , decodeSearchPage
     , readyMutation
     )
@@ -172,14 +186,18 @@ import AgentSessionTools.GitHub.Internal.Wire.Runs
     , decodeWorkflowRun
     , decodeWorkflowRunsPage
     )
+import AgentSessionTools.GitHub.Issue (Issue (..), IssueNumber (..))
 import AgentSessionTools.GitHub.Pull
     ( FileStatus (..)
     , NewPull (..)
     , PullFile (..)
     , PullHead (..)
+    , PullHeadRepository (..)
+    , PullMergeState (..)
     , PullRequest (..)
     , PullState (..)
     , PullSummary (..)
+    , PullWithMerge (..)
     )
 import AgentSessionTools.GitHub.Runs (Job (..), JobLog (..), WorkflowRun (..))
 import AgentSessionTools.GitHub.Types
@@ -190,6 +208,8 @@ import AgentSessionTools.GitHub.Types
     , PullNumber (..)
     , Readiness (..)
     , apiPath
+    , parseRepository
+    , parseSha
     )
 import AgentSessionTools.GitHub.Write (WriteAnswer (..), WriteMode (..), writeRequestLine)
 import AgentSessionTools.Log (Log)
@@ -201,7 +221,81 @@ tests :: TestTree
 tests =
     testGroup
         "Effects"
-        [ testCase "getPull: found, and missing as NotFound at the same path; one request each" $ do
+        [ testCase
+            ( "getPullWithMerge: a merged pull request's merge commit and its head in the base's repository, and a"
+                <> " missing one as NotFound at the same path; one request each"
+            )
+            $ do
+                -- pull-merged.json is derived from pull.json, the capture of a merged pull request, its keys and
+                -- every other value kept: the head's repository, user and label changed to the base's, as a
+                -- branch of the same repository has them (pull.json's head is a fork's).
+                raw <- gh "pull-merged.json"
+                held <- decoded decodePullWithMerge raw
+                let world = emptyWorld {pullsWithMerge = Map.fromList [((repository, PullNumber 5714), held)]}
+                    handler request = pure $ case request.path of
+                        ["repos", "example-org", "example-repo", "pulls", "5714"] -> ok raw
+                        _ -> missing
+                    program
+                        :: (Pulls :> es) => Eff es (Either ApiFailure PullWithMerge, Either ApiFailure PullWithMerge)
+                    program =
+                        (,)
+                            <$> getPullWithMerge repository (PullNumber 5714)
+                            <*> getPullWithMerge repository (PullNumber 13)
+                (real, seen) <- viaServer handler $ \client -> runPullsGitHub client program
+                let (onFake, calls) = fake world $ runPullsFake program
+                real @?= onFake
+                real @?= (Right held, Left $ NotFound $ pullPath repository $ PullNumber 13)
+                held.merge
+                    @?= either (error . T.unpack) MergeStateMerged (parseSha "54d24baa316a51bc5a91800e5351b6758ca54071")
+                held.headRepository @?= HeadInBase
+                calls @?= [GotPullWithMerge $ PullNumber 5714, GotPullWithMerge $ PullNumber 13]
+                length seen @?= 2 * getPullWithMergeRequests
+        , testCase "decodePullWithMerge: an open pull request holds no merge commit, though GitHub sends one" $ do
+            raw <- gh "pull-open.json"
+            opened <- decoded decodePullWithMerge raw
+            opened.merge @?= MergeStateOpen
+            either (error . T.unpack) (\fork -> opened.headRepository @?= HeadInFork fork) $
+                parseRepository "example-user/example-repo"
+        , testCase
+            ( "getIssue and replaceIssueBody: the issue read with its CRLF body kept, its body patched alone, and"
+                <> " under DryRun the request answered with nothing sent; one request each"
+            )
+            $ do
+                -- issue.json has the keys and shape of a live "Get an issue" reply (35 top-level keys, the
+                -- REST page "Get an issue"), every value neutral, and a body whose CRLF line ends are written
+                -- in, since no live body this repository holds has one; the PATCH reply is the same issue
+                -- object (the REST page "Update an issue"), served as the fixture with its body replaced.
+                raw <- gh "issue.json"
+                held <- decoded decodeIssue raw
+                assertContains "\r\n- [ ] Tick the box it finished\r\n" held.body
+                let world = emptyWorld {issues = Map.fromList [((repository, IssueNumber 34), held)]}
+                    patched = case eitherDecode raw of
+                        Right (Object fields) -> Aeson.encode $ Object $ KeyMap.insert "body" (String "A body.") fields
+                        _ -> error "issue.json is not an object"
+                    handler request = pure $ case (request.method, request.path) of
+                        ("GET", ["repos", "example-org", "example-repo", "issues", "34"]) -> ok raw
+                        ("PATCH", ["repos", "example-org", "example-repo", "issues", "34"]) -> ok patched
+                        _ -> missing
+                    readBoth :: (Issues :> es) => Eff es (Either ApiFailure Issue, Either ApiFailure Issue)
+                    readBoth = (,) <$> getIssue repository (IssueNumber 34) <*> getIssue repository (IssueNumber 13)
+                    replace :: (IssueWrites :> es) => Eff es (Either ApiFailure (WriteAnswer Issue))
+                    replace = replaceIssueBody repository (IssueNumber 34) "A body."
+                (realRead, seenRead) <- viaServer handler $ \client -> runIssuesGitHub client readBoth
+                let (onFake, calls) = fake world $ runIssuesFake readBoth
+                realRead @?= onFake
+                realRead @?= (Right held, Left $ NotFound $ issuePath repository $ IssueNumber 13)
+                calls @?= [GotIssue $ IssueNumber 34, GotIssue $ IssueNumber 13]
+                length seenRead @?= 2 * getIssueRequests
+                (realReplaced, seenReplacing) <- viaServer handler $ \client -> runIssueWritesGitHub client replace
+                realReplaced @?= fst (fake world $ runIssueWritesFake replace)
+                realReplaced @?= Right (Posted Issue {number = IssueNumber 34, body = "A body."})
+                length seenReplacing @?= replaceIssueBodyRequests
+                map (.method) seenReplacing @?= ["PATCH"]
+                map (.body) seenReplacing @?= ["{\"body\":\"A body.\"}"]
+                (dryReplaced, seenDry) <- viaServer handler $ \client -> runIssueWritesFor DryRun client replace
+                length seenDry @?= 0
+                requestLine dryReplaced @?= Right "PATCH /repos/example-org/example-repo/issues/34"
+        , testCase "getPull: found, and missing as NotFound at the same path; one request each" $ do
             raw <- gh "pull-open.json"
             held <- decoded decodePull raw
             let world = emptyWorld {pulls = Map.fromList [(repository, [held])]}

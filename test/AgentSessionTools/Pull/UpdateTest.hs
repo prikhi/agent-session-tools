@@ -125,6 +125,7 @@ import AgentSessionTools.Git
     , StatusLetter (..)
     , StatusRow (..)
     , Worktree (..)
+    , WorktreeLock (..)
     , fetchBranchesRequests
     )
 import AgentSessionTools.Git.Push
@@ -844,10 +845,10 @@ decisionTests :: [TestTree]
 decisionTests =
     [ testCase "the worktree holding a branch: the first git lists; none when no worktree has it" $ do
         let listed =
-                [ Worktree "/w" (Just main)
-                , Worktree "/wt/a" (Just topic)
-                , Worktree "/wt/b" (Just topic)
-                , Worktree "/wt/c" Nothing
+                [ Worktree "/w" (Just main) Unlocked
+                , Worktree "/wt/a" (Just topic) Unlocked
+                , Worktree "/wt/b" (Just topic) Locked
+                , Worktree "/wt/c" Nothing Unlocked
                 ]
         worktreeOf topic listed @?= Just "/wt/a"
         worktreeOf elsewhere listed @?= Nothing

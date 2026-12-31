@@ -69,6 +69,7 @@ module AgentSessionTools.Git
     , StatusLetter (..)
     , statusLetter
     , statusLetterChar
+    , isTrackedRow
     , parseStatusRows
     , isStagedLetter
     , isUnmerged
@@ -87,6 +88,7 @@ module AgentSessionTools.Git
     , parseAddedLines
     , parseNulPaths
     , Worktree (..)
+    , WorktreeLock (..)
     , parseWorktrees
     , RangeCommit (..)
     , parseRangeCommits
@@ -190,6 +192,7 @@ import AgentSessionTools.Git.Internal.Output
     , TrackedFile (..)
     , TrackedKind (..)
     , Worktree (..)
+    , WorktreeLock (..)
     , addedLinesArguments
     , allowEntryMayName
     , defaultBaseRef
@@ -209,6 +212,7 @@ import AgentSessionTools.Git.Internal.Status
     ( StatusLetter (..)
     , StatusRow (..)
     , isStagedLetter
+    , isTrackedRow
     , isUnmerged
     , parseStatusRows
     , statusLetter
