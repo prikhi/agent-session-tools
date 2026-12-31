@@ -105,6 +105,8 @@ data CoveringCommand
       ChecksClassifyCover
     | -- | @checks rerun@.
       ChecksRerunCover
+    | -- | @watch@.
+      WatchCover
     | -- | @pr files@.
       PrFilesCover
     | -- | @pr open@, which covers the row together with @pr ready@ and
@@ -127,8 +129,8 @@ instance ToJSON CoveringCommand where
 
 -- | A covering command as the words that run it, the group's word
 -- first: @gate launch@, @gate wait@, @threads@, @checks status@,
--- @checks classify@, @checks rerun@, @pr files@, @pr open@, @ps@,
--- @transcript usage@, @commit@.
+-- @checks classify@, @checks rerun@, @watch@, @pr files@, @pr open@,
+-- @ps@, @transcript usage@, @commit@.
 coveringCommandWords :: CoveringCommand -> Text
 coveringCommandWords = \case
     GateLaunchCover -> "gate launch"
@@ -137,6 +139,7 @@ coveringCommandWords = \case
     ChecksStatusCover -> "checks status"
     ChecksClassifyCover -> "checks classify"
     ChecksRerunCover -> "checks rerun"
+    WatchCover -> "watch"
     PrFilesCover -> "pr files"
     PrOpenCover -> "pr open"
     PsCover -> "ps"

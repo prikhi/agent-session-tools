@@ -4,23 +4,21 @@
 that sends it. The reads of a checkout (its root, a directory's path
 under it, the origin URL, @HEAD@, the branch, where a branch stands on
 the remote, the status rows, the tracked entries, an operation in
-progress, the named paths that differ from @HEAD@, the merge base with
-a base branch, and the commits, the added lines and the added files
-since it, one commit's paths and its message); the reads an update of
-a pull request's branch makes (the worktrees, a remote-tracking
-branch's tip, whether one commit is an ancestor of another, the merge
-base of two commits, the paths a diff of two commits changes, the
-first-parent commits of a range, a diff's hunks, a file at a commit,
-the commits a head holds that no remote-tracking ref of @origin@ holds,
-with their messages or their subjects), and
-the fetch of named branches, a read of the remote that writes the
-remote-tracking refs, with the number of requests it makes
-('fetchBranchesRequests'); the two writes a commit of chosen paths
-makes; the merge of a remote-tracking branch, an update's local
-write; and the three writes of a worktree of the tool's own (a detached
-worktree added, its tracked files reset to a commit, its untracked
-files cleaned). The push
-is "AgentSessionTools.Git.Push"'s. The
+progress, the named paths that differ from @HEAD@, the merge base with a
+base branch, and the commits, the added lines and the added files since
+it, one commit's paths and its message); the reads an update of a pull
+request's branch makes (the worktrees, a remote-tracking branch's tip,
+whether one commit is an ancestor of another, the merge base of two
+commits, the paths a diff of two commits changes, the first-parent
+commits of a range, a diff's hunks, a file at a commit, the commits a
+head holds that no remote-tracking ref of @origin@ holds, with their
+messages or their subjects), and the fetch of named branches, a read of
+the remote that writes the remote-tracking refs, with the number of
+requests it makes ('fetchBranchesRequests'); the two writes a commit of
+chosen paths makes; the merge of a remote-tracking branch, an update's
+local write; and the three writes of a worktree of the tool's own (a
+detached worktree added, its tracked files reset to a commit, its
+untracked files cleaned). The push is "AgentSessionTools.Git.Push"'s. The
 interpreter is "AgentSessionTools.Git"'s, which re-exports all of this.
 -}
 module AgentSessionTools.Git.Effect

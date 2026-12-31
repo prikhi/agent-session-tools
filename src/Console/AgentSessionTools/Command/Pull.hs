@@ -55,8 +55,8 @@ import AgentSessionTools.Pull.Update.Types
     , pullUpdateRefusalExit
     )
 import AgentSessionTools.Render
-    ( pullBodyRefusalStop
-    , pullOpenRefusalStop
+    ( pullBodyRefusalStops
+    , pullOpenRefusalStops
     , pullReadyRefusalStop
     , pullStop
     , pullUpdateRefusalStops
@@ -83,11 +83,11 @@ runOpen :: Shared -> OpenOptions -> IO ()
 runOpen shared options = do
     setting <- runLocal $ gitHubSetting openCommand shared
     base <- runLocal $ baseRequired options.base setting.here
-    let refusalStop = pullOpenRefusalStop openCommand shared.profile options.bodyFile setting.here.root
+    let refusalStops = pullOpenRefusalStops openCommand shared.profile options.bodyFile setting.here.root
     runGitHubFor options.mode setting.client $
         openPull (openInput setting options base)
             >>= orStop (pullStop openCommand shared.profile) pullErrorExit
-            >>= orStops refusalStop pullOpenRefusalExit
+            >>= orStops refusalStops pullOpenRefusalExit
             >>= liftIO . reportAndFinish shared renderPullOpen pullOpenExit
 
 
@@ -109,13 +109,13 @@ runReady shared options = do
 runBody :: Shared -> BodyOptions -> IO ()
 runBody shared options = do
     setting <- runLocal $ gitHubSetting bodyCommand shared
-    let refusalStop = pullBodyRefusalStop bodyCommand shared.profile options.number
+    let refusalStops = pullBodyRefusalStops bodyCommand shared.profile options.number
     case options.source of
         FromFile file ->
             runGitHubFor file.mode setting.client $
                 replacePullBody (bodyInput setting options.number file.path)
                     >>= orStop (pullStop bodyCommand shared.profile) pullErrorExit
-                    >>= orStops (refusalStop file.path) pullBodyRefusalExit
+                    >>= orStops (refusalStops file.path) pullBodyRefusalExit
                     >>= liftIO . reportAndFinish shared renderPullBody pullBodyExit
         CurrentBody ->
             runGitHub setting.client $

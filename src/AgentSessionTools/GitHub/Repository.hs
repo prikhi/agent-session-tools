@@ -34,7 +34,8 @@ newtype RepositoryOwner = RepositoryOwner {unRepositoryOwner :: Text}
     deriving stock (Eq, Ord, Show)
 
 
--- | A repository's name within its owner.
+-- | A repository's name within its owner (GitHub's path word for it is
+-- @repo@).
 newtype RepositoryName = RepositoryName {unRepositoryName :: Text}
     deriving stock (Eq, Ord, Show)
 
@@ -56,7 +57,7 @@ renderRepository :: Repository -> Text
 renderRepository repository = repository.owner.unRepositoryOwner <> "/" <> repository.name.unRepositoryName
 
 
--- | @repos/<owner>/<name>@ as API path segments, the prefix of every
+-- | @repos/{owner}/{repo}@ as API path segments, the prefix of every
 -- repository endpoint: for @example-org/example-repo@ they are
 -- @["repos", "example-org", "example-repo"]@.
 repositorySegments :: Repository -> [Text]

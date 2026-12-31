@@ -103,7 +103,7 @@ data ClientSettings = ClientSettings
 data Client = Client
     { settings :: ClientSettings
     -- ^ What it was built from.
-    , nextSlot :: TVar (Maybe UTCTime)
+    , reservedStart :: TVar (Maybe UTCTime)
     -- ^ The start reserved for the latest request; the next request
     -- starts no sooner than its own kind's spacing after it ('waitTurn');
     -- 'Nothing' before the first.
@@ -220,9 +220,9 @@ waitTurn :: (IOE :> es, Clock :> es) => Client -> RequestKind -> Eff es ()
 waitTurn client kind = do
     at <- now
     slot <- liftIO $ atomically $ do
-        previous <- readTVar client.nextSlot
+        previous <- readTVar client.reservedStart
         let start = nextStart (requestSpacing kind) at previous
-        writeTVar client.nextSlot $ Just start
+        writeTVar client.reservedStart $ Just start
         pure start
     let delay = diffUTCTime slot at
     when (delay > 0) $ wait delay
@@ -230,8 +230,8 @@ waitTurn client kind = do
 
 -- | One request, with no redirect followed, no retry of the library's own
 -- (the request layer retries through the clock), and every status
--- returned for 'classify' to judge. A URI reaches here only from
--- 'requestUri', or as a next link, which
+-- returned, for the classifier passed to 'fetchWith' to judge. A URI
+-- reaches here only from 'requestUri', or as a next link, which
 -- 'AgentSessionTools.GitHub.Internal.Http.Paging.pageStep' follows only
 -- when it keeps the base URL's scheme.
 -- 'AgentSessionTools.GitHub.Internal.Http.Types.parseBaseUrl' admits

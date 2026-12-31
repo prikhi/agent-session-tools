@@ -537,7 +537,7 @@ jobRef jobId runId attempt = JobRef {jobId = JobId jobId, runId = RunId runId, a
 
 -- | A check run on the rollup: its name, whether it is required, its
 -- progress and the job behind it (none for an app's check), with a
--- details page on pull request 7's run.
+-- details page on run 10000000200's job of that name.
 checkRun :: Text -> Requirement -> CheckRunProgress -> Maybe JobRef -> Check
 checkRun name requirement progress held =
     Check

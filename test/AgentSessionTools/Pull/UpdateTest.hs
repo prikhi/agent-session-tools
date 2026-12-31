@@ -598,7 +598,7 @@ commandTests =
         let (dirtyResult, _, _) = updateOn (settled MergeDirty) input7
         dirtyReport <- reportOf dirtyResult
         assertEqual "DIRTY is acted on: shown" True (isJust $ shownGained dirtyReport)
-    , testCase "no number named: the signed-in user's open pull requests, through the search, read in number order" $ do
+    , testCase "no number named: the logged-in user's open pull requests, through the search, read in number order" $ do
         let searched =
                 world7
                     { mine = Map.fromList [(repository, [summary 9 "me" Open (utc 9 0), summary 7 "me" Open (utc 9 0)])]

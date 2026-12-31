@@ -16,7 +16,7 @@ import AgentSessionTools.Pull.Update.Types (gainedShown)
 updateHelp :: String
 updateHelp =
     "Run it when watch prints a behind or a CONFLICTING item, on pull requests N... (none given: the "
-        <> "signed-in user's open pull requests of this repository), to bring each one's base into its "
+        <> "logged-in user's open pull requests of this repository), to bring each one's base into its "
         <> "branch by a local merge in its own worktree. A call shows what the base gained (a show: what "
         <> "the base gained and the commits to push, printed, and saved for the next call) and merges and "
         <> "pushes nothing, unless an earlier call in this checkout saved a show of the same tips and "

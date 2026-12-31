@@ -214,13 +214,20 @@ fact name procedureClass coveredBy patternText = RowFact {name, procedureClass, 
 -- census commands, and a class is read Project, then GitHub, then
 -- shell, then one-off" in @docs/agents/decisions.md@ records them, with
 -- the covers the entry "What review round one found in the census
--- commands" gives and the split and the cover edits of the entry "What
--- review round two found in the census commands": the nine GitHub
+-- commands" gives, the split and the cover edits of the entry "What
+-- review round two found in the census commands", and the bot-comment
+-- row's @watch@ cover of the entry "A one-line-fixes sweep: sixty-one
+-- lines, fifty-six applied by three lanes, twenty-three sites widened,
+-- five left out": the nine GitHub
 -- rows, then the thirty-one shell rows, each with its class, the tool
 -- command that covers it and its pattern's source.
 genericRowFacts :: [RowFact]
 genericRowFacts =
-    [ fact "gh-bot-comment-poll" GenericGitHub Nothing "gh api [^|]*issues/[0-9]+/comments|[a-z0-9-]+\\[bot\\]"
+    [ fact
+        "gh-bot-comment-poll"
+        GenericGitHub
+        (Just WatchCover)
+        "gh api [^|]*issues/[0-9]+/comments|[a-z0-9-]+\\[bot\\]"
     , fact
         "gh-review-threads"
         GenericGitHub

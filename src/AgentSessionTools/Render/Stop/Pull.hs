@@ -19,9 +19,9 @@ already-open refusal's.
 -}
 module AgentSessionTools.Render.Stop.Pull
     ( pullStop
-    , pullOpenRefusalStop
+    , pullOpenRefusalStops
     , pullReadyRefusalStop
-    , pullBodyRefusalStop
+    , pullBodyRefusalStops
     ) where
 
 import Control.Applicative ((<|>))
@@ -164,8 +164,8 @@ pullStop command profile = \case
 -- commits, else that origin has no such branch here (never pushed, or
 -- not fetched since); no merge base names the base; a scratch file
 -- names its path and the pattern its name matched.
-pullOpenRefusalStop :: Text -> Maybe ProfileName -> FilePath -> FilePath -> NonEmpty OpenRefusal -> NonEmpty Stop
-pullOpenRefusalStop command profile file root refusals = withNext next $ fmap stopOf refusals
+pullOpenRefusalStops :: Text -> Maybe ProfileName -> FilePath -> FilePath -> NonEmpty OpenRefusal -> NonEmpty Stop
+pullOpenRefusalStops command profile file root refusals = withNext next $ fmap stopOf refusals
   where
     next = scratchNext <|> fetchNext <|> listToMaybe (mapMaybe alreadyOpenNext $ NE.toList refusals)
     scratchNext = case [found.path | ScratchFileAdded found <- NE.toList refusals] of
@@ -288,9 +288,9 @@ pullReadyRefusalStop command number = \case
 -- read yet, or the body of the pull request moved since it was last
 -- read; else none. The text refusals as 'textStop' names them, in the
 -- body file; an empty body names the file.
-pullBodyRefusalStop
+pullBodyRefusalStops
     :: Text -> Maybe ProfileName -> PullNumber -> FilePath -> NonEmpty BodyRefusal -> NonEmpty Stop
-pullBodyRefusalStop command profile number file refusals = withNext next $ fmap stopOf refusals
+pullBodyRefusalStops command profile number file refusals = withNext next $ fmap stopOf refusals
   where
     next =
         listToMaybe

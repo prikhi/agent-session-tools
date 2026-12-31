@@ -54,6 +54,14 @@ module AgentSessionTools.Render
     , encodeReport
 
       -- * Stop lines
+
+      -- | The builders named in the plural return one stop or more (a
+      -- 'NonEmpty'), several where a run has several refusals, paths or
+      -- profile rows named like a generic row, one stop for each:
+      -- 'scanStops', 'pullOpenRefusalStops', 'pullBodyRefusalStops',
+      -- 'pullUpdateRefusalStops', 'scriptsStops', 'commandsStops',
+      -- 'commitRefusalStops' and 'mutateRefusalStops'. 'renderStops'
+      -- prints them in order; every other builder returns one stop.
     , Stop (..)
     , renderStop
     , renderStops
@@ -74,14 +82,14 @@ module AgentSessionTools.Render
     , checksRerunRefusalStop
     , watchStop
     , pullStop
-    , pullOpenRefusalStop
+    , pullOpenRefusalStops
     , pullReadyRefusalStop
-    , pullBodyRefusalStop
+    , pullBodyRefusalStops
     , pullUpdateStop
     , pullUpdateRefusalStops
     , transcriptStop
-    , scriptsStop
-    , commandsStop
+    , scriptsStops
+    , commandsStops
     , commitStop
     , commitRefusalStops
     , mutateStop
@@ -128,7 +136,7 @@ import AgentSessionTools.Render.Stop
     , usageStop
     , watchStop
     )
-import AgentSessionTools.Render.Stop.Census (commandsStop, scriptsStop)
+import AgentSessionTools.Render.Stop.Census (commandsStops, scriptsStops)
 import AgentSessionTools.Render.Stop.Checks
     ( checksClassifyStop
     , checksRerunRefusalStop
@@ -139,8 +147,8 @@ import AgentSessionTools.Render.Stop.Commit (commitRefusalStops, commitStop)
 import AgentSessionTools.Render.Stop.Mutate (mutateRefusalStops, mutateStop)
 import AgentSessionTools.Render.Stop.Ps (psStop)
 import AgentSessionTools.Render.Stop.Pull
-    ( pullBodyRefusalStop
-    , pullOpenRefusalStop
+    ( pullBodyRefusalStops
+    , pullOpenRefusalStops
     , pullReadyRefusalStop
     , pullStop
     )

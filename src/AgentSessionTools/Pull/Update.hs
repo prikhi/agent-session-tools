@@ -2,7 +2,7 @@
 request's branch by a local merge in the pull request's own worktree,
 and the branch pushed, only after what the base gained at that exact
 tip and the commits the push sends were shown. The run: the pull
-requests (the numbers given, else the signed-in user's open ones), each
+requests (the numbers given, else the logged-in user's open ones), each
 one's branches and merge state read; the not-open refusal first; the
 skip of a merge state the run does not act on; the worktrees (one whose
 directory is gone counts as none) and every other pre-check over the
@@ -115,7 +115,7 @@ data UpdateInput = UpdateInput
     -- fetch runs.
     , numbers :: [PullNumber]
     -- ^ The pull requests, each once in number order whatever the order
-    -- or the repeats given; none means the signed-in user's open pull
+    -- or the repeats given; none means the logged-in user's open pull
     -- requests of the repository, through one search.
     , rulePaths :: Maybe [RulePath]
     -- ^ The profile's @[repository] rule-paths@, if it has the key.
