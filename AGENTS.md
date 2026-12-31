@@ -202,13 +202,16 @@ Words these docs use, each defined once:
   of the close checklist in `docs/agents/process.md`).
 - The audit: the read a project session runs at the close of the Debt
   cadence's run (the Debt cadence paragraph of the close checklist in
-  `docs/agents/process.md`) over the counts (the numbers bullet of the
-  audit item), the tracker as it stands (that item's tracker bullet: the
-  project's own management, read on the cadence and at no close) and the
-  receipts (the pull request bodies and the close comments) since the
-  last audit, written as an entry in
-  `docs/agents/decisions.md`, so that a count that does not fall across
-  audits shows a loop that does not catch its class. Its window and what
+  `docs/agents/process.md`), written as an entry in
+  `docs/agents/decisions.md`. It reads three sources, each for the
+  window since the last audit: the counts (the numbers bullet of the
+  audit item, the tracker's counts among them); the tracker as it
+  stands beyond its counts (that item's tracker bullet: the tracker's
+  project, which the sessions own, read at that run's close and at no
+  other close, since one close sees one point); and the receipts (the
+  pull request bodies and the close comments). So a count that does
+  not fall across audits, or a state the tracker read finds, shows a
+  loop that does not catch its class. Its window and what
   it holds are the audit item of the close checklist in
   `docs/agents/process.md`, and a session that reads the readings table
   there (a session whose work is an issue, or a change with neither
@@ -885,9 +888,11 @@ Checked by: the render tests; one test case per output law; `scan`.
   work staying claimed under a hold or a doubt;
   the claim rule, the handoff and the stops are `docs/agents/process.md`'s
   (The two queues; the stops table and the owner's line of the session
-  process); the tracker's states are listed here alone: Ready, In
-  Progress, Done, and the duplicate and cancelled states a pickup or a
-  close marks.
+  process); the tracker's states are listed here alone: Planned (a
+  ticket filed on one session's receipt or kept on a named trigger, not
+  picked until a session promotes it to Ready), Ready, In Progress,
+  Done, and the duplicate and cancelled states a pickup or a close
+  marks.
 - A list the pages enumerate (a run's ends, the stops, the fixed texts,
   the review rows per context (a column of the matrix, taught under the
   Read first table), what a last commit message carries, the
