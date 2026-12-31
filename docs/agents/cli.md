@@ -198,7 +198,7 @@ codes; the parse-table test reads every command's `--help`.
 | exit | meaning | what the agent does |
 | --- | --- | --- |
 | 0 | done: the report printed, the gate passed, the write landed as planned | continue |
-| 1 | the subject failed: a red required check, a gate that exited nonzero or vanished, a broken doctor line, a private term found that no `[[private.allow]]` entry of the profile in use allows (see Writes, below), a file the branch adds whose name a `[scratch]` pattern of the profile in use matches (`scan`), a stage or a commit git declined after the pre-checks passed (`commit`: a hook failed, or git refused; the report carries git's output), a pull request's outcome that failed (`pr update`: its Writes bullet below), a proof of a pull request's close-out that failed or could not be read, so its worktree and branch stayed, its base unable to move, its head moved by an earlier pull request of the run before its local writes, or one of its writes git declined, the worktree's removal, the main checkout's switch, the branch's deletion or the base's move (`pr finish`: its Writes bullet below), or `mutate`'s: a mutant the suite survived; a mutant caught in only some of its runs (flaky); a mutant whose suite exited nonzero with no line the `failed-test` pattern matches, so no test is known to have run (untested; a build failure is one cause); or an unmutated run that failed before any mutant (a mutant: one planned edit of one file; the unmutated run: the suite run with no mutant applied) | read the report and fix the subject |
+| 1 | the subject failed: a red required check, a gate that exited nonzero or vanished, a broken doctor line, a private term found that no `[[private.allow]]` entry of the profile in use allows (see Writes, below), a file the branch adds whose name a `[scratch]` pattern of the profile in use matches (`scan`), a stage or a commit git declined after the pre-checks passed (`commit`: a hook failed, or git refused; the report carries git's output), a pull request's outcome that failed (`pr update`: its Writes bullet below), a proof of a pull request's close-out that failed or could not be read, so its worktree and branch stayed, its base unable to move, its head moved by something other than the run before its local writes, or one of its writes git declined, the worktree's removal, the main checkout's switch, the branch's deletion or the base's move (`pr finish`: its Writes bullet below), or `mutate`'s: a mutant the suite survived; a mutant caught in only some of its runs (flaky); a mutant whose suite exited nonzero with no line the `failed-test` pattern matches, so no test is known to have run (untested; a build failure is one cause); or an unmutated run that failed before any mutant (a mutant: one planned edit of one file; the unmutated run: the suite run with no mutant applied) | read the report and fix the subject |
 | 2 | the call or the profile is what to fix: a usage or profile error, an allow entry naming a path that is not a tracked file the scan reads (a regular or executable file git tracks, or a symbolic link), a call naming a pull request GitHub does not have (`pr ready` refuses first with 3: its one search cannot tell a number GitHub lacks from another user's pull request), a file the call names that is not there, or a mutants file that does not parse or is not UTF-8 (a name too long for its log's name or a repeat count below one among what does not parse), or a profile missing `[mutate]` or `[gate]`, or both (`mutate`); a read may have run, nothing was written | fix the call or the profile, or what the stop line names |
 | 3 | refused before any write, by a pre-check (`pr update`'s and `pr finish`'s among them: their Writes bullets below) or by GitHub's own refusal of the write (a 401 or 403 on a write, a 409 or a 422, or a mutation answered with `errors`); a refusal of a later write of a run that wrote already exits 5 (`pr finish`'s later issue); the message names the next command when one exists | run the next command, or fix what the refusal names |
 | 4 | not finished: the subject is still running (a wait's bound elapsed, or a status read found it pending); state saved where the command keeps state | call again, or wait |
@@ -869,10 +869,16 @@ What a poll of `gate wait` sees, the first row that fits winning:
   base, the branch deleted) reads as made and is skipped; the base's
   move is decided again from what is read, in the worktree that has the
   base checked out then (held by none, its ref moved; that worktree with
-  a tracked change, left as it is); and a head an earlier one moved (its
-  branch checked out where the plan did not find it, or at another tip)
-  ends that pull request, exit 1, none of its local writes made, its
-  line naming what moved. A
+  a tracked change, left as it is); what the run's own writes changed
+  is the state the next pull request works from (a tip its base move
+  set, the branch proof read again on it, a failed one keeping that pull
+  request as at the plan; a head its switch left in no worktree, which
+  no switch is due for; a head its switch put in the main checkout,
+  which is then switched to that pull request's own base, git declining
+  it ending that pull request); and a head something other than the run
+  moved (its branch checked out where neither the plan nor the run put
+  it, or at another tip) ends that pull request, exit 1, none of its
+  local writes made, its line naming what moved. A
   proof failed or unreadable, or a base that cannot move, leaves that
   pull request's result at exit 1, the other pull requests unaffected;
   a write git declined ends that pull request there, exit 1; GitHub

@@ -747,8 +747,10 @@
   moved by its ref; git declining a deletion; GitHub keeping the head
   branch; two pull requests of one run read again before the second's
   writes (a stacked one whose base the first deleted, a base the first
-  checked out, one head made already by the first or stopped by its moved
-  head); the failures before and after a write, a refused fetch and a
+  checked out, one head made already by the first, one head into two
+  bases read in no worktree, an integration branch whose tip the first's
+  base move set, proved again, carried or kept, and the main checkout the
+  first switched onto a later one's head); the failures before and after a write, a refused fetch and a
   second pull request's failure after the first's removal among them; the
   text, each outcome, and each item's fate, by enumeration over built
   reports, and every refusal's and every failure's stop line. The

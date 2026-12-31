@@ -150,13 +150,13 @@ entryLines mode entry =
     blockFirstLine = case entry.outcome of
         OutcomeKept KeptByMergeProof -> pull <> " kept by the merge proof: nothing local written"
         OutcomeKept KeptByBranchProof ->
-            pull <> " kept by the branch proof: its worktree, scratch files and branch kept"
+            pull <> " kept by the branch proof: this pull request removed none of its worktree, scratch files or branch"
         OutcomeKeptBaseDeclined _ ->
             pull <> " kept by the branch proof, then git declined the base's fast-forward"
         OutcomeDeclined declined -> pull <> " declined: git declined " <> stepWords declined.step
         OutcomeMoved fact ->
             pull
-                <> " stopped: an earlier pull request of the run moved "
+                <> " stopped: something other than this run moved "
                 <> movedWords fact
                 <> "; nothing local written"
         OutcomeDone -> pull <> " " <> kindWord (verdictKindOf entry)
@@ -348,7 +348,7 @@ copiesListed = \case
     FateStopped -> False
 
 
--- | The fact an earlier pull request of the run moved, as words. From
+-- | The fact something other than the run moved, as words. From
 -- the head @topic@ found in @\/wt@ at the plan and in no worktree now it
 -- is @the head topic (in \/wt at the plan, now in no worktree)@.
 movedWords :: MovedFact -> Text

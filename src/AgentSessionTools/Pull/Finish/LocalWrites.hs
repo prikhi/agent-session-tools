@@ -2,8 +2,12 @@
 read just before them, which lists the worktrees again and reads again
 the head branch's tip and the base, after every earlier pull request's
 writes of the run; the writes it still calls for ('localWritesOf': a
-write an earlier pull request made reads as made and is skipped, a fact
-one moved stops this pull request, none of its local writes made), in
+write an earlier pull request made reads as made and is skipped; what the
+run's own writes changed is the state this pull request works from, a
+tip its base move set proved again and a head its switch moved read
+where it is now ('tipToProveAgain', 'stepNowOf'); a fact something other
+than the run moved stops this pull request, none of its local writes
+made), in
 order (each scratch file copied aside and removed, the linked worktree
 removed or the main checkout switched, the branch deleted when carried,
 the base moved as read again, 'baseMoveOf'); and the run's write log,
@@ -15,6 +19,7 @@ module AgentSessionTools.Pull.Finish.LocalWrites
     , Context (..)
     , Writing
     , baseReadBy
+    , branchReadBy
     , holderBy
     , afterChecks
     , stopWith
@@ -25,15 +30,17 @@ import Control.Monad.Trans.Class (lift)
 import Control.Monad.Trans.Except (ExceptT, throwE)
 import Control.Monad.Trans.State.Strict (StateT, get, modify')
 import Data.Foldable (find, for_, toList)
+import Data.Maybe (isJust)
 import Effectful (Eff, (:>))
 
 import AgentSessionTools.Files (Files, copyFile, pathExists, removeFileAnsweringFailure)
-import AgentSessionTools.Git (Git, GitWriteExit (..), StatusRow, isAncestor, isTrackedRow)
+import AgentSessionTools.Git (Git, GitWriteExit (..), RangeCommit, StatusRow, isAncestor, isTrackedRow)
 import AgentSessionTools.Git.Worktree
     ( GitWorktree
     , Revision (..)
     , Worktree (..)
     , WorktreeList (..)
+    , aheadCommits
     , deleteBranch
     , fastForwardBranch
     , listWorktrees
@@ -69,44 +76,58 @@ import AgentSessionTools.Pull.Internal.Finish
     , BaseHolder (..)
     , BaseHolderSource (..)
     , BaseRead (..)
+    , BranchFacts (..)
+    , CarriedRead (..)
     , FreshFacts (..)
+    , HeadRead (..)
     , LocalBaseRead (..)
+    , LocalBranchRead (..)
     , LocalWrites (..)
     , SwitchKind (..)
     , WriteNow (..)
     , ancestryOf
     , baseHolderSourceOf
     , baseMoveOf
+    , branchProofOf
     , cdAfter
+    , keptBy
     , localWritesOf
+    , stepNowOf
     , switchOf
+    , tipToProveAgain
     )
 
 
--- | One pull request's local writes under 'Post', as the read just
--- before them says: none for a failed merge proof; the base's move alone,
--- read again, for a failed branch proof; else, unless a fact an earlier
--- pull request moved stops it ('OutcomeMoved'), each scratch file copied
--- and removed, the worktree removed or the main checkout switched, the
--- branch deleted when carried, each skipped when made already, then the
--- base moved as read again; a write git declines ends the pull request
--- there. Under 'DryRun' the plan as it is.
-finishOne :: (Git :> es, GitWorktree :> es, Files :> es) => Context -> PullFinishEntry -> Writing es PullFinishEntry
-finishOne context entry = case (context.input.mode, entry.outcome) of
+-- | One pull request's local writes under 'Post', its head commit given,
+-- as the read just before them says: none for a failed merge proof; the
+-- base's move alone, read again, for a failed branch proof, at the plan
+-- or on a tip the run's own base move set ('tipToProveAgain'); else,
+-- unless a fact something other than the run moved stops it
+-- ('OutcomeMoved'), each scratch file copied and removed, the worktree
+-- removed or the main checkout switched, as its step reads now
+-- ('stepNowOf'), the branch deleted when carried, each skipped when made
+-- already, then the base moved as read again; a write git declines ends
+-- the pull request there. Under 'DryRun' the plan as it is.
+finishOne
+    :: (Git :> es, GitWorktree :> es, Files :> es) => Context -> Sha -> PullFinishEntry -> Writing es PullFinishEntry
+finishOne context headCommit entry = case (context.input.mode, entry.outcome) of
     (DryRun, _) -> pure entry
     (Post, OutcomeKept KeptByMergeProof) -> pure entry
     (Post, OutcomeKept KeptByBranchProof) -> do
         listed <- afterChecks context PullFinishWorktreeGitFailed $ listWorktrees mainRoot
-        now <- withBaseNow context listed (Just KeptByBranchProof) entry
-        moved <- movedBase context now
-        pure now {outcome = either (OutcomeKeptBaseDeclined . (.output)) (const now.outcome) moved}
+        keptBaseMoved context listed entry
     (Post, OutcomePlanned) -> do
         listed <- afterChecks context PullFinishWorktreeGitFailed $ listWorktrees mainRoot
         headTip <- afterChecks context PullFinishWorktreeGitFailed $ revisionCommit mainRoot (LocalBranch entry.head)
-        case localWritesOf entry FreshFacts {worktrees = listed, headTip} of
-            Left fact -> pure entry {outcome = OutcomeMoved fact}
-            Right writes -> do
-                based <- withBaseNow context listed Nothing entry
+        made <- get
+        let fresh = FreshFacts {worktrees = listed, headTip, made}
+        proved <- provedAgain context headCommit entry fresh
+        let stepped = proved {worktree = stepNowOf proved fresh}
+        case (proved.outcome, localWritesOf stepped fresh) of
+            (OutcomeKept KeptByBranchProof, _) -> keptBaseMoved context listed proved
+            (_, Left fact) -> pure entry {outcome = OutcomeMoved fact}
+            (_, Right writes) -> do
+                based <- withBaseNow context listed Nothing stepped
                 writeLocal context writes $ case writes.worktreeStep of
                     WriteDue -> based
                     WriteMadeAlready -> based {copies = Nothing}
@@ -116,6 +137,41 @@ finishOne context entry = case (context.input.mode, entry.outcome) of
     (Post, OutcomeMoved _) -> pure entry
   where
     mainRoot = context.worktrees.main.path
+
+
+-- | A pull request the branch proof keeps: its base's move alone, read
+-- again from the worktrees as listed now, git declining it ending the
+-- pull request.
+keptBaseMoved
+    :: (Git :> es, GitWorktree :> es) => Context -> WorktreeList -> PullFinishEntry -> Writing es PullFinishEntry
+keptBaseMoved context listed entry = do
+    now <- withBaseNow context listed (Just KeptByBranchProof) entry
+    moved <- movedBase context now
+    pure now {outcome = either (OutcomeKeptBaseDeclined . (.output)) (const now.outcome) moved}
+
+
+-- | The entry with its branch proof read again on the tip
+-- 'tipToProveAgain' gives, its outcome the one the two proofs then decide
+-- ('keptBy': kept by the branch proof, else planned); else the entry as
+-- planned.
+provedAgain
+    :: (Git :> es, GitWorktree :> es)
+    => Context
+    -> Sha
+    -> PullFinishEntry
+    -> FreshFacts
+    -> Writing es PullFinishEntry
+provedAgain context headCommit entry fresh = case tipToProveAgain entry fresh of
+    Nothing -> pure entry
+    Just tip -> do
+        local <- branchReadBy revision ancestor ahead headCommit (Just tip)
+        let branchProof = branchProofOf BranchFacts {headSha = headCommit, local}
+        pure entry {branchProof, outcome = maybe OutcomePlanned OutcomeKept $ keptBy entry.mergeProof branchProof}
+  where
+    mainRoot = context.worktrees.main.path
+    revision = afterChecks context PullFinishWorktreeGitFailed . revisionCommit mainRoot
+    ancestor older newer = afterChecks context PullFinishGitFailed $ isAncestor mainRoot older newer
+    ahead older newer = afterChecks context PullFinishWorktreeGitFailed $ aheadCommits mainRoot older newer
 
 
 -- | A planned pull request's writes that are still due, in order, then
@@ -187,6 +243,32 @@ baseReadBy revision ancestor base = do
         (Just tip, Just at)
             | at == tip -> pure $ BaseRemoteAt tip (LocalBaseAt at $ ancestryOf True)
             | otherwise -> BaseRemoteAt tip . LocalBaseAt at . ancestryOf <$> ancestor at tip
+
+
+-- | What was read of the local branch named like the head, by the reads
+-- given (a revision's commit, whether the first commit is an ancestor of
+-- the second, and the commits the second holds that the first lacks),
+-- from the pull request's head commit and the branch's tip: no local
+-- branch; the head commit not here; carried; ahead, with every commit the
+-- head lacks. From the head @c1@ and @topic@ at @c1@, with @c1@ here, it
+-- is @topic@ at @c1@, carried.
+branchReadBy
+    :: (Monad m)
+    => (Revision -> m (Maybe Sha))
+    -> (Sha -> Sha -> m Bool)
+    -> (Sha -> Sha -> m [RangeCommit])
+    -> Sha
+    -> Maybe Sha
+    -> m LocalBranchRead
+branchReadBy revision ancestor ahead headCommit = \case
+    Nothing -> pure LocalBranchMissing
+    Just tip -> do
+        headHere <- isJust <$> revision (CommitById headCommit)
+        LocalBranchAt tip <$> if headHere then HeadCommitPresent <$> carriedRead tip else pure HeadCommitMissing
+  where
+    carriedRead tip = do
+        carried <- ancestor tip headCommit
+        if carried then pure TipCarried else TipAhead <$> ahead headCommit tip
 
 
 -- | The worktree that has the base checked out when it moves, by the

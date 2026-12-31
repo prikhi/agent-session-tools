@@ -31,9 +31,11 @@ fast-forward. Each pull request's local writes are
 "AgentSessionTools.Pull.Finish.LocalWrites"'s: before them the worktrees,
 the head branch's tip and the base are read again, so a write an earlier
 pull request of the run made reads as made and is skipped, the base's
-move is decided again from what is read, and a fact an earlier one
-moved that nothing read can decide again stops that pull request, none
-of its local writes made. The types are
+move is decided again from what is read, a fact the run's own writes
+explain (a tip its base move set, proved again; a head its switch left
+in no worktree, or put in the main checkout) is the state that pull
+request works from, and only a fact something other than the run moved
+stops that pull request, none of its local writes made. The types are
 "AgentSessionTools.Pull.Finish.Types".
 -}
 module AgentSessionTools.Pull.Finish
@@ -83,6 +85,7 @@ import AgentSessionTools.Pull.Finish.LocalWrites
     , Writing
     , afterChecks
     , baseReadBy
+    , branchReadBy
     , finishOne
     , holderBy
     , stopWith
@@ -109,10 +112,7 @@ import AgentSessionTools.Pull.Finish.Types
 import AgentSessionTools.Pull.Internal.Finish
     ( BaseFacts (..)
     , BranchFacts (..)
-    , CarriedRead (..)
     , CommitRead (..)
-    , HeadRead (..)
-    , LocalBranchRead (..)
     , MergeFacts (..)
     , RemoteBaseRead (..)
     , ancestryOf
@@ -240,7 +240,7 @@ finishAll context issuesRead merged = do
                 ]
     flip evalStateT [] $ do
         issueTicks <- traverse (uncurry $ tickIssue context) toTick
-        pulls <- traverse (finishOne context) plans
+        pulls <- traverse (\(each, plan) -> finishOne context each.candidate.pull.head.sha plan) $ NE.zip merged plans
         made <- get
         pure
             PullFinishReport
@@ -272,20 +272,7 @@ planOne context each = do
         Just tip
             | commitHere -> RemoteBaseAt . CommitPresent . ancestryOf <$> ancestor each.commit tip
             | otherwise -> pure $ RemoteBaseAt CommitMissing
-    localTip <- revision $ LocalBranch headBranch
-    headHere <- isJust <$> revision (CommitById headCommit)
-    local <- case localTip of
-        Nothing -> pure LocalBranchMissing
-        Just tip
-            | not headHere -> pure $ LocalBranchAt tip HeadCommitMissing
-            | otherwise -> do
-                carried <- ancestor tip headCommit
-                LocalBranchAt tip . HeadCommitPresent
-                    <$> if carried
-                        then pure TipCarried
-                        else
-                            TipAhead
-                                <$> beforeWrites PullFinishWorktreeGitFailed (aheadCommits mainRoot headCommit tip)
+    local <- branchReadBy revision ancestor ahead headCommit =<< revision (LocalBranch headBranch)
     remoteHeadTip <- revision $ RemoteBranch headBranch
     baseRead <- baseReadBy revision ancestor base
     let mergeProof = mergeProofOf MergeFacts {commit = each.commit, base, remote}
@@ -317,6 +304,7 @@ planOne context each = do
     mainRoot = context.worktrees.main.path
     revision = beforeWrites PullFinishWorktreeGitFailed . revisionCommit mainRoot
     ancestor older newer = beforeWrites PullFinishGitFailed $ isAncestor mainRoot older newer
+    ahead older newer = beforeWrites PullFinishWorktreeGitFailed $ aheadCommits mainRoot older newer
     status = beforeWrites PullFinishWorktreeGitFailed . statusWithIgnored
 
 

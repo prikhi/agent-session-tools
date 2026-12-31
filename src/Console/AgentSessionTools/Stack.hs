@@ -7,7 +7,7 @@ activity, workflow-run and issue reads and the run, pull and issue
 writes over the client the wiring built with the token, git's push, and
 git's close-out of a merged pull request; under @--dry-run@ the writes
 post nothing, the push runs nothing and the close-out writes nothing but
-its fetch's refs. A command asks only for the effects it uses; running
+its fetch's remote-tracking refs and @FETCH_HEAD@. A command asks only for the effects it uses; running
 it here gives it no more than its own constraints allow.
 -}
 module Console.AgentSessionTools.Stack

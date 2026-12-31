@@ -50,6 +50,7 @@ import AgentSessionTools.Pull.Finish.Types
     , PullFinishOutcome (..)
     , PullFinishReport (..)
     , PullFinishStep (..)
+    , PullFinishWrite (..)
     , RemoteHead (..)
     , ScratchCopy (..)
     , StepDeclinedData (..)
@@ -92,7 +93,9 @@ import AgentSessionTools.Pull.Internal.Finish
     , partOfIssuesWithoutTicks
     , readBackHolds
     , scratchCopiesOf
+    , stepNowOf
     , switchOf
+    , tipToProveAgain
     , worktreeStepOf
     )
 import AgentSessionTools.Pull.Internal.FinishRefusals (HolderFacts (..), LinkedFacts (..), MainFacts (..))
@@ -258,7 +261,8 @@ decisionTests =
             let removal = entry7 {worktree = RemoveLinked "/wt/topic"}
                 switch = entry7 {worktree = SwitchMain "/w"}
                 none = entry7 {worktree = NoWorktree}
-                on mainBranch linked = FreshFacts {worktrees = treesWith mainBranch linked, headTip = Just h1}
+                on mainBranch linked =
+                    FreshFacts {worktrees = treesWith mainBranch linked, headTip = Just h1, made = []}
                 movedFrom planned now = Left $ MovedWorktree WorktreeMovedData {head = topic, planned, now}
             assertEqual "the linked worktree still on the head: due" (Right due) $
                 localWritesOf removal (on main' [("/wt/topic", topic)])
@@ -276,7 +280,7 @@ decisionTests =
             assertEqual "no worktree, the head checked out now: moved" (movedFrom Nothing (Just "/wt/b")) $
                 localWritesOf none (on main' [("/wt/b", topic)])
     , testCase "localWritesOf: a carried branch's deletion due at its tip, made when gone, moved at another tip" $ do
-        let fresh headTip = FreshFacts {worktrees = treesWith main' [("/wt/topic", topic)], headTip}
+        let fresh headTip = FreshFacts {worktrees = treesWith main' [("/wt/topic", topic)], headTip, made = []}
         assertEqual "at the planned tip: due" (Right due) $ localWritesOf entry7 (fresh $ Just h1)
         assertEqual "gone: made" (Right LocalWrites {worktreeStep = WriteDue, deletion = WriteMadeAlready}) $
             localWritesOf entry7 (fresh Nothing)
@@ -288,6 +292,37 @@ decisionTests =
             "no local branch at the plan: no deletion, due"
             (Right due)
             (localWritesOf entry7 {branchProof = NoLocalBranch} $ fresh Nothing)
+    , testCase
+        ( "stepNowOf: the plan's step, but none for a head the run's own switch left in no worktree, and the"
+            <> " main checkout's switch for a head the run's own switch put there"
+        )
+        $ do
+            let fresh mainBranch made = FreshFacts {worktrees = treesWith mainBranch [], headTip = Just h1, made}
+                switch = entry7 {worktree = SwitchMain "/w"}
+                none = entry7 {worktree = NoWorktree}
+                dev = branch "dev"
+            assertEqual "the head nowhere after the run's switch to another base: none" NoWorktree $
+                stepNowOf switch (fresh dev [MainSwitched dev])
+            assertEqual "the head nowhere, no switch by the run: the plan's" (SwitchMain "/w") $
+                stepNowOf switch (fresh dev [])
+            assertEqual "the main checkout on this base: the plan's, made already" (SwitchMain "/w") $
+                stepNowOf switch (fresh main' [MainSwitched main'])
+            assertEqual "the head in the main checkout the run switched to it: the switch" (SwitchMain "/w") $
+                stepNowOf none (fresh topic [MainSwitched topic])
+            assertEqual "the head in the main checkout, no switch to it by the run: the plan's" NoWorktree $
+                stepNowOf none (fresh topic [])
+            assertEqual "a linked worktree's removal: the plan's" (RemoveLinked "/wt/topic") $
+                stepNowOf entry7 (fresh main' [MainSwitched main'])
+    , testCase "tipToProveAgain: a carried tip the run's own base move set, and no other" $ do
+        let fresh headTip made = FreshFacts {worktrees = treesWith main' [], headTip, made}
+        assertEqual "moved by the run's base move: the tip now" (Just m1) $
+            tipToProveAgain entry7 (fresh (Just m1) [BaseMoved topic])
+        assertEqual "moved, by no base move of the run: none" Nothing $
+            tipToProveAgain entry7 (fresh (Just m1) [BaseMoved main'])
+        assertEqual "at the planned tip: none" Nothing $ tipToProveAgain entry7 (fresh (Just h1) [BaseMoved topic])
+        assertEqual "gone: none" Nothing $ tipToProveAgain entry7 (fresh Nothing [BaseMoved topic])
+        assertEqual "not carried at the plan: none" Nothing $
+            tipToProveAgain entry7 {branchProof = NoLocalBranch} (fresh (Just m1) [BaseMoved topic])
     , testCase "cdAfter: the working directory at or under a removed worktree, and not a sibling with its prefix" $ do
         cdAfter "/wt/topic" "/w" ["/wt/topic"] @?= Just "/w"
         cdAfter "/wt/topic/sub" "/w" ["/wt/topic"] @?= Just "/w"

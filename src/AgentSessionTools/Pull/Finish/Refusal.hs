@@ -323,9 +323,9 @@ pullFinishErrorExit stopped
         PullFinishFileStayed _ -> ReadBackDiffers
 
 
--- | What an earlier pull request of the run moved after the plan read it,
--- which a pull request's local writes rest on and the read before them
--- cannot derive again.
+-- | What something other than the run moved after the plan read it,
+-- which a pull request's local writes rest on and no write of the run
+-- explains.
 data MovedFact
     = -- | The head branch is checked out somewhere the plan did not find
       -- it, or has left the worktree the plan found it in.

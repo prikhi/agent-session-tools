@@ -109,7 +109,8 @@ The same three layers at every level (the program, a command, a module):
      the scratch copies, the main checkout's switch, whether an issue is
      written and what its read-back holds, the local writes a pull
      request still calls for when its facts are read again just before
-     them, the `cd` line, and
+     them, the worktree's step and the head's tip to prove again that the
+     run's own writes left, the `cd` line, and
      the issues named after `Part of` with no `Ticks:` line;
    - `Pull.Internal.Ticks`: a body's `Ticks:` items and its `Part of`
      issues, an issue's task-list boxes (by the code-fence rule, `Text`'s

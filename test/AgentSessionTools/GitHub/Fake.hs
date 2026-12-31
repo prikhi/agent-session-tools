@@ -108,7 +108,8 @@ runPullsFake = interpret_ $ \case
         traverse_ (\_ -> modify $ \world -> world {pullReads = Map.adjust advance (repository, number) world.pullReads}) held
         pure held
     GetPullWithMerge repository number -> answer (GotPullWithMerge number) $ \world ->
-        maybe (Left $ NotFound $ pullPath repository number) Right $ Map.lookup (repository, number) world.pullsWithMerge
+        maybe (Left $ NotFound $ pullPath repository number) Right $
+            Map.lookup (repository, number) world.pullsWithMerge
     ListMyOpenPulls repository -> answer ListedMyOpenPulls $ \world ->
         Right $ Map.findWithDefault [] repository world.mine
     GetFiles repository number -> answer (GotFiles number) $ \world ->

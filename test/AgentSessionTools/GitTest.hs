@@ -1489,7 +1489,10 @@ updateTests =
                 RunBounded _ -> pure $ Left $ ProgramNotFound "git"
         assertEqual
             "the listing refused"
-            (Left $ WorktreeOutputUnexpected WorktreeUnexpectedData {read = ReadListedWorktrees, why = "git listed no worktree"})
+            ( Left $
+                WorktreeOutputUnexpected
+                    WorktreeUnexpectedData {read = ReadListedWorktrees, why = "git listed no worktree"}
+            )
             (runPureEff $ interpret_ emptyRun $ runGitWorktreeProcess $ listWorktrees "/w")
     , testCase "every close-out git failure's words and exit, each read by enumeration" $ do
         let readWords =
@@ -1507,8 +1510,10 @@ updateTests =
                 unexpected = WorktreeOutputUnexpected WorktreeUnexpectedData {read = which, why = "odd"}
             assertEqual ("the words of git exiting " <> show which) ("git exited 128 " <> words' <> ": fatal: x") $
                 describeGitWorktreeFailure exited
-            assertEqual ("the words of odd output " <> show which) ("git printed something unexpected " <> words' <> ": odd") $
-                describeGitWorktreeFailure unexpected
+            assertEqual
+                ("the words of odd output " <> show which)
+                ("git printed something unexpected " <> words' <> ": odd")
+                (describeGitWorktreeFailure unexpected)
             assertEqual ("the exit of git exiting " <> show which) Unreachable $ gitWorktreeFailureExit exited
             assertEqual ("the exit of odd output " <> show which) Unreachable $ gitWorktreeFailureExit unexpected
         assertEqual "the exit of git not running" Unreachable $

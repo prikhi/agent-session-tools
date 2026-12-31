@@ -233,7 +233,7 @@ data PullFinishEntry = PullFinishEntry
     -- ^ Whether @origin/\<head\>@ is still there after the prune.
     , outcome :: PullFinishOutcome
     -- ^ Planned, done, kept by a proof, a write git declined, or stopped
-    -- by a fact an earlier pull request of the run moved.
+    -- by a fact something other than the run moved.
     }
     deriving stock (Eq, Show, Generic)
 
@@ -313,9 +313,9 @@ data PullFinishOutcome
     | -- | The branch proof kept the worktree and the branch, then git
       -- declined the base's move: its exit and output.
       OutcomeKeptBaseDeclined GitDeclinedData
-    | -- | An earlier pull request of the run moved a fact its local writes
-      -- rest on, after the plan read it: none of its local writes made;
-      -- the ticks made as for any.
+    | -- | Something other than the run moved a fact its local writes rest
+      -- on, after the plan read it: none of its local writes made; the
+      -- ticks made as for any.
       OutcomeMoved MovedFact
     deriving stock (Eq, Show, Generic)
 
@@ -391,8 +391,8 @@ data ItemFate
       FateNotReached
     | -- | Git declined it.
       FateDeclined
-    | -- | Not made: an earlier pull request of the run moved a fact it
-      -- rests on.
+    | -- | Not made: something other than the run moved a fact it rests
+      -- on.
       FateStopped
     deriving stock (Eq, Show, Bounded, Enum)
 

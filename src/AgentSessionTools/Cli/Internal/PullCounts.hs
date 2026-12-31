@@ -190,7 +190,7 @@ finishExitHelp =
     [ (Done, "every pull request closed out, or, under --dry-run, its plan printed with no failed proof or held base")
     ,
         ( SubjectFailed
-        , "a proof failed or could not be read, the base could not move, an earlier pull request of the run moved"
+        , "a proof failed or could not be read, the base could not move, something other than the run moved"
             <> " its head, or git exited nonzero on a write, the earlier writes standing: the pull request's line of"
             <> " the report says which"
         )

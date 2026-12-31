@@ -9,7 +9,9 @@ entries ('scratchCopiesOf'), which switch the main checkout takes
 ('switchOf'), whether an issue is written and with what body
 ('issueWriteOf'), what its read-back must hold ('readBackHolds'),
 the local writes a pull request still calls for when the run reads its
-facts again just before them ('localWritesOf'), whether the tool's
+facts again just before them ('localWritesOf'), the worktree's step and
+the head's tip to prove again that the run's own writes left
+('stepNowOf', 'tipToProveAgain'), whether the tool's
 working directory went with a removed worktree ('cdAfter'), and the
 issues a body names after @Part of@ with no @Ticks:@ line
 ('partOfIssuesWithoutTicks'). Pure; the reads that give the facts are
@@ -48,6 +50,8 @@ module AgentSessionTools.Pull.Internal.Finish
     , WriteNow (..)
     , LocalWrites (..)
     , localWritesOf
+    , stepNowOf
+    , tipToProveAgain
     , cdAfter
     , partOfIssuesWithoutTicks
     ) where
@@ -76,6 +80,7 @@ import AgentSessionTools.Pull.Finish.Types
     , MovedFact (..)
     , PartOfWithoutTicks (..)
     , PullFinishEntry (..)
+    , PullFinishWrite (..)
     , ScratchCopy (..)
     , Tick (..)
     , TickState (..)
@@ -358,6 +363,8 @@ data FreshFacts = FreshFacts
     -- ^ The main checkout and the linked worktrees, as listed now.
     , headTip :: Maybe Sha
     -- ^ The local branch named like the head, at its tip now, if any.
+    , made :: [PullFinishWrite]
+    -- ^ The writes the run has made so far, newest first.
     }
 
 
@@ -382,8 +389,10 @@ data LocalWrites = LocalWrites
 
 
 -- | The local writes a planned pull request still calls for, from what
--- the run reads again just before them, else the fact an earlier pull
--- request of the run moved. The worktree first, the first that fits: the
+-- the run reads again just before them, else the fact something other
+-- than the run moved, the entry's step being the one 'stepNowOf' reads
+-- and its branch proof the one read again on 'tipToProveAgain''s tip.
+-- The worktree first, the first that fits: the
 -- head still checked out where the plan found it, due; checked out
 -- nowhere, with the linked worktree gone or the main checkout on the
 -- base, made already; else moved. Then the deletion of a carried branch:
@@ -418,6 +427,43 @@ localWritesOf entry fresh = do
         (NoLocalBranch, _) -> Right WriteDue
         (BranchAhead _, _) -> Right WriteDue
         (BranchUnreadable _, _) -> Right WriteDue
+
+
+-- | The worktree's step as read now: the plan's, unless the run's own
+-- switch of the main checkout moved the head, the first that fits. The
+-- plan's switch of the main checkout, the head now in no worktree, the
+-- main checkout not on this base and switched by the run: none, since an
+-- earlier pull request's switch left the head where it is. The plan's
+-- none, the head now in the main checkout, which the run switched to it:
+-- the main checkout's switch. Else the plan's. From the plan's none for
+-- @stack@, a log holding the main checkout switched to @stack@ and @\/w@
+-- on @stack@ now, it is the switch of @\/w@.
+stepNowOf :: PullFinishEntry -> FreshFacts -> WorktreeStep
+stepNowOf entry fresh = case entry.worktree of
+    SwitchMain _
+        | isNothing headAt
+        , fresh.worktrees.main.branch /= Just entry.base
+        , not (null [() | MainSwitched _ <- fresh.made]) ->
+            NoWorktree
+    NoWorktree
+        | headAt == Just fresh.worktrees.main.path
+        , MainSwitched entry.head `elem` fresh.made ->
+            SwitchMain fresh.worktrees.main.path
+    planned -> planned
+  where
+    headAt = (.path) <$> find ((== Just entry.head) . (.branch)) (fresh.worktrees.main : fresh.worktrees.linked)
+
+
+-- | The head branch's tip to prove again before a pull request's writes:
+-- its tip now, when the plan read it carried at another tip and the run
+-- itself moved it (an earlier pull request's base, fast-forwarded or its
+-- ref moved); else 'Nothing'. From the plan's @stack@ carried at @b0@, a
+-- log holding @stack@ moved and the tip now @d1@, it is @d1@.
+tipToProveAgain :: PullFinishEntry -> FreshFacts -> Maybe Sha
+tipToProveAgain entry fresh = case (entry.branchProof, fresh.headTip) of
+    (BranchCarried planned, Just now)
+        | now /= planned, BaseMoved entry.head `elem` fresh.made -> Just now
+    _ -> Nothing
 
 
 -- | The main checkout's root when the working directory (the first path)

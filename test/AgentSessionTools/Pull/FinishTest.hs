@@ -22,7 +22,10 @@ checkout holding the head, switched to the base or, kept, its base moved
 by its ref; git declining the deletion; GitHub keeping the head branch;
 a stacked pull request whose base an earlier one deleted, a base an
 earlier one checked out, two pull requests of one head (made already,
-or stopped by the moved head); the failures before and after a write, a
+or into two bases, read in no worktree), an integration branch whose tip
+the first's base move set (proved again: carried, or kept), the main
+checkout the first switched onto a later one's head, a branch reused for
+a follow-up; the failures before and after a write, a
 second pull request's failure after the first's removal among them; the
 text, each outcome's and each fate's words, and every stop line.
 Coverage gaps: git declining the removal, the switch or the base's move
@@ -752,6 +755,81 @@ proofTests =
                 [GitWriteAtData {worktree = "/w", branch = main'}]
                 [at | FastForwarded at <- calls]
     , testCase
+        ( "an integration branch's child finished first: the parent's branch, moved by the child's base move,"
+            <> " proved again and deleted; exit 0"
+        )
+        $ do
+            -- 7 is child into stack; 9 is stack into main, its head at stack's remote tip m1. Local stack at b0,
+            -- in no worktree, moves by its ref for 7, so 9 proves it again on m1.
+            let (answer, after, calls) = finishOn (integrationWorld m1) integrationInput
+            report <- reportOf answer
+            assertEqual
+                "both done"
+                [(PullNumber 7, OutcomeDone), (PullNumber 9, OutcomeDone)]
+                [(entry.number, entry.outcome) | entry <- toList report.pulls]
+            assertEqual
+                "9's branch proof read again on the tip 7's base move set"
+                [BranchCarried m1]
+                [entry.branchProof | entry <- toList report.pulls, entry.number == PullNumber 9]
+            assertEqual "stack moved by its ref for 7" [stack] [named | MovedBranchRef named <- calls]
+            assertEqual "child, then stack, deleted" [child, stack] [named | DeletedBranch named <- calls]
+            assertEqual "stack gone" Nothing $ Map.lookup stack (checkoutOf after).localBranches
+            pullFinishExit report @?= Done
+    , testCase
+        ( "a tip the run's own base move set that the head does not carry: kept by the branch proof, the"
+            <> " branch kept, the base still moved; exit 1"
+        )
+        $ do
+            -- As above, with 9's head at h1, which m1, the tip 7's base move sets, is past.
+            let (answer, _, calls) = finishOn (integrationWorld h1) integrationInput
+            report <- reportOf answer
+            assertEqual
+                "9 kept by its branch proof read again"
+                [OutcomeKept KeptByBranchProof]
+                [entry.outcome | entry <- toList report.pulls, entry.number == PullNumber 9]
+            assertEqual "only child deleted" [child] [named | DeletedBranch named <- calls]
+            assertEqual
+                "9's base fast-forwarded in the main checkout"
+                [GitWriteAtData {worktree = "/w", branch = main'}]
+                [at | FastForwarded at <- calls]
+            pullFinishExit report @?= SubjectFailed
+    , testCase
+        ( "the main checkout switched by the first onto the later one's head: the later one switches it to"
+            <> " its own base and deletes its branch; exit 0"
+        )
+        $ do
+            -- The main checkout is on child; 7 is child into stack, 9 is stack into main, stack at its
+            -- remote tip m1, so 7's base move is unchanged.
+            let switched =
+                    integrationWorld m1
+                        & \world ->
+                            world
+                                { checkout =
+                                    Just
+                                        (checkoutOf world)
+                                            { currentBranch = Just child
+                                            , headSha = h1
+                                            , localBranches = Map.fromList [(main', b0), (child, h1), (stack, m1)]
+                                            }
+                                }
+                (answer, _, calls) = finishOn switched integrationInput
+            report <- reportOf answer
+            assertEqual
+                "both done"
+                [(PullNumber 7, OutcomeDone), (PullNumber 9, OutcomeDone)]
+                [(entry.number, entry.outcome) | entry <- toList report.pulls]
+            assertEqual
+                "9's step read now: the main checkout's switch"
+                [SwitchMain "/w"]
+                [entry.worktree | entry <- toList report.pulls, entry.number == PullNumber 9]
+            assertEqual "7's switch, then 9's" [stack, main'] [at.branch | SwitchedBranch at <- calls]
+            assertEqual "child, then stack, deleted" [child, stack] [named | DeletedBranch named <- calls]
+            assertEqual
+                "main fast-forwarded in the main checkout"
+                [GitWriteAtData {worktree = "/w", branch = main'}]
+                [at | FastForwarded at <- calls]
+            pullFinishExit report @?= Done
+    , testCase
         ( "two pull requests of one head: the second's copy, removal and deletion read as made by the first;"
             <> " no copies listed for it"
         )
@@ -771,8 +849,8 @@ proofTests =
                 [Nothing]
                 [entry.copies | entry <- toList report.pulls, entry.number == PullNumber 9]
     , testCase
-        ( "two pull requests of one head in the main checkout into two bases: the second stops, the main"
-            <> " checkout on the first's base; exit 1"
+        ( "two pull requests of one head in the main checkout into two bases: the second reads its head in no"
+            <> " worktree, its branch deleted by the first; exit 0"
         )
         $ do
             let sameHead = mergedPull (PullNumber 9) topic dev ""
@@ -786,11 +864,12 @@ proofTests =
                 (answer, _, calls) = finishOn both (inputFrom "/w") {numbers = PullNumber 7 :| [PullNumber 9]}
             report <- reportOf answer
             assertEqual
-                "9 stopped by the moved head"
-                [OutcomeMoved $ MovedWorktree WorktreeMovedData {head = topic, planned = Just "/w", now = Nothing}]
-                [entry.outcome | entry <- toList report.pulls, entry.number == PullNumber 9]
+                "9 done, its head read in no worktree"
+                [(OutcomeDone, NoWorktree)]
+                [(entry.outcome, entry.worktree) | entry <- toList report.pulls, entry.number == PullNumber 9]
             assertEqual "one switch, the first's" [main'] [at.branch | SwitchedBranch at <- calls]
-            pullFinishExit report @?= SubjectFailed
+            assertEqual "one deletion, the first's" [topic] [named | DeletedBranch named <- calls]
+            pullFinishExit report @?= Done
     , testCase "git declining the branch's deletion ends that pull request, the base unmoved; exit 1" $ do
         -- The branch is checked out in a second worktree, which is why git declines its deletion.
         let checkedOutTwice =
@@ -927,6 +1006,40 @@ textTests =
         assertContains "  worktree: /wt/topic removed\n" $ renderPullFinish declined
         kept <- reportOf $ fstOf $ finishOn ahead7 input7
         assertContains "  worktree: /wt/topic kept\n" $ renderPullFinish kept
+    , testCase
+        ( "a branch reused for a follow-up: the earlier pull request says what it kept, the later what it"
+            <> " removed, whichever number is older"
+        )
+        $ do
+            -- One head, topic at l1 in /wt/topic: the pull request merged at h1 is kept by its branch proof,
+            -- the one merged at l1 removes the worktree and deletes the branch.
+            let atHead sha = withHead PullHead {branch = topic, sha}
+                reused olderHead newerHead =
+                    ahead7
+                        { pullsWithMerge =
+                            Map.fromList
+                                [ ((repository, PullNumber 7), atHead olderHead pullWithMerge7)
+                                , ((repository, PullNumber 9), atHead newerHead pull9)
+                                ]
+                        }
+                pull9 = mergedPull (PullNumber 9) topic main' ""
+                both = inputWith Post [scratchPattern "msg*.txt"] (PullNumber 7 :| [PullNumber 9])
+                textOf world = renderPullFinish <$> reportOf (fstOf $ finishOn world both)
+                keptLine number =
+                    "#"
+                        <> number
+                        <> " kept by the branch proof: this pull request removed none of its worktree, scratch files"
+                        <> " or branch"
+            keptFirst <- textOf $ reused h1 l1
+            assertContains (keptLine "7") keptFirst
+            assertContains "#9 done" keptFirst
+            assertContains "  worktree: /wt/topic removed" keptFirst
+            assertNotContains "its worktree, scratch files and branch kept" keptFirst
+            keptLast <- textOf $ reused l1 h1
+            assertContains "#7 done" keptLast
+            assertContains "  worktree: /wt/topic removed" keptLast
+            assertContains (keptLine "9") keptLast
+            assertNotContains "its worktree, scratch files and branch kept" keptLast
     , testCase "the verdict names a base left as it is, an unreadable proof reads FAIL" $ do
         let held =
                 world7 {checkout = Just (checkoutOf world7) {status = [StatusRow Modified Unmodified "a.txt" Nothing]}}
@@ -963,14 +1076,16 @@ textTests =
                 ,
                     ( Post
                     , OutcomeKept KeptByBranchProof
-                    , "#7 kept by the branch proof: its worktree, scratch files and branch kept"
+                    , "#7 kept by the branch proof: this pull request removed none of its worktree, scratch"
+                        <> " files or branch"
                     , "worktree: /wt/topic kept"
                     , ", moved"
                     )
                 ,
                     ( DryRun
                     , OutcomeKept KeptByBranchProof
-                    , "#7 kept by the branch proof: its worktree, scratch files and branch kept"
+                    , "#7 kept by the branch proof: this pull request removed none of its worktree, scratch"
+                        <> " files or branch"
                     , "worktree: /wt/topic kept"
                     , ", to move"
                     )
@@ -1006,7 +1121,7 @@ textTests =
                     ( Post
                     , OutcomeMoved $
                         MovedWorktree WorktreeMovedData {head = topic, planned = Just "/wt/topic", now = Nothing}
-                    , "#7 stopped: an earlier pull request of the run moved the head topic (in /wt/topic at the plan,"
+                    , "#7 stopped: something other than this run moved the head topic (in /wt/topic at the plan,"
                         <> " now in no worktree); nothing local written"
                     , "worktree: /wt/topic not removed, stopped"
                     , ", not moved, stopped"
@@ -1051,7 +1166,7 @@ textTests =
                 ,
                     ( removal Post moved
                     ,
-                        [ "#7 stopped: an earlier pull request of the run moved the branch topic"
+                        [ "#7 stopped: something other than this run moved the branch topic"
                             <> " (c10000000000 at the plan,"
                             <> " now d10000000000)"
                         ]
@@ -1272,6 +1387,21 @@ textTests =
             assertContains what (pullFinishStop "pr finish" Nothing before).what
             assertContains ("the run wrote, then " <> what) (pullFinishStop "pr finish" Nothing afterWrite).what
             assertContains "written so far: the ticks of issue #34" (pullFinishStop "pr finish" Nothing afterWrite).why
+    , testCase "every write kind's words in a stop after writes, by enumeration" $ do
+        let writes =
+                [ (TicksWritten $ IssueNumber 34, "the ticks of issue #34")
+                , (ScratchCopied "/s/finished/7/msg.txt", "the copy /s/finished/7/msg.txt")
+                , (ScratchRemoved "/wt/topic/msg.txt", "the removal of /wt/topic/msg.txt")
+                , (WorktreeRemoved "/wt/topic", "the worktree /wt/topic removed")
+                , (MainSwitched main', "the main checkout switched to main")
+                , (BranchDeleted topic, "the branch topic deleted")
+                , (BaseMoved main', "the base main moved")
+                ]
+            readBack = PullFinishTickReadBack (IssueNumber 35)
+            stopped = PullFinishError {failure = readBack, writes = map fst writes, cd = Nothing}
+            stop = pullFinishStop "pr finish" Nothing stopped
+        forM_ writes $ \(write, words') ->
+            assertEqual ("the words of " <> show write) True (words' `T.isInfixOf` stop.why)
     , testCase "the refusal stops: one per refusal, the next line once on the last" $ do
         let refusals =
                 PullFinishRefusedPull {number = PullNumber 3, refusal = PullClosedUnmerged}
@@ -1611,11 +1741,41 @@ withCommitsOnRemote remoteObjects world = world {checkout = Just (checkoutOf wor
 
 
 -- | The branches.
-main', topic, stack, dev :: Branch
+main', topic, stack, dev, child :: Branch
 main' = branch "main"
 topic = branch "topic"
 stack = branch "stack"
 dev = branch "dev"
+child = branch "child"
+
+
+-- | The run of 7 and 9 from the main checkout.
+integrationInput :: PullFinishInput
+integrationInput = (inputFrom "/w") {numbers = PullNumber 7 :| [PullNumber 9]}
+
+
+-- | An integration branch's world: 7 from @child@ into @stack@, 9 from
+-- @stack@ into @main@ with its head at the commit given; the remote's
+-- @main@ and @stack@ at m1, the local @stack@ at b0, no linked worktree.
+integrationWorld :: Sha -> World
+integrationWorld stackHead =
+    withUpstream (Map.fromList [(main', m1), (stack, m1)]) $
+        world7
+            { pullsWithMerge =
+                Map.fromList
+                    [ ((repository, PullNumber 7), mergedPull (PullNumber 7) child stack "")
+                    ,
+                        ( (repository, PullNumber 9)
+                        , withHead PullHead {branch = stack, sha = stackHead} $ mergedPull (PullNumber 9) stack main' ""
+                        )
+                    ]
+            , checkout =
+                Just
+                    (checkoutOf world7)
+                        { localBranches = Map.fromList [(main', b0), (child, h1), (stack, b0)]
+                        , worktrees = []
+                        }
+            }
 
 
 -- | The commits, each named with its hash's first two hex digits: the
