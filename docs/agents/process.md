@@ -299,7 +299,7 @@ line with its reason; the reasons are argued in the first entry of
 
 | step | the practice | why |
 | --- | --- | --- |
-| pickup and claim | the checkout's state read first (`git status --short`, the pickup's first act): with any row in that read (a modified, staged, deleted or renamed file, or an untracked one), the session makes the dirty-tree stop (the stops table below). The owner's word (a kickoff instruction or a later turn of the owner's: the Words list of `AGENTS.md`) is the one exception: where it says what to do with the row, the session does that. The stop is made since no run has started and its run notes have no name yet, and since the gate reads every tracked file as it is on disk and nothing keeps the file out of it. Then a ticket In Progress whose pull request the owner merged is moved to Done first, with no claim; then the next ticket by the project's rule in the tracker, a handed-off ticket before any other, as this row's end says, each overlapping issue read first, the session acting as the pickup's-half table under The two queues, below, says (a session whose work is an issue reads this row as the readings table there says); then the session cuts the branch the branch table under The two queues gives (after `git fetch origin`), moves the ticket to In Progress and leaves a first comment naming the block it starts from, the tier, the pickup rule's draw (the two tickets the Debt cadence's count read, each with its run's tier and whether that run was the Debt cadence's, the count being the Debt cadence paragraph's of the close checklist; where the newer of the two closed as the cadence's, whether that close wrote the audit, read from whether that close's pull request added the entry the audit item's grep prints last, an audit not written being named here and written at the next close of the cadence's run; the milestone drawn from, or the cadence's fallback taken; and the step of the rule that gave the ticket: for the order a ticket run's pickup takes, the ticket's priority and its number, the lowest among the Ready tickets of that priority with no open blocker; for the cadence, the step of the Debt cadence paragraph that took it), or, in the draw's place, that the ticket was handed off, whether its run is the cadence's then being its first pickup's draw, which that pickup's first comment names, or that the owner's word gave the ticket, which the count reads as any ticket and never as the cadence's (both readings: the Debt cadence paragraph; a change with neither ticket nor issue posts no first comment: the readings table under The two queues), the run notes' directory name, the branch, each issue it claimed, the checkout's state at pickup (the `git status --short` read) and, in a second run, that the run is the session's second (the one list of what the first comment names; the readings table under The two queues says where an issue session puts each); before the first build, the session reads the Refused and Doubts lines of every entry of the decisions log (`docs/agents/decisions.md`) whose title holds a word of the ticket's command or the name of the command's module, as a whole word in any case (the titles by `grep -n '^## ' docs/agents/decisions.md`, grepped once per word with `grep -iw <word>`: for `pr files`, the words `pr`, `files` and `pull`, `pull` being the group's word in the command's module name, `AgentSessionTools.Pull.Files`), and every Refused line holding one of the block's next commands; for a sweep ticket, the lines are its block (the Words list of `AGENTS.md`, A ticket's block) and each names a file, so the session reads the entries whose titles name a line's file or the command its file serves, and the Refused lines holding a line's fix; a hit is engaged (the change's entry says why it does what the refusal refused), or the ticket's block is re-scoped; a session that stops before Done with no hold in force and no doubt hands off as the handoff under The two queues says (the per-queue table's ticket row; the other stops: the stops table below); the pickup takes a handed-off ticket first: the one with the earliest handoff comment, together with any tickets that comment names as sharing its branch, and removes the label | sessions never meet, so the comment is the only thing that keeps a second session off the same ticket; In Progress says the work is started and the label says a session may take it, so neither the state nor the queue lies; a file changed before the pickup is another hand's, and a claim or a handoff made over it would hand the next session on that machine a tree nobody verified (the commit by pathspec leaves the file out; the label hands it on); a block that declares what an entry refused would otherwise reach the build unseen, and a grep of the Refused lines alone misses a refusal worded without the command's name (the entry "The pickup reads the decisions log by heading for the ticket's command before the first build" holds the case and the reason); the first comment's draw is the receipt the audit's order check rests on (the starvation read of the audit item of the close checklist: each pickup's draw against the tracker's state then), since a read that rests on no record is a read from memory; the pickup reads whether the last close of the cadence's run wrote its audit, since that audit's trigger once went by with no read noticing, and the next pickup is the read that walks past it |
+| pickup and claim | the checkout's state read first (`git status --short`, the pickup's first act): with any row in that read (a modified, staged, deleted or renamed file, or an untracked one), the session makes the dirty-tree stop (the stops table below). The owner's word (a kickoff instruction or a later turn of the owner's: the Words list of `AGENTS.md`) is the one exception: where it says what to do with the row, the session does that. The stop is made since no run has started and its run notes have no name yet, and since the gate reads every tracked file as it is on disk and nothing keeps the file out of it. Then a ticket In Progress whose pull request the owner merged is moved to Done first, with no claim; then the next ticket by the project's rule in the tracker, a handed-off ticket before any other, as this row's end says, each overlapping issue read first, the session acting as the pickup's-half table under The two queues, below, says (a session whose work is an issue reads this row as the readings table there says); then the session cuts the branch the branch table under The two queues gives (after `git fetch origin`), moves the ticket to In Progress and leaves a first comment naming the block it starts from, the tier, the pickup rule's draw (the two tickets the Debt cadence's count read, each with its run's tier and whether that run was the Debt cadence's, the count being the Debt cadence paragraph's of the close checklist; the milestone drawn from, or the cadence's fallback taken; and the step of the rule that gave the ticket: for the order a ticket run's pickup takes, the ticket's priority and its number, the lowest among the Ready tickets of that priority with no open blocker; for the cadence, the step of the Debt cadence paragraph that took it), or, in the draw's place, that the ticket was handed off, or that it is held work the owner's word pointed this session at (the owner's line, below), its run's standing then being its first pickup's draw, which that pickup's first comment names, or that the owner's word gave the ticket, which the count reads as any ticket and never as the cadence's (each reading, and when the owner's word gives a ticket: the Debt cadence paragraph; a change with neither ticket nor issue posts no first comment: the readings table under The two queues), the last close of the cadence's run (read at every pickup, whatever takes the draw's place: the most recent run of the cadence's that has ended, its ticket Done or at a hold's or a doubt's stop, whichever ticket it was, and, where its pull request merged, whether that pull request added the entry the audit item's grep prints last; an audit not written is named here and written at the next close of the cadence's run, and a run ended at a hold's or a doubt's stop owes its audit at the hold's lift or the doubt's settling, named as owed and not as missing), the run notes' directory name, the branch, each issue it claimed, the checkout's state at pickup (the `git status --short` read) and, in a second run, that the run is the session's second (the one list of what the first comment names; the readings table under The two queues says where an issue session puts each); before the first build, the session reads the Refused and Doubts lines of every entry of the decisions log (`docs/agents/decisions.md`) whose title holds a word of the ticket's command or the name of the command's module, as a whole word in any case (the titles by `grep -n '^## ' docs/agents/decisions.md`, grepped once per word with `grep -iw <word>`: for `pr files`, the words `pr`, `files` and `pull`, `pull` being the group's word in the command's module name, `AgentSessionTools.Pull.Files`), and every Refused line holding one of the block's next commands; for a sweep ticket, the lines are its block (the Words list of `AGENTS.md`, A ticket's block) and each names a file, so the session reads the entries whose titles name a line's file or the command its file serves, and the Refused lines holding a line's fix; a hit is engaged (the change's entry says why it does what the refusal refused), or the ticket's block is re-scoped; a session that stops before Done with no hold in force and no doubt hands off as the handoff under The two queues says (the per-queue table's ticket row; the other stops: the stops table below); the pickup takes a handed-off ticket first: the one with the earliest handoff comment, together with any tickets that comment names as sharing its branch, and removes the label | sessions never meet, so the comment is the only thing that keeps a second session off the same ticket; In Progress says the work is started and the label says a session may take it, so neither the state nor the queue lies; a file changed before the pickup is another hand's, and a claim or a handoff made over it would hand the next session on that machine a tree nobody verified (the commit by pathspec leaves the file out; the label hands it on); a block that declares what an entry refused would otherwise reach the build unseen, and a grep of the Refused lines alone misses a refusal worded without the command's name (the entry "The pickup reads the decisions log by heading for the ticket's command before the first build" holds the case and the reason); the first comment's draw is the receipt the audit's order check rests on (the order check of the audit item's tracker bullet, as that item reads it), since a read that rests on no record is a read from memory; the pickup reads whether the last close of the cadence's run wrote its audit, since the one-line-fixes sweep's close, a run of the cadence's, wrote none and no read noticed (the case the entry "The pickup orders by priority then number across the milestones, the Debt cadence draws a Medium ticket first, and the audit reads the tracker" records), and the next pickup is the read that walks past it |
 | work | from the ticket's block and the design document's section (while the command is unshipped; the decisions log and the tree's helps after); the review table filled in the pull request body; a ruling about the repository written in `docs/agents/decisions.md` in the same pull request, dated, as a reason | the next session has only the record; the body and the close comment are the receipts the audit reads |
 | close | the close checklist below, its Census item included (the census's candidates are judged there, never filed by their count alone); findings become tickets or sweep lines (the filing rule in the close checklist), never fixes inside another ticket; the close moves a command's or a shape's design section to the design's history page (the close checklist's design item), one line at its place in the live design naming the pull request, the move landing with the merge, so the live design holds the theorem, the laws, the process and the blocks not yet shipped, and the tree (the helps, `docs/agents/`, the decisions log) is a shipped command's record | a ticket that grew a second concern cannot be reviewed against its own text; a small fix as a line stays reviewable against that line without a session-sized ticket; a design section kept live after its command shipped is a second record that lags the first and is read by every session that does not need it |
 | one run per session | a session runs one ticket's work (or one sweep run's work: the tiers paragraph of the Review table section) from pickup to one of a run's ends (the Words list of `AGENTS.md`, A run), then ends; the next pickup is a new session, unless the owner's word (a kickoff instruction, or a later turn of the owner's: the Words list of `AGENTS.md`), never the session's own choice, gives the session a second run, which starts once the first run has reached one of its ends (a word given while the first is open waits for that end): where a figure prints, the second run reads the remaining-context figure first, before the pickup's `git status --short` read, and at the floor (the context floor row, below) makes the stop the stops table below names "a second run at the floor"; with no figure it starts; it starts as a pickup does (the `git status --short` read; run notes of its own under `<run>-run-notes`, or, for a second run that takes its first run's handoff, the first run's notes, kept, the second run's rounds continuing the first run's count (`rr<n>` after the first run's last round) and its build lane named `build-b` (the second build lane of those notes, the report item of Every brief in `docs/agents/briefs.md`; `build-2` names a restarted lane), so no file of the second run writes over the first's, and named in its first comment, for a ticket, or in its pull request body, for an issue or a change with neither, the one case `<run>` is shared: the second run reuses its first run's `<run>`, since the Words' next-free-number rule is a successor session's; its branch the branch table's under The two queues), takes the work the owner names (its own first run's handoff among it; its own first run's held work is no second run's work: the turn that lifts the hold continues the first run, the owner's line, below), else the next work of the session's own queue (the next ticket by the project's rule for a project session; the next issue by the two queues' order for the owner's own session), and, for a project session, counts in the Debt cadence's count where its work is a ticket (the Debt cadence paragraph of the close checklist: a change with neither ticket nor issue closes no ticket; a ticket the owner's word gave is never the cadence's; the next ticket by the project's rule is the cadence's run only where that count gives it the cadence's turn; the owner's own sessions have none, the readings table under The two queues); a hold the owner gave at kickoff, or in a later turn before it, holds it too, until a turn of the owner's lifts it (the owner's line, below); its lanes are fresh agents, never forks (a fork, the briefs page's word: an agent started with the session's own context, so it would carry the first run's context); and its first comment (a ticket) or its pull request body (an issue or a change with neither) and, at any stop that makes a commit, its last commit's message, else the body's section 8 (the handoff's list under The two queues), say the run is the session's second | the context a finished run leaves behind is sent again on every model call of the next one, and a run that resumes from the durable homes (the Words list) proves those homes are enough; a run started inside the previous run's context skips that proof, which is why the owner's word is needed for it (the session's own steps of the second run still carry the first run's context, a cost that word accepts for the run it names) and why its lanes start clean |
@@ -707,7 +707,7 @@ posts; no command checks a text posted to an issue.
 | a ticket In Progress whose pull request the owner merged is moved to Done first | nothing: no tracker |
 | the next ticket by the project's rule in the tracker | the issue the session was given; else the pick of An issue's design (below): the handed-off issue updated longest ago, else the first by the triage rule; no comment is read to pick an issue, and the claim's recheck reads the claimed issue's comments |
 | each overlapping issue read first, the skip and the lost recheck | no overlapping issue to read at the pick: the issue is the work, and the claim rule's own recheck decides. A second open issue whose ask, whole or in part, the decision text comes to cover (found in the pick's file of part 1, or, for an issue the session was given, by part 1's command, run then to a file under /tmp as part 1 says) is not claimed, and no `Closes #M` is written for it (unlike a ticket or a change with neither, which claims each open, unassigned issue it overlaps: the Process law of `AGENTS.md`). The text names it as an overlap, `#M` beside the session's own issue `#N` in the issue item of An issue's design, part 2, with the part of `#M`'s ask the build covers, and the body's section 4 quotes the text, so the merged pull request names `#M`. `#M`'s state in that file decides which rule applies: with `#M` unassigned and not labelled `handed-off`, the need the two asks share is built as the first issue's own ask (what the build covers of `#M`'s ask beyond that need is a widening, part 3); with `#M` assigned or labelled `handed-off` (a build under way), the part that needs the shared thing is the fourth ground's (part 3: a split filed `blocked by #M`), not this row's. The second issue is left to its own session, which judges `#M` by part 3's first ground, reading the tree (what exists already does it). Before the first issue's merge no read shows the overlap to a session that picks `#M`; that gap stands in the place of a claim rule for a second issue, as the entry "A reader names its repository by `-C`, a lane mends a red its edit raised on an older line, the design round fills every slot and keeps its reviewed text, a split that waits on another issue is a fourth ground, a second issue an issue session's text covers is an overlap claimed by no rule, its shared need built as the first issue's own ask, the handoff commits through `commit`, and the merge law runs through `pr update`" accepts |
-| move it to In Progress and leave the first comment (the pickup row's list) | the claim rule above; the tier, the run notes' directory name and a second run's marker go in the pull request body (section 1), the block it starts from is the decision text (section 4), the issue it claimed is `Closes #N` (section 1), and the branch is the branch table's, the pull request's head, named nowhere else; the checkout's state at pickup goes in the body's Notes section (The pull request body, section 8) and in the run notes' log, never in the claim comment, whose text is fixed; any status row at pickup is the dirty-tree stop (the stops table of the session process), before the claim; the first comment's draw has no place: an issue's pick is An issue's design's (part 1), its triage counts going in the decision text, and a change with neither ticket nor issue takes the work its owner's word names |
+| move it to In Progress and leave the first comment (the pickup row's list) | the claim rule above; the tier, the run notes' directory name and a second run's marker go in the pull request body (section 1), the block it starts from is the decision text (section 4), the issue it claimed is `Closes #N` (section 1), and the branch is the branch table's, the pull request's head, named nowhere else; the checkout's state at pickup goes in the body's Notes section (The pull request body, section 8) and in the run notes' log, never in the claim comment, whose text is fixed; any status row at pickup is the dirty-tree stop (the stops table of the session process), before the claim; the first comment's draw, and its read of the cadence's last close, have no place: an issue's pick is An issue's design's (part 1), its triage counts going in the decision text, and a change with neither ticket nor issue takes the work its owner's word names |
 | the tier, read at pickup from the ticket, and the first comment that names it | the issue's title (`Sweep:` is a sweep run); the pull request body names the tier |
 | the ticket's block and the design document's section | for a `Sweep:` issue, its lines are the block (the Words list of `AGENTS.md`, A ticket's block), and the pickup's read of the decisions log takes the words of each line's file or of the command its file serves, as the pickup row says for a sweep ticket; for any other issue, the decision text the session writes at pickup, which is the design (An issue's design, below), the pickup's read of the decisions log taking its words from the body and from that text (the commands they name and each such command's module, as the pickup row says for a ticket's command), and a Refused hit engaged or the decision text changed within the filer's ask; there is no design document |
 | the handoff comment, the label `Handed off` and the ticket left In Progress | the handoff above |
@@ -1015,13 +1015,16 @@ serves and the ticket whose close found it), never a ticket of its own;
 when no sweep ticket of that kind is Ready, the close files one (title
 `Sweep: <kind>`, the finding its first line); a sweep ticket In Progress
 takes no new lines. A ticket a session files is Ready, one filed from
-a finding among them: a defect, a page or a process ticket is judged by
-whether it mends what the tree holds, as the theorem read judges a fix,
-a test or a page (the readings table's row for that read, under The
-two queues). A filed ticket is Planned in two cases alone: a command
-ticket filed on one session's receipt, short of the two sessions its
-recurrence test asks, and a ticket that waits on a named trigger (the
-tracker's states, Planned among them: the Process law of `AGENTS.md`).
+a finding among them, unless it is Planned. It is Planned in two cases
+alone: a command ticket filed on one session's receipt, short of the
+two sessions its recurrence test asks, its trigger a second session's
+receipt, written on it at the filing; and a ticket that waits on
+another named trigger, written on it with the outcome its arrival
+brings (the tracker's states, Planned among them: the Process law of
+`AGENTS.md`). So a fix, a test, a page or a process ticket that waits
+on no trigger is Ready, since the theorem read judges it by whether it
+mends what the tree holds, not by a recurrence (the item Tickets
+against the theorem, below).
 Every ticket a session files (at a close, as a
 split, or from the census) carries a priority, a size and each blocker
 as a blocking relation in the tracker, since the pickup reads the
@@ -1049,11 +1052,15 @@ fallback's (the last step below). Two runs that were not the cadence's
 come first, then the cadence's run (the tracker's pickup rule states
 it). The count reads runs through their tickets: the two most recently
 picked tickets, each from a different run, whose runs ended or are
-under way, by the times of their first comments (each ticket's pickup,
-which every counted ticket has). A run has ended when its ticket is
-Done, or In Progress under a hold's or a doubt's stop (the stops table
-of the session process); a run is under way when its ticket is In
-Progress with no `Handed off` label. When neither run was the
+under way, by the times of their latest pickups' first comments (each
+ticket's latest pickup, whose first comment every counted ticket has;
+a ticket taken from a handoff, or as held work, is placed by its
+successor's first comment, which names the handoff or the held work in
+the draw's place, and its run is read by its first pickup's draw). A
+run has ended when its ticket is Done, or In Progress under a hold's
+or a doubt's stop (the stops table of the session process); a run is
+under way when its ticket is In Progress with no `Handed off` label
+and under no stop. When neither run was the
 cadence's, the next pickup is the cadence's. A ticket under a handoff
 (In Progress, labelled `Handed off`, under no stop) is not read until
 its successor's run ends or is under way. A Done ticket with no first
@@ -1077,15 +1084,23 @@ in the entry "The pickup orders by priority then number across the
 milestones, the Debt cadence draws a Medium ticket first, and the audit
 reads the tracker"). Whether a ticket's run is the cadence's is its
 first pickup's draw, whatever session closes the ticket: a session that
-takes a handed-off ticket carries that draw into its close comment, and
-its close runs the theorem read and writes the audit where the draw was
-the cadence's. A ticket whose first pickup the owner's word gave (a
-second run on the owner's word, or a run the word pointed at: the row
-`one run per session` and the owner's line of the session process) is
-read by the count as any ticket and is never the cadence's: its first
-comment names the owner's word in the draw's place, so its close is
-never the close of the cadence's run. This paragraph is the one home of
-that reading. A change with neither ticket nor issue closes no ticket
+takes a handed-off ticket, or held work the owner's word points it at
+(the owner's line of the session process), carries that draw into its
+close comment, and its close runs the theorem read and writes the
+audit where the draw was the cadence's; a second run that takes its
+own first run's handoff carries it the same way. The owner's word
+gives a ticket only where it names, for that ticket's first pickup,
+work other than the ticket the rule draws: a kickoff instruction or a
+later turn that sends a session, a second run among them, to such a
+ticket. A kickoff that starts a pickup by the rule, or names the
+ticket the rule draws, gives none, and the pickup names its draw as
+any pickup does; so does a second run that takes the next ticket by
+the rule (the row `one run per session` of the session process). A
+ticket the owner's word gave is read by the count as any ticket and is
+never the cadence's: its first comment names the owner's word in the
+draw's place, so its close is never the close of the cadence's run.
+This paragraph is the one home of these readings. A change with
+neither ticket nor issue closes no ticket
 and posts no first comment, so the count never sees it, and it is never
 the cadence's. The cadence's run draws in this order. First,
 the milestone's `Medium` Ready ticket with no open blocker that is not
@@ -1107,9 +1122,8 @@ entry "The audit runs at the close of the Debt cadence's run, over the
 window since the last audit" read the audit half of that sentence
 (that the fallback's run writes the audit) and the case of an empty
 milestone; the theorem read and the case where every Ready
-ticket waits on an open blocker are decided in the entry "The pickup
-orders by priority then number across the milestones, the Debt cadence
-draws a Medium ticket first, and the audit reads the tracker"; and the
+ticket waits on an open blocker are decided in the second ruling's
+entry, named above; and the
 audit's tracker bullet, below, reads the rule against the tracker for
 the next state it does not decide. The `Medium` ticket comes first for
 two reasons. The rubric's `Medium` row has two halves, other work
@@ -1119,9 +1133,9 @@ pickup of the change that made this rule (that entry holds the read).
 A page over its budget costs every run that reads it whole: `AGENTS.md`
 and this page are read in every law pass, and this page at every run's
 pickup and close too (the Read-first table of `AGENTS.md` and the
-paragraph under it). A help over its contract is read whenever the
-agent calls its command with `--help` (a help is what a command prints
-at such a call). A sweep ticket's lines cost no session until its run.
+paragraph under it). A help over its contract costs every session that
+calls its command with `--help`, the first read the README's reading
+table gives a session that uses the tool. A sweep ticket's lines cost no session until its run.
 And the closes' filings refill the sweep tickets, so
 while a sweep ticket came first the `Medium` Debt tickets stayed
 unreachable (that entry).
@@ -1137,24 +1151,32 @@ queues (above) says.
 
 - [ ] Tickets against the theorem, at a milestone close and at the close
       of the Debt cadence's run, whatever its tier (this item is the
-      home of both triggers; a sweep ticket is drawn only by the
-      cadence's second step, since the order a ticket run's pickup
-      takes and the fallback draw from the other milestones, so a sweep
-      run's close is one, unless the owner's word gave the ticket,
-      which its first comment says; a handed-off sweep ticket's
-      successor carries its first pickup's draw: the Debt cadence
-      paragraph above; an issue session's sweep run keeps its own
-      trigger, the readings table's row for this item): every ticket
-      of the repository, open and closed, re-read
-      against the three tests
+      home of both triggers; a sweep ticket the pickup draws is drawn
+      only by the cadence's second step, since the order a ticket run's
+      pickup takes and the fallback draw from the other milestones, as
+      the tracker's pickup rule says and the first ruling of the entry
+      "The pickup orders by priority then number across the milestones,
+      the Debt cadence draws a Medium ticket first, and the audit reads
+      the tracker" records, so a sweep run's close is one, unless the
+      owner's word gave the ticket, which its first comment says; a
+      successor of a handed-off or held sweep ticket carries its first
+      pickup's draw: the Debt cadence paragraph above; an issue
+      session's sweep run keeps its own trigger, the readings table's
+      row for this item): every ticket of the repository, open and
+      closed, re-read. A command ticket is read against the three tests
       (recurrence: a census row, or an issue's own receipts of the
       procedure typed in two or more sessions; law: a named rule enforced
-      or a named failure removed; generic: every project fact is profile data). A
-      ticket that grew a second concern is split; one that strayed is
-      re-scoped or cancelled, with the reason in a comment. A Planned
-      ticket is judged by its written trigger, never by the test that
-      trigger waits on, and its promotion or its cancel is left to the
-      audit's triage (the audit item's tracker bullet, below). A sweep ticket
+      or a named failure removed; generic: every project fact is profile
+      data). A fix, a test, a page or a process ticket is judged by
+      whether it mends what the tree holds, as the readings table's row
+      for this item judges an issue. A ticket that grew a second concern
+      is split; one that strayed is re-scoped or cancelled, with the
+      reason in a comment, and a ticket kept on a trigger is never
+      cancelled for a test its trigger waits on. A Planned ticket is
+      judged by its written trigger, never by the test that trigger waits
+      on: the close takes it through the Planned triage (the audit item's
+      tracker bullet, below), as any close that touches a Planned ticket
+      may (the Process law of `AGENTS.md`). A sweep ticket
       is judged by its lines, each naming the law its fix serves. At a
       ticket close, each ticket the close files, and each whose scope it
       changes, is judged the same way as it is written.
@@ -1307,9 +1329,9 @@ queues (above) says.
       and the friction list (the time table item), the census verdict
       lines and the candidates (the Census item), the run notes' name,
       the run's tier and whether the run was the Debt cadence's (a run
-      the cadence's fallback gave is the cadence's, and a handed-off
-      ticket's run carries its first pickup's draw: the Debt cadence
-      paragraph), each item routed to the owner in the run and the
+      the cadence's fallback gave is the cadence's, and the run of a
+      handed-off ticket, or of held work, carries its first pickup's
+      draw: the Debt cadence paragraph), each item routed to the owner in the run and the
       ruling it quotes (the owner's line), or that none was routed, and
       a hold or a doubt in force (the stops table); the merge on green,
       when the table is full, the required check green, no hold on the
@@ -1320,8 +1342,9 @@ queues (above) says.
       need no green (the push, `pr open`, the sweep lines' number); then
       (3) under a hold on the merge, the hold's stop, its commit pushed
       (the close's push is made); (4) with a doubt it cannot test, the
-      doubt's stop, its commit and, for a ticket, its comment as the
-      stops table's doubt's-stop row lists them; (5) else, when the required check already reads green,
+      doubt's stop, as the stops table's doubt's-stop row says (a commit
+      before green alone: after green no new commit is made); (5) else,
+      when the required check already reads green,
       the posts that wait on green and the merge, Done after it; (6) else
       the handoff, its message naming the posts left (the `pr body`
       rewrite with the check-to-green row, a ticket's close comment). Under
@@ -1340,16 +1363,18 @@ queues (above) says.
       trend across audits and the tracker's other counts are the audit's
       numbers bullet's, and the tracker's state beyond its counts is the
       audit's tracker bullet's (the audit item, below), not this item's,
-      since the audit compares its reads with the previous audit's,
-      which one close cannot. This read once
+      since the audit holds its reads against the previous audit's
+      entry, over a window that starts there, which a close between
+      audits does not have. This read once
       triggered the audit too, and a close that skipped it ran the first
       audit one ticket late (the entry "The first milestone audit, one
       ticket late").
 - [ ] The audit: at the close of the Debt cadence's run (the run the
       Debt cadence paragraph above gives every third run), the audit
       (the Words list of `AGENTS.md`), written as an entry in
-      `docs/agents/decisions.md`; that run writes it whatever it drew,
-      since the run is the cadence's by the count, not by its draw.
+      `docs/agents/decisions.md`; that run writes it whatever ticket it
+      took, since the run is the cadence's by its first pickup's draw,
+      which the count gave.
       The window runs from the last audit's entry to this close. An
       audit's entry is titled with an ordinal and the word audit at its
       opening, `The <ordinal> audit, ...`, as the first audit's "The first
@@ -1373,11 +1398,14 @@ queues (above) says.
       entry, the last pull request and the last ticket it covers. A count
       a loop should bring down that does not fall across audits, a rise
       or a flat count alike, is a finding against the loops, not
-      against the sessions. Three counts are such counts: the tracker's
-      open count and the pages' lines against their budgets (both in
-      the numbers bullet) and the misses by class (their own bullet).
-      Every other number is a signal, read across audits. The audit
-      holds:
+      against the sessions. Two counts are such counts: the tracker's
+      open count (the numbers bullet) and the misses by class (their own
+      bullet). Every other number is read as its own bullet says: the
+      pages' lines and the helps against their budgets are signals, each
+      breach filed by the filing rule as the page budget item files a
+      page's; the window's tickets are placed against the rubric, and
+      the review rows' counts are read by their bullet's rule; the rest
+      are signals, read across audits. The audit holds:
   - the numbers: the module count and the median size (counted, no
     budget: a signal), the largest size against the size limit, fan-in
     against its limit, command words and flags against their budgets,
@@ -1402,10 +1430,12 @@ queues (above) says.
     orders by priority then number across the milestones, the Debt
     cadence draws a Medium ticket first, and the audit reads the
     tracker"). The open count is the one tracker count a loop should
-    bring down, read under the rule at this item's opening: one audit's
-    rise in it is that rule's finding against the loops that file and
-    close tickets. The filed and the closed counts are signals, read
-    together as the window's growth. The filing rule raises the filed
+    bring down, read under the rule at this item's opening: a rise or a
+    flat count in it is that rule's finding against the loops that file
+    and close tickets, which the audit's entry reads, never a target.
+    The filed and the closed counts are signals, read together as the
+    window's growth, the filed count less the closed. The filing rule
+    raises the filed
     count at every close by design. The closed count alone measures the
     window's length: a window holds about the three runs the cadence
     gives it, and a close closed one to four tickets in the reading of
@@ -1422,10 +1452,11 @@ queues (above) says.
     out to close (a milestone layout that closes, the frozen milestone
     with dated cohorts that the entry "The pickup orders by priority
     then number across the milestones, the Debt cadence draws a Medium
-    ticket first, and the audit reads the tracker" refused); the
-    closing session files that question as a ticket by the filing rule,
-    since the audit files nothing (the entry "The second audit, on the
-    owner's word, twelve days after the first"). Each
+    ticket first, and the audit reads the tracker" refused); the audit's
+    entry decides it, and where the answer is a change the closing
+    session files a ticket by the filing rule, since the audit files
+    nothing (the entry "The second audit, on the owner's word, twelve
+    days after the first"). Each
     of the window's tickets by its size against its time table, since a
     size predicts an order (an `XS` ticket's time under an `S`'s under
     an `M`'s): the audit places each of the window's tickets whose one
@@ -1447,59 +1478,71 @@ queues (above) says.
     that crosses one decides it (the budget sentence under Output and
     messages in `docs/agents/cli.md`); each audit reads every budget and
     sets neither the command-word budget nor the flag budget;
-  - the tracker, read at that close (the tracker's project, which the
-    sessions own): its state as it stands for the counts, the triage of
-    its Planned tickets and the read of its pickup rule, and its history
-    for the two halves of the starvation read below. It is read at the
-    close of the Debt cadence's run and at no other close, since the
-    audit compares its reads with the previous audit's, which one close
-    cannot. It holds four reads. Starvation, in two halves.
-    The order check: each pickup of the window drew the ticket the order
-    gave at that pickup, the tracker's pickup rule for a ticket run and
-    the Debt cadence paragraph's steps for the cadence's run. Its
-    receipt is the first comment of every ticket picked in the window,
-    Done or In Progress at the audit, each naming the rule's draw as the
-    pickup row of the session process lists it. The check reads each
-    draw as its first comment states it. It holds the draw against the
-    tracker's state history where that history reaches (the history
-    gives each state a ticket held, with the state's start and end
-    times), and against the comment's own statement for the rest. A
-    pickup whose first comment puts a handoff in the draw's place is
-    read by its first pickup's draw. A pickup whose first comment names
-    the owner's word stands outside the order and is passed over. A
-    first comment that names no draw, one written before the pickup row
-    named the draw, is passed over too and is no missing receipt. None
-    of these three is a finding. A draw the order would not have made is
-    a finding against the pickup rule. The age figure: the oldest Ready
-    ticket of each milestone the pickup draws from (the milestones of
+  - the tracker beyond its counts, read at that close (the tracker's
+    project, which the sessions own; its counts are the numbers
+    bullet's): as it stands, for the triage of its Planned tickets and
+    the read of its pickup rule, and through its history, for the two
+    halves of the starvation read below. The audit reads the tracker so
+    at the close of the Debt cadence's run and at no other close, since
+    it holds its reads against the previous audit's entry, over a
+    window that starts there, which a close between audits does not
+    have. It holds four reads. Starvation, in two halves.
+    The order check checks that each pickup of the window drew the
+    ticket the order gave at that pickup, the tracker's pickup rule for
+    a ticket run and the Debt cadence paragraph's steps for the
+    cadence's run. Its receipt is the first comment of every ticket
+    picked in the window, Done or In Progress at the audit, each naming
+    the rule's draw as the pickup row of the session process lists it.
+    The check reads each draw as its first comment states it. It holds
+    the draw against the tracker's state history where that history
+    reaches: the tracker's issue history lists each state a ticket
+    held, with the state's start and end times (the session's read of
+    one ticket, which the entry "The pickup orders by priority then
+    number across the milestones, the Debt cadence draws a Medium ticket
+    first, and the audit reads the tracker" records). The rest is taken
+    as the comment states it, unchecked: whether that history shows a
+    ticket's priority and its blocking relations as they stood at a past
+    pickup is UNCHECKED, the next audit's order check its first
+    observation. A pickup whose first comment puts a handoff or held
+    work in the draw's place is read by its first pickup's draw. A
+    pickup whose first comment names the owner's word stands outside the
+    order and is passed over. A first comment that names no draw, one
+    written before the pickup row named the draw, is passed over too and
+    is no missing receipt. None of these three is a finding. A first
+    comment written after the pickup row named the draw that names none
+    is a missing receipt, which the check names. A draw the order would
+    not have made is a finding against the pickup rule. The age figure:
+    the oldest Ready ticket of each milestone the pickup draws from (the milestones of
     the order a ticket run's pickup takes, and the Debt milestone; a
     milestone nothing draws from is left out), named with the ticket's
     age in audits, its Ready date in the tracker's state history the
-    receipt. The Debt milestone's figure is read beside the cadence's
-    own order, which explains a `Low` ticket's wait behind the sweep
-    queue. The age figure is a signal with no finding of its own, read
+    receipt. The Debt milestone's age figure is read beside the
+    cadence's own order: a `Low` ticket there waits behind the sweep
+    tickets, which the closes refill. The age figure is a signal with no finding of its own, read
     across audits as every signal is, since under the order a ticket
     waits across audits by design. The Planned triage: every Planned
     ticket takes the first of these outcomes that fits it, the ruling
     going on the ticket, as the tracker's project description says of a
-    Planned ticket. It is promoted to Ready when its block passes the
-    theorem's three tests (the item Tickets against the theorem) and its
-    trigger, where one is written on it, has arrived; a ticket's
-    recurrence test passes at a second session's receipt. It is kept
-    with a named trigger (any fact written on the ticket whose arrival
-    promotes or cancels it) when a test waits on such a fact, a second
-    session's receipt among them; the trigger is read at each audit. It
-    is cancelled, with the test named on the ticket, when a test fails
-    and no named fact can pass it, so a ticket short of its second
-    receipt is kept, never cancelled. The pickup rule: the tracker's
-    pickup rule is read against the tracker as it stands, and a state
-    the rule does not decide is a finding. The owner's items: each item
-    routed to the owner in the window is held to the owner's line's own
-    test, that an item routed to the owner quotes the ruling that makes
-    it the owner's. An item routed with that ruling quoted is no
-    finding; one routed with no ruling is a finding against the loop
-    that should have decided it, since the sessions own every call
-    outside that line. The items are read from the window's close
+    Planned ticket; a close that touches a Planned ticket may take it
+    through the triage too (the Process law of `AGENTS.md`). It is
+    promoted to Ready when its block passes the theorem read (the item
+    Tickets against the theorem: the three tests for a command ticket,
+    whose recurrence test passes at a second session's receipt; what it
+    mends for any other ticket) and, where a trigger is written on it,
+    one that promotes has arrived. It is cancelled, with the test named
+    on the ticket, when a trigger that cancels has arrived, or when a
+    test fails and no written fact can pass it. Else it is kept with a
+    named trigger, a fact written on the ticket with the outcome its
+    arrival brings, written where none is; the trigger is read at each
+    audit. So a ticket is never cancelled for a test its trigger waits
+    on, and one short of its second receipt is kept. The pickup rule:
+    the tracker's pickup rule is read against the tracker as it stands,
+    and a state the rule does not decide is a finding. The owner's
+    items: each item routed to the owner in the window is held to the
+    owner's line's own test: one routed with no quoted ruling that makes
+    it the owner's is a finding against the loop that should have
+    decided it, since the sessions own every call outside that line.
+    The items are read from the window's close
     comments (the posts item's list) and from the pull request bodies
     (section 4 of The pull request body). A close comment that names no
     routed item and does not say none was, one written before the posts

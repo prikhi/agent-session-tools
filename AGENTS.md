@@ -205,20 +205,24 @@ Words these docs use, each defined once:
   `docs/agents/process.md`), written as an entry in
   `docs/agents/decisions.md`. It reads three sources. The counts (the
   numbers bullet of the audit item, the tracker's counts among them)
-  and the receipts (the pull request bodies and the close comments)
-  cover the window since the last audit. The third is the tracker
-  beyond its counts (that item's tracker bullet: the tracker's project,
-  which the sessions own). The tracker is read at that run's close: its
-  state as it stands for its counts, the triage of its Planned tickets
-  and the read of its pickup rule, and its history for that bullet's
-  two reads of the past (whether each pickup drew the ticket the order
-  gave, and how long each milestone's oldest Ready ticket has waited).
-  It is read at that close and at no other, since the audit compares
-  its reads with the previous audit's, which one close cannot. So a
-  count a loop should bring down that does not fall across audits, or
-  a state the tracker read finds, shows a loop that does not catch its
-  class; the audit item names the counts a loop should bring down, and
-  the audit reads every other number as a signal. Its window and what
+  are read at the audit and held against the previous audit's entry;
+  the filed and the closed counts among them span the window since
+  the last audit. The receipts (the pull request bodies and the close
+  comments) cover that window. The third is the tracker beyond its
+  counts (that item's tracker bullet: the tracker's project, which the
+  sessions own), read at that run's close: as it stands, for the
+  triage of its Planned tickets and the read of its pickup rule, and
+  through its history, for that bullet's two reads of the past
+  (whether each pickup drew the ticket the order gave, and how long
+  the oldest Ready ticket of each milestone the pickup draws from has
+  waited). The audit reads the tracker so at that close and at no
+  other, since it holds its reads against the previous audit's entry,
+  over a window that starts there, which a close between audits does
+  not have. So a count a loop should bring down that does not fall
+  across audits, or a state the tracker read finds, shows a loop that
+  does not catch its class; the audit item names the counts a loop
+  should bring down, and the audit reads every other number as that
+  item's bullet for it says. Its window and what
   it holds are the audit item of the close checklist in
   `docs/agents/process.md`, and a session that reads the readings table
   there (a session whose work is an issue, or a change with neither
@@ -897,12 +901,16 @@ Checked by: the render tests; one test case per output law; `scan`.
   (The two queues; the stops table and the owner's line of the session
   process); the tracker's states are listed here alone: Planned (a
   ticket not yet Ready: a command ticket filed on one session's
-  receipt, short of the two sessions its recurrence test asks, or a
-  ticket that waits on a named trigger, the fact whose arrival promotes
-  or cancels it, written on the ticket; any session promotes it to
-  Ready at a filing, at a close that touches it or at the audit's
-  triage, once its block passes the three tests and its trigger, where
-  one is written, has arrived), Ready, In Progress,
+  receipt, short of the two sessions its recurrence test asks, its
+  trigger a second session's receipt, written on it at the filing; or
+  a ticket that waits on another named trigger; a trigger is a fact
+  written on the ticket with the outcome its arrival brings, promote
+  or cancel; any session takes it through the Planned triage of the
+  audit item in `docs/agents/process.md` at a later filing that brings
+  its trigger, at a close that touches it or at the audit, the triage
+  promoting it to Ready once its block passes the theorem read and,
+  where a trigger is written on it, one that promotes has arrived),
+  Ready, In Progress,
   Done, and the duplicate and cancelled states a pickup or a close
   marks.
 - A list the pages enumerate (a run's ends, the stops, the fixed texts,
