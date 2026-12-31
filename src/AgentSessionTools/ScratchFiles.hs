@@ -1,6 +1,7 @@
 {- | Scratch files: the profile's scratch patterns ('ScratchPattern', a
 shell glob over a file's own name, with its parser) and which of the
-files a branch adds, or of a worktree's untracked files, they name
+files a branch adds, or of a worktree's untracked and ignored files,
+they name
 ('scratchFilesAmong', each found file a 'ScratchFile'). A scratch file
 is a file a session writes for its own use (a draft of a commit
 message, a patch, a review's diff), never meant for the branch. The glob is the @Glob@ library's

@@ -8,7 +8,9 @@ against the read of its process-table line (6 of 10 runs red, 2026-12-16,
 in the fix pass after b964e28), and a test of a real OS child has no
 clock to fake. The logged-run cases of the same tests read the child's
 line before the child is reaped, so they do not race; they share the
-one thread with the detached cases.
+one thread with the detached cases. One thread is also what lets a
+@GitTest@ close-out case change the process's working directory
+(@withCurrentDirectory@), which every thread of the process would see.
 -}
 module Main (main) where
 

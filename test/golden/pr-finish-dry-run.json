@@ -1,15 +1,14 @@
 {
-  "cd": null,
+  "workingDirectoryRemoved": false,
   "issueTicks": [
     {
       "issue": 34,
       "ticks": [
         {
-          "issue": 34,
           "line": "- [ ] Tick the box it finished\r",
           "lineNumber": 4,
           "pull": 7,
-          "state": "ToTick"
+          "state": "BoxWasOpen"
         }
       ],
       "write": {
@@ -41,13 +40,15 @@
         "contents": "c100000000000000000000000000000000000001",
         "tag": "BranchCarried"
       },
-      "copies": [
-        {
-          "copy": "/s/-w/finished/7/msg.txt",
-          "path": "/wt/topic/msg.txt"
-        }
-      ],
-      "copiesDir": "/s/-w/finished/7",
+      "copies": {
+        "dir": "/s/-w/finished/7",
+        "files": [
+          {
+            "copy": "/s/-w/finished/7/msg.txt",
+            "path": "/wt/topic/msg.txt"
+          }
+        ]
+      },
       "head": "topic",
       "ignored": [
         "build/"
@@ -58,7 +59,7 @@
       },
       "number": 7,
       "outcome": {
-        "tag": "ClosingPlanned"
+        "tag": "OutcomePlanned"
       },
       "remoteHead": "HeadGone",
       "worktree": {
@@ -67,5 +68,5 @@
       }
     }
   ],
-  "unnamed": []
+  "partOfWithoutTicks": []
 }

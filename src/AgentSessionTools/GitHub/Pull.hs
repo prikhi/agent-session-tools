@@ -1,9 +1,12 @@
 {- | A pull request as GitHub shows it: the whole record read by number,
-the summary a search lists, the files it changes, and the pull request
-the tool opens, whose title is parsed into its own type ('Title'). Each
-vendor enum has its spelling and its parser beside it; the state, which
-a state file holds, encodes to and decodes from JSON through aeson's
-generic encoding, and a file, which the files report carries, encodes.
+the record read for its merge ('PullWithMerge': its state with the
+merge commit, 'PullMergeState', and where its head is,
+'PullHeadRepository'), the summary a search lists, the files it
+changes, and the pull request the tool opens, whose title is parsed into
+its own type ('Title'). Each vendor enum has its spelling and its parser
+beside it; the state, which a state file holds, encodes to and decodes
+from JSON through aeson's generic encoding, and a file, which the files
+report carries, encodes.
 -}
 module AgentSessionTools.GitHub.Pull
     ( PullState (..)
@@ -11,9 +14,10 @@ module AgentSessionTools.GitHub.Pull
     , parsePullState
     , PullHead (..)
     , PullRequest (..)
-    , CloseOutStanding (..)
-    , PullCloseOut (..)
-    , closeOutMerged
+    , PullMergeState (..)
+    , PullHeadRepository (..)
+    , PullWithMerge (..)
+    , isMergedPull
     , PullSummary (..)
     , Title (unTitle)
     , parseTitle
@@ -79,8 +83,9 @@ parsePullState :: Text -> Maybe PullState
 parsePullState = fromName pullStateName
 
 
--- | A pull request's head: a branch of the repository and the commit it
--- pointed at when read.
+-- | A pull request's head: a branch of its own repository, which may be
+-- a fork's ('PullHeadRepository'), and the commit it pointed at when
+-- read.
 data PullHead = PullHead
     { branch :: Branch
     -- ^ The head branch.
@@ -116,37 +121,51 @@ data PullRequest = PullRequest
     deriving stock (Eq, Show)
 
 
--- | Where a pull request stands for its close-out: open, closed
--- unmerged, or merged with the commit GitHub put on the base.
-data CloseOutStanding
+-- | A pull request's state with the commit GitHub put on the base: open,
+-- closed unmerged, or merged with that commit. A second sum beside
+-- 'PullState', since the commit is carried by the merged constructor
+-- alone (GitHub sets @merge_commit_sha@ on an open pull request too, as
+-- its test merge: the REST page "Get a pull request").
+data PullMergeState
     = -- | Open.
-      StandingOpen
+      MergeStateOpen
     | -- | Closed without merging.
-      StandingClosed
-    | -- | Merged: the commit on the base (@merge_commit_sha@), the merge
-      -- commit, the squash commit or the last rebased commit alike (the
-      -- REST page "Get a pull request").
-      StandingMerged Sha
-    deriving stock (Eq, Show, Generic)
+      MergeStateClosed
+    | -- | Merged: the commit on the base (@merge_commit_sha@), which is a
+      -- merge commit, a squash commit or the last rebased commit, by how
+      -- it was merged (the REST page "Get a pull request").
+      MergeStateMerged Sha
+    deriving stock (Eq, Show)
 
 
-instance ToJSON CloseOutStanding
+-- | Where a pull request's head branch is, read from the reply against
+-- its base's repository (the head's @repo.full_name@ against the base's;
+-- GitHub answers both in its own spelling, whatever case the request
+-- named the repository in).
+data PullHeadRepository
+    = -- | In the base's repository.
+      HeadInBase
+    | -- | In another repository, a fork: its name.
+      HeadInFork Repository
+    | -- | The head's repository is gone: GitHub sent @null@ for it.
+      HeadForkGone
+    deriving stock (Eq, Show)
 
 
--- | One pull request as its close-out reads it: the merge commit held
--- for a merged pull request alone (GitHub sets @merge_commit_sha@ on an
--- open one too, as its test merge: the REST page "Get a pull request"),
--- with its head, the head's repository, its base and its body.
-data PullCloseOut = PullCloseOut
+-- | A pull request read for its merge: its state with the commit GitHub
+-- put on the base ('PullMergeState'), its head, where the head's branch
+-- is, its base and its body. A record apart from 'PullRequest', since
+-- the read's decoder answers the merge commit and the head's repository,
+-- which no other read needs.
+data PullWithMerge = PullWithMerge
     { number :: PullNumber
     -- ^ Its number.
-    , standing :: CloseOutStanding
+    , merge :: PullMergeState
     -- ^ Open, closed unmerged, or merged with the commit on the base.
     , head :: PullHead
     -- ^ The head branch and its commit.
-    , headRepository :: Maybe Repository
-    -- ^ The repository the head branch is in; 'Nothing' when GitHub sent
-    -- @null@ (the repository deleted).
+    , headRepository :: PullHeadRepository
+    -- ^ Where the head branch is, against the base's repository.
     , base :: Branch
     -- ^ The branch it merges into.
     , body :: Text
@@ -155,14 +174,13 @@ data PullCloseOut = PullCloseOut
     deriving stock (Eq, Show)
 
 
--- | Whether the close-out reads the pull request as merged. From
--- 'StandingMerged' it is 'True'; from 'StandingOpen' and 'StandingClosed',
--- 'False'.
-closeOutMerged :: PullCloseOut -> Bool
-closeOutMerged closeOut = case closeOut.standing of
-    StandingMerged _ -> True
-    StandingOpen -> False
-    StandingClosed -> False
+-- | Whether the pull request is merged. From 'MergeStateMerged' it is
+-- 'True'; from 'MergeStateOpen' and 'MergeStateClosed', 'False'.
+isMergedPull :: PullWithMerge -> Bool
+isMergedPull pull = case pull.merge of
+    MergeStateMerged _ -> True
+    MergeStateOpen -> False
+    MergeStateClosed -> False
 
 
 -- | A pull request as a search lists it: what a listing shows, which

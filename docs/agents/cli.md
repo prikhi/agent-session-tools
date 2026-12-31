@@ -155,8 +155,9 @@ here, and each says where the repository checks it.
   program's `--help` (read through `AgentSessionTools.HelpText`) against
   a limit set from the first measurement with its reason; past the limit,
   the change that crosses it retires or merges one where an agent loses
-  nothing by it, else raises the limit with the agent's case in its
-  entry (the entry "The command-word and flag budgets are decided by the
+  nothing by it, else raises the limit, the crossing change's own decisions
+  entry saying why the new word or flag serves an agent better than a
+  field of an existing command (the entry "The command-word and flag budgets are decided by the
   change that crosses them, and an agent's use of the tool outranks
   them" in `docs/agents/decisions.md`). Each command's help has two budgets
   beside it, its description paragraph's lines and each flag entry's
@@ -197,11 +198,11 @@ codes; the parse-table test reads every command's `--help`.
 | exit | meaning | what the agent does |
 | --- | --- | --- |
 | 0 | done: the report printed, the gate passed, the write landed as planned | continue |
-| 1 | the subject failed: a red required check, a gate that exited nonzero or vanished, a broken doctor line, a private term found that no `[[private.allow]]` entry of the profile in use allows (see Writes, below), a file the branch adds whose name a `[scratch]` pattern of the profile in use matches (`scan`), a stage or a commit git declined after the pre-checks passed (`commit`: a hook failed, or git refused; the report carries git's output), a pull request's outcome that failed (`pr update`: its Writes bullet below), a pull request's close-out kept by a proof, its base unable to move, or a write of it git declined (`pr finish`: its Writes bullet below), or `mutate`'s: a mutant the suite survived; a mutant caught in only some of its runs (flaky); a mutant whose suite exited nonzero with no line the `failed-test` pattern matches, so no test is known to have run (untested; a build failure is one cause); or an unmutated run that failed before any mutant (a mutant: one planned edit of one file; the unmutated run: the suite run with no mutant applied) | read the report and fix the subject |
+| 1 | the subject failed: a red required check, a gate that exited nonzero or vanished, a broken doctor line, a private term found that no `[[private.allow]]` entry of the profile in use allows (see Writes, below), a file the branch adds whose name a `[scratch]` pattern of the profile in use matches (`scan`), a stage or a commit git declined after the pre-checks passed (`commit`: a hook failed, or git refused; the report carries git's output), a pull request's outcome that failed (`pr update`: its Writes bullet below), a proof of a pull request's close-out that failed or could not be read, so its worktree and branch stayed, its base unable to move, or one of its writes git declined, the worktree's removal, the main checkout's switch, the branch's deletion or the base's move (`pr finish`: its Writes bullet below), or `mutate`'s: a mutant the suite survived; a mutant caught in only some of its runs (flaky); a mutant whose suite exited nonzero with no line the `failed-test` pattern matches, so no test is known to have run (untested; a build failure is one cause); or an unmutated run that failed before any mutant (a mutant: one planned edit of one file; the unmutated run: the suite run with no mutant applied) | read the report and fix the subject |
 | 2 | the call or the profile is what to fix: a usage or profile error, an allow entry naming a path that is not a tracked file the scan reads (a regular or executable file git tracks, or a symbolic link), a call naming a pull request GitHub does not have (`pr ready` refuses first with 3: its one search cannot tell a number GitHub lacks from another user's pull request), a file the call names that is not there, or a mutants file that does not parse or is not UTF-8 (a name too long for its log's name or a repeat count below one among what does not parse), or a profile missing `[mutate]` or `[gate]`, or both (`mutate`); a read may have run, nothing was written | fix the call or the profile, or what the stop line names |
-| 3 | refused before any write, by a pre-check (`pr update`'s and `pr finish`'s among them: their Writes bullets below) or by GitHub's own refusal of the write (a 401 or 403 on a write, a 409 or a 422, or a mutation answered with `errors`); the message names the next command when one exists | run the next command, or fix what the refusal names |
+| 3 | refused before any write, by a pre-check (`pr update`'s and `pr finish`'s among them: their Writes bullets below) or by GitHub's own refusal of the write (a 401 or 403 on a write, a 409 or a 422, or a mutation answered with `errors`); a refusal of a later write of a run that wrote already exits 5 (`pr finish`'s later issue); the message names the next command when one exists | run the next command, or fix what the refusal names |
 | 4 | not finished: the subject is still running (a wait's bound elapsed, or a status read found it pending); state saved where the command keeps state | call again, or wait |
-| 5 | written, but the read-back differs from the plan, or a write landed and could not be read back (`commit`), or a read, a write or a state file failed after a merge, a push or a saved state file of the run (`pr update`: its Writes bullet below), or a tick, a scratch file's copy or removal, a worktree's removal, a switch, a deletion or a base's move made, then a failure (`pr finish`: its Writes bullet below), or a worktree's file restored after a mutant's run that read back otherwise, in bytes or in kind (plain or executable), or could not be read back, the worktree kept as the restore left it until the next run's reset, or a file the run removes still there (a previous run's log, the stale survivors file, a path the checkout deleted or renamed away, which the run removes from the worktree) (`mutate`) | check by hand before anything else |
+| 5 | written, but the read-back differs from the plan, or a write landed and could not be read back (`commit`), or a read, a write or a state file failed after a merge, a push or a saved state file of the run (`pr update`: its Writes bullet below), or an issue's ticks, a scratch file's copy or removal, the worktree's removal, the main checkout's switch, the branch's deletion or the base's move made, then a failure, a later issue's write GitHub refused among them (`pr finish`: its Writes bullet below), or a worktree's file restored after a mutant's run that read back otherwise, in bytes or in kind (plain or executable), or could not be read back, the worktree kept as the restore left it until the next run's reset, or a file the run removes still there (a previous run's log, the stale survivors file, a path the checkout deleted or renamed away, which the run removes from the worktree) (`mutate`) | check by hand before anything else |
 | 6 | the tool could not reach or read (GitHub, the network, a file it was told to read, or a page it ships: `page`), or could not run a git call or a program (`mutate`: git or the suite could not run; the worktree's add, reset, clean or root read failed; a copy was not made; a log was not written; the process table was not read); or, for `mutate`, the worktree's root read ran and named another root, so the worktree's path is not a worktree of this checkout: exit 6 as for a read the tool could not make, since the read answered with a checkout the tool must not touch and nothing of the tool's can mend the path | when GitHub or the network failed, `doctor` (it checks GitHub's reach and the profile, nothing of a transcript), then retry; a file the tool could not read names itself in the stop line: fix what the line names, then retry; for `mutate`'s worktree that is no worktree of this checkout, clear the path by hand as the stop line says, then run again; a projects dir that cannot be listed (`ProjectsDirUnlisted`) stops as `the profile's [transcript] projects-dir could not be listed (<dir>); <the disk's own line: it does not exist; check the path>`, the profile key named in the what since the dir is the key's value, so the disk's line, with its next step where it has one, is the whole fix; a directory beneath the projects dir that cannot be listed, or an entry there (a project dir's jsonl included) whose kind cannot be read (`ProjectsPathUnread`; `census commands` with no `SESSION`), stops as `a path under the profile's [transcript] projects-dir could not be read (<path>); <the disk's line>`; a subagents dir that cannot be listed (`SubagentsDirUnlisted`) stops as `the subagents dir could not be listed (<dir>); <the disk's line>`; a file of the session names which it is: the session's jsonl, a subagent's jsonl, a subagent's meta file; a page the tool ships that it could not read names its path, the disk's line after it: the path is under the tool's install, so what that line asks is a reinstall or a rebuild of the tool |
 
 The sum is `Exit` in `AgentSessionTools.Exit`, seven constructors in this
@@ -425,8 +426,8 @@ What a poll of `gate wait` sees, the first row that fits winning:
   pre-check: `checks rerun` posts an empty object to a path built from
   the profile's repository and a job id, so there is no text to scan.
   `pr finish`'s issue write sends the issue's own body back, its only
-  text of ours each box's mark and the pull request's number, so it runs
-  none either.
+  text of ours each box's mark and the pull request's number, which can
+  hold no term, so it runs none either.
   `pr update`'s push carries commit messages, and no pre-check can read
   the merge commits it makes: before each push it reads the message of
   every commit the push would send (those no `origin/*` ref holds, its
@@ -498,8 +499,9 @@ What a poll of `gate wait` sees, the first row that fits winning:
   Checked by `ScanTest`, `PullTest`,
   `Pull.DecisionsTest`, `ScratchFilesTest` and the render tests.
 - The `pr` commands that post through GitHub's API (`pr open`, `pr ready`,
-  `pr body N FILE`; `pr update` posts by its push through git, its Writes
-  bullet below) run every
+  `pr body N FILE`; `pr update` posts by its push through git, and `pr
+  finish` posts an issue's own body back with its boxes ticked, each by its
+  own Writes bullet below, which holds its rules) run every
   pre-check first and print every refusal at once, then one next line
   when one exists. A
   body is sent normalized (line ends to `\n`, trailing spaces and tabs
@@ -772,67 +774,105 @@ What a poll of `gate wait` sees, the first row that fits winning:
   (its stop lines among its cases) and the update cases of
   `AgentSessionTools.GitTest` (the single-branch clone's fetch among
   them).
-- `pr finish N...` closes each merged pull request out in this checkout,
-  writing through GitHub's API (one issue write) and through git (local
-  writes alone, no push). It reads each pull request (`merge_commit_sha`,
-  held for a merged one alone, its head, the head's repository, its base
-  and its body), the worktrees (the main checkout first) and, per pull
-  request, the worktree holding its head (its status rows, untracked
-  and ignored included, its checked-out submodules, its lock) and each
-  issue a `- Ticks: #M <opening words>` list item of its body names,
-  each issue read once. Every pre-check runs before any write, every
-  refusal printed at once, exit 3: not merged (open, `watch N --wait`
-  next; closed unmerged); its head in another repository; for a linked
-  worktree, a tracked change (one stop line per row), an untracked file
-  no `[scratch]` pattern of the profile in use names (with no
-  `[scratch]` table, every untracked file), a scratch-named path that is
-  not a plain or an executable file, a checked-out submodule, a lock; for
-  the main checkout holding the head, a tracked change, or the base
-  checked out in a linked worktree; a `Ticks:` line whose words open no
-  box of the issue, several, or a box ticked already whose line does not
-  end with this pull request's number (`pr body N --current` next; a
-  box ticked that ends with it is an unchanged tick). A box is a
-  task-list item outside fenced code (`-`, `*`, `+`, or a number then
-  `.` or `)`, then `[ ]`, `[x]` or `[X]`), its words matched as written.
-  Then one fetch (`git fetch --prune --no-tags origin`, git's own
-  terminal prompt off): each base by its explicit refspec, each head as
-  `+refs/heads/<head>*:refs/remotes/origin/<head>*` (so a deleted head's
-  remote-tracking ref is pruned and no other branch is tracked) and each
-  `refs/pull/<n>/head` with no destination (the head's commit brought
-  into the clone). The plan, read after it: the merge proof (the merge
-  commit on `origin/<base>`, not on it, or unreadable here), the branch
-  proof (no local branch, carried by the head commit, ahead with the
-  commits the pull request did not carry, or unreadable), the worktree to
-  remove or the main checkout to switch, each scratch file's copy, each
-  ignored entry the removal takes, the base's move (fast-forward,
-  unchanged, diverged, no local base, held by its worktree's tracked
-  change, not on the remote) and whether GitHub kept the head branch,
-  never deleted here. The writes: the ticks first, each issue's body
-  replaced once with every tick (`[ ]` to `[x]` and ` (#N)` at the box's
-  line's end, before a carriage return, every other byte kept) and read
-  back; then, per pull request whose merge proof passed, each scratch
-  file copied (its bytes and execute bit) and removed, then read back
+- `pr finish N...` closes each merged pull request out in this checkout
+  (its close-out: its ticks, its worktree, its branch and its base),
+  writing through GitHub's API (one write per issue ticked) and through
+  git (local writes alone, no push). It reads each pull request
+  (`merge_commit_sha`, which the tool keeps for a merged pull request
+  alone, since GitHub sets it on an open one too as its test merge, the
+  REST page "Get a pull request"; its head; where the head's branch is,
+  its repository against its base's; its base and its body), the
+  worktrees (the main checkout and the linked ones) and, per pull
+  request, the worktree holding its head (its status rows, untracked and
+  ignored included, its gitlinks with a `.git` entry, its lock) and each
+  issue a `- Ticks: #M <opening words>` list item of its body names, each
+  issue read once. Every pre-check runs before any write, every refusal
+  printed at once, exit 3: not merged (open, `watch N --wait` next;
+  closed unmerged); its head in another repository than its base's, or
+  its head's repository gone; for a linked worktree, a tracked change
+  (one stop line per row), an untracked file no `[scratch]` pattern of
+  the profile in use names (with no pattern, every untracked file), a
+  scratch-named path that is not a plain or an executable file, a
+  checked-out submodule, a lock; for the main checkout holding the head,
+  a tracked change, or the base checked out in a linked worktree (its
+  untracked files stay, so none refuses); a `Ticks:` line naming an issue
+  GitHub does not have, a line whose words start no box's text or
+  several boxes' text, a box ticked already whose line does not end with
+  this pull request's number, or a box an earlier pull request of the
+  run ticks too (`pr body N --current` next for each; a box ticked that
+  ends with it is an unchanged tick). A head no worktree holds refuses
+  nothing: its ticks, its local branch and its base go as below, with no
+  worktree step. A box is a task-list item outside fenced code (`-`, `*`,
+  `+`, or a number then `.` or `)`, then `[ ]`, `[x]` or `[X]`: GitHub's
+  page "About task lists"), and a `Ticks:` item names the one box whose
+  text begins with the item's words, compared exactly. Then one fetch
+  (`git fetch --prune --no-tags origin`, git's own terminal prompt off):
+  each base and each head as a pattern over its name,
+  `+refs/heads/<b>*:refs/remotes/origin/<b>*`, which fetches every branch
+  whose name begins with that name and prunes each such ref the remote no
+  longer has, since an explicit refspec of a deleted branch fails the
+  whole fetch; and each `refs/pull/<n>/head` with no destination (GitHub's
+  ref for the pull request's head commit, kept after its branch is
+  deleted, the page "Checking out pull requests locally"), which brings
+  that commit into the clone. The fetch writes the remote-tracking refs
+  and `FETCH_HEAD`, under `--dry-run` too. The plan, read after it: the
+  merge proof (the commit GitHub put on the base on `origin/<base>`, not
+  on it, or unreadable here, the commit absent or `origin/<base>` gone);
+  the branch proof (no local branch; carried, its tip the pull request's
+  head commit or an ancestor of it; ahead, with every commit its tip holds
+  that the head lacks; or unreadable); the worktree to remove or the main
+  checkout to switch; each scratch file's copy; each ignored entry the
+  removal takes uncopied, as git's matching listing names it (a directory
+  a pattern names once, a scratch-named file inside it going uncopied
+  with it; each file a pattern names alone); the base's move
+  (fast-forward, unchanged, diverged, no local base, held by its
+  worktree's tracked change, not on the remote; a base already at
+  `origin/<base>`'s tip is unchanged whatever its worktree holds); and
+  whether GitHub kept the head branch (named, since the tool never
+  deletes a remote branch; the local branch still goes as its proof
+  says). The writes: the ticks first, each issue's body replaced once
+  with every tick (`[ ]` to `[x]` and ` (#N)` at the box's line's end,
+  before a carriage return, every other byte kept) and read back; the
+  ticks are made whatever either proof reads. Then, per pull request
+  neither proof keeps, the local writes, a linked worktree's alone for
+  its files: each scratch file (untracked, or ignored and named by a
+  pattern) copied (its bytes and execute bit) and removed, then read back
   gone; the linked worktree removed (`git worktree remove`, never
   `--force`) or the main checkout switched to the base (`git switch`, or
   `git switch --no-track -c <base> refs/remotes/origin/<base>` with no
-  local base); the local branch deleted (`git branch -D`) when its proof
-  reads carried; the base fast-forwarded (`git merge --ff-only` in the
-  worktree that has it, else `git update-ref` from the tip read). A
-  failed merge proof writes nothing local for that pull request; a
-  failed branch proof keeps its worktree and branch, the base still
-  moved. Every git call after the list runs in the main checkout, never
-  the root the tool located. A write already made reads as unchanged. A
-  proof failed or unreadable, a base that cannot move, or a write git
-  declined ends that pull request alone, exit 1; GitHub refusing the
-  first tick exits 3 with nothing written; a failure after a write exits
-  5, its stop line naming every write made. When the tool's working
-  directory was in a removed worktree, the report's next line, and the
-  exit-5 stop line's, is `cd '<main checkout>'`. `--dry-run` runs every
-  read, the fetch and every pre-check, sends the ticks to the issue
-  write's dry-run interpreter (the request in the report) and makes no
-  local write, exiting as the real run would, never 5. A body's `Part of
-  #N` with no `Ticks:` line naming #N is a `WARN` line. Checked by
-  `AgentSessionTools.Pull.FinishTest`,
+  local base), every untracked file of a switched main checkout staying;
+  the local branch deleted (`git branch -D`) when its proof reads
+  carried; the base fast-forwarded (`git merge --ff-only` in the worktree
+  that has the base checked out when the move runs, which is the main
+  checkout only once its switch is made; with no worktree holding it,
+  `git update-ref`, which moves the ref only while it still points at
+  the tip the plan read, git declining otherwise). A failed merge proof
+  writes nothing local for that pull request; a failed branch proof keeps
+  its worktree, its scratch files and its branch, the base still moved.
+  The worktrees are listed from the root the tool located, which may be
+  a linked worktree the run removes; every call after the listing names
+  a path the listing gave: the main checkout's root for the fetch, the
+  reads of refs and commits and every write, the worktree it reads for a
+  status or a gitlinks read, and the base's worktree for a fast-forward,
+  so no call after a removal names the removed worktree. A later run
+  finds an earlier run's writes (a box ticked with this number, a
+  worktree gone, a base at its target) and skips each as unchanged. A
+  proof failed or unreadable, or a base that cannot move, leaves that
+  pull request's result at exit 1, the other pull requests unaffected;
+  a write git declined ends that pull request there, exit 1; GitHub
+  refusing the run's first issue write exits 3, nothing written but the
+  fetch's refs; a read or the fetch failing before any write exits as
+  that failure does (6 for git, with `doctor` next; 2 for a pull request
+  GitHub lacks); a failure after a write exits 5, a later issue's write
+  GitHub refused among it, its stop line naming every write made. When
+  the tool's working directory was in a removed worktree, the report's
+  next line, and the exit-5 stop line's, is `cd '<main checkout>'`.
+  `--dry-run` runs every read, the fetch and every pre-check, sends the
+  ticks' request to the issue write's dry-run interpreter (the request in
+  the report) and makes no local write but the fetch's remote-tracking
+  refs and `FETCH_HEAD`, exiting as the real run would, never 5. A body's
+  `Part of #N` with no `Ticks:` line naming #N is a `WARN` line. Checked
+  by `AgentSessionTools.Pull.FinishTest`,
   `AgentSessionTools.Pull.Finish.DecisionsTest` and the close-out cases
   of `AgentSessionTools.GitTest`.
 
@@ -906,8 +946,9 @@ What a poll of `gate wait` sees, the first row that fits winning:
 - `pr finish` keeps no state file. Its scratch files' copies,
   `finished/<pr>/` under the main checkout's state dir (the state dir
   whose key is the main checkout's root, whichever worktree the tool
-  runs in), are files, not state: each copy at its path under the
-  worktree, its bytes and execute bit kept, never removed by the tool;
+  runs in), are files, not state: each copy keeping the file's path from the
+  worktree's root, its bytes and execute bit kept, never removed by the
+  tool;
   the dir's path is built by `copiesDirectory` in
   `AgentSessionTools.Pull.Finish.Types` and named in the help. Checked
   by `CliTest`'s tie of the help's path to `copiesDirectory` and

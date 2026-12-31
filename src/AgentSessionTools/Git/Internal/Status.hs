@@ -2,8 +2,9 @@
 columns' letters ('StatusLetter'), read from git's letter and back
 ('statusLetter', 'statusLetterChar'), the rows of @git status
 --porcelain=v1 -z@ ('parseStatusRows'), and beside the types which
-index letters say a path is staged ('isStagedLetter') and which rows are
-unmerged ('isUnmerged'). Pure.
+index letters say a path is staged ('isStagedLetter'), which rows are
+unmerged ('isUnmerged') and which are tracked changes ('isTrackedRow').
+Pure.
 -}
 module AgentSessionTools.Git.Internal.Status
     ( StatusRow (..)
@@ -13,6 +14,7 @@ module AgentSessionTools.Git.Internal.Status
     , parseStatusRows
     , isStagedLetter
     , isUnmerged
+    , isTrackedRow
     ) where
 
 import Data.Aeson (FromJSON, ToJSON)
@@ -42,6 +44,12 @@ instance ToJSON StatusRow
 
 
 instance FromJSON StatusRow
+
+
+-- | Whether a row is a tracked change: neither untracked nor ignored.
+-- From a @ M@ row it is 'True'; from a @??@ row, 'False'.
+isTrackedRow :: StatusRow -> Bool
+isTrackedRow row = row.index `notElem` [Untracked, Ignored]
 
 
 -- | A status column's value; the letter is git's (@git-status(1)@, the

@@ -2,12 +2,13 @@
 and a number, each built from what the wiring read before the command
 (the 'GitHubSetting': the checkout root, the profile in use, every
 profile's private terms, the scratch patterns of the profile in use and
-the state dir) and the command line's options. @open@'s base comes in
+the state root and the state dir, the working directory) and the
+command line's options. @open@'s base comes in
 decided ('Console.AgentSessionTools.Setup.baseRequired'); @body
 --current@ takes the state dir beside the number; @update@ takes
 its rule paths and definitions from the profile in use's @[repository]@
 table; @finish@ takes the working directory and the profile's state
-root, the parent of the state dir. No decisions, and no IO: each field is a value read. A helper of
+root as read. No decisions, and no IO: each field is a value read. A helper of
 the @pr@ wiring beside "Console.AgentSessionTools.Setup", not a second
 command wiring module (a @Console.AgentSessionTools.Command.*@ module)
 of the group, so the wiring limit binds
@@ -21,16 +22,13 @@ module Console.AgentSessionTools.PullInput
     , finishInput
     ) where
 
-import System.FilePath (takeDirectory)
-
-import AgentSessionTools.Cli.Types (FinishOptions (..), OpenOptions (..), UpdateOptions (..))
+import AgentSessionTools.Cli.Types (OpenOptions (..), PullFinishOptions (..), UpdateOptions (..))
 import AgentSessionTools.GitHub.Types (Branch, PullNumber)
 import AgentSessionTools.Profile (Profile (..), ProfileEntry (..), RepositoryProfile (..))
 import AgentSessionTools.Pull.Body (BodyInput (..), CurrentInput (..))
 import AgentSessionTools.Pull.Finish.Types (PullFinishInput (..))
 import AgentSessionTools.Pull.Open (OpenInput (..))
 import AgentSessionTools.Pull.Update (UpdateInput (..))
-import AgentSessionTools.State (StateDir (..))
 import Console.AgentSessionTools.Setup (GitHubSetting (..), Located (..), repositoryInUse)
 
 
@@ -103,12 +101,14 @@ updateInput setting options =
 
 -- | @pr finish@'s input: the repository, the checkout root and the
 -- working directory, the numbers given, the in-use profile's scratch
--- patterns, the profile's state root (the state dir's parent, under
--- which each checkout's state dir lies by its key) and the mode. From
+-- patterns, the profile's state root (as read: the dir that holds each
+-- checkout's state dir by its key, since the copies go under the main
+-- checkout's state dir, whose key may differ from the located
+-- checkout's) and the mode. From
 -- @pr finish 7@ run in @\/w\/sub@ of the checkout @\/w@ it is the input
 -- with root @\/w@, directory @\/w\/sub@ and numbers @7@, the rest as
 -- read.
-finishInput :: GitHubSetting -> FinishOptions -> PullFinishInput
+finishInput :: GitHubSetting -> PullFinishOptions -> PullFinishInput
 finishInput setting options =
     PullFinishInput
         { repository = repositoryInUse setting.here
@@ -116,6 +116,6 @@ finishInput setting options =
         , directory = setting.here.directory
         , numbers = options.numbers
         , scratch = setting.here.scratch
-        , stateRoot = takeDirectory setting.here.stateDir.unStateDir
+        , stateRoot = setting.here.stateRoot
         , mode = options.mode
         }

@@ -1,9 +1,10 @@
 {- | The @pr finish@ ticks: one 'IssueTicks' per issue a @Ticks:@ line
 names, each 'Tick' as read with its 'TickState', the line once ticked
 ('tickedLine'), what became of the issue's body ('TicksWrite'), and an
-issue a body names after @Part of@ that no @Ticks:@ line names
-('UnnamedIssue'). Re-exported by "AgentSessionTools.Pull.Finish.Types";
-the parse and the match are "AgentSessionTools.Pull.Internal.Ticks"'s.
+issue a body names after @Part of@ that no @Ticks:@ line of that body
+names ('PartOfWithoutTicks'). Re-exported by
+"AgentSessionTools.Pull.Finish.Types"; the parse and the match are
+"AgentSessionTools.Pull.Internal.Ticks"'s.
 -}
 module AgentSessionTools.Pull.Finish.Tick
     ( IssueTicks (..)
@@ -11,7 +12,7 @@ module AgentSessionTools.Pull.Finish.Tick
     , Tick (..)
     , TickState (..)
     , tickedLine
-    , UnnamedIssue (..)
+    , PartOfWithoutTicks (..)
     ) where
 
 import Data.Aeson (ToJSON)
@@ -28,7 +29,7 @@ import AgentSessionTools.GitHub.Write (WriteRequest)
 -- | One issue's ticks and its write.
 data IssueTicks = IssueTicks
     { issue :: IssueNumber
-    -- ^ The issue.
+    -- ^ The issue whose body holds the boxes.
     , ticks :: [Tick]
     -- ^ Its ticks, by line number.
     , write :: TicksWrite
@@ -54,18 +55,16 @@ data TicksWrite
 instance ToJSON TicksWrite
 
 
--- | One tick, as read: the issue, the box's line, and its state.
+-- | One tick, as read: the box's line and what the box was.
 data Tick = Tick
-    { issue :: IssueNumber
-    -- ^ The issue whose body holds the box.
-    , pull :: PullNumber
-    -- ^ The pull request that finished it.
+    { pull :: PullNumber
+    -- ^ The pull request whose @Ticks:@ line names the box.
     , lineNumber :: Int
     -- ^ The box's line in the body, from 1.
     , line :: Text
-    -- ^ The box's line as read, a carriage return ending it kept.
+    -- ^ The box's line as read, the carriage return that ended it kept.
     , state :: TickState
-    -- ^ To tick, or ticked already by this pull request.
+    -- ^ What the box was when read.
     }
     deriving stock (Eq, Show, Generic)
 
@@ -73,28 +72,28 @@ data Tick = Tick
 instance ToJSON Tick
 
 
--- | Whether a tick changes its box.
+-- | What a tick's box was when read.
 data TickState
-    = -- | The box is open: it is ticked.
-      ToTick
-    | -- | The box is ticked and its line ends with this pull request's
-      -- number: an unchanged tick.
-      TickPresent
+    = -- | Not ticked: the run ticks it.
+      BoxWasOpen
+    | -- | Ticked, its line ending with this pull request's number: an
+      -- unchanged tick.
+      BoxTickedByThisPull
     deriving stock (Eq, Show, Bounded, Enum, Generic)
 
 
 instance ToJSON TickState
 
 
--- | The box's line once ticked: for 'ToTick', its first @[ ]@ (the box,
--- the first after the list marker) turned to @[x]@ and @ (#\<pr\>)@ put
--- at the line's end, before a carriage return ending it, every other
--- character kept; for 'TickPresent', the line as read. From @- [ ] Ship
--- it\r@ and pull request 7 it is @- [x] Ship it (#7)\r@.
+-- | The box's line once ticked: for 'BoxWasOpen', its first @[ ]@ (the
+-- box, the first after the list marker) turned to @[x]@ and @ (#\<pr\>)@
+-- put at the line's end, before the carriage return that ends it, every
+-- other character kept; for 'BoxTickedByThisPull', the line as read. From
+-- @- [ ] Ship it\r@ and pull request 7 it is @- [x] Ship it (#7)\r@.
 tickedLine :: Tick -> Text
 tickedLine tick = case tick.state of
-    TickPresent -> tick.line
-    ToTick ->
+    BoxTickedByThisPull -> tick.line
+    BoxWasOpen ->
         let (before, from) = T.breakOn "[ ]" tick.line
             rest = T.drop 3 from
             (text, ending) = maybe (rest, "") (,"\r") $ T.stripSuffix "\r" rest
@@ -103,7 +102,7 @@ tickedLine tick = case tick.state of
 
 -- | An issue a body names after @Part of@ that no @Ticks:@ line of that
 -- body names.
-data UnnamedIssue = UnnamedIssue
+data PartOfWithoutTicks = PartOfWithoutTicks
     { pull :: PullNumber
     -- ^ The pull request whose body names it.
     , issue :: IssueNumber
@@ -112,4 +111,4 @@ data UnnamedIssue = UnnamedIssue
     deriving stock (Eq, Show, Generic)
 
 
-instance ToJSON UnnamedIssue
+instance ToJSON PartOfWithoutTicks

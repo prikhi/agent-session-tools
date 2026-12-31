@@ -23,9 +23,11 @@ data Exit
       -- matches, a write git declined (@commit@'s stage or commit: a
       -- hook failed, or git refused; @pr update@'s merge, on a conflict or
       -- otherwise, or its push), a commit to push holding a term, or no
-      -- merge base here (@pr update@). For @mutate@: a mutant that
-      -- survived, was flaky or was untested, or an unmutated run that
-      -- failed.
+      -- merge base here (@pr update@); a close-out a proof kept, a base
+      -- that could not move, or a removal, a switch, a deletion or a
+      -- fast-forward git declined (@pr finish@). For @mutate@: a mutant
+      -- that survived, was flaky or was untested, or an unmutated run
+      -- that failed.
       SubjectFailed
     | -- | The call or the profile is what to fix: a usage or profile error,
       -- an allow entry naming a path that is not a tracked file the scan
@@ -41,7 +43,8 @@ data Exit
     | -- | Written, but the read-back differs from the plan, a commit git
       -- made could not be read back (@commit@), a read or a write
       -- failed after a merge, a push or a saved state file (@pr update@),
-      -- a worktree's file restored after a mutant read back otherwise,
+      -- a failure after a tick or a local write (@pr finish@), a
+      -- worktree's file restored after a mutant read back otherwise,
       -- in bytes or in kind, or could not be read back, or a file the
       -- run removed is still there (@mutate@).
       ReadBackDiffers

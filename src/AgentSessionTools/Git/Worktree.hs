@@ -1,32 +1,41 @@
 {-# LANGUAGE TypeFamilies #-}
 
-{- | Closing out a merged pull request through git: the 'GitWorktree'
-effect, its reads and its writes together as a local effect holds them,
-run over the 'Process' effect as "AgentSessionTools.Git.Push" is. The
-reads: the worktrees, the main checkout first, each with whether it is
-locked ('ListedWorktree'); the commit a 'Revision' names (a local
+{- | Closing out a merged pull request through git (the close-out: what
+@pr finish@ does in this checkout for a merged pull request): the
+'GitWorktree' effect, the close-out's git work, its reads and its writes
+together as a local effect holds them, run over the 'Process' effect as
+"AgentSessionTools.Git.Push" is. Its name is the worktrees', the subject
+of most of its operations; it also holds the fetch, the ref reads, the
+switches, the branch's deletion and the base's moves. The reads: the
+worktrees, as the main checkout and the linked ones, each with whether
+it is locked ('WorktreeList'); the commit a 'Revision' names (a local
 branch, a remote-tracking branch, a commit by id), 'Nothing' when it is
 not here; a worktree's status rows with its ignored entries; the
-submodules checked out in a worktree. The fetch: one pruning fetch of
-each pull request's base, its head's branches and its pull ref
-('ClosingFetch', its refspecs 'closingRefspecs', both in
-"AgentSessionTools.Git.Internal.Arguments" and re-exported here), the run that asks
-GitHub ('fetchClosingRequests'). The writes: a linked worktree removed,
-the main checkout switched to a branch (one there, or one made at its
-remote-tracking branch), a branch deleted, a branch fast-forwarded in
-its worktree, and a branch's ref moved only from the tip read; git
-declining a write is its answer ('GitWriteExit'), not a failure. Why git
-gave no answer is 'GitWorktreeFailure', with its line and its exit
-beside it. The parsers of what git prints are here beside the reads
-they serve ('parseListedWorktrees', 'parseCheckedOutSubmodules').
+gitlinks of a worktree's index; and the commits a branch's tip holds
+that another commit lacks. The fetch: one pruning fetch for every pull
+request of the run, its refspecs 'pullFetchRefspecs' over each pull
+request's 'PullFetchRefs', both in
+"AgentSessionTools.Git.Internal.Arguments" and re-exported here; its
+count toward the request count is 'fetchPullRefsRequests'. The writes:
+a linked worktree removed, a worktree switched to a branch (one there,
+or one made at its remote-tracking branch), a branch deleted, the branch
+a worktree has checked out fast-forwarded, and the ref of a branch no
+worktree has checked out moved to a new commit only while it still
+points at the old one. git exiting nonzero on a write is the write's
+answer ('GitWriteExit', imported from "AgentSessionTools.Git"), not a
+failure: git declines it. Why git gave no answer is
+'GitWorktreeFailure', its line 'describeGitWorktreeFailure' and its exit
+'gitWorktreeFailureExit'. The parsers are
+"AgentSessionTools.Git.Internal.Output"'s.
 -}
 module AgentSessionTools.Git.Worktree
     ( GitWorktree (..)
     , listWorktrees
     , revisionCommit
     , statusWithIgnored
-    , checkedOutSubmodules
-    , fetchClosing
+    , gitlinkPaths
+    , aheadCommits
+    , fetchPullRefs
     , removeWorktree
     , switchToBranch
     , switchToNewBranch
@@ -35,14 +44,13 @@ module AgentSessionTools.Git.Worktree
     , moveBranchRef
 
       -- * What the reads take and answer
-    , ListedWorktree (..)
+    , WorktreeList (..)
+    , Worktree (..)
     , WorktreeLock (..)
-    , parseListedWorktrees
     , Revision (..)
     , revisionArgument
-    , ClosingFetch (..)
-    , closingRefspecs
-    , parseCheckedOutSubmodules
+    , PullFetchRefs (..)
+    , pullFetchRefspecs
 
       -- * Failures
     , GitWorktreeFailure (..)
@@ -54,10 +62,11 @@ module AgentSessionTools.Git.Worktree
 
       -- * The interpreter
     , runGitWorktreeProcess
-    , fetchClosingRequests
+
+      -- * The request count
+    , fetchPullRefsRequests
     ) where
 
-import Control.Applicative ((<|>))
 import Data.Bifunctor (first)
 import Data.Functor (void)
 import Data.List.NonEmpty (NonEmpty)
@@ -69,13 +78,21 @@ import Data.Text qualified as T
 
 import AgentSessionTools.Exit (Exit (..))
 import AgentSessionTools.Git.Internal.Answer (GitWriteExit, unpromptedEnvironment, writeAnswer)
-import AgentSessionTools.Git.Internal.Arguments (ClosingFetch (..), closingRefspecs)
+import AgentSessionTools.Git.Internal.Arguments (PullFetchRefs (..), pullFetchRefspecs, remoteRef)
+import AgentSessionTools.Git.Internal.Output
+    ( RangeCommit
+    , Worktree (..)
+    , WorktreeList (..)
+    , WorktreeLock (..)
+    , parseGitlinks
+    , parseRangeCommits
+    , parseWorktreeList
+    )
 import AgentSessionTools.Git.Internal.Status (StatusRow, parseStatusRows)
 import AgentSessionTools.GitHub.Types
     ( Branch (unBranch)
     , NonZeroExit (unNonZeroExit)
     , Sha (unSha)
-    , parseBranch
     , parseSha
     )
 import AgentSessionTools.Process
@@ -93,31 +110,38 @@ import AgentSessionTools.Text (decodeLenient, firstLine, showText)
 
 -- | The git reads and writes of a merged pull request's close-out.
 data GitWorktree :: Effect where
-    -- | The worktrees of the repository a directory is in, the main
-    -- checkout first.
-    ListWorktrees :: FilePath -> GitWorktree m (Either GitWorktreeFailure [ListedWorktree])
+    -- | The worktrees of the repository a directory is in: the main
+    -- checkout and the linked ones.
+    ListWorktrees :: FilePath -> GitWorktree m (Either GitWorktreeFailure WorktreeList)
     -- | The commit a revision names, if it is here.
     RevisionCommit :: FilePath -> Revision -> GitWorktree m (Either GitWorktreeFailure (Maybe Sha))
     -- | A worktree's status rows, each untracked file and each ignored
     -- entry listed.
     StatusWithIgnored :: FilePath -> GitWorktree m (Either GitWorktreeFailure [StatusRow])
-    -- | The submodules checked out in a worktree.
-    CheckedOutSubmodules :: FilePath -> GitWorktree m (Either GitWorktreeFailure [FilePath])
-    -- | The pruning fetch of each pull request's base, head and pull ref.
-    FetchClosing :: FilePath -> NonEmpty ClosingFetch -> GitWorktree m (Either GitWorktreeFailure ())
-    -- | Remove a linked worktree.
+    -- | The gitlinks of a worktree's index, by their paths from its root.
+    GitlinkPaths :: FilePath -> GitWorktree m (Either GitWorktreeFailure [FilePath])
+    -- | The commits the second commit holds that the first lacks, run in
+    -- the directory's repository.
+    AheadCommits :: FilePath -> Sha -> Sha -> GitWorktree m (Either GitWorktreeFailure [RangeCommit])
+    -- | The one pruning fetch of every pull request's base, head and pull
+    -- ref, run in the directory's repository.
+    FetchPullRefs :: FilePath -> NonEmpty PullFetchRefs -> GitWorktree m (Either GitWorktreeFailure ())
+    -- | Remove the linked worktree at the second path, run from the first,
+    -- the main checkout.
     RemoveWorktree :: FilePath -> FilePath -> GitWorktree m (Either GitWorktreeFailure GitWriteExit)
-    -- | Switch a worktree to a local branch.
+    -- | Switch the worktree at the directory to a local branch.
     SwitchToBranch :: FilePath -> Branch -> GitWorktree m (Either GitWorktreeFailure GitWriteExit)
-    -- | Switch a worktree to a new local branch at its remote-tracking
-    -- branch.
+    -- | Switch the worktree at the directory to a new local branch at its
+    -- remote-tracking branch.
     SwitchToNewBranch :: FilePath -> Branch -> GitWorktree m (Either GitWorktreeFailure GitWriteExit)
     -- | Delete a local branch.
     DeleteBranch :: FilePath -> Branch -> GitWorktree m (Either GitWorktreeFailure GitWriteExit)
-    -- | Fast-forward the branch a worktree has checked out to its
-    -- remote-tracking branch.
+    -- | Fast-forward the branch the worktree at the directory has checked
+    -- out, the branch named, to its remote-tracking branch.
     FastForwardBranch :: FilePath -> Branch -> GitWorktree m (Either GitWorktreeFailure GitWriteExit)
-    -- | Move a branch's ref to a commit from the tip read.
+    -- | Move the ref of a branch no worktree has checked out to the new
+    -- commit (the first 'Sha') while it still points at the old one (the
+    -- second).
     MoveBranchRef :: FilePath -> Branch -> Sha -> Sha -> GitWorktree m (Either GitWorktreeFailure GitWriteExit)
 
 
@@ -125,10 +149,12 @@ type instance DispatchOf GitWorktree = Dynamic
 
 
 -- | The worktrees of the repository the directory is in, as git lists
--- them, the main checkout first (git-worktree(1), LIST OUTPUT FORMAT:
--- "The main worktree is listed first"), each with its branch and its
--- lock; a worktree git marks prunable (its directory gone) is left out.
-listWorktrees :: (GitWorktree :> es) => FilePath -> Eff es (Either GitWorktreeFailure [ListedWorktree])
+-- them: the main checkout, the first git lists (git-worktree(1), LIST
+-- OUTPUT FORMAT: "The main worktree is listed first"), and the linked
+-- ones, each with its branch and its lock; a worktree git marks prunable
+-- (its directory gone) is left out, and a listing with no worktree is a
+-- failure.
+listWorktrees :: (GitWorktree :> es) => FilePath -> Eff es (Either GitWorktreeFailure WorktreeList)
 listWorktrees = send . ListWorktrees
 
 
@@ -141,36 +167,47 @@ revisionCommit root revision = send $ RevisionCommit root revision
 
 -- | The status rows of the worktree at the path: every tracked change,
 -- each untracked file a row of its own, and each ignored entry
--- (@!!@) as git matches it, an ignored directory one row.
+-- (@!!@) as git's matching listing names it: a directory a pattern names
+-- one row, each file a pattern names a row of its own.
 statusWithIgnored :: (GitWorktree :> es) => FilePath -> Eff es (Either GitWorktreeFailure [StatusRow])
 statusWithIgnored = send . StatusWithIgnored
 
 
--- | The submodules checked out in the worktree at the path, each by its
--- path from the worktree's root: those @git submodule status@ marks with
--- a space, a @+@ or a @U@ (a submodule not checked out is marked @-@,
--- git-submodule(1), status).
-checkedOutSubmodules :: (GitWorktree :> es) => FilePath -> Eff es (Either GitWorktreeFailure [FilePath])
-checkedOutSubmodules = send . CheckedOutSubmodules
+-- | The gitlinks of the index of the worktree at the path, each by its
+-- path from the worktree's root, read from @git ls-files --stage@ (mode
+-- 160000, git-ls-files(1)): a submodule's entry, whether or not
+-- @.gitmodules@ names it, where @git submodule status@ fails on a
+-- gitlink with no such entry. Whether one is checked out is the caller's
+-- read of a @.git@ entry at its path.
+gitlinkPaths :: (GitWorktree :> es) => FilePath -> Eff es (Either GitWorktreeFailure [FilePath])
+gitlinkPaths = send . GitlinkPaths
 
 
--- | One fetch from @origin@ for every pull request's close-out, its
--- refspecs 'closingRefspecs', with @--prune --no-tags@, git's own
+-- | Every commit the tip (the second 'Sha') holds that the first commit
+-- lacks, newest first, by @git log \<from\>..\<tip\>@ (git-log(1), every
+-- parent followed), run in the directory's repository.
+aheadCommits :: (GitWorktree :> es) => FilePath -> Sha -> Sha -> Eff es (Either GitWorktreeFailure [RangeCommit])
+aheadCommits root from tip = send $ AheadCommits root from tip
+
+
+-- | One fetch from @origin@ for all the pull requests of the run, its
+-- refspecs 'pullFetchRefspecs', with @--prune --no-tags@, git's own
 -- terminal prompt off and no terminal on stdin (ssh or an askpass
--- program may still prompt): each base into its remote-tracking ref, each
--- head's branches into theirs with a deleted head's ref pruned, and each
--- pull ref's commit brought into the clone. It writes the
--- remote-tracking refs and @FETCH_HEAD@ alone; a fetch git refuses is a
--- failure with git's line.
-fetchClosing :: (GitWorktree :> es) => FilePath -> NonEmpty ClosingFetch -> Eff es (Either GitWorktreeFailure ())
-fetchClosing root fetches = send $ FetchClosing root fetches
+-- program may still prompt): each base's and each head's branches, every
+-- branch whose name begins with that name, fetched into their
+-- remote-tracking refs, each such ref the remote no longer has pruned,
+-- and each pull ref's commit brought into the clone. It writes the
+-- remote-tracking refs and @FETCH_HEAD@ alone, and answers as a read
+-- does: nothing, or, when git exits nonzero, a failure with git's line.
+fetchPullRefs :: (GitWorktree :> es) => FilePath -> NonEmpty PullFetchRefs -> Eff es (Either GitWorktreeFailure ())
+fetchPullRefs root fetches = send $ FetchPullRefs root fetches
 
 
--- | Remove the linked worktree at the path (@git worktree remove
--- \<path\>@, never @--force@, git-worktree(1)), run from the first
--- directory, the main checkout. git declines a worktree with a tracked
--- change, an untracked file, a checked-out submodule or a lock, and
--- removes its ignored entries with it.
+-- | Remove the linked worktree at the second path (@git worktree remove
+-- \<path\>@, never @--force@, git-worktree(1)), run from the first, the
+-- main checkout. git declines a worktree with a tracked change, an
+-- untracked file, a checked-out submodule or a lock. A removal git makes
+-- takes the worktree's ignored entries with it.
 removeWorktree :: (GitWorktree :> es) => FilePath -> FilePath -> Eff es (Either GitWorktreeFailure GitWriteExit)
 removeWorktree root path = send $ RemoveWorktree root path
 
@@ -183,81 +220,42 @@ switchToBranch root branch = send $ SwitchToBranch root branch
 
 -- | Switch the worktree at the directory to a new local branch made at
 -- its remote-tracking branch (@git switch --no-track -c \<branch\>
--- refs/remotes/origin/\<branch\>@, git-switch(1)): no tracking set up,
--- which a single-branch clone cannot take.
+-- refs/remotes/origin/\<branch\>@, git-switch(1)). @--no-track@ sets up
+-- no upstream, where a full clone's default (git-config(1),
+-- @branch.autoSetupMerge@) would set one, so a single-branch clone and a
+-- full clone end alike.
 switchToNewBranch :: (GitWorktree :> es) => FilePath -> Branch -> Eff es (Either GitWorktreeFailure GitWriteExit)
 switchToNewBranch root branch = send $ SwitchToNewBranch root branch
 
 
 -- | Delete the local branch (@git branch -D \<branch\>@,
--- git-branch(1)), whatever git's own merged check says: the caller
--- holds its proof. git declines a branch a worktree has checked out.
+-- git-branch(1)), whatever git's own merged check says: the caller has
+-- shown the branch's commits are on the base. git declines a branch a
+-- worktree has checked out, and one that is not there.
 deleteBranch :: (GitWorktree :> es) => FilePath -> Branch -> Eff es (Either GitWorktreeFailure GitWriteExit)
 deleteBranch root branch = send $ DeleteBranch root branch
 
 
 -- | Fast-forward the branch the worktree at the directory has checked
--- out to @origin/\<branch\>@ (@git merge --ff-only@, git-merge(1)); git
--- declines when the branch has diverged.
+-- out to @refs/remotes/origin/\<branch\>@ (@git merge --ff-only@,
+-- git-merge(1)); git declines when the branch has diverged. git merges
+-- into whatever the worktree has checked out, so the caller names the
+-- branch that worktree has; the argument names only the remote-tracking
+-- ref merged.
 fastForwardBranch :: (GitWorktree :> es) => FilePath -> Branch -> Eff es (Either GitWorktreeFailure GitWriteExit)
 fastForwardBranch root branch = send $ FastForwardBranch root branch
 
 
--- | Move the branch's ref to the first commit only from the second, the
--- tip read (@git update-ref refs/heads/\<branch\> \<new\> \<old\>@,
--- git-update-ref(1)): git declines when the ref no longer points at the
--- old commit.
+-- | Move the ref of a branch no worktree has checked out to the new
+-- commit, the first 'Sha', only while it still points at the old one,
+-- the second, the tip the caller read before (@git update-ref
+-- refs/heads/\<branch\> \<new\> \<old\>@, git-update-ref(1)): git
+-- declines when the ref points elsewhere, the old commit being the one
+-- check made, so the caller has shown the new commit to be ahead of the
+-- old.
 moveBranchRef
     :: (GitWorktree :> es) => FilePath -> Branch -> Sha -> Sha -> Eff es (Either GitWorktreeFailure GitWriteExit)
 moveBranchRef root branch new old = send $ MoveBranchRef root branch new old
-
-
--- | A worktree as git lists it.
-data ListedWorktree = ListedWorktree
-    { path :: FilePath
-    -- ^ Its root, absolute.
-    , branch :: Maybe Branch
-    -- ^ The branch checked out there; 'Nothing' for a detached @HEAD@.
-    , lock :: WorktreeLock
-    -- ^ Whether it is locked.
-    }
-    deriving stock (Eq, Show)
-
-
--- | Whether a worktree is locked (git-worktree(1), lock), which its
--- removal refuses.
-data WorktreeLock
-    = -- | Not locked.
-      Unlocked
-    | -- | Locked.
-      Locked
-    deriving stock (Eq, Show, Bounded, Enum)
-
-
--- | The worktrees of @git worktree list --porcelain -z@: each record its
--- NUL-ended fields, ended by an empty field; @worktree \<path\>@ first,
--- @branch refs/heads/\<name\>@ for a branch, @locked@ (with a reason
--- or none) for a lock; a record marked @prunable@ is left out; the other
--- fields are passed over (git-worktree(1), PORCELAIN FORMAT). From
--- @worktree \/w\\0HEAD \<sha\>\\0branch refs\/heads\/main\\0locked\\0\\0@ the one
--- worktree is @\/w@ on @main@, locked.
-parseListedWorktrees :: Text -> Either Text [ListedWorktree]
-parseListedWorktrees raw = traverse record $ filter kept $ records $ T.splitOn "\0" raw
-  where
-    records fields = case break T.null fields of
-        (taken, []) -> [taken]
-        (taken, _ : rest) -> taken : records rest
-    kept fields = not (null fields) && not (any (fieldNamed "prunable") fields)
-    fieldNamed name field = field == name || (name <> " ") `T.isPrefixOf` field
-    record = \case
-        first' : attributes
-            | Just path <- T.stripPrefix "worktree " first'
-            , not (T.null path) -> do
-                branch <- traverse parseBranch $ firstOf (T.stripPrefix "branch refs/heads/") attributes
-                let lock = if any (fieldNamed "locked") attributes then Locked else Unlocked
-                pure ListedWorktree {path = T.unpack path, branch, lock}
-        other -> Left $ "not a worktree record: " <> T.intercalate " " other
-    firstOf pick = foldr (\field found -> pick field <|> found) Nothing
 
 
 -- | What a revision read names.
@@ -279,53 +277,27 @@ revisionArgument :: Revision -> Text
 revisionArgument =
     (<> "^{commit}") . \case
         LocalBranch branch -> "refs/heads/" <> branch.unBranch
-        RemoteBranch branch -> "refs/remotes/origin/" <> branch.unBranch
+        RemoteBranch branch -> remoteRef branch
         CommitById sha -> sha.unSha
 
 
--- | The checked-out submodules' paths from @git submodule status@: one
--- line each, its first character a space (checked out at the recorded
--- commit), @+@ (at another commit), @U@ (in conflict) or @-@ (not
--- checked out, left out), then the commit, a space and the path, and,
--- for a checked-out one, a space and the @git describe@ form in
--- parentheses (git-submodule(1), status). From @ \<sha\> lib\/dep
--- (v1.0)@ and @-\<sha\> other@ it is @[lib\/dep]@.
-parseCheckedOutSubmodules :: Text -> Either Text [FilePath]
-parseCheckedOutSubmodules raw = fmap concat $ traverse line $ filter (not . T.null) $ T.lines raw
-  where
-    line text = case T.uncons text of
-        Just (mark, rest)
-            | mark == '-' -> Right []
-            | mark `elem` [' ', '+', 'U'] -> case T.breakOn " " rest of
-                (_, afterSha)
-                    | Just named <- T.stripPrefix " " afterSha, not (T.null named) -> Right [T.unpack $ pathOf named]
-                _ -> Left $ "not a submodule line: " <> text
-        _ -> Left $ "not a submodule line: " <> text
-    pathOf named
-        | ")" `T.isSuffixOf` named
-        , (before, described) <- T.breakOnEnd " (" named
-        , not (T.null described) =
-            T.dropEnd 2 before
-        | otherwise = named
-
-
--- | Why git gave no answer to a close-out's read or write: a write git
--- ran and declined is the write's own answer ('GitWriteExit'), so a
--- write fails with 'WorktreeGitUnavailable' alone.
+-- | Why git gave no answer to a close-out's read, its fetch or a write:
+-- a write git ran and declined is the write's own answer
+-- ('GitWriteExit'), so a write fails with 'WorktreeGitUnavailable' alone.
 data GitWorktreeFailure
     = -- | git could not run.
       WorktreeGitUnavailable ProcessFailure
     | -- | git exited nonzero on a read, or on the fetch.
       WorktreeGitExited WorktreeExitedData
-    | -- | What git printed on a read could not be parsed.
+    | -- | What git printed on a read, or on the fetch, could not be parsed.
       WorktreeOutputUnexpected WorktreeUnexpectedData
     deriving stock (Eq, Show)
 
 
--- | A read git exited nonzero on.
+-- | A read, or the fetch, git exited nonzero on.
 data WorktreeExitedData = WorktreeExitedData
     { read :: WorktreeRead
-    -- ^ Which read.
+    -- ^ Which read, or the fetch.
     , code :: NonZeroExit
     -- ^ Its exit code.
     , line :: Text
@@ -335,10 +307,10 @@ data WorktreeExitedData = WorktreeExitedData
     deriving stock (Eq, Show)
 
 
--- | A read whose output could not be parsed.
+-- | A read, or the fetch, whose output could not be parsed.
 data WorktreeUnexpectedData = WorktreeUnexpectedData
     { read :: WorktreeRead
-    -- ^ Which read.
+    -- ^ Which read, or the fetch.
     , why :: Text
     -- ^ What the parser refused.
     }
@@ -354,15 +326,18 @@ data WorktreeRead
       ReadRevision
     | -- | The status rows with the ignored entries.
       ReadStatusWithIgnored
-    | -- | The checked-out submodules.
-      ReadSubmodules
+    | -- | The gitlinks of a worktree's index.
+      ReadGitlinks
+    | -- | The commits a branch is ahead by.
+      ReadAheadCommits
     | -- | The close-out's fetch.
-      ReadClosingFetch
+      ReadPullFetch
     deriving stock (Eq, Show, Bounded, Enum)
 
 
 -- | One line: the read that failed and how, or, when git could not run,
--- the process failure's own line.
+-- the process failure's own line. From the fetch's exit 128 with
+-- @fatal: x@ it is @git exited 128 fetching from origin: fatal: x@.
 describeGitWorktreeFailure :: GitWorktreeFailure -> Text
 describeGitWorktreeFailure = \case
     WorktreeGitUnavailable failure -> describeProcessFailure failure
@@ -375,8 +350,9 @@ describeGitWorktreeFailure = \case
         ReadListedWorktrees -> "listing the worktrees"
         ReadRevision -> "reading a commit"
         ReadStatusWithIgnored -> "reading the status with the ignored entries"
-        ReadSubmodules -> "listing the checked-out submodules"
-        ReadClosingFetch -> "fetching from origin"
+        ReadGitlinks -> "listing the index's gitlinks"
+        ReadAheadCommits -> "listing the commits a branch is ahead by"
+        ReadPullFetch -> "fetching from origin"
 
 
 -- | Every failure exits 'Unreachable': a read or a write the tool could
@@ -394,7 +370,7 @@ runGitWorktreeProcess :: (Process :> es) => Eff (GitWorktree : es) a -> Eff es a
 runGitWorktreeProcess = interpret_ $ \case
     -- git-worktree(1), PORCELAIN FORMAT: -z ends each field with NUL.
     ListWorktrees root ->
-        (>>= parsed ReadListedWorktrees parseListedWorktrees)
+        (>>= parsed ReadListedWorktrees parseWorktreeList)
             <$> readOf ReadListedWorktrees root ["worktree", "list", "--porcelain", "-z"]
     -- git-rev-parse(1): --verify --quiet exits 1, silently, when the
     -- revision names nothing here.
@@ -402,8 +378,8 @@ runGitWorktreeProcess = interpret_ $ \case
         (>>= commitOrNone)
             <$> run root ["rev-parse", "--verify", "--quiet", revisionArgument revision]
     -- --untracked-files=all lists each untracked file; --ignored=matching
-    -- lists each ignored entry as its pattern matches it, an ignored
-    -- directory one row (git-status(1)); status.renames and
+    -- lists each ignored entry as a pattern matches it, a directory a
+    -- pattern names one row (git-status(1)); status.renames and
     -- --ignore-submodules=none as the Git interpreter's status read.
     StatusWithIgnored path ->
         (>>= parsed ReadStatusWithIgnored parseStatusRows)
@@ -419,20 +395,23 @@ runGitWorktreeProcess = interpret_ $ \case
                 , "--ignored=matching"
                 , "--ignore-submodules=none"
                 ]
-    CheckedOutSubmodules path ->
-        (>>= parsed ReadSubmodules parseCheckedOutSubmodules) <$> readOf ReadSubmodules path ["submodule", "status"]
-    FetchClosing root fetches ->
-        (>>= void . mustExitZero ReadClosingFetch)
-            <$> runUnprompted root (["fetch", "--prune", "--no-tags", "origin"] <> closingRefspecs fetches)
+    GitlinkPaths path ->
+        (>>= parsed ReadGitlinks parseGitlinks) <$> readOf ReadGitlinks path ["ls-files", "-z", "--stage"]
+    AheadCommits root from tip ->
+        (>>= parsed ReadAheadCommits parseRangeCommits)
+            <$> readOf
+                ReadAheadCommits
+                root
+                ["-c", "log.showSignature=false", "log", "-z", "--format=%H %s", from.unSha <> ".." <> tip.unSha, "--"]
+    FetchPullRefs root fetches ->
+        (>>= void . mustExitZero ReadPullFetch)
+            <$> runUnprompted root (["fetch", "--prune", "--no-tags", "origin"] <> pullFetchRefspecs fetches)
     RemoveWorktree root path -> written <$> run root ["worktree", "remove", T.pack path]
     SwitchToBranch root branch -> written <$> run root ["switch", branch.unBranch]
     SwitchToNewBranch root branch ->
-        written <$> run root ["switch", "--no-track", "-c", branch.unBranch, "refs/remotes/origin/" <> branch.unBranch]
+        written <$> run root ["switch", "--no-track", "-c", branch.unBranch, remoteRef branch]
     DeleteBranch root branch -> written <$> run root ["branch", "-D", branch.unBranch]
-    -- The full ref names the remote-tracking branch even beside a local
-    -- branch named origin/<b>.
-    FastForwardBranch root branch ->
-        written <$> run root ["merge", "--ff-only", "refs/remotes/origin/" <> branch.unBranch]
+    FastForwardBranch root branch -> written <$> run root ["merge", "--ff-only", remoteRef branch]
     MoveBranchRef root branch new old ->
         written <$> run root ["update-ref", "refs/heads/" <> branch.unBranch, new.unSha, old.unSha]
   where
@@ -458,8 +437,8 @@ runGitWorktreeProcess = interpret_ $ \case
         [] -> "(no message)"
 
 
--- | The git runs that reach the remote in one 'fetchClosing', the count
+-- | The git runs that reach the remote in one 'fetchPullRefs', the count
 -- it adds to the request count: one per call, whatever the pull requests
 -- named. The transport's HTTP requests are not counted.
-fetchClosingRequests :: Int
-fetchClosingRequests = 1
+fetchPullRefsRequests :: Int
+fetchPullRefsRequests = 1

@@ -6,8 +6,8 @@ level, for @\/proc@), reads
 the kind of ('PathKind': a link, a directory, an executable file, a
 plain file or another kind, the link not followed; 'isFileKind' tells
 the two file kinds), reads as a link, copies with its permissions,
-resolves to its canonical path, or removes (a file the tool made,
-ignoring a failure; or a file the call names, answering its failure). Commands reach the disk only through this effect,
+resolves to its canonical path, or removes a file (ignoring a failure,
+'removeFile'; or answering it, 'removeFileAnsweringFailure'). Commands reach the disk only through this effect,
 so tests run them on an in-memory disk. A write is whole: the bytes land
 in a file beside the target, renamed over it, so a reader never sees
 half a file, and a target already there keeps its permissions. An
@@ -32,7 +32,7 @@ module AgentSessionTools.Files
     , copyFile
     , canonicalPath
     , removeFile
-    , deleteFile
+    , removeFileAnsweringFailure
     , temporarySuffix
     , nameLengthMax
     , FileFailure (..)
@@ -88,7 +88,7 @@ data Files :: Effect where
     -- | Remove a file the tool made.
     RemoveFile :: FilePath -> Files m ()
     -- | Remove a file, answering its failure.
-    DeleteFile :: FilePath -> Files m (Either FileFailure ())
+    RemoveFileAnsweringFailure :: FilePath -> Files m (Either FileFailure ())
 
 
 type instance DispatchOf Files = Dynamic
@@ -225,11 +225,11 @@ removeFile = send . RemoveFile
 
 
 -- | Remove the file at the path, never a directory, answering why when
--- the disk refused (@directory@'s 'Directory.removeFile'): for a file the
--- run must see gone, whose caller reads the path back after it. A path
--- with nothing there fails as 'Missing'.
-deleteFile :: (Files :> es) => FilePath -> Eff es (Either FileFailure ())
-deleteFile = send . DeleteFile
+-- the disk refused (@directory@'s 'Directory.removeFile'); a 'Right' is
+-- the disk's word that the removal ran. A path with nothing there fails
+-- as 'Missing', and a directory as the disk's refusal.
+removeFileAnsweringFailure :: (Files :> es) => FilePath -> Eff es (Either FileFailure ())
+removeFileAnsweringFailure = send . RemoveFileAnsweringFailure
 
 
 -- | A file operation that failed: the path and why.
@@ -333,7 +333,7 @@ runFilesIO = interpret_ $ \case
     RemoveFile path -> liftIO $ do
         _ <- try @IOException $ Directory.removeFile path
         pure ()
-    DeleteFile path -> liftIO $ caught path $ Directory.removeFile path
+    RemoveFileAnsweringFailure path -> liftIO $ caught path $ Directory.removeFile path
   where
     caught path action =
         either (\(failure :: IOException) -> Left $ FileFailure path $ fileProblem failure) Right <$> try action

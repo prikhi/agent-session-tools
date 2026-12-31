@@ -112,9 +112,9 @@ import AgentSessionTools.GitHub.Effect.Pulls
     , getFiles
     , getFilesRequests
     , getPull
-    , getPullCloseOut
-    , getPullCloseOutRequests
     , getPullRequests
+    , getPullWithMerge
+    , getPullWithMergeRequests
     , listMyOpenPulls
     , listMyOpenPullsRequests
     , listOpenPullsFromHead
@@ -168,8 +168,8 @@ import AgentSessionTools.GitHub.Internal.Wire
     ( SearchPage (..)
     , decodeIssue
     , decodePull
-    , decodePullCloseOut
     , decodePullSummary
+    , decodePullWithMerge
     , decodeSearchPage
     , readyMutation
     )
@@ -186,15 +186,16 @@ import AgentSessionTools.GitHub.Internal.Wire.Runs
     )
 import AgentSessionTools.GitHub.Issue (Issue (..), IssueNumber (..))
 import AgentSessionTools.GitHub.Pull
-    ( CloseOutStanding (..)
-    , FileStatus (..)
+    ( FileStatus (..)
     , NewPull (..)
-    , PullCloseOut (..)
     , PullFile (..)
     , PullHead (..)
+    , PullHeadRepository (..)
+    , PullMergeState (..)
     , PullRequest (..)
     , PullState (..)
     , PullSummary (..)
+    , PullWithMerge (..)
     )
 import AgentSessionTools.GitHub.Runs (Job (..), JobLog (..), WorkflowRun (..))
 import AgentSessionTools.GitHub.Types
@@ -205,8 +206,8 @@ import AgentSessionTools.GitHub.Types
     , PullNumber (..)
     , Readiness (..)
     , apiPath
+    , parseRepository
     , parseSha
-    , renderRepository
     )
 import AgentSessionTools.GitHub.Write (WriteAnswer (..), WriteMode (..), writeRequestLine)
 import AgentSessionTools.Log (Log)
@@ -219,47 +220,56 @@ tests =
     testGroup
         "Effects"
         [ testCase
-            ( "getPullCloseOut: a merged pull request's merge commit and head repository, and a missing one as"
-                <> " NotFound at the same path; one request each"
+            ( "getPullWithMerge: a merged pull request's merge commit and its head in the base's repository, and a"
+                <> " missing one as NotFound at the same path; one request each"
             )
             $ do
-                -- pull-merged.json is derived from pull-open.json, no capture of a merged pull request having
-                -- been kept: the same keys, with state closed, merged true, merged_at and closed_at set,
-                -- mergeable null as GitHub sends for a closed pull request, and the head's repository the
-                -- base's own (full_name, name, owner login and label), as a branch of the same repository is.
+                -- pull-merged.json is derived from pull.json, the capture of a merged pull request, its keys and
+                -- every other value kept: the head's repository, user and label changed to the base's, as a
+                -- branch of the same repository has them (pull.json's head is a fork's).
                 raw <- gh "pull-merged.json"
-                held <- decoded decodePullCloseOut raw
-                let world = emptyWorld {closeOuts = Map.fromList [((repository, PullNumber 5821), held)]}
+                held <- decoded decodePullWithMerge raw
+                let world = emptyWorld {closeOuts = Map.fromList [((repository, PullNumber 5714), held)]}
                     handler request = pure $ case request.path of
-                        ["repos", "example-org", "example-repo", "pulls", "5821"] -> ok raw
+                        ["repos", "example-org", "example-repo", "pulls", "5714"] -> ok raw
                         _ -> missing
-                    program :: (Pulls :> es) => Eff es (Either ApiFailure PullCloseOut, Either ApiFailure PullCloseOut)
-                    program = (,) <$> getPullCloseOut repository (PullNumber 5821) <*> getPullCloseOut repository (PullNumber 13)
+                    program
+                        :: (Pulls :> es) => Eff es (Either ApiFailure PullWithMerge, Either ApiFailure PullWithMerge)
+                    program =
+                        (,)
+                            <$> getPullWithMerge repository (PullNumber 5714)
+                            <*> getPullWithMerge repository (PullNumber 13)
                 (real, seen) <- viaServer handler $ \client -> runPullsGitHub client program
                 let (onFake, calls) = fake world $ runPullsFake program
                 real @?= onFake
                 real @?= (Right held, Left $ NotFound $ pullPath repository $ PullNumber 13)
-                held.standing @?= either (error . T.unpack) StandingMerged (parseSha "4b7e104cd292ae4b34f36f889da6c704fd6061d9")
-                held.headRepository @?= Just repository
-                calls @?= [GotPullCloseOut $ PullNumber 5821, GotPullCloseOut $ PullNumber 13]
-                length seen @?= 2 * getPullCloseOutRequests
-        , testCase "decodePullCloseOut: an open pull request holds no merge commit, though GitHub sends one" $ do
+                held.merge
+                    @?= either (error . T.unpack) MergeStateMerged (parseSha "54d24baa316a51bc5a91800e5351b6758ca54071")
+                held.headRepository @?= HeadInBase
+                calls @?= [GotPullWithMerge $ PullNumber 5714, GotPullWithMerge $ PullNumber 13]
+                length seen @?= 2 * getPullWithMergeRequests
+        , testCase "decodePullWithMerge: an open pull request holds no merge commit, though GitHub sends one" $ do
             raw <- gh "pull-open.json"
-            opened <- decoded decodePullCloseOut raw
-            opened.standing @?= StandingOpen
-            renderRepository <$> opened.headRepository @?= Just "example-user/example-repo"
+            opened <- decoded decodePullWithMerge raw
+            opened.merge @?= MergeStateOpen
+            either (error . T.unpack) (\fork -> opened.headRepository @?= HeadInFork fork) $
+                parseRepository "example-user/example-repo"
         , testCase
             ( "getIssue and replaceIssueBody: the issue read with its CRLF body kept, its body patched alone, and"
                 <> " under DryRun the request answered with nothing sent; one request each"
             )
             $ do
-                -- issue.json is synthetic, in the shape of the REST page "Get an issue": a subset of its keys
-                -- with neutral values, and a body with CRLF line ends, as a body written in the web form has.
+                -- issue.json has the keys and shape of a live "Get an issue" reply (35 top-level keys, the
+                -- REST page "Get an issue"), every value neutral, and a body whose CRLF line ends are written
+                -- in, since no live body this repository holds has one; the PATCH reply is the same issue
+                -- object (the REST page "Update an issue"), served as the fixture with its body replaced.
                 raw <- gh "issue.json"
                 held <- decoded decodeIssue raw
                 assertContains "\r\n- [ ] Tick the box it finished\r\n" held.body
                 let world = emptyWorld {issues = Map.fromList [((repository, IssueNumber 34), held)]}
-                    patched = "{\"number\": 34, \"body\": \"A body.\"}"
+                    patched = case eitherDecode raw of
+                        Right (Object fields) -> Aeson.encode $ Object $ KeyMap.insert "body" (String "A body.") fields
+                        _ -> error "issue.json is not an object"
                     handler request = pure $ case (request.method, request.path) of
                         ("GET", ["repos", "example-org", "example-repo", "issues", "34"]) -> ok raw
                         ("PATCH", ["repos", "example-org", "example-repo", "issues", "34"]) -> ok patched

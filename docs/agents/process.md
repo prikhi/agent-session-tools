@@ -1282,11 +1282,15 @@ queues (above) says.
     stages alone), one closed with no close run (a duplicate marked at a
     pickup or a close, a ticket cancelled at the theorem read) or one
     closed in a bundled pull request (one table for several tickets) is
-    listed as not placed, with which of these it is; the
-    budgets were set by the first audit's entry, the topic budget
-    restated per page by the entry "One home per enumerated list, the
-    page budget per page, and the law pass by the Read-first table", and
-    are re-read by the next audit;
+    listed as not placed, with which of these it is; the page budget
+    and the review rows' counts were set by the first audit's entry, the
+    topic budget restated per page by the entry "One home per enumerated
+    list, the page budget per page, and the law pass by the Read-first
+    table"; the command-word and flag budgets were set at the first
+    command line from the design's map and usage lines, and the change
+    that crosses one decides it (the budget sentence under Output and
+    messages in `docs/agents/cli.md`); each audit reads every budget and
+    sets none;
   - per review row, how often it found something across the pull request
     receipts since the last audit: a row that never fires across that
     window and the previous audit's is mechanized or retired with its

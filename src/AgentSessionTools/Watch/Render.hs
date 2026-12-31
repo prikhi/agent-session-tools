@@ -1,8 +1,10 @@
 {- | The text of the @watch@ report: the verdict from the report's own
 ending ('WatchEnding') and counts, then per pull request a heading and
 one line per item in time order, a body as an indented block under its
-line, cut at 'bodyCutLength', and @pr update N@ as the next command
-after an item that names it; after a wait that ended on its bound, the
+line, cut at 'bodyCutLength', and the next command after an item that
+names it (@pr update N@ after a @behind@ item or a @mergeable@ item
+reading @CONFLICTING@, @pr finish N@ after a @merged@ item); after a wait
+that ended on its bound, the
 next command. The tool's own words are ASCII; a login, a title, a path,
 a check's name, a url and a body, which it echoes, keep their characters,
 folded by 'plainText' (a control that would break a line is shown as

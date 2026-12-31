@@ -16,10 +16,12 @@ The same three layers at every level (the program, a command, a module):
    fetch and a merge through `Git`, a push through `GitPush`, the push's
    posting effect; `Pull.Finish` over the GitHub reads, the issue write,
    `Git`, `GitWorktree` and `Files`, the one command that removes a
-   worktree and a branch: a merged pull request's close-out, its pruning
-   fetch, its removal, its switch, its deletion and its base's move
-   through `GitWorktree`, its scratch files' copies and removals through
-   `Files`, its ticks through the issue write's posting effect),
+   worktree and a branch: a merged pull request's close-out (what `pr
+   finish` does for it in this checkout), its pruning fetch, the
+   worktree's removal, the main checkout's switch, the branch's deletion
+   and the base's move through `GitWorktree`, its scratch files' copies
+   and removals through `Files`, its ticks through `IssueWrites`, the
+   issue write's posting effect),
    `Transcript`
    (its two commands, `usage` and `turns`, over `Files` alone), the
    `Census` group (`Census.Scripts`, `Census.Commands`, over `Files`
@@ -97,13 +99,22 @@ The same three layers at every level (the program, a command, a module):
      `isActedOn`, beside the type);
    - `Pull.Internal.Shown`: what a show prints and how several shows are
      cut;
-   - `Pull.Internal.Finish`: what `pr finish` refuses before any write,
-     the merge proof, the branch proof, the base's move, which proof keeps
-     a pull request's local state, the `cd` line, and the issues named
-     after `Part of` with no `Ticks:` line;
+   - `Pull.Internal.FinishRefusals`: what `pr finish` refuses before any
+     write, and the ticks a pull request's `Ticks:` lines make or refuse;
+   - `Pull.Internal.Finish`: the merge proof, the branch proof, the base's
+     move and where its holder is found, which proof keeps a pull
+     request's local state, each worktree's step, the scratch copies,
+     the main checkout's switch, whether an issue is written and what its
+     read-back holds, whether the base's move is due, the `cd` line, and
+     the issues named after `Part of` with no `Ticks:` line;
    - `Pull.Internal.Ticks`: a body's `Ticks:` items and its `Part of`
      issues, an issue's task-list boxes (by the code-fence rule, `Text`'s
-     `fenceOf` and `closesFence`), a tick's match and the ticked body;
+     `fenceOf` and `closesFence`), a tick's match, the ticks two pull
+     requests share and the ticked body (the ticked line is
+     `Pull.Finish.Tick`'s `tickedLine`, beside `Tick`);
+   - `Pull.Finish.Types`' `itemFate` and `verdictKindOf`, beside the
+     outcome: what became of each local write and what a pull request
+     counts as in the verdict;
    - `RulePaths`, public, since the profile parses it and `pr update`
      decides by it: which changed paths a rule-paths entry names and what
      a rule path is;

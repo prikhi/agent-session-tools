@@ -2,15 +2,17 @@
 the @Ticks:@ list items of a pull request's body ('TickName',
 'tickNames'), the issues it names after @Part of@ ('partOfIssues'), the
 task-list boxes of an issue's body ('Box', 'boxesOf'), a tick name's
-match against them ('matchTick', 'TickProblem') and the body with every
-tick applied ('tickedBody'). A box is a GitHub task-list item (the docs
-page "About task lists"): a list item (@-@, @*@, @+@, or a number then
-@.@ or @)@) whose text opens with @[ ]@, @[x]@ or @[X]@. Each is read
-outside fenced code by the tree's one fence rule ('fenceOf',
+match against them ('matchTick', 'TickProblem'), the ticks two pull
+requests of one run share ('sharedTicks') and the body with every tick
+applied ('tickedBody'). A box is a GitHub task-list item (the docs page
+"About task lists"): a list item (@-@, @*@, @+@, or a number then @.@ or
+@)@) whose text begins with @[ ]@, @[x]@ or @[X]@; a @Ticks:@ item takes
+a bullet alone (@-@, @*@ or @+@). Each is read outside fenced code by
+this code's one fence rule ("AgentSessionTools.Text"'s 'fenceOf' and
 'closesFence'), a hand parse: a Markdown parser was refused as a
 dependency. A body's lines are split on the newline alone, each keeping
-a carriage return before it, so a ticked body keeps every other byte.
-Pure.
+the carriage return that ended it, so a ticked body keeps every other
+byte ('linesKeepingReturns'). Pure.
 -}
 module AgentSessionTools.Pull.Internal.Ticks
     ( TickName (..)
@@ -20,13 +22,14 @@ module AgentSessionTools.Pull.Internal.Ticks
     , boxesOf
     , TickProblem (..)
     , matchTick
+    , sharedTicks
     , tickedBody
-    , bodyLines
+    , linesKeepingReturns
     ) where
 
 import Control.Monad (guard)
 import Data.Char (isDigit, isSpace)
-import Data.List (nub)
+import Data.List (nub, sortOn)
 import Data.Map.Strict (Map)
 import Data.Maybe (fromMaybe, mapMaybe)
 import Data.Text (Text)
@@ -36,6 +39,7 @@ import Data.Text qualified as T
 
 import AgentSessionTools.GitHub.Issue (IssueNumber, parseIssueNumber)
 import AgentSessionTools.GitHub.Types (PullNumber, numberText)
+import AgentSessionTools.Pull.Finish.Refusal (TickSharedData (..))
 import AgentSessionTools.Pull.Finish.Tick (Tick (..), TickState (..), tickedLine)
 import AgentSessionTools.Text (CodeFence, closesFence, fenceOf, readDecimal)
 
@@ -58,31 +62,35 @@ data TickName = TickName
 -- #34 Ship the parser@ it is issue 34 with the words @Ship the parser@;
 -- a line with no words after the number names nothing.
 tickNames :: Text -> [TickName]
-tickNames body = mapMaybe (nameOf . snd) $ outsideFences $ bodyLines body
+tickNames body = mapMaybe (nameOf . snd) $ outsideFences $ linesKeepingReturns body
   where
     nameOf line = do
         (marker, rest) <- T.uncons $ T.stripStart $ withoutReturn line
         guard $ marker `elem` ['-', '*', '+']
-        afterMarker <- nonEmptyStripped rest
+        afterMarker <- afterSpace rest
         named <- T.stripPrefix "Ticks: #" afterMarker
         let (digits, afterNumber) = T.span isDigit named
         issue <- readDecimal digits >>= parseIssueNumber
         opening <- case T.uncons afterNumber of
-            Just (space, _) | isSpace space -> nonEmpty' afterNumber
+            Just (space, _) | isSpace space -> strippedNonEmpty afterNumber
             _ -> Nothing
         pure TickName {issue, words = opening}
-    nonEmptyStripped rest
+    -- The text after the space that must open it, its leading space
+    -- dropped.
+    afterSpace rest
         | Just (space, _) <- T.uncons rest, isSpace space = Just $ T.stripStart rest
         | otherwise = Nothing
-    nonEmpty' text = let stripped = T.strip text in if T.null stripped then Nothing else Just stripped
+    -- The text with the space around it dropped, when any is left.
+    strippedNonEmpty text = let stripped = T.strip text in if T.null stripped then Nothing else Just stripped
 
 
 -- | Every issue the body names after @Part of #@ outside fenced code,
 -- each once, in the order first named, the number read by
 -- 'readDecimal'. From @Part of #11 and part of #12. Part of #11@ it is
--- @[11]@: the phrase is matched as written, its case kept.
+-- @[11]@: the phrase is matched as written, a lower-case @part of@ left
+-- out.
 partOfIssues :: Text -> [IssueNumber]
-partOfIssues body = nub $ concatMap (numbersIn . withoutReturn . snd) $ outsideFences $ bodyLines body
+partOfIssues body = nub $ concatMap (numbersIn . withoutReturn . snd) $ outsideFences $ linesKeepingReturns body
   where
     numbersIn line = case T.breakOn phrase line of
         (_, found)
@@ -99,8 +107,8 @@ data Box = Box
     { lineNumber :: Int
     -- ^ Its line, from 1.
     , line :: Text
-    -- ^ The line as read, a carriage return ending it kept.
-    , checked :: Bool
+    -- ^ The line as read, the carriage return that ended it kept.
+    , ticked :: Bool
     -- ^ Whether it reads @[x]@ or @[X]@.
     , text :: Text
     -- ^ Its text after the box and the space after it, a carriage return
@@ -113,9 +121,9 @@ data Box = Box
 -- text after its indent is a list marker (@-@, @*@, @+@, or digits then
 -- @.@ or @)@), at least one space, then @[ ]@, @[x]@ or @[X]@ followed by
 -- a space or the line's end. From @1. [x] Done@ on line 3 it is the box
--- on line 3, checked, with the text @Done@.
+-- on line 3, ticked, with the text @Done@.
 boxesOf :: Text -> [Box]
-boxesOf body = mapMaybe (uncurry boxOn) $ outsideFences $ bodyLines body
+boxesOf body = mapMaybe (uncurry boxOn) $ outsideFences $ linesKeepingReturns body
   where
     boxOn lineNumber line = do
         afterMarker <- listItemText $ T.stripStart $ withoutReturn line
@@ -124,7 +132,7 @@ boxesOf body = mapMaybe (uncurry boxOn) $ outsideFences $ bodyLines body
             Nothing -> Just ""
             Just (space, rest) | space == ' ' -> Just rest
             _ -> Nothing
-        pure Box {lineNumber, line, checked = mark /= ' ', text}
+        pure Box {lineNumber, line, ticked = mark /= ' ', text}
     boxOf text = case T.unpack (T.take 3 text) of
         ['[', mark, ']'] | mark `elem` [' ', 'x', 'X'] -> Just (mark, T.drop 3 text)
         _ -> Nothing
@@ -143,9 +151,9 @@ boxesOf body = mapMaybe (uncurry boxOn) $ outsideFences $ bodyLines body
 
 -- | Why a tick name ticks no box.
 data TickProblem
-    = -- | Its words open no box.
+    = -- | No box's text starts with its words.
       NoBoxMatches
-    | -- | Its words open several boxes: their lines.
+    | -- | Several boxes' text starts with its words: their lines.
       SeveralBoxesMatch [Int]
     | -- | The box is ticked, and its line does not end with this pull
       -- request's number.
@@ -155,40 +163,68 @@ data TickProblem
 
 -- | The tick a name makes for the pull request among the boxes: the one
 -- box whose text starts with the name's words, case and spacing as
--- written, ticked by the pull request ('ToTick' when open; 'TickPresent'
--- when ticked already and its line, a carriage return ending it read
--- past, ends with @ (#\<pr\>)@), else why none. In order: no box; several;
--- a box ticked by another; the tick. From the words @Ship@ and the one
--- open box @- [ ] Ship it@ on line 2 it is a 'ToTick' on line 2.
+-- written, ticked by the pull request ('BoxWasOpen' when not ticked;
+-- 'BoxTickedByThisPull' when ticked already and its line, the carriage
+-- return that ends it left out, ends with @ (#\<pr\>)@), else why none.
+-- The cases exclude each other: no box; one box, not ticked, ticked by
+-- this pull request, or ticked by another; several. From the words @Ship@
+-- and the one box @- [ ] Ship it@ on line 2 it is a 'BoxWasOpen' tick on
+-- line 2.
 matchTick :: PullNumber -> TickName -> [Box] -> Either TickProblem Tick
 matchTick pull name boxes = case filter ((name.words `T.isPrefixOf`) . (.text)) boxes of
     [] -> Left NoBoxMatches
     [box]
-        | not box.checked -> Right $ tickOf box ToTick
-        | (" (#" <> numberText pull <> ")") `T.isSuffixOf` withoutReturn box.line -> Right $ tickOf box TickPresent
+        | not box.ticked -> Right $ tickOf box BoxWasOpen
+        | (" (#" <> numberText pull <> ")") `T.isSuffixOf` withoutReturn box.line ->
+            Right $ tickOf box BoxTickedByThisPull
         | otherwise -> Left $ BoxTickedElsewhere box
     several -> Left $ SeveralBoxesMatch $ map (.lineNumber) several
   where
-    tickOf box state = Tick {issue = name.issue, pull, lineNumber = box.lineNumber, line = box.line, state}
+    tickOf box state = Tick {pull, lineNumber = box.lineNumber, line = box.line, state}
+
+
+-- | The ticks of a run that a later pull request shares with an
+-- earlier one, each tick with its issue, the pull requests in number
+-- order: for every box not ticked that two or more pull requests tick,
+-- each later pull request with the box and the first's number. From pull
+-- requests 7 and 9 both ticking line 4 of issue 34 it is 9, with line 4
+-- and 7.
+sharedTicks :: [(IssueNumber, Tick)] -> [(PullNumber, TickSharedData)]
+sharedTicks ticks =
+    [ (later.pull, TickSharedData {issue, lineNumber = first'.lineNumber, line = first'.line, earlier = first'.pull})
+    | ((issue, _), first' : rest) <- Map.toList byBox
+    , later <- rest
+    ]
+  where
+    byBox :: Map (IssueNumber, Int) [Tick]
+    byBox =
+        Map.map (nubOnPull . sortOn (.pull)) $
+            Map.fromListWith
+                (<>)
+                [((issue, tick.lineNumber), [tick]) | (issue, tick) <- ticks, tick.state == BoxWasOpen]
+    nubOnPull = foldr (\tick kept -> tick : filter ((/= tick.pull) . (.pull)) kept) []
 
 
 -- | The body with every tick's line replaced by its 'tickedLine', every
--- other line and byte kept; a line two ticks name takes the first. From
+-- other line and byte kept; a line two ticks name takes the first, which
+-- a run never sends, since the pre-checks refuse a box two pull requests
+-- share ('sharedTicks'). From
 -- @"- [ ] A\r\n- [ ] B"@ and a tick of line 2 by pull request 7 it is
 -- @"- [ ] A\r\n- [x] B (#7)"@.
 tickedBody :: [Tick] -> Text -> Text
-tickedBody ticks body = T.intercalate "\n" $ zipWith lineAt [1 ..] $ bodyLines body
+tickedBody ticks body = T.intercalate "\n" $ zipWith lineAt [1 ..] $ linesKeepingReturns body
   where
     byLine :: Map Int Tick
     byLine = Map.fromListWith (\_ first' -> first') [(tick.lineNumber, tick) | tick <- ticks]
     lineAt number line = maybe line tickedLine $ Map.lookup number byLine
 
 
--- | A body's lines, split on the newline alone, each keeping a carriage
--- return before it: the lines a tick names by number. From @"a\r\nb"@
--- they are @"a\r"@ and @"b"@.
-bodyLines :: Text -> [Text]
-bodyLines = T.splitOn "\n"
+-- | A body's lines, split on the newline alone, each keeping the carriage
+-- return that ended it: the lines a tick names by number (unlike the
+-- lines the renderers read, which drop it). From @"a\r\nb"@ they are
+-- @"a\r"@ and @"b"@.
+linesKeepingReturns :: Text -> [Text]
+linesKeepingReturns = T.splitOn "\n"
 
 
 -- | The lines outside fenced code, each with its number from 1: a line

@@ -85,10 +85,12 @@ import AgentSessionTools.GitHub.Failure (RejectedCode (..), RejectedError (..))
 import AgentSessionTools.GitHub.Internal.Http.Paging (Connection (..))
 import AgentSessionTools.GitHub.Internal.Wire
     ( SearchPage (..)
+    , decodeIssue
     , decodeNodeId
     , decodePull
     , decodePullFile
     , decodePullSummary
+    , decodePullWithMerge
     , decodeReadyAnswer
     , decodeRejectedWrite
     , decodeSearchPage
@@ -111,14 +113,18 @@ import AgentSessionTools.GitHub.Internal.Wire.Runs
     , decodeWorkflowRun
     , decodeWorkflowRunsPage
     )
+import AgentSessionTools.GitHub.Issue (Issue (..))
 import AgentSessionTools.GitHub.Pull
     ( FileStatus (..)
     , NewPull (..)
     , PullFile (..)
     , PullHead (..)
+    , PullHeadRepository (..)
+    , PullMergeState (..)
     , PullRequest (..)
     , PullState (..)
     , PullSummary (..)
+    , PullWithMerge (..)
     , Title (unTitle)
     , fileStatusName
     , parseFileStatus
@@ -139,6 +145,7 @@ import AgentSessionTools.GitHub.Types
     , Url (..)
     , apiPath
     , parseNodeId
+    , parseRepository
     , parseSha
     )
 
@@ -196,6 +203,25 @@ pulls =
             failsNaming "sha: not a full commit id" decodePull short
             spaced <- editFile "pull-open.json" ["base"] $ KeyMap.insert "ref" "two words"
             failsNaming "ref: not a branch name" decodePull spaced
+        , testCase
+            ( "the merge read: closed unmerged, a merged reply with no merge_commit_sha refused, a null head repository"
+                <> " gone, the head in the base's repository, a fork's head"
+            )
+            $ do
+                closed <- editFile "pull-open.json" [] $ KeyMap.insert "state" "closed"
+                assertRight (parseEither decodePullWithMerge closed) >>= (@?= MergeStateClosed) . (.merge)
+                noCommit <- editFile "pull-merged.json" [] $ KeyMap.delete "merge_commit_sha"
+                failsNaming "merge_commit_sha" decodePullWithMerge noCommit
+                gone <- editFile "pull-merged.json" ["head"] $ KeyMap.insert "repo" Aeson.Null
+                assertRight (parseEither decodePullWithMerge gone) >>= (@?= HeadForkGone) . (.headRepository)
+                merged <- decodeFile "pull-merged.json" decodePullWithMerge
+                merged.headRepository @?= HeadInBase
+                forked <- decodeFile "pull.json" decodePullWithMerge
+                forked.headRepository
+                    @?= either (error . T.unpack) HeadInFork (parseRepository "example-user/example-repo")
+        , testCase "an issue's null body reads as empty" $ do
+            nobody <- editFile "issue.json" [] $ KeyMap.insert "body" Aeson.Null
+            assertRight (parseEither decodeIssue nobody) >>= (@?= "") . (.body)
         , testCase "the node id, which the ready mutation takes, through its parser; an empty one is refused" $ do
             decodeFile "pull-draft.json" decodeNodeId >>= (@?= nodeId "NODE_c172bd1550")
             parseNodeId "" @?= Left "not a node id: it is empty"

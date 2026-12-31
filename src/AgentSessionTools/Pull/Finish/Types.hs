@@ -1,16 +1,20 @@
 {- | The @pr finish@ types: what a run takes ('PullFinishInput'); its
-report ('PullFinishReport': one 'PullClosing' per pull request, with its
-two proofs ('MergeProof', 'BranchProof'), its worktree's step, its
-scratch files' copies, its ignored entries, the base's move
-('BaseMove'), whether GitHub kept the head branch and its outcome
-('ClosingOutcome'); the ticks of each issue a @Ticks:@ line names
+report ('PullFinishReport'), one 'PullFinishEntry' per pull request: its
+two proofs ('MergeProof', 'BranchProof', the proofs and the base's move
+being "AgentSessionTools.Pull.Finish.Proof"'s, re-exported here), its
+worktree's step, its
+scratch files' copies ('ScratchCopies'), its ignored entries, the
+base's move ('BaseMove'), whether GitHub kept the head branch, and its
+outcome ('PullFinishOutcome'), from which each item's fate
+('itemFate') and the verdict's kind ('verdictKindOf') follow. Beside the
+entries: the ticks of each issue a @Ticks:@ line names
 ("AgentSessionTools.Pull.Finish.Tick", re-exported here); each issue a
-body names after @Part of@ that no @Ticks:@ line names; and the @cd@
-line); why it refused before any write and why it stopped
-("AgentSessionTools.Pull.Finish.Refusal", re-exported here); the
-copies' dir ('copiesDirectory'); each exit function beside its type. The run is
-"AgentSessionTools.Pull.Finish", its decisions
-"AgentSessionTools.Pull.Internal.Finish" and
+body names after @Part of@ that no @Ticks:@ line names; and whether the
+run removed the tool's working directory. Then why it refused before any
+write and why it stopped ("AgentSessionTools.Pull.Finish.Refusal",
+re-exported here); the copies' dir ('copiesDirectory'); each exit
+function beside its type. The run is "AgentSessionTools.Pull.Finish",
+its decisions "AgentSessionTools.Pull.Internal.Finish" and
 "AgentSessionTools.Pull.Internal.Ticks", the text
 "AgentSessionTools.Pull.Finish.Render" and the stop lines
 "AgentSessionTools.Render.Stop.PullFinish".
@@ -22,48 +26,57 @@ module AgentSessionTools.Pull.Finish.Types
       -- * The report
     , PullFinishReport (..)
     , pullFinishExit
-    , PullClosing (..)
+    , PullFinishEntry (..)
     , MergeProof (..)
     , MergeUnreadable (..)
     , BranchProof (..)
     , BranchAheadData (..)
     , WorktreeStep (..)
+    , ScratchCopies (..)
     , ScratchCopy (..)
     , BaseMove (..)
     , BaseFastForwardData (..)
     , BaseDivergedData (..)
     , RemoteHead (..)
-    , ClosingOutcome (..)
+    , PullFinishOutcome (..)
     , KeptBy (..)
-    , ClosingStep (..)
+    , PullFinishStep (..)
     , StepDeclinedData (..)
+    , PullFinishItem (..)
+    , ItemFate (..)
+    , itemFate
+    , VerdictKind (..)
+    , verdictKindOf
+    , baseMoveFails
     , IssueTicks (..)
     , TicksWrite (..)
     , Tick (..)
     , TickState (..)
     , tickedLine
-    , UnnamedIssue (..)
+    , PartOfWithoutTicks (..)
     , copiesDirectory
+    , finishedSegment
 
       -- * The refusals
-    , RefusedFinish (..)
-    , FinishRefusal (..)
+    , PullFinishRefusedPull (..)
+    , PullFinishRefusal (..)
     , WorktreeRowData (..)
     , UntrackedData (..)
     , ScratchSetting (..)
     , ScratchKindData (..)
     , WorktreePathData (..)
-    , BaseElsewhereData (..)
+    , BaseInLinkedData (..)
     , TickWordsData (..)
     , TickSeveralData (..)
-    , TickElsewhereData (..)
+    , TickOtherPullData (..)
+    , TickSharedData (..)
     , pullFinishRefusalExit
 
       -- * The errors
     , PullFinishError (..)
-    , FinishFailure (..)
+    , PullFinishFailure (..)
     , TickWriteData (..)
-    , FinishWrite (..)
+    , PullFinishWrite (..)
     , removedIn
     , pullFinishErrorExit
     ) where
@@ -74,20 +87,31 @@ import GHC.Generics (Generic)
 import System.FilePath ((</>))
 
 import AgentSessionTools.Exit (Exit (..))
-import AgentSessionTools.Git (GitDeclinedData, RangeCommit)
-import AgentSessionTools.GitHub.Types (Branch, PullNumber (unPullNumber), Repository, Sha)
-import AgentSessionTools.GitHub.Write (WriteMode)
+import AgentSessionTools.Git (GitDeclinedData)
+import AgentSessionTools.GitHub.Types (Branch, PullNumber (unPullNumber), Repository)
+import AgentSessionTools.GitHub.Write (WriteMode (..))
+import AgentSessionTools.Pull.Finish.Proof
+    ( BaseDivergedData (..)
+    , BaseFastForwardData (..)
+    , BaseMove (..)
+    , BranchAheadData (..)
+    , BranchProof (..)
+    , MergeProof (..)
+    , MergeUnreadable (..)
+    , baseMoveFails
+    )
 import AgentSessionTools.Pull.Finish.Refusal
-    ( BaseElsewhereData (..)
-    , FinishFailure (..)
-    , FinishRefusal (..)
-    , FinishWrite (..)
+    ( BaseInLinkedData (..)
     , PullFinishError (..)
-    , RefusedFinish (..)
+    , PullFinishFailure (..)
+    , PullFinishRefusal (..)
+    , PullFinishRefusedPull (..)
+    , PullFinishWrite (..)
     , ScratchKindData (..)
     , ScratchSetting (..)
-    , TickElsewhereData (..)
+    , TickOtherPullData (..)
     , TickSeveralData (..)
+    , TickSharedData (..)
     , TickWordsData (..)
     , TickWriteData (..)
     , UntrackedData (..)
@@ -99,35 +123,35 @@ import AgentSessionTools.Pull.Finish.Refusal
     )
 import AgentSessionTools.Pull.Finish.Tick
     ( IssueTicks (..)
+    , PartOfWithoutTicks (..)
     , Tick (..)
     , TickState (..)
     , TicksWrite (..)
-    , UnnamedIssue (..)
     , tickedLine
     )
 import AgentSessionTools.ScratchFiles (ScratchPattern)
-import AgentSessionTools.State (checkoutKey)
+import AgentSessionTools.State (stateDirectoryUnder)
 
 
--- | What @pr finish@ reads, writes and keeps.
+-- | What a run takes.
 data PullFinishInput = PullFinishInput
     { repository :: Repository
     -- ^ The repository the profile in use names.
     , root :: FilePath
     -- ^ The checkout root the wiring located, from which the worktrees
-    -- are listed; every git call after the list runs in the main
-    -- checkout it names.
+    -- are listed; it may be a linked worktree the run removes, so no
+    -- call after the listing names it unless the worktrees name it too.
     , directory :: FilePath
     -- ^ The tool's own working directory, which the @cd@ line reads.
     , numbers :: NonEmpty PullNumber
     -- ^ The pull requests, each closed out once in number order whatever
     -- the order or the repeats given.
     , scratch :: [ScratchPattern]
-    -- ^ The profile in use's scratch patterns: the untracked files a
-    -- removal may take, each copied aside first.
+    -- ^ The profile in use's scratch patterns: the untracked or ignored
+    -- files a removal may take, each copied aside first.
     , stateRoot :: FilePath
-    -- ^ The profile's state root, under which each checkout's state dir
-    -- lies by its key ('copiesDirectory').
+    -- ^ The profile's state root, the dir that holds each checkout's
+    -- state dir by its key ('copiesDirectory').
     , mode :: WriteMode
     -- ^ Tick and close out, or, under @--dry-run@, report the plan and
     -- the requests.
@@ -140,17 +164,18 @@ data PullFinishReport = PullFinishReport
     { mode :: WriteMode
     -- ^ Whether it wrote, or planned under @--dry-run@.
     , mainCheckout :: FilePath
-    -- ^ The main checkout's root, where every git call after the list ran.
-    , pulls :: [PullClosing]
-    -- ^ One entry per pull request, in number order.
+    -- ^ The main checkout's root, the worktrees' first.
+    , pulls :: NonEmpty PullFinishEntry
+    -- ^ One entry per pull request, in number order; a run with none
+    -- merged refuses, so a report has one at least.
     , issueTicks :: [IssueTicks]
     -- ^ One entry per issue a @Ticks:@ line names, in number order.
-    , unnamed :: [UnnamedIssue]
+    , partOfWithoutTicks :: [PartOfWithoutTicks]
     -- ^ Each issue a body names after @Part of@ that no @Ticks:@ line of
     -- that body names.
-    , cd :: Maybe FilePath
-    -- ^ The main checkout's root when the tool's working directory was in
-    -- a worktree the run removed: the directory to change to.
+    , workingDirectoryRemoved :: Bool
+    -- ^ Whether a worktree the run removed held the tool's working
+    -- directory, so the next line is the @cd@ to 'mainCheckout'.
     }
     deriving stock (Eq, Show, Generic)
 
@@ -158,32 +183,24 @@ data PullFinishReport = PullFinishReport
 instance ToJSON PullFinishReport
 
 
--- | The subject failed when any pull request was kept by a proof or had
--- a write git declined, or its base's move is diverged, held by a
--- tracked change or has no remote base; else done, an unnamed issue's
--- warning among it. Under @--dry-run@ the same, from the plan.
+-- | The subject failed when any pull request's verdict kind is kept,
+-- declined or a base left as it is; else done, a @Part of@ issue's
+-- warning included. Under @--dry-run@ the same, from the plan.
 pullFinishExit :: PullFinishReport -> Exit
 pullFinishExit report
-    | any failed report.pulls = SubjectFailed
+    | any (fails . verdictKindOf) report.pulls = SubjectFailed
     | otherwise = Done
   where
-    failed closing = outcomeFails closing.outcome || moveFails closing.baseMove
-    outcomeFails = \case
-        ClosingPlanned -> False
-        ClosingDone -> False
-        ClosingKept _ -> True
-        ClosingDeclined _ -> True
-    moveFails = \case
-        BaseFastForward _ -> False
-        BaseUnchanged _ -> False
-        NoLocalBase -> False
-        BaseDiverged _ -> True
-        BaseHeldByChange _ -> True
-        BaseNotOnRemote -> True
+    fails = \case
+        VerdictDone -> False
+        VerdictPlanned -> False
+        VerdictKept -> True
+        VerdictDeclined -> True
+        VerdictBaseLeft -> True
 
 
 -- | One pull request's close-out: its plan and what came of it.
-data PullClosing = PullClosing
+data PullFinishEntry = PullFinishEntry
     { number :: PullNumber
     -- ^ Its number.
     , base :: Branch
@@ -193,86 +210,27 @@ data PullClosing = PullClosing
     , mergeProof :: MergeProof
     -- ^ Whether the commit GitHub put on the base is on @origin/\<base\>@.
     , branchProof :: BranchProof
-    -- ^ Whether the local branch holds nothing the pull request did not
-    -- carry.
+    -- ^ Whether the local branch holds no commit the pull request's
+    -- head lacks.
     , worktree :: WorktreeStep
     -- ^ The worktree holding the head: removed, switched, or none.
-    , copies :: [ScratchCopy]
-    -- ^ Each scratch file of a linked worktree and where it is copied.
-    , copiesDir :: Maybe FilePath
-    -- ^ The dir the copies go to, when there are any.
+    , copies :: Maybe ScratchCopies
+    -- ^ The scratch files of a linked worktree with their copies' dir,
+    -- when there are any.
     , ignored :: [FilePath]
-    -- ^ Each ignored entry the removal takes, from the worktree's root.
+    -- ^ Each ignored entry the removal takes uncopied, from the
+    -- worktree's root.
     , baseMove :: BaseMove
     -- ^ How the local base moves.
     , remoteHead :: RemoteHead
     -- ^ Whether @origin/\<head\>@ is still there after the prune.
-    , outcome :: ClosingOutcome
+    , outcome :: PullFinishOutcome
     -- ^ Planned, done, kept by a proof, or a write git declined.
     }
     deriving stock (Eq, Show, Generic)
 
 
-instance ToJSON PullClosing
-
-
--- | The merge proof: the commit GitHub put on the base (@merge_commit_sha@)
--- read against @origin/\<base\>@ after the fetch.
-data MergeProof
-    = -- | The commit is @origin/\<base\>@'s tip or one of its ancestors.
-      MergeOnBase Sha
-    | -- | The commit is here and not on @origin/\<base\>@.
-      MergeNotOnBase Sha
-    | -- | The proof could not be read here.
-      MergeUnreadableHere MergeUnreadable
-    deriving stock (Eq, Show, Generic)
-
-
-instance ToJSON MergeProof
-
-
--- | Why the merge proof could not be read.
-data MergeUnreadable
-    = -- | The commit is not in this clone after the fetch.
-      MergeCommitAbsent Sha
-    | -- | @origin/\<base\>@ is not there: the remote has no such base.
-      NoRemoteBase Branch
-    deriving stock (Eq, Show, Generic)
-
-
-instance ToJSON MergeUnreadable
-
-
--- | The branch proof: the local branch named like the head read against
--- the head commit the pull request carried.
-data BranchProof
-    = -- | No local branch has the head's name.
-      NoLocalBranch
-    | -- | Its tip, the head commit or one of its ancestors.
-      BranchCarried Sha
-    | -- | It holds commits the pull request did not carry.
-      BranchAhead BranchAheadData
-    | -- | The head commit is not in this clone after the fetch, so the
-      -- proof could not be read.
-      BranchUnreadable Sha
-    deriving stock (Eq, Show, Generic)
-
-
-instance ToJSON BranchProof
-
-
--- | A local branch ahead of what the pull request carried.
-data BranchAheadData = BranchAheadData
-    { tip :: Sha
-    -- ^ The branch's tip.
-    , commits :: [RangeCommit]
-    -- ^ The commits on its first-parent line the head commit lacks,
-    -- newest first.
-    }
-    deriving stock (Eq, Show, Generic)
-
-
-instance ToJSON BranchAheadData
+instance ToJSON PullFinishEntry
 
 
 -- | What happens to the worktree that holds the head.
@@ -289,12 +247,27 @@ data WorktreeStep
 instance ToJSON WorktreeStep
 
 
+-- | A linked worktree's scratch files copied aside, with the dir the
+-- copies go to.
+data ScratchCopies = ScratchCopies
+    { dir :: FilePath
+    -- ^ The copies' dir ('copiesDirectory').
+    , files :: NonEmpty ScratchCopy
+    -- ^ Each scratch file and its copy.
+    }
+    deriving stock (Eq, Show, Generic)
+
+
+instance ToJSON ScratchCopies
+
+
 -- | A scratch file copied aside before its worktree's removal.
 data ScratchCopy = ScratchCopy
     { path :: FilePath
     -- ^ The file, absolute.
     , copy :: FilePath
-    -- ^ Where its copy lands, absolute ('copiesDirectory').
+    -- ^ Where its copy lands, absolute: the copies' dir, then the file's
+    -- path from the worktree's root.
     }
     deriving stock (Eq, Show, Generic)
 
@@ -302,63 +275,11 @@ data ScratchCopy = ScratchCopy
 instance ToJSON ScratchCopy
 
 
--- | How the local base moves to @origin/\<base\>@.
-data BaseMove
-    = -- | Fast-forward.
-      BaseFastForward BaseFastForwardData
-    | -- | Already at @origin/\<base\>@'s tip.
-      BaseUnchanged Sha
-    | -- | No local base (the main checkout's switch makes one at
-      -- @origin/\<base\>@).
-      NoLocalBase
-    | -- | It has commits @origin/\<base\>@ lacks; left as it is.
-      BaseDiverged BaseDivergedData
-    | -- | The worktree holding it, at the path, has a tracked change;
-      -- left as it is.
-      BaseHeldByChange FilePath
-    | -- | @origin/\<base\>@ is not there: the remote has no such base.
-      BaseNotOnRemote
-    deriving stock (Eq, Show, Generic)
-
-
-instance ToJSON BaseMove
-
-
--- | A fast-forward of the base.
-data BaseFastForwardData = BaseFastForwardData
-    { from :: Sha
-    -- ^ The base's tip read.
-    , to :: Sha
-    -- ^ @origin/\<base\>@'s tip.
-    , holder :: Maybe FilePath
-    -- ^ The worktree that has the base checked out when it moves, where
-    -- @git merge --ff-only@ runs; 'Nothing' moves the ref from the tip
-    -- read.
-    }
-    deriving stock (Eq, Show, Generic)
-
-
-instance ToJSON BaseFastForwardData
-
-
--- | A base with commits @origin/\<base\>@ lacks.
-data BaseDivergedData = BaseDivergedData
-    { local :: Sha
-    -- ^ The base's tip.
-    , remote :: Sha
-    -- ^ @origin/\<base\>@'s tip.
-    }
-    deriving stock (Eq, Show, Generic)
-
-
-instance ToJSON BaseDivergedData
-
-
 -- | Whether GitHub still has the head branch after the prune.
 data RemoteHead
     = -- | @origin/\<head\>@ was pruned or never fetched: GitHub deleted it.
       HeadGone
-    | -- | GitHub kept the branch; the tool never deletes it.
+    | -- | GitHub kept the branch; the tool never deletes a remote branch.
       HeadKeptOnRemote
     deriving stock (Eq, Show, Generic)
 
@@ -367,21 +288,27 @@ instance ToJSON RemoteHead
 
 
 -- | What came of a pull request's close-out.
-data ClosingOutcome
-    = -- | Under @--dry-run@: every proof passed and nothing was written.
-      ClosingPlanned
+data PullFinishOutcome
+    = -- | Under @--dry-run@: every proof passed and nothing but the
+      -- fetch's remote-tracking refs was written.
+      OutcomePlanned
     | -- | Every write made, or already made and skipped.
-      ClosingDone
-    | -- | A proof failed or could not be read: for the merge proof
-      -- nothing local was written; for the branch proof the worktree and
-      -- the branch were kept, the base moved and the ticks made.
-      ClosingKept KeptBy
-    | -- | git declined a write, which ended this pull request there.
-      ClosingDeclined StepDeclinedData
+      OutcomeDone
+    | -- | A proof failed or could not be read: for the merge proof nothing
+      -- local was written; for the branch proof the worktree, the scratch
+      -- files and the branch were kept and the base moved. The ticks are
+      -- made either way.
+      OutcomeKept KeptBy
+    | -- | Every proof passed and git declined a write, which ended this
+      -- pull request there.
+      OutcomeDeclined StepDeclinedData
+    | -- | The branch proof kept the worktree and the branch, then git
+      -- declined the base's move: its exit and output.
+      OutcomeKeptBaseDeclined GitDeclinedData
     deriving stock (Eq, Show, Generic)
 
 
-instance ToJSON ClosingOutcome
+instance ToJSON PullFinishOutcome
 
 
 -- | Which proof kept a pull request's local state.
@@ -396,8 +323,8 @@ data KeptBy
 instance ToJSON KeptBy
 
 
--- | A local write of the close-out.
-data ClosingStep
+-- | A git write of the close-out that git may decline.
+data PullFinishStep
     = -- | The linked worktree's removal.
       StepRemoveWorktree
     | -- | The main checkout's switch to the base.
@@ -409,12 +336,12 @@ data ClosingStep
     deriving stock (Eq, Show, Bounded, Enum, Generic)
 
 
-instance ToJSON ClosingStep
+instance ToJSON PullFinishStep
 
 
 -- | A write git declined.
 data StepDeclinedData = StepDeclinedData
-    { step :: ClosingStep
+    { step :: PullFinishStep
     -- ^ Which write.
     , output :: GitDeclinedData
     -- ^ git's exit and output.
@@ -425,10 +352,112 @@ data StepDeclinedData = StepDeclinedData
 instance ToJSON StepDeclinedData
 
 
--- | Where a pull request's scratch files are copied: @finished/\<pr\>@
--- under the state dir of the main checkout (its key the main checkout's
--- root), the profile's state root first. From @\/s@, @\/w@ and pull
--- request 7 it is @\/s\/-w\/finished\/7@.
+-- | A local write of a pull request's close-out, in the order the run
+-- makes them.
+data PullFinishItem
+    = -- | The scratch files' copies and removals.
+      ItemScratch
+    | -- | The linked worktree's removal, or the main checkout's switch.
+      ItemWorktree
+    | -- | The local branch's deletion.
+      ItemBranch
+    | -- | The base's move.
+      ItemBase
+    deriving stock (Eq, Show, Bounded, Enum)
+
+
+-- | What became of a local write.
+data ItemFate
+    = -- | The run made it.
+      FateMade
+    | -- | Under @--dry-run@: the plan's, not made.
+      FateToMake
+    | -- | A proof kept it unmade.
+      FateKept
+    | -- | Git declined an earlier write, which ended the pull request
+      -- before it.
+      FateNotReached
+    | -- | Git declined it.
+      FateDeclined
+    deriving stock (Eq, Show, Bounded, Enum)
+
+
+-- | What became of an item, from the mode and the outcome: under a
+-- decline the items before the declined step were made, the step's own
+-- declined and those after it not reached. From 'OutcomeDeclined' at
+-- 'StepDeleteBranch' the worktree's removal is 'FateMade' and the base's
+-- move 'FateNotReached'.
+itemFate :: WriteMode -> PullFinishOutcome -> PullFinishItem -> ItemFate
+itemFate mode outcome item = case outcome of
+    OutcomePlanned -> FateToMake
+    OutcomeDone -> FateMade
+    OutcomeKept KeptByMergeProof -> FateKept
+    OutcomeKept KeptByBranchProof -> case item of
+        ItemBase -> case mode of
+            Post -> FateMade
+            DryRun -> FateToMake
+        ItemScratch -> FateKept
+        ItemWorktree -> FateKept
+        ItemBranch -> FateKept
+    OutcomeKeptBaseDeclined _ -> case item of
+        ItemBase -> FateDeclined
+        ItemScratch -> FateKept
+        ItemWorktree -> FateKept
+        ItemBranch -> FateKept
+    OutcomeDeclined declined -> case compare (fromEnum item) (fromEnum $ itemOf declined.step) of
+        LT -> FateMade
+        EQ -> FateDeclined
+        GT -> FateNotReached
+  where
+    itemOf = \case
+        StepRemoveWorktree -> ItemWorktree
+        StepSwitch -> ItemWorktree
+        StepDeleteBranch -> ItemBranch
+        StepMoveBase -> ItemBase
+
+
+-- | What a pull request counts as in the verdict, with no payload.
+data VerdictKind
+    = -- | Done.
+      VerdictDone
+    | -- | Planned, under @--dry-run@.
+      VerdictPlanned
+    | -- | Kept by a proof.
+      VerdictKept
+    | -- | A write git declined.
+      VerdictDeclined
+    | -- | Done or planned, its base left as it is (diverged, held by a
+      -- tracked change, or not on the remote).
+      VerdictBaseLeft
+    deriving stock (Eq, Show, Bounded, Enum)
+
+
+-- | A pull request's verdict kind, the first that fits: a write git
+-- declined; kept by a proof; a base that cannot move; done; planned.
+verdictKindOf :: PullFinishEntry -> VerdictKind
+verdictKindOf entry = case entry.outcome of
+    OutcomeDeclined _ -> VerdictDeclined
+    OutcomeKeptBaseDeclined _ -> VerdictDeclined
+    OutcomeKept _ -> VerdictKept
+    OutcomeDone
+        | baseMoveFails entry.baseMove -> VerdictBaseLeft
+        | otherwise -> VerdictDone
+    OutcomePlanned
+        | baseMoveFails entry.baseMove -> VerdictBaseLeft
+        | otherwise -> VerdictPlanned
+
+
+-- | Where a pull request's scratch files are copied: 'finishedSegment'
+-- then the number, under the state dir of the main checkout (its key the
+-- main checkout's root, 'stateDirectoryUnder'), the profile's state root
+-- the first argument and the main checkout's root the second. From
+-- @\/s@, @\/w@ and pull request 7 it is @\/s\/-w\/finished\/7@.
 copiesDirectory :: FilePath -> FilePath -> PullNumber -> FilePath
 copiesDirectory stateRoot mainRoot number =
-    stateRoot </> checkoutKey mainRoot </> "finished" </> show number.unPullNumber
+    stateDirectoryUnder stateRoot mainRoot </> finishedSegment </> show number.unPullNumber
+
+
+-- | The dir under a checkout's state dir that holds the copies:
+-- @finished@.
+finishedSegment :: FilePath
+finishedSegment = "finished"

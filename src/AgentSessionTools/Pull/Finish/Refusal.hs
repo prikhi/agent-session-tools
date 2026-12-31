@@ -1,27 +1,29 @@
-{- | Why @pr finish@ refused before any write ('RefusedFinish', one per
-refusal, its 'FinishRefusal') and why it stopped ('PullFinishError': the
+{- | Why @pr finish@ refused before any write, and why it stopped.
+Each refusal for its pull request ('PullFinishRefusedPull', its
+'PullFinishRefusal'), and the run's error ('PullFinishError': the
 failure, every write made before it and the @cd@ line), each with its
 exit function beside it. Re-exported by
 "AgentSessionTools.Pull.Finish.Types"; the stop lines are
 "AgentSessionTools.Render.Stop.PullFinish"'s.
 -}
 module AgentSessionTools.Pull.Finish.Refusal
-    ( RefusedFinish (..)
-    , FinishRefusal (..)
+    ( PullFinishRefusedPull (..)
+    , PullFinishRefusal (..)
     , WorktreeRowData (..)
     , UntrackedData (..)
     , ScratchSetting (..)
     , ScratchKindData (..)
     , WorktreePathData (..)
-    , BaseElsewhereData (..)
+    , BaseInLinkedData (..)
     , TickWordsData (..)
     , TickSeveralData (..)
-    , TickElsewhereData (..)
+    , TickOtherPullData (..)
+    , TickSharedData (..)
     , pullFinishRefusalExit
     , PullFinishError (..)
-    , FinishFailure (..)
+    , PullFinishFailure (..)
     , TickWriteData (..)
-    , FinishWrite (..)
+    , PullFinishWrite (..)
     , removedIn
     , pullFinishErrorExit
     ) where
@@ -39,11 +41,11 @@ import AgentSessionTools.GitHub.Issue (IssueNumber)
 import AgentSessionTools.GitHub.Types (Branch, PullNumber)
 
 
--- | One refusal, for one pull request.
-data RefusedFinish = RefusedFinish
+-- | A pull request with one of its refusals.
+data PullFinishRefusedPull = PullFinishRefusedPull
     { number :: PullNumber
     -- ^ The pull request's number.
-    , refusal :: FinishRefusal
+    , refusal :: PullFinishRefusal
     -- ^ Why it was refused.
     }
     deriving stock (Eq, Show)
@@ -52,13 +54,16 @@ data RefusedFinish = RefusedFinish
 -- | Why @pr finish@ refused a pull request before any write; every
 -- refusal of a run is returned at once, by pull request in number order,
 -- in this order within one.
-data FinishRefusal
+data PullFinishRefusal
     = -- | It is still open.
       PullStillOpen
     | -- | It was closed without merging.
       PullClosedUnmerged
-    | -- | Its head is in another repository: the branch.
+    | -- | Its head branch, named, is in a fork, another repository than
+      -- its base's.
       HeadInOtherRepository Branch
+    | -- | Its head's repository is gone from GitHub: the head branch.
+      HeadRepositoryGone Branch
     | -- | The linked worktree holding it has a tracked change: one row.
       LinkedTrackedChange WorktreeRowData
     | -- | The linked worktree holding it has an untracked file no scratch
@@ -74,14 +79,19 @@ data FinishRefusal
     | -- | The main checkout holding it has a tracked change: one row.
       MainTrackedChange WorktreeRowData
     | -- | The main checkout holds it while a linked worktree has the base.
-      BaseInLinkedWorktree BaseElsewhereData
-    | -- | A @Ticks:@ line's words open no box of the issue.
+      BaseInLinkedWorktree BaseInLinkedData
+    | -- | A @Ticks:@ line names an issue GitHub does not have.
+      TickIssueAbsent TickWordsData
+    | -- | No box's text of the issue starts with a @Ticks:@ line's words.
       TickMatchesNone TickWordsData
-    | -- | A @Ticks:@ line's words open several boxes of the issue.
+    | -- | Several boxes' text of the issue starts with a @Ticks:@ line's
+      -- words.
       TickMatchesSeveral TickSeveralData
     | -- | The box is ticked already, and its line does not end with this
       -- pull request's number.
-      TickTakenElsewhere TickElsewhereData
+      TickTakenElsewhere TickOtherPullData
+    | -- | An earlier pull request of the run ticks the same box.
+      TickSharedInRun TickSharedData
     deriving stock (Eq, Show)
 
 
@@ -102,7 +112,7 @@ data UntrackedData = UntrackedData
     , path :: FilePath
     -- ^ The file, from the worktree's root.
     , setting :: ScratchSetting
-    -- ^ Whether the profile in use has scratch patterns at all.
+    -- ^ Whether the profile in use names any scratch pattern.
     }
     deriving stock (Eq, Show)
 
@@ -111,12 +121,13 @@ data UntrackedData = UntrackedData
 data ScratchSetting
     = -- | It has scratch patterns, none of which names the file.
       PatternsInUse
-    | -- | It has no @[scratch]@ pattern, so no file is a scratch file.
+    | -- | It names no scratch pattern (no @[scratch]@ table, or an empty
+      -- list), so no file is a scratch file.
       NoPatternInUse
     deriving stock (Eq, Show, Bounded, Enum)
 
 
--- | A scratch-named path of another kind.
+-- | A scratch-named path that is not a plain or an executable file.
 data ScratchKindData = ScratchKindData
     { worktree :: FilePath
     -- ^ The worktree's root.
@@ -139,7 +150,7 @@ data WorktreePathData = WorktreePathData
 
 
 -- | The base checked out in a linked worktree.
-data BaseElsewhereData = BaseElsewhereData
+data BaseInLinkedData = BaseInLinkedData
     { base :: Branch
     -- ^ The base.
     , worktree :: FilePath
@@ -158,7 +169,7 @@ data TickWordsData = TickWordsData
     deriving stock (Eq, Show)
 
 
--- | A @Ticks:@ line whose words open several boxes.
+-- | A @Ticks:@ line whose words start several boxes' text.
 data TickSeveralData = TickSeveralData
     { issue :: IssueNumber
     -- ^ The issue named.
@@ -170,8 +181,8 @@ data TickSeveralData = TickSeveralData
     deriving stock (Eq, Show)
 
 
--- | A box ticked already, by another.
-data TickElsewhereData = TickElsewhereData
+-- | A box ticked already, not by this pull request.
+data TickOtherPullData = TickOtherPullData
     { issue :: IssueNumber
     -- ^ The issue.
     , lineNumber :: Int
@@ -182,43 +193,61 @@ data TickElsewhereData = TickElsewhereData
     deriving stock (Eq, Show)
 
 
+-- | A box an earlier pull request of the run ticks too.
+data TickSharedData = TickSharedData
+    { issue :: IssueNumber
+    -- ^ The issue.
+    , lineNumber :: Int
+    -- ^ The box's line, from 1.
+    , line :: Text
+    -- ^ The line as read.
+    , earlier :: PullNumber
+    -- ^ The earlier pull request of the run that ticks it.
+    }
+    deriving stock (Eq, Show)
+
+
 -- | Every refusal exits 'Refused'.
-pullFinishRefusalExit :: NonEmpty RefusedFinish -> Exit
+pullFinishRefusalExit :: NonEmpty PullFinishRefusedPull -> Exit
 pullFinishRefusalExit _ = Refused
 
 
 -- | Why @pr finish@ stopped: what failed, every write made before it,
 -- and the @cd@ line when a removal took the tool's working directory.
 data PullFinishError = PullFinishError
-    { failure :: FinishFailure
+    { failure :: PullFinishFailure
     -- ^ What failed.
-    , writes :: [FinishWrite]
+    , writes :: [PullFinishWrite]
     -- ^ Every write made before it, in order; none when it failed before
     -- any write.
     , cd :: Maybe FilePath
-    -- ^ The main checkout's root when a removal made took the tool's
-    -- working directory.
+    -- ^ The main checkout's root when a removal the run made took the
+    -- tool's working directory.
     }
     deriving stock (Eq, Show)
 
 
 -- | Why a read or a write of the run failed.
-data FinishFailure
+data PullFinishFailure
     = -- | GitHub could not be read: a pull request or an issue.
-      FinishGitHubUnread ApiFailure
+      PullFinishGitHubUnread ApiFailure
     | -- | An issue's body could not be replaced.
-      FinishTickWriteFailed TickWriteData
-    | -- | An issue read back after its replace lacks a tick.
-      FinishTickReadBack IssueNumber
-    | -- | git gave no answer to a read.
-      FinishGitFailed GitFailure
-    | -- | git gave no answer to a close-out's read or write, or refused
-      -- the fetch.
-      FinishWorktreeGitFailed GitWorktreeFailure
-    | -- | A scratch file could not be copied or removed.
-      FinishFileFailed FileFailure
-    | -- | A scratch file is still there after its removal: its path.
-      FinishFileStayed FilePath
+      PullFinishTickWriteFailed TickWriteData
+    | -- | An issue read back after its replace lacks a tick; it always
+      -- follows a write.
+      PullFinishTickReadBack IssueNumber
+    | -- | git gave no answer to a read of the @Git@ effect: whether one
+      -- commit is an ancestor of another.
+      PullFinishGitFailed GitFailure
+    | -- | git gave no answer to a read of the close-out's git (the
+      -- worktrees, a revision, a status, the gitlinks, the commits a
+      -- branch is ahead by), to the fetch, or to a write.
+      PullFinishWorktreeGitFailed GitWorktreeFailure
+    | -- | A scratch file could not be read, copied or removed.
+      PullFinishFileFailed FileFailure
+    | -- | A scratch file is still there after its removal: its path; it
+      -- always follows a write.
+      PullFinishFileStayed FilePath
     deriving stock (Eq, Show)
 
 
@@ -233,7 +262,7 @@ data TickWriteData = TickWriteData
 
 
 -- | A write of the run.
-data FinishWrite
+data PullFinishWrite
     = -- | An issue's body replaced with its ticks.
       TicksWritten IssueNumber
     | -- | A scratch file copied: its copy.
@@ -253,7 +282,7 @@ data FinishWrite
 
 -- | The linked worktrees the writes removed, in order. From a removal of
 -- @\/wt@ among other writes it is @[\/wt]@.
-removedIn :: [FinishWrite] -> [FilePath]
+removedIn :: [PullFinishWrite] -> [FilePath]
 removedIn = mapMaybe $ \case
     WorktreeRemoved path -> Just path
     TicksWritten _ -> Nothing
@@ -266,22 +295,23 @@ removedIn = mapMaybe $ \case
 
 -- | A failure after a write is 'ReadBackDiffers': written, and not
 -- finished, every write named. Before any write: a GitHub read through
--- 'apiFailureExit'; the first issue write by its 'writeFailureClass', one
--- GitHub refused 'Refused' as a pre-check's refusal is, since nothing was
--- written, else through 'apiFailureExit'; a read-back that differs
--- 'ReadBackDiffers'; git through its failure's exit; a file 'Unreachable',
--- and a file still there 'ReadBackDiffers'.
+-- 'apiFailureExit'; the first issue write by its 'writeFailureClass': one
+-- GitHub refused is 'Refused', as a pre-check's refusal is, since nothing
+-- was written; one not taken or not answered goes through
+-- 'apiFailureExit'; git through its failure's exit; a file 'Unreachable'.
+-- A read-back that differs and a file still there always follow a write,
+-- and are listed for the sum's completeness.
 pullFinishErrorExit :: PullFinishError -> Exit
 pullFinishErrorExit stopped
     | not (null stopped.writes) = ReadBackDiffers
     | otherwise = case stopped.failure of
-        FinishGitHubUnread failure -> apiFailureExit failure
-        FinishTickWriteFailed written -> case writeFailureClass written.failure of
+        PullFinishGitHubUnread failure -> apiFailureExit failure
+        PullFinishTickWriteFailed written -> case writeFailureClass written.failure of
             WriteRefused -> Refused
             WriteNotTaken -> apiFailureExit written.failure
             WriteUnanswered -> apiFailureExit written.failure
-        FinishTickReadBack _ -> ReadBackDiffers
-        FinishGitFailed failure -> gitFailureExit failure
-        FinishWorktreeGitFailed failure -> gitWorktreeFailureExit failure
-        FinishFileFailed _ -> Unreachable
-        FinishFileStayed _ -> ReadBackDiffers
+        PullFinishTickReadBack _ -> ReadBackDiffers
+        PullFinishGitFailed failure -> gitFailureExit failure
+        PullFinishWorktreeGitFailed failure -> gitWorktreeFailureExit failure
+        PullFinishFileFailed _ -> Unreachable
+        PullFinishFileStayed _ -> ReadBackDiffers

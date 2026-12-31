@@ -10,7 +10,7 @@ of the wire's fields (open and merged, say) are refused at decoding.
 module AgentSessionTools.GitHub.Internal.Wire
     ( -- * Pull requests
       decodePull
-    , decodePullCloseOut
+    , decodePullWithMerge
     , decodeNodeId
     , decodePullSummary
     , SearchPage (..)
@@ -56,14 +56,15 @@ import AgentSessionTools.GitHub.Failure
     )
 import AgentSessionTools.GitHub.Issue (Issue (..), IssueNumber (..))
 import AgentSessionTools.GitHub.Pull
-    ( CloseOutStanding (..)
-    , NewPull (..)
-    , PullCloseOut (..)
+    ( NewPull (..)
     , PullFile (..)
     , PullHead (..)
+    , PullHeadRepository (..)
+    , PullMergeState (..)
     , PullRequest (..)
     , PullState (..)
     , PullSummary (..)
+    , PullWithMerge (..)
     , Title (unTitle)
     , parseFileStatus
     )
@@ -105,29 +106,49 @@ decodePull = withObject "PullRequest" $ \pull -> do
     pure PullRequest {number, state, head = headRef, base, title, body, readiness, mergeable, author, url}
 
 
--- | A pull request as its close-out reads it (@GET
+-- | A pull request read for its merge (@GET
 -- /repos/{owner}/{repo}/pulls/{number}@, the REST page "Get a pull
 -- request"): the state as 'decodePull' reads it, the merge commit
 -- (@merge_commit_sha@) read for a merged pull request alone and refused
--- when missing there, the head's repository from @head.repo.full_name@
--- ('Nothing' for a @null@ repository, a deleted one), the base and the
--- body. From a closed pull request with @merged_at@ set and a
--- @merge_commit_sha@ of forty hex digits it is 'StandingMerged' with
--- that commit.
-decodePullCloseOut :: Value -> Parser PullCloseOut
-decodePullCloseOut = withObject "PullRequest" $ \pull -> do
+-- when missing there, where the head's branch is (@head.repo.full_name@
+-- against @base.repo.full_name@; a @null@ head repository, a deleted
+-- one, is 'HeadForkGone'), the base and the body. From a closed pull
+-- request with @merged_at@ set, a @merge_commit_sha@ of forty hex digits
+-- and its head's repository the base's, its merge is 'MergeStateMerged'
+-- with that commit and its head 'HeadInBase'.
+decodePullWithMerge :: Value -> Parser PullWithMerge
+decodePullWithMerge = withObject "PullRequest" $ \pull -> do
     number <- PullNumber <$> pull .: "number"
     state <- pull .:? "merged_at" >>= pullState pull
-    standing <- case state of
-        Open -> pure StandingOpen
-        Closed -> pure StandingClosed
-        Merged -> StandingMerged <$> (pull .: "merge_commit_sha" >>= decodeSha)
-    headObject <- pull .: "head"
-    headRef <- withObject "head" pullHeadOf headObject
-    headRepository <- withObject "head" (\found -> found .:? "repo" >>= traverse decodeRepository) headObject
-    base <- pull .: "base" >>= withObject "base" ((.: "ref") >=> decodeBranch)
+    merge <- case state of
+        Open -> pure MergeStateOpen
+        Closed -> pure MergeStateClosed
+        Merged -> MergeStateMerged <$> (pull .: "merge_commit_sha" >>= decodeSha)
+    (headRef, headRepo) <-
+        pull .: "head"
+            >>= withObject
+                "head"
+                ( \headObject -> do
+                    headRef <- pullHeadOf headObject
+                    headRepo <- headObject .:? "repo" >>= traverse decodeRepository
+                    pure (headRef, headRepo)
+                )
+    (base, baseRepo) <-
+        pull .: "base"
+            >>= withObject
+                "base"
+                ( \baseObject -> do
+                    base <- baseObject .: "ref" >>= decodeBranch
+                    baseRepo <- baseObject .: "repo" >>= decodeRepository
+                    pure (base, baseRepo)
+                )
     body <- fromMaybe "" <$> pull .:? "body"
-    pure PullCloseOut {number, standing, head = headRef, headRepository, base, body}
+    let headRepository = case headRepo of
+            Nothing -> HeadForkGone
+            Just found
+                | found == baseRepo -> HeadInBase
+                | otherwise -> HeadInFork found
+    pure PullWithMerge {number, merge, head = headRef, headRepository, base, body}
 
 
 -- | A pull request's head object: its branch (@ref@) and its commit
@@ -228,8 +249,10 @@ encodeNewPull new =
         ]
 
 
--- | @PATCH /repos/{owner}/{repo}/pulls/{number}@ with the body alone,
--- so nothing else of the pull request changes. From @"A body."@ it is
+-- | The JSON sent with the body alone, which both patches take (@PATCH
+-- /repos/{owner}/{repo}/pulls/{number}@ and @PATCH
+-- /repos/{owner}/{repo}/issues/{number}@), so nothing else of the pull
+-- request or the issue changes. From @"A body."@ it is
 -- @{"body": "A body."}@.
 encodeReplacedBody :: Text -> Value
 encodeReplacedBody body = object ["body" .= body]

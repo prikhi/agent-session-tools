@@ -103,11 +103,11 @@ import AgentSessionTools.Cli.Types
     , Command (..)
     , CommandLineError (..)
     , FilesOptions (..)
-    , FinishOptions (..)
     , GateCommandOptions (..)
     , Invocation (..)
     , OpenOptions (..)
     , Parsed (..)
+    , PullFinishOptions (..)
     , ReadyOptions (..)
     , RerunOptions (..)
     , Shared (..)
@@ -381,11 +381,13 @@ lawTests =
     , testCase "the stop lines' command texts are pr then the leaf's word: open, ready, body, files, update, finish" $
         [openCommand, readyCommand, bodyCommand, filesCommand, updateCommand, finishCommand]
             @?= ["pr open", "pr ready", "pr body", "pr files", "pr update", "pr finish"]
-    , testCase "pr finish's help names the copies' dir as copiesDirectory builds it, under the state dir" $ do
+    , testCase "pr finish's help names the copies' dir as copiesDirectory builds it, in the main checkout's state" $ do
         finishHelpText <- T.unwords . T.words <$> flatHelp ["pr", "finish"]
-        assertContains (T.pack finishCopiesHelp <> " under the state dir") finishHelpText
-        copiesDirectory "/s" "/w" (PullNumber 7) @?= "/s/-w/finished/7"
-        assertContains "finished/<pr>/" $ T.pack finishCopiesHelp
+        assertContains (T.pack finishCopiesHelp <> " under the main checkout's state dir") finishHelpText
+        assertEqual
+            "the help's dir, its <pr> as 7, is the one copiesDirectory builds under the state dir of /w"
+            (T.pack $ copiesDirectory "/s" "/w" (PullNumber 7))
+            ("/s/-w/" <> T.replace "<pr>" "7" (T.dropWhileEnd (== '/') $ T.pack finishCopiesHelp))
     , testCase "the stop lines' command texts are census then the leaf's word: census scripts, census commands" $
         [scriptsCommand, commandsCommand] @?= ["census scripts", "census commands"]
     , testCase "the exits each help lists are the one list in the command's spec module, in order" $ do
@@ -630,7 +632,9 @@ lawTests =
             assertContains "first: OK (WARN on the bound), then per pull request one line per item in" watchHelp
             assertContains "(comment, edited, review, line, thread, head, checks, mergeable, behind, closed," watchHelp
             assertContains
-                "reopened), and pr update N after a behind item or a mergeable item reading CONFLICTING."
+                ( "reopened), and pr update N after a behind item or a mergeable item reading CONFLICTING, and pr"
+                    <> " finish N after a merged item."
+                )
                 watchHelp
             assertContains "Run it after a push, before a reply, or instead of polling by hand" watchHelp
             assertContains
@@ -868,8 +872,10 @@ knownLongHelps =
     , ["pr", "ready"]
     , ["pr", "body"]
     , ["pr", "update"]
+    , ["pr", "finish"]
     , ["transcript", "usage"]
     , ["transcript", "turns"]
+    , ["watch"]
     , ["census", "scripts"]
     , ["census", "commands"]
     , ["commit"]
@@ -1194,12 +1200,12 @@ table =
         , plain $ PullUpdate UpdateOptions {numbers = [PullNumber 9, PullNumber 7], mode = Post}
         )
     , (["pr", "update", "7", "--dry-run"], plain $ PullUpdate UpdateOptions {numbers = [PullNumber 7], mode = DryRun})
-    , (["pr", "finish", "7"], plain $ PullFinish FinishOptions {numbers = PullNumber 7 :| [], mode = Post})
+    , (["pr", "finish", "7"], plain $ PullFinish PullFinishOptions {numbers = PullNumber 7 :| [], mode = Post})
     ,
         ( ["pr", "finish", "9", "7", "--dry-run"]
-        , plain $ PullFinish FinishOptions {numbers = PullNumber 9 :| [PullNumber 7], mode = DryRun}
+        , plain $ PullFinish PullFinishOptions {numbers = PullNumber 9 :| [PullNumber 7], mode = DryRun}
         )
-    , (["pr", "fin", "7"], plain $ PullFinish FinishOptions {numbers = PullNumber 7 :| [], mode = Post})
+    , (["pr", "fin", "7"], plain $ PullFinish PullFinishOptions {numbers = PullNumber 7 :| [], mode = Post})
     ,
         ( ["--profile", "p", "--json", "pr", "files", "7"]
         , Invocation (Shared (Just $ ProfileName "p") True) $ PullFiles FilesOptions {number = PullNumber 7}
@@ -1654,7 +1660,10 @@ invocations = do
             , PullUpdate
                 <$> (UpdateOptions <$> Gen.list (Range.linear 0 3) numbers <*> Gen.element [minBound .. maxBound])
             , PullFinish
-                <$> (FinishOptions <$> Gen.nonEmpty (Range.linear 1 3) numbers <*> Gen.element [minBound .. maxBound])
+                <$> ( PullFinishOptions
+                        <$> Gen.nonEmpty (Range.linear 1 3) numbers
+                        <*> Gen.element [minBound .. maxBound]
+                    )
             , TranscriptUsage . UsageOptions <$> sessionRefs
             , TranscriptTurns <$> (TurnsOptions <$> sessionRefs <*> Gen.maybe times <*> Gen.maybe turnCounts)
             , CensusScripts . ScriptsOptions <$> Gen.maybe word

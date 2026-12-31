@@ -204,11 +204,13 @@ library
       AgentSessionTools.Pull.Failure
       AgentSessionTools.Pull.Files
       AgentSessionTools.Pull.Finish
+      AgentSessionTools.Pull.Finish.Proof
       AgentSessionTools.Pull.Finish.Refusal
       AgentSessionTools.Pull.Finish.Render
       AgentSessionTools.Pull.Finish.Tick
       AgentSessionTools.Pull.Finish.Types
       AgentSessionTools.Pull.Internal.Finish
+      AgentSessionTools.Pull.Internal.FinishRefusals
       AgentSessionTools.Pull.Internal.Prechecks
       AgentSessionTools.Pull.Internal.Read
       AgentSessionTools.Pull.Internal.ReadBack

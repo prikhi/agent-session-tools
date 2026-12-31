@@ -12,8 +12,8 @@ with its bound and rule when asked); @pr open@, @ready@, @body@,
 @files@, @update@ and @finish@ each with an options record (the title,
 the body file, the base if given, the readiness and whether to post; the
 number and whether to post; the number and where the body comes from;
-the number; the numbers; the numbers, one at least, and whether to
-write);
+the number; the numbers and whether to merge and push; the numbers, one
+at least, and whether to write);
 @transcript usage@ and @turns@ each with an options record (the session;
 the session, the time floor if given and how many newest turns if
 given); @census scripts@ and @commands@ each with an options record
@@ -41,7 +41,7 @@ module AgentSessionTools.Cli.Types
     , BodyOptions (..)
     , FilesOptions (..)
     , UpdateOptions (..)
-    , FinishOptions (..)
+    , PullFinishOptions (..)
     , Parsed (..)
     , CommandLineError (..)
     , commandLineErrorExit
@@ -147,8 +147,9 @@ data Command
       -- shown.
       PullUpdate UpdateOptions
     | -- | @pr finish N... [--dry-run]@: each merged pull request closed
-      -- out in this checkout, its issue's boxes ticked.
-      PullFinish FinishOptions
+      -- out in this checkout, the boxes its body names ticked in any
+      -- number of issues.
+      PullFinish PullFinishOptions
     | -- | @transcript usage SESSION@: a session's tokens and cost per
       -- model, and each subagent's tokens and cost beneath it.
       TranscriptUsage UsageOptions
@@ -305,7 +306,7 @@ data UpdateOptions = UpdateOptions
 
 
 -- | What @pr finish@ takes: @N...@ and @--dry-run@.
-data FinishOptions = FinishOptions
+data PullFinishOptions = PullFinishOptions
     { numbers :: NonEmpty PullNumber
     -- ^ The pull requests named, one at least.
     , mode :: WriteMode

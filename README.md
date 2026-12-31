@@ -34,7 +34,7 @@ command and one page per workflow, where the command has one.
 | `threads` | what is each review thread's last word on this pull request | [docs/use/threads-checks-and-watch.md](docs/use/threads-checks-and-watch.md) |
 | `checks` | do the required checks pass, why is this one red, and may it be rerun | [docs/use/threads-checks-and-watch.md](docs/use/threads-checks-and-watch.md) |
 | `watch` | what changed on my pull requests since I last looked | [docs/use/threads-checks-and-watch.md](docs/use/threads-checks-and-watch.md) |
-| `pr` | open, ready, rewrite, update my pull request; its files; finish it merged | `pr --help` |
+| `pr` | may I open, ready, rewrite, update or close out my pull request; its files | `pr --help` |
 | `transcript` | what did this session cost, and what did its user ask | `transcript --help` |
 | `census` | what do sessions still type by hand instead of running a command | `census --help` |
 | `commit` | commit only the paths I named: does the commit read back as just those | `commit --help` |

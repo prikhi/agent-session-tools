@@ -8,7 +8,9 @@ command's words as one text ('openCommand', 'readyCommand',
 'bodyCommand', 'filesCommand', 'updateCommand', 'finishCommand'; 'openCommandWords', the
 words of @pr open@ as a list); the state file @open@ and @body@ keep, as
 their helps name it ('pullStateFileHelp'); and the state file @update@
-keeps, as its help names it ('updateStateFileHelp'). The choices here:
+keeps, as its help names it ('updateStateFileHelp'); and the dir
+@finish@'s copies go under, as its help names it ('finishCopiesHelp',
+re-exported). The choices here:
 @--title@ parses at the command line (one line, trimmed, not empty:
 'parseTitle' is the rule); @N@ goes through the shared pull number
 argument, and @update@'s @N...@ are its rest argument, as @watch@'s

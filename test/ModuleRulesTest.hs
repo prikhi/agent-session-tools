@@ -162,12 +162,12 @@ tests =
                 @?= [["gate"], ["gate", "wait"], ["gate", "log"], ["ps"]]
             wordPaths [] @?= []
         , testCase
-            ( "past a budget the message asks the crossing change to retire or merge one where an agent loses"
-                <> " nothing, else to raise the budget with the agent's case in its entry"
+            ( "past a budget the message asks the crossing change to retire or merge a word or a flag no agent"
+                <> " would miss, else to raise the budget and say in its decisions entry why an agent needs the new one"
             )
             $ overBudget
-                @?= ": retire or merge one where an agent loses nothing by it, else raise the budget with the agent's"
-                    <> " case in this change's decisions entry"
+                @?= ": retire or merge one no agent using the tool would miss, else raise the budget and say in this"
+                    <> " change's entry of docs/agents/decisions.md why an agent needs the new one"
         , testCase "command words and flags past their budgets are found; within them passes" $ do
             budgetProblems (wordPaths $ oneWordCommands commandWordBudget) (replicate flagBudget "f") @?= []
             budgetProblems (wordPaths $ oneWordCommands $ commandWordBudget + 1) (replicate (flagBudget + 1) "f")
@@ -187,8 +187,9 @@ tests =
 -- AGENTS.md, The client); it is 170, the @pr@ wiring module's six chains
 -- at 169 lines, each chain a command called on an input built in
 -- "Console.AgentSessionTools.PullInput" and its answer printed, so a
--- sixth chain of wiring is no decision. A command wiring module past this
--- holds a decision that belongs in a command module.
+-- sixth chain of wiring is no decision. A change that crosses it reads
+-- whether the module holds a decision: one that does moves it to a
+-- command module; one that does not raises this limit with its reason.
 wiringLimit :: Int
 wiringLimit = 170
 
@@ -254,8 +255,10 @@ knownLongLines =
 -- line may have, each group's word once and each command's word once
 -- ('wordPaths'). Measured at the first command line: 2 (doctor, scan);
 -- the design's map planned 24 commands under 7 groups, 31 words, and
--- @pr finish@ is the 32nd, an agent looking for a merged pull request's
--- close-out finding no field of an existing command to grow. Past this,
+-- @pr finish@ is the 32nd, since an agent looking for a merged pull
+-- request's close-out would not look for it as a field of an existing
+-- command (commands grow by field within a subject, never by shape, and
+-- the close-out is a subject of its own). Past this,
 -- the change that crosses it retires or merges a word where an agent
 -- loses nothing by it, else raises this constant with the agent's case
 -- in its entry (the entry "The command-word and flag budgets are decided
@@ -535,12 +538,13 @@ budgetProblems paths flags =
 
 
 -- | What a count past its budget asks of the change that crosses it:
--- retire or merge one where an agent loses nothing, else raise the
--- constant with the agent's case in its entry.
+-- retire or merge a command word (or a flag) no agent using the tool
+-- would miss, else raise the budget and say in that change's entry of
+-- @docs/agents/decisions.md@ why an agent needs the new one.
 overBudget :: Text
 overBudget =
-    ": retire or merge one where an agent loses nothing by it, else raise the budget with the agent's"
-        <> " case in this change's decisions entry"
+    ": retire or merge one no agent using the tool would miss, else raise the budget and say in this"
+        <> " change's entry of docs/agents/decisions.md why an agent needs the new one"
 
 
 -- | The counts as one line, for the test's output: one word per path,

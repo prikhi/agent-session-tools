@@ -17,8 +17,9 @@ readied by its node id, found among the search's summaries, is marked
 ready (the mutation reporting what the world's 'readyAnswer' says); a
 body replace puts the new body on the held one; a pull request read after a write
 answers from the world's scripted reads when it has them, so a
-read-back can differ. The close-out's read of a pull request answers
-from the world's held close-outs. The issue reads answer from the
+read-back can differ. The read of a pull request for its merge answers
+from the world's held 'closeOuts' (a close-out: what @pr finish@ does
+for a merged pull request). The issue reads answer from the
 world's scripted reads when it has them, else its held issues; the
 issue write records the post and puts the new body on the held issue.
 Inside the GitHub fence, so the window cut and the sort are reached as
@@ -106,7 +107,7 @@ runPullsFake = interpret_ $ \case
         -- the next read.
         traverse_ (\_ -> modify $ \world -> world {pullReads = Map.adjust advance (repository, number) world.pullReads}) held
         pure held
-    GetPullCloseOut repository number -> answer (GotPullCloseOut number) $ \world ->
+    GetPullWithMerge repository number -> answer (GotPullWithMerge number) $ \world ->
         maybe (Left $ NotFound $ pullPath repository number) Right $ Map.lookup (repository, number) world.closeOuts
     ListMyOpenPulls repository -> answer ListedMyOpenPulls $ \world ->
         Right $ Map.findWithDefault [] repository world.mine
@@ -353,10 +354,14 @@ runIssuesFake = interpret_ $ \case
         held <- answer (GotIssue number) $ \world ->
             case Map.lookup (repository, number) world.issueReads of
                 Just (next : _) -> Right next
-                _ -> maybe (Left $ NotFound $ issuePath repository number) Right $ Map.lookup (repository, number) world.issues
+                _ ->
+                    maybe (Left $ NotFound $ issuePath repository number) Right $
+                        Map.lookup (repository, number) world.issues
         -- A read that failed answered nothing, so the script waits for
         -- the next read.
-        traverse_ (\_ -> modify $ \world -> world {issueReads = Map.adjust advance (repository, number) world.issueReads}) held
+        traverse_
+            (\_ -> modify $ \world -> world {issueReads = Map.adjust advance (repository, number) world.issueReads})
+            held
         pure held
   where
     advance = \case

@@ -27,8 +27,8 @@ import AgentSessionTools.Cli.Pull (bodyCommand, filesCommand, finishCommand, ope
 import AgentSessionTools.Cli.Types
     ( BodyOptions (..)
     , FilesOptions (..)
-    , FinishOptions (..)
     , OpenOptions (..)
+    , PullFinishOptions (..)
     , ReadyOptions (..)
     , Shared (..)
     , UpdateOptions (..)
@@ -159,7 +159,7 @@ runUpdate shared options = do
 
 -- | Run @pr finish@: the reads, the pre-checks, the fetch, the ticks and
 -- the local writes under the GitHub stack in the mode @--dry-run@ picks.
-runFinish :: Shared -> FinishOptions -> IO ()
+runFinish :: Shared -> PullFinishOptions -> IO ()
 runFinish shared options = do
     setting <- runLocal $ gitHubSetting finishCommand shared
     runGitHubFor options.mode setting.client $

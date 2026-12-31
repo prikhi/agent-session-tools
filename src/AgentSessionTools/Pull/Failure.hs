@@ -4,9 +4,10 @@ function beside it, and the next commands a stop line or a report
 names, spelled in full with no placeholder (@pr body N FILE@, @pr body
 N --current@, @pr update N...@ and its dry run as JSON, @pr finish N@,
 under the profile the command named).
-@pr update@'s own error is in "AgentSessionTools.Pull.Update.Types".
-The refusal sums,
-each with its exit function beside it, are
+@pr update@'s own error is in "AgentSessionTools.Pull.Update.Types",
+and @pr finish@'s error and refusals in
+"AgentSessionTools.Pull.Finish.Refusal". The refusal sums of @open@,
+@ready@ and @body@, each with its exit function beside it, are
 "AgentSessionTools.Pull.Types".
 -}
 module AgentSessionTools.Pull.Failure

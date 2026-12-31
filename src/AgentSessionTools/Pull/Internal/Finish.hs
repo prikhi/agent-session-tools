@@ -1,187 +1,97 @@
-{- | What @pr finish@ decides: what it refuses before any write
-('finishRefusals' over each pull request's 'ClosingCandidate'), the
-merge proof ('mergeProofOf'), the branch proof ('branchProofOf'), the
-base's move ('baseMoveOf'), which proof keeps a pull request's local
-state ('keptBy'), whether the tool's working directory went with a
-removed worktree ('cdAfter'), and the issues a body names after @Part
-of@ with no @Ticks:@ line ('unnamedIssues'). Pure; the reads that give
-the facts are "AgentSessionTools.Pull.Finish"'s.
+{- | What @pr finish@ decides, but its refusals (those are
+"AgentSessionTools.Pull.Internal.FinishRefusals"'s): the merge proof
+('mergeProofOf'),
+the branch proof ('branchProofOf'), the base's move ('baseMoveOf') and
+which worktree holds the base when it moves ('baseHolderSourceOf'),
+which proof keeps a pull request's local state ('keptBy'), each
+worktree's step ('worktreeStepOf'), the scratch copies and the ignored
+entries ('scratchCopiesOf'), which switch the main checkout takes
+('switchOf'), whether an issue is written and with what body
+('issueWriteOf'), what its read-back must hold ('readBackHolds'),
+whether the base's move is still due ('baseMoveDue'), whether the tool's
+working directory went with a removed worktree ('cdAfter'), and the
+issues a body names after @Part of@ with no @Ticks:@ line
+('partOfIssuesWithoutTicks'). Pure; the reads that give the facts are
+"AgentSessionTools.Pull.Finish"'s.
 -}
 module AgentSessionTools.Pull.Internal.Finish
-    ( ClosingCandidate (..)
-    , HolderFacts (..)
-    , LinkedFacts (..)
-    , MainFacts (..)
-    , finishRefusals
-    , tickRefusal
+    ( -- * The proofs and the base
+      Ancestry (..)
+    , ancestryOf
     , MergeFacts (..)
+    , RemoteBaseRead (..)
+    , CommitRead (..)
     , mergeProofOf
     , BranchFacts (..)
+    , LocalBranchRead (..)
+    , HeadRead (..)
+    , CarriedRead (..)
     , branchProofOf
     , BaseFacts (..)
+    , BaseRead (..)
+    , LocalBaseRead (..)
     , BaseHolder (..)
     , baseMoveOf
+    , BaseHolderSource (..)
+    , baseHolderSourceOf
     , keptBy
+
+      -- * The writes
+    , worktreeStepOf
+    , scratchCopiesOf
+    , SwitchKind (..)
+    , switchOf
+    , issueWriteOf
+    , readBackHolds
+    , baseMoveDue
     , cdAfter
-    , unnamedIssues
+    , partOfIssuesWithoutTicks
     ) where
 
-import Data.List (isPrefixOf, sortOn)
-import Data.List.NonEmpty (NonEmpty, nonEmpty)
-import Data.Map.Strict (Map)
+import Data.List (isPrefixOf)
 import Data.Text (Text)
-import System.FilePath (addTrailingPathSeparator)
+import System.FilePath (addTrailingPathSeparator, (</>))
 
 import Data.Map.Strict qualified as Map
 
-import AgentSessionTools.Files (PathKind (..))
+import AgentSessionTools.Files (isFileKind)
 import AgentSessionTools.Git (RangeCommit, StatusLetter (..), StatusRow (..))
-import AgentSessionTools.Git.Worktree (WorktreeLock (..))
-import AgentSessionTools.GitHub.Pull (CloseOutStanding (..), PullCloseOut (..), PullHead (..))
-import AgentSessionTools.GitHub.Types (Branch, PullNumber, Repository, Sha)
+import AgentSessionTools.GitHub.Types (Branch, PullNumber, Sha)
 import AgentSessionTools.Pull.Finish.Types
     ( BaseDivergedData (..)
-    , BaseElsewhereData (..)
     , BaseFastForwardData (..)
     , BaseMove (..)
     , BranchAheadData (..)
     , BranchProof (..)
-    , FinishRefusal (..)
     , KeptBy (..)
     , MergeProof (..)
     , MergeUnreadable (..)
-    , RefusedFinish (..)
-    , ScratchKindData (..)
-    , ScratchSetting (..)
-    , TickElsewhereData (..)
-    , TickSeveralData (..)
-    , TickWordsData (..)
-    , UnnamedIssue (..)
-    , UntrackedData (..)
-    , WorktreePathData (..)
-    , WorktreeRowData (..)
+    , PartOfWithoutTicks (..)
+    , ScratchCopy (..)
+    , Tick (..)
+    , TickState (..)
+    , WorktreeStep (..)
+    , tickedLine
     )
-import AgentSessionTools.Pull.Internal.Ticks (Box (..), TickName (..), TickProblem (..), partOfIssues, tickNames)
+import AgentSessionTools.Pull.Internal.FinishRefusals (HolderFacts (..), LinkedFacts (..), MainFacts (..))
+import AgentSessionTools.Pull.Internal.Ticks (TickName (..), linesKeepingReturns, partOfIssues, tickNames, tickedBody)
 import AgentSessionTools.ScratchFiles (ScratchFile (..), ScratchPattern, scratchFilesAmong)
 
 
--- | One pull request's facts for the pre-checks: the pull request as
--- read, the worktree that holds its head, and what its @Ticks:@ lines
--- refused ('tickRefusal').
-data ClosingCandidate = ClosingCandidate
-    { closeOut :: PullCloseOut
-    -- ^ The pull request as its close-out reads it.
-    , holder :: HolderFacts
-    -- ^ The worktree that holds its head branch.
-    , tickProblems :: [FinishRefusal]
-    -- ^ Its @Ticks:@ lines' refusals, in the body's order.
-    }
+-- | Whether one commit is an ancestor of another, as read.
+data Ancestry
+    = -- | It is the other or one of its ancestors.
+      IsAncestor
+    | -- | It is not.
+      NotAncestor
+    deriving stock (Eq, Show)
 
 
--- | Which worktree holds a pull request's head branch, with what the
--- pre-checks read there.
-data HolderFacts
-    = -- | A linked worktree.
-      HeldByLinked LinkedFacts
-    | -- | The main checkout.
-      HeldByMain MainFacts
-    | -- | None.
-      HeldByNone
-
-
--- | A linked worktree's facts.
-data LinkedFacts = LinkedFacts
-    { path :: FilePath
-    -- ^ Its root.
-    , lock :: WorktreeLock
-    -- ^ Whether it is locked.
-    , rows :: [StatusRow]
-    -- ^ Its status rows, each untracked file and each ignored entry
-    -- among them.
-    , submodules :: [FilePath]
-    -- ^ The submodules checked out there.
-    , kinds :: Map FilePath PathKind
-    -- ^ The kind of each untracked path a scratch pattern names, by its
-    -- path from the root.
-    }
-
-
--- | The main checkout's facts, when it holds the head.
-data MainFacts = MainFacts
-    { path :: FilePath
-    -- ^ Its root.
-    , rows :: [StatusRow]
-    -- ^ Its status rows.
-    , baseElsewhere :: Maybe FilePath
-    -- ^ The linked worktree that has the base checked out, if one does.
-    }
-
-
--- | Every refusal of the run, by pull request in number order, in this
--- order within one: not merged (open, or closed unmerged, which ends its
--- checks); its head in another repository (the head's repository not
--- the profile's, or gone); for a linked worktree holding the head, each
--- tracked change, each untracked file no scratch pattern names, each
--- scratch-named path that is not a plain or an executable file, each
--- checked-out submodule, then its lock; for the main checkout holding it,
--- each tracked change, then the base checked out in a linked worktree;
--- then its @Ticks:@ lines' refusals. 'Nothing' when nothing refuses.
-finishRefusals :: Repository -> [ScratchPattern] -> [ClosingCandidate] -> Maybe (NonEmpty RefusedFinish)
-finishRefusals repository patterns candidates =
-    nonEmpty
-        [ RefusedFinish {number = candidate.closeOut.number, refusal}
-        | candidate <- sortOn (.closeOut.number) candidates
-        , refusal <- refusalsOf candidate
-        ]
-  where
-    refusalsOf candidate = case candidate.closeOut.standing of
-        StandingOpen -> [PullStillOpen]
-        StandingClosed -> [PullClosedUnmerged]
-        StandingMerged _ ->
-            forkOf candidate.closeOut
-                <> holderRefusals candidate.closeOut.base candidate.holder
-                <> candidate.tickProblems
-    forkOf closeOut = [HeadInOtherRepository closeOut.head.branch | closeOut.headRepository /= Just repository]
-    holderRefusals base = \case
-        HeldByNone -> []
-        HeldByMain facts ->
-            [MainTrackedChange WorktreeRowData {worktree = facts.path, row} | row <- facts.rows, tracked row]
-                <> [BaseInLinkedWorktree BaseElsewhereData {base, worktree} | Just worktree <- [facts.baseElsewhere]]
-        HeldByLinked facts ->
-            let untracked = [row.path | row <- facts.rows, row.index == Untracked]
-                named = scratchFilesAmong patterns untracked
-                namedPaths = map (.path) named
-             in [LinkedTrackedChange WorktreeRowData {worktree = facts.path, row} | row <- facts.rows, tracked row]
-                    <> [ UnnamedUntracked UntrackedData {worktree = facts.path, path, setting = settingOf}
-                       | path <- untracked
-                       , path `notElem` namedPaths
-                       ]
-                    <> [ ScratchNotAFile ScratchKindData {worktree = facts.path, path, kind}
-                       | path <- namedPaths
-                       , Just kind <- [Map.lookup path facts.kinds]
-                       , not (plainOrExecutable kind)
-                       ]
-                    <> [SubmoduleCheckedOut WorktreePathData {worktree = facts.path, path} | path <- facts.submodules]
-                    <> [WorktreeLocked facts.path | facts.lock == Locked]
-    settingOf = if null patterns then NoPatternInUse else PatternsInUse
-    tracked row = row.index `notElem` [Untracked, Ignored]
-    plainOrExecutable = \case
-        PlainPath -> True
-        ExecutablePath -> True
-        LinkPath -> False
-        DirectoryPath -> False
-        OtherPath -> False
-
-
--- | A @Ticks:@ line's refusal from why it ticks no box. From the words
--- @Ship@ on issue 34 matching no box it is 'TickMatchesNone' with them.
-tickRefusal :: TickName -> TickProblem -> FinishRefusal
-tickRefusal name = \case
-    NoBoxMatches -> TickMatchesNone TickWordsData {issue = name.issue, words = name.words}
-    SeveralBoxesMatch lineNumbers ->
-        TickMatchesSeveral TickSeveralData {issue = name.issue, words = name.words, lineNumbers}
-    BoxTickedElsewhere box ->
-        TickTakenElsewhere TickElsewhereData {issue = name.issue, lineNumber = box.lineNumber, line = box.line}
+-- | The ancestry git answered: 'True' is 'IsAncestor'.
+ancestryOf :: Bool -> Ancestry
+ancestryOf = \case
+    True -> IsAncestor
+    False -> NotAncestor
 
 
 -- | What the merge proof reads after the fetch.
@@ -190,65 +100,104 @@ data MergeFacts = MergeFacts
     -- ^ The commit GitHub put on the base.
     , base :: Branch
     -- ^ The base.
-    , remoteBase :: Maybe Sha
-    -- ^ @origin/\<base\>@'s tip; 'Nothing' when it is not there.
-    , commitHere :: Bool
-    -- ^ Whether the commit is in this clone.
-    , onBase :: Maybe Bool
-    -- ^ Whether the commit is @origin/\<base\>@'s tip or an ancestor of
-    -- it; 'Nothing' when either is not here, so it was not read.
+    , remote :: RemoteBaseRead
+    -- ^ What was read of @origin/\<base\>@ and of the commit against it.
     }
+
+
+-- | What was read of @origin/\<base\>@ for the merge proof.
+data RemoteBaseRead
+    = -- | @origin/\<base\>@ is not there.
+      RemoteBaseMissing
+    | -- | @origin/\<base\>@ at its tip, and what was read of the commit.
+      RemoteBaseAt CommitRead
+
+
+-- | What was read of the merge commit in this clone.
+data CommitRead
+    = -- | It is not here.
+      CommitMissing
+    | -- | It is here, read against @origin/\<base\>@.
+      CommitPresent Ancestry
 
 
 -- | The merge proof, the first that fits: no @origin/\<base\>@, the
 -- commit not here, on the base, not on it.
 mergeProofOf :: MergeFacts -> MergeProof
-mergeProofOf facts = case (facts.remoteBase, facts.commitHere, facts.onBase) of
-    (Nothing, _, _) -> MergeUnreadableHere $ NoRemoteBase facts.base
-    (Just _, False, _) -> MergeUnreadableHere $ MergeCommitAbsent facts.commit
-    (Just _, True, Just True) -> MergeOnBase facts.commit
-    (Just _, True, _) -> MergeNotOnBase facts.commit
+mergeProofOf facts = case facts.remote of
+    RemoteBaseMissing -> MergeUnreadableHere $ NoRemoteBase facts.base
+    RemoteBaseAt CommitMissing -> MergeUnreadableHere $ MergeCommitAbsent facts.commit
+    RemoteBaseAt (CommitPresent IsAncestor) -> MergeOnBase facts.commit
+    RemoteBaseAt (CommitPresent NotAncestor) -> MergeNotOnBase facts.commit
 
 
 -- | What the branch proof reads after the fetch.
 data BranchFacts = BranchFacts
-    { localTip :: Maybe Sha
-    -- ^ The local branch named like the head; 'Nothing' when none is.
-    , headSha :: Sha
-    -- ^ The head commit the pull request carried.
-    , headHere :: Bool
-    -- ^ Whether that commit is in this clone.
-    , carried :: Maybe Bool
-    -- ^ Whether the local tip is the head commit or an ancestor of it;
-    -- 'Nothing' when it was not read.
-    , ahead :: [RangeCommit]
-    -- ^ The local branch's commits the head commit lacks, read when it
-    -- was not carried.
+    { headSha :: Sha
+    -- ^ The pull request's head commit.
+    , local :: LocalBranchRead
+    -- ^ What was read of the local branch named like the head.
     }
+
+
+-- | What was read of the local branch named like the head.
+data LocalBranchRead
+    = -- | No local branch has the head's name.
+      LocalBranchMissing
+    | -- | The local branch at its tip, and what was read of the head commit.
+      LocalBranchAt Sha HeadRead
+
+
+-- | What was read of the pull request's head commit in this clone.
+data HeadRead
+    = -- | It is not here.
+      HeadCommitMissing
+    | -- | It is here, the local tip read against it.
+      HeadCommitPresent CarriedRead
+
+
+-- | The local tip against the head commit.
+data CarriedRead
+    = -- | The tip is the head commit or an ancestor of it.
+      TipCarried
+    | -- | The tip holds commits the head lacks: every one, newest first.
+      TipAhead [RangeCommit]
 
 
 -- | The branch proof, the first that fits: no local branch, the head
 -- commit not here, carried, ahead.
 branchProofOf :: BranchFacts -> BranchProof
-branchProofOf facts = case (facts.localTip, facts.headHere, facts.carried) of
-    (Nothing, _, _) -> NoLocalBranch
-    (Just _, False, _) -> BranchUnreadable facts.headSha
-    (Just tip, True, Just True) -> BranchCarried tip
-    (Just tip, True, _) -> BranchAhead BranchAheadData {tip, commits = facts.ahead}
+branchProofOf facts = case facts.local of
+    LocalBranchMissing -> NoLocalBranch
+    LocalBranchAt _ HeadCommitMissing -> BranchUnreadable facts.headSha
+    LocalBranchAt tip (HeadCommitPresent TipCarried) -> BranchCarried tip
+    LocalBranchAt tip (HeadCommitPresent (TipAhead commits)) -> BranchAhead BranchAheadData {tip, commits}
 
 
 -- | What the base's move reads after the fetch.
 data BaseFacts = BaseFacts
-    { remoteBase :: Maybe Sha
-    -- ^ @origin/\<base\>@'s tip; 'Nothing' when it is not there.
-    , localBase :: Maybe Sha
-    -- ^ The local base's tip; 'Nothing' when there is none.
+    { base :: BaseRead
+    -- ^ What was read of @origin/\<base\>@ and of the local base.
     , holder :: Maybe BaseHolder
     -- ^ The worktree that has the base checked out when it moves.
-    , localInRemote :: Maybe Bool
-    -- ^ Whether the local tip is an ancestor of @origin/\<base\>@'s;
-    -- 'Nothing' when it was not read.
     }
+
+
+-- | What was read of @origin/\<base\>@ for the base's move.
+data BaseRead
+    = -- | @origin/\<base\>@ is not there.
+      BaseRemoteMissing
+    | -- | @origin/\<base\>@ at its tip, and what was read of the local base.
+      BaseRemoteAt Sha LocalBaseRead
+
+
+-- | What was read of the local base.
+data LocalBaseRead
+    = -- | There is none.
+      LocalBaseMissing
+    | -- | It is at its tip, and the tip read against @origin/\<base\>@'s
+      -- (an ancestor when the two are one commit).
+      LocalBaseAt Sha Ancestry
 
 
 -- | The worktree that has the base checked out.
@@ -261,18 +210,42 @@ data BaseHolder = BaseHolder
 
 
 -- | The base's move, the first that fits: no @origin/\<base\>@, no local
--- base, its worktree with a tracked change, at the remote tip already, a
--- fast-forward, diverged.
+-- base, at the remote tip already (whatever its worktree holds, since no
+-- move is due), its worktree with a tracked change, a fast-forward,
+-- diverged (it has commits @origin/\<base\>@ lacks).
 baseMoveOf :: BaseFacts -> BaseMove
-baseMoveOf facts = case (facts.remoteBase, facts.localBase) of
-    (Nothing, _) -> BaseNotOnRemote
-    (Just _, Nothing) -> NoLocalBase
-    (Just remote, Just local)
-        | Just held <- facts.holder, held.changed -> BaseHeldByChange held.path
+baseMoveOf facts = case facts.base of
+    BaseRemoteMissing -> BaseNotOnRemote
+    BaseRemoteAt _ LocalBaseMissing -> NoLocalBase
+    BaseRemoteAt remote (LocalBaseAt local ancestry)
         | local == remote -> BaseUnchanged local
-        | facts.localInRemote == Just True ->
+        | Just held <- facts.holder, held.changed -> BaseHeldByChange held.path
+        | ancestry == IsAncestor ->
             BaseFastForward BaseFastForwardData {from = local, to = remote, holder = (.path) <$> facts.holder}
         | otherwise -> BaseDiverged BaseDivergedData {local, remote}
+
+
+-- | Where the worktree that holds the base when it moves is found.
+data BaseHolderSource
+    = -- | The main checkout at the path, once its switch is made.
+      MainAfterSwitch FilePath
+    | -- | Whichever worktree has the base checked out now, if any.
+      HolderAsListed
+    deriving stock (Eq, Show)
+
+
+-- | Where the base's holder is found: the main checkout when the plan
+-- switches it to the base (it holds the head and no proof keeps it); else
+-- the worktrees as listed, the main checkout among them only when it has
+-- the base checked out already, so a kept head in the main checkout
+-- leaves the base to a ref move. From the main checkout @\/w@ switched
+-- and no proof keeping it, it is @\/w@ after the switch.
+baseHolderSourceOf :: WorktreeStep -> Maybe KeptBy -> BaseHolderSource
+baseHolderSourceOf step kept = case (step, kept) of
+    (SwitchMain path, Nothing) -> MainAfterSwitch path
+    (SwitchMain _, Just _) -> HolderAsListed
+    (RemoveLinked _, _) -> HolderAsListed
+    (NoWorktree, _) -> HolderAsListed
 
 
 -- | Which proof keeps a pull request's local state: the merge proof
@@ -287,6 +260,91 @@ keptBy merge branch = case merge of
         BranchUnreadable _ -> Just KeptByBranchProof
     MergeNotOnBase _ -> Just KeptByMergeProof
     MergeUnreadableHere _ -> Just KeptByMergeProof
+
+
+-- | The step for the worktree that holds the head: a linked one removed,
+-- the main checkout switched, or none. From a linked worktree at @\/wt@
+-- it is its removal.
+worktreeStepOf :: HolderFacts -> WorktreeStep
+worktreeStepOf = \case
+    HeldByLinked facts -> RemoveLinked facts.path
+    HeldByMain facts -> SwitchMain facts.path
+    HeldByNone -> NoWorktree
+
+
+-- | A linked worktree's scratch copies, under the copies' dir, and the
+-- ignored entries its removal takes uncopied: every untracked file (the
+-- pre-checks refused each one no pattern names), and every ignored entry
+-- a pattern names whose kind is a plain or an executable file, are
+-- copied; the other ignored entries go with the worktree. The main
+-- checkout and no worktree copy nothing, since neither is removed. From
+-- the untracked @msg.txt@ and the ignored @build\/@ of @\/wt@ under
+-- @\/c@ it is @\/wt\/msg.txt@ to @\/c\/msg.txt@, with @build\/@ uncopied.
+scratchCopiesOf :: [ScratchPattern] -> FilePath -> HolderFacts -> ([ScratchCopy], [FilePath])
+scratchCopiesOf patterns copiesDir = \case
+    HeldByLinked facts ->
+        let ignoredScratch =
+                [ named.path
+                | named <- scratchFilesAmong patterns [row.path | row <- facts.rows, row.index == Ignored]
+                , maybe False isFileKind (Map.lookup named.path facts.kinds)
+                ]
+            copied =
+                [row.path | row <- facts.rows, row.index == Untracked]
+                    <> ignoredScratch
+         in ( [ScratchCopy {path = facts.path </> path, copy = copiesDir </> path} | path <- copied]
+            , [row.path | row <- facts.rows, row.index == Ignored, row.path `notElem` ignoredScratch]
+            )
+    HeldByMain _ -> ([], [])
+    HeldByNone -> ([], [])
+
+
+-- | Which switch the main checkout takes to the base.
+data SwitchKind
+    = -- | To the local base there.
+      SwitchToLocalBase
+    | -- | To a new local base made at @origin/\<base\>@.
+      SwitchToNewBase
+    deriving stock (Eq, Show, Bounded, Enum)
+
+
+-- | The main checkout's switch: to a new base when there is no local
+-- one, else to the local base.
+switchOf :: BaseMove -> SwitchKind
+switchOf = \case
+    NoLocalBase -> SwitchToNewBase
+    BaseFastForward _ -> SwitchToLocalBase
+    BaseUnchanged _ -> SwitchToLocalBase
+    BaseDiverged _ -> SwitchToLocalBase
+    BaseHeldByChange _ -> SwitchToLocalBase
+    BaseNotOnRemote -> SwitchToLocalBase
+
+
+-- | The body an issue is written with: 'Nothing' when every tick is
+-- present already, so nothing is sent; else the body read with every
+-- tick applied ('tickedBody'). From one tick of a box not ticked it is
+-- the body with that box ticked.
+issueWriteOf :: [Tick] -> Text -> Maybe Text
+issueWriteOf ticks body
+    | all ((== BoxTickedByThisPull) . (.state)) ticks = Nothing
+    | otherwise = Just $ tickedBody ticks body
+
+
+-- | Whether a body read back holds every tick: each tick's ticked line
+-- ('tickedLine') at its line number. From a body whose fourth line is
+-- the ticked line of a tick on line 4 it is 'True'.
+readBackHolds :: [Tick] -> Text -> Bool
+readBackHolds ticks body = all holds ticks
+  where
+    backLines = linesKeepingReturns body
+    holds tick = take 1 (drop (tick.lineNumber - 1) backLines) == [tickedLine tick]
+
+
+-- | Whether the base's fast-forward is still due, from the local base's
+-- tip read now: not when it is at the target already (an earlier pull
+-- request of the run moved it). From the target as the tip it is
+-- 'False'.
+baseMoveDue :: BaseFastForwardData -> Maybe Sha -> Bool
+baseMoveDue move now = now /= Just move.to
 
 
 -- | The main checkout's root when the working directory (the first path)
@@ -304,6 +362,6 @@ cdAfter directory mainRoot removed
 -- | The issues the pull request's body names after @Part of@ that no
 -- @Ticks:@ line of it names, each once. From a body with @Part of #11@
 -- and no tick line it is #11.
-unnamedIssues :: PullNumber -> Text -> [UnnamedIssue]
-unnamedIssues pull body =
-    [UnnamedIssue {pull, issue} | issue <- partOfIssues body, issue `notElem` map (.issue) (tickNames body)]
+partOfIssuesWithoutTicks :: PullNumber -> Text -> [PartOfWithoutTicks]
+partOfIssuesWithoutTicks pull body =
+    [PartOfWithoutTicks {pull, issue} | issue <- partOfIssues body, issue `notElem` map (.issue) (tickNames body)]

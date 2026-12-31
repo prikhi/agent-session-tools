@@ -6,7 +6,8 @@ GitHub command runs on 'GitHubStack': the same, with the pull-request,
 activity, workflow-run and issue reads and the run, pull and issue
 writes over the client the wiring built with the token, git's push, and
 git's close-out of a merged pull request; under @--dry-run@ the writes
-post nothing and the push runs nothing. A command asks only for the effects it uses; running
+post nothing, the push runs nothing and the close-out writes nothing but
+its fetch's refs. A command asks only for the effects it uses; running
 it here gives it no more than its own constraints allow.
 -}
 module Console.AgentSessionTools.Stack
@@ -78,7 +79,8 @@ runGitHubDryRun = runGitHubFor DryRun
 -- interpreter picked by the effect's own function ('runRunWritesFor',
 -- 'runPullWritesFor', 'runGitPushFor', 'runIssueWritesFor'), so the
 -- wiring decides nothing; the close-out's git runs as git always does,
--- the command itself making no local write under @--dry-run@.
+-- the command itself making no local write under @--dry-run@ but its
+-- fetch's remote-tracking refs and @FETCH_HEAD@.
 runGitHubFor :: WriteMode -> Client -> Eff GitHubStack a -> IO a
 runGitHubFor mode client =
     runLocal

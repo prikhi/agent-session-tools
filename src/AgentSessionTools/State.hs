@@ -11,6 +11,8 @@ module AgentSessionTools.State
     ( -- * The state dir
       StateDir (..)
     , stateDirectory
+    , stateRootOf
+    , stateDirectoryUnder
     , checkoutKey
     , stateFilePath
 
@@ -55,10 +57,21 @@ newtype StateDir = StateDir {unStateDir :: FilePath}
 -- @$XDG_STATE_HOME@ falling back to @~/.local/state@ (the XDG base
 -- directory rule, as @directory@'s 'getXdgDirectory' applies it).
 stateDirectory :: ProfileName -> FilePath -> IO StateDir
-stateDirectory profile root =
-    StateDir <$> getXdgDirectory XdgState ("agent-session-tools" </> T.unpack profile.unProfileName </> key)
-  where
-    key = checkoutKey root
+stateDirectory profile root = StateDir . (`stateDirectoryUnder` root) <$> stateRootOf profile
+
+
+-- | A profile's state root, @$XDG_STATE_HOME/agent-session-tools/<profile>/@
+-- (@~/.local/state@ when the variable is unset), the dir that holds
+-- every checkout's state dir for that profile.
+stateRootOf :: ProfileName -> IO FilePath
+stateRootOf profile = getXdgDirectory XdgState ("agent-session-tools" </> T.unpack profile.unProfileName)
+
+
+-- | The state dir of a checkout root under a profile's state root: the
+-- root's key ('checkoutKey') under it. From @\/s@ and @\/w@ it is
+-- @\/s\/-w@.
+stateDirectoryUnder :: FilePath -> FilePath -> FilePath
+stateDirectoryUnder stateRoot root = stateRoot </> checkoutKey root
 
 
 -- | A checkout root's path with every @/@ as @-@: one directory name per

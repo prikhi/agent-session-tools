@@ -96,7 +96,7 @@ import AgentSessionTools.Pull.Open (openBase)
 import AgentSessionTools.Render (checkoutStop, profileStop, tokenStop)
 import AgentSessionTools.Scan (scanTerms)
 import AgentSessionTools.ScratchFiles (ScratchPattern)
-import AgentSessionTools.State (StateDir, stateDirectory)
+import AgentSessionTools.State (StateDir (..), stateDirectoryUnder, stateRootOf)
 import AgentSessionTools.Token (ghProgram, readGhToken, tokenErrorExit)
 import Console.AgentSessionTools.Finish (orStop, stop, stopUsage)
 
@@ -176,16 +176,19 @@ profileRequired setting checkout =
 
 
 -- | What every command with state reads first: the checkout, the profile
--- in use, the state dir under it, the profiles directory, the private
--- terms of every profile on the machine and the scratch patterns of the
--- profile in use.
+-- in use, its state root and the state dir under it, the profiles
+-- directory, the private terms of every profile on the machine, the
+-- scratch patterns of the profile in use and the working directory.
 data Located = Located
     { entry :: ProfileEntry
     -- ^ The profile in use.
     , root :: FilePath
     -- ^ The checkout root.
+    , stateRoot :: FilePath
+    -- ^ The profile's state root ('stateRootOf'), which holds every
+    -- checkout's state dir for the profile.
     , stateDir :: StateDir
-    -- ^ The checkout's state dir under the profile.
+    -- ^ The checkout's state dir under the profile's state root.
     , profilesDir :: FilePath
     -- ^ Where the profiles were read from, which a missing table's error
     -- names.
@@ -211,12 +214,13 @@ located command shared = do
     setting <- locate profilesDir shared.profile cwd >>= orStop (profileStop command) profileErrorExit
     checkout <- orStop (checkoutStop command cwd) gitFailureExit setting.checkout.value
     entry <- orStop (profileStop command) profileErrorExit $ profileRequired setting checkout
-    stateDir <- liftIO $ stateDirectory entry.name checkout.root
+    stateRoot <- liftIO $ stateRootOf entry.name
     pure
         Located
             { entry
             , root = checkout.root
-            , stateDir
+            , stateRoot
+            , stateDir = StateDir $ stateDirectoryUnder stateRoot checkout.root
             , profilesDir
             , terms = scanTerms setting.profiles
             , scratch = scratchPatterns entry

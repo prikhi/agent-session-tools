@@ -1,9 +1,11 @@
 {- | What git prints, parsed: the entries of @git ls-files --stage@, the
 records of @git log@ and the added lines of @git log -p@ (with that
 read's arguments, 'addedLinesArguments', and the commits a log read
-covers, 'logRange'), the worktrees of @git worktree list@ and the
-commits of a range with their subjects, each with the type it reads
-into beside it, and a NUL-ended listing of paths, read
+covers, 'logRange'), the worktrees of @git worktree list@ with their
+locks (as a list, or as the main checkout and the linked worktrees:
+'WorktreeList'), the gitlinks among the index's entries and the commits of
+a range with their subjects, each with the type it reads into beside
+it, and a NUL-ended listing of paths, read
 into plain paths (the rows of @git status@ are
 "AgentSessionTools.Git.Internal.Status", and a diff's hunks
 "AgentSessionTools.Git.Internal.Diff", and what a write answered
@@ -31,7 +33,11 @@ module AgentSessionTools.Git.Internal.Output
     , parseAddedLines
     , parseNulPaths
     , Worktree (..)
+    , WorktreeLock (..)
     , parseWorktrees
+    , WorktreeList (..)
+    , parseWorktreeList
+    , parseGitlinks
     , RangeCommit (..)
     , parseRangeCommits
     , InProgress (..)
@@ -43,7 +49,7 @@ module AgentSessionTools.Git.Internal.Output
 
 import Control.Applicative ((<|>))
 import Data.Aeson (FromJSON, ToJSON)
-import Data.List (isPrefixOf)
+import Data.List (isPrefixOf, nub)
 import Data.Text (Text)
 import GHC.Generics (Generic)
 
@@ -300,8 +306,32 @@ data Worktree = Worktree
     { path :: FilePath
     -- ^ Its root, absolute.
     , branch :: Maybe Branch
-    -- ^ The branch checked out there; 'Nothing' when its @HEAD@ is
-    -- detached, or the entry is a bare repository's.
+    -- ^ The branch checked out there; 'Nothing' when no branch is: its
+    -- @HEAD@ detached, or the entry a bare repository's.
+    , lock :: WorktreeLock
+    -- ^ Whether it is locked.
+    }
+    deriving stock (Eq, Show)
+
+
+-- | Whether a worktree is locked (git-worktree(1), lock), which its
+-- removal refuses.
+data WorktreeLock
+    = -- | Not locked.
+      Unlocked
+    | -- | Locked.
+      Locked
+    deriving stock (Eq, Show, Bounded, Enum)
+
+
+-- | The worktrees of a repository as the main checkout, the first git
+-- lists (git-worktree(1), LIST OUTPUT FORMAT: "The main worktree is
+-- listed first"), and the linked ones after it.
+data WorktreeList = WorktreeList
+    { main :: Worktree
+    -- ^ The main checkout.
+    , linked :: [Worktree]
+    -- ^ The linked worktrees, in git's order.
     }
     deriving stock (Eq, Show)
 
@@ -309,27 +339,52 @@ data Worktree = Worktree
 -- | The worktrees of @git worktree list --porcelain -z@: each record is
 -- its attribute fields, each NUL-ended, the record ended by an empty
 -- field; the first field is @worktree <path>@, a branch checked out is
--- @branch refs/heads/<name>@, and the other fields (@HEAD@, @bare@,
--- @detached@, @locked@ and any git adds later) are passed over
--- (@git-worktree(1)@, PORCELAIN FORMAT). A record git marks @prunable@
--- (its directory gone) is left out, since no git command runs there.
--- From @worktree \/w\\0HEAD \<sha\>\\0branch refs\/heads\/main\\0\\0@ the
--- one worktree is @\/w@ on @main@.
+-- @branch refs/heads/<name>@, a lock is @locked@ (with a reason or
+-- none), and the other fields (@HEAD@, @bare@, @detached@ and any git
+-- adds later) are passed over (@git-worktree(1)@, PORCELAIN FORMAT). A
+-- record git marks @prunable@ (its directory gone) is left out, since no
+-- git command runs there; a field is named by its whole first word, so
+-- a later field whose name only starts so is no mark. From
+-- @worktree \/w\\0HEAD \<sha\>\\0branch refs\/heads\/main\\0locked\\0\\0@ the
+-- one worktree is @\/w@ on @main@, locked.
 parseWorktrees :: Text -> Either Text [Worktree]
 parseWorktrees raw = traverse record $ filter kept $ records $ T.splitOn "\0" raw
   where
     records fields = case break T.null fields of
         (taken, []) -> [taken]
         (taken, _ : rest) -> taken : records rest
-    kept fields = not (null fields) && not (any ("prunable" `T.isPrefixOf`) fields)
+    kept fields = not (null fields) && not (any (fieldNamed "prunable") fields)
+    fieldNamed name field = field == name || (name <> " ") `T.isPrefixOf` field
     record = \case
         first' : attributes
             | Just path <- T.stripPrefix "worktree " first'
             , not (T.null path) -> do
                 branch <- traverse parseBranch $ firstJust (T.stripPrefix "branch refs/heads/") attributes
-                pure Worktree {path = T.unpack path, branch}
+                let lock = if any (fieldNamed "locked") attributes then Locked else Unlocked
+                pure Worktree {path = T.unpack path, branch, lock}
         other -> Left $ "not a worktree record: " <> T.intercalate " " other
     firstJust pick = foldr (\field found -> pick field <|> found) Nothing
+
+
+-- | The worktrees of @git worktree list --porcelain -z@ as the main
+-- checkout and the linked ones ('parseWorktrees' over the records); a
+-- listing with no worktree is refused, since every repository has its
+-- main checkout. From one record of @\/w@ it is @\/w@ with no linked
+-- worktree.
+parseWorktreeList :: Text -> Either Text WorktreeList
+parseWorktreeList raw =
+    parseWorktrees raw >>= \case
+        main : linked -> Right WorktreeList {main, linked}
+        [] -> Left "git listed no worktree"
+
+
+-- | The gitlinks among the entries of @git ls-files -z --stage@
+-- ('parseTrackedFiles'), each path once though a conflict lists a
+-- path's stages apart (git-ls-files(1), @--stage@). From
+-- @160000 \<id\> 0\\tlib\/dep\\0100644 \<id\> 0\\ta.txt\\0@ it is
+-- @[lib\/dep]@.
+parseGitlinks :: Text -> Either Text [FilePath]
+parseGitlinks raw = nub . map (.path) . filter ((== Submodule) . (.kind)) <$> parseTrackedFiles raw
 
 
 -- | A commit of a range, by its id and its subject.
