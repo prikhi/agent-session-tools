@@ -116,8 +116,9 @@ tests =
                 length [() | RanProgram argv <- calls, argv == ghTokenArgv ghProgram] @?= 1
         , testCase
             ( "every line doctor times costs its clock reading, the origin's 6 ms coming from the input in each run:"
-                <> " on a clock stepping 5 ms per read each timed line costs 5 ms, and again with both dir probes"
-                <> " refused; without a [gate] table the skipped gate log dir line costs 0"
+                <> " on a clock stepping 5 ms per read each timed line costs 5 ms, again with both dir probes"
+                <> " refused and again with the login, token and git lines broken; without a [gate] table the"
+                <> " skipped gate log dir line costs 0"
             )
             $ do
                 -- The origin's 6 ms comes from the input, timed by the wiring. The fake clock never moves on
@@ -463,7 +464,7 @@ tests =
                     seeded = healthy {disk = Map.fromList [("/tmp/a\rb/agent-session-tools/other/x", "")]}
                     onAncestor command = command <> " '/tmp/a\rb/agent-session-tools'"
                     onDir command = command <> " '" <> T.pack controlDir <> "'"
-                    -- Every file problem, as the enumeration case above runs them.
+                    -- Every file problem, as the gate log dir's enumeration case above runs them.
                     table =
                         [ (NoPermission, onAncestor "chmod u+wx")
                         , (DiskFull, onAncestor "df -h")
@@ -495,7 +496,7 @@ tests =
                 let build = T.unpack exampleGateLogDir <> "/build.log"
                 (_, world) <- runDoctorWorld healthy {disk = Map.fromList [(build, "EXIT=0\n")]} input
                 filter ((== T.unpack exampleGateLogDir) . takeDirectory) (Map.keys world.disk) @?= [build]
-        , testCase "a passing and a broken report produce exactly the help's exit list, both ways" $ do
+        , testCase "a passing and a broken report produce exactly the help's exit list" $ do
             input <- healthyInput
             (passing, _) <- runDoctor healthy input
             (broken, _) <- runDoctor healthy {programs = Map.delete ghVersionArgv healthy.programs} input

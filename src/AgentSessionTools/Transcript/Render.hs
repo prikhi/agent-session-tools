@@ -99,8 +99,9 @@ renderUsage report =
         | report.cacheWriteOneHour /= 0
         ]
     subagentLines = "subagents:" : concat (snd $ mapAccumL subagentBlock afterSession report.subagents)
-    -- A subagent's heading and its own model lines, taken from the lines
-    -- left; the lines after them are left for the next subagent.
+    -- A subagent's heading and its own model lines, taken off the front
+    -- of the lines not yet handed out; the rest go on to the next
+    -- subagent.
     subagentBlock remaining subagent =
         let (own, rest) = splitAt (length subagent.byModel) remaining
          in (rest, subagentHeading subagent : own)
@@ -108,14 +109,16 @@ renderUsage report =
         plainText subagent.name.unSubagentName
             <> maybe "" (\description -> " \"" <> plainText description <> "\"") subagent.description
     columns = ["model", "input", "cache write", "cache read", "output", "cost"]
-    -- Every model line's cells, the session's and the subagents', laid
-    -- out by one 'aligned' call so one set of widths aligns them all: the
-    -- first column left-aligned, the counts right-aligned, the cost as it
-    -- is. Its lines come back in the rows' order: the heading, the
-    -- session's, then each subagent's.
+    -- The heading row, then every model row: the session's, then each
+    -- subagent's.
     rows = columns : (sessionCells <> concatMap subagentCells report.subagents)
     sessionCells = map (modelCells "") report.byModel
     subagentCells subagent = map (modelCells "  ") subagent.byModel
+    -- One 'aligned' call lays out every row, so one set of widths aligns
+    -- them all: the first column left-aligned, the counts right-aligned,
+    -- the cost as it is. Its lines come back in the rows' order, and the
+    -- two splits cut them back into the heading, the session's lines and
+    -- the subagents' lines.
     (headingLines, afterHeading) = splitAt 1 $ aligned (PadRight : replicate 4 PadLeft <> [NoPad]) rows
     (sessionLines, afterSession) = splitAt (length sessionCells) afterHeading
 

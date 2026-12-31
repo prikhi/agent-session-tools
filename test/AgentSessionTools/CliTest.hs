@@ -1289,8 +1289,8 @@ helpTests =
     ]
         <> [ testCase "the program's help lists its commands, exactly and in order; a command's help its flags" $ do
                 text <- shown ["--help"]
-                -- Each listing line's word, read as a line of the list: a bare word's substring would pass
-                -- inside another line (scan's summary holds "commits").
+                -- commandWords takes the first word of each line of the Commands: list; a substring check for
+                -- "commit" would pass on scan's summary ("the branch's commits") with the commit command missing.
                 commandWords text
                     @?= [ "doctor"
                         , "scan"

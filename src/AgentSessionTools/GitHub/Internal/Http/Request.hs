@@ -230,7 +230,7 @@ waitTurn client kind = do
 
 -- | One request, with no redirect followed, no retry of the library's own
 -- (the request layer retries through the clock), and every status
--- returned for the classifier 'fetchWith' is given to judge. A URI
+-- returned, for the classifier passed to 'fetchWith' to judge. A URI
 -- reaches here only from 'requestUri', or as a next link, which
 -- 'AgentSessionTools.GitHub.Internal.Http.Paging.pageStep' follows only
 -- when it keeps the base URL's scheme.

@@ -1,12 +1,12 @@
 {- | The @census@ commands' stop builders: why @scripts@ could not walk
 its root ('scriptsStops') and why @commands@ could not find or read a
-session ('commandsStops', the transcript commands' builder over the
-wrapped error), each in the one stop-line form of
+session ('commandsStops'), each in the one stop-line form of
 "AgentSessionTools.Render.Stop", whose 'renderStop' folds the @what@,
-the @site@ and the @why@ as it folds any echoed text; a profile row
-named like a generic row gives one stop per such row
-('tableProblemStops'). No stop carries a next command: the fix is
-outside the tool.
+the @site@ and the @why@ as it folds any echoed text. For a wrapped
+transcript error 'commandsStops' returns the stop of 'transcriptStop',
+the transcript commands' builder; for profile rows named like a generic
+row it returns one stop per such row ('tableProblemStops'). No stop
+carries a next command: the fix is outside the tool.
 -}
 module AgentSessionTools.Render.Stop.Census
     ( scriptsStops
@@ -82,9 +82,9 @@ commandsStops command profileFile projectsDir = \case
 -- | One stop per profile row named like a generic row: the what names
 -- the row, the site is the profile's file (the file to edit) and the
 -- why says the names are taken. From @ProcedureNamesTaken@ over
--- @git-push@ under @/p/mwb.toml@ the one stop reads @the
+-- @git-push@ under @/p/example.toml@ the one stop reads @the
 -- [census.procedures] row git-push is named like a generic row or
--- notes-root@ at @/p/mwb.toml@.
+-- notes-root@ at @/p/example.toml@.
 tableProblemStops :: Text -> FilePath -> TableProblem -> NonEmpty Stop
 tableProblemStops command profileFile problem = case problem of
     ProcedureNamesTaken names -> stopFor <$> names

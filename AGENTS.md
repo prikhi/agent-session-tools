@@ -270,7 +270,7 @@ read its file too, where the rules and facts of that topic live.
 
 | The change | Read first | Paths that mark the kind |
 | --- | --- | --- |
-| the layers; a module; an effect and its interpreters; a failure, error or refusal type (the rules of its shape are the Errors group of the Laws below; the page holds its exit function, in its Exits bullet); a module's header | `docs/agents/architecture.md` | `src/`, `app/`, `.hlint.yaml`, `test/ModuleRulesTest.hs`, `docs/agents/architecture.md` |
+| the layers; a module; an effect and its interpreters; a failure, error or refusal type (its shape's rules are the Errors group of the Laws below, with the Types group's line on a refusal's payload and the Bindings and docs group's line on a refusal sum's haddock; the rule for an error or a refusal type's exit function, its name, its place and its tie to the help's list, is the Exits bullet of `docs/agents/architecture.md`); a module's header | `docs/agents/architecture.md` | `src/`, `app/`, `.hlint.yaml`, `test/ModuleRulesTest.hs`, `docs/agents/architecture.md` |
 | a command's flags, its output, its messages, its exit codes, how it waits, a write, or a state file | `docs/agents/cli.md` | `src/`, `app/`, `docs/use/`, `README.md`, `profiles/`, `.githooks/`, `.github/`, `docs/agents/cli.md` |
 | a haddock, a name, a comment, a doc | `docs/agents/writing.md` | every path |
 | a test case; a fake interpreter; a fixture or a golden | `docs/agents/testing.md` | `test/`, `.hlint.yaml`, `profiles/`, `README.md`, `docs/use/`, `package.yaml`, `flake.nix`, `docs/agents/testing.md` |

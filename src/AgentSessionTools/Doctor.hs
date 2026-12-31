@@ -8,8 +8,8 @@ and what it cost; a broken line names what to do next; a check skipped
 before it started costs 0. The checks run through the effects, so the
 fakes answer them in tests; the clock is read through 'Clock' only. The
 checkout's origin comes in the input, timed by the wiring through
-'timed'. 'readGhToken' reads the token (gh's own token read, through
-'Process') and doctor drops it: doctor runs without one. The gate log
+'timed'. 'readGhToken' runs gh's own token read through 'Process'; the
+token is dropped, since doctor runs without one. The gate log
 dir comes from the gate commands' own path function, 'logDirectory',
 which names the directory every gate log of this checkout lives in. So
 the dir doctor prints is the one the gate commands write to. The report

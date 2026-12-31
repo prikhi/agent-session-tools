@@ -34,7 +34,8 @@ newtype RepositoryOwner = RepositoryOwner {unRepositoryOwner :: Text}
     deriving stock (Eq, Ord, Show)
 
 
--- | A repository's name within its owner.
+-- | A repository's name within its owner (GitHub's path word for it is
+-- @repo@).
 newtype RepositoryName = RepositoryName {unRepositoryName :: Text}
     deriving stock (Eq, Ord, Show)
 

@@ -55,8 +55,9 @@ module AgentSessionTools.Render
 
       -- * Stop lines
 
-      -- | The builders named in the plural return several stops, one per
-      -- refusal, per path or per profile row named like a generic row:
+      -- | The builders named in the plural return one stop or more (a
+      -- 'NonEmpty'), several where a run has several refusals, paths or
+      -- profile rows named like a generic row, one stop for each:
       -- 'scanStops', 'pullOpenRefusalStops', 'pullBodyRefusalStops',
       -- 'pullUpdateRefusalStops', 'scriptsStops', 'commandsStops',
       -- 'commitRefusalStops' and 'mutateRefusalStops'. 'renderStops'

@@ -13,8 +13,9 @@ beside their @MERGEABLE@), their shape the run's introspection of
 vendor's enum, as a live read of the field showed; a non-null @String@;
 a non-null @Boolean@; the query's haddock). Every thread node of the
 captures carries @resolvedBy@ (a @{login}@ object, or @null@), which
-the thread decoder, 'decodeReviewThread', reads into the resolution
-beside @isResolved@ (GitHub's GraphQL reference, the object
+the thread decoder, 'decodeReviewThread', reads with @isResolved@ into
+the thread's @ThreadResolution@, resolved by that login or by none, or
+unresolved (GitHub's GraphQL reference, the object
 @PullRequestReviewThread@ on @docs.github.com/en/graphql/reference/pulls@:
 @resolvedBy (User)@, nullable, "The user who resolved this thread.").
 -}

@@ -14111,22 +14111,22 @@ The pull request writes' refused line still doubles the refusal
 account (403)...`); that text is older than this change, and it is filed
 as a wording-sweep line naming `challengedWords` as its fix.
 
-## 2026-12-30: A one-line-fixes sweep: sixty-one lines, fifty-six applied by three lanes, eighteen sites widened, five left out
+## 2026-12-30: A one-line-fixes sweep: sixty-one lines, fifty-six applied by three lanes, twenty-three sites widened, five left out
 
 A sweep run over the one-line-fixes sweep ticket's sixty-one lines (the
 first sweep ticket under the filing rule: its description's twenty-seven
-lines and the thirty-four three closes appended as comments), each a
-haddock, a header, a comment, a case name, an export, a rename, a pin or
-a page clause a review found outside its own change, with its fix:
-fifty-six land, eighteen sites beyond the lines' own are widened, and
-five are left out. One printed string changes (the shared `--json`
+lines and the thirty-four lines three closes appended as comments), each
+a haddock, a header, a comment, a case name, an export, a rename, a pin
+or a page clause a review found outside its own change, with its fix:
+fifty-six land, twenty-three sites beyond the lines' own are widened,
+and five are left out. Three printed texts change: the shared `--json`
 flag's help, "Print the report as JSON instead of text", in every
-command's help and pinned by no test); one help paragraph takes the
-renames entry's word (the `pr update` help's "the logged-in user's",
-pinned by no test); one data row changes (the census table's
-`gh-bot-comment-poll` row names `watch` as its cover, its three pins and
-its golden edited by hand to the new value, never written by the suite);
-no other behaviour changes. The receipt is the flake check, green in
+command's help, pinned by no test; the `pr update` help's paragraph,
+which takes the renames entry's word, "the logged-in user's", pinned by
+no test; and the census text's cover column, which prints `watch` for
+the `gh-bot-comment-poll` row, the one data row that changes, its three
+pins and its golden edited by hand to the new value, never written by
+the suite. No other behaviour changes. The receipt is the flake check, green in
 each lane's worktree and on the landed tip, which the pull request's
 required check runs again, and the test lane's eight red-first logs
 (each a strengthened case seen red against a defect injected by hand
@@ -14144,48 +14144,107 @@ fast-forward as the second wording sweep's were; the pages lane ran the
 doc lint as its dev loop, the form the builder template now carries.
 
 The rulings that state a rule or pick a form, each with its reason. The
-briefs page's lane names: where two touched files share a base name,
-the one with the shorter path keeps the plain part and each other
-file's part joins its directory's name (`stop-doctor` beside `doctor`),
-a mechanical rule a generator can apply; the rows' reader is named
+briefs page's lane names: where two touched files share a part (the
+base name in lower case, without its extension, so `cli.md` beside
+`Cli.hs`), the one with the shorter path keeps the plain part and each
+other file's part joins its directory's name (`cli-doctor` beside
+`doctor`), and every file of the shared part joins its directory's name
+where no single path is shortest, a mechanical rule a generator can
+apply, two joined names alike left unhandled; the rows' reader is named
 `rows` in every round at every site of the briefs page that still gave
 round one a reader per row, and the reader template's Scope slot gains
 its round-one arm, since the process page's readers paragraph is the
-rule's home; the rows' reader's Law arm, at its home and its template
-copy, carries the decisions log's Refused and Doubts extract, since a
-budget raised to fit is a Refused line's finding; a changed command's
+rule's home; the rows' reader's Law slot carries the decisions log's
+Refused and Doubts extract, with the law pass row's command and its
+bound, at its home, the process page's readers paragraph (its round-one
+and re-pass sentences), and at the briefs page's two copies, since a
+budget raised to fit is a Refused line's finding (the line's ruling
+named the Every brief law item as the home; round one's readers found
+the briefs page's own pointer naming the process page); a changed command's
 rendered help is read with its usage page in round one's Seed and Scope
 arms, as the readability row requires; `commit` joins the step words
-and the Commits line names its log; a dev-loop step run again before
-the gate, when the run is no mend, logs under `-2` with the first log
-kept, and a step the harness moves to the background is read from its
-log as `gate wait`'s is; a fix brief's md5 is the generating script's
-fill, read at the dispatch, never typed; a decision moved behind a
-fence brings its test's home into the write set. The Read-first table's
+and the Commits line names its log, in the raw-exit form with no
+`-mend` and no `-2`, since the line named no log for the commit's
+receipt (a template slot with no fill) and a lane commits once; a
+dev-loop step run again before the gate, when the run is no mend, logs
+under `-2` (`-3` for a third run) with the first log kept, since a
+rerun written over its first log loses that run's receipt; a step the
+harness moves to the background is read from its own log once its
+`EXIT=` line is there, since the step writes into that log and the
+harness's output file holds only the harness's own exit line (round
+one's prose law reader backgrounded such a step: the harness's output
+file held 22 bytes, a blank line and its `[exited with code 0]`, and
+the step's log held the step's output and its `EXIT=0` line); a fix
+lane's brief's md5 is read at its dispatch, by the script where one
+generates the brief and else by the session, never carried over from
+an earlier brief, and the opening's expected hit and misfill sentence
+name the builder brief's decision-text md5 beside the reader template's
+artifacts slot, since two briefs of the usage-page change promised an
+md5 and gave none; a decision moved behind a fence brings its test's
+home as a flagged ripple, an existing module the report names as it
+names a file the compiler forces, and the restart's discard lists both
+among its ripples, since that change's first fix lane had to ask for
+the fenced decision's test module. Each of these five clauses gains its
+reason in the builder template's reasons list too. The Read-first table's
 architecture row says a failure, error or refusal type's shape rules
-are the Errors group and the page holds the exit tie, since the page
-holds no shape rule for them. The readability cell of a re-pass records
-each reader's stops per file of its group, at the matrix cell and the
-body table's section 2, closing the re-pass entry's gap. The owner's
-line's hold-on-push sentence says a successor on another machine has
-what a push made before the hold alone. The dry-run sentence of the cli
-page names a failed read's exit with the `pr update` bullet's own words
-(6, or 2 for a number GitHub lacks); a profile error's exit 2 is every
-command's and stays in the top help. The architecture page says
-`Pull.Internal.Read` holds the one write the `pr` commands share and a
-pure function beside its reads; the testing page's gate and ps bullet
-names the exits tied to each command's help list. In the code: the four
+are the Errors group, with the Types group's line on a refusal's
+payload and the Bindings and docs group's line on a refusal sum's
+haddock, and that the architecture page's Exits bullet holds the rule
+for an error or a refusal type's exit function, since the page holds no
+shape rule for them and its Exits bullet names no failure type. The
+readability cell of a re-pass records each reader's stops per file of
+its group, at the matrix cell and the body table's section 2, closing
+the gap of the entry "A re-pass groups its law readers into the code
+laws' and the prose laws', its readability pairs by the kind of file,
+its own-read rows share one reader on a large delta, and the body's
+column head carries the delta's size"; a stop counts once per reader, a
+pair's second reader counting only the stops it adds, the group's count
+being the sum, and the process page's readability row teaches a stop in
+the readability sense, since a count nobody can follow for a pair
+accrues nothing and the page's word "stop" names a session's stop
+everywhere else. The owner's line's hold-on-push sentence says the body
+is written again, on another machine, from only what the pushes made
+before the hold left there, and that where no push came before the hold
+the work is on the stopped session's machine alone, since under a hold
+on the push nothing is pushed (every claim carries a receipt); the
+handoff's message list and the body's section 8 take the same
+narrowing. The dry-run sentence of the cli page names a failed read's
+or call's exit as the exit table gives its failure (6, or 2 for what
+the call named and GitHub or the disk lacks), checked by each writer's
+error-exit function and its enumeration case, since round one's readers
+found the `pr update` bullet's words narrower than the writers' exits
+(a missing body file's 2; `pr ready`'s 3); a profile error's exit 2 is
+every command's and stays in the top help. The architecture page says
+`Pull.Internal.Read` holds, beside its reads, the write `pr open` and
+`pr body` share and a pure function three `pr` commands use, and why
+they sit there, since the page named only `Gate.Internal.Read` as
+holding more than reads, and a doc changes with the code it describes;
+the testing page's gate and ps bullet names the exits tied to each
+command's help list, since every sibling bullet names its own tie and a
+doc says what the suite holds. Round one's dispositions add two more:
+the helps kind's lane part, `help`, now names round one's reader of the
+changed commands' helps too, since the page named a part for a file, a
+group and a re-pass's kind alone; and the decisions-reader paragraph
+says which of its words bind the rows' reader, the extract's command
+and its bound, since the paragraph told that reader it was the
+decisions reader. In the code: the four
 path placeholders take the tree's eighteen siblings' spelling,
 `{owner}/{repo}` and `{number}`, one name per thing; `dirtyRowsShown`
 and `binaryWindow` leave their export lists, each a public export with a
 test or a haddock link as its one visitor (the in-module links stay: a
-haddock warning the log already holds two hundred and fifty-eight of,
-no check failing); the request client's field is `reservedStart`, what
-it holds; `Padding` and `aligned` move from the census renderer to
+haddock warning, which fails no check; their count is under Doubts);
+the request client's field is `reservedStart`, what it holds; the
+launch renderer's haddock says a row's two status letters are git's
+and a renamed or copied row's `(from OLD)` suffix the tool's own, git
+2.56.1's git-status(1), Short Format, spelling a rename
+`<xy> <orig-path> -> <path>` (the code lane's quote from `git help -m
+status`), which the haddock writes as `XY ORIG_PATH -> PATH`, the form
+being the same; `Padding` and `aligned` move from the census renderer to
 `AgentSessionTools.Text`, the shared helpers' one home, and the
 transcript renderer lays every model row out through one call and cuts
 the lines back by group, since one set of widths aligns the session's
-and the subagents' rows, which its per-row layout shared by hand; the
+and the subagents' rows, a set its per-row layout had shared between
+them by hand; the
 pull request refusal builders and the census stop builders take plural
 names, `pullOpenRefusalStops`, `pullBodyRefusalStops`, `scriptsStops`,
 `commandsStops`, and a sentence under `Render`'s stop-lines section
@@ -14211,33 +14270,47 @@ cases, `Build`'s `launched` taking its uses, since the launch renderer
 never read the exit it carried.
 
 The lines left out, each with its reason: the testing page's
-`transcriptKeys` clause (no sentence of the page says it; the recon's
-grep); the Layout's README line against the Read-first paragraph (both
-say "the command table" since the usage-page change); `parseAbsoluteDir`'s
-haddock (it names its three users since the census change); the design
-round for a ticket that claims a feature issue (below); and the written
+`transcriptKeys` clause (no sentence of the page says it; the pickup's
+read, a grep of the page); the Layout's README line against the
+Read-first paragraph (both say "the command table" since the entry
+"Threads, checks and watch get a usage page from a staged pull request,
+their helps are cut to the contract under a budget, every listing shows
+one line per command, `page` prints a shipped page, and the README and
+the repository description say the purpose"); `parseAbsoluteDir`'s
+haddock (it names its three users since the entry "`notes-root` is
+absolute, `procedures` and `skip-dirs` are optional, and `[census]` is
+required only by `census scripts` without a `DIR`"); the design round
+for a ticket that claims a feature issue (below); and the written
 coverage gaps for the pull request writes' not-found cases and `pr
 update`'s shallow clone (Refused, below). Three lines are applied in a
 residue smaller than their words: the `NonEmpty Stop` return the pull
 request refusal builders already have, leaving their plural names and
 the stop-lines sentence; the `isBinary` and `binaryWindow` move to
-`Text` the census change already made, leaving `binaryWindow`'s export;
-and the dry-run exit sentence of the cli page, which the second wording
-sweep rewrote, leaving the failed read's exit unnamed.
+`Text` that the entry "What `census scripts` counts, and what a row
+carries" already made, leaving `binaryWindow`'s export; and the dry-run
+exit sentence of the cli page, which the second wording sweep rewrote
+with the failed read's exit unnamed, leaving that exit, which this
+sweep names.
 
 The widenings, the same phrase or the same defect at sites the line did
-not name, fixed in the same edit: "the logged-in user" at the seven
-`pr update` sites (the help among them) and a test case name the line
-predates, beside its four open sites; the plural names at the two
+not name, fixed in the same edit: "the logged-in user" at five `pr
+update` sites (the help among them), the watch wait's search haddock in
+`Log.hs` and a test case name the line predates, beside its four open
+sites (eleven in all); the plural names at the two
 census stop builders, beside the two pull request builders; the
 `Git/Effect.hs` header's rewrap, beside `Git.hs`'s; the rows' reader
 at the reader template's preface, its Scope reason bullet and its
 design-round arm's quoted sentence, its Scope slot and the body table's
 section 2, beside the five sites named; the decisions-reader paragraph
-saying the rows' reader takes the extract, beside the Law item and its
-copy; the per-file stops at the body table's section 2, beside the
-matrix cell; and the hold-on-push sentence of the owner's line, the
-line's named site being done already. Each widened site carries the
+saying the rows' reader takes the extract, beside the line's home and
+its two copies; the per-file stops at the body table's section 2,
+beside the matrix cell; the hold-on-push sentence of the owner's line,
+the line's named site being done already; and, in round one's last
+pass, the same narrowing at the handoff's message list and the body's
+section 8, beside the hold-on-push sentence; the launch renderer's case
+name, beside its haddock; and the rows' reader's earlier report at the
+reader template's Re-pass slot and its reason, beside the five sites
+named. Each widened site carries the
 phrase its line names, so it is reviewed against that line's text; a
 sweep line's fix at every site of its phrase is that line's own fix, as
 the two wording sweeps' entries set it.
@@ -14252,13 +14325,13 @@ finds the defect mended; a bullet's further ask beyond the line (the
 `launch` and `wait` step words; "prints the exact requests" for `pr
 update`; the lane's course on a dev-loop red) stays the issue's. About
 a hundred and thirty more bullets of #46 and thirty of #47 edit a file
-a line of this sweep also edits, for a different defect (the recon
-lanes' counts, approximate); the file moved and the bullet's defect
+a line of this sweep also edits, for a different defect (the counts of
+the pickup's reading lanes, approximate); the file moved and the bullet's defect
 stays its queue's.
 
 Engaged, the Refused and Doubts lines the pickup's read found bearing on
-a line's fix (none refuses one), each fix's standing beside the entry in
-one sentence:
+a line's fix (none refuses one), each line's standing beside the entry
+in one sentence, the three left-out lines' entries last:
 
 - "A dirty tree prints its count and ten rows": the ten-row constant
   and its haddock stay beside the renderer; only its export goes.
@@ -14295,8 +14368,15 @@ one sentence:
   the scan test's comment points at the TODO in `Git.Internal.Diff`,
   which that entry's Doubts named under `Git.Internal.Output`.
 - "What review round one found in the census commands": the cover stays
-  a closed-sum constructor, as its Refused keeps it; the rows it ruled
-  coverless keep none, and the bot-comment row gains `watch`.
+  a closed-sum constructor, as its Refused keeps it; its cover set left
+  the bot-comment row coverless ("as every other row has none") though
+  `watch` had shipped three days before (02626c8 on 2026-12-19, round
+  one 898898f on 2026-12-22: this sweep's fix lane's spike, `git log`
+  and `git merge-base --is-ancestor 02626c8 898898f` exiting 0, its
+  receipt under the run notes), and this change reverses that judgment
+  for the row alone, since the row's first alternative is what `watch N
+  --wait` does under the profile's `[watch] bots`; its other coverless
+  rows keep none.
 - "The close checklist's census item runs over every session and the
   whole notes root, and a ticket carries a row's name and counts, never
   a sample": a row that names its covering command is the theorem met,
@@ -14316,15 +14396,16 @@ one sentence:
 - "The re-pass's rows and cap, the readability grain, one brief file per
   lane, the session's lane duties and the context floor land on the
   pages, from the first issue run": a report is still named after its
-  file's base name, the directory joining only where two files of one
-  change share it; its Refused of a resumed lane's early commit stands
-  (the new log names the one commit's output); its Doubt on reading a
-  backgrounded wait's file is not widened, a dev-loop step's log ending
-  with its own `EXIT=` line.
+  file's part, the directory joining only where two files of one change
+  share it; its Refused of a resumed lane's early commit stands (the new
+  log names the one commit's output); its Doubt on reading a
+  backgrounded wait's file is not widened, since a dev-loop step the
+  harness moves is read from its own log, which ends with the step's own
+  `EXIT=` line, and never from the harness's file.
 - "One home per enumerated list, the page budget per page, and the law
   pass by the Read-first table": the lane names keep their one home; the
-  process page's readers paragraph stays the rows' reader's home, the
-  briefs page's sites saying what it says; its Doubt on a held push's
+  process page's readers paragraph stays the rows' reader's home and now
+  names the extract, the briefs page's two sites being its copies; its Doubt on a held push's
   successor is now said at the hold-on-push paragraph too; the two Law
   slots stay its exception (a), equal to their home word for word.
 - "The review reads the decisions log by heading, and a help's reader
@@ -14358,8 +14439,8 @@ one sentence:
   rerun taking `-2` with the first log kept, and a rerun before the gate
   is no mend.
 - "The checks reads the commands share live in `Checks.Internal.Read`"
-  and "The pr modules follow the checks group, with one read module for
-  the group and a write module per command": the shared-reads rule
+  and "The pr modules follow the checks group; `WriteMode` moves to
+  `GitHub.Write`; `Title` lives on `NewPull`": the shared-reads rule
   stands; the page now names the one write and the pure function
   `Pull.Internal.Read` holds beside its reads, as it names
   `Gate.Internal.Read`'s path builders.
@@ -14383,8 +14464,8 @@ one sentence:
 - "Doctor's lines and next commands when the machine is off the happy
   path": the profile line's haddock matches its next command per cause,
   pointing at `originNext`.
-- "The request layer splits: `Http.Request` holds the request, and
-  `Http` the GraphQL and REST reads over it" and "A job's log is a
+- "The request layer splits: `Http.Request` holds the request, `Http`
+  the reads and writes over it" and "A job's log is a
   redirect to GitHub's storage, fetched without the token": `send`'s
   haddock names the classifier `fetchWith` takes, the redirect's own
   among them.
@@ -14403,7 +14484,7 @@ one sentence:
   dropped": "normalized" says what the amendment's "stripped" meant,
   the entry's own text staying as written.
 - "`checks status`'s exit: red, conflicting, pending, empty, else done;
-  `--all` lists the optional checks too": the header names the per-check
+  UNKNOWN decides nothing": the header names the per-check
   `checks classify N JOB` line under `--all`.
 - "Doctor tells a program that does not answer from one that is
   missing": the present line's haddock says what each broken line
@@ -14420,6 +14501,25 @@ one sentence:
 - "A thread's resolver rides its resolution": the activity test's header
   names `decodeReviewThread` as the reader of the captures'
   `resolvedBy`, as the wire test's group has since that entry.
+- "An issue session triages by a stated rule, its decision text is the
+  design, and a feature issue's design round runs before the build": the
+  design round stays a feature issue's, as that entry gives it; the line
+  asking a ticket that claims a feature issue to run it too is left out,
+  by the mutate entry's one-case reason (below).
+- "A reader names its repository by `-C`, a lane mends a red its edit
+  raised on an older line, the design round fills every slot and keeps
+  its reviewed text, a split that waits on another issue is a fourth
+  ground, a second issue an issue session's text covers is an overlap
+  claimed by no rule, its shared need built as the first issue's own
+  ask, the handoff commits through `commit`, and the merge law runs
+  through `pr update`": its rule that a kind no case reaches is reported
+  as a coverage gap stands; the line's written gaps for the pull request
+  writes are refused, the not-found path being reachable on the fakes
+  (Refused, below).
+- "`notes-root` is absolute, `procedures` and `skip-dirs` are optional,
+  and `[census]` is required only by `census scripts` without a `DIR`":
+  `parseAbsoluteDir` took the notes root as its third user there, so the
+  line asking its haddock to name the notes root is left out as done.
 
 Two rulings in entries' bodies are engaged by name. The mutate entry
 ("`mutate` runs a mutants file against the suite in a worktree of the
@@ -14427,10 +14527,16 @@ checkout, each mutant under a limit derived from the unmutated run")
 chose not to write, from one case, the rule that a ticket claiming a
 feature issue runs the design round: "the next such run writes the rule
 with two"; the sweep's line asked for that rule, filed on the owner's go
-to file it; no ticket has claimed a feature issue since (the usage-page
-ticket claimed a page issue, with no design round), so the count stands
-at one and the line is left out, that entry's own sentence its trigger;
-the retirement entry's "Only issues have design rounds" stands with it.
+to file it; no ticket has claimed a feature issue since (the ticket of
+the entry "Threads, checks and watch get a usage page from a staged pull
+request, their helps are cut to the contract under a budget, every
+listing shows one line per command, `page` prints a shipped page, and
+the README and the repository description say the purpose" claimed a
+page issue, with no design round), so the count stands at one and the
+line is left out, that entry's own sentence its trigger; the entry "A
+session re-scopes or cancels an issue itself; the release machinery
+goes; the previous entry's source is named" keeps its "Only issues have
+design rounds", which stands with it.
 The census-scripts entry moved `isBinary` and `binaryWindow` from `Scan`
 to `Text` at their second consumer; the sweep's line, filed before that
 move, asked for a move under `Scan.Internal`, which would undo it; the
@@ -14443,8 +14549,11 @@ Refused: a written coverage gap for the pull request writes' not-found
 cases (the sweep's line): the path is reachable on the fakes (the fake
 GitHub answers not found for a pull request it does not hold, and
 `failOn` scripts any failure on any call), so a note claiming no test
-can reach it would be false, and the Debt ticket filed at the
-refused-token change's close builds the cases themselves; the `pr
+can reach it would be false, and the Debt ticket for the not-found
+cases of `checks classify`, `pr open` and `pr body`, filed at the close
+of the change the entry "A 401 or 403 carries GitHub's words and the
+reply it came in, and the rerun's stop names doctor for a 401" records,
+builds the cases themselves; the `pr
 update` shallow-clone half, whose reachability is UNCHECKED, goes to
 that ticket as a comment, so one ticket holds both. Refused too: a
 claim of #46 or #47 for the four shared sites (two hundred and
@@ -14453,7 +14562,8 @@ sweeps' reason); the lift of every column-aligning renderer onto the
 one helper (the eight per-column sites spell their widths inline, not
 the helper's rows-of-cells form; the second real instance, the
 transcript's inline copy of the census helper, is the one the Design
-law's rule reaches, and the rest are a later line's); a move of the
+law's rule reaches, and the rest are a line filed at this close on the
+one-line-fixes sweep's next ticket); a move of the
 `isBinary` cases from `ScanTest` to `TextTest` (the line asked for a
 move under `Scan`, now moot, and `ScanTest` covers the helper on its
 own); a rename of `exited` to a launch-record name in `RenderTest` (the
@@ -14461,31 +14571,33 @@ binding goes, since the launch renderer never reads the exit it
 carried); the narrowing of the doctor stepping case's name (the third
 world keeps the name's claim, which the suite can hold); a profile
 error's exit 2 in the dry-run sentence (every command's, said once in
-the top help); a trim of any page to the 650-line budget (the counts in
-the body's section 5).
+the top help); a trim of any page to the 650-line budget (the page
+budget item of the close checklist files a page over its budget by the
+filing rule, never a trim to fit; the counts stay in the body's
+section 5).
 
 Doubts: GitHub's own spelling of the pull request number's placeholder
 (`{pull_number}` on its REST reference, UNCHECKED here) differs from the
 tree's `{number}`, which the four haddocks now spell with their eighteen
-siblings; a later line may take the vendor's word for the number with
-the page as its receipt. The `gh-bot-comment-poll` row's cover, `watch`,
-covers the row's first alternative (a pull request's own comments) and
-not the whole of what the public issue #27 asks (the comments of the
-issues a pull request names); a close that splits the row keeps the
-cover on the pull request's half. A doc chunk inside an export list,
-under a section head, has no precedent in the tree and no rule on the
-writing page; the build, the formatter and the haddock check accept it,
-and whether the page should say so is a later line's. An in-module
-haddock link to an unexported name is a warning the gate's log already
-holds two hundred and fifty-eight of; a check that counts them would
-make the three links this sweep leaves (and the many before them) a
-finding. git 2.56.1 spells the short-format rename `<xy> <orig-path>
--> <path>`; the launch renderer's haddock keeps the upper-case spelling
-with the page named, the form being the same. A dev-loop step the
-harness moves to the background is now read as `gate wait`'s is, by the
-briefs page's one sentence; no run has yet seen the harness close such
-a step's file, so the sentence rests on the wait's observation. The
-builder template's stop rule, "two consecutive tool failures", was read
-by two lanes as not counting the harness's read-before-edit refusal of
-an edit tool, which applies nothing; the rule's words do not say so,
-and a line for the briefs page is filed.
+siblings; a line filed at this close on the wording sweep ticket
+weighs the vendor's word for the number, with the page as its receipt.
+The `gh-bot-comment-poll` row's cover, `watch`, covers the row's first
+alternative (a pull request's own comments) and not the whole of what
+the public issue #27 asks (the comments of the issues a pull request
+names); that alternative's pattern also counts a comment posted
+through `gh api` to the same path (round one's adversarial reader's
+spike), which `watch` does not make; a close that splits the row keeps
+the cover on the reads of a pull request's own comments. A doc chunk
+inside an export list, under a section head, has no precedent in the
+tree and no rule on the writing page; whether the page should say so
+is a line filed at this close on the wording sweep ticket. An
+in-module haddock link to an unexported name is a haddock warning: the
+session's gate log of the landed tip lists 254 unresolved link names
+under its "could not find link destinations" warnings, 38 of them
+hand-written links to unexported names and the other 216 generated
+`Rep_` names; a check that counts them would make the three links this
+sweep leaves (and the others before them) a finding. The builder
+template's stop rule, "two consecutive tool failures", was read by two
+lanes as not counting the harness's read-before-edit refusal of an
+edit tool, which applies nothing; the rule's words do not say so, and
+a line for the briefs page is filed at this close as a sweep line.

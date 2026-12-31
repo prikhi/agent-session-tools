@@ -323,9 +323,10 @@ reportTests =
             <> " the next command keeps every character, so it runs as it is"
         )
         $ do
-            -- A carriage return and a colour escape in the note: each control folds, so the ESC is not passed.
+            -- A carriage return and a colour escape in the note: each control is shown as ?, so the ESC does not
+            -- reach the output.
             let noted = DoctorLine StateDirWritable Local (Milliseconds 0) Ok (Just "/state/a\rb\ESC[0m")
-                -- A carriage return and a newline in the dir: the reason folds both, the next command keeps both.
+                -- A carriage return and a newline in the dir: the reason shows each as ?, the next command keeps both.
                 refused =
                     DoctorLine
                         GateLogDirWritable
@@ -357,11 +358,12 @@ reportTests =
                     , "no profile matches origin git@example.com:a?b.git; next: agent-session-tools doctor"
                     , "gh --version exited 3: ?[31mboom; next: agent-session-tools doctor"
                     ]
-            -- The next command's newline splits its line where it prints, so the refused line is read from its
-            -- cost to the text's end: the detail, the next command whole and the line end after it.
+            -- The next command's newline splits its line where it prints, so the refused line is read from after
+            -- its cost column to the text's end: the detail, the next command whole and the line end after it.
             detailOf refusedText @?= "not writable: /tmp/a??b; next: chmod u+wx '/tmp/a\r\nb'\n"
-            -- Every other line is folded whole; the next command keeps its controls, so that text's verdict
-            -- line alone is asserted ASCII.
+            -- Every line of text (the note, the origin and the program lines) is folded whole, so it is asserted
+            -- plain ASCII; the next command in refusedText keeps its controls, so only its verdict line is
+            -- asserted ASCII.
             assertPlainAscii text
             assertVerdictAscii refusedText
     , testCase "scan: the verdict first, then one line per hit: its kind, its site and the term as configured" $ do
@@ -493,10 +495,10 @@ reportTests =
                 , "allowed pkg/a.cabal, pkg/b.cabal, docs/a-long-file-name.md  me@example.org  1 hit"
                 ]
     , testCase
-        ( "scan: with no merge base the clause naming the ref closes the verdict, followed, when the scratch check"
-            <> " ran, by \"and every file of HEAD counted as added\", under OK and FAIL and with a scratch file, the"
-            <> " marker decided by the hits and the scratch files as with a merge base; a branch base's fetch is the"
-            <> " last line, after the allowed lines"
+        ( "scan: with no merge base the verdict ends with the clause naming the ref and, when the scratch check"
+            <> " ran, with \"and every file of HEAD counted as added\" after it, under OK and FAIL and with a scratch"
+            <> " file, the marker decided by the hits and the scratch files as with a merge base; a branch base's"
+            <> " fetch is the last line, after the allowed lines"
         )
         $ do
             let clause ref =
@@ -585,10 +587,14 @@ gateReportTests =
         let clean = renderLaunched launched
         assertPlainAscii clean
         clean @?= "launched demo pid=8 log=/tmp/agent-session-tools/example/-srv-example-repo/demo.log\n"
-    , testCase "launched: a dirty tree adds WARN with the row count, then one row per path in git's short form" $ do
-        let dirty = renderLaunched launched {tree = Dirty [modifiedRow, renamedRow]}
-        assertVerdictAscii dirty
-        drop 1 (T.lines dirty) @?= ["WARN dirty tree: 2 rows", " M src/a.hs", "R  new.hs (from old.hs)"]
+    , testCase
+        ( "launched: a dirty tree adds WARN with the row count, then one row per path, its status letters git's"
+            <> " and a renamed row ending with the tool's (from OLD) suffix"
+        )
+        $ do
+            let dirty = renderLaunched launched {tree = Dirty [modifiedRow, renamedRow]}
+            assertVerdictAscii dirty
+            drop 1 (T.lines dirty) @?= ["WARN dirty tree: 2 rows", " M src/a.hs", "R  new.hs (from old.hs)"]
     , testCase "launched: twelve dirty rows show ten and how many more; ten rows show all ten and no more line" $ do
         let twelve = renderLaunched launched {tree = Dirty $ map numberedRow [1 .. 12]}
             ten = renderLaunched launched {tree = Dirty $ map numberedRow [1 .. 10]}
@@ -779,7 +785,11 @@ stopTests =
                 , "a subagent's jsonl could not be read"
                 , "a subagent's meta file could not be read"
                 ]
-    , testCase "a carriage return in a stop's what, path or why becomes ?; the next line is exact" $
+    , testCase
+        ( "a carriage return or a newline in a stop's what, path or why becomes ?; the next command is pinned"
+            <> " exact, its newline splitting it where it prints"
+        )
+        $
         -- Echoed text reaches all three: a profile name as typed, a path, git's
         -- own line. The stop line stays one; the next command is not folded,
         -- since it runs as is, its path quoted whole, so the last path's
@@ -1039,7 +1049,8 @@ stopTests =
                         StatusRead challenged
     , testCase
         ( "checks: a post GitHub refused with a 403 says the refusal once, GitHub's words ending the why where it"
-            <> " gave any, checks status next, never doctor; a refused read names doctor next"
+            <> " gave any, checks status next, never doctor; a refused read names doctor next; a post that could"
+            <> " not be made (an unexpected 422) and a record left unwritten after the post print no next line"
         )
         $ do
             let refused =
@@ -1718,8 +1729,8 @@ everyLiveness = [Running, Passed, Failed code3, Vanished]
 
 -- | A report with every result kind, for the renderer alone: its lines
 -- are hand-built, so it pairs results doctor never pairs (for instance,
--- an OK profile line beside the two dir lines skipped for the same
--- reason, no profile for the origin).
+-- an OK profile line beside the two dir lines skipped because no profile
+-- matches the origin).
 mixed :: DoctorReport
 mixed =
     DoctorReport

@@ -11,7 +11,9 @@ cells in aligned columns ('aligned', each column padded as its
 'Padding' says), and the one Markdown code-fence rule ('CodeFence',
 'fenceOf', 'closesFence': the CommonMark spec's; a code fence, apart
 from the hlint fences of @.hlint.yaml@). Each has one home here so no
-module spells its own.
+module spells its own; 'aligned' is the home of the rows-of-cells form
+alone, and a renderer that pads its columns one by one keeps its own
+padding.
 -}
 module AgentSessionTools.Text
     ( showText
@@ -165,18 +167,21 @@ quoted word = "'" <> T.replace "'" "'\\''" word <> "'"
 
 -- | How a column's cells are padded.
 data Padding
-    = -- | Padded on the right to the column's width: a word.
+    = -- | Padded on the right to the column's width.
       PadRight
-    | -- | Padded on the left: a count.
+    | -- | Padded on the left to the column's width.
       PadLeft
-    | -- | As it is: a last column that may be long.
+    | -- | Left as it is.
       NoPad
 
 
--- | Rows in aligned columns, two spaces between: each column as wide as
--- its widest cell, each cell padded as its column says. From the
--- paddings @[PadRight, PadLeft]@ over the rows @[["a", "1"], ["bb",
--- "10"]]@ the lines are @a    1@ and @bb  10@.
+-- | Rows in aligned columns: each row becomes one line, its cells joined
+-- by two spaces; each column is as wide as its widest cell, and each
+-- cell is padded as its column's 'Padding' says. A row keeps only as
+-- many cells as there are paddings, the cells after them dropped; a row
+-- shorter than the others ends at its last cell. From the paddings
+-- @[PadRight, PadLeft]@ over the rows @[["a", "1"], ["bb", "10"]]@ the
+-- lines are @a    1@ and @bb  10@.
 aligned :: [Padding] -> [[Text]] -> [Text]
 aligned paddings rows = map layout rows
   where

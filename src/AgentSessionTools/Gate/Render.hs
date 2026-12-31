@@ -40,9 +40,9 @@ import AgentSessionTools.Text (count, plainText, showText)
 -- | @launched NAME pid=N log=PATH@, N the command's pid, PATH folded as
 -- an echoed line is; then, for a dirty tree, @WARN dirty tree: N rows@,
 -- the first 'dirtyRowsShown' rows, and @... and N more@ when more exist.
--- A row's two status letters are git's. A renamed row ends with the
--- tool's own suffix, @(from OLD)@; git's short form spells a rename
--- @XY ORIG_PATH -> PATH@ (git-status(1), Short Format). From gate
+-- A row's two status letters are git's. A renamed or copied row ends
+-- with the tool's own suffix, @(from OLD)@; git's short form spells a
+-- rename @XY ORIG_PATH -> PATH@ (git-status(1), Short Format). From gate
 -- @build@ running as pid 70 with its log at @/tmp/build.log@ over a
 -- clean tree the text is @launched build pid=70 log=/tmp/build.log@.
 renderLaunched :: Launched -> Text

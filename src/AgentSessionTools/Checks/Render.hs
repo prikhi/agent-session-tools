@@ -7,11 +7,12 @@ spelling of a class. The tool's own words are ASCII; the text it echoes
 page, the base branch and the log's lines) is folded by 'plainText' (a
 control that would break a line is shown as @?@), while the JSON form
 keeps it exact. The first line is the verdict, or classify's count line.
-A next line is exact, since it runs as is, and comes in two kinds:
-under @--all@, each red optional check with a job behind it is followed
-at once by its own @checks classify N JOB@ line among the check lines;
-and the report's own next command follows the lines on its own, when
-the verdict has one.
+A next line, @next: @ and a command, is exact, since it runs as is. The
+status report prints one in two places: under @--all@, each red optional
+check with a job behind it is followed at once by its own
+@checks classify N JOB@ line among the check lines; and after the lines,
+the verdict's own next line, when the verdict has one. The classify and
+rerun texts print none.
 -}
 module AgentSessionTools.Checks.Render
     ( renderChecksStatus
