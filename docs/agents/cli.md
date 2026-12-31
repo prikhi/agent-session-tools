@@ -376,9 +376,11 @@ What a poll of `gate wait` sees, the first row that fits winning:
 
 - Anything that posts has `--dry-run`, which prints the exact requests and
   exits as the real run would before the write: 1 or 3 where the real
-  run would end so, 0 otherwise, a run with nothing to send included
-  (`pr update --dry-run` exits 1 for no merge base or a
-  commit holding a term, and 3 for a refusal: its Writes bullet below);
+  run would end so, a failed read or call by its failure (6, or 2 for a
+  number GitHub lacks or a call the profile refuses), 0 otherwise, a run
+  with nothing to send included (`pr update --dry-run` exits 1 for no
+  merge base or a commit holding a term, 3 for a refusal, and a failed
+  read by its failure: its Writes bullet below);
   it runs every pre-check first; and it reads its write back,
   because a remote write has no transaction and the read-back is the
   receipt (`pr update`'s push, a write to GitHub through git, reads back

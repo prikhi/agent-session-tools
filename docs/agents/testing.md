@@ -551,9 +551,10 @@
   public surface (one case per liveness, refusal and error constructor;
   the goldens of every report and of the launch record; for the gate
   commands, the help's state file tied to the function that builds its
-  path, `ps` keeping none), plus one real run each on the suite's one
-  thread (a supervised command killed by a signal; a child listed from the
-  real `/proc`). `AgentSessionTools.Gate.DecisionsTest` and
+  path, `ps` keeping none; the exits tied to each command's help list),
+  plus one real run each on the suite's one thread (a supervised command
+  killed by a signal; a child listed from the real `/proc`).
+  `AgentSessionTools.Gate.DecisionsTest` and
   `AgentSessionTools.Ps.DecisionsTest`, named under the trees they test so
   the fences admit them, cover the pure decisions.
 - The threads group: `AgentSessionTools.ThreadsTest` runs the command on the

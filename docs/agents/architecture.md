@@ -41,7 +41,10 @@ The same three layers at every level (the program, a command, a module):
    that build the gate's paths: the paths are what its reads take, so the
    builders sit with the reads they serve, as the entry "`Gate`,
    `Gate.Types` and `Render` split by topic at the size limit" in
-   `docs/agents/decisions.md` placed them.
+   `docs/agents/decisions.md` placed them. `Pull.Internal.Read` also
+   holds, beside its reads, the one write the `pr` commands share, the
+   body saved verbatim (`saveBody`), and a pure function, the facts a
+   write prints (`writtenPull`).
 3. Pure decisions, in modules named for what they decide. The layer's
    module trees (the public pure modules are named in the next list, each
    with why it is public):
