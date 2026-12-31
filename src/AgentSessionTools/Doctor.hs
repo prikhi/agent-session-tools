@@ -8,12 +8,13 @@ and what it cost; a broken line names what to do next; a check skipped
 before it started costs 0. The checks run through the effects, so the
 fakes answer them in tests; the clock is read through 'Clock' only. The
 checkout's origin comes in the input, timed by the wiring through
-'timed'. The token is read through 'Token' and never kept: doctor runs
-without one. The gate log dir comes from the gate commands' own path
-function, 'logDirectory', which names the directory every gate log of
-this checkout lives in. So the dir doctor prints is the one the gate
-commands write to. The report and its exit function are defined in
-"AgentSessionTools.Doctor.Types" and re-exported here.
+'timed'. 'readGhToken' reads the token (gh's own token read, through
+'Process') and doctor drops it: doctor runs without one. The gate log
+dir comes from the gate commands' own path function, 'logDirectory',
+which names the directory every gate log of this checkout lives in. So
+the dir doctor prints is the one the gate commands write to. The report
+and its exit function are defined in "AgentSessionTools.Doctor.Types"
+and re-exported here.
 -}
 module AgentSessionTools.Doctor
     ( -- * The report
@@ -248,7 +249,8 @@ foundProfile input = case (input.origin.value, input.profile) of
 -- | A profile matches the origin: the profile in use names the
 -- checkout's repository. With git missing the check is skipped; with the
 -- origin unreadable for another reason the line is broken, and the next
--- command is git's own read, so running it shows why.
+-- command is the read that failed, or @git --version@ when git did not
+-- start ('originNext'), so running it shows why.
 profileLine :: DoctorInput -> DoctorLine
 profileLine input = case input.origin.value of
     Left (GitUnavailable (ProgramNotFound _)) -> skipped ProfileMatchesOrigin input.origin.spent GitMissing
@@ -331,8 +333,9 @@ dirLine check = \case
 
 -- | A program is present: @--version@ exited zero, and its first line is
 -- the note. A program the system could not find is missing, with the
--- install command next; one that exited nonzero, or could not be started,
--- is broken with how, and its @--version@ next.
+-- install command next. One that exited nonzero is broken with its exit
+-- code and the first line of its stderr; one that could not be started
+-- is broken with why it could not; each has its @--version@ next.
 presentLine :: DoctorCheck -> Text -> Timed (Either ProcessFailure Finished) -> DoctorLine
 presentLine check program version = case version.value of
     Right finished -> case finished.exit of

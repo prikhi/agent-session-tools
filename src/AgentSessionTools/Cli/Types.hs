@@ -82,7 +82,7 @@ data Shared = Shared
     -- ^ @--profile NAME@: this profile, instead of the one matching the
     -- checkout's origin.
     , json :: Bool
-    -- ^ @--json@: the typed report as JSON instead of text.
+    -- ^ @--json@: the report as JSON instead of text.
     }
     deriving stock (Eq, Show)
 
@@ -237,7 +237,7 @@ data RerunOptions = RerunOptions
 -- | What @watch@ takes.
 data WatchOptions = WatchOptions
     { numbers :: [PullNumber]
-    -- ^ @N...@, the pull requests to watch; none for the signed-in
+    -- ^ @N...@, the pull requests to watch; none for the logged-in
     -- user's open pull requests.
     , since :: Maybe UTCTime
     -- ^ @--since TIME@, a window start earlier than each last poll's.
@@ -291,7 +291,7 @@ newtype FilesOptions = FilesOptions {number :: PullNumber}
 -- | What @pr update@ takes: @N...@ and @--dry-run@.
 data UpdateOptions = UpdateOptions
     { numbers :: [PullNumber]
-    -- ^ The pull requests named; none for the signed-in user's open ones.
+    -- ^ The pull requests named; none for the logged-in user's open ones.
     , mode :: WriteMode
     -- ^ Merge and push, or report the merges and pushes under @--dry-run@.
     }

@@ -1,29 +1,28 @@
 {- | Asking git about a checkout, and writing to it:
 the git interpreter ('runGitProcess') of the operations of
 "AgentSessionTools.Git.Effect" (the checkout's reads, a commit of chosen
-paths, an update of a pull request's branch: the worktrees, the
-tips, the ancestry, the merge bases, the diffs, a file at a commit, the
+paths, an update of a pull request's branch: the worktrees, the tips,
+the ancestry, the merge bases, the diffs, a file at a commit, the
 commits a push would send, the fetch and the merge), all re-exported
 here; and a worktree of the tool's own: its add, its reset and its
-clean, each answering as a read does. The longer argument
-lists are built in "AgentSessionTools.Git.Internal.Arguments". All through the @git@
-program run as an argv over the 'Process' effect; the fetch alone
+clean, each answering as a read does. The longer argument lists are
+built in "AgentSessionTools.Git.Internal.Arguments". All through the
+@git@ program run as an argv over the 'Process' effect; the fetch alone
 touches the network, with git's own terminal prompt off
 (@GIT_TERMINAL_PROMPT=0@, @git(1)@, ENVIRONMENT) and no terminal on
 stdin, though ssh or an askpass program may still prompt; every other
 operation is local. The push, a write to GitHub, is the effect of its
-own "AgentSessionTools.Git.Push". The remote is the one named @origin@. What git
-prints is parsed by "AgentSessionTools.Git.Internal.Output",
+own "AgentSessionTools.Git.Push". The remote is the one named @origin@.
+What git prints is parsed by "AgentSessionTools.Git.Internal.Output",
 "AgentSessionTools.Git.Internal.Status",
 "AgentSessionTools.Git.Internal.Diff" and, for a write's answer,
 "AgentSessionTools.Git.Internal.Answer", and re-exported here; from the
 same modules, 'isFile' says which tracked kinds are files the scan
 reads, 'allowEntryMayName' which kinds an allow entry may name,
 'quotedByGit' whether git quoted a path it printed, 'isStagedLetter'
-which index letters are staged and 'isUnmerged' which rows are
-unmerged. Why git gave no answer is 'GitFailure', with its exit
-function beside it, in "AgentSessionTools.Git.Failure", re-exported
-here.
+which index letters are staged and 'isUnmerged' which rows are unmerged.
+Why git gave no answer is 'GitFailure', with its exit function beside
+it, in "AgentSessionTools.Git.Failure", re-exported here.
 -}
 module AgentSessionTools.Git
     ( Git (..)

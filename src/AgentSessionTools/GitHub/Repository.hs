@@ -56,7 +56,7 @@ renderRepository :: Repository -> Text
 renderRepository repository = repository.owner.unRepositoryOwner <> "/" <> repository.name.unRepositoryName
 
 
--- | @repos/<owner>/<name>@ as API path segments, the prefix of every
+-- | @repos/{owner}/{repo}@ as API path segments, the prefix of every
 -- repository endpoint: for @example-org/example-repo@ they are
 -- @["repos", "example-org", "example-repo"]@.
 repositorySegments :: Repository -> [Text]

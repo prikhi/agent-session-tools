@@ -185,17 +185,17 @@ openPullsFromHeadQuery repository headBranch base =
     ]
 
 
--- | @repos/<owner>/<name>/pulls@: the listing, and where one is opened.
+-- | @repos/{owner}/{repo}/pulls@: the listing, and where one is opened.
 pullsPath :: Repository -> ApiPath
 pullsPath repository = apiPath $ repositorySegments repository <> ["pulls"]
 
 
--- | @repos/<owner>/<name>/pulls/<number>@.
+-- | @repos/{owner}/{repo}/pulls/{number}@.
 pullPath :: Repository -> PullNumber -> ApiPath
 pullPath repository number = apiPath $ repositorySegments repository <> ["pulls", numberText number]
 
 
--- | @repos/<owner>/<name>/pulls/<number>/files@.
+-- | @repos/{owner}/{repo}/pulls/{number}/files@.
 pullFilesPath :: Repository -> PullNumber -> ApiPath
 pullFilesPath repository number = apiPath $ repositorySegments repository <> ["pulls", numberText number, "files"]
 

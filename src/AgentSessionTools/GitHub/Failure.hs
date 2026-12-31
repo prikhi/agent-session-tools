@@ -86,7 +86,9 @@ data ApiFailure
     | -- | A paged listing that cannot be trusted to be complete.
       PagingBroken PagingProblem
     | -- | An HTTP 200 whose body carries @errors@ none of which is a
-      -- classified one (not found, forbidden, rate limited): their messages.
+      -- classified one (the refusal of the token or the account, an error
+      -- typed @FORBIDDEN@ or @INSUFFICIENT_SCOPES@; not found; rate
+      -- limited): their messages.
       GraphQLErrors [Text]
     | -- | A write GitHub rejected as it stood (a 409 or a 422 on a request
       -- that writes; a read's 409 or 422 is an 'UnexpectedStatus'): what

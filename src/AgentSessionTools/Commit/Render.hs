@@ -107,10 +107,9 @@ stagedLines reason staged =
     (shown, rest) = splitAt stillStagedShown staged
 
 
--- | How many still-staged paths the text form lists: 10, as @gate
--- launch@'s report lists a dirty tree's rows
--- ('AgentSessionTools.Gate.Render.dirtyRowsShown'); @--json@ holds every
--- one.
+-- | How many still-staged paths the text form lists: 10, as many as
+-- @gate launch@'s report lists of a dirty tree's rows; @--json@ holds
+-- every one.
 stillStagedShown :: Int
 stillStagedShown = 10
 

@@ -398,7 +398,7 @@ parseWakeRule = fromName wakeRuleName
 -- | Why @watch@ failed; each constructor names the step that failed and
 -- why.
 data WatchError
-    = -- | The search for the signed-in user's open pull requests failed;
+    = -- | The search for the logged-in user's open pull requests failed;
       -- nothing is written.
       OpenPullsUnlisted ApiFailure
     | -- | A pull request's activity could not be read; nothing is

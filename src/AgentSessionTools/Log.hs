@@ -107,7 +107,7 @@ data AfterFailedRead
 
 -- | A read a wait makes, which may fail and be made again.
 data WaitedRead
-    = -- | The search for the signed-in user's open pull requests.
+    = -- | The search for the logged-in user's open pull requests.
       OpenPullsSearch
     | -- | One pull request's activity read: its number.
       PullActivityRead PullNumber

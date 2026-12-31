@@ -18,7 +18,6 @@ module AgentSessionTools.Census.Render
     , renderCommands
     ) where
 
-import Data.List (transpose)
 import Data.Text (Text)
 
 import Data.Text qualified as T
@@ -36,7 +35,7 @@ import AgentSessionTools.Census.Types
     , coveringCommandWords
     )
 import AgentSessionTools.Profile (ProcedureName (..))
-import AgentSessionTools.Text (count, plainText, showText)
+import AgentSessionTools.Text (Padding (..), aligned, count, plainText, showText)
 
 
 -- | The scripts report as text. The first line is the verdict: @OK:
@@ -162,28 +161,3 @@ noTableLine =
 -- | How many characters of a sample the text form prints: 200.
 sampleLength :: Int
 sampleLength = 200
-
-
--- | How a column's cells are padded.
-data Padding
-    = -- | Padded on the right to the column's width: a word.
-      PadRight
-    | -- | Padded on the left: a count.
-      PadLeft
-    | -- | As it is: a last column that may be long.
-      NoPad
-
-
--- | Rows in aligned columns, two spaces between: each column as wide as
--- its widest cell, each cell padded as its column says. From the
--- paddings @[PadRight, PadLeft]@ over the rows @[["a", "1"], ["bb",
--- "10"]]@ the lines are @a    1@ and @bb  10@.
-aligned :: [Padding] -> [[Text]] -> [Text]
-aligned paddings rows = map layout rows
-  where
-    widths = map (maximum . map T.length) $ transpose rows
-    layout cells = T.intercalate "  " $ zipWith3 pad paddings widths cells
-    pad padding width cell = case padding of
-        PadRight -> T.justifyLeft width ' ' cell
-        PadLeft -> T.justifyRight width ' ' cell
-        NoPad -> cell

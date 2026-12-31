@@ -349,8 +349,8 @@ parseGateNameRaw :: Parse GateName
 parseGateNameRaw raw = first T.unpack $ parseGateName $ T.pack raw
 
 
--- | The name, which every command given @NAME@ (@wait@, @log@, @forget@)
--- needs.
+-- | The name, which every command given @NAME@ needs: @wait@, @log@ and
+-- @forget@ directly, and @launch@ and @run@ through 'namedCommand'.
 nameOf :: GateLine -> Either String GateName
 nameOf line = maybe (Left "give NAME, the gate's name") Right line.name
 

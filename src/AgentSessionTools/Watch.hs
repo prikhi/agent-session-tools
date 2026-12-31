@@ -72,7 +72,7 @@ data WatchInput = WatchInput
     -- ^ The repository the command's profile names.
     , numbers :: [PullNumber]
     -- ^ The pull requests to watch, each polled once in number order
-    -- whatever the order or the repeats given; none means the signed-in
+    -- whatever the order or the repeats given; none means the logged-in
     -- user's open pull requests of the repository, through one search
     -- ('listMyOpenPulls').
     , since :: Maybe UTCTime
