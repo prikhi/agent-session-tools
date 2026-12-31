@@ -1320,8 +1320,9 @@ clause opening "the pull request body exists only at the close" to the
 row's last sentence, "The row's cell records that the read ran and what
 it changed", is the session's own duty at the close, not yours, copied
 so this slot equals its home: you read the pages)
-| each of its rows' re-pass cell of the matrix, over the delta, for the
-rows' reader of a re-pass | the row's own scope, for a row that states one>; a row the review
+| for the rows' reader, in round one each of its rows' text over the
+diff, and in a re-pass each of its rows' re-pass cell of the matrix,
+over the delta | the row's own scope, for a row that states one>; a row the review
 table does not name starts no reader; the line numbers you cite are the
 snapshot's. For the adversarial read: a read is a command of the tool
 reading git, GitHub or a profile, and a diff touches a read when it
