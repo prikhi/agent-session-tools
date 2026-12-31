@@ -48,6 +48,7 @@ import AgentSessionTools.Clock (Clock)
 import AgentSessionTools.Fake
     ( FakeCall (..)
     , FakeCheckout (..)
+    , GotActivityData (..)
     , ListedOpenPullsFromHeadData (..)
     , ListedWorkflowRunsData (..)
     , World (..)
@@ -474,9 +475,9 @@ tests =
                 real @?= onFake
                 map (fmap (length . (.comments))) real @?= [Right 6, Right 3, Left $ NotFound $ pullPath repository $ PullNumber 13]
                 calls
-                    @?= [ GotActivity (PullNumber 102190) fixtureStart
-                        , GotActivity (PullNumber 102190) window
-                        , GotActivity (PullNumber 13) fixtureStart
+                    @?= [ GotActivity GotActivityData {pull = PullNumber 102190, since = fixtureStart}
+                        , GotActivity GotActivityData {pull = PullNumber 102190, since = window}
+                        , GotActivity GotActivityData {pull = PullNumber 13, since = fixtureStart}
                         ]
                 length seen @?= 3 * getActivityRequests
         , testCase
@@ -815,7 +816,7 @@ tests =
                     , PostedPull (branch "topic")
                     , PostedReady (summaryWith 1 "example-user" Open Draft (utc 1 0)).nodeId
                     , ReplacedBody (PullNumber 1)
-                    , GotActivity (PullNumber 1) fixtureStart
+                    , GotActivity GotActivityData {pull = PullNumber 1, since = fixtureStart}
                     , GotConversation (PullNumber 1)
                     , GotChecks (PullNumber 1)
                     , GotJob (JobId 1)

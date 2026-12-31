@@ -166,7 +166,7 @@ notesRootName = ProcedureName "notes-root"
 -- still typed by hand.
 genericRows :: [TableRow]
 genericRows =
-    [ generic "gh-bot-comment-poll" GitHub Nothing "gh api [^|]*issues/[0-9]+/comments|[a-z0-9-]+\\[bot\\]"
+    [ generic "gh-bot-comment-poll" GitHub (Just WatchCover) "gh api [^|]*issues/[0-9]+/comments|[a-z0-9-]+\\[bot\\]"
     , generic "gh-review-threads" GitHub (Just ThreadsCover) "pulls/[0-9]+/(comments|reviews)|reviewThreads|isResolved"
     , generic
         "gh-ci-status-poll"

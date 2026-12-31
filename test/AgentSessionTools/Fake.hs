@@ -45,6 +45,7 @@ module AgentSessionTools.Fake
     , RerunReply (..)
     , FakeCall (..)
     , CommittedOnlyData (..)
+    , GotActivityData (..)
     , ListedWorkflowRunsData (..)
     , ListedOpenPullsFromHeadData (..)
     , GitWriteAtData (..)
@@ -603,7 +604,7 @@ data FakeCall
     | -- | A pull request's body replaced.
       ReplacedBody PullNumber
     | -- | The activity read, with the window's start.
-      GotActivity PullNumber UTCTime
+      GotActivity GotActivityData
     | -- | The conversation read.
       GotConversation PullNumber
     | -- | The head checks read.
@@ -670,6 +671,16 @@ data CommittedOnlyData = CommittedOnlyData
     deriving stock (Eq, Show)
 
 
+-- | The activity read asked for.
+data GotActivityData = GotActivityData
+    { pull :: PullNumber
+    -- ^ The pull request read.
+    , since :: UTCTime
+    -- ^ The window's start.
+    }
+    deriving stock (Eq, Show)
+
+
 -- | The listing of a workflow's runs asked for.
 data ListedWorkflowRunsData = ListedWorkflowRunsData
     { workflowId :: WorkflowId
@@ -702,7 +713,7 @@ isGitHubCall = \case
     PostedPull _ -> True
     PostedReady _ -> True
     ReplacedBody _ -> True
-    GotActivity _ _ -> True
+    GotActivity _ -> True
     GotConversation _ -> True
     GotChecks _ -> True
     GotJob _ -> True

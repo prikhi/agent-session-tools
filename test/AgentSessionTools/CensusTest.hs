@@ -184,7 +184,7 @@ import AgentSessionTools.Profile
     , ProjectsDir (..)
     , parsePattern
     )
-import AgentSessionTools.Render (commandsStop, renderCommands, renderScripts, renderStops, scriptsStop)
+import AgentSessionTools.Render (commandsStops, renderCommands, renderScripts, renderStops, scriptsStops)
 import AgentSessionTools.Transcript (sessionCommands)
 import AgentSessionTools.Transcript.Failure
     ( LineUndecodableData (..)
@@ -733,34 +733,34 @@ textTests =
             <> "source, a row's name taken (one line per name), a session not found"
         )
         $ do
-            renderStops (scriptsStop "census scripts" profileFile $ DirNotFound "/n")
+            renderStops (scriptsStops "census scripts" profileFile $ DirNotFound "/n")
                 @?= "agent-session-tools: census scripts: no directory at DIR (/n); nothing is there, or it is not a "
                     <> "directory (a symbolic link is not followed); give a directory's path.\n"
-            renderStops (scriptsStop "census scripts" profileFile $ unreadable RootFromProfile "/n/a.sh")
+            renderStops (scriptsStops "census scripts" profileFile $ unreadable RootFromProfile "/n/a.sh")
                 @?= "agent-session-tools: census scripts: a path under the profile's [census] notes-root could not be "
                     <> "read (/n/a.sh); permission denied; check its permissions.\n"
-            renderStops (scriptsStop "census scripts" profileFile $ unreadable RootFromProfile "/n")
+            renderStops (scriptsStops "census scripts" profileFile $ unreadable RootFromProfile "/n")
                 @?= "agent-session-tools: census scripts: the profile's [census] notes-root could not be read (/n); "
                     <> "permission denied; check its permissions.\n"
-            renderStops (scriptsStop "census scripts" profileFile $ unreadable RootFromDir "/n")
+            renderStops (scriptsStops "census scripts" profileFile $ unreadable RootFromDir "/n")
                 @?= "agent-session-tools: census scripts: DIR could not be read (/n); permission denied; check its "
                     <> "permissions.\n"
-            renderStops (scriptsStop "census scripts" profileFile $ unreadable RootFromDir "/n/a.sh")
+            renderStops (scriptsStops "census scripts" profileFile $ unreadable RootFromDir "/n/a.sh")
                 @?= "agent-session-tools: census scripts: a path under DIR could not be read (/n/a.sh); permission "
                     <> "denied; check its permissions.\n"
-            renderStops (scriptsStop "census scripts" profileFile $ ScriptsTableProblem $ taken ["git-push"])
+            renderStops (scriptsStops "census scripts" profileFile $ ScriptsTableProblem $ taken ["git-push"])
                 @?= "agent-session-tools: census scripts: the [census.procedures] row git-push is named like a "
                     <> "generic row or notes-root (/srv/example/profiles/example.toml); the generic rows' names, and "
                     <> "notes-root, are taken; rename the row.\n"
             -- Two taken names: one line per name, in name order, the profile's file the site of each.
-            renderStops (commandsStop "census commands" profileFile projectsDir $ bothTaken ["git-push", "notes-root"])
+            renderStops (commandsStops "census commands" profileFile projectsDir $ bothTaken ["git-push", "notes-root"])
                 @?= "agent-session-tools: census commands: the [census.procedures] row git-push is named like a "
                     <> "generic row or notes-root (/srv/example/profiles/example.toml); the generic rows' names, and "
                     <> "notes-root, are taken; rename the row.\n"
                     <> "agent-session-tools: census commands: the [census.procedures] row notes-root is named like a "
                     <> "generic row or notes-root (/srv/example/profiles/example.toml); the generic rows' names, and "
                     <> "notes-root, are taken; rename the row.\n"
-            renderStops (commandsStop "census commands" profileFile projectsDir $ TranscriptsUnread notFound)
+            renderStops (commandsStops "census commands" profileFile projectsDir $ TranscriptsUnread notFound)
                 @?= "agent-session-tools: census commands: no session s (/srv/example/.claude/projects); "
                     <> "no s.jsonl in any directory beneath it; check the id, or give the jsonl's path.\n"
     ]
@@ -992,7 +992,7 @@ zeroRows =
     [ ("claude-hooks", GenericShell, Nothing)
     , ("curl-external", GenericShell, Nothing)
     , ("exit-marker-wait", GenericShell, Just GateWaitCover)
-    , ("gh-bot-comment-poll", GenericGitHub, Nothing)
+    , ("gh-bot-comment-poll", GenericGitHub, Just WatchCover)
     , ("gh-ci-failed-log", GenericGitHub, Just ChecksClassifyCover)
     , ("gh-ci-rerun", GenericGitHub, Just ChecksRerunCover)
     , ("gh-ci-status-poll", GenericGitHub, Just ChecksStatusCover)

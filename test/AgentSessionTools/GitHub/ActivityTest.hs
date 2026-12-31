@@ -11,7 +11,12 @@ pull request object carries the three with neutral values
 beside their @MERGEABLE@), their shape the run's introspection of
 @PullRequest@'s fields (a non-null @MergeStateStatus@, a string of the
 vendor's enum, as a live read of the field showed; a non-null @String@;
-a non-null @Boolean@; the query's haddock).
+a non-null @Boolean@; the query's haddock). Every thread node of the
+captures carries @resolvedBy@ (a @{login}@ object, or @null@), which
+the thread decoder, 'decodeReviewThread', reads into the resolution
+beside @isResolved@ (GitHub's GraphQL reference, the object
+@PullRequestReviewThread@ on @docs.github.com/en/graphql/reference/pulls@:
+@resolvedBy (User)@, nullable, "The user who resolved this thread.").
 -}
 module AgentSessionTools.GitHub.ActivityTest
     ( tests

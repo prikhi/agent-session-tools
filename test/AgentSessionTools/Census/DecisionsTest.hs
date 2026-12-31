@@ -220,7 +220,11 @@ fact name procedureClass coveredBy patternText = RowFact {name, procedureClass, 
 -- command that covers it and its pattern's source.
 genericRowFacts :: [RowFact]
 genericRowFacts =
-    [ fact "gh-bot-comment-poll" GenericGitHub Nothing "gh api [^|]*issues/[0-9]+/comments|[a-z0-9-]+\\[bot\\]"
+    [ fact
+        "gh-bot-comment-poll"
+        GenericGitHub
+        (Just WatchCover)
+        "gh api [^|]*issues/[0-9]+/comments|[a-z0-9-]+\\[bot\\]"
     , fact
         "gh-review-threads"
         GenericGitHub

@@ -88,6 +88,7 @@ import AgentSessionTools.Clock (Clock)
 import AgentSessionTools.Exit (Exit (..), exitCode)
 import AgentSessionTools.Fake
     ( FakeCall (..)
+    , GotActivityData (..)
     , World (..)
     , emptyWorld
     , groupTimeout
@@ -252,7 +253,10 @@ pollTests =
             sinceFirst = justBefore $ utc 9 0
         report <- assertRight again
         (report.pulls, report.since, report.ending) @?= ([], sinceFirst, SinglePoll)
-        calls @?= [GotActivity (PullNumber 7) sinceFirst, GotActivity (PullNumber 8) sinceFirst]
+        calls
+            @?= [ GotActivity GotActivityData {pull = PullNumber 7, since = sinceFirst}
+                , GotActivity GotActivityData {pull = PullNumber 8, since = sinceFirst}
+                ]
         -- A quiet pull request's file still moves on to the later poll.
         state <- stateOn after' 7
         state.since @?= Just (justBefore $ utc 10 0)
@@ -318,7 +322,7 @@ waitTests =
         map kindsOf report.pulls @?= [["comment", "checks", "mergeable", "review"]]
         exitCode (watchExit report) @?= exitCode Done
         waits @?= [60]
-        calls @?= replicate 2 (GotActivity (PullNumber 9) firstWindowStart)
+        calls @?= replicate 2 (GotActivity GotActivityData {pull = PullNumber 9, since = firstWindowStart})
     , testCase "nothing wakes: the bound elapses with the held items, exit 4, the waits summing to the bound" $ do
         let (result, after, calls, waits) = watchOn (waitWorld [activity9Of []]) $ input [9] Nothing decisions
         report <- assertRight result
@@ -345,7 +349,7 @@ waitTests =
         report.ending @?= Woke
         map kindsOf report.pulls @?= [["comment", "checks", "mergeable", "review"]]
         waits @?= [60, 60]
-        calls @?= replicate 3 (GotActivity (PullNumber 9) firstWindowStart)
+        calls @?= replicate 3 (GotActivity GotActivityData {pull = PullNumber 9, since = firstWindowStart})
         events
             @?= [failed9 connectionRefused ReadAgainAtNextPoll, StateWritten $ file 9]
     , testCase "a server error at every read: read again to the bound, then the wait ends with it, nothing written" $ do
@@ -436,7 +440,8 @@ waitTests =
         saved8 <- stateOn after 8
         saved9 <- stateOn after 9
         (saved8.since, saved9.since) @?= (Just $ justBefore $ utc 9 0, Just $ justBefore $ utc 9 1)
-        let never8 = twoWorld {failOn = serverErrorOn (== GotActivity (PullNumber 8) firstWindowStart)}
+        let readOf8 = GotActivity GotActivityData {pull = PullNumber 8, since = firstWindowStart}
+            never8 = twoWorld {failOn = serverErrorOn (== readOf8)}
             (wokenAgain, afterAgain, _, _) = watchOn never8 $ input [8, 9] Nothing decisions
         reportAgain <- assertRight wokenAgain
         (reportAgain.ending, map (.number) reportAgain.pulls) @?= (Woke, [PullNumber 9])
@@ -452,7 +457,7 @@ waitTests =
         let (result, _, calls, waits) = watchOn world $ input [99] Nothing decisions
             notFound = NotFound $ pullPath repository $ PullNumber 99
         result @?= Left (ActivityUnread ActivityUnreadData {number = PullNumber 99, failure = notFound})
-        (waits, calls) @?= ([], [GotActivity (PullNumber 99) firstWindowStart])
+        (waits, calls) @?= ([], [GotActivity GotActivityData {pull = PullNumber 99, since = firstWindowStart}])
     , testCase "a single poll ends at once on a failure that may pass: no wait, no read again" $ do
         let failing = (waitWorld [activity9Of []]) {callFailures = [Just connectionRefused]}
             ((result, _, calls, waits), events) = watchLoggedOn failing $ input [9] Nothing PollOnce
@@ -469,7 +474,9 @@ waitTests =
         report <- assertRight result
         report.ending @?= Woke
         waits @?= [60, 60]
-        calls @?= [ListedMyOpenPulls, ListedMyOpenPulls] <> replicate 2 (GotActivity (PullNumber 9) firstWindowStart)
+        calls
+            @?= [ListedMyOpenPulls, ListedMyOpenPulls]
+                <> replicate 2 (GotActivity GotActivityData {pull = PullNumber 9, since = firstWindowStart})
         events
             @?= [ WaitReadFailed
                     WaitReadFailedData
@@ -596,7 +603,10 @@ setTests :: [TestTree]
 setTests =
     [ testCase "two numbers: two activity reads at the saved windows, no search; watchRequests per pull request" $ do
         let (_, _, calls, _) = watchOn world $ input [7, 8] Nothing PollOnce
-        calls @?= [GotActivity (PullNumber 7) (utc 8 0), GotActivity (PullNumber 8) (utc 8 0)]
+        calls
+            @?= [ GotActivity GotActivityData {pull = PullNumber 7, since = utc 8 0}
+                , GotActivity GotActivityData {pull = PullNumber 8, since = utc 8 0}
+                ]
         length (filter isGitHubCall calls) @?= 2 * watchRequests
     , testCase "no number: the search, then one read per open pull request, the report in number order" $ do
         let listed = [summary 8 "example-user" Open (utc 8 0), summary 7 "example-user" Open (utc 8 0)]
@@ -604,12 +614,16 @@ setTests =
             (result, _, calls, _) = watchOn searched $ input [] Nothing PollOnce
         report <- assertRight result
         map (.number) report.pulls @?= [PullNumber 7, PullNumber 8]
-        calls @?= [ListedMyOpenPulls, GotActivity (PullNumber 7) (utc 8 0), GotActivity (PullNumber 8) (utc 8 0)]
+        calls
+            @?= [ ListedMyOpenPulls
+                , GotActivity GotActivityData {pull = PullNumber 7, since = utc 8 0}
+                , GotActivity GotActivityData {pull = PullNumber 8, since = utc 8 0}
+                ]
     , testCase "--since widens the window: the items never reported inside it print; the reported set still holds" $ do
         let (result, _, calls, _) = watchOn world $ input [7] (Just $ utc 7 0) PollOnce
         report <- assertRight result
         report.since @?= utc 7 0
-        calls @?= [GotActivity (PullNumber 7) (utc 7 0)]
+        calls @?= [GotActivity GotActivityData {pull = PullNumber 7, since = utc 7 0}]
         map kindsOf report.pulls
             @?= [
                     [ "comment"
@@ -635,7 +649,7 @@ setTests =
         let (result, _, calls, _) = watchOn world $ input [7] (Just $ utc 8 30) PollOnce
         report <- assertRight result
         report.since @?= utc 8 0
-        calls @?= [GotActivity (PullNumber 7) (utc 8 0)]
+        calls @?= [GotActivity GotActivityData {pull = PullNumber 7, since = utc 8 0}]
         [c.url | PullNews {items} <- report.pulls, NewsItem {event = CommentEdited c} <- items]
             @?= map (.url) [botLate, botEdited]
     , testCase "after one poll, --since earlier reveals the older review the poll saw but never reported" $ do
@@ -648,7 +662,10 @@ setTests =
             (result, _, calls, _) = watchOn earlier $ input [7, 8] Nothing PollOnce
         report <- assertRight result
         report.since @?= utc 7 30
-        calls @?= [GotActivity (PullNumber 7) (utc 8 0), GotActivity (PullNumber 8) (utc 7 30)]
+        calls
+            @?= [ GotActivity GotActivityData {pull = PullNumber 7, since = utc 8 0}
+                , GotActivity GotActivityData {pull = PullNumber 8, since = utc 7 30}
+                ]
     , testCase "--since with an empty set: the report's since is the flag's value" $ do
         let (result, _, _, _) = watchOn world $ input [] (Just $ utc 7 0) PollOnce
         report <- assertRight result
@@ -675,7 +692,10 @@ setTests =
         let (result, _, calls, _) = watchOn world $ input [8, 7, 7] Nothing PollOnce
         report <- assertRight result
         map (.number) report.pulls @?= [PullNumber 7, PullNumber 8]
-        calls @?= [GotActivity (PullNumber 7) (utc 8 0), GotActivity (PullNumber 8) (utc 8 0)]
+        calls
+            @?= [ GotActivity GotActivityData {pull = PullNumber 7, since = utc 8 0}
+                , GotActivity GotActivityData {pull = PullNumber 8, since = utc 8 0}
+                ]
     , testCase "a number GitHub does not have is NotFound at the pull request's path, the caller's usage error" $ do
         let (result, _, _, _) = watchOn world $ input [99] Nothing PollOnce
             notFound = NotFound $ pullPath repository $ PullNumber 99
@@ -1035,7 +1055,7 @@ watchSteppingOn step held program =
 -- | Whether a call is an activity read.
 isActivityRead :: FakeCall -> Bool
 isActivityRead = \case
-    GotActivity _ _ -> True
+    GotActivity _ -> True
     _ -> False
 
 

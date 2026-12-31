@@ -1287,23 +1287,25 @@ helpTests =
     | path <- modePaths
     , flag <- ["--help", "-?", "--version"]
     ]
-        <> [ testCase "the program's help lists its commands; a command's help its flags" $ do
+        <> [ testCase "the program's help lists its commands, exactly and in order; a command's help its flags" $ do
                 text <- shown ["--help"]
-                mapM_
-                    (`assertContains` text)
-                    [ "doctor"
-                    , "scan"
-                    , "gate"
-                    , "ps"
-                    , "threads"
-                    , "checks"
-                    , "watch"
-                    , "pr"
-                    , "transcript"
-                    , "census"
-                    , "mutate"
-                    , "page"
-                    ]
+                -- Each listing line's word, read as a line of the list: a bare word's substring would pass
+                -- inside another line (scan's summary holds "commits").
+                commandWords text
+                    @?= [ "doctor"
+                        , "scan"
+                        , "gate"
+                        , "ps"
+                        , "threads"
+                        , "checks"
+                        , "watch"
+                        , "pr"
+                        , "transcript"
+                        , "census"
+                        , "commit"
+                        , "mutate"
+                        , "page"
+                        ]
                 pageHelp <- shown ["page", "--help"]
                 mapM_ (`assertContains` pageHelp) ["--profile=NAME", "--json", " COMMAND"]
                 mutateHelp <- T.unwords . T.words <$> shown ["mutate", "--help"]

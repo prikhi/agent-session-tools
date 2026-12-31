@@ -141,21 +141,35 @@ tests =
                 resultOf GateLogDirWritable refused
                     @?= Broken (DoctorFailure gateLogDirUnwritable $ NextCommand $ "chmod u+wx " <> quotedAncestor)
                 map (.spent) refused.lines @?= Milliseconds 6 : replicate 6 (Milliseconds 5)
+                -- gh not logged in, no token and git's --version exiting nonzero: the three broken lines are
+                -- on the stepping clock too.
+                let brokenPrograms =
+                        Map.insert gitVersionArgv (exitedWith 1 "" "git: a fault\n") $
+                            Map.insert (ghTokenArgv ghProgram) (exitedWith 1 "" "no oauth token\n") $
+                                Map.insert ghStatusArgv (exitedWith 1 "" "not logged in\n") healthy.programs
+                broken <- healthyInput >>= runDoctorStepping 0.005 healthy {programs = brokenPrograms}
+                [line.check | line <- broken.lines, Broken _ <- [line.result]]
+                    @?= [GhLoggedIn, TokenReadable, GitPresent]
+                map (.spent) broken.lines @?= Milliseconds 6 : replicate 6 (Milliseconds 5)
                 withoutTable <- inputWithoutGateTable >>= runDoctorStepping 0.005 healthy
                 map (.spent) withoutTable.lines @?= Milliseconds 6 : replicate 5 (Milliseconds 5) <> [Milliseconds 0]
-        , testCase "gh missing: the login and token checks skipped at 0 cost, gh never asked, gh present broken" $ do
-            input <- healthyInput
-            (report, calls) <- runDoctor healthy {programs = Map.delete ghVersionArgv healthy.programs} input
-            resultOf GhLoggedIn report @?= Skip GhMissing
-            resultOf TokenReadable report @?= Skip GhMissing
-            map (.spent) (filter ((`elem` [GhLoggedIn, TokenReadable]) . (.check)) report.lines)
-                @?= [Milliseconds 0, Milliseconds 0]
-            resultOf GhPresent report
-                @?= Broken (DoctorFailure (ProgramMissing "gh") (NextCommand "nix profile install 'nixpkgs#gh'"))
-            map (.result) (take 1 report.lines) @?= [Ok]
-            exitCode (doctorExit report) @?= exitCode SubjectFailed
-            [() | RanProgram argv <- calls, argv `elem` [ghStatusArgv, ghTokenArgv ghProgram]] @?= []
-            assertGolden "doctor.json" report
+        , testCase
+            ( "gh missing: the login and token checks skipped at 0 cost, gh never asked for its login or token,"
+                <> " gh present broken"
+            )
+            $ do
+                input <- healthyInput
+                (report, calls) <- runDoctor healthy {programs = Map.delete ghVersionArgv healthy.programs} input
+                resultOf GhLoggedIn report @?= Skip GhMissing
+                resultOf TokenReadable report @?= Skip GhMissing
+                map (.spent) (filter ((`elem` [GhLoggedIn, TokenReadable]) . (.check)) report.lines)
+                    @?= [Milliseconds 0, Milliseconds 0]
+                resultOf GhPresent report
+                    @?= Broken (DoctorFailure (ProgramMissing "gh") (NextCommand "nix profile install 'nixpkgs#gh'"))
+                map (.result) (take 1 report.lines) @?= [Ok]
+                exitCode (doctorExit report) @?= exitCode SubjectFailed
+                [() | RanProgram argv <- calls, argv `elem` [ghStatusArgv, ghTokenArgv ghProgram]] @?= []
+                assertGolden "doctor.json" report
         , testCase
             ( "gh on the PATH but --version fails: exiting 3, gh present is broken with the exit and gh's first"
                 <> " stderr line; not started, it is broken with why gh could not start; either way next"
@@ -195,13 +209,17 @@ tests =
             resultOf GhLoggedIn report @?= Broken (DoctorFailure NotLoggedIn login)
             resultOf TokenReadable report @?= Broken (DoctorFailure TokenUnreadable login)
             exitCode (doctorExit report) @?= exitCode SubjectFailed
-        , testCase "a gh that cannot start: the token line is broken with the system's reason, not with gh auth login" $ do
-            input <- healthyInput
-            let notStarted = ProgramNotStartedData {program = "gh", why = "why"}
-                crashing = Map.insert (ghTokenArgv ghProgram) (Left $ ProgramNotStarted notStarted) healthy.programs
-            (report, _) <- runDoctor healthy {programs = crashing} input
-            resultOf TokenReadable report
-                @?= Broken (DoctorFailure (ProgramNotStartable notStarted) (NextCommand "gh --version"))
+        , testCase
+            ( "a token read whose gh cannot start: the token line is broken with the system's reason, not with gh"
+                <> " auth login"
+            )
+            $ do
+                input <- healthyInput
+                let notStarted = ProgramNotStartedData {program = "gh", why = "why"}
+                    crashing = Map.insert (ghTokenArgv ghProgram) (Left $ ProgramNotStarted notStarted) healthy.programs
+                (report, _) <- runDoctor healthy {programs = crashing} input
+                resultOf TokenReadable report
+                    @?= Broken (DoctorFailure (ProgramNotStartable notStarted) (NextCommand "gh --version"))
         , testCase
             ( "no profile matches the origin: the first line is broken, with a command that writes the smallest"
                 <> " profile; the state and gate log dir checks skip with the reason `no profile for this origin`"
@@ -434,7 +452,8 @@ tests =
                 @?= Broken (DoctorFailure gateLogDirUnwritable $ NextCommand $ "chmod u+wx " <> quotedGateLogDir)
         , testCase
             ( "a gate log dir with a carriage return in its path: the report keeps it exact in the note, in the"
-                <> " reason's dir and in the next command, so the --json form carries the dir as it is"
+                <> " reason's dir and in the next command of every file problem, so the --json form carries the dir"
+                <> " as it is"
             )
             $ do
                 -- The TOML escape `\r` puts a carriage return in the profile's log-dir.
@@ -442,25 +461,30 @@ tests =
                 let controlDir = "/tmp/a\rb/agent-session-tools/example/-srv-example-repo"
                     -- The seeded file makes /tmp/a<CR>b/agent-session-tools the nearest existing ancestor.
                     seeded = healthy {disk = Map.fromList [("/tmp/a\rb/agent-session-tools/other/x", "")]}
-                    refusedWith = refusedIn controlDir
+                    onAncestor command = command <> " '/tmp/a\rb/agent-session-tools'"
+                    onDir command = command <> " '" <> T.pack controlDir <> "'"
+                    -- Every file problem, as the enumeration case above runs them.
+                    table =
+                        [ (NoPermission, onAncestor "chmod u+wx")
+                        , (DiskFull, onAncestor "df -h")
+                        , (WrongKind, onAncestor "ls -ld")
+                        , (OtherIO "nope", onAncestor "ls -ld")
+                        , (Missing, onDir "mkdir -p")
+                        , (AlreadyThere, onDir "mkdir -p")
+                        ]
                 -- runDoctorWorld, since runDoctor asserts the text form ASCII and the next command keeps the
                 -- carriage return (the text form's fold is RenderTest's claim).
                 (passing, _) <- runDoctorWorld seeded input
                 noteOf GateLogDirWritable passing @?= Just (T.pack controlDir)
-                (denied, _) <- runDoctorWorld seeded {writeRefused = refusedWith NoPermission} input
-                resultOf GateLogDirWritable denied
-                    @?= Broken
-                        ( DoctorFailure
-                            (DirNotWritable controlDir)
-                            (NextCommand "chmod u+wx '/tmp/a\rb/agent-session-tools'")
-                        )
-                (missing, _) <- runDoctorWorld seeded {writeRefused = refusedWith Missing} input
-                resultOf GateLogDirWritable missing
-                    @?= Broken
-                        ( DoctorFailure
-                            (DirNotWritable controlDir)
-                            (NextCommand $ "mkdir -p '" <> T.pack controlDir <> "'")
-                        )
+                mapM_
+                    ( \(problem, next) -> do
+                        (report, _) <- runDoctorWorld seeded {writeRefused = refusedIn controlDir problem} input
+                        assertEqual
+                            (show problem)
+                            (Broken $ DoctorFailure (DirNotWritable controlDir) $ NextCommand next)
+                            (resultOf GateLogDirWritable report)
+                    )
+                    table
         , testCase
             ( "the gate log dir's probe file is removed after a passing check, so the dir holds only logs (the"
                 <> " assertion reads the gate log dir's files alone; the state probe's removal is the state case's"
@@ -471,7 +495,7 @@ tests =
                 let build = T.unpack exampleGateLogDir <> "/build.log"
                 (_, world) <- runDoctorWorld healthy {disk = Map.fromList [(build, "EXIT=0\n")]} input
                 filter ((== T.unpack exampleGateLogDir) . takeDirectory) (Map.keys world.disk) @?= [build]
-        , testCase "the exits the reports of this file produce are exactly the help's list, both ways" $ do
+        , testCase "a passing and a broken report produce exactly the help's exit list, both ways" $ do
             input <- healthyInput
             (passing, _) <- runDoctor healthy input
             (broken, _) <- runDoctor healthy {programs = Map.delete ghVersionArgv healthy.programs} input
