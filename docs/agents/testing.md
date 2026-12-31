@@ -1121,8 +1121,8 @@
   (`transcriptTableRequired`) in `runCommands`; the `[census]` table
   handed to both commands (`census = here.entry.profile.census`), which
   decides whether the profile's rows join the walk under a named `DIR`
-  and join the commands' table; and the stops' printing (`scriptsStop`
-  and `commandsStop`, handed the profile's file by `profileFile`,
+  and join the commands' table; and the stops' printing (`scriptsStops`
+  and `commandsStops`, handed the profile's file by `profileFile`,
   through `orStops`). Their live runs at the close, as `CensusTest`'s
   coverage-gap note lists them: under a profile with no `[census]`
   table, `census scripts` with no `DIR` stops naming `notes-root,
