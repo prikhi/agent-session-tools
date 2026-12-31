@@ -21,7 +21,7 @@ import AgentSessionTools.Census.Types (CommandsOptions (..), ScriptsOptions (..)
 import AgentSessionTools.Cli.Census (commandsCommand, scriptsCommand)
 import AgentSessionTools.Cli.Types (Shared)
 import AgentSessionTools.Profile (Profile (..), ProfileEntry (..), TranscriptProfile (..), profileErrorExit)
-import AgentSessionTools.Render (commandsStop, profileStop, renderCommands, renderScripts, scriptsStop)
+import AgentSessionTools.Render (commandsStops, profileStop, renderCommands, renderScripts, scriptsStops)
 import Console.AgentSessionTools.Finish (finish, orStop, orStops)
 import Console.AgentSessionTools.Print (printReport)
 import Console.AgentSessionTools.Setup
@@ -46,7 +46,7 @@ runScripts shared options = runLocal $ do
         Nothing -> do
             table <- orStop (profileStop scriptsCommand) profileErrorExit (censusTableRequired here)
             pure $ ProfileNotesRoot table
-    report <- scripts input >>= orStops (scriptsStop scriptsCommand $ profileFile here) scriptsErrorExit
+    report <- scripts input >>= orStops (scriptsStops scriptsCommand $ profileFile here) scriptsErrorExit
     liftIO $ printReport shared renderScripts report
     liftIO $ finish $ scriptsExit report
 
@@ -66,6 +66,6 @@ runCommands shared options = runLocal $ do
                 , sessions = options.sessions
                 , census = here.entry.profile.census
                 }
-            >>= orStops (commandsStop commandsCommand (profileFile here) table.projectsDir) commandsErrorExit
+            >>= orStops (commandsStops commandsCommand (profileFile here) table.projectsDir) commandsErrorExit
     liftIO $ printReport shared renderCommands report
     liftIO $ finish $ commandsExit report

@@ -11,7 +11,13 @@ pull request object carries the three with neutral values
 beside their @MERGEABLE@), their shape the run's introspection of
 @PullRequest@'s fields (a non-null @MergeStateStatus@, a string of the
 vendor's enum, as a live read of the field showed; a non-null @String@;
-a non-null @Boolean@; the query's haddock).
+a non-null @Boolean@; the query's haddock). Every thread node of the
+captures carries @resolvedBy@ (a @{login}@ object, or @null@), which
+the thread decoder, 'decodeReviewThread', reads with @isResolved@ into
+the thread's @ThreadResolution@, resolved by that login or by none, or
+unresolved (GitHub's GraphQL reference, the object
+@PullRequestReviewThread@ on @docs.github.com/en/graphql/reference/pulls@:
+@resolvedBy (User)@, nullable, "The user who resolved this thread.").
 -}
 module AgentSessionTools.GitHub.ActivityTest
     ( tests
@@ -83,7 +89,13 @@ import AgentSessionTools.GitHub.Checks
 import AgentSessionTools.GitHub.Client (Client)
 import AgentSessionTools.GitHub.Effect.Activity (getActivity, getActivityRequests, runActivityGitHub)
 import AgentSessionTools.GitHub.Effect.Pulls qualified as Pulls
-import AgentSessionTools.GitHub.Failure (ApiFailure (..), EntryCounts (..), PagingProblem (..))
+import AgentSessionTools.GitHub.Failure
+    ( ApiFailure (..)
+    , Challenge (..)
+    , ChallengeReply (..)
+    , EntryCounts (..)
+    , PagingProblem (..)
+    )
 import AgentSessionTools.GitHub.Internal.Activity.Query
     ( ActivityConnection (..)
     , ActivityPage (..)
@@ -569,12 +581,17 @@ errors :: TestTree
 errors =
     testGroup
         "errors through the server"
-        [ testCase "a null pull request with NOT_FOUND is NotFound at the pull request's path; FORBIDDEN is Challenged" $ do
-            let gone = graphqlError (Just "NOT_FOUND") "Could not resolve to a PullRequest with the number of 13."
-            answering gone >>= (@?= Left (NotFound $ Pulls.pullPath repository $ PullNumber 13))
-            answering (graphqlError (Just "FORBIDDEN") "Resource not accessible") >>= (@?= Left Challenged)
-            answering (graphqlError Nothing "Something went wrong")
-                >>= (@?= Left (GraphQLErrors ["Something went wrong"]))
+        [ testCase
+            ( "a null pull request with NOT_FOUND is NotFound at the pull request's path; FORBIDDEN is Challenged,"
+                <> " carrying the error's message"
+            )
+            $ do
+                let gone = graphqlError (Just "NOT_FOUND") "Could not resolve to a PullRequest with the number of 13."
+                    refused = Challenged Challenge {how = GraphQLForbidden, said = Just "Resource not accessible"}
+                answering gone >>= (@?= Left (NotFound $ Pulls.pullPath repository $ PullNumber 13))
+                answering (graphqlError (Just "FORBIDDEN") "Resource not accessible") >>= (@?= Left refused)
+                answering (graphqlError Nothing "Something went wrong")
+                    >>= (@?= Left (GraphQLErrors ["Something went wrong"]))
         , testCase "a null pull request with no error is Undecodable, naming it" $ do
             let nothing = object ["data" .= object ["repository" .= object ["pullRequest" .= Null]]]
             failure <- answering (Aeson.encode nothing) >>= assertLeft

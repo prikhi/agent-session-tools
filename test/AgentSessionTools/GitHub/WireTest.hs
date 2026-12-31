@@ -86,6 +86,7 @@ import AgentSessionTools.GitHub.Internal.Http.Paging (Connection (..))
 import AgentSessionTools.GitHub.Internal.Wire
     ( SearchPage (..)
     , decodeIssue
+    , decodeMessage
     , decodeNodeId
     , decodePull
     , decodePullFile
@@ -300,7 +301,12 @@ files =
 -- "Troubleshooting the REST API" documents for a 422 (a @message@, an
 -- @errors@ array whose entries carry a @code@), with the per-entry
 -- @message@, @field@ and @resource@ as captures by the community show
--- them, its values neutral.
+-- them, its values neutral. The fixture @challenged-401.json@ is a
+-- capture: the body of the 401 GitHub answered to a placeholder token's
+-- @gh api -i /user@ (read 2026-12-30), its shape, GitHub's own message
+-- and the status as text kept as sent, and the documentation URL's host
+-- neutralized as @rejected-write.json@'s is, since no fixture holds an
+-- actual host (the testing page).
 writes :: TestTree
 writes =
     testGroup
@@ -365,6 +371,14 @@ writes =
                             , "errors" .= [object ["code" .= ("exploded" :: Text)]]
                             ]
                 failsNaming "code: unknown value \"exploded\"" (decodeRejectedWrite path 422) unlisted
+        , testCase
+            ( "a refusal's words, the captured 401's body: its message as sent; the same body without a message"
+                <> " fails naming it"
+            )
+            $ do
+                decodeFile "challenged-401.json" decodeMessage >>= (@?= "Bad credentials")
+                silent <- editFile "challenged-401.json" [] $ KeyMap.delete "message"
+                failsNaming "message" decodeMessage silent
         ]
 
 

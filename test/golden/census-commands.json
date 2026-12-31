@@ -16,7 +16,7 @@
     {"procedure": "claude-hooks", "procedureClass": "GenericShell", "coveredBy": null, "sessions": 0, "commands": 0, "samples": []},
     {"procedure": "curl-external", "procedureClass": "GenericShell", "coveredBy": null, "sessions": 0, "commands": 0, "samples": []},
     {"procedure": "exit-marker-wait", "procedureClass": "GenericShell", "coveredBy": "gate wait", "sessions": 0, "commands": 0, "samples": []},
-    {"procedure": "gh-bot-comment-poll", "procedureClass": "GenericGitHub", "coveredBy": null, "sessions": 0, "commands": 0, "samples": []},
+    {"procedure": "gh-bot-comment-poll", "procedureClass": "GenericGitHub", "coveredBy": "watch", "sessions": 0, "commands": 0, "samples": []},
     {"procedure": "gh-ci-failed-log", "procedureClass": "GenericGitHub", "coveredBy": "checks classify", "sessions": 0, "commands": 0, "samples": []},
     {"procedure": "gh-ci-rerun", "procedureClass": "GenericGitHub", "coveredBy": "checks rerun", "sessions": 0, "commands": 0, "samples": []},
     {"procedure": "gh-ci-status-poll", "procedureClass": "GenericGitHub", "coveredBy": "checks status", "sessions": 0, "commands": 0, "samples": []},

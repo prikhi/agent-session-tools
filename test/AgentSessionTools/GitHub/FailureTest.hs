@@ -1,14 +1,18 @@
 {- | The one line of every GitHub failure, by enumeration through its
 describer: every 'ApiFailure' constructor and every 'PagingProblem'
-constructor, each line ASCII and naming its cause; the exit every
-'ApiFailure' constructor stands for, by enumeration through
-'apiFailureExit'; and whether each may pass on its own, by enumeration
-through 'transientFailure'.
+constructor, each line ASCII and naming its cause, and the line of a
+refusal of the token for every 'ChallengeReply', with GitHub's words and
+without, as its why for a stop line ('challengedWords') too; a message
+that names nothing as no words ('saidOf'); the exit every 'ApiFailure'
+constructor stands for, by enumeration through 'apiFailureExit'; and
+whether each may pass on its own, by enumeration through
+'transientFailure'.
 -}
 module AgentSessionTools.GitHub.FailureTest
     ( tests
     ) where
 
+import Data.Maybe (isJust)
 import Data.Text (Text)
 import Test.Tasty (TestTree, testGroup)
 import Test.Tasty.HUnit (assertEqual, testCase, (@?=))
@@ -18,6 +22,8 @@ import AgentSessionTools.Build (codedError, rejectedWrite)
 import AgentSessionTools.Exit (Exit (..))
 import AgentSessionTools.GitHub.Failure
     ( ApiFailure (..)
+    , Challenge (..)
+    , ChallengeReply (..)
     , EntryCounts (..)
     , PageCounts (..)
     , PagingProblem (..)
@@ -28,11 +34,13 @@ import AgentSessionTools.GitHub.Failure
     , TransportProblem (..)
     , WriteFailureClass (..)
     , apiFailureExit
+    , challengedWords
     , describeApiFailure
     , describePagingProblem
     , parseRejectedCode
     , rejectedCodeName
     , rejectedWords
+    , saidOf
     , transientFailure
     , writeFailureClass
     )
@@ -49,7 +57,7 @@ tests =
                 (\(failure, fragment) -> describes fragment $ describeApiFailure failure)
                 [ (NotFound $ apiPath ["repos", "x"], "/repos/x: not found")
                 , (RateLimited $ Seconds 9, "after 9 s")
-                , (Challenged, "refused the token")
+                , (forbidden, "refused the token")
                 , (ServerError 502, "server error 502")
                 , (NoReply ConnectionRefused, "nothing listens")
                 , (Undecodable "field", "did not decode: field")
@@ -66,6 +74,74 @@ tests =
                 , -- The status is the rejection's own: a 409 says so.
                   (Rejected conflict, "GitHub refused the write (409): Conflict")
                 ]
+        , testCase
+            ( "a refusal of the token names its reply, a 401 as 401, a 403 as 403, a GraphQL error by its types,"
+                <> " then GitHub's words marked off as GitHub's where it gave any, and no advice"
+            )
+            $ do
+                let graphQLTypes = "(a GraphQL error typed FORBIDDEN or INSUFFICIENT_SCOPES)"
+                    -- Each reply, GitHub's words or none, and the line's end after
+                    -- the phrase every refusal of the token opens with.
+                    lineEndings =
+                        [ (Unauthorized, Just "Bad credentials", "(401); GitHub said: Bad credentials")
+                        , (Unauthorized, Nothing, "(401)")
+                        , (Forbidden, Just "Must have admin rights", "(403); GitHub said: Must have admin rights")
+                        , (Forbidden, Nothing, "(403)")
+                        ,
+                            ( GraphQLForbidden
+                            , Just "Resource not accessible"
+                            , graphQLTypes <> "; GitHub said: Resource not accessible"
+                            )
+                        , (GraphQLForbidden, Nothing, graphQLTypes)
+                        ]
+                -- Each reply once with GitHub's words and once without, in the sum's order.
+                assertEqual
+                    "each ChallengeReply has a row with words and a row without; add both rows for a new reply"
+                    [(how, worded) | how <- [minBound .. maxBound], worded <- [True, False]]
+                    [(how, isJust said) | (how, said, _) <- lineEndings]
+                mapM_
+                    ( \(how, said, ending) -> do
+                        let line = describeApiFailure $ Challenged Challenge {how, said}
+                        assertPlainAscii line
+                        assertEqual (show (how, said)) ("GitHub refused the token or the account " <> ending) line
+                    )
+                    lineEndings
+        , testCase
+            ( "a refusal's why for a stop line is its reply, a 401's meaning, then GitHub's words marked off as"
+                <> " GitHub's where it gave any; no endpoint's reading of a 403"
+            )
+            $ do
+                let graphQLTypes = "a GraphQL error typed FORBIDDEN or INSUFFICIENT_SCOPES"
+                    -- Each reply, GitHub's words or none, and the why.
+                    whys =
+                        [
+                            ( Unauthorized
+                            , Just "Bad credentials"
+                            , "a 401, the token was not accepted; GitHub said: Bad credentials"
+                            )
+                        , (Unauthorized, Nothing, "a 401, the token was not accepted")
+                        , (Forbidden, Just "Must have admin rights", "a 403; GitHub said: Must have admin rights")
+                        , (Forbidden, Nothing, "a 403")
+                        , (GraphQLForbidden, Just "a; b", graphQLTypes <> "; GitHub said: a; b")
+                        , (GraphQLForbidden, Nothing, graphQLTypes)
+                        ]
+                assertEqual
+                    "each ChallengeReply has a row with words and a row without; add both rows for a new reply"
+                    [(how, worded) | how <- [minBound .. maxBound], worded <- [True, False]]
+                    [(how, isJust said) | (how, said, _) <- whys]
+                mapM_
+                    ( \(how, said, why) -> do
+                        let words' = challengedWords Challenge {how, said}
+                        assertPlainAscii words'
+                        assertEqual (show (how, said)) why words'
+                    )
+                    whys
+        , testCase "a message empty or of white space alone is no words; any other is kept as sent" $ do
+            saidOf "" @?= Nothing
+            saidOf "   " @?= Nothing
+            saidOf " \t\n" @?= Nothing
+            saidOf "Bad credentials" @?= Just "Bad credentials"
+            saidOf "  Spaced " @?= Just "  Spaced "
         , testCase "a rejection's why for a stop line is its own status, a 409 as 409, then what GitHub said" $ do
             rejectedWords conflict @?= "a 409: Conflict"
             rejectedWords rejected @?= "a 422: Validation Failed; m1; missing_field on head of PullRequest"
@@ -85,7 +161,7 @@ tests =
                 (\(failure, exit) -> assertEqual (show failure) exit $ apiFailureExit failure)
                 [ (NotFound $ apiPath ["repos", "x"], UsageError)
                 , (RateLimited $ Seconds 9, Unreachable)
-                , (Challenged, Unreachable)
+                , (forbidden, Unreachable)
                 , (ServerError 502, Unreachable)
                 , (NoReply ConnectionRefused, Unreachable)
                 , (Undecodable "field", Unreachable)
@@ -99,7 +175,7 @@ tests =
             mapM_
                 (\(failure, expected) -> assertEqual (show failure) expected $ writeFailureClass failure)
                 [ (Rejected rejected, WriteRefused)
-                , (Challenged, WriteRefused)
+                , (forbidden, WriteRefused)
                 , (GraphQLErrors ["m1"], WriteRefused)
                 , (NotFound path, WriteNotTaken)
                 , (RateLimited $ Seconds 9, WriteNotTaken)
@@ -119,7 +195,7 @@ tests =
                 , (ServerError 502, True)
                 , (NotFound path, False)
                 , (RateLimited $ Seconds 9, False)
-                , (Challenged, False)
+                , (forbidden, False)
                 , (Undecodable "field", False)
                 , (UnexpectedStatus 302, False)
                 , (DownloadFailed 403, False)
@@ -154,6 +230,8 @@ tests =
     path = apiPath ["repos", "x"]
     noErrors = rejectedWrite path 422 "Validation Failed" []
     conflict = rejectedWrite path 409 "Conflict" []
+    -- A 403 refusing the token, with GitHub's words.
+    forbidden = Challenged Challenge {how = Forbidden, said = Just "Must have admin rights"}
     describes :: Text -> Text -> IO ()
     describes fragment line = do
         assertPlainAscii line

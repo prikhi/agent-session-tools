@@ -1,16 +1,16 @@
 {- | The @census@ commands' stop builders: why @scripts@ could not walk
-its root ('scriptsStop') and why @commands@ could not find or read a
-session ('commandsStop', the transcript commands' builder over the
-wrapped error), each in the one stop-line form of
+its root ('scriptsStops') and why @commands@ could not find or read a
+session ('commandsStops'), each in the one stop-line form of
 "AgentSessionTools.Render.Stop", whose 'renderStop' folds the @what@,
-the @site@ and the @why@ as it folds any echoed text; a profile row
-named like a generic row gives one stop per such row
-('tableProblemStops'). No stop carries a next command: the fix is
-outside the tool.
+the @site@ and the @why@ as it folds any echoed text. For a wrapped
+transcript error 'commandsStops' returns the stop of 'transcriptStop',
+the transcript commands' builder; for profile rows named like a generic
+row it returns one stop per such row ('tableProblemStops'). No stop
+carries a next command: the fix is outside the tool.
 -}
 module AgentSessionTools.Render.Stop.Census
-    ( scriptsStop
-    , commandsStop
+    ( scriptsStops
+    , commandsStops
     ) where
 
 import Data.List.NonEmpty (NonEmpty)
@@ -45,8 +45,8 @@ import AgentSessionTools.Render.Stop.Transcript (transcriptStop)
 -- @agent-session-tools: census scripts: no directory at DIR (/n);
 -- nothing is there, or it is not a directory (a symbolic link is not
 -- followed); give a directory's path.@
-scriptsStop :: Text -> FilePath -> ScriptsError -> NonEmpty Stop
-scriptsStop command profileFile failure = case failure of
+scriptsStops :: Text -> FilePath -> ScriptsError -> NonEmpty Stop
+scriptsStops command profileFile failure = case failure of
     DirNotFound dir -> pure $ stop "no directory at DIR" $ T.pack dir
     RootUnreadable unreadable ->
         pure $
@@ -73,8 +73,8 @@ scriptsStop command profileFile failure = case failure of
 -- @agent-session-tools: census commands: no session s (/p); no s.jsonl
 -- in any directory beneath it; check the id, or give the jsonl's
 -- path.@
-commandsStop :: Text -> FilePath -> ProjectsDir -> CommandsError -> NonEmpty Stop
-commandsStop command profileFile projectsDir = \case
+commandsStops :: Text -> FilePath -> ProjectsDir -> CommandsError -> NonEmpty Stop
+commandsStops command profileFile projectsDir = \case
     TranscriptsUnread transcriptError -> pure $ transcriptStop command projectsDir transcriptError
     CommandsTableProblem problem -> tableProblemStops command profileFile problem
 
@@ -82,9 +82,9 @@ commandsStop command profileFile projectsDir = \case
 -- | One stop per profile row named like a generic row: the what names
 -- the row, the site is the profile's file (the file to edit) and the
 -- why says the names are taken. From @ProcedureNamesTaken@ over
--- @git-push@ under @/p/mwb.toml@ the one stop reads @the
+-- @git-push@ under @/p/example.toml@ the one stop reads @the
 -- [census.procedures] row git-push is named like a generic row or
--- notes-root@ at @/p/mwb.toml@.
+-- notes-root@ at @/p/example.toml@.
 tableProblemStops :: Text -> FilePath -> TableProblem -> NonEmpty Stop
 tableProblemStops command profileFile problem = case problem of
     ProcedureNamesTaken names -> stopFor <$> names

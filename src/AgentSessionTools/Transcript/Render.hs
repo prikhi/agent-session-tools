@@ -19,7 +19,7 @@ module AgentSessionTools.Transcript.Render
     ) where
 
 import Data.Fixed (Centi, Fixed (..), showFixed)
-import Data.List (transpose)
+import Data.List (mapAccumL)
 import Data.Maybe (mapMaybe)
 import Data.Text (Text)
 import Data.Time (UTCTime, defaultTimeLocale, formatTime)
@@ -29,7 +29,7 @@ import Data.Text qualified as T
 
 import AgentSessionTools.Profile.Types (ModelName (..))
 import AgentSessionTools.Render.Conversation (bodyLines)
-import AgentSessionTools.Text (count, plainText, showText)
+import AgentSessionTools.Text (Padding (..), aligned, count, plainText, showText)
 import AgentSessionTools.Transcript.Types
     ( Cost (..)
     , ModelUsage (..)
@@ -71,8 +71,8 @@ renderUsage report =
     T.unlines $
         [verdict]
             <> oneHourWarning
-            <> [layout columns]
-            <> map layout sessionCells
+            <> headingLines
+            <> sessionLines
             <> subagentLines
   where
     priced = mapMaybe (.cost) report.byModel
@@ -98,26 +98,29 @@ renderUsage report =
             <> " one-hour cache-write tokens priced at the five-minute rate"
         | report.cacheWriteOneHour /= 0
         ]
-    subagentLines = "subagents:" : concatMap linesOf report.subagents
-    linesOf subagent = subagentHeading subagent : map (layout . modelCells "  ") subagent.byModel
+    subagentLines = "subagents:" : concat (snd $ mapAccumL subagentBlock afterSession report.subagents)
+    -- A subagent's heading and its own model lines, taken off the front
+    -- of the lines not yet handed out; the rest go on to the next
+    -- subagent.
+    subagentBlock remaining subagent =
+        let (own, rest) = splitAt (length subagent.byModel) remaining
+         in (rest, subagentHeading subagent : own)
     subagentHeading subagent =
         plainText subagent.name.unSubagentName
             <> maybe "" (\description -> " \"" <> plainText description <> "\"") subagent.description
     columns = ["model", "input", "cache write", "cache read", "output", "cost"]
-    -- Every model line's cells, the session's and the subagents', so one
-    -- set of widths aligns them all.
+    -- The heading row, then every model row: the session's, then each
+    -- subagent's.
     rows = columns : (sessionCells <> concatMap subagentCells report.subagents)
     sessionCells = map (modelCells "") report.byModel
     subagentCells subagent = map (modelCells "  ") subagent.byModel
-    widths = map (maximum . map T.length) $ transpose rows
-    -- The first column left-aligned, the counts right-aligned, the last
-    -- cell as it is, two spaces between.
-    layout cells = T.intercalate "  " $ zipWith3 pad [0 :: Int ..] widths cells
-    pad index width cell
-        | index == lastColumn = cell
-        | index == 0 = T.justifyLeft width ' ' cell
-        | otherwise = T.justifyRight width ' ' cell
-    lastColumn = length columns - 1
+    -- One 'aligned' call lays out every row, so one set of widths aligns
+    -- them all: the first column left-aligned, the counts right-aligned,
+    -- the cost as it is. Its lines come back in the rows' order, and the
+    -- two splits cut them back into the heading, the session's lines and
+    -- the subagents' lines.
+    (headingLines, afterHeading) = splitAt 1 $ aligned (PadRight : replicate 4 PadLeft <> [NoPad]) rows
+    (sessionLines, afterSession) = splitAt (length sessionCells) afterHeading
 
 
 -- | The turns report as text. The first line is the verdict: @OK: \<n\>

@@ -6,11 +6,14 @@ line with each control that would break it folded to @?@, bytes decoded
 leniently, bytes decoded strictly as UTF-8 with the offset where they
 stop being UTF-8 ('decodeUtf8Text', for a file the call names whose text
 the tool checks), whether bytes are a binary file's (a NUL in the first
-'binaryWindow' bytes, 'isBinary'), a word quoted for the shell, and
-the one Markdown code-fence rule ('CodeFence', 'fenceOf',
-'closesFence': the CommonMark spec's; a code fence, apart from the
-hlint fences of @.hlint.yaml@). Each has one home here so no module
-spells its own.
+'binaryWindow' bytes, 'isBinary'), a word quoted for the shell, rows of
+cells in aligned columns ('aligned', each column padded as its
+'Padding' says), and the one Markdown code-fence rule ('CodeFence',
+'fenceOf', 'closesFence': the CommonMark spec's; a code fence, apart
+from the hlint fences of @.hlint.yaml@). Each has one home here so no
+module spells its own; 'aligned' is the home of the rows-of-cells form
+alone, and a renderer that pads its columns one by one keeps its own
+padding.
 -}
 module AgentSessionTools.Text
     ( showText
@@ -23,8 +26,9 @@ module AgentSessionTools.Text
     , DecodedText (..)
     , decodeUtf8Text
     , isBinary
-    , binaryWindow
     , quoted
+    , Padding (..)
+    , aligned
     , CodeFence
     , fenceMark
     , fenceInfo
@@ -36,6 +40,7 @@ module AgentSessionTools.Text
 import Control.Monad (guard)
 import Data.ByteString (ByteString)
 import Data.Char (isControl, isDigit)
+import Data.List (transpose)
 import Data.Text (Text)
 import Text.Read (readMaybe)
 
@@ -158,6 +163,34 @@ binaryWindow = 8000
 -- @'/a'\\''b c'@.
 quoted :: Text -> Text
 quoted word = "'" <> T.replace "'" "'\\''" word <> "'"
+
+
+-- | How a column's cells are padded.
+data Padding
+    = -- | Padded on the right to the column's width.
+      PadRight
+    | -- | Padded on the left to the column's width.
+      PadLeft
+    | -- | Left as it is.
+      NoPad
+
+
+-- | Rows in aligned columns: each row becomes one line, its cells joined
+-- by two spaces; each column is as wide as its widest cell, and each
+-- cell is padded as its column's 'Padding' says. A row keeps only as
+-- many cells as there are paddings, the cells after them dropped; a row
+-- shorter than the others ends at its last cell. From the paddings
+-- @[PadRight, PadLeft]@ over the rows @[["a", "1"], ["bb", "10"]]@ the
+-- lines are @a    1@ and @bb  10@.
+aligned :: [Padding] -> [[Text]] -> [Text]
+aligned paddings rows = map layout rows
+  where
+    widths = map (maximum . map T.length) $ transpose rows
+    layout cells = T.intercalate "  " $ zipWith3 pad paddings widths cells
+    pad padding width cell = case padding of
+        PadRight -> T.justifyLeft width ' ' cell
+        PadLeft -> T.justifyRight width ' ' cell
+        NoPad -> cell
 
 
 -- | A Markdown code fence, as the CommonMark spec reads one (0.31.2,

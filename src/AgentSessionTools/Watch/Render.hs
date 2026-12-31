@@ -70,11 +70,13 @@ import AgentSessionTools.Watch.Types
 -- as the longest kind word in the report, each @behind@ item and each
 -- @mergeable@ item reading @CONFLICTING@ followed by its own next line,
 -- @pr update N@ under the profile, and each @merged@ item by @pr finish
--- N@ ('itemNext'). After a wait that ended on its
--- bound, the next command on its own line: @watch [N...] --wait@ on the
--- numbers the call named, under the profile. From a report of one new
--- comment by @example-user@ at 09:10 on pull request 7 titled @Add it@,
--- saying @Done.@, the text is @OK: 1 item on 1 pull request since ...@,
+-- N@ ('itemNext'). After a wait that ended on its bound, the next command
+-- on its own line resumes the same wait: @watch [N...] --wait@ on the
+-- numbers the call named, with the call's @--bound@ and @--wake all@ when
+-- it gave them, under the profile ('watchWaitSetNext'). From a report of
+-- one new comment by @example-user@ at 09:10 on pull request 7 titled
+-- @Add it@, saying @Done.@, the text is @OK: 1 item on 1 pull request
+-- since ...@,
 -- @== #7 Add it@, the comment's line and @    Done.@.
 renderWatch :: Maybe ProfileName -> [PullNumber] -> WaitMode -> WatchReport -> Text
 renderWatch profile numbers mode report = T.unlines $ verdict : concatMap pullLines report.pulls <> nextLines
@@ -207,10 +209,10 @@ summaryWords summary
 
 -- | A body's lines, the body cut at 'bodyCutLength' characters with
 -- @...@ appended to the cut text before it is split into lines, each
--- line through the echoed-text fold; the line ends are stripped (@\\r\\n@
--- to @\\n@) before the count, so a cut never lands on the carriage
--- return of a line end; none for an empty body. From a body of 450
--- characters on one line, the first 400 then @...@.
+-- line through the echoed-text fold; the line ends are normalized (each
+-- @\\r\\n@ to @\\n@, the line ends kept) before the count, so a cut never
+-- lands on the carriage return of a line end; none for an empty body.
+-- From a body of 450 characters on one line, the first 400 then @...@.
 cutLines :: Text -> [Text]
 cutLines body = bodyLines cut
   where

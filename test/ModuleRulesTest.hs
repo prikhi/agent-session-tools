@@ -206,8 +206,9 @@ sizeLimit = 500
 
 -- | The fan-in past which a module is printed for review: more importers
 -- outside its own tree than this, and a change to it reaches most of the
--- program. An estimate, kept at the first measure (the widest module was
--- the shared GitHub types, at 16 importers outside their tree). The line
+-- program. An estimate, set below the widest module's count of importers
+-- when first measured, at the first command line, as 'sizeLimit' was (the
+-- shared GitHub types, at 16 importers outside their tree). The line
 -- 'fanInReport' builds, printed by its test case, names every module
 -- past this limit with its count, for review. Printed, never failed: a
 -- shared type or the exit sum is meant to be imported widely.

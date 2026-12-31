@@ -50,6 +50,7 @@ import AgentSessionTools.Fake
     ( FakeCall (..)
     , FakeCheckout (..)
     , FakeState
+    , GotActivityData (..)
     , ListedOpenPullsFromHeadData (..)
     , ListedWorkflowRunsData (..)
     , RerunReply (..)
@@ -251,7 +252,7 @@ runPullWritesFake = interpret_ $ \case
 runActivityFake :: (FakeState es) => Eff (Activity : es) a -> Eff es a
 runActivityFake = interpret_ $ \case
     GetActivity repository number since -> do
-        held <- answer (GotActivity number since) $ \world ->
+        held <- answer (GotActivity GotActivityData {pull = number, since}) $ \world ->
             case activityFor (repository, number) world of
                 Nothing -> Left $ NotFound $ pullPath repository number
                 Just found -> Right found {comments = within $ cutAtWindow since found.comments}

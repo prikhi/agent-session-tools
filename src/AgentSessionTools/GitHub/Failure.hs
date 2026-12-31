@@ -1,6 +1,8 @@
 {- | Why a request to GitHub failed: the one failure sum every GitHub
 call returns (the design document's Shared types block, its failures;
-'ApiFailure'), the write GitHub rejected that it may wrap
+'ApiFailure'), the refusal of the token or the account that it may wrap
+('Challenge', re-exported from "AgentSessionTools.GitHub.Failure.Challenge"
+with its words), the write GitHub rejected that it may wrap
 ('RejectedWrite': what GitHub said, as typed facts, its codes spelt and
 parsed as the vendor lists them), the problem below HTTP it may wrap
 ('TransportProblem'), the paging problem it may wrap ('PagingProblem'),
@@ -13,6 +15,9 @@ unanswered, so the write may have landed.
 -}
 module AgentSessionTools.GitHub.Failure
     ( ApiFailure (..)
+    , Challenge (..)
+    , ChallengeReply (..)
+    , saidOf
     , RejectedWrite (..)
     , RejectedReason (..)
     , GitHubSaidData (..)
@@ -21,6 +26,8 @@ module AgentSessionTools.GitHub.Failure
     , rejectedCodeName
     , parseRejectedCode
     , describeApiFailure
+    , challengedWords
+    , saidAfter
     , rejectedWords
     , apiFailureExit
     , transientFailure
@@ -39,6 +46,14 @@ import Data.Text (Text)
 import Data.Text qualified as T
 
 import AgentSessionTools.Exit (Exit (..))
+import AgentSessionTools.GitHub.Failure.Challenge
+    ( Challenge (..)
+    , ChallengeReply (..)
+    , challengeLine
+    , challengedWords
+    , saidAfter
+    , saidOf
+    )
 import AgentSessionTools.GitHub.Types (ApiPath, Seconds (..), fromName, renderApiPath)
 import AgentSessionTools.Text (showText)
 
@@ -49,9 +64,12 @@ data ApiFailure
       NotFound ApiPath
     | -- | The wait GitHub asked for.
       RateLimited Seconds
-    | -- | A 401, or a 403 with no rate-limit headers: the token or the
-      -- account.
-      Challenged
+    | -- | GitHub refused the token or the account: a 401, a 403 that is not
+      -- a rate limit as @rateLimitOf@ reads one (no @retry-after@, and no
+      -- remaining budget of zero), or an HTTP 200 whose GraphQL @errors@
+      -- hold at least one typed @FORBIDDEN@ or @INSUFFICIENT_SCOPES@ and
+      -- none typed @RATE_LIMITED@; how GitHub refused, and GitHub's words.
+      Challenged Challenge
     | -- | The status.
       ServerError Int
     | -- | The network gave no reply: why.
@@ -68,7 +86,9 @@ data ApiFailure
     | -- | A paged listing that cannot be trusted to be complete.
       PagingBroken PagingProblem
     | -- | An HTTP 200 whose body carries @errors@ none of which is a
-      -- classified one (not found, forbidden, rate limited): their messages.
+      -- classified one (the refusal of the token or the account,
+      -- @FORBIDDEN@ or @INSUFFICIENT_SCOPES@, 'Challenged'; @NOT_FOUND@,
+      -- 'NotFound'; @RATE_LIMITED@, 'RateLimited'): their messages.
       GraphQLErrors [Text]
     | -- | A write GitHub rejected as it stood (a 409 or a 422 on a request
       -- that writes; a read's 409 or 422 is an 'UnexpectedStatus'): what
@@ -167,7 +187,9 @@ parseRejectedCode = fromName rejectedCodeName
 
 
 -- | One line: what failed, and what to do where there is something to do.
--- A rejected write's line is GitHub's message, then each error's own
+-- A refusal of the token or the account names the reply it came in, then
+-- GitHub's words after @; GitHub said: @ where it gave any
+-- ('challengeLine'). A rejected write's line is GitHub's message, then each error's own
 -- message where it has one, else its code with its field and resource
 -- in words. From a 422 saying @Validation Failed@ with one error of code
 -- @missing_field@ on the field @head@ of @PullRequest@ the line is
@@ -177,7 +199,7 @@ describeApiFailure :: ApiFailure -> Text
 describeApiFailure = \case
     NotFound path -> renderApiPath path <> ": not found"
     RateLimited wait -> "rate limited; try again after " <> showText wait.unSeconds <> " s"
-    Challenged -> "GitHub refused the token or the account (401 or 403); run doctor"
+    Challenged challenge -> challengeLine challenge
     ServerError code -> "server error " <> showText code <> "; retry later"
     NoReply problem -> describeTransportProblem problem
     Undecodable why -> "the reply did not decode: " <> why
@@ -228,7 +250,7 @@ apiFailureExit :: ApiFailure -> Exit
 apiFailureExit = \case
     NotFound _ -> UsageError
     RateLimited _ -> Unreachable
-    Challenged -> Unreachable
+    Challenged _ -> Unreachable
     ServerError _ -> Unreachable
     NoReply _ -> Unreachable
     Undecodable _ -> Unreachable
@@ -266,7 +288,7 @@ transientFailure = \case
         RepeatedLink _ -> False
         NextPageWithoutCursor -> False
     NotFound _ -> False
-    Challenged -> False
+    Challenged _ -> False
     Undecodable _ -> False
     UnexpectedStatus _ -> False
     DownloadFailed _ -> False
@@ -278,9 +300,12 @@ transientFailure = \case
 -- command's exit and its stop line both follow, so the words and the
 -- code never part.
 data WriteFailureClass
-    = -- | GitHub refused the write as it stood; nothing was written: a 401
-      -- or 403 ('Challenged'), a 409 or 422 ('Rejected'), or a mutation
-      -- answered with errors ('GraphQLErrors').
+    = -- | GitHub refused the write as it stood; nothing was written: a 401,
+      -- a 403 that is not a rate limit as @rateLimitOf@ reads one (no
+      -- @retry-after@, and no remaining budget of zero), or a mutation's
+      -- error typed @FORBIDDEN@ or @INSUFFICIENT_SCOPES@ ('Challenged'), a
+      -- 409 or 422 ('Rejected'), or a mutation answered with errors of no
+      -- classified type ('GraphQLErrors').
       WriteRefused
     | -- | GitHub answered before taking the write; nothing was written: the
       -- path not found, a rate limit, or a status the tool does not handle.
@@ -298,7 +323,7 @@ data WriteFailureClass
 writeFailureClass :: ApiFailure -> WriteFailureClass
 writeFailureClass = \case
     Rejected _ -> WriteRefused
-    Challenged -> WriteRefused
+    Challenged _ -> WriteRefused
     GraphQLErrors _ -> WriteRefused
     NotFound _ -> WriteNotTaken
     RateLimited _ -> WriteNotTaken

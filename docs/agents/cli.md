@@ -382,17 +382,23 @@ What a poll of `gate wait` sees, the first row that fits winning:
 
 - Anything that posts has `--dry-run`, which prints the exact requests and
   exits as the real run would before the write: 1 or 3 where the real
-  run would end so, 0 otherwise, a run with nothing to send included
-  (`pr update --dry-run` exits 1 for no merge base or a
-  commit holding a term, and 3 for a refusal: its Writes bullet below);
-  it runs every pre-check first; and it reads its write back,
+  run would end so; a failed read or call by its failure, the exit that
+  failure has in the real run, as the exit table above gives it (6, or
+  2 for what the call named and GitHub or the disk lacks); 0 otherwise,
+  a run with nothing to send included (`pr update --dry-run`'s 1, for
+  no merge base or a commit holding a term, is its Writes bullet's,
+  below); it runs every pre-check first; and it reads its write back,
   because a remote write has no transaction and the read-back is the
   receipt (`pr update`'s push, a write to GitHub through git, reads back
   git's `--porcelain` line for the ref it pushed, its flag saying the ref
   was pushed or up to date, `git-push(1)`, OUTPUT). Checked by the parse-table row of every writer with `--dry-run`
-  added (`checks rerun N JOB --dry-run`), and by the read-back case in the
+  added (`checks rerun N JOB --dry-run`), by the read-back case in the
   writer's tests (`checks rerun` polls the run's attempt after its post;
-  an attempt that has not moved within the bound exits 5).
+  an attempt that has not moved within the bound exits 5), and, for a
+  dry run's failed read, by each writer's error-exit function, through
+  which that read exits as the real run's does, with its enumeration
+  case (`pullErrorExit`, `rerunErrorExit` and `pullUpdateErrorExit`,
+  each mapping a read's failure through `apiFailureExit`).
 - A posting command's pre-checks refuse a private term, the attribution
   trailer and the attribution line: the terms are every profile's plus the
   two built into the tool (`AgentSessionTools.Private`), the same terms
@@ -519,8 +525,9 @@ What a poll of `gate wait` sees, the first row that fits winning:
   three classes, read once (`writeFailureClass` in
   `AgentSessionTools.GitHub.Failure`) for the exit and the stop line
   both. GitHub refused the write (`Rejected`, a 409 or 422;
-  `Challenged`, a 401 or 403; `GraphQLErrors`, a mutation answered with
-  errors): `GitHub refused the write`, exit 3, nothing written; a
+  `Challenged`, a 401 or 403, or a mutation's error typed `FORBIDDEN` or
+  `INSUFFICIENT_SCOPES`; `GraphQLErrors`, a mutation answered with errors
+  of no classified type): `GitHub refused the write`, exit 3, nothing written; a
   rejection's stop says the refusal once, GitHub's status and words as
   the why (`agent-session-tools: pr open: GitHub refused the write
   (GitHub); a 422: Validation Failed; <each error's words>.`). GitHub

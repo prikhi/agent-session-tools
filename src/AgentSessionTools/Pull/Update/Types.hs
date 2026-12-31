@@ -95,7 +95,7 @@ data PullUpdateReport = PullUpdateReport
     -- ^ Whether it merged and pushed, or reported under @--dry-run@.
     , pulls :: [PullUpdated]
     -- ^ One entry per pull request, in number order; none when no number
-    -- was given and the signed-in user has no open pull request here.
+    -- was given and the logged-in user has no open pull request here.
     }
     deriving stock (Eq, Show, Generic)
 

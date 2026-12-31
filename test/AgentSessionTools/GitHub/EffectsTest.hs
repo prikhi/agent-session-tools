@@ -32,6 +32,7 @@ import Data.Text qualified as T
 import AgentSessionTools.Assert (assertContains, assertRight)
 import AgentSessionTools.Build
     ( branch
+    , challenged
     , codedError
     , fullSha
     , login
@@ -47,6 +48,7 @@ import AgentSessionTools.Clock (Clock)
 import AgentSessionTools.Fake
     ( FakeCall (..)
     , FakeCheckout (..)
+    , GotActivityData (..)
     , ListedOpenPullsFromHeadData (..)
     , ListedWorkflowRunsData (..)
     , World (..)
@@ -567,9 +569,9 @@ tests =
                 real @?= onFake
                 map (fmap (length . (.comments))) real @?= [Right 6, Right 3, Left $ NotFound $ pullPath repository $ PullNumber 13]
                 calls
-                    @?= [ GotActivity (PullNumber 102190) fixtureStart
-                        , GotActivity (PullNumber 102190) window
-                        , GotActivity (PullNumber 13) fixtureStart
+                    @?= [ GotActivity GotActivityData {pull = PullNumber 102190, since = fixtureStart}
+                        , GotActivity GotActivityData {pull = PullNumber 102190, since = window}
+                        , GotActivity GotActivityData {pull = PullNumber 13, since = fixtureStart}
                         ]
                 length seen @?= 3 * getActivityRequests
         , testCase
@@ -868,7 +870,7 @@ tests =
                 length seen @?= 2 * rerunJobRequests
                 map (.body) seen @?= ["{}", "{}"]
         , testCase "a blocked world fails every GitHub call with its failure, the calls logged in order" $ do
-            let world = emptyWorld {blockedBy = Just Challenged}
+            let world = emptyWorld {blockedBy = Just challenged}
                 program
                     :: (Pulls :> es, Activity :> es, Runs :> es, RunWrites :> es, PullWrites :> es)
                     => Eff es [Either ApiFailure ()]
@@ -908,7 +910,7 @@ tests =
                     , PostedPull (branch "topic")
                     , PostedReady (summaryWith 1 "example-user" Open Draft (utc 1 0)).nodeId
                     , ReplacedBody (PullNumber 1)
-                    , GotActivity (PullNumber 1) fixtureStart
+                    , GotActivity GotActivityData {pull = PullNumber 1, since = fixtureStart}
                     , GotConversation (PullNumber 1)
                     , GotChecks (PullNumber 1)
                     , GotJob (JobId 1)
@@ -919,7 +921,7 @@ tests =
                     , PostedRerun (JobId 1)
                     ]
             fake world (runPullsFake $ runActivityFake $ runRunsFake $ runRunWritesFake $ runPullWritesFake program)
-                @?= (replicate 16 (Left Challenged), calls)
+                @?= (replicate 16 (Left challenged), calls)
         ]
 
 

@@ -37,6 +37,7 @@ import AgentSessionTools.Assert
     )
 import AgentSessionTools.Build
     ( branch
+    , challenged
     , code3
     , codedError
     , demo
@@ -53,7 +54,6 @@ import AgentSessionTools.Build
     , scratchPattern
     , supervisorIdentity
     , term
-    , utc
     )
 import AgentSessionTools.Checks.Failure
     ( AlreadyRerunData (..)
@@ -81,8 +81,7 @@ import AgentSessionTools.Doctor
     )
 import AgentSessionTools.Files (FileFailure (..), FileProblem (..))
 import AgentSessionTools.Gate
-    ( Exited (..)
-    , Forgotten (..)
+    ( Forgotten (..)
     , GateError (..)
     , GateErrorKind (..)
     , GateLogReport (..)
@@ -117,6 +116,8 @@ import AgentSessionTools.GitHub.Checks (CheckName (..), JobName (..), RunAttempt
 import AgentSessionTools.GitHub.Effect.Pulls (pullPath)
 import AgentSessionTools.GitHub.Failure
     ( ApiFailure (..)
+    , Challenge (..)
+    , ChallengeReply (..)
     , PagingProblem (..)
     , RejectedCode (..)
     , RejectedError (..)
@@ -189,8 +190,8 @@ import AgentSessionTools.Render
     , namedGateRefusalStop
     , profileStop
     , psStop
-    , pullBodyRefusalStop
-    , pullOpenRefusalStop
+    , pullBodyRefusalStops
+    , pullOpenRefusalStops
     , pullReadyRefusalStop
     , pullStop
     , renderDoctor
@@ -322,13 +323,16 @@ reportTests =
             <> " the next command keeps every character, so it runs as it is"
         )
         $ do
-            let noted = DoctorLine StateDirWritable Local (Milliseconds 0) Ok (Just "/state/a\rb")
+            -- A carriage return and a colour escape in the note: each control is shown as ?, so the ESC does not
+            -- reach the output.
+            let noted = DoctorLine StateDirWritable Local (Milliseconds 0) Ok (Just "/state/a\rb\ESC[0m")
+                -- A carriage return and a newline in the dir: the reason shows each as ?, the next command keeps both.
                 refused =
                     DoctorLine
                         GateLogDirWritable
                         Local
                         (Milliseconds 0)
-                        (Broken $ DoctorFailure (DirNotWritable "/tmp/a\rb") (NextCommand "chmod u+wx '/tmp/a\rb'"))
+                        (Broken $ DoctorFailure (DirNotWritable "/tmp/a\r\nb") (NextCommand "chmod u+wx '/tmp/a\r\nb'"))
                         Nothing
                 unmatched =
                     DoctorLine
@@ -347,15 +351,21 @@ reportTests =
                         Nothing
                 exitedData = ProgramExitedData {program = "gh", code = code3, line = "\ESC[31mboom"}
                 next = NextCommand "agent-session-tools doctor"
-                text = renderDoctor $ DoctorReport [noted, refused, unmatched, exited]
-            -- The next command keeps its carriage return, so the verdict line alone is asserted ASCII.
-            assertVerdictAscii text
+                text = renderDoctor $ DoctorReport [noted, unmatched, exited]
+                refusedText = renderDoctor $ DoctorReport [refused]
             map detailOf (drop 1 $ T.lines text)
-                @?= [ "/state/a?b"
-                    , "not writable: /tmp/a?b; next: chmod u+wx '/tmp/a\rb'"
+                @?= [ "/state/a?b?[0m"
                     , "no profile matches origin git@example.com:a?b.git; next: agent-session-tools doctor"
                     , "gh --version exited 3: ?[31mboom; next: agent-session-tools doctor"
                     ]
+            -- The next command's newline splits its line where it prints, so the refused line is read from after
+            -- its cost column to the text's end: the detail, the next command whole and the line end after it.
+            detailOf refusedText @?= "not writable: /tmp/a??b; next: chmod u+wx '/tmp/a\r\nb'\n"
+            -- Every line of text (the note, the origin and the program lines) is folded whole, so it is asserted
+            -- plain ASCII; the next command in refusedText keeps its controls, so only its verdict line is
+            -- asserted ASCII.
+            assertPlainAscii text
+            assertVerdictAscii refusedText
     , testCase "scan: the verdict first, then one line per hit: its kind, its site and the term as configured" $ do
         let text = renderScan hits
         assertPlainAscii text
@@ -485,9 +495,10 @@ reportTests =
                 , "allowed pkg/a.cabal, pkg/b.cabal, docs/a-long-file-name.md  me@example.org  1 hit"
                 ]
     , testCase
-        ( "scan: with no merge base the verdict ends with the clause naming the ref, under OK and FAIL and with a"
-            <> " scratch file, the marker decided by the hits and the scratch files as with a merge base; a branch"
-            <> " base's fetch is the last line, after the allowed lines"
+        ( "scan: with no merge base the verdict ends with the clause naming the ref and, when the scratch check"
+            <> " ran, with \"and every file of HEAD counted as added\" after it, under OK and FAIL and with a scratch"
+            <> " file, the marker decided by the hits and the scratch files as with a merge base; a branch base's"
+            <> " fetch is the last line, after the allowed lines"
         )
         $ do
             let clause ref =
@@ -528,7 +539,7 @@ reportTests =
             fetch = Just $ fetchBaseNext root base
             missing = MergeBaseMissingData {ref = BaseRef "x", scratchCheck = NoScratchPattern, fetch}
             scanText = renderScan hits {mergeBase = MergeBaseMissing missing}
-            openText = renderStops $ pullOpenRefusalStop "pr open" Nothing "/b.md" root $ NoMergeBase base :| []
+            openText = renderStops $ pullOpenRefusalStops "pr open" Nothing "/b.md" root $ NoMergeBase base :| []
             expected =
                 "next: git -C '/w/it'\\''s here' fetch --deepen=2147483647 origin"
                     <> " '+refs/heads/it'\\''s:refs/remotes/origin/it'\\''s'"
@@ -573,16 +584,20 @@ reportTests =
 gateReportTests :: [TestTree]
 gateReportTests =
     [ testCase "launched: one line with the command's pid and the log; a clean tree adds nothing" $ do
-        let clean = renderLaunched exited
+        let clean = renderLaunched launched
         assertPlainAscii clean
         clean @?= "launched demo pid=8 log=/tmp/agent-session-tools/example/-srv-example-repo/demo.log\n"
-    , testCase "launched: a dirty tree adds WARN with the row count, then one row per path in git's short form" $ do
-        let dirty = renderLaunched exited {tree = Dirty [modifiedRow, renamedRow]}
-        assertVerdictAscii dirty
-        drop 1 (T.lines dirty) @?= ["WARN dirty tree: 2 rows", " M src/a.hs", "R  new.hs (from old.hs)"]
+    , testCase
+        ( "launched: a dirty tree adds WARN with the row count, then one row per path, its status letters git's"
+            <> " and a renamed row ending with the tool's (from OLD) suffix"
+        )
+        $ do
+            let dirty = renderLaunched launched {tree = Dirty [modifiedRow, renamedRow]}
+            assertVerdictAscii dirty
+            drop 1 (T.lines dirty) @?= ["WARN dirty tree: 2 rows", " M src/a.hs", "R  new.hs (from old.hs)"]
     , testCase "launched: twelve dirty rows show ten and how many more; ten rows show all ten and no more line" $ do
-        let twelve = renderLaunched exited {tree = Dirty $ map numberedRow [1 .. 12]}
-            ten = renderLaunched exited {tree = Dirty $ map numberedRow [1 .. 10]}
+        let twelve = renderLaunched launched {tree = Dirty $ map numberedRow [1 .. 12]}
+            ten = renderLaunched launched {tree = Dirty $ map numberedRow [1 .. 10]}
         assertEqual "twelve rows" (["WARN dirty tree: 12 rows"] <> map numberedLine [1 .. 10] <> ["... and 2 more"]) $
             drop 1 (T.lines twelve)
         assertEqual "ten rows" (["WARN dirty tree: 10 rows"] <> map numberedLine [1 .. 10]) $ drop 1 (T.lines ten)
@@ -614,13 +629,15 @@ gateReportTests =
         mapM_
             (\liveness -> assertPlainAscii $ renderGateStatus $ GateStatusReport [GateStatusLine demo liveness ""])
             everyLiveness
-    , testCase "status: OK with the count when none runs or failed; WARN when any runs; FAIL when any failed" $ do
-        assertEqual "no gates" "OK: no gates\n" $ renderGateStatus $ GateStatusReport []
-        assertEqual "one passed" "OK: 1 gate" $ verdictOf [Passed]
-        assertEqual "two passed" "OK: 2 gates" $ verdictOf [Passed, Passed]
-        assertEqual "one failed" "FAIL: 1 of 2 failed" $ verdictOf [Passed, Failed code3]
-        assertEqual "one vanished" "FAIL: 1 of 2 failed" $ verdictOf [Passed, Vanished]
-        assertEqual "running outranks failed" "WARN: 1 of 3 running" $ verdictOf [Passed, Failed code3, Running]
+    , testCase
+        "status: OK with the count when none runs or failed; WARN when any runs; FAIL when any failed and none runs"
+        $ do
+            assertEqual "no gates" "OK: no gates\n" $ renderGateStatus $ GateStatusReport []
+            assertEqual "one passed" "OK: 1 gate" $ verdictOf [Passed]
+            assertEqual "two passed" "OK: 2 gates" $ verdictOf [Passed, Passed]
+            assertEqual "one failed" "FAIL: 1 of 2 failed" $ verdictOf [Passed, Failed code3]
+            assertEqual "one vanished" "FAIL: 1 of 2 failed" $ verdictOf [Passed, Vanished]
+            assertEqual "running outranks failed" "WARN: 1 of 3 running" $ verdictOf [Passed, Failed code3, Running]
     , testCase "log: the text as it is" $
         renderGateLog GateLogReport {name = demo, logPath = "/tmp/demo.log", text = "# header\nout\nEXIT=0\n"}
             @?= "# header\nout\nEXIT=0\n"
@@ -638,7 +655,7 @@ gateReportTests =
             tail' = renderWaited Nothing $ waitedWith Passed [echoed]
             status = renderGateStatus $ GateStatusReport [GateStatusLine demo Passed echoed]
             logText = renderGateLog GateLogReport {name = demo, logPath = "/tmp/demo.log", text = echoed <> "\n"}
-            dirty = renderLaunched exited {tree = Dirty [rowAt $ T.unpack echoed]}
+            dirty = renderLaunched launched {tree = Dirty [rowAt $ T.unpack echoed]}
             argv =
                 renderPs listing {processes = [RunningProcess supervisorIdentity (Argv (T.unpack bullet) [accent]) []]}
         -- The verdict, the tool's own line, stays ASCII; the echoed line keeps its characters.
@@ -662,7 +679,7 @@ gateReportTests =
                 tail' = renderWaited Nothing $ waitedWith Passed [control]
                 status = renderGateStatus $ GateStatusReport [GateStatusLine demo Passed control]
                 logText = renderGateLog GateLogReport {name = demo, logPath = "/tmp/demo.log", text = control <> "\n"}
-                dirty = renderLaunched exited {tree = Dirty [rowAt $ T.unpack control]}
+                dirty = renderLaunched launched {tree = Dirty [rowAt $ T.unpack control]}
                 argv = renderPs listing {processes = [RunningProcess supervisorIdentity (Argv "sh" [control]) []]}
             mapM_ assertVerdictAscii [tail', status, dirty, argv]
             assertEqual "the tail" (Just folded) $ List.find (== folded) $ T.lines tail'
@@ -675,7 +692,7 @@ gateReportTests =
             folded = "a?b" :: Text
             tail' = renderWaited Nothing $ waitedWith Passed [broken]
             status = renderGateStatus $ GateStatusReport [GateStatusLine demo Passed broken]
-            dirty = renderLaunched exited {tree = Dirty [rowAt $ T.unpack broken]}
+            dirty = renderLaunched launched {tree = Dirty [rowAt $ T.unpack broken]}
             argv = renderPs listing {processes = [RunningProcess supervisorIdentity (Argv "sh" ["-c", broken]) []]}
         T.lines tail' @?= ["OK: demo passed after 12 s", folded]
         T.lines status @?= ["OK: 1 gate", "OK  demo  passed  " <> folded]
@@ -688,7 +705,6 @@ gateReportTests =
         drop 1 (T.lines $ renderForgotten Forgotten {name = demo, removed = [path]}) @?= ["removed " <> folded]
     ]
   where
-    exited = launched {exited = Just Exited {at = utc 8 1, code = 3}}
     render liveness = renderWaited Nothing $ waitedWith liveness ["hello", "EXIT=3"]
     waitedWith liveness logTail = Waited {name = demo, liveness, elapsed = Seconds 12, logTail}
     verdictOf livenesses =
@@ -769,36 +785,42 @@ stopTests =
                 , "a subagent's jsonl could not be read"
                 , "a subagent's meta file could not be read"
                 ]
-    , testCase "a carriage return in a stop's what, path or why becomes ?; the next line is exact" $
+    , testCase
+        ( "a carriage return or a newline in a stop's what, path or why becomes ?; the next command is pinned"
+            <> " exact, its newline splitting it where it prints"
+        )
+        $
         -- Echoed text reaches all three: a profile name as typed, a path, git's
-        -- own line. The line stays one; the next command is not folded, since
-        -- it runs as is, its path quoted whole. One assertion over the four, so
-        -- a failure shows every line.
+        -- own line. The stop line stays one; the next command is not folded,
+        -- since it runs as is, its path quoted whole, so the last path's
+        -- newline splits its next line where it prints. Each stop's whole text
+        -- is pinned, in one assertion over the four, so a failure shows every
+        -- line.
         map
-            (T.lines . renderStop)
+            renderStop
             [ profileStop "doctor" $ ProfileNotFound brokenName
             , checkoutStop "ps" "/tmp/a\rb" notARepository
             , NE.head $ scanStops $ ScanGitFailed $ gitPrinted "fatal: not a\rrepository"
-            , gateErrorStop "gate launch" Nothing $ GateError "/a\rb" NotRemoved
+            , gateErrorStop "gate launch" Nothing $ GateError "/a\r\nb" NotRemoved
             ]
-            @?= [
+            @?= [ T.unlines
                     [ "agent-session-tools: doctor: no profile named x?y (/p); name a .toml file in the directory,"
                         <> " without the extension."
                     ]
-                ,
+                , T.unlines
                     [ "agent-session-tools: ps: the checkout could not be read (/tmp/a?b); git exited 128 finding"
                         <> " the checkout root: fatal: not a repository."
                     , "next: agent-session-tools doctor"
                     ]
-                ,
+                , T.unlines
                     [ "agent-session-tools: scan: git could not answer (the checkout); git printed something"
                         <> " unexpected finding the checkout root: fatal: not a?repository."
                     , "next: agent-session-tools doctor"
                     ]
-                ,
-                    [ "agent-session-tools: gate launch: the file is still there after its removal (/a?b);"
+                , T.unlines
+                    [ "agent-session-tools: gate launch: the file is still there after its removal (/a??b);"
                         <> " remove it by hand."
-                    , "next: rm -f '/a\rb'"
+                    , "next: rm -f '/a\r\nb'"
                     ]
                 ]
     , testCase "every stop builder's own words are ASCII and in the form, name the command and say what it found" $
@@ -919,7 +941,9 @@ stopTests =
         let table =
                 [ (NotFound $ pullPath repository $ PullNumber 8, Nothing)
                 , (RateLimited $ Seconds 9, Nothing)
-                , (Challenged, Just "next: agent-session-tools doctor")
+                , (challenged, Just "next: agent-session-tools doctor")
+                , (refusedIn Unauthorized Nothing, Just "next: agent-session-tools doctor")
+                , (refusedIn GraphQLForbidden Nothing, Just "next: agent-session-tools doctor")
                 , (ServerError 502, Nothing)
                 , (NoReply ConnectionRefused, Nothing)
                 , (Undecodable "field", Nothing)
@@ -939,14 +963,15 @@ stopTests =
             )
             table
     , testCase "threads: the next command carries --profile NAME quoted, so a name with a space runs as is" $ do
-        T.lines (renderStop $ threadsStopOf (Just $ ProfileName "my profile") Challenged)
+        T.lines (renderStop $ threadsStopOf (Just $ ProfileName "my profile") challenged)
             @?= [ "agent-session-tools: threads: the conversation could not be read (GitHub); "
-                    <> "GitHub refused the token or the account (401 or 403); run doctor."
+                    <> "GitHub refused the token or the account (403); GitHub said: Resource not accessible by "
+                    <> "personal access token."
                 , "next: agent-session-tools --profile 'my profile' doctor"
                 ]
         assertContains "next: agent-session-tools --profile 'example' doctor\n" $
             renderStop $
-                threadsStopOf exampleProfile Challenged
+                threadsStopOf exampleProfile challenged
     , testCase "checks: the next commands of the refusals carry the profile and the job quoted; two have none" $ do
         let nextOf refusal =
                 List.find (T.isPrefixOf "next:") $
@@ -1021,32 +1046,88 @@ stopTests =
             assertContains "next: agent-session-tools doctor\n" $
                 renderStop $
                     checksStatusStop Nothing $
-                        StatusRead Challenged
-    , testCase "checks: a post GitHub refused names the refusal of the write and checks status next, never doctor" $ do
-        let refused = renderStop $ checksRerunStop Nothing (PullNumber 7) $ RerunPostFailed Challenged
-        -- The why names the two refusals the endpoint's documentation lists (a 403 alone), and no other reason.
-        assertContains
-            "GitHub refused the rerun (403) (GitHub); the token lacks the scope, or the run cannot be re-run.\n"
-            refused
-        assertContains "next: agent-session-tools checks status 7\n" refused
-        assertNotContains "doctor" refused
-        -- A write's 422 is typed Rejected by the classifier now; an UnexpectedStatus is a post that could not be made.
-        let unprocessable = renderStop $ checksRerunStop Nothing (PullNumber 7) $ RerunPostFailed $ UnexpectedStatus 422
-        assertContains "the rerun could not be posted (GitHub); unexpected status 422" unprocessable
-        assertNotContains "next:" unprocessable
-        assertContains "next: agent-session-tools doctor\n" $
-            renderStop $
-                checksRerunStop Nothing (PullNumber 7) $
-                    RerunReadFailed Challenged
-        let unwritten =
+                        StatusRead challenged
+    , testCase
+        ( "checks: a post GitHub refused with a 403 says the refusal once, GitHub's words ending the why where it"
+            <> " gave any, checks status next, never doctor; a refused read names doctor next; a post that could"
+            <> " not be made (an unexpected 422) and a record left unwritten after the post print no next line"
+        )
+        $ do
+            let refused =
+                    renderStop $
+                        checksRerunStop Nothing (PullNumber 7) $
+                            RerunPostFailed $
+                                refusedIn Forbidden Nothing
+                refusedWhat = "agent-session-tools: checks rerun: GitHub refused the rerun (GitHub); "
+            -- Without words, the why is the reply and the two refusals the job rerun post's page lists for a
+            -- 403, and no other reason.
+            T.lines refused
+                @?= [ refusedWhat <> "a 403, the token lacks the scope, or the run cannot be re-run."
+                    , "next: agent-session-tools checks status 7"
+                    ]
+            assertNotContains "doctor" refused
+            -- GitHub's words, where the 403 carried any, end the why, marked off as GitHub's.
+            let saying =
+                    renderStop $
+                        checksRerunStop Nothing (PullNumber 7) $
+                            RerunPostFailed $
+                                refusedIn Forbidden $
+                                    Just "Resource not accessible by personal access token"
+            T.lines saying
+                @?= [ refusedWhat
+                        <> "a 403, the token lacks the scope, or the run cannot be re-run; GitHub said: Resource not"
+                        <> " accessible by personal access token."
+                    , "next: agent-session-tools checks status 7"
+                    ]
+            assertNotContains "doctor" saying
+            -- A write's 422 is typed Rejected by the classifier now; an UnexpectedStatus is a post that could not
+            -- be made.
+            let unprocessable =
+                    renderStop $ checksRerunStop Nothing (PullNumber 7) $ RerunPostFailed $ UnexpectedStatus 422
+            assertContains "the rerun could not be posted (GitHub); unexpected status 422" unprocessable
+            assertNotContains "next:" unprocessable
+            assertContains "next: agent-session-tools doctor\n" $
                 renderStop $
                     checksRerunStop Nothing (PullNumber 7) $
-                        RerunRecordUnwritten $
-                            StateFailure "/s/checks/7.json" $
-                                StateUnwritable NoPermission
-        assertContains "the rerun posted, and its record could not be written (/s/checks/7.json)" unwritten
-        assertContains "a second rerun of the job would stack on it" unwritten
-        assertNotContains "next:" unwritten
+                        RerunReadFailed challenged
+            let unwritten =
+                    renderStop $
+                        checksRerunStop Nothing (PullNumber 7) $
+                            RerunRecordUnwritten $
+                                StateFailure "/s/checks/7.json" $
+                                    StateUnwritable NoPermission
+            assertContains "the rerun posted, and its record could not be written (/s/checks/7.json)" unwritten
+            assertContains "a second rerun of the job would stack on it" unwritten
+            assertNotContains "next:" unwritten
+    , testCase
+        ( "checks: a post GitHub refused with a 401 says the refusal once, the token not accepted and GitHub's"
+            <> " words its why, doctor next; a GraphQL refusal, which no REST post gets, is pinned so every reply"
+            <> " is covered"
+        )
+        $ do
+            let refusedWhat = "agent-session-tools: checks rerun: GitHub refused the rerun (GitHub); "
+                unauthorized =
+                    renderStop $
+                        checksRerunStop exampleProfile (PullNumber 7) $
+                            RerunPostFailed $
+                                refusedIn Unauthorized $
+                                    Just "Bad credentials"
+            T.lines unauthorized
+                @?= [ refusedWhat <> "a 401, the token was not accepted; GitHub said: Bad credentials."
+                    , "next: agent-session-tools --profile 'example' doctor"
+                    ]
+            assertNotContains "checks status" unauthorized
+            assertNotContains "(403)" unauthorized
+            -- No REST post gets a GraphQL refusal; its stop is pinned so the sum is covered whole.
+            let graphQL =
+                    renderStop $
+                        checksRerunStop Nothing (PullNumber 7) $
+                            RerunPostFailed $
+                                refusedIn GraphQLForbidden Nothing
+            T.lines graphQL
+                @?= [ refusedWhat <> "a GraphQL error typed FORBIDDEN or INSUFFICIENT_SCOPES."
+                    , "next: agent-session-tools doctor"
+                    ]
     , testCase "checks: a rerun GitHub rejected (a 422, Rejected) names the rejection, checks status next" $ do
         let rejectedRerun =
                 renderStop $ checksRerunStop Nothing (PullNumber 7) $ RerunPostFailed $ Rejected topicRejected
@@ -1119,7 +1200,7 @@ stopTests =
                     textRefused InTitle (PrivateTermFound hit7)
                         :| [BranchNotPushed notPushed, PullAlreadyOpen $ alreadyOpen6 BodySaved]
                 stopLines =
-                    NE.toList $ renderStop <$> pullOpenRefusalStop "pr open" exampleProfile "/b.md" "/w/repo" refusals
+                    NE.toList $ renderStop <$> pullOpenRefusalStops "pr open" exampleProfile "/b.md" "/w/repo" refusals
             length stopLines @?= 3
             map (length . T.lines) stopLines @?= [1, 1, 2]
             assertEqual "the next line" (Just "next: agent-session-tools --profile 'example' pr body 6 '/b.md'") $
@@ -1130,14 +1211,14 @@ stopTests =
             -- No body of the open pull request saved here: --current is the next command, not FILE.
             assertLastLine "next: agent-session-tools --profile 'example' pr body 6 --current" $
                 renderStops $
-                    pullOpenRefusalStop "pr open" exampleProfile "/b.md" "/w/repo" $
+                    pullOpenRefusalStops "pr open" exampleProfile "/b.md" "/w/repo" $
                         PullAlreadyOpen (alreadyOpen6 NoBodySaved) :| []
             -- A scratch file among the refusals: the next line removes every scratch file from the index, in
             -- order, each path and the root quoted, each path read literally (a name holding * or [ names no
             -- other file), and it wins over the already-open refusal's next command.
             let scratchAdded path = ScratchFileAdded ScratchFile {path, matchedBy = scratchPattern "*.txt"}
                 scratchStops =
-                    pullOpenRefusalStop "pr open" exampleProfile "/b.md" "/w/my repo" $
+                    pullOpenRefusalStops "pr open" exampleProfile "/b.md" "/w/my repo" $
                         scratchAdded "msg.txt"
                             :| [PullAlreadyOpen $ alreadyOpen6 BodySaved, scratchAdded "it's.txt"]
                             <> [scratchAdded "*.patch", scratchAdded "a[1].patch"]
@@ -1155,7 +1236,7 @@ stopTests =
             -- shallow clone, in the root, the base only inside the quoted refspec, which begins with +, so one
             -- beginning with - is no option; and it wins over the already-open refusal's next command.
             let fetchStops =
-                    pullOpenRefusalStop "pr open" exampleProfile "/b.md" "/w/my repo" $
+                    pullOpenRefusalStops "pr open" exampleProfile "/b.md" "/w/my repo" $
                         PullAlreadyOpen (alreadyOpen6 BodySaved) :| [NoMergeBase $ branch "-x"]
             assertLastLine
                 ( "next: git -C '/w/my repo' fetch --deepen=2147483647 origin"
@@ -1170,20 +1251,20 @@ stopTests =
             -- A detached HEAD alone names no next line.
             assertNotContains "next:" $
                 renderStops $
-                    pullOpenRefusalStop "pr open" Nothing "/b.md" "/w/repo" $
+                    pullOpenRefusalStops "pr open" Nothing "/b.md" "/w/repo" $
                         HeadDetached aSha :| []
             -- The body's state refusals name --current next, each alone; a text refusal alone names none.
             assertLastLine "next: agent-session-tools pr body 7 --current" $
                 renderStops $
-                    pullBodyRefusalStop "pr body" Nothing (PullNumber 7) "/b.md" $
+                    pullBodyRefusalStops "pr body" Nothing (PullNumber 7) "/b.md" $
                         BodyTextRefused (textRefusedData InBody $ NotUtf8 0) :| [BodyNeverRead]
             assertLastLine "next: agent-session-tools pr body 7 --current" $
                 renderStops $
-                    pullBodyRefusalStop "pr body" Nothing (PullNumber 7) "/b.md" $
+                    pullBodyRefusalStops "pr body" Nothing (PullNumber 7) "/b.md" $
                         BodyMovedSinceRead :| []
             assertNotContains "next:" $
                 renderStops $
-                    pullBodyRefusalStop "pr body" Nothing (PullNumber 7) "/b.md" $
+                    pullBodyRefusalStops "pr body" Nothing (PullNumber 7) "/b.md" $
                         BodyTextRefused (textRefusedData InBody $ NotUtf8 0) :| [BodyEmpty]
             -- git's failure names doctor under the run's profile, as the GitHub failures do.
             assertContains "next: agent-session-tools --profile 'example' doctor\n" $
@@ -1202,7 +1283,7 @@ stopTests =
                                 StateUndecodable "x"
     , testCase "pr: renderStops over three stops is each stop's line in order, the next line last and once" $ do
         let stops =
-                pullOpenRefusalStop "pr open" exampleProfile "/b.md" "/w/repo" $
+                pullOpenRefusalStops "pr open" exampleProfile "/b.md" "/w/repo" $
                     textRefused InTitle (PrivateTermFound hit7)
                         :| [BranchNotPushed notPushed, PullAlreadyOpen $ alreadyOpen6 BodySaved]
             text = renderStops stops
@@ -1245,9 +1326,10 @@ stopTests =
             )
             (zip everyRefusal fragments)
     , testCase "watch: the failed read named; a refused token names doctor; an undecodable state names rm -f" $ do
-        T.lines (renderStop $ watchStop exampleProfile $ OpenPullsUnlisted Challenged)
+        T.lines (renderStop $ watchStop exampleProfile $ OpenPullsUnlisted challenged)
             @?= [ "agent-session-tools: watch: your open pull requests could not be listed (GitHub); "
-                    <> "GitHub refused the token or the account (401 or 403); run doctor."
+                    <> "GitHub refused the token or the account (403); GitHub said: Resource not accessible by "
+                    <> "personal access token."
                 , "next: agent-session-tools --profile 'example' doctor"
                 ]
         let unread = watchStop Nothing $ ActivityUnread unread8
@@ -1329,6 +1411,8 @@ stopTests =
     doctorNext = Just $ NextCommand "agent-session-tools doctor"
     exampleProfile = Just $ ProfileName "example"
     threadsStopOf profile failure = threadsStop profile $ ConversationUnread failure
+    -- A refusal of the token in the reply given, with GitHub's words or none.
+    refusedIn how said = Challenged Challenge {how, said}
     shardJob = JobName "Build (fast, p0:2)"
     attemptsMoved = AttemptMovedData {classifiedAttempt = RunAttempt 1, currentAttempt = RunAttempt 2}
     missingPull = NotFound $ pullPath repository $ PullNumber 8
@@ -1403,8 +1487,8 @@ stopTests =
         , StopCase (tokenStop "watch" GhNotInstalled) "watch" "no token"
         , StopCase (tokenStop "watch" $ GhNoToken 1) "watch" "no token"
         , StopCase (tokenStop "watch" $ GhNotStarted "why") "watch" "no token"
-        , StopCase (threadsStopOf exampleProfile Challenged) "threads" "the conversation could not be read"
-        , StopCase (threadsStopOf Nothing Challenged) "threads" "run doctor"
+        , StopCase (threadsStopOf exampleProfile challenged) "threads" "the conversation could not be read"
+        , StopCase (threadsStopOf Nothing challenged) "threads" "GitHub said: Resource not accessible"
         , StopCase (threadsStopOf Nothing missingPull) "threads" "/pulls/8: not found"
         , StopCase (threadsStopOf Nothing $ GraphQLErrors ["x."]) "threads" "GraphQL errors: x"
         , StopCase
@@ -1429,15 +1513,21 @@ stopTests =
         , supervisorStop (LogUnappendable $ FileFailure "/l" DiskFull) "the log could not be appended to"
         , supervisorStop (CommandNotStarted $ ProgramNotFound "x") "the command could not be started"
         , supervisorStop (RecordUnwritable unwritable) "the record could not be written"
-        , StopCase (checksStatusStop Nothing $ StatusRead Challenged) "checks status" "the checks could not be read"
+        , StopCase (checksStatusStop Nothing $ StatusRead challenged) "checks status" "the checks could not be read"
         , StopCase (checksStatusStop Nothing $ StatusRead missingPull) "checks status" "/pulls/8: not found"
         , classifyCase (ClassifyReadFailed $ RateLimited $ Seconds 9) "GitHub could not be read"
         , classifyCase (ClassifyStateUnusable unwritable) "the state file could not be used"
         , classifyCase (ClassifyJobNotOnRollup shardJob) "the job named Build (fast, p0:2) is on no entry of the head's"
         , classifyCase (ClassifyJobNotRed $ CheckName "check") "the job named check is not red"
         , classifyCase (ClassifyNoJobBehind $ CheckName "deploy-approval") "deploy-approval has no workflow job"
-        , rerunCase (RerunReadFailed Challenged) "GitHub could not be read"
-        , rerunCase (RerunPostFailed Challenged) "GitHub refused the rerun (403)"
+        , rerunCase (RerunReadFailed challenged) "GitHub could not be read"
+        , rerunCase (RerunPostFailed challenged) "the rerun (GitHub); a 403, the token lacks the scope"
+        , rerunCase
+            (RerunPostFailed $ refusedIn Unauthorized Nothing)
+            "the rerun (GitHub); a 401, the token was not accepted"
+        , rerunCase
+            (RerunPostFailed $ refusedIn GraphQLForbidden Nothing)
+            "the rerun (GitHub); a GraphQL error typed FORBIDDEN or INSUFFICIENT"
         , rerunCase (RerunPostFailed $ Rejected topicRejected) "GitHub refused the rerun (GitHub); a 422: Validation"
         , rerunCase (RerunPostFailed $ UnexpectedStatus 422) "the rerun could not be posted (GitHub); unexpected"
         , rerunCase (RerunPostFailed $ ServerError 502) "the rerun could not be posted"
@@ -1452,7 +1542,7 @@ stopTests =
         , refusalCase (ClassForbids ForbidsOurs) "is Ours"
         , refusalCase (ClassForbids ForbidsBaseRed) "is BaseRed"
         , refusalCase (ClassForbids $ ForbidsUndecided NoLog) "is Undecided: no log"
-        , StopCase (watchStop exampleProfile $ OpenPullsUnlisted Challenged) "watch" "could not be listed"
+        , StopCase (watchStop exampleProfile $ OpenPullsUnlisted challenged) "watch" "could not be listed"
         , StopCase (watchStop Nothing $ ActivityUnread unread8) "watch" "/pulls/8: not found"
         , StopCase (watchStop Nothing $ WatchStateUnusable unwritable) "watch" "the state file could not be used"
         , transcriptCase (TranscriptNotFound $ ById $ SessionId "s") "no session s"
@@ -1464,14 +1554,14 @@ stopTests =
         , transcriptCase (TranscriptUnreadable transcriptUndecodable) "the session's jsonl does not decode"
         , transcriptCase (TranscriptUnreadable transcriptNotUtf8) "a subagent's jsonl is not UTF-8"
         , transcriptCase (TranscriptUnreadable transcriptEmpty) "the session's jsonl holds no record"
-        , pullCase (PullReadFailed Challenged) "GitHub could not be read"
+        , pullCase (PullReadFailed challenged) "GitHub could not be read"
         , -- The rejection's why is GitHub's status and words, the refusal said once.
           pullCase
             (PullWriteFailed $ Rejected topicRejected)
             "GitHub refused the write (GitHub); a 422: Validation Failed; A pull request already exists for"
-        , pullCase (PullWriteFailed Challenged) "GitHub refused the write (GitHub); GitHub refused the token"
+        , pullCase (PullWriteFailed challenged) "GitHub refused the write (GitHub); GitHub refused the token"
         , pullCase (PullWriteFailed $ GraphQLErrors ["Not a draft."]) "GitHub refused the write (GitHub); GraphQL"
-        , -- The three classes of a write's failure, one row each: refused (above), not taken, unanswered.
+        , -- The three classes of a write's failure, at least one row each: refused (above), not taken, unanswered.
           pullCase
             (PullWriteFailed missingPull)
             "GitHub would not take the write; nothing was written (GitHub); /repos/example-org/example-repo/pulls/8"
@@ -1571,8 +1661,8 @@ stopTests =
     transcriptEmpty = TranscriptUnreadableData {path = "/x/s.jsonl", kind = SessionJsonl, problem = NoRecord}
     openCase refusal = StopCase (firstOpenStop refusal) "pr open"
     bodyCase refusal = StopCase (firstBodyStop refusal) "pr body"
-    firstOpenStop refusal = NE.head $ pullOpenRefusalStop "pr open" Nothing "/b.md" "/w/repo" $ refusal :| []
-    firstBodyStop refusal = NE.head $ pullBodyRefusalStop "pr body" Nothing (PullNumber 7) "/b.md" $ refusal :| []
+    firstOpenStop refusal = NE.head $ pullOpenRefusalStops "pr open" Nothing "/b.md" "/w/repo" $ refusal :| []
+    firstBodyStop refusal = NE.head $ pullBodyRefusalStops "pr body" Nothing (PullNumber 7) "/b.md" $ refusal :| []
     textRefused location refusal = OpenTextRefused $ textRefusedData location refusal
     textRefusedData location refusal = TextRefusedData {location, refusal}
     alreadyOpen6 savedBody = PullAlreadyOpenData {number = PullNumber 6, savedBodyStanding = savedBody}
@@ -1638,9 +1728,9 @@ everyLiveness = [Running, Passed, Failed code3, Vanished]
 
 
 -- | A report with every result kind, for the renderer alone: its lines
--- are hand-built, so it pairs results doctor never pairs (an OK profile
--- line beside the two dir lines skipped for the same reason, no profile
--- for the origin).
+-- are hand-built, so it pairs results doctor never pairs (for instance,
+-- an OK profile line beside the two dir lines skipped because no profile
+-- matches the origin).
 mixed :: DoctorReport
 mixed =
     DoctorReport

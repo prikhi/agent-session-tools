@@ -157,7 +157,7 @@ import AgentSessionTools.Scan
     )
 import AgentSessionTools.Scratch (commitIn, excludesFileName, gitIn, isolationSettings, withScratchRepo, writeIn)
 import AgentSessionTools.ScratchFiles (ScratchFile (..))
-import AgentSessionTools.Text (binaryWindow, isBinary, showText)
+import AgentSessionTools.Text (isBinary, showText)
 
 
 -- | The checks.
@@ -835,7 +835,7 @@ tests =
                 -- A tracked file named with those very characters is another file: its entry allows the hit
                 -- in that file on disk, never the added lines of tab<TAB>here.txt. Every added line under a
                 -- quoted header stays a hit, whatever path an entry names: the parser keeps git's quoted
-                -- spelling (the TODO in "AgentSessionTools.Git.Internal.Output").
+                -- spelling (the TODO in "AgentSessionTools.Git.Internal.Diff").
                 let quoted = "\"tab\\there.txt\""
                     allowEntry = AllowEntry {term = private, paths = quoted :| []}
                     line = AddedLine {commit = newest, file = quoted, lineNumber = 1, text = "Private/ x"}
@@ -858,7 +858,6 @@ tests =
                 report.hits @?= [PrivateTermHit (InAddedLine $ InAddedLineData newest quoted 1) private]
                 map (.hitsAllowed) report.allowed @?= [1]
         , testCase "a file is binary when a NUL byte is in its first 8000 bytes, git's own window" $ do
-            binaryWindow @?= 8000
             isBinary "plain text\n" @?= False
             isBinary "a\0b" @?= True
             isBinary (BS.replicate 8000 65 <> "\0") @?= False

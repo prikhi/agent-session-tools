@@ -1,6 +1,8 @@
-{- | Classifying replies: each status to its failure, the rate limit read
-before the status from the headers GitHub documents, and when a read may
-wait a limit out.
+{- | Classifying replies: each status to its failure, a 401 or 403 keeping
+its reply and its body's message, which reaches the failure's one line,
+and carrying no words where the body has no message or a blank one; the
+rate limit read before the status from the headers GitHub documents, and
+when a read may wait a limit out.
 -}
 module AgentSessionTools.GitHub.Http.StatusTest
     ( tests
@@ -18,13 +20,17 @@ import Data.ByteString.Char8 qualified as BC
 import Hedgehog.Gen qualified as Gen
 import Hedgehog.Range qualified as Range
 
+import AgentSessionTools.Assert (assertContains)
 import AgentSessionTools.Build (codedError, rejectedWrite)
 import AgentSessionTools.GitHub.Failure
     ( ApiFailure (..)
+    , Challenge (..)
+    , ChallengeReply (..)
     , RejectedCode (..)
     , RejectedError (..)
     , RejectedReason (..)
     , RejectedWrite (..)
+    , describeApiFailure
     )
 import AgentSessionTools.GitHub.Internal.Http.RateLimit
     ( fallbackWait
@@ -49,8 +55,9 @@ tests =
             $ do
                 judge (Reply 200 json "{}") @?= Nothing
                 judge (Reply 201 json "{}") @?= Nothing
-                judge (Reply 401 json "{\"message\":\"Bad credentials\"}") @?= Just Challenged
-                judge (Reply 403 json "{\"message\":\"no\"}") @?= Just Challenged
+                judge (Reply 401 json "{\"message\":\"Bad credentials\"}")
+                    @?= Just (challenge Unauthorized "Bad credentials")
+                judge (Reply 403 json "{\"message\":\"no\"}") @?= Just (challenge Forbidden "no")
                 judge (Reply 404 json "{}") @?= Just (NotFound path)
                 judge (Reply 500 json "{}") @?= Just (ServerError 500)
                 judge (Reply 503 json "{}") @?= Just (ServerError 503)
@@ -84,7 +91,8 @@ tests =
                                         "{\"message\":\"Validation Failed\"," <> "\"errors\":[{\"code\":\"exploded\"}]}"
                                 }
                         )
-                classify Write clockNow path (Reply 403 json "{}") @?= Just Challenged
+                classify Write clockNow path (Reply 403 json "{}") @?= judge (Reply 403 json "{}")
+                classify Write clockNow path (Reply 403 json "{\"message\":\"no\"}") @?= Just (challenge Forbidden "no")
                 classify Write clockNow path (Reply 404 json "{}") @?= Just (NotFound path)
                 classify Write clockNow path (Reply 201 json "{}") @?= Nothing
         , testCase
@@ -95,8 +103,29 @@ tests =
                     @?= Just (RateLimited (Seconds 96))
                 judge (Reply 429 [] "{}") @?= Just (RateLimited fallbackWait)
                 judge (Reply 429 [("retry-after", "2")] "{}") @?= Just (RateLimited (Seconds 2))
-                judge (Reply 403 [("x-ratelimit-remaining", "12")] "{\"message\":\"Must have admin rights\"}") @?= Just Challenged
+                judge (Reply 403 [("x-ratelimit-remaining", "12")] "{\"message\":\"Must have admin rights\"}")
+                    @?= Just (challenge Forbidden "Must have admin rights")
                 judge (Reply 404 [("retry-after", "30")] "{}") @?= Just (NotFound path)
+        , testCase "a 403's words, its body's message, reach the describer's line" $ do
+            let refusal = judge (Reply 403 [("x-ratelimit-remaining", "12")] "{\"message\":\"Must have admin rights\"}")
+            assertContains "Must have admin rights" $ maybe "no failure" describeApiFailure refusal
+        , testCase
+            ( "a 401 or 403 carries its reply and the body's message as sent; a body of {}, one not JSON, one"
+                <> " not an object, or a message not a string, carries no words"
+            )
+            $ do
+                judge (Reply 401 json "{\"message\":\"Bad credentials\"}")
+                    @?= Just (Challenged Challenge {how = Unauthorized, said = Just "Bad credentials"})
+                judge (Reply 403 json "{\"message\":\"  Spaced\\tand tabbed \"}")
+                    @?= Just (challenge Forbidden "  Spaced\tand tabbed ")
+                judge (Reply 403 json "{}") @?= Just (wordless Forbidden)
+                judge (Reply 403 [] "<html>Forbidden</html>") @?= Just (wordless Forbidden)
+                judge (Reply 401 json "[\"Bad credentials\"]") @?= Just (wordless Unauthorized)
+                judge (Reply 403 json "{\"message\":7}") @?= Just (wordless Forbidden)
+        , testCase "a 401 or 403 whose message is empty or white space alone carries no words" $ do
+            judge (Reply 403 json "{\"message\":\"\"}") @?= Just (wordless Forbidden)
+            judge (Reply 403 json "{\"message\":\"   \"}") @?= Just (wordless Forbidden)
+            judge (Reply 401 json "{\"message\":\"\\t\"}") @?= Just (wordless Unauthorized)
         , testCase
             "the wait a reply states: retry-after first, else the reset at least a second away, else the fallback; no limit on a 200"
             $ do
@@ -142,6 +171,10 @@ tests =
   where
     path = apiPath ["version"]
     judge = classify Read clockNow path
+    -- Each makes a 'Challenged' failure for the kind of refusal given: with
+    -- GitHub's words, and with none.
+    challenge how saying = Challenged Challenge {how, said = Just saying}
+    wordless how = Challenged Challenge {how, said = Nothing}
 
 
 -- | When the replies are judged: 1796972400 seconds into the epoch.

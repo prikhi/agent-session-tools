@@ -275,10 +275,11 @@ threadsStop profile failure =
 
 
 -- | @watch@ could not read GitHub ('gitHubStop', the read that failed
--- named: the listing of the signed-in user's open pull requests, or the
+-- named: the listing of the logged-in user's open pull requests, or the
 -- pull request whose activity could not be read; with @doctor@ next when
 -- GitHub refused the token or the account) or use a state file
--- ('stateStop', with @rm -f@ next on one that does not decode).
+-- ('stateStop', with @rm -f@ next on one that does not decode or is of a
+-- version this tool does not read).
 watchStop :: Maybe ProfileName -> WatchError -> Stop
 watchStop profile = \case
     OpenPullsUnlisted failure -> gitHubStop "watch" "your open pull requests could not be listed" profile failure
@@ -323,8 +324,8 @@ tokenStop command failure =
 -- it knowingly); a log that could not be read, or is another launch's,
 -- names @gate forget@ on its gate; a file still there after its removal
 -- names @rm -f@ on it; a supervisor that wrote no record carries its
--- standing, the wait, and the log's last lines joined by @ | @, and when
--- it still runs names @ps@ as the next command.
+-- standing and the log's last lines joined by @ | @; one still running
+-- also carries the wait and names @ps@ as the next command.
 gateErrorStop :: Text -> Maybe ProfileName -> GateError -> Stop
 gateErrorStop command profile failure = case failure.why of
     RecordUnreadable problem -> stop "the record could not be used" (describeStateProblem problem) (clearNext problem)
@@ -454,7 +455,7 @@ gitHubStop command what profile failure =
         , site = "GitHub"
         , why = describeApiFailure failure
         , next = case failure of
-            Challenged -> Just $ doctorNext profile
+            Challenged _ -> Just $ doctorNext profile
             NotFound _ -> Nothing
             RateLimited _ -> Nothing
             ServerError _ -> Nothing

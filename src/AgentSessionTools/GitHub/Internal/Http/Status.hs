@@ -1,10 +1,11 @@
-{- | A reply's status and headers sorted, and a rejected write's body read:
+{- | Sorting a reply by its status and headers, and reading two kinds of body:
 ok ('Nothing'), else the 'ApiFailure' it is (not found, rate limited,
 challenged, a write rejected, a server error, an unexpected status). A
 rate limit is read first, since GitHub answers it with a 403 that would
-otherwise read as a refusal of the token; a write's 409 or 422 is the
-one sort that reads the body, for what GitHub said ('rejectedWrite'),
-every other sort reading the status and the headers alone.
+otherwise read as a refusal of the token. Two sorts read the body, for
+what GitHub said: a 401's or 403's, for its @message@ ('challengeSaid'),
+and a write's 409 or 422 ('rejectedWrite'); every other sort reads the
+status and the headers alone.
 'classifyRedirect' is the same sort for the one read that expects a 302
 with a @Location@; 'classifyStorage' sorts the storage host's reply to
 the download that redirect names.
@@ -16,9 +17,10 @@ module AgentSessionTools.GitHub.Internal.Http.Status
     , classifyStorage
     ) where
 
-import Data.Aeson.Types (parseEither)
+import Data.Aeson.Types (parseEither, parseMaybe)
 import Data.Either (fromRight)
 import Data.Maybe (isJust)
+import Data.Text (Text)
 import Data.Time (UTCTime)
 import Network.HTTP.Types (ResponseHeaders)
 
@@ -26,10 +28,17 @@ import Data.Aeson qualified as Aeson
 import Data.ByteString.Lazy qualified as LBS
 import Data.Text qualified as T
 
-import AgentSessionTools.GitHub.Failure (ApiFailure (..), RejectedReason (..), RejectedWrite (..))
+import AgentSessionTools.GitHub.Failure
+    ( ApiFailure (..)
+    , Challenge (..)
+    , ChallengeReply (..)
+    , RejectedReason (..)
+    , RejectedWrite (..)
+    , saidOf
+    )
 import AgentSessionTools.GitHub.Internal.Http.RateLimit (rateLimitOf)
 import AgentSessionTools.GitHub.Internal.Http.Types (RequestKind (..))
-import AgentSessionTools.GitHub.Internal.Wire (decodeRejectedWrite)
+import AgentSessionTools.GitHub.Internal.Wire (decodeMessage, decodeRejectedWrite)
 import AgentSessionTools.GitHub.Types (ApiPath)
 import AgentSessionTools.Text (decodeLenient, plainText)
 
@@ -49,25 +58,41 @@ data Reply = Reply
 -- | The failure a reply to a request of the kind, received at the time,
 -- stands for, if any, in this order: rate limited (a 403 or 429 carrying
 -- @retry-after@ or a zero remaining budget), ok (2xx), challenged (a
--- 401, or a 403 with neither header), not found, a write rejected (a 409
--- or 422 on a request that writes, with what GitHub said; a read's is
--- unexpected, since a read has nothing to reject), server error (5xx),
--- and anything else is a status the tool does not handle (a redirect,
--- say: none is followed). The 422 is the page "Troubleshooting the REST
--- API"'s; the 409 is UNCHECKED: no page lists one on the three pull
--- writes, and the one instance is a client's classifier, kept so a
--- conflict answers with GitHub's message rather than a bare status.
+-- 401, or a 403 with neither header, with GitHub's words where the body
+-- has a @message@), not found, a write rejected (a 409 or 422 on a
+-- request that writes, with what GitHub said; a read's is unexpected,
+-- since a read has nothing to reject), server error (5xx), and anything
+-- else is a status the tool does not handle (a redirect, say: none is
+-- followed). The 422 is the page "Troubleshooting the REST API"'s; the
+-- 409 is UNCHECKED: no page lists one on the three pull writes, and the
+-- one instance is a client's classifier, kept so a conflict answers with
+-- GitHub's message rather than a bare status.
 classify :: RequestKind -> UTCTime -> ApiPath -> Reply -> Maybe ApiFailure
 classify kind now path reply
     | Just wait <- rateLimitOf now code reply.headers = Just $ RateLimited wait
     | code >= 200 && code < 300 = Nothing
-    | code == 401 || code == 403 = Just Challenged
+    | code == 401 = Just $ Challenged Challenge {how = Unauthorized, said = challengeSaid reply.body}
+    | code == 403 = Just $ Challenged Challenge {how = Forbidden, said = challengeSaid reply.body}
     | code == 404 = Just $ NotFound path
     | kind == Write && code `elem` [409, 422] = Just $ Rejected $ rejectedWrite path code reply.body
     | code >= 500 && code < 600 = Just $ ServerError code
     | otherwise = Just $ UnexpectedStatus code
   where
     code = reply.status
+
+
+-- | GitHub's words in a 401's or 403's body: its top-level @message@, as
+-- 'decodeMessage' reads it, kept as sent. It is 'Nothing' for a body that
+-- is not JSON, not an object, or has no @message@ string, since the
+-- status alone is the fact and the words are the reply's courtesy; and
+-- for a message empty or of white space alone, which names nothing
+-- ('saidOf'). That a 401's body is such an object rests on a capture
+-- (the fixture @challenged-401.json@); a 403's is UNCHECKED: no page
+-- shows one, and the first live 403 on a rerun post records it. From
+-- @{"message":"Bad credentials"}@ it is @Just "Bad credentials"@; from
+-- @{}@, @{"message":" "}@ or @<html>@, 'Nothing'.
+challengeSaid :: LBS.ByteString -> Maybe Text
+challengeSaid body = Aeson.decode body >>= parseMaybe decodeMessage >>= saidOf
 
 
 -- | What GitHub said of the write it rejected, from the reply's body:
