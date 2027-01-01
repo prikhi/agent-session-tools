@@ -203,7 +203,7 @@ codes; the parse-table test reads every command's `--help`.
 | 2 | the call or the profile is what to fix: a usage or profile error, an allow entry naming a path that is not a tracked file the scan reads (a regular or executable file git tracks, or a symbolic link), a call naming a pull request GitHub does not have (`pr ready` refuses first with 3: its one search cannot tell a number GitHub lacks from another user's pull request), a file the call names that is not there (`diagram render`'s source among them), or a mutants file that does not parse or is not UTF-8 (a name too long for its log's name or a repeat count below one among what does not parse), or a profile missing `[mutate]` or `[gate]`, or both (`mutate`), or a profile missing `[diagram]` (`diagram render`); a read may have run, nothing was written | fix the call or the profile, or what the stop line names |
 | 3 | refused before any write, by a pre-check (`pr update`'s and `pr finish`'s among them: their Writes bullets below) or by GitHub's own refusal of the write (a 401 or 403 on a write, a 409 or a 422, or a mutation answered with `errors`); a refusal of a later write of a run that wrote already exits 5 (`pr finish`'s later issue); the message names the next command when one exists | run the next command, or fix what the refusal names |
 | 4 | not finished: the subject is still running (a wait's bound elapsed, or a status read found it pending); state saved where the command keeps state | call again, or wait |
-| 5 | written, but the read-back differs from the plan, or a write landed and could not be read back (`commit`), or a read, a write or a state file failed after a merge, a push or a saved state file of the run (`pr update`: its Writes bullet below), or an issue's ticks, a scratch file's copy or removal, the worktree's removal, the main checkout's switch, the branch's deletion or the base's move made, then a failure (`pr finish`: its Writes bullet below; a later issue's write GitHub refused also exits 5), or a worktree's file restored after a mutant's run that read back otherwise, in bytes or in kind (plain or executable), or could not be read back, the worktree kept as the restore left it until the next run's reset, or a file the run removes still there (a previous run's log, the stale survivors file, a path the checkout deleted or renamed away, which the run removes from the worktree) (`mutate`), or an image absent, empty or unread after the renderer's zero exit (`diagram render`: the prepared source and the settings file, its working files (its Writes bullet below), stay under the scratch dir (State, below), named in the stop line, for a run of the renderer by hand, its argv the Writes bullet's) | check by hand before anything else |
+| 5 | written, but the read-back differs from the plan, or a write landed and could not be read back (`commit`), or a read, a write or a state file failed after a merge, a push or a saved state file of the run (`pr update`: its Writes bullet below), or an issue's ticks, a scratch file's copy or removal, the worktree's removal, the main checkout's switch, the branch's deletion or the base's move made, then a failure (`pr finish`: its Writes bullet below; a later issue's write GitHub refused also exits 5), or a worktree's file restored after a mutant's run that read back otherwise, in bytes or in kind (plain or executable), or could not be read back, the worktree kept as the restore left it until the next run's reset, or a file the run removes still there (a previous run's log, the stale survivors file, a path the checkout deleted or renamed away, which the run removes from the worktree) (`mutate`), or an image absent, empty or unread after the renderer's zero exit (`diagram render`: its stop line names the two working files' paths under the scratch dir (State, below); a run of the renderer by hand takes the argv its Writes bullet gives) | check by hand before anything else |
 | 6 | the tool could not reach or read (GitHub, the network, a file it was told to read, or a page it ships: `page`), or could not run a git call or a program (`mutate`: git or the suite could not run; the worktree's add, reset, clean or root read failed; a copy was not made; a log was not written; the process table was not read; `diagram render`: the renderer could not start, OUT's path could not be resolved to be held against SRC's, or a working file, the prepared source or the settings file (its Writes bullet below), was not written); or, for `mutate`, the worktree's root read ran and named another root, so the worktree's path is not a worktree of this checkout: exit 6 as for a read the tool could not make, since the read answered with a checkout the tool must not touch and nothing of the tool's can mend the path | when GitHub or the network failed, `doctor` (it checks GitHub's reach and the profile, nothing of a transcript), then retry; a file the tool could not read names itself in the stop line: fix what the line names, then retry; for `mutate`'s worktree that is no worktree of this checkout, clear the path by hand as the stop line says, then run again; a projects dir that cannot be listed (`ProjectsDirUnlisted`) stops as `the profile's [transcript] projects-dir could not be listed (<dir>); <the disk's own line: it does not exist; check the path>`, the profile key named in the what since the dir is the key's value, so the disk's line, with its next step where it has one, is the whole fix; a directory beneath the projects dir that cannot be listed, or an entry there (a project dir's jsonl included) whose kind cannot be read (`ProjectsPathUnread`; `census commands` with no `SESSION`), stops as `a path under the profile's [transcript] projects-dir could not be read (<path>); <the disk's line>`; a subagents dir that cannot be listed (`SubagentsDirUnlisted`) stops as `the subagents dir could not be listed (<dir>); <the disk's line>`; a file of the session names which it is: the session's jsonl, a subagent's jsonl, a subagent's meta file; a page the tool ships that it could not read names its path, the disk's line after it: the path is under the tool's install, so what that line asks is a reinstall or a rebuild of the tool; for `diagram render`'s renderer that could not start, install the program the stop line names, or set the profile's `[diagram] renderer` key (`mmdc` when the key is absent); for its working file not written or OUT's path not resolved, the disk's line in the stop names the fix |
 
 The sum is `Exit` in `AgentSessionTools.Exit`, seven constructors in this
@@ -697,36 +697,41 @@ What a poll of `gate wait` sees, the first row that fits winning:
   `AgentSessionTools.RenderTest`.
 - `diagram render SRC [-o OUT]` writes to the machine, not to GitHub,
   so it has no `--dry-run` (the entry "`--dry-run` and the printing
-  interpreter are for what posts to GitHub"). It refuses, exit 3, an
-  OUT of `-`, which the renderer reads as its standard output, before
-  any read, and an OUT whose canonical path is SRC's after it reads both
-  (`Files`' `canonicalPath`, which resolves the links and a missing
-  file's path as far as it exists), so an absolute spelling, a `..` or a
-  link that reaches SRC is refused too; OUT's path that cannot be
-  resolved exits 6. Each refusal's next line is the call without `-o`,
-  `agent-session-tools diagram render '<SRC>'`, with `--profile
-  '<NAME>'` before the group's word when the call named a profile,
-  where SRC's default OUT is not SRC's own path, and none for a source
-  whose name ends in `.png`. It writes its working files whole under its
-  scratch dir (State, below), each keyed by SRC's file name and a
-  digest of its canonical path: the prepared source, and the settings
-  file, the profile's puppeteer settings (its `[diagram] puppeteer` key)
-  as the JSON file the renderer reads through `-p`; and the profile's
-  renderer writes the image at OUT (`-o OUT`, else SRC with its
-  extension replaced by `.png`, or `.png` added when it has none), which
-  the tool reads back after the renderer's zero exit, its size the
-  receipt. SRC is a Mermaid definition, never read as Markdown: the
-  prepared source's name ends in `.mmd` whatever SRC's, since the
-  renderer reads a file whose name ends in `.md` as Markdown (`mmdc -h`
-  of mermaid-cli 12.2.0). SRC carries its own style when its first
-  non-blank line, a byte-order mark and its leading whitespace dropped,
-  starts with `%%{init:` (Mermaid's init directive) or opens front
-  matter, a block from a `---` line to the next, that holds a `config:`
-  key. Then the prepared source is SRC's bytes alone; else it is the
-  profile's `[diagram] init` line and a newline before SRC's bytes, a
-  byte-order mark at their start dropped, and the text form prints
-  `WARN: init line from the profile` under its verdict line, for
-  information. The renderer runs as an argv through `Process` (the
+  interpreter are for what posts to GitHub"). It refuses, exit 3, two
+  OUTs: before any read, an OUT of `-`, which the renderer reads as its
+  standard output; and, after the tool reads SRC and the canonical paths
+  of SRC and OUT (`Files`' `canonicalPath`, which resolves the symbolic
+  links and a missing file's path as far as it exists), an OUT whose
+  canonical path is SRC's, so an absolute spelling, a `..` or a symbolic
+  link that reaches SRC is refused too; a hard link to SRC is a
+  canonical path of its own and passes (the entry's Doubts); OUT's path
+  that cannot be resolved exits 6. OUT's default is SRC with its
+  extension replaced by `.png`, or `.png` added when it has none. Where
+  that default is not SRC's own path (every source but one whose name
+  ends in `.png`), the refusal's next line is the call without `-o`,
+  `agent-session-tools diagram render '<SRC>'`, with `--profile NAME`
+  before the group's word when the call named a profile; else it prints
+  none. It writes its working files whole under its scratch dir (State,
+  below), each keyed by a digest of SRC's canonical path, the file name
+  of that path before it where the name fits: the prepared source, and
+  the settings file, the profile's puppeteer settings (its `[diagram]
+  puppeteer` key) as the JSON file the renderer reads through `-p`; and
+  the profile's renderer writes the image at OUT (`-o OUT`, else the
+  default above), which the tool reads back after the renderer's zero
+  exit, its size the receipt. SRC is a Mermaid definition, never read as
+  Markdown: the prepared source's name ends in `.mmd` whatever SRC's,
+  since the renderer reads a file whose name ends in `.md` as Markdown
+  (`mmdc -h` of mermaid-cli 12.2.0). SRC carries its own style when its
+  first non-blank line, a byte-order mark and its leading whitespace
+  dropped, starts with `%%{init:` (Mermaid's init directive) or opens
+  front matter, a block from a `---` line to the next, that holds a line
+  starting `config:` at the block's top level (an indented `config:` is
+  a nested key). Then the prepared source is SRC's bytes alone; else the
+  profile's `[diagram] init` line and a newline go into it after the
+  front matter's closing line where SRC opens with front matter, and
+  before SRC's bytes otherwise, a byte-order mark at their start then
+  dropped, and the text form prints `WARN: init line from the profile`
+  under its verdict line, for information. The renderer runs as an argv through `Process` (the
   profile's `[diagram] renderer`, `mmdc` when the key is absent, then
   `-i` the prepared source, `-o` OUT and `-p` the settings file, the
   renderer's own flags: `mmdc -h` of mermaid-cli 12.2.0), never through
@@ -1034,19 +1039,23 @@ What a poll of `gate wait` sees, the first row that fits winning:
   to `worktreePath`.
 - `diagram render` keeps no state file. Its scratch dir, `diagrams/`
   under the state dir, holds its working files, not state, two per
-  source rendered, each named by a key, SRC's file name and `-` before
-  the MD5 digest of its canonical path (32 hex characters), the file
-  name left out where the settings file's temporary name would pass the
-  file system's 255-byte limit on a name: the prepared source,
-  `<key>.mmd`, and the settings file, `<key>.puppeteer.json`; each is
-  written over by that source's next render, the files of other sources
-  staying, so two renders of different sources share no file; the tool
-  reads none of them, and they are kept so a render can be run again by
-  hand; the dir's path is built by
+  source rendered, each named by a key: the MD5 digest of SRC's
+  canonical path (32 hex characters), the file name of that path and `-`
+  before it when the settings file's temporary name (the `.new` suffix a
+  whole write takes, `Files`' `temporarySuffix`) fits the file system's
+  limit on a name (`Files`' `nameLengthMax`, 255 bytes, counted in UTF-8
+  bytes), else the digest alone: the prepared source, `<key>.mmd`, and
+  the settings file, `<key>.puppeteer.json`; each is written over by
+  that source's next render, the files of other sources staying, one key
+  per canonical path whose bytes are UTF-8, an MD5 collision aside (a
+  path holding a byte that is not UTF-8 can share a key: the entry's
+  Doubts); the tool reads none of them, and they are kept so a render
+  can be run again by hand; the dir's path is built by
   `AgentSessionTools.Diagram.scratchDirectory` and named in the render
   help, and the two files' names in the group's help. Checked by
-  `DiagramTest`'s render, two-sources, colliding-paths and long-name
-  cases and `CliTest`'s tie of the render help's path to
+  `DiagramTest`'s render case, its two-sources case, its case of two
+  paths differing only by `-` against `/` and its case of a file name
+  past the bound, and `CliTest`'s tie of the render help's path to
   `scratchDirectory` and of the group help's working files to
   `preparedSourcePath` and `settingsFilePath`.
 - A gate's log is not state: it lives under the profile's `log-dir` as

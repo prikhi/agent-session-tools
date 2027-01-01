@@ -106,7 +106,7 @@ module AgentSessionTools.Render
     , pageRefusalStop
     , pageStop
     , diagramStop
-    , diagramRefusalStops
+    , diagramRefusalStop
     ) where
 
 import Data.Aeson (ToJSON, encode)
@@ -118,7 +118,7 @@ import Data.Text.Encoding qualified as TE
 import AgentSessionTools.Census.Render (renderCommands, renderScripts)
 import AgentSessionTools.Checks.Render (renderChecksClassify, renderChecksRerun, renderChecksStatus)
 import AgentSessionTools.Commit.Render (renderCommit)
-import AgentSessionTools.Diagram.Render (diagramRefusalStops, diagramStop, renderDiagram)
+import AgentSessionTools.Diagram.Render (diagramRefusalStop, diagramStop, renderDiagram)
 import AgentSessionTools.Doctor.Render (renderDoctor)
 import AgentSessionTools.Gate.Render (renderForgotten, renderGateLog, renderGateStatus, renderLaunched, renderWaited)
 import AgentSessionTools.Mutate.Render (renderMutate)

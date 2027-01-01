@@ -3,7 +3,10 @@ key read once into its type. A value with a rule has its parser beside
 it: a price, the recent-runs count, the @[diagram] init@ line
 (Mermaid's init directive, 'InitDirective') and the three dirs under
 the one absolute-path rule (the profile's @[gate] log-dir@, the
-transcript's projects dir and the census's notes root). A pattern
+transcript's projects dir and the census's notes root); a key with a
+default has it beside its record (the @[diagram] renderer@,
+'defaultRenderer', @mmdc@ with no arguments, which the parser, the helps
+and the renderer-not-started stop read). A pattern
 ('Pattern', compiled once, with its parsers and what it answers) is
 defined in "AgentSessionTools.Profile.Pattern" and re-exported here; a
 @definitions@ entry is two of them ('Definition'), and a @rule-paths@
@@ -372,8 +375,8 @@ data DiagramProfile = DiagramProfile
     -- ^ The renderer (@renderer@); 'defaultRenderer' when the key is
     -- absent.
     , initLine :: InitDirective
-    -- ^ Mermaid's init directive (@init@), prepended when the source
-    -- carries no style of its own.
+    -- ^ Mermaid's init directive (@init@), added to the prepared source
+    -- when the source carries no style of its own.
     , puppeteer :: Puppeteer
     -- ^ Written to a file and passed as @-p@ (@puppeteer@).
     }

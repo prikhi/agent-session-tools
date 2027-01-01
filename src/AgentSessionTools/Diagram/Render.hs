@@ -1,19 +1,18 @@
 {- | The @diagram render@ text and stop lines: the report as text
 ('renderDiagram': on the @OK@ verdict line the image's path and size,
 or on the @FAIL@ verdict line the renderer's exit; then a @WARN@ line
-when the profile's init line was prepended; then, after a @FAIL@, the
+when the profile's init line was added; then, after a @FAIL@, the
 stderr's last lines), and, in the one stop-line form of
 "AgentSessionTools.Render.Stop", why the command refused
-('diagramRefusalStops', with its next command where one exists) or
+('diagramRefusalStop', with its next command where one exists) or
 stopped ('diagramStop').
 -}
 module AgentSessionTools.Diagram.Render
     ( renderDiagram
     , diagramStop
-    , diagramRefusalStops
+    , diagramRefusalStop
     ) where
 
-import Data.List.NonEmpty (NonEmpty)
 import Data.Text (Text)
 
 import Data.Text qualified as T
@@ -43,11 +42,12 @@ import AgentSessionTools.Text (plainText, quoted, showText)
 -- | The report as text. A rendered image: the verdict line @OK: rendered
 -- OUT BYTES B@. A renderer that exited nonzero: the verdict line @FAIL:
 -- the renderer exited CODE on SRC@. Right after either verdict line,
--- @WARN: init line from the profile@ when the profile's line was
--- prepended, since the renderer read the source with it; then, after a
--- @FAIL@, the stderr's last lines, each indented by two spaces. The paths and the stderr's lines are
--- echoed lines, each control that would break a line shown as @?@. From
--- @flow.png@ at 2048 bytes with the profile's line prepended the text is
+-- @WARN: init line from the profile@ when the profile's line was added,
+-- since the renderer read the source with it; then, after a @FAIL@, the
+-- stderr's last lines, each indented by two spaces. The paths and the
+-- stderr's lines are echoed lines, each control that would break a line
+-- shown as @?@. From @flow.png@ at 2048 bytes with the profile's line
+-- added the text is
 -- @OK: rendered flow.png 2048 B@, then @WARN: init line from the
 -- profile@.
 renderDiagram :: RenderReport -> Text
@@ -75,12 +75,13 @@ renderDiagram report = T.unlines $ case report.outcome of
 -- line, which tells a missing program from one that could not start, and
 -- the profile key that sets the program), or the image absent, unread or
 -- empty after the renderer's zero exit (its path; the why names the
--- scratch dir, where the prepared source and the settings file stay for
--- a run by hand). From an empty @flow.png@ under the scratch dir
--- @/s/diagrams@ the line reads @agent-session-tools: diagram render: the
--- renderer exited 0 and left an empty image (flow.png); the prepared
--- source and the settings file are under /s/diagrams for a run by
--- hand.@
+-- scratch dir and the two working files' paths, kept for a run by hand).
+-- From an empty @flow.png@, the scratch dir @/s/diagrams@ and the working
+-- files @/s/diagrams/k.mmd@ and @/s/diagrams/k.puppeteer.json@ the line
+-- reads @agent-session-tools: diagram render: the renderer exited 0 and
+-- left an empty image (flow.png); the prepared source and the settings
+-- file are under /s/diagrams for a run by hand: /s/diagrams/k.mmd and
+-- /s/diagrams/k.puppeteer.json.@
 diagramStop :: Text -> FilePath -> FilePath -> DiagramError -> Stop
 diagramStop command program scratch = \case
     SourceUnread failure -> fileStop "the source could not be read" failure ""
@@ -127,20 +128,22 @@ diagramStop command program scratch = \case
             <> T.pack files.settingsFile
 
 
--- | Why @diagram render@ refused before any write, one stop line per
--- refusal, for the command's text and the profile the call named: an OUT
--- whose canonical path is SRC's (OUT as given the site, the shared path
--- in the why), and an OUT given as @-@ (the word @-@ the site). Each
--- takes the call without @-o@ as its next command, the default image
--- path taken, where that path is not SRC's own ('defaultOutputRerun'),
--- under the profile the call named, each word quoted; else none. From
--- the source @docs/flow.mmd@ and OUT @-@, with no profile named, the
--- lines read @agent-session-tools: diagram render: OUT is - (-); the
--- renderer reads - as its standard output and leaves no image to read
--- back; give -o OUT naming a file elsewhere.@, then @next:
--- agent-session-tools diagram render 'docs/flow.mmd'@.
-diagramRefusalStops :: Text -> Maybe ProfileName -> NonEmpty RenderRefusal -> NonEmpty Stop
-diagramRefusalStops command profile = fmap $ \case
+-- | Why @diagram render@ refused before any write, as its stop line, for
+-- the command's text and the profile the call named: an OUT whose
+-- canonical path is SRC's (OUT as given the site, the shared path in the
+-- why), or an OUT given as @-@ (the word @-@ the site). Its next command
+-- is the call without @-o@, the default image path taken, where that path
+-- is not SRC's own ('defaultOutputRerun'), with @--profile NAME@ before
+-- the group's word when the call named a profile, SRC quoted and the
+-- profile's name bare, as the entry \"A next command carries the run's
+-- @--profile@\" rules; else none. From the source @docs/flow.mmd@
+-- and OUT @-@, with no profile named, the lines read
+-- @agent-session-tools: diagram render: OUT is - (-); the renderer reads
+-- - as its standard output and leaves no image to read back; give -o OUT
+-- naming a file elsewhere.@, then @next: agent-session-tools diagram
+-- render 'docs/flow.mmd'@.
+diagramRefusalStop :: Text -> Maybe ProfileName -> RenderRefusal -> Stop
+diagramRefusalStop command profile = \case
     OutputIsSource same ->
         refusal
             same.source
@@ -165,5 +168,5 @@ diagramRefusalStops command profile = fmap $ \case
         NextCommand $
             T.unwords $
                 ["agent-session-tools"]
-                    <> maybe [] (\named -> ["--profile", quoted named.unProfileName]) profile
+                    <> maybe [] (\named -> ["--profile", named.unProfileName]) profile
                     <> [command, quoted $ T.pack source]

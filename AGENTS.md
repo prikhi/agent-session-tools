@@ -999,8 +999,8 @@ leaves are under `Pull`).
     `AgentSessionTools.<Command>.Internal.*` (a helper over one type's
     constructors lives beside the type instead, even when it decides; the
     Bindings and docs law above) and its text renderer in
-    `AgentSessionTools.<Command>.Render`, with its stop builders beside
-    it, composed by `AgentSessionTools.Render`;
+    `AgentSessionTools.<Command>.Render`, composed by
+    `AgentSessionTools.Render`;
   - the command wiring module `Console.AgentSessionTools.Command.<Group>`,
     plus the dispatch-table line in `Console.AgentSessionTools.Main`;
   - a row in the parse table (`AgentSessionTools.CliTest`); a golden for the

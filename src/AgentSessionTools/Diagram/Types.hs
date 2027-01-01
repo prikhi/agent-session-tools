@@ -29,7 +29,6 @@ module AgentSessionTools.Diagram.Types
     ) where
 
 import Data.Aeson (ToJSON)
-import Data.List.NonEmpty (NonEmpty)
 import Data.Text (Text)
 import GHC.Generics (Generic)
 
@@ -55,11 +54,13 @@ data RenderOptions = RenderOptions
 -- | Where the rendered source's init line came from.
 data InitLine
     = -- | The source's first non-blank line is an init line, or opens front
-      -- matter holding a @config:@ key: the source carries its own style,
-      -- and nothing was prepended.
+      -- matter holding a @config:@ line at its top level: the source carries
+      -- its own style, and nothing was added.
       InSource
-    | -- | The source carries neither, a front matter with no @config:@ key
-      -- among them, so the profile's @[diagram] init@ line was prepended.
+    | -- | The source carries neither (a front matter with no top-level
+      -- @config:@ line among them), so the profile's @[diagram] init@ line
+      -- was added to the prepared source, before the source or after its
+      -- front matter.
       FromProfile
     deriving stock (Eq, Show, Bounded, Enum, Generic)
 
@@ -74,7 +75,7 @@ data RenderReport = RenderReport
     -- ^ @SRC@, as given.
     , initLine :: InitLine
     -- ^ Whether the source carried its own style or the profile's init
-    -- line was prepended.
+    -- line was added.
     , outcome :: RenderOutcome
     -- ^ The image read back, or the renderer's failure.
     }
@@ -170,8 +171,8 @@ data OutputIsSourceData = OutputIsSourceData
     deriving stock (Eq, Show)
 
 
--- | Every refusal comes before any write.
-renderRefusalExit :: NonEmpty RenderRefusal -> Exit
+-- | The refusal comes before any write.
+renderRefusalExit :: RenderRefusal -> Exit
 renderRefusalExit _ = Refused
 
 

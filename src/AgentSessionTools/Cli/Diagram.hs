@@ -32,16 +32,18 @@ diagram =
     group
         diagramWord
         "Render Mermaid with the profile's renderer and init line"
-        ( "Render a Mermaid source with the profile's renderer, init line and puppeteer settings, and read the "
-            <> "image back. The profile's [diagram] table holds init (the init line, Mermaid's init directive) and "
-            <> "puppeteer (the puppeteer settings), both required, and renderer (an argv, optional: "
+        ( "Render a Mermaid source with the profile's renderer, init line (where the source has none) and "
+            <> "puppeteer settings, and read the image back. The profile's [diagram] table holds init (the init "
+            <> "line, Mermaid's init directive) and puppeteer (the puppeteer settings), both required, and renderer "
+            <> "(an argv, optional: "
             <> defaultProgram
-            <> " when absent). The two working files are the copy of the source the renderer reads (the prepared "
-            <> "source) and the puppeteer settings as the JSON file it reads (the settings file): "
-            <> "<state dir>/diagrams/<key>.mmd and <state dir>/diagrams/<key>.puppeteer.json, <key> a digest of the "
-            <> "source's resolved path. Run it inside a checkout, with or without --profile NAME: the profile is "
-            <> "the one whose origin matches the checkout's, or the one --profile NAME names. One command's flags: "
-            <> "diagram COMMAND --help."
+            <> " when absent). The two working files are the source with the init line added, before it or after "
+            <> "its front matter, where it has none (the prepared source), which the renderer reads, and the "
+            <> "puppeteer settings as the JSON file it reads (the settings file): <state dir>/diagrams/<key>.mmd "
+            <> "and <state dir>/diagrams/<key>.puppeteer.json, <key> the resolved path's file name and a digest of "
+            <> "that path; they stay, the same source's next render writing over them. Run it inside a checkout, "
+            <> "with or without --profile NAME: the profile is the one whose origin matches the checkout's, or the "
+            <> "one --profile NAME names. One command's flags: diagram COMMAND --help."
         )
         "give a command (render)"
         [renderNode]
@@ -62,16 +64,16 @@ renderNode =
     leaf
         Spec
             { name = renderWord
-            , summary = "Render Mermaid, prepending the profile's init line if unstyled"
+            , summary = "Render Mermaid, adding the profile's init line if it has none"
             , help =
                 "Run it before a diagram's image is uploaded. SRC is a Mermaid definition, not Markdown; unless its "
-                    <> "first non-blank line starts with %%{init: (Mermaid's init directive) or opens front matter "
-                    <> "holding config:, the [diagram] init line is prepended and a WARN line says so, for "
-                    <> "information. The [diagram] renderer ("
+                    <> "first non-blank line starts with %%{init: or opens front matter (a --- block) holding "
+                    <> "config:, the [diagram] init line is added to the prepared source and a WARN line says so. "
+                    <> "The [diagram] renderer ("
                     <> defaultProgram
                     <> " when absent) runs with -i the prepared source, -o OUT (the image; see -o) and -p the "
                     <> "settings file (two working files: diagram --help). Also exits 2 when SRC or the [diagram] "
-                    <> "table is missing; 6 when SRC is there but unreadable, OUT unresolved, a working file "
+                    <> "table is missing; 6 when SRC is there but unreadable, OUT's path unresolved, a working file "
                     <> "unwritten or the renderer not started."
             , exits = renderExitHelp
             , requests = renderRequests

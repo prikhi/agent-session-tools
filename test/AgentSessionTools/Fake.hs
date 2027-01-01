@@ -82,7 +82,7 @@ import Data.Time (NominalDiffTime, UTCTime, addUTCTime)
 import Effectful (Eff, (:>))
 import Effectful.Dispatch.Dynamic (interpret, interpret_, localSeqUnlift, reinterpret_)
 import Effectful.State.Static.Local (State, get, gets, modify, runState)
-import System.FilePath (normalise, (</>))
+import System.FilePath (joinPath, normalise, splitDirectories, takeDirectory, (</>))
 
 import Data.List.NonEmpty qualified as NE
 import Data.Map.Strict qualified as Map
@@ -953,15 +953,17 @@ runFilesFake = interpret_ $ \case
                         , writes = target : held.writes
                         }
                 pure $ Right ()
-    -- The path read from the fake's working directory when relative, with
-    -- every link among its directories resolved and its @.@ parts dropped,
-    -- as the real canonical path spells it; a path 'canonicalRefused'
-    -- names fails with why.
+    -- The path read from the fake's working directory when relative, the
+    -- links among its directories resolved, its @.@ parts dropped and each
+    -- @..@ folded with the name before it, then a link at its last name
+    -- followed, a relative target read from the link's own directory
+    -- ('canonicalOf'), as the real canonical path spells it; a path
+    -- 'canonicalRefused' names fails with why.
     CanonicalPath path -> do
         world :: World <- get
         pure $ case world.canonicalRefused path of
             Just problem -> Left $ FileFailure path problem
-            Nothing -> Right $ normalise $ throughLinks world $ fakeWorkingDirectory </> path
+            Nothing -> Right $ canonicalOf world $ fakeWorkingDirectory </> path
     RemoveFile path -> do
         world :: World <- get
         unless (world.removeRefused path) $
@@ -1061,6 +1063,29 @@ throughLinks world = resolve (8 :: Int)
 -- is read from, as the real one is read from the process's: @/w@.
 fakeWorkingDirectory :: FilePath
 fakeWorkingDirectory = "/w"
+
+
+-- | An absolute path's canonical form on the world's disk, as the real
+-- canonical path reads it: the links among its directories resolved
+-- ('throughLinks'), its @.@ parts dropped and each @..@ folded with the
+-- name before it, then a link at its last name followed, a relative
+-- target read from the link's own directory, again until no link is at
+-- the last name, eight times at most so a looping link ends. From the
+-- link @/w/l@ to @/w/docs@, @/w/l/../x@ is @/w/x@; from the link
+-- @/w/out.png@ to @docs/flow.mmd@, @/w/out.png@ is @/w/docs/flow.mmd@.
+canonicalOf :: World -> FilePath -> FilePath
+canonicalOf world = resolve (8 :: Int)
+  where
+    resolve budget path =
+        let folded = foldParents $ normalise $ throughLinks world path
+         in case Map.lookup folded world.links of
+                Just target | budget > 0 -> resolve (budget - 1) (takeDirectory folded </> target)
+                _ -> folded
+    foldParents = joinPath . reverse . foldl step [] . splitDirectories
+    step kept part
+        | part == "..", top : rest <- kept, top `notElem` ["/", ".."] = rest
+        | part == "..", kept == ["/"] = kept
+        | otherwise = part : kept
 
 
 -- | The path with every link followed, its last name included, as a

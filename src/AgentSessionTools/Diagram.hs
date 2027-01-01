@@ -3,12 +3,14 @@ the profile's init line when it carries no style of its own, and the
 image read back. A call whose OUT is @-@ is refused before any read;
 else the source is read whole and the canonical paths of SRC and OUT
 read, and an OUT whose canonical path is SRC's is refused; the
-profile's init line is prepended when the source's first non-blank line
-is neither an init line nor the opening of front matter that holds a
-@config:@ key; the prepared source and the settings file (the profile's
-puppeteer settings), each named by the source's file name and a digest
-of its canonical path, are written under the state dir's scratch dir through the 'Files'
-effect; the profile's renderer runs on them as an argv through the
+profile's init line is added to the prepared source, before the source
+or after its front matter, when the source's first non-blank line is
+neither an init line nor the opening of front matter holding a
+@config:@ line at its top level; the prepared source and the settings
+file (the profile's puppeteer settings), each keyed by a digest of the
+source's canonical path, the file name of that path before it where the
+name fits, are written under the state dir's scratch dir through the
+'Files' effect; the profile's renderer runs on them as an argv through the
 'Process' effect, never a shell; after its zero exit the image is read
 back, its size the receipt. The decisions (the refusals, where the init
 line comes from, the prepared bytes, the paths, the settings file's
@@ -48,7 +50,6 @@ module AgentSessionTools.Diagram
 
 import Control.Monad.Trans.Except (ExceptT (..), except, runExceptT)
 import Data.Bifunctor (first)
-import Data.List.NonEmpty (NonEmpty (..))
 import Effectful (Eff, (:>))
 
 import AgentSessionTools.Diagram.Internal.Prepare
@@ -118,15 +119,15 @@ data RenderInput = RenderInput
 render
     :: (Files :> es, Process :> es)
     => RenderInput
-    -> Eff es (Either DiagramError (Either (NonEmpty RenderRefusal) RenderReport))
+    -> Eff es (Either DiagramError (Either RenderRefusal RenderReport))
 render input = case outputRefusal source image of
-    Just refusal -> pure $ Right $ Left $ refusal :| []
+    Just refusal -> pure $ Right $ Left refusal
     Nothing -> runExceptT $ do
         sourceBytes <- ExceptT $ first SourceUnread <$> readBytes source
         sourceCanonical <- ExceptT $ first SourceUnread <$> canonicalPath source
         imageCanonical <- ExceptT $ first OutputUnresolved <$> canonicalPath image
         case sourceRefusal (ResolvedPath source sourceCanonical) (ResolvedPath image imageCanonical) of
-            Just refusal -> pure $ Left $ refusal :| []
+            Just refusal -> pure $ Left refusal
             Nothing -> Right <$> written sourceBytes sourceCanonical
   where
     source = input.options.source

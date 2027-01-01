@@ -39,12 +39,14 @@ The same three layers at every level (the program, a command, a module):
    and `Diagram` (`diagram render SRC [-o OUT]`, over `Files` and
    `Process`: a call whose image path, OUT, is `-` refused before any
    read, and one whose OUT resolves to the source's own path, SRC,
-   refused after the reads and before any write; the source read, the
-   two working files, the prepared source and the settings file (the
-   profile's `[diagram] puppeteer` settings, written as the JSON file
-   the renderer reads through `-p`), written under the state dir, each
-   keyed by the source's file name and a digest of its canonical path;
-   the profile's renderer run on them as an argv, the image read back)
+   refused after the tool reads SRC and the canonical paths of SRC and
+   OUT, and before any write; the source is read; the two working files
+   (the prepared source and the settings file, the profile's `[diagram]
+   puppeteer` settings written as the JSON file the renderer reads
+   through `-p`) are written under the state dir, each keyed by a digest
+   of SRC's canonical path, the file name of that path before it where
+   the name fits; the profile's renderer is run on them as an argv, and
+   the image read back)
    today; the
    design's remaining groups when their tickets land): gather facts
    through the effects, decide with a pure function over the typed facts
@@ -210,12 +212,15 @@ The same three layers at every level (the program, a command, a module):
      group of the program's listing;
    - `Diagram.Internal.Prepare`: what a render refuses, an OUT of `-`
      before any read and an OUT resolved to SRC's own path after;
-     whether the source carries its own init line (its first non-blank
+     whether the source carries its own style (its first non-blank
      line, a byte-order mark and its leading whitespace dropped,
-     starting `%%{init:` or opening front matter that holds a `config:`
-     key) or takes the profile's `[diagram] init` line; the prepared
-     source's bytes, the image's path and the source a refused call can
-     be run again with, the working files' key and their paths under
+     starting `%%{init:`, or opening front matter that holds a line
+     starting `config:` at the block's top level) or takes the
+     profile's `[diagram] init` line; the prepared source's bytes (the
+     directive before the source, or after its front matter's closing
+     line), the image's path and whether a refusal prints a next command
+     (the call without `-o`, where SRC's default image path is not SRC
+     itself), the working files' key and their paths under
      the state dir, the settings file's text, the renderer's argv, the
      image's read-back and the renderer's stderr's last lines;
    - `Profile.Pattern`, public, since the profile parses it and `checks`,

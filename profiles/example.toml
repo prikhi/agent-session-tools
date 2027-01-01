@@ -123,8 +123,9 @@ first-path = "cabal test"
 [diagram]
 # The renderer as an argv; the default is mmdc on PATH.
 renderer = ["nix", "shell", "nixpkgs#mermaid-cli", "-c", "mmdc"]
-# Prepended unless the source's first non-blank line is an init directive or
-# opens front matter holding a config: key.
+# Added to the prepared source, before it or after its front matter, unless
+# the source's first non-blank line is an init directive or opens front
+# matter holding a config: line at its top level.
 init = '%%{init: {"theme": "neutral"}}%%'
 # Written to a file and passed as -p; the renderer's browser needs these on
 # some machines: without the two password-store flags the browser asks the

@@ -6,15 +6,20 @@ blanks skipped, the line's leading blanks dropped, the prefix, a CRLF
 line end, only the first non-blank line read, a line starting
 @%%{ init:@ with a space, a source with no non-blank line, an empty
 source, a byte that is not UTF-8), front matter (a block holding
-@config:@, indented or not, with blanks around its lines; a @title:@
-alone, a block with no closing line, a @configuration:@ key, a
-@config:@ line past the block and four dashes, each no style), and a
-byte-order mark; the prepared bytes, a byte-order mark dropped under the
-profile's line; the refusals (an OUT of @-@ before any read; an OUT
+@config:@ at column zero, with blanks around its fence lines; a
+@title:@ alone, an indented @config:@ and one nested under another key,
+a block with no closing line, a @configuration:@ key, a @config:@ line
+past the block and four dashes, each no style), and a byte-order mark;
+the prepared bytes (a byte-order mark dropped under the profile's line
+before the source; the directive after a front matter's closing line: a
+title alone, blank lines first, CRLF, a closing line with no line end, a
+byte-order mark kept, a byte that is not UTF-8; and before a block with
+no closing line); the refusals (an OUT of @-@ before any read; an OUT
 whose canonical path is SRC's, in any spelling, after); the image's
-path (an extension replaced, one added) and the source a refused call
-runs again with; the working files' key (the digest the decision text's
-spike printed, two sources of one name in two directories apart, two
+path (an extension replaced, one added) and whether a refusal has a
+next command, the call without @-o@; the working files' key (the digest
+@printf %s /w/docs/flow.mmd | md5sum@ prints, which the diagram render
+entry records, two sources of one name in two directories apart, two
 paths differing only by @-@ against @/@ apart, the file name kept up to
 203 bytes and dropped past it, counted in bytes) and their paths (in
 @diagrams@, the prepared source ending @.mmd@); the settings file's text (the golden
@@ -101,7 +106,16 @@ tests =
             mapM_
                 (\(claim, source, expected) -> assertEqual claim expected $ initLineOf source)
                 [ ("a block holding config: is the source's own style", "---\nconfig: {}\n---\n", InSource)
-                , ("an indented config: line counts", "---\ntitle: T\n  config:\n    theme: dark\n---\n", InSource)
+                ,
+                    ( "an indented config: line is a nested key, no style"
+                    , "---\ntitle: T\n  config:\n    theme: dark\n---\n"
+                    , FromProfile
+                    )
+                ,
+                    ( "config: nested under another key is no style"
+                    , "---\ntitle: T\nmeta:\n  config:\n    theme: dark\n---\n"
+                    , FromProfile
+                    )
                 , ("opening and closing lines, blanks around ---", "\n  ---  \nconfig: {}\n --- \ngraph TD\n", InSource)
                 , ("a block holding title: alone is the profile's", "---\ntitle: T\n---\ngraph TD\n", FromProfile)
                 , ("config: with no closing line is no front matter", "---\nconfig: {}\ngraph TD\n", FromProfile)
@@ -155,7 +169,9 @@ tests =
             takeExtension (preparedSourcePath (StateDir "/s") $ workingFileKey "/w/docs/flow.md") @?= ".mmd"
         , testCase "the working files' key: the file name, then the digest of the canonical path, one key per path" $ do
             assertEqual
-                "the key of /w/docs/flow.mmd: its file name, -, then the MD5 digest the decision text's spike printed"
+                ( "the key of /w/docs/flow.mmd: its file name, -, then the MD5 digest that"
+                    <> " printf %s /w/docs/flow.mmd | md5sum prints"
+                )
                 "flow.mmd-a7d5928cab0e445a286eafae93ceac50"
                 (workingFileKey "/w/docs/flow.mmd")
             assertBool
@@ -186,6 +202,47 @@ tests =
                 "the source's bytes are kept as read, a byte that is not UTF-8 among them"
                 "%%{init: {}}%%\n\xff\r\n"
                 (preparedBytes emptyDirective FromProfile "\xff\r\n")
+        , testCase "the prepared bytes of a front matter with no style: the profile's line after its closing line" $
+            mapM_
+                ( \(claim, source, expected) ->
+                    assertEqual claim expected $ preparedBytes emptyDirective FromProfile source
+                )
+                [
+                    ( "a title alone: the front matter, the directive and a newline, then the rest"
+                    , "---\ntitle: T\n---\ngraph TD\n"
+                    , "---\ntitle: T\n---\n%%{init: {}}%%\ngraph TD\n"
+                    )
+                ,
+                    ( "blank lines before the opening line are kept before it"
+                    , "\n---\ntitle: T\n---\ngraph TD\n"
+                    , "\n---\ntitle: T\n---\n%%{init: {}}%%\ngraph TD\n"
+                    )
+                ,
+                    ( "CRLF line ends: the closing line keeps its own, the directive takes a newline"
+                    , "---\r\ntitle: T\r\n---\r\ngraph TD\r\n"
+                    , "---\r\ntitle: T\r\n---\r\n%%{init: {}}%%\ngraph TD\r\n"
+                    )
+                ,
+                    ( "a closing line with no line end takes a newline before the directive"
+                    , "---\ntitle: T\n---"
+                    , "---\ntitle: T\n---\n%%{init: {}}%%\n"
+                    )
+                ,
+                    ( "a byte-order mark before the front matter stays at the text's start"
+                    , "\xEF\xBB\xBF---\ntitle: T\n---\ngraph TD\n"
+                    , "\xEF\xBB\xBF---\ntitle: T\n---\n%%{init: {}}%%\ngraph TD\n"
+                    )
+                ,
+                    ( "a byte that is not UTF-8 in the block is kept as read"
+                    , "---\ntitle: \xff\n---\ngraph TD\n"
+                    , "---\ntitle: \xff\n---\n%%{init: {}}%%\ngraph TD\n"
+                    )
+                ,
+                    ( "a block with no closing line is no front matter: the directive before it"
+                    , "---\ntitle: T\ngraph TD\n"
+                    , "%%{init: {}}%%\n---\ntitle: T\ngraph TD\n"
+                    )
+                ]
         , testCase "the image's path: -o OUT as given, else the source's extension replaced by .png, or one added" $
             mapM_
                 (\(claim, source, given, expected) -> assertEqual claim expected $ outputPath source given)
@@ -195,7 +252,7 @@ tests =
                 , ("a dot in a directory's name is no extension", "a.b/flow", Nothing, "a.b/flow.png")
                 , ("OUT as given", "docs/flow.mmd", Just "out/chart.svg", "out/chart.svg")
                 ]
-        , testCase "the source a refused call runs again with: SRC, where its default OUT is elsewhere; else none" $
+        , testCase "a refusal's next command names SRC where its default OUT is elsewhere; else there is none" $
             mapM_
                 (\(claim, source, expected) -> assertEqual claim expected $ defaultOutputRerun source)
                 [ ("a .mmd source's default OUT is a .png beside it", "docs/flow.mmd", Just "docs/flow.mmd")

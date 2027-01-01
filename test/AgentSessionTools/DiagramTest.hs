@@ -8,18 +8,23 @@ and its golden, the prepared source's and the settings file's bytes
 read from the fake disk, the one program run with its argv read from
 the fake's call log, the default image path, the text form); a source
 whose first non-blank line is an init line (nothing prepended); a front
-matter holding @title:@ alone (the profile's line before it) and one
-holding @config:@ (nothing prepended); two sources of one file name in
-two directories and two whose paths differ only by @-@ against @/@
-(working files of their own, each keyed by a digest of its resolved
+matter holding @title:@ alone (the profile's line after its closing
+line) and one holding @config:@ (nothing added); two sources of one file
+name in two directories and two whose paths differ only by @-@ against
+@/@ (working files of their own, each keyed by a digest of its resolved
 path, the fake reading a relative path from @/w@), a source whose file
-name passes the bound (keyed by the digest alone, every name within the
-file system's limit) and a source reached through a link (its working
-files keyed by its canonical path); @-o OUT@; an OUT that is SRC's own
-path, an absolute OUT naming a relative SRC's file, an OUT of @-@ and a
-source whose name ends in @.png@ with no @-o@, each refused before any
-write (3), and each refusal's next line (the call without @-o@, under
-a profile the call named, none for the @.png@ source); the renderer
+name passes the bound (the file name is kept before the digest while
+the longest working file's name with the temporary suffix of a whole
+write, @.new@, is within the file system's 255 bytes, 203 bytes of file
+name; past it, keyed by the digest alone, every name within the limit)
+and a source reached through a link (its working files keyed by its
+canonical path); @-o OUT@ (the image written and read back at OUT); an
+OUT that is SRC's own path, an absolute OUT naming a relative SRC's
+file, an OUT spelled with @..@, an OUT that is a symbolic link to SRC,
+an OUT of @-@ and a source whose name ends in @.png@ with no @-o@, each
+refused before any write (3), and the refusal's stop line and its next
+line (the call without @-o@, with @--profile NAME@ when the call named
+one, none for the @.png@ source); the renderer
 exiting nonzero with a 25-line stderr (the golden, the 20-line tail,
 exit 1, the WARN line right after the FAIL verdict, the text form's
 fold of an escape in a tail line); the image absent and empty (5, the
@@ -40,17 +45,20 @@ are outside the suite's reach (no test imports a wiring module): the
 "Console.AgentSessionTools.Setup", @tableRequired@ over 'diagramKeys'),
 the state dir handed in from @located@, and the stops' printing
 (@orStop@ with 'diagramStop', handed the renderer's program and the
-scratch dir, and @orStops@ with 'diagramRefusalStops', handed the
-profile the call named, whose lines this file checks). Their receipt
-is runs of the built binary at the close: under a profile with no
-@[diagram]@ table the stop names @renderer, init, puppeteer@; a render
-of a two-node graph through the profile's renderer writes OUT and prints
-its size, the first observation of the renderer's reading of the
-settings file, @headless@ among its keys; a source with a syntax error
-exits 1 with the tail; a Markdown file rendered, the first observation
-of the renderer's reading of Markdown text as a definition; a source
-whose front matter holds @title:@ alone, the first observation of the
-renderer's Mermaid reading a directive before front matter.
+scratch dir, and @orStop@ with 'diagramRefusalStop', handed the profile
+the call named, whose lines this file checks). Their receipt is runs of
+the built binary at the close: under a profile with no @[diagram]@
+table the stop names @renderer, init, puppeteer@; a render of a
+two-node graph through the profile's renderer writes OUT and prints its
+size, which shows the renderer's browser starting under the settings
+file's @headless@ (observed at review round three: @OK@ under
+@headless \"new\"@); a source with a syntax error exits 1 with the
+tail; a Markdown file fails the renderer's parse, @FAIL@ with the tail
+(observed at review round three); a source whose front matter holds
+@title:@ alone renders @OK@ with the directive after its front matter;
+a refusal under @--profile NAME@ whose next line carries it; and a
+render under a profile whose renderer names a program not installed,
+whose stop names that program as its site.
 -}
 module AgentSessionTools.DiagramTest
     ( tests
@@ -59,9 +67,7 @@ module AgentSessionTools.DiagramTest
 import Control.Monad ((<=<))
 import Data.Aeson (Value, decodeStrict, object, (.=))
 import Data.ByteString (ByteString)
-import Data.Foldable (toList)
 import Data.List (isPrefixOf)
-import Data.List.NonEmpty (NonEmpty (..))
 import Data.Maybe (fromMaybe)
 import Data.Text (Text)
 import Effectful (runPureEff)
@@ -110,7 +116,7 @@ import AgentSessionTools.GitHub.Types (NextCommand (..), parseNonZeroExit)
 import AgentSessionTools.Golden (assertGolden)
 import AgentSessionTools.Process (Argv (..), ProcessFailure (..), ProgramNotStartedData (..))
 import AgentSessionTools.Profile (DiagramProfile (..), ProfileName (..), Puppeteer (..), parseInitDirective)
-import AgentSessionTools.Render (Stop (..), diagramRefusalStops, diagramStop, renderDiagram, renderStop)
+import AgentSessionTools.Render (Stop (..), diagramRefusalStop, diagramStop, renderDiagram, renderStop)
 import AgentSessionTools.State (StateDir (..))
 
 
@@ -155,17 +161,18 @@ tests =
             report.initLine @?= InSource
             assertEqual "the prepared source is the source as read" (Just own) (Map.lookup preparedPath held.disk)
             renderDiagram report @?= "OK: rendered docs/flow.png 8 B\n"
-        , testCase "a front matter with title alone gets the profile's init line before it; one with config none" $
+        , testCase "a front matter with title alone gets the profile's init line after it; one with config none" $
             do
-                let titled = "---\ntitle: Order Pipeline\n---\ngraph TD\n"
+                let frontMatter = "---\ntitle: Order Pipeline\n---\n"
+                    titled = frontMatter <> "graph TD\n"
                 (titledAnswer, titledHeld, _) <- runOn (withSource titled world) sourceOnly
                 titledReport <- rendered titledAnswer
                 titledReport.initLine @?= FromProfile
                 assertEqual
-                    ( "the prepared source is the profile's directive, a newline, then the source whole, its front"
-                        <> " matter kept"
+                    ( "the prepared source is the front matter through its closing line, the profile's directive,"
+                        <> " a newline, then the rest of the source"
                     )
-                    (Just $ TE.encodeUtf8 (initText <> "\n") <> titled)
+                    (Just $ frontMatter <> TE.encodeUtf8 (initText <> "\n") <> "graph TD\n")
                     (Map.lookup preparedPath titledHeld.disk)
                 let configured = "---\nconfig:\n  theme: dark\n---\ngraph TD\n"
                 (configuredAnswer, configuredHeld, _) <- runOn (withSource configured world) sourceOnly
@@ -208,7 +215,7 @@ tests =
             assertEqual
                 "the prepared source's name is the digest alone, 32 lowercase hex characters, then .mmd"
                 [True]
-                [ length key == 32 && all (`elem` ("0123456789abcdef" :: String)) key
+                [ isDigest key
                 | path <- after.writes
                 , takeExtension path == ".mmd"
                 , let key = dropExtension $ takeFileName path
@@ -235,56 +242,73 @@ tests =
             assertEqual "the renderer ran with -o OUT" [RanProgram argv] calls
         , testCase "an OUT that is SRC's own path is refused after the reads and before any write, exit 3" $ do
             (answer, held, calls) <- runOn world RenderOptions {source, output = Just source}
-            refusals <- refused answer
-            refusals @?= sameFile source source "/w/docs/flow.mmd" :| []
-            renderRefusalExit refusals @?= Refused
+            refusal <- refused answer
+            refusal @?= sameFile source source "/w/docs/flow.mmd"
+            renderRefusalExit refusal @?= Refused
             assertEqual "nothing written" [] held.writes
             assertEqual "nothing run" [] calls
         , testCase "an absolute OUT naming the same file as a relative SRC is refused before any write, exit 3" $ do
             let held = world {disk = Map.singleton "flow.mmd" sourceBytes}
             (answer, after, calls) <- runOn held RenderOptions {source = "flow.mmd", output = Just "/w/flow.mmd"}
-            refusals <- refused answer
+            refusal <- refused answer
             assertEqual
                 "the two spellings resolve to one canonical path"
-                (sameFile "flow.mmd" "/w/flow.mmd" "/w/flow.mmd" :| [])
-                refusals
-            renderRefusalExit refusals @?= Refused
+                (sameFile "flow.mmd" "/w/flow.mmd" "/w/flow.mmd")
+                refusal
+            renderRefusalExit refusal @?= Refused
+            assertEqual "nothing written" [] after.writes
+            assertEqual "nothing run" [] calls
+        , testCase "an OUT spelled with .. that reaches SRC is refused before any write, exit 3" $ do
+            let out = "docs/../docs/flow.mmd"
+            (answer, held, calls) <- runOn world RenderOptions {source, output = Just out}
+            refusal <- refused answer
+            assertEqual "the .. folds to SRC's canonical path" (sameFile source out "/w/docs/flow.mmd") refusal
+            renderRefusalExit refusal @?= Refused
+            assertEqual "nothing written" [] held.writes
+            assertEqual "nothing run" [] calls
+        , testCase "an OUT that is a symbolic link to SRC is refused before any write, exit 3" $ do
+            let held = world {links = Map.singleton "/w/out.png" "/w/docs/flow.mmd"}
+            (answer, after, calls) <- runOn held RenderOptions {source, output = Just "out.png"}
+            refusal <- refused answer
+            assertEqual
+                "the link at OUT's last name is followed to SRC's canonical path"
+                (sameFile source "out.png" "/w/docs/flow.mmd")
+                refusal
+            renderRefusalExit refusal @?= Refused
             assertEqual "nothing written" [] after.writes
             assertEqual "nothing run" [] calls
         , testCase "an OUT of - is refused before any read or write, exit 3" $ do
             let unreadable = world {readRefused = const $ Just NoPermission}
             (answer, held, calls) <- runOn unreadable RenderOptions {source, output = Just "-"}
-            refusals <- refused answer
-            refusals @?= OutputIsStandardOutput source :| []
+            refusal <- refused answer
+            refusal @?= OutputIsStandardOutput source
             assertEqual "nothing written" [] held.writes
             assertEqual "nothing run" [] calls
         , testCase "a refusal's next line is the call without -o where SRC's default OUT is elsewhere, else none" $ do
             (dashAnswer, _, _) <- runOn world RenderOptions {source, output = Just "-"}
-            dashRefusals <- refused dashAnswer
+            dashRefusal <- refused dashAnswer
             assertEqual
                 "an OUT of -: the stop line, then the call without -o as the next line"
                 ( "agent-session-tools: diagram render: OUT is - (-); the renderer reads - as its standard output"
                     <> " and leaves no image to read back; give -o OUT naming a file elsewhere.\n"
                     <> "next: agent-session-tools diagram render 'docs/flow.mmd'\n"
                 )
-                (T.concat $ map renderStop $ toList $ diagramRefusalStops "diagram render" Nothing dashRefusals)
+                (renderStop $ diagramRefusalStop "diagram render" Nothing dashRefusal)
+            let namedStop = diagramRefusalStop "diagram render" named dashRefusal
             assertEqual
-                "under a profile the call named, the next line carries it before the group's word"
-                ["agent-session-tools --profile 'p' diagram render 'docs/flow.mmd'"]
-                [ next.unNextCommand
-                | stop <- toList $ diagramRefusalStops "diagram render" named dashRefusals
-                , Just next <- [stop.next]
-                ]
+                "under a profile the call named, the next line carries it bare before the group's word, SRC quoted"
+                (Just "agent-session-tools --profile p diagram render 'docs/flow.mmd'")
+                ((.unNextCommand) <$> namedStop.next)
             (pngAnswer, _, _) <- runOn world RenderOptions {source = "docs/flow.png", output = Nothing}
-            pngRefusals <- refused pngAnswer
+            pngRefusal <- refused pngAnswer
             assertEqual
                 "a source whose default OUT is itself: no next line"
-                [Nothing]
-                (map (.next) $ toList $ diagramRefusalStops "diagram render" named pngRefusals)
+                Nothing
+                (diagramRefusalStop "diagram render" named pngRefusal).next
         , testCase "a source whose name ends in .png, with no -o, is refused, its default OUT being its own path" $ do
             (answer, held, _) <- runOn world RenderOptions {source = "docs/flow.png", output = Nothing}
-            refusals <- refused answer
-            refusals @?= sameFile "docs/flow.png" "docs/flow.png" "/w/docs/flow.png" :| []
+            refusal <- refused answer
+            refusal @?= sameFile "docs/flow.png" "docs/flow.png" "/w/docs/flow.png"
             assertEqual "nothing written" [] held.writes
         , testCase
             ( "a renderer exiting nonzero is the report's failure: its exit, the last 20 of its 25 stderr lines,"
@@ -436,8 +460,7 @@ tests =
             $ [code | code <- [minBound .. maxBound], code `elem` everyExit, code `notElem` [UsageError, Unreachable]]
                 @?= map fst renderExitHelp
         , testCase "every refusal's stop line is ASCII, names the command, the fact and the way out, then its next" $ do
-            let stops = diagramRefusalStops "diagram render" Nothing everyRefusal
-                lines' = map renderStop $ toList stops
+            let lines' = map (renderStop . diagramRefusalStop "diagram render" Nothing) everyRefusal
                 next = "next: agent-session-tools diagram render 'docs/flow.mmd'\n"
             mapM_ assertPlainAscii lines'
             lines'
@@ -476,10 +499,10 @@ tests =
     named = Just $ ProfileName "p"
     preparedT = T.pack preparedPath
     sourceT = T.pack source
-    everyRefusal = sameFile source "/w/docs/flow.mmd" "/w/docs/flow.mmd" :| [OutputIsStandardOutput source]
+    everyRefusal = [sameFile source "/w/docs/flow.mmd" "/w/docs/flow.mmd", OutputIsStandardOutput source]
     everyExit =
         map renderExit [renderedReport, failedReport]
-            <> [renderRefusalExit everyRefusal]
+            <> map renderRefusalExit everyRefusal
             <> map diagramErrorExit everyError
 
 
@@ -525,8 +548,9 @@ stateDir = StateDir "/s"
 
 -- | The prepared source's path in the scratch dir: the key of the
 -- source's path as the fake resolves it, @/w/docs/flow.mmd@ (its file
--- name, then the digest of that path, the digest the decision text's
--- spike printed for it), then @.mmd@.
+-- name, then the MD5 digest of that path, which
+-- @printf %s /w/docs/flow.mmd | md5sum@ prints, the diagram render entry
+-- recording the dev shell's spike), then @.mmd@.
 preparedPath :: FilePath
 preparedPath = "/s/diagrams/flow.mmd-a7d5928cab0e445a286eafae93ceac50.mmd"
 
@@ -535,6 +559,11 @@ preparedPath = "/s/diagrams/flow.mmd-a7d5928cab0e445a286eafae93ceac50.mmd"
 -- @.puppeteer.json@.
 settingsPath :: FilePath
 settingsPath = "/s/diagrams/flow.mmd-a7d5928cab0e445a286eafae93ceac50.puppeteer.json"
+
+
+-- | Whether a key is the digest alone: 32 lowercase hex characters.
+isDigest :: FilePath -> Bool
+isDigest key = length key == 32 && all (`elem` ("0123456789abcdef" :: String)) key
 
 
 -- | The source's two working files.
@@ -654,17 +683,17 @@ sameFile :: FilePath -> FilePath -> FilePath -> RenderRefusal
 sameFile given output canonical = OutputIsSource OutputIsSourceData {source = given, output, canonical}
 
 
--- | What @render@ answers: an error, every refusal, or the report.
-type Answer = Either DiagramError (Either (NonEmpty RenderRefusal) RenderReport)
+-- | What @render@ answers: an error, its one refusal, or the report.
+type Answer = Either DiagramError (Either RenderRefusal RenderReport)
 
 
 -- | The report of an answer that is one; a failed assertion naming the
--- error or the refusals otherwise.
+-- error or the refusal otherwise.
 rendered :: Answer -> IO RenderReport
 rendered = assertRight <=< assertRight
 
 
--- | The refusals of an answer that refused; a failed assertion naming
+-- | The refusal of an answer that refused; a failed assertion naming
 -- the error or the report otherwise.
-refused :: Answer -> IO (NonEmpty RenderRefusal)
+refused :: Answer -> IO RenderRefusal
 refused = assertLeft <=< assertRight

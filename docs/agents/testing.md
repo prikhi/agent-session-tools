@@ -135,8 +135,11 @@
   git's reset acts on the repository holding the path) and drops its
   tracked rows; a clean drops its untracked rows and removes their files
   from the fake disk. A path resolves to its canonical form through the
-  fake's links (`canonicalPath`), a relative path read from the fake's
-  working directory, `/w`, and a path `canonicalRefused` names refused. The
+  fake's links (`canonicalPath`): a relative path is read from the
+  fake's working directory, `/w`; each `..` is folded with the name
+  before it and a link at the path's last name followed, a relative
+  target read from the link's own directory; a path the world's
+  `canonicalRefused` field names is refused with its problem. The
   world lives in a state effect, so what a program writes it reads back;
   every GitHub call and every program run is logged as a typed
   `FakeCall`, which the request-count tests read, and so are the fake
@@ -1066,17 +1069,22 @@
   run with its argv, read from the fake's call log; the default image
   path; the text form), a source whose first non-blank line is an init
   line (nothing prepended), a front matter holding `title:` alone (the
-  profile's line before it) and one holding `config:` (nothing
-  prepended), two sources of one file name in two directories and two
-  whose paths differ only by `-` against `/` (working files of their
-  own), a source whose file name passes the bound (keyed by the digest
-  alone, every name within the file system's limit) and a source
-  reached through a link (its working files keyed by its canonical
-  path), `-o OUT`, an OUT that is SRC's own path, an absolute OUT
-  naming a relative SRC's file, an OUT of `-` and a source whose name
-  ends in `.png`, with no `-o`, its default OUT being its own path, each
-  refused before any write (3), each refusal's next line (the call
-  without `-o`, under a profile the call named, none for the `.png`
+  profile's line after its closing line) and one holding `config:`
+  (nothing added), two sources of one file name in two directories and
+  two whose paths differ only by `-` against `/` (working files of their
+  own), a source whose file name passes the bound (the file name kept
+  before the digest while the longest working file's name with the
+  `.new` suffix is within the file system's 255 bytes: 203 bytes of file
+  name, the `Diagram.DecisionsTest` list below; past it, keyed by the
+  digest alone, every name within the limit) and a source reached
+  through a link (its working files keyed by its canonical path), `-o
+  OUT` (the image written and read back there), then an OUT that is
+  SRC's own path, an absolute OUT naming a relative SRC's file, an OUT
+  spelled with `..`, an OUT that is a symbolic link to SRC, an OUT of
+  `-` and a source whose name ends in `.png`, with no `-o`, its default
+  OUT being its own path, each refused before any write (3), the
+  refusal's stop line and its next line (the call without `-o`, with
+  `--profile NAME` under a profile the call named, none for the `.png`
   source), the renderer exiting nonzero with a 25-line stderr (the
   golden `diagram-render-failed.json`, the 20-line tail, exit 1, the
   WARN line right after the FAIL verdict, the text form's fold of an
@@ -1098,16 +1106,24 @@
   dropped, the prefix, a CRLF line end, only the first non-blank line
   read, a line starting `%%{ init:` with a space, a source with no
   non-blank line, an empty source, a byte that is not UTF-8), front
-  matter (a block holding `config:`, indented or not; a `title:` alone,
-  a block with no closing line and a `configuration:` key, each no
-  style) and a byte-order mark, the prepared bytes (a byte-order mark
-  dropped under the profile's line), the refusals (an OUT of `-` before
-  any read; an OUT whose canonical path is SRC's, in any spelling,
-  after), the image's path (an extension replaced, one added) and the
-  source a refused call runs again with (`defaultOutputRerun`), the
-  working files' key (the digest the decision text's spike gave, two
-  colliding paths apart, the file name kept up to 203 bytes and dropped
-  past it, counted in bytes) and their paths (the prepared source
+  matter (a block holding `config:` at column zero, with blanks around
+  its fence lines; a `title:` alone, an indented `config:` and one
+  nested under another key, a block with no closing line, a
+  `configuration:` key, a `config:` line past the block and four
+  dashes, each no style) and a byte-order mark, the prepared bytes (a
+  byte-order mark dropped under the profile's line before the source;
+  the directive after a front matter's closing line: a title alone,
+  blank lines first, CRLF, a closing line with no line end, a byte-order
+  mark kept, a byte that is not UTF-8; and before a block with no
+  closing line), the refusals (an OUT of `-` before any read; an OUT
+  whose canonical path is SRC's, in any spelling, after), the image's
+  path (an extension replaced, one added) and whether a refusal has a
+  next command, the call without `-o` (`defaultOutputRerun`), the
+  working files' key (the digest `printf %s /w/docs/flow.mmd | md5sum`
+  prints, two sources of one name in two directories apart, two paths
+  differing only by `-` against `/` apart, the file name kept up to 203
+  bytes, 255 less `-`, the 32-character digest, `.puppeteer.json` and
+  `.new`, and dropped past it, counted in bytes) and their paths (the prepared source
   ending `.mmd`), the settings file's text (the golden
   `diagram-puppeteer.json`: the file puppeteer reads is a wire shape),
   the renderer's argv, the read-back at zero bytes and above, and the
@@ -1376,10 +1392,12 @@
   from `located`), which `DiagramTest` passes itself; and the stops'
   printing (`orStop` with `diagramStop`, handed the renderer's program
   from the profile's `[diagram]` table and the scratch dir that
-  `scratchDirectory` builds from that state dir, and `orStops` with
-  `diagramRefusalStops`, handed the profile the call named, whose lines
+  `scratchDirectory` builds from that state dir, and `orStop` with
+  `diagramRefusalStop`, handed the profile the call named, whose lines
   are `DiagramTest`'s). Their live runs at the close, as
-  `DiagramTest`'s coverage-gap note lists them: under a profile with no
+  `DiagramTest`'s coverage-gap note lists them, each with what it shows
+  and where it is recorded (the close comment's time table, and the
+  entry's doubts where a run settles one): under a profile with no
   `[diagram]` table the stop names `renderer, init, puppeteer`, every
   key of the table, the optional `renderer` among them, since
   `tableRequired` lists what the table holds (the group's help says
@@ -1387,12 +1405,14 @@
   profile's renderer writes OUT and prints its size, which shows
   whether the renderer's browser starts under the settings file's
   `headless` value (`new` in the example profile): the render's `OK` or
-  `FAIL`, recorded in the close comment and the entry's doubt; a source
-  with a syntax error exits 1 with the tail; a Markdown file, whose
-  outcome records how the renderer reads Markdown text as a definition;
-  and a source whose front matter holds `title:` alone, whose image
-  shows whether the renderer's Mermaid reads a directive before front
-  matter.
+  `FAIL`; a source with a syntax error exits 1 with the tail; a
+  Markdown file, which shows how the renderer reads Markdown text as one
+  definition: `FAIL` with the tail, no image; a source whose front
+  matter holds `title:` alone, which shows the directive after its
+  front matter rendering: `OK` and the image; a refusal under
+  `--profile NAME` (an OUT of `-`), whose next line carries `--profile
+  NAME`; and a render under a profile whose renderer names a program not
+  installed, whose stop names that program as its site.
 - `ModuleRulesTest`: the module rules over the real tree, and over decoys
   that break each one (a Main too long or importing a command; a suite Main
   importing a wiring module; an Internal module with no fence; a module
