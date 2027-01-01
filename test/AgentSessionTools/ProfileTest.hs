@@ -68,6 +68,7 @@ import AgentSessionTools.Profile
     , diagramKeys
     , gateKeys
     , groupedPattern
+    , initDirectiveText
     , literalPattern
     , mutateKeys
     , originRepository
@@ -127,7 +128,7 @@ tests =
             fmap (.wait) profile.eval @?= Just (Argv "cabal" ["test"])
             fmap (.firstPath) profile.eval @?= Just "cabal test"
             fmap (.renderer) profile.diagram @?= Just (Argv "nix" ["shell", "nixpkgs#mermaid-cli", "-c", "mmdc"])
-            fmap (.initLine) profile.diagram @?= Just "%%{init: {\"theme\": \"neutral\"}}%%"
+            fmap (initDirectiveText . (.initLine)) profile.diagram @?= Just "%%{init: {\"theme\": \"neutral\"}}%%"
             fmap (.puppeteer) profile.diagram
                 @?= Just
                     Puppeteer
@@ -241,7 +242,8 @@ tests =
                 for_ gateKeys $ \key -> refusedWith key $ withTable $ "[gate]\n" <> gateWithout key
         , testCase
             ( "diagramKeys are [diagram]'s keys in the example's order; renderer is optional, mmdc with no argument"
-                <> " when absent; init and puppeteer are required, each refused by key when missing"
+                <> " when absent, an empty one refused; init and puppeteer are required, each refused by key when"
+                <> " missing"
             )
             $ do
                 diagramKeys @?= ["renderer", "init", "puppeteer"]
@@ -253,6 +255,11 @@ tests =
                 assertEqual "a renderer given is kept as given" (Just $ Argv "r" ["-q"]) $ fmap (.renderer) given.diagram
                 refusedWith "renderer" $ withTable $ "[diagram]\nrenderer = []\n" <> rest
                 for_ ["init", "puppeteer"] $ \key -> refusedWith key $ withTable $ "[diagram]\n" <> diagramWithout key
+        , testCase "an init that is no init directive, a text not starting %%{init:, is refused by key" $ do
+            refusedWith "init" $
+                withTable "[diagram]\ninit = '{\"theme\": \"dark\"}'\npuppeteer = { headless = \"new\", args = [] }\n"
+            refusedWith "init" $
+                withTable "[diagram]\ninit = ' %%{init: {}}%%'\npuppeteer = { headless = \"new\", args = [] }\n"
         , testCase
             ( "a grouped pattern's first group at its first match, none with no match; a two-group source parses"
                 <> " as grouped; a pattern with no group is refused as a grouped one"

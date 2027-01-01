@@ -63,6 +63,10 @@ module AgentSessionTools.Profile
     , MutateProfile (..)
     , EvalProfile (..)
     , DiagramProfile (..)
+    , InitDirective
+    , parseInitDirective
+    , initDirectiveText
+    , initLinePrefix
     , Puppeteer (..)
     , PrivateProfile (..)
     , AllowEntry (..)
@@ -126,6 +130,7 @@ import AgentSessionTools.Profile.Types
     , EvalProfile (..)
     , GateProfile (..)
     , GroupedPattern
+    , InitDirective
     , LogDir (..)
     , ModelName (..)
     , ModelPrices (..)
@@ -145,8 +150,11 @@ import AgentSessionTools.Profile.Types
     , TranscriptProfile (..)
     , WatchProfile (..)
     , groupedPattern
+    , initDirectiveText
+    , initLinePrefix
     , literalPattern
     , parseGroupedPattern
+    , parseInitDirective
     , parseLogDir
     , parseNotesRoot
     , parsePattern

@@ -200,7 +200,7 @@ genericRows =
     , generic "tool-results-read" Shell Nothing "tool-results/"
     , generic "python-inline" Shell Nothing "python3"
     , generic "notify-send" Shell Nothing "notify-send"
-    , generic "mermaid-render" Shell Nothing "mmdc"
+    , generic "mermaid-render" Shell (Just DiagramRenderCover) "mmdc"
     , generic "curl-external" Shell Nothing "curl [^|]*https://"
     , generic "process-inspect" Shell (Just PsCover) "pgrep|ps -o|ps -p|/proc/[0-9]|ss -ltn|kill -0"
     , generic "heredoc-write" Shell Nothing "cat > [^ ]+ <<|cat <<|tee [^ ]+ <<"

@@ -15,8 +15,9 @@ here, and each says where the repository checks it.
   process's argv, a body's line, a transcript turn's line, a model's
   name, a subagent's description, a census row's sample or hint, a
   committed path, a commit's subject, a definition's line, git's output,
-  a failed test's name, a report's path (a log, the worktree, a skipped
-  path, the survivors file)) keeps
+  a failed test's name, a renderer's stderr line, a report's path (a
+  log, the worktree, a skipped path, the survivors file, a diagram's
+  source and image)) keeps
   its characters in the text form,
   ASCII or not, except the controls (every one but the tab) and the line
   and paragraph separators, each shown as `?` since it breaks or hides a
@@ -198,12 +199,12 @@ codes; the parse-table test reads every command's `--help`.
 | exit | meaning | what the agent does |
 | --- | --- | --- |
 | 0 | done: the report printed, the gate passed, the write landed as planned | continue |
-| 1 | the subject failed: a red required check, a gate that exited nonzero or vanished, a broken doctor line, a private term found that no `[[private.allow]]` entry of the profile in use allows (see Writes, below), a file the branch adds whose name a `[scratch]` pattern of the profile in use matches (`scan`), a stage or a commit git declined after the pre-checks passed (`commit`: a hook failed, or git refused; the report carries git's output), a pull request's outcome that failed (`pr update`: its Writes bullet below), a proof of a pull request's close-out that failed or could not be read, so its worktree and branch stayed, its base unable to move, its head moved by something other than the run before its local writes, or one of its writes git declined, the worktree's removal, the main checkout's switch, the branch's deletion or the base's move (`pr finish`: its Writes bullet below), or `mutate`'s: a mutant the suite survived; a mutant caught in only some of its runs (flaky); a mutant whose suite exited nonzero with no line the `failed-test` pattern matches, so no test is known to have run (untested; a build failure is one cause); or an unmutated run that failed before any mutant (a mutant: one planned edit of one file; the unmutated run: the suite run with no mutant applied), or `diagram render`'s: a renderer that exited nonzero, the diagram's own fault (the report carries the last 20 lines of its stderr) | read the report and fix the subject |
-| 2 | the call or the profile is what to fix: a usage or profile error, an allow entry naming a path that is not a tracked file the scan reads (a regular or executable file git tracks, or a symbolic link), a call naming a pull request GitHub does not have (`pr ready` refuses first with 3: its one search cannot tell a number GitHub lacks from another user's pull request), a file the call names that is not there, or a mutants file that does not parse or is not UTF-8 (a name too long for its log's name or a repeat count below one among what does not parse), or a profile missing `[mutate]` or `[gate]`, or both (`mutate`), or a source not there or a profile missing `[diagram]` (`diagram render`); a read may have run, nothing was written | fix the call or the profile, or what the stop line names |
+| 1 | the subject failed: a red required check, a gate that exited nonzero or vanished, a broken doctor line, a private term found that no `[[private.allow]]` entry of the profile in use allows (see Writes, below), a file the branch adds whose name a `[scratch]` pattern of the profile in use matches (`scan`), a stage or a commit git declined after the pre-checks passed (`commit`: a hook failed, or git refused; the report carries git's output), a pull request's outcome that failed (`pr update`: its Writes bullet below), a proof of a pull request's close-out that failed or could not be read, so its worktree and branch stayed, its base unable to move, its head moved by something other than the run before its local writes, or one of its writes git declined, the worktree's removal, the main checkout's switch, the branch's deletion or the base's move (`pr finish`: its Writes bullet below), or `mutate`'s: a mutant the suite survived; a mutant caught in only some of its runs (flaky); a mutant whose suite exited nonzero with no line the `failed-test` pattern matches, so no test is known to have run (untested; a build failure is one cause); or an unmutated run that failed before any mutant (a mutant: one planned edit of one file; the unmutated run: the suite run with no mutant applied), or `diagram render`'s: a renderer that exited nonzero, a fault in the diagram, in the renderer or in its browser (the report carries its stderr's last lines, `tailLength` of them) | read the report and fix the subject |
+| 2 | the call or the profile is what to fix: a usage or profile error, an allow entry naming a path that is not a tracked file the scan reads (a regular or executable file git tracks, or a symbolic link), a call naming a pull request GitHub does not have (`pr ready` refuses first with 3: its one search cannot tell a number GitHub lacks from another user's pull request), a file the call names that is not there (`diagram render`'s source among them), or a mutants file that does not parse or is not UTF-8 (a name too long for its log's name or a repeat count below one among what does not parse), or a profile missing `[mutate]` or `[gate]`, or both (`mutate`), or a profile missing `[diagram]` (`diagram render`); a read may have run, nothing was written | fix the call or the profile, or what the stop line names |
 | 3 | refused before any write, by a pre-check (`pr update`'s and `pr finish`'s among them: their Writes bullets below) or by GitHub's own refusal of the write (a 401 or 403 on a write, a 409 or a 422, or a mutation answered with `errors`); a refusal of a later write of a run that wrote already exits 5 (`pr finish`'s later issue); the message names the next command when one exists | run the next command, or fix what the refusal names |
 | 4 | not finished: the subject is still running (a wait's bound elapsed, or a status read found it pending); state saved where the command keeps state | call again, or wait |
-| 5 | written, but the read-back differs from the plan, or a write landed and could not be read back (`commit`), or a read, a write or a state file failed after a merge, a push or a saved state file of the run (`pr update`: its Writes bullet below), or an issue's ticks, a scratch file's copy or removal, the worktree's removal, the main checkout's switch, the branch's deletion or the base's move made, then a failure (`pr finish`: its Writes bullet below; a later issue's write GitHub refused also exits 5), or a worktree's file restored after a mutant's run that read back otherwise, in bytes or in kind (plain or executable), or could not be read back, the worktree kept as the restore left it until the next run's reset, or a file the run removes still there (a previous run's log, the stale survivors file, a path the checkout deleted or renamed away, which the run removes from the worktree) (`mutate`), or an image absent, empty or unread after the renderer's zero exit (`diagram render`: the prepared source and the puppeteer config stay under the scratch dir for a run by hand) | check by hand before anything else |
-| 6 | the tool could not reach or read (GitHub, the network, a file it was told to read, or a page it ships: `page`), or could not run a git call or a program (`mutate`: git or the suite could not run; the worktree's add, reset, clean or root read failed; a copy was not made; a log was not written; the process table was not read; `diagram render`: the source could not be read, a scratch file was not written, the renderer could not start); or, for `mutate`, the worktree's root read ran and named another root, so the worktree's path is not a worktree of this checkout: exit 6 as for a read the tool could not make, since the read answered with a checkout the tool must not touch and nothing of the tool's can mend the path | when GitHub or the network failed, `doctor` (it checks GitHub's reach and the profile, nothing of a transcript), then retry; a file the tool could not read names itself in the stop line: fix what the line names, then retry; for `mutate`'s worktree that is no worktree of this checkout, clear the path by hand as the stop line says, then run again; a projects dir that cannot be listed (`ProjectsDirUnlisted`) stops as `the profile's [transcript] projects-dir could not be listed (<dir>); <the disk's own line: it does not exist; check the path>`, the profile key named in the what since the dir is the key's value, so the disk's line, with its next step where it has one, is the whole fix; a directory beneath the projects dir that cannot be listed, or an entry there (a project dir's jsonl included) whose kind cannot be read (`ProjectsPathUnread`; `census commands` with no `SESSION`), stops as `a path under the profile's [transcript] projects-dir could not be read (<path>); <the disk's line>`; a subagents dir that cannot be listed (`SubagentsDirUnlisted`) stops as `the subagents dir could not be listed (<dir>); <the disk's line>`; a file of the session names which it is: the session's jsonl, a subagent's jsonl, a subagent's meta file; a page the tool ships that it could not read names its path, the disk's line after it: the path is under the tool's install, so what that line asks is a reinstall or a rebuild of the tool |
+| 5 | written, but the read-back differs from the plan, or a write landed and could not be read back (`commit`), or a read, a write or a state file failed after a merge, a push or a saved state file of the run (`pr update`: its Writes bullet below), or an issue's ticks, a scratch file's copy or removal, the worktree's removal, the main checkout's switch, the branch's deletion or the base's move made, then a failure (`pr finish`: its Writes bullet below; a later issue's write GitHub refused also exits 5), or a worktree's file restored after a mutant's run that read back otherwise, in bytes or in kind (plain or executable), or could not be read back, the worktree kept as the restore left it until the next run's reset, or a file the run removes still there (a previous run's log, the stale survivors file, a path the checkout deleted or renamed away, which the run removes from the worktree) (`mutate`), or an image absent, empty or unread after the renderer's zero exit (`diagram render`: the prepared source and the settings file stay under the scratch dir, the State list's `diagram render` item below, for a run of the renderer by hand, its argv the Writes bullet's) | check by hand before anything else |
+| 6 | the tool could not reach or read (GitHub, the network, a file it was told to read, or a page it ships: `page`), or could not run a git call or a program (`mutate`: git or the suite could not run; the worktree's add, reset, clean or root read failed; a copy was not made; a log was not written; the process table was not read; `diagram render`: the renderer could not start, or a working file, the prepared source or the settings file, was not written); or, for `mutate`, the worktree's root read ran and named another root, so the worktree's path is not a worktree of this checkout: exit 6 as for a read the tool could not make, since the read answered with a checkout the tool must not touch and nothing of the tool's can mend the path | when GitHub or the network failed, `doctor` (it checks GitHub's reach and the profile, nothing of a transcript), then retry; a file the tool could not read names itself in the stop line: fix what the line names, then retry; for `mutate`'s worktree that is no worktree of this checkout, clear the path by hand as the stop line says, then run again; a projects dir that cannot be listed (`ProjectsDirUnlisted`) stops as `the profile's [transcript] projects-dir could not be listed (<dir>); <the disk's own line: it does not exist; check the path>`, the profile key named in the what since the dir is the key's value, so the disk's line, with its next step where it has one, is the whole fix; a directory beneath the projects dir that cannot be listed, or an entry there (a project dir's jsonl included) whose kind cannot be read (`ProjectsPathUnread`; `census commands` with no `SESSION`), stops as `a path under the profile's [transcript] projects-dir could not be read (<path>); <the disk's line>`; a subagents dir that cannot be listed (`SubagentsDirUnlisted`) stops as `the subagents dir could not be listed (<dir>); <the disk's line>`; a file of the session names which it is: the session's jsonl, a subagent's jsonl, a subagent's meta file; a page the tool ships that it could not read names its path, the disk's line after it: the path is under the tool's install, so what that line asks is a reinstall or a rebuild of the tool; for `diagram render`'s renderer that could not start, the profile's `[diagram] renderer` key sets the program, `mmdc` when the key is absent |
 
 The sum is `Exit` in `AgentSessionTools.Exit`, seven constructors in this
 order; each report, refusal and error type carries an exit function named
@@ -696,18 +697,30 @@ What a poll of `gate wait` sees, the first row that fits winning:
   `AgentSessionTools.RenderTest`.
 - `diagram render SRC [-o OUT]` writes to the machine, not to GitHub,
   so it has no `--dry-run` (the entry "`--dry-run` and the printing
-  interpreter are for what posts to GitHub"): it writes the prepared
-  source and the puppeteer config whole under its scratch dir (State,
-  below), and the profile's renderer writes the image at OUT (`-o OUT`,
-  else SRC with its extension replaced by `.png`), which the tool reads
-  back after the renderer's zero exit, its size the receipt. The
-  prepared source is the profile's `[diagram] init` line and a newline
-  before SRC's bytes when SRC's first non-blank line, its leading
-  blanks dropped, does not start with `%%{init:`, else SRC's bytes
-  alone. The renderer runs as an argv through `Process` (the profile's
-  `[diagram] renderer`, `mmdc` when the key is absent, then `-i`, `-o`
-  and `-p` with the three paths), never through a shell, with no bound
-  of the tool's. Checked by `AgentSessionTools.DiagramTest` and
+  interpreter are for what posts to GitHub"): it refuses before any
+  write, exit 3, an OUT that is SRC's own path (as filepath's
+  `equalFilePath` compares the two paths as given) or `-`, which the
+  renderer reads as its standard output, every refusal at once, no next
+  line; it writes its working files whole under its scratch dir (State,
+  below), each keyed by SRC's canonical path: the prepared source, and
+  the settings file, the profile's puppeteer settings (its `[diagram]
+  puppeteer` key) as the JSON file the renderer reads through `-p`; and
+  the profile's renderer writes the image at OUT (`-o OUT`, else SRC
+  with its extension replaced by `.png`, or `.png` added when it has
+  none), which the tool reads back after the renderer's zero exit, its
+  size the receipt. SRC is a Mermaid definition, never read as
+  Markdown: the prepared source's name ends in `.mmd` whatever SRC's.
+  The prepared source is the profile's `[diagram] init` line (Mermaid's
+  init directive) and a newline before SRC's bytes, a byte-order mark at
+  their start dropped, when SRC's first non-blank line, a byte-order
+  mark and its leading whitespace dropped, neither starts with
+  `%%{init:` nor is `---` (the opening of front matter), else SRC's
+  bytes alone. The renderer runs as an argv through `Process` (the
+  profile's `[diagram] renderer`, `mmdc` when the key is absent, then
+  `-i` the prepared source, `-o` OUT and `-p` the settings file, the
+  renderer's own flags: `mmdc -h` of mermaid-cli 12.2.0), never through
+  a shell, with no bound of the tool's. Checked by
+  `AgentSessionTools.DiagramTest` and
   `AgentSessionTools.Diagram.DecisionsTest`.
 - `pr update [N...]` writes through git alone, never through the GitHub
   client: one fetch (`git fetch --no-tags origin` with one explicit
@@ -1009,16 +1022,16 @@ What a poll of `gate wait` sees, the first row that fits winning:
   `MutateTest`'s worktree cases and `CliTest`'s tie of the help's path
   to `worktreePath`.
 - `diagram render` keeps no state file. Its scratch dir, `diagrams/`
-  under the state dir, holds files, not state: the puppeteer config
-  (`puppeteer.json`) and the prepared source (`prepared/` and SRC's own
-  file name, its extension kept, since mmdc reads a source whose name
-  ends in `.md` as Markdown with mermaid blocks; UNCHECKED: no page in
-  the tree records it, and the first live render of a `.md` source
-  records it), written over by each run and never read by the tool,
-  kept so a render can be run again by hand; the dir's path is built by
-  `AgentSessionTools.Diagram.scratchDirectory` and named in the help.
-  Checked by `DiagramTest`'s render case and `CliTest`'s tie of the
-  help's path to `scratchDirectory`.
+  under the state dir, holds its working files, not state, two per
+  source rendered, each named by a key, SRC's canonical path with every
+  `/` as `-`: the prepared source, `<key>.mmd`, and the settings file,
+  `<key>.puppeteer.json`; each is written over by that source's next
+  render, the files of other sources staying, so two renders of
+  different sources share no file; the tool reads none of them, and
+  they are kept so a render can be run again by hand; the dir's path is
+  built by `AgentSessionTools.Diagram.scratchDirectory` and named in the
+  help. Checked by `DiagramTest`'s render and two-sources cases and
+  `CliTest`'s tie of the help's path to `scratchDirectory`.
 - A gate's log is not state: it lives under the profile's `log-dir` as
   `agent-session-tools/<profile>/<checkout-key>/<name>.log`, and holds the
   supervisor's header line (the gate's name, when it started, the

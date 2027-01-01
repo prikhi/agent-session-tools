@@ -1061,33 +1061,46 @@
   empty cases do not), the renderer's argv scripted in the world's
   `programs`: the render with the profile's init line prepended (the
   report and its golden, `diagram-render.json`; the prepared source's
-  and the config's bytes read from the fake disk; the one program run
-  with its argv, read from the fake's call log; the default image path;
-  the text form), a source whose first non-blank line is an init line
-  (nothing prepended), `-o OUT`, the renderer exiting nonzero with a
-  25-line stderr (the golden `diagram-render-failed.json`, the 20-line
-  tail, exit 1, the text form's fold of a control in a tail line), the
-  image absent and empty (5), the source not there (2) and unreadable
-  (6), the renderer not found (6), a scratch write refused (6, through
-  the world's `writeRefused`), every error's exit, every outcome's exit
-  and every init line's text by enumeration, the request count at 0
-  (no GitHub call in the fake's log), the exit list tied both ways and
-  every error's stop line. `AgentSessionTools.Diagram.DecisionsTest`,
-  named under `Diagram.` for the fence, covers
-  `Diagram.Internal.Prepare`: where the init line comes from, clause by
-  clause (a leading blank line skipped, a line of blanks skipped,
-  leading blanks dropped, the prefix, only the first non-blank line
-  read, a source with no non-blank line, a line starting `%%{ init:`
-  with a space), the prepared bytes, the image's path (an extension
-  replaced, one added), the scratch paths, the puppeteer config's text
-  (the golden `diagram-puppeteer.json`: the file puppeteer reads is a
-  wire shape), the renderer's argv, the read-back at zero bytes and
-  above, and the stderr's tail (over 20 lines, exactly 20, fewer, an
-  empty stderr, each line end). `ProfileTest` ties `diagramKeys` to the
-  table's keys and pins the optional renderer's default, `mmdc` with no
-  argument; `CliTest` ties the help's scratch dir to
-  `scratchDirectory`. The wiring lines that feed `diagram render` are in
-  the wiring bullet below.
+  and the settings file's bytes read from the fake disk; the one program
+  run with its argv, read from the fake's call log; the default image
+  path; the text form), a source whose first non-blank line is an init
+  line (nothing prepended), two sources of one file name in two
+  directories (working files of their own) and a source reached through
+  a link (its working files keyed by its canonical path), `-o OUT`, an
+  OUT that is SRC's own path, an OUT of `-` and a source named `.png`
+  with no `-o`, each refused before any write (3), the renderer exiting
+  nonzero with a 25-line stderr (the golden `diagram-render-failed.json`,
+  the 20-line tail, exit 1, the WARN line right after the FAIL verdict,
+  the text form's fold of an escape in a tail line), the image absent
+  and empty (5), the source not there (2) and unreadable (6), the
+  renderer not found and not started (6, the stop's what, site and
+  why), a working file's write refused (6, through the world's
+  `writeRefused`), every error's exit, every outcome's exit, and where
+  the init line comes from, each constructor through the text form, by
+  enumeration, the request count at 0 (no GitHub call in the fake's
+  log), the exit list tied both ways and every error's and every
+  refusal's stop line. `AgentSessionTools.Diagram.DecisionsTest`, named
+  under `Diagram.` for the fence, covers `Diagram.Internal.Prepare`:
+  where the init line comes from, clause by clause (a leading blank line
+  skipped, a line of blanks skipped, leading blanks dropped, the prefix,
+  only the first non-blank line read, a source with no non-blank line, a
+  line starting `%%{ init:` with a space), a front-matter line and a
+  byte-order mark, the prepared bytes (a byte-order mark dropped under
+  the profile's line), the refusals, the image's path (an extension
+  replaced, one added), the working files' paths (each keyed by the
+  canonical path, the prepared source ending `.mmd`, two sources of one
+  name in two directories apart), the settings file's text (the golden
+  `diagram-puppeteer.json`: the file puppeteer reads is a wire shape),
+  the renderer's argv, the read-back at zero bytes and above, and the
+  stderr's tail (over 20 lines, exactly 20, fewer, an empty stderr, the
+  three line ends). `ProfileTest` ties `diagramKeys` to the table's keys,
+  pins the optional renderer's default, `mmdc` with no argument, and
+  refuses an `init` that is no init directive; `CliTest` ties the help's
+  scratch dir to `scratchDirectory`; `Census.DecisionsTest` pins the row
+  `mermaid-render` with its cover, `diagram render`; `TextTest` holds
+  `lastLines`, which the gate's log tail and the renderer's stderr tail
+  share. The wiring lines that feed `diagram render` are in the wiring
+  bullet below.
 - The doctor group: `AgentSessionTools.DoctorTest` runs the command on
   the fakes through its public surface: every check's three outcomes in
   the checks' order, the one request counted against the fake's program
@@ -1338,14 +1351,19 @@
   `[diagram]` table's requirement (`diagramTableRequired` in
   `Console.AgentSessionTools.Setup`, `tableRequired` over
   `diagramKeys`); the state dir handed in `RenderInput` (`here.stateDir`
-  from `located`), which `DiagramTest` passes itself; and the stop's
+  from `located`), which `DiagramTest` passes itself; and the stops'
   printing (`orStop` with `diagramStop`, handed the scratch dir that
-  `scratchDirectory` builds from that state dir, whose lines are
-  `DiagramTest`'s). Their live runs at the close, as `DiagramTest`'s
-  coverage-gap note lists them: under a profile with no `[diagram]`
-  table the stop names `renderer, init, puppeteer`; a render of a
-  two-node graph through the profile's renderer writes OUT and prints
-  its size; a source with a syntax error exits 1 with the tail.
+  `scratchDirectory` builds from that state dir, and `orStops` with
+  `diagramRefusalStops`, whose lines are `DiagramTest`'s). Their live
+  runs at the close, as `DiagramTest`'s coverage-gap note lists them:
+  under a profile with no `[diagram]` table the stop names `renderer,
+  init, puppeteer`, every key of the table, the optional `renderer`
+  among them, since `tableRequired` lists what the table holds (the
+  group's help says which is optional); a render of a two-node graph
+  through the profile's renderer writes OUT and prints its size, the
+  first observation of the renderer's reading of the settings file,
+  `headless` among its keys; a source with a syntax error exits 1 with
+  the tail.
 - `ModuleRulesTest`: the module rules over the real tree, and over decoys
   that break each one (a Main too long or importing a command; a suite Main
   importing a wiring module; an Internal module with no fence; a module

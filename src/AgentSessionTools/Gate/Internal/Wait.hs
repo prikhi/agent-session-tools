@@ -32,7 +32,7 @@ import AgentSessionTools.Gate.Internal.Run (HeaderLine (..), parseExitLine, pars
 import AgentSessionTools.Gate.Types (Exited (..), GateName, Liveness (..), ProcessStanding (..), tailLength)
 import AgentSessionTools.GitHub.Types (Seconds (..), parseNonZeroExit)
 import AgentSessionTools.Process.Identity (Pid, ProcessIdentity (..), parseProcessIdentity, startTicksField)
-import AgentSessionTools.Text (decodeLenient, firstLine)
+import AgentSessionTools.Text (decodeLenient, firstLine, lastLines)
 
 
 -- | Whether the identity names a live process, from the read of its
@@ -114,10 +114,11 @@ lastLine logText = case reverse $ T.lines logText of
     [] -> ""
 
 
--- | The last 'tailLength' lines of the log, so a red is readable without
--- a second command. From a log of 25 lines, lines 6 to 25.
+-- | The last 'tailLength' lines of the log ('lastLines' over the log's
+-- lines split at each newline), so a red is readable without a second
+-- command. From a log of 25 lines, lines 6 to 25.
 logTail :: Text -> [Text]
-logTail logText = reverse $ take tailLength $ reverse $ T.lines logText
+logTail = lastLines tailLength . T.lines
 
 
 -- | The whole seconds from one time to a later one: from 08:00:00 to

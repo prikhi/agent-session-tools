@@ -4,39 +4,50 @@ renderer "wrote" (the fake's program run writes no file, so a case puts
 the image's bytes on the fake disk before the run; the absent and the
 empty cases do not), the renderer's argv scripted in the world's
 programs: the render with the profile's init line prepended (the report
-and its golden, the prepared source's and the config's bytes read from
-the fake disk, the one program run with its argv read from the fake's
-call log, the default image path, the text form); a source whose first
-non-blank line is an init line (nothing prepended); @-o OUT@; the
-renderer exiting nonzero with a 25-line stderr (the golden, the 20-line
-tail, exit 1, the text form's fold of a control in a tail line); the
-image absent and empty (5); the source not there (2) and unreadable
-(6); the renderer not found (6); a scratch write refused (6); every
-error's exit by enumeration, every outcome's exit and every init line's
-text by enumeration; the request count (no GitHub call in the fake's
-log); the exit list tied to 'renderExit' and 'diagramErrorExit' both
-ways; and every error's stop line. The decisions themselves are
+and its golden, the prepared source's and the settings file's bytes
+read from the fake disk, the one program run with its argv read from
+the fake's call log, the default image path, the text form); a source
+whose first non-blank line is an init line (nothing prepended); two
+sources of one file name in two directories (working files of their
+own) and a source reached through a link (its working files keyed by
+its canonical path); @-o OUT@; an OUT that is SRC's own path, an OUT of
+@-@ and a source named @.png@ with no @-o@, each refused before any
+write (3); the renderer exiting nonzero with a 25-line stderr (the
+golden, the 20-line tail, exit 1, the WARN line right after the FAIL
+verdict, the text form's fold of an escape in a tail line); the image
+absent and empty (5); the source not there (2) and unreadable (6); the
+renderer not found and not started (6, the stop's what, site and why);
+a working file's write refused (6); by enumeration, every error's exit,
+every outcome's exit and every init line's text; the request count (no
+GitHub call in the fake's log); the exit list tied to 'renderExit',
+'renderRefusalExit' and 'diagramErrorExit' both ways, 2 and 6 left out
+as every command's, off the help's list; and every error's and every
+refusal's stop line. The decisions themselves are
 "AgentSessionTools.Diagram.DecisionsTest"'s.
 
 Coverage gap: the wiring's own calls ("Console.AgentSessionTools.Command.Diagram")
 are outside the suite's reach (no test imports a wiring module): the
 @[diagram]@ table's requirement (@diagramTableRequired@ in
 "Console.AgentSessionTools.Setup", @tableRequired@ over 'diagramKeys'),
-the state dir handed in from @located@, and the stop's printing
-(@orStop@ with 'diagramStop', handed the scratch dir, whose lines this
-file checks). Their receipt is runs of the built binary at the close:
-under a profile with no @[diagram]@ table the stop names @renderer, init,
-puppeteer@; a render of a two-node graph through the profile's renderer
-writes OUT and prints its size; a source with a syntax error exits 1 with
-the tail.
+the state dir handed in from @located@, and the stops' printing
+(@orStop@ with 'diagramStop', handed the scratch dir, and @orStops@ with
+'diagramRefusalStops', whose lines this file checks). Their receipt is
+runs of the built binary at the close: under a profile with no
+@[diagram]@ table the stop names @renderer, init, puppeteer@; a render
+of a two-node graph through the profile's renderer writes OUT and prints
+its size, the first observation of the renderer's reading of the
+settings file, @headless@ among its keys; a source with a syntax error
+exits 1 with the tail.
 -}
 module AgentSessionTools.DiagramTest
     ( tests
     ) where
 
+import Control.Monad ((<=<))
 import Data.Aeson (Value, decodeStrict, object, (.=))
 import Data.ByteString (ByteString)
-import Data.List (nub)
+import Data.Foldable (toList)
+import Data.List.NonEmpty (NonEmpty (..))
 import Data.Maybe (fromMaybe)
 import Data.Text (Text)
 import Effectful (runPureEff)
@@ -55,12 +66,14 @@ import AgentSessionTools.Diagram
     , RenderInput (..)
     , RenderOptions (..)
     , RenderOutcome (..)
+    , RenderRefusal (..)
     , RenderReport (..)
     , RenderedData (..)
     , RendererFailedData (..)
     , diagramErrorExit
     , render
     , renderExit
+    , renderRefusalExit
     )
 import AgentSessionTools.Exit (Exit (..))
 import AgentSessionTools.Fake
@@ -77,8 +90,8 @@ import AgentSessionTools.Files (FileFailure (..), FileProblem (..))
 import AgentSessionTools.GitHub.Types (parseNonZeroExit)
 import AgentSessionTools.Golden (assertGolden)
 import AgentSessionTools.Process (Argv (..), ProcessFailure (..), ProgramNotStartedData (..))
-import AgentSessionTools.Profile (DiagramProfile (..), Puppeteer (..))
-import AgentSessionTools.Render (Stop (..), diagramStop, renderDiagram, renderStop)
+import AgentSessionTools.Profile (DiagramProfile (..), Puppeteer (..), parseInitDirective)
+import AgentSessionTools.Render (Stop (..), diagramRefusalStops, diagramStop, renderDiagram, renderStop)
 import AgentSessionTools.State (StateDir (..))
 
 
@@ -88,12 +101,12 @@ tests =
     testGroup
         "Diagram"
         [ testCase
-            ( "a source with no init line is rendered with the profile's prepended: the report, the scratch files,"
+            ( "a source with no init line is rendered with the profile's prepended: the report, the working files,"
                 <> " the one program run, the default image path and the text form"
             )
             $ do
                 (answer, held, calls) <- runOn world sourceOnly
-                report <- assertRight answer
+                report <- rendered answer
                 report @?= renderedReport
                 assertGolden "diagram-render.json" report
                 assertEqual
@@ -101,10 +114,14 @@ tests =
                     (Just $ TE.encodeUtf8 (initText <> "\n") <> sourceBytes)
                     (Map.lookup preparedPath held.disk)
                 assertEqual
-                    "the puppeteer config holds puppeteer's own keys from the profile"
-                    (Just configValue)
-                    (decodeStrict =<< Map.lookup configPath held.disk)
-                assertEqual "the scratch files are the run's writes, the config last" [configPath, preparedPath] $
+                    "the settings file holds puppeteer's own keys from the profile"
+                    (Just settingsValue)
+                    (decodeStrict =<< Map.lookup settingsPath held.disk)
+                assertEqual
+                    ( "the working files are the run's writes; the write log is newest first, so the settings file,"
+                        <> " written last, heads it"
+                    )
+                    [settingsPath, preparedPath]
                     held.writes
                 assertEqual "the renderer ran once, with -i, -o and -p" [RanProgram defaultArgv] calls
                 assertEqual "no GitHub call: the request count is 0" [] (filter isGitHubCall calls)
@@ -115,34 +132,77 @@ tests =
         , testCase "a source whose first non-blank line is an init line is rendered as it is: nothing prepended" $ do
             let own = "\n  %%{init: {\"theme\": \"dark\"}}%%\ngraph TD\n"
             (answer, held, _) <- runOn (withSource own world) sourceOnly
-            report <- assertRight answer
+            report <- rendered answer
             report.initLine @?= InSource
             assertEqual "the prepared source is the source as read" (Just own) (Map.lookup preparedPath held.disk)
             renderDiagram report @?= "OK: rendered docs/flow.png 8 B\n"
+        , testCase "two sources of one file name in two directories get working files of their own, named by path" $ do
+            let held = emptyWorld {disk = Map.fromList [("a/flow.mmd", sourceBytes), ("b/flow.mmd", sourceBytes)]}
+            (_, afterA, _) <- runOn held RenderOptions {source = "a/flow.mmd", output = Just "a.png"}
+            assertEqual
+                "a/flow.mmd's working files are keyed by its path; the write log is newest first"
+                ["/s/diagrams/a-flow.mmd.puppeteer.json", "/s/diagrams/a-flow.mmd.mmd"]
+                afterA.writes
+            (_, afterB, _) <- runOn held RenderOptions {source = "b/flow.mmd", output = Just "b.png"}
+            assertEqual
+                "b/flow.mmd's working files are its own"
+                ["/s/diagrams/b-flow.mmd.puppeteer.json", "/s/diagrams/b-flow.mmd.mmd"]
+                afterB.writes
+        , testCase "a source reached through a link has its working files keyed by its canonical path" $ do
+            let held =
+                    emptyWorld
+                        { links = Map.singleton "docs" "/w/docs"
+                        , disk = Map.singleton "/w/docs/flow.mmd" sourceBytes
+                        }
+            (_, after, _) <- runOn held sourceOnly
+            assertEqual
+                "the key is the path the link resolves to"
+                ["/s/diagrams/-w-docs-flow.mmd.puppeteer.json", "/s/diagrams/-w-docs-flow.mmd.mmd"]
+                after.writes
         , testCase "-o OUT names the image: the renderer writes there and the read-back reads there" $ do
             let out = "out/chart.svg"
                 argv = rendererArgvFor out
                 held =
                     world {programs = Map.singleton argv (exitedWith 0 "" ""), disk = Map.insert out "<svg/>" baseDisk}
             (answer, _, calls) <- runOn held RenderOptions {source, output = Just out}
-            report <- assertRight answer
+            report <- rendered answer
             report.outcome @?= Rendered RenderedData {output = out, bytes = 6}
             assertEqual "the renderer ran with -o OUT" [RanProgram argv] calls
+        , testCase "an OUT that is SRC's own path is refused before any read or write, exit 3" $ do
+            (answer, held, calls) <- runOn world RenderOptions {source, output = Just source}
+            refusals <- refused answer
+            refusals @?= OutputIsSource source :| []
+            renderRefusalExit refusals @?= Refused
+            assertEqual "nothing written" [] held.writes
+            assertEqual "nothing run" [] calls
+        , testCase "an OUT of - is refused before any write, exit 3" $ do
+            (answer, held, calls) <- runOn world RenderOptions {source, output = Just "-"}
+            refusals <- refused answer
+            refusals @?= OutputIsStandardOutput :| []
+            assertEqual "nothing written" [] held.writes
+            assertEqual "nothing run" [] calls
+        , testCase "a source named .png with no -o is refused, its default OUT being its own path" $ do
+            (answer, held, _) <- runOn world RenderOptions {source = "docs/flow.png", output = Nothing}
+            refusals <- refused answer
+            refusals @?= OutputIsSource "docs/flow.png" :| []
+            assertEqual "nothing written" [] held.writes
         , testCase
             ( "a renderer exiting nonzero is the report's failure: its exit, the last 20 of its 25 stderr lines,"
-                <> " exit 1, and the text form folding a control in a tail line"
+                <> " exit 1, the WARN line right after the FAIL verdict, and the text form folding an escape in a"
+                <> " tail line"
             )
             $ do
                 let held = world {programs = Map.singleton defaultArgv (exitedWith 1 "" failedStderr)}
                 (answer, _, _) <- runOn held sourceOnly
-                report <- assertRight answer
+                report <- rendered answer
                 report @?= failedReport
                 assertGolden "diagram-render-failed.json" report
                 renderExit report @?= SubjectFailed
                 let text = renderDiagram report
                 assertVerdictAscii text
-                -- The WARN line after the verdict, since the profile's line was prepended before the renderer
-                -- read the source; then the tail's lines indented, the escape folded to ? and the tab kept.
+                -- The WARN line right after the verdict, since the profile's line was prepended before the
+                -- renderer read the source; then the tail's lines indented, the escape folded to ? and the tab
+                -- kept.
                 T.lines text
                     @?= "FAIL: the renderer exited 1 on docs/flow.mmd"
                         : "WARN: init line from the profile"
@@ -159,7 +219,7 @@ tests =
                     "agent-session-tools: diagram render: the renderer exited 0 and its image could not be read back"
                     line
                 assertContains "(docs/flow.png); it does not exist" line
-                assertContains "the prepared source and the puppeteer config are under /s/diagrams" line
+                assertContains "the prepared source and the settings file are under /s/diagrams" line
         , testCase "an empty image after the renderer's zero exit stops, exit 5, naming the image" $ do
             (answer, _, _) <- runOn world {disk = Map.insert "docs/flow.png" "" baseDisk} sourceOnly
             failure <- assertLeft answer
@@ -180,22 +240,40 @@ tests =
             diagramErrorExit failure @?= Unreachable
             assertEqual "nothing written" [] after.writes
             assertEqual "nothing run" [] calls
-        , testCase "a renderer not found stops, exit 6, its program the stop line's site" $ do
+        , testCase "a renderer not found stops, exit 6: the renderer did not run, its line, the key that sets it" $ do
             (answer, _, calls) <- runOn world {programs = Map.empty} sourceOnly
             failure <- assertLeft answer
             failure @?= RendererNotStarted (ProgramNotFound "mmdc")
             diagramErrorExit failure @?= Unreachable
             assertEqual "the run was asked for" [RanProgram defaultArgv] calls
             let stop = diagramStop "diagram render" "/s/diagrams" failure
-            stop.site @?= "mmdc"
-            assertContains "the profile's [diagram] renderer names it" $ renderStop stop
-        , testCase "a scratch write refused stops, exit 6, before the renderer runs" $ do
+            stop.site @?= "the renderer"
+            assertContains
+                ( "agent-session-tools: diagram render: the renderer did not run (the renderer); mmdc is not"
+                    <> " installed or not on the PATH; install it; the profile's [diagram] renderer key sets the"
+                    <> " program, mmdc when the key is absent."
+                )
+                (renderStop stop)
+        , testCase "a renderer that could not start stops with the same what and site, its own line in the why" $
+            assertContains
+                "the renderer did not run (the renderer); r could not be started: exec format error; the profile's"
+                ( renderStop $
+                    diagramStop "diagram render" "/s/diagrams" $
+                        RendererNotStarted $
+                            ProgramNotStarted ProgramNotStartedData {program = "r", why = "exec format error"}
+                )
+        , testCase "a working file's write refused stops, exit 6, before the renderer runs, naming the file" $ do
             let held = world {writeRefused = \path -> if path == preparedPath then Just DiskFull else Nothing}
             (answer, _, calls) <- runOn held sourceOnly
             failure <- assertLeft answer
-            failure @?= ScratchUnwritten FileFailure {path = preparedPath, problem = DiskFull}
+            failure @?= WorkingFileUnwritten FileFailure {path = preparedPath, problem = DiskFull}
             diagramErrorExit failure @?= Unreachable
             assertEqual "nothing run" [] calls
+            assertContains
+                ( "agent-session-tools: diagram render: the prepared source or the settings file could not be"
+                    <> " written (/s/diagrams/docs-flow.mmd.mmd)"
+                )
+                (renderStop $ diagramStop "diagram render" "/s/diagrams" failure)
         , testCase "every error's exit, by enumeration (diagramErrorExit)" $
             map diagramErrorExit everyError
                 @?= [UsageError, Unreachable, Unreachable, Unreachable, Unreachable, ReadBackDiffers, ReadBackDiffers]
@@ -215,8 +293,23 @@ tests =
                 @?= [ (InSource, failedVerdict : map ("  " <>) (take 1 failedTail))
                     , (FromProfile, [failedVerdict, "WARN: init line from the profile"])
                     ]
-        , testCase "the exit list of render's help is the one its reports and errors end with, both ways, but 2 and 6" $
-            filter (`notElem` [UsageError, Unreachable]) (nub everyExit) @?= map fst renderExitHelp
+        , testCase
+            ( "the exit list of render's help is the one its reports, refusals and errors end with, both ways, 2"
+                <> " and 6 left out as every command's (off the help's list)"
+            )
+            $ [code | code <- [minBound .. maxBound], code `elem` everyExit, code `notElem` [UsageError, Unreachable]]
+                @?= map fst renderExitHelp
+        , testCase "every refusal's stop line is ASCII, names the command, the fact and the way out, with no next" $ do
+            let stops = diagramRefusalStops "diagram render" (OutputIsSource "flow.mmd" :| [OutputIsStandardOutput])
+                lines' = map renderStop $ toList stops
+            mapM_ assertPlainAscii lines'
+            lines'
+                @?= [ "agent-session-tools: diagram render: OUT is SRC's own path (flow.mmd); the renderer would"
+                        <> " write the image over the source; give -o OUT naming a file elsewhere.\n"
+                    , "agent-session-tools: diagram render: OUT is - (OUT); the renderer reads - as its standard"
+                        <> " output and leaves no image to read back; give -o OUT naming a file elsewhere.\n"
+                    ]
+            map (.next) (toList stops) @?= [Nothing, Nothing]
         , testCase "every error's stop line is ASCII, names the command and its site, and has no next command" $
             mapM_
                 ( \(failure, site) -> do
@@ -227,12 +320,18 @@ tests =
                     stop.site @?= site
                     stop.next @?= Nothing
                 )
-                (zip everyError [sourceT, sourceT, preparedT, "mmdc", "r", "docs/flow.png", "docs/flow.png"])
+                ( zip
+                    everyError
+                    [sourceT, sourceT, preparedT, "the renderer", "the renderer", "docs/flow.png", "docs/flow.png"]
+                )
         ]
   where
     preparedT = T.pack preparedPath
     sourceT = T.pack source
-    everyExit = map renderExit [renderedReport, failedReport] <> map diagramErrorExit everyError
+    everyExit =
+        map renderExit [renderedReport, failedReport]
+            <> [renderRefusalExit $ OutputIsSource source :| [OutputIsStandardOutput]]
+            <> map diagramErrorExit everyError
 
 
 -- | The source's path, as the call gives it.
@@ -260,14 +359,14 @@ table :: DiagramProfile
 table =
     DiagramProfile
         { renderer = Argv "mmdc" []
-        , initLine = initText
+        , initLine = either (error . T.unpack) id $ parseInitDirective initText
         , puppeteer = Puppeteer {headless = "new", args = ["--no-sandbox"]}
         }
 
 
--- | The config's JSON as puppeteer reads it.
-configValue :: Value
-configValue = object ["headless" .= ("new" :: Text), "args" .= (["--no-sandbox"] :: [Text])]
+-- | The settings file's JSON as puppeteer reads it.
+settingsValue :: Value
+settingsValue = object ["headless" .= ("new" :: Text), "args" .= (["--no-sandbox"] :: [Text])]
 
 
 -- | The checkout's state dir.
@@ -275,19 +374,21 @@ stateDir :: StateDir
 stateDir = StateDir "/s"
 
 
--- | The prepared source's path under the scratch dir.
+-- | The prepared source's path in the scratch dir: the source's path as
+-- the fake resolves it, its key, then @.mmd@.
 preparedPath :: FilePath
-preparedPath = "/s/diagrams/prepared/flow.mmd"
+preparedPath = "/s/diagrams/docs-flow.mmd.mmd"
 
 
--- | The puppeteer config's path under the scratch dir.
-configPath :: FilePath
-configPath = "/s/diagrams/puppeteer.json"
+-- | The settings file's path in the scratch dir: the same key, then
+-- @.puppeteer.json@.
+settingsPath :: FilePath
+settingsPath = "/s/diagrams/docs-flow.mmd.puppeteer.json"
 
 
 -- | The renderer's argv for an image path.
 rendererArgvFor :: FilePath -> Argv
-rendererArgvFor out = Argv "mmdc" ["-i", T.pack preparedPath, "-o", T.pack out, "-p", T.pack configPath]
+rendererArgvFor out = Argv "mmdc" ["-i", T.pack preparedPath, "-o", T.pack out, "-p", T.pack settingsPath]
 
 
 -- | The renderer's argv for the default image path.
@@ -320,14 +421,14 @@ stderrLine :: Int -> Text
 stderrLine number = "renderer line " <> T.pack (show number)
 
 
--- | The failing renderer's stderr: 25 lines, the 23rd holding a tab and
--- a control.
+-- | The failing renderer's stderr: 25 lines, its 23rd holding a tab and
+-- an escape.
 failedStderr :: ByteString
 failedStderr = TE.encodeUtf8 $ T.unlines $ map stderrLine [1 .. 5] <> failedTail
 
 
 -- | The last 20 lines of the failing renderer's stderr: its lines 6 to
--- 25, the 23rd holding a tab and an escape.
+-- 25, the tail's 18th holding a tab and an escape.
 failedTail :: [Text]
 failedTail = map stderrLine [6 .. 22] <> ["Parse error:\tbad \ESCarrow"] <> map stderrLine [24, 25]
 
@@ -357,7 +458,7 @@ failedReport =
         }
 
 
--- | The failed report with its init line's source changed.
+-- | The failed report with where its init line comes from changed.
 failedWith :: InitLine -> RenderReport
 failedWith initLine = RenderReport {source, initLine, outcome = failedReport.outcome}
 
@@ -368,14 +469,14 @@ failedVerdict = "FAIL: the renderer exited 1 on docs/flow.mmd"
 
 
 -- | One error of each kind, in the order the enumeration case states
--- their exits: the source not there and unreadable, a scratch file
+-- their exits: the source not there and unreadable, a working file
 -- unwritten, the renderer not found and not started, the image unread
 -- and empty.
 everyError :: [DiagramError]
 everyError =
     [ SourceUnread FileFailure {path = source, problem = Missing}
     , SourceUnread FileFailure {path = source, problem = NoPermission}
-    , ScratchUnwritten FileFailure {path = preparedPath, problem = DiskFull}
+    , WorkingFileUnwritten FileFailure {path = preparedPath, problem = DiskFull}
     , RendererNotStarted $ ProgramNotFound "mmdc"
     , RendererNotStarted $ ProgramNotStarted ProgramNotStartedData {program = "r", why = "exec format error"}
     , OutputUnread FileFailure {path = "docs/flow.png", problem = Missing}
@@ -385,6 +486,22 @@ everyError =
 
 -- | Run @diagram render@ on the fakes over the world: its answer, the
 -- world it left and the calls it made.
-runOn :: World -> RenderOptions -> IO (Either DiagramError RenderReport, World, [FakeCall])
+runOn :: World -> RenderOptions -> IO (Answer, World, [FakeCall])
 runOn held options =
     pure $ runPureEff $ runFake held $ runFilesFake $ runProcessFake $ render RenderInput {options, table, stateDir}
+
+
+-- | What @render@ answers: an error, every refusal, or the report.
+type Answer = Either DiagramError (Either (NonEmpty RenderRefusal) RenderReport)
+
+
+-- | The report of an answer that is one; a failed assertion naming the
+-- error or the refusals otherwise.
+rendered :: Answer -> IO RenderReport
+rendered = assertRight <=< assertRight
+
+
+-- | The refusals of an answer that refused; a failed assertion naming
+-- the error or the report otherwise.
+refused :: Answer -> IO (NonEmpty RenderRefusal)
+refused = assertLeft <=< assertRight

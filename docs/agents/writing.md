@@ -94,7 +94,7 @@ data Exit
       -- a deletion or a fast-forward git declined (@pr finish@). For
       -- @mutate@: a mutant
       -- that survived, was flaky or was untested, or an unmutated run
-      -- that failed.
+      -- that failed. For @diagram render@: the renderer exited nonzero.
       SubjectFailed
 ```
 

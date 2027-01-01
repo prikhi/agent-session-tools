@@ -1,14 +1,15 @@
 {- | The profile's typed values: one record per table of the file, each
 key read once into its type. A value with a rule has its parser beside
-it: a price, the recent-runs count, and the three dirs under the one
-absolute-path rule (the profile's @[gate] log-dir@, the transcript's
-projects dir and the census's notes root). A pattern ('Pattern',
-compiled once, with its parsers and what it answers) is defined in
-"AgentSessionTools.Profile.Pattern" and re-exported here; a
+it: a price, the recent-runs count, the @[diagram] init@ line
+(Mermaid's init directive, 'InitDirective') and the three dirs under
+the one absolute-path rule (the profile's @[gate] log-dir@, the
+transcript's projects dir and the census's notes root). A pattern
+('Pattern', compiled once, with its parsers and what it answers) is
+defined in "AgentSessionTools.Profile.Pattern" and re-exported here; a
 @definitions@ entry is two of them ('Definition'), and a @rule-paths@
 entry's type and parser are in "AgentSessionTools.RulePaths". The eval's
-marker and first path, and each of an
-allow entry's paths (one or more), are stored as the text the file
+marker and first path, each of an allow entry's paths (one or more),
+and the puppeteer settings' @headless@ are stored as the text the file
 gives, checked non-empty. The parser does not check that an allow path
 is a tracked file; the scan asks git when it runs.
 -}
@@ -48,6 +49,10 @@ module AgentSessionTools.Profile.Types
     , MutateProfile (..)
     , EvalProfile (..)
     , DiagramProfile (..)
+    , InitDirective
+    , parseInitDirective
+    , initDirectiveText
+    , initLinePrefix
     , Puppeteer (..)
     , PrivateProfile (..)
     , AllowEntry (..)
@@ -365,18 +370,57 @@ data DiagramProfile = DiagramProfile
     { renderer :: Argv
     -- ^ The renderer (@renderer@); @mmdc@ with no arguments when the key
     -- is absent.
-    , initLine :: Text
-    -- ^ Prepended when the source has no init line (@init@).
+    , initLine :: InitDirective
+    -- ^ Mermaid's init directive (@init@), prepended when the source
+    -- carries no style of its own.
     , puppeteer :: Puppeteer
     -- ^ Written to a file and passed as @-p@ (@puppeteer@).
     }
     deriving stock (Eq, Show)
 
 
+-- | The @[diagram] init@ line: Mermaid's init directive, a text that
+-- starts with 'initLinePrefix', as 'parseInitDirective', the one way in,
+-- admits it; read through 'initDirectiveText'.
+newtype InitDirective = InitDirective {unInitDirective :: Text}
+    deriving stock (Eq, Show)
+
+
+-- | An init directive from its text, refused unless it starts with
+-- 'initLinePrefix'. From @%%{init: {"theme": "neutral"}}%%@ it is that
+-- directive; @{"theme": "neutral"}@ and the empty text are refused.
+parseInitDirective :: Text -> Either Text InitDirective
+parseInitDirective raw
+    | initLinePrefix `T.isPrefixOf` raw = Right $ InitDirective raw
+    | otherwise = Left $ "give Mermaid's init directive, a line starting " <> initLinePrefix
+
+
+-- | The directive's text, as 'parseInitDirective' admitted it.
+initDirectiveText :: InitDirective -> Text
+initDirectiveText directive = directive.unInitDirective
+
+
+-- | The text Mermaid's init directive starts with: @%%{init:@ (the
+-- Mermaid documentation, @packages/docs/config/configuration.md@ in the
+-- mermaid repository, its section on precedence, which names the
+-- directive legacy and deprecated in favour of front matter).
+initLinePrefix :: Text
+initLinePrefix = "%%{init:"
+
+
+-- TODO: headless is the profile's text, written to the settings file as a
+-- JSON string, so a profile's true reaches puppeteer as "true";
+-- puppeteer's LaunchOptions page (pptr.dev/api/puppeteer.launchoptions,
+-- puppeteer 26.3.0) lists boolean | 'shell' and no "new", the example
+-- profile's value. When a profile wants the boolean and the renderer's
+-- puppeteer is seen to read it, give the field a type of its own (the
+-- Doubts of the diagram render entry in docs/agents/decisions.md).
+
 -- | The renderer's browser settings.
 data Puppeteer = Puppeteer
     { headless :: Text
-    -- ^ The browser's headless mode, as puppeteer spells it.
+    -- ^ The browser's headless mode (@headless@, puppeteer's own key), as
+    -- the profile spells it.
     , args :: [Text]
     -- ^ The browser's own flags (@args@, puppeteer's own key).
     }

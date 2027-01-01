@@ -20,7 +20,7 @@ import Data.Text qualified as T
 
 import AgentSessionTools.Cli.Internal.Spec (Node, Parse, Spec (..), group, leaf, nonEmptyText, valued)
 import AgentSessionTools.Cli.Types (Command (..))
-import AgentSessionTools.Diagram.Types (RenderOptions (..))
+import AgentSessionTools.Diagram.Types (RenderOptions (..), tailLength)
 import AgentSessionTools.Exit (Exit (..))
 
 
@@ -29,9 +29,12 @@ diagram :: Node
 diagram =
     group
         diagramWord
-        "Render Mermaid diagrams in the owner's style"
-        ( "Diagrams: a Mermaid source rendered as the owner's style (the profile's [diagram] table holds the "
-            <> "renderer, the init line and the puppeteer settings), the image read back. Run it inside a "
+        "Render Mermaid with the profile's renderer and init line"
+        ( "Render a Mermaid source with the profile's renderer, its init line and its puppeteer settings, and "
+            <> "read the image back. The profile's [diagram] table holds init (the init line, Mermaid's init "
+            <> "directive) and puppeteer (the puppeteer settings, written to the settings file), both required, "
+            <> "and renderer (an argv, optional: mmdc when absent). The working files, the prepared source and "
+            <> "the settings file, are kept in the state dir, keyed by the source's path. Run it inside a "
             <> "checkout: the profile is the one whose origin matches the checkout's, or the one --profile NAME "
             <> "names. One command's flags: diagram COMMAND --help."
         )
@@ -54,27 +57,28 @@ renderNode =
     leaf
         Spec
             { name = renderWord
-            , summary = "Render a Mermaid source in the owner's style; read the image back"
+            , summary = "Render a Mermaid source, the profile's init line if it has none"
             , help =
-                "Run it before a diagram is uploaded. SRC is the Mermaid source's path. When its first non-blank "
-                    <> "line does not start with %%{init:, the profile's [diagram] init line is prepended and a WARN "
-                    <> "line says so. The prepared source and the profile's puppeteer config are written under the "
-                    <> "scratch dir, and the profile's [diagram] renderer (mmdc when the key is absent) runs on them "
-                    <> "with -i, -o and -p. OUT is read back after a zero exit: OK names it and its size; a nonzero "
-                    <> "exit prints FAIL and the renderer's last 20 stderr lines. Exits 2 when SRC is not there or "
-                    <> "the profile has no [diagram] table; 6 when SRC could not be read, a scratch file not written "
-                    <> "or the renderer not started."
+                "Run it before a diagram's image is uploaded to a tracker or a document. SRC is a Mermaid "
+                    <> "definition, not Markdown; unless its first non-blank line starts with %%{init: (Mermaid's "
+                    <> "init directive) or is --- (front matter), the [diagram] init line is prepended and a WARN "
+                    <> "line says so, for information. The [diagram] renderer (mmdc when absent) runs with -i the "
+                    <> "prepared source, -o OUT (the image; see -o) and -p the settings file. Exits 2 when SRC or "
+                    <> "the [diagram] table is missing; 6 when SRC is there but could not be read, a working file "
+                    <> "not written or the renderer not started."
             , exits = renderExitHelp
             , requests = renderRequests
             , stateFiles =
-                "none; the scratch dir <state dir>/diagrams holds the prepared source and the puppeteer config, "
-                    <> "written over by each run"
+                "none; the working files are <state dir>/diagrams/<key>.mmd and <key>.puppeteer.json, keyed by "
+                    <> "SRC's path"
             , start = RenderLine {source = Nothing, output = Nothing}
             , flags =
                 [ valued
                     ["output", "o"]
                     "OUT"
-                    "The image's path, from the current directory; else SRC with its extension replaced by .png"
+                    ( "The image's path, from the current directory; else SRC with its extension replaced by .png, "
+                        <> "or .png added when it has none"
+                    )
                     (parsePath "OUT is the image's path, not an empty name")
                     (\output line -> RenderLine {source = line.source, output = Just output})
                 ]
@@ -127,14 +131,22 @@ renderRequests = 0
 
 -- | @render@'s exits beyond 2 and 6 (which every command shares) with
 -- what each means here: the one list, which
--- 'AgentSessionTools.Diagram.Types.renderExit' and
--- 'AgentSessionTools.Diagram.Types.diagramErrorExit' map a report or an
--- error to. Exit 2 is also 'diagramErrorExit''s for a source not there,
--- beside a profile without a [diagram] table; 6 is a source the disk
--- would not read, a scratch file not written or a renderer not started.
+-- 'AgentSessionTools.Diagram.Types.renderExit',
+-- 'AgentSessionTools.Diagram.Types.renderRefusalExit' and
+-- 'AgentSessionTools.Diagram.Types.diagramErrorExit' map a report, a
+-- refusal or an error to. 'AgentSessionTools.Diagram.Types.diagramErrorExit'
+-- lands in it at 5 alone; a missing source is its 2 and its other errors
+-- its 6, which the help's own text names. Exit 1's figure is
+-- 'tailLength', derived.
 renderExitHelp :: [(Exit, String)]
 renderExitHelp =
-    [ (Done, "rendered: OUT written and read back, its size printed")
-    , (SubjectFailed, "the renderer exited nonzero (the diagram's own fault; its last 20 stderr lines are printed)")
+    [ (Done, "rendered: OUT written and read back with its size printed")
+    ,
+        ( SubjectFailed
+        , "the renderer exited nonzero (a fault in the diagram, in the renderer or in its browser; its last "
+            <> show tailLength
+            <> " stderr lines are printed)"
+        )
+    , (Refused, "OUT is SRC's own path or stdout: give -o OUT naming a file elsewhere")
     , (ReadBackDiffers, "the renderer exited 0 and OUT is absent, empty or could not be read back")
     ]

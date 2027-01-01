@@ -21,7 +21,7 @@ the stop lines ("AgentSessionTools.Render.Stop" and, for @ps@, the
 "AgentSessionTools.Render.Stop.Commit" and
 "AgentSessionTools.Render.Stop.Mutate"; and @page@'s two stop lines,
 beside its report's renderer in "AgentSessionTools.Page.Render"; and
-@diagram render@'s stop line, beside its report's renderer in
+@diagram render@'s stop lines, beside its report's renderer in
 "AgentSessionTools.Diagram.Render") and the JSON form of a report
 ('encodeReport', the typed report through aeson's generic encoding, so
 every echoed text stays exact), all re-exported here, so the wiring
@@ -106,6 +106,7 @@ module AgentSessionTools.Render
     , pageRefusalStop
     , pageStop
     , diagramStop
+    , diagramRefusalStops
     ) where
 
 import Data.Aeson (ToJSON, encode)
@@ -117,7 +118,7 @@ import Data.Text.Encoding qualified as TE
 import AgentSessionTools.Census.Render (renderCommands, renderScripts)
 import AgentSessionTools.Checks.Render (renderChecksClassify, renderChecksRerun, renderChecksStatus)
 import AgentSessionTools.Commit.Render (renderCommit)
-import AgentSessionTools.Diagram.Render (diagramStop, renderDiagram)
+import AgentSessionTools.Diagram.Render (diagramRefusalStops, diagramStop, renderDiagram)
 import AgentSessionTools.Doctor.Render (renderDoctor)
 import AgentSessionTools.Gate.Render (renderForgotten, renderGateLog, renderGateStatus, renderLaunched, renderWaited)
 import AgentSessionTools.Mutate.Render (renderMutate)

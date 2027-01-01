@@ -36,10 +36,13 @@ The same three layers at every level (the program, a command, a module):
    the checkout, each mutant's run bounded by a limit, a mutant being
    one planned edit of one file), `Page` (over `Files` alone, the
    `docs/use/` page of a command read from the tool's data directory)
-   and `Diagram` (`diagram render`, over `Files` and `Process`: the
-   source read, the prepared source and the puppeteer config written
-   under the state dir, the profile's renderer run on them as an argv,
-   the image read back)
+   and `Diagram` (`diagram render`, over `Files` and `Process`: a call
+   whose OUT is SRC's own path or `-` refused before any write, the
+   source read, the prepared source and the settings file (the
+   profile's `[diagram] puppeteer` settings, written as the JSON file
+   the renderer reads through `-p`) written under the state dir, each
+   keyed by the source's canonical path, the profile's renderer run on
+   them as an argv, the image read back)
    today; the
    design's remaining groups when their tickets land): gather facts
    through the effects, decide with a pure function over the typed facts
@@ -203,12 +206,14 @@ The same three layers at every level (the program, a command, a module):
    - `Page.Internal.Table`: which `docs/use/` page a command's word
      names, and, for a word with none, whether it names a command or a
      group of the program's listing;
-   - `Diagram.Internal.Prepare`: where a source's init line comes from
-     (its first non-blank line, its leading blanks dropped, starting
-     `%%{init:`), the prepared source's bytes, the image's path, the
-     scratch paths under the state dir, the puppeteer config's text, the
-     renderer's argv, the image's read-back and the renderer's stderr's
-     last lines;
+   - `Diagram.Internal.Prepare`: what a render refuses before any
+     write; whether the source carries its own init line (its first
+     non-blank line, a byte-order mark and its leading whitespace
+     dropped, starting `%%{init:` or being `---`) or takes the profile's
+     `[diagram] init` line; the prepared source's bytes, the image's
+     path, the paths of the working files under the state dir, the
+     settings file's text, the renderer's argv, the image's read-back
+     and the renderer's stderr's last lines;
    - `Profile.Pattern`, public, since the profile parses it and `checks`,
      `census`, `pr update` and `mutate` match by it: what a profile's
      pattern answers;

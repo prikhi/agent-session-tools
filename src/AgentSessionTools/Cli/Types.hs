@@ -177,8 +177,8 @@ data Command
     | -- | @page COMMAND@: the @docs/use/@ page of the command, printed as
       -- the shipped file holds it.
       Page CommandWord
-    | -- | @diagram render SRC [-o OUT]@: a Mermaid source rendered as the
-      -- owner's style, and the image read back.
+    | -- | @diagram render SRC [-o OUT]@: a Mermaid source rendered with the
+      -- profile's init line when it has none, and the image read back.
       DiagramRender RenderOptions
     deriving stock (Eq, Show)
 

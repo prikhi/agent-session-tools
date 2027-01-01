@@ -35,7 +35,7 @@
     {"procedure": "hspec-eval-comment", "procedureClass": "GenericShell", "coveredBy": null, "sessions": 0, "commands": 0, "samples": []},
     {"procedure": "jq-json", "procedureClass": "GenericShell", "coveredBy": null, "sessions": 0, "commands": 0, "samples": []},
     {"procedure": "memory-file-maintenance", "procedureClass": "GenericShell", "coveredBy": null, "sessions": 0, "commands": 0, "samples": []},
-    {"procedure": "mermaid-render", "procedureClass": "GenericShell", "coveredBy": null, "sessions": 0, "commands": 0, "samples": []},
+    {"procedure": "mermaid-render", "procedureClass": "GenericShell", "coveredBy": "diagram render", "sessions": 0, "commands": 0, "samples": []},
     {"procedure": "nix-develop-wrapper", "procedureClass": "GenericShell", "coveredBy": null, "sessions": 0, "commands": 0, "samples": []},
     {"procedure": "nix-shell-tool", "procedureClass": "GenericShell", "coveredBy": null, "sessions": 0, "commands": 0, "samples": []},
     {"procedure": "notify-send", "procedureClass": "GenericShell", "coveredBy": null, "sessions": 0, "commands": 0, "samples": []},

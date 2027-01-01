@@ -346,7 +346,7 @@ lawTests =
         exitProblems "Check the config. Reports a challenge." @?= noCodes
         exitProblems "Do it. Exits: 0 done, 1 broken." @?= []
         exitProblems "Do it. Exits: when it fails" @?= noCodes
-    , testCase "the codes a help lists are each entry's first word; a number inside a meaning is none" $ do
+    , testCase "the codes a help lists are each entry's first word; a number inside a meaning is no code" $ do
         codesIn "Do it. Exits: 0 done, 1 the last 20 lines printed, 5 it exited 0 and left none." @?= Just [0, 1, 5]
         codesIn "Do it. Exits: 0 done, 3 refused." @?= Just [0, 3]
         codesIn "Do it." @?= Nothing
@@ -433,7 +433,7 @@ lawTests =
         (helpOf ["page"] >>= codesIn) @?= Just (map (codeOf . fst) pageExitHelp)
         map (codeOf . fst) pageExitHelp @?= [0, 3]
         (helpOf ["diagram", "render"] >>= codesIn) @?= Just (map (codeOf . fst) renderExitHelp)
-        map (codeOf . fst) renderExitHelp @?= [0, 1, 5]
+        map (codeOf . fst) renderExitHelp @?= [0, 1, 3, 5]
     , testCase "each census help opens with when to run it, names its argument's form, its exits and its cost" $ do
         groupHelp <- flatHelp ["census"]
         assertContains "The census: the commands sessions typed by hand, counted per procedure" groupHelp
@@ -1375,7 +1375,9 @@ helpTests =
                 renderHelp <- T.unwords . T.words <$> shown ["diagram", "render", "--help"]
                 mapM_ (`assertContains` renderHelp) ["--profile=NAME", "--json", "-o --output=OUT", " SRC"]
                 -- The help's scratch dir is the builder's, so it cannot drift from the code.
-                assertContains (T.pack (scratchDirectory $ StateDir "<state dir>") <> " ") renderHelp
+                assertContains
+                    (T.pack (scratchDirectory $ StateDir "<state dir>") <> "/<key>.mmd and <key>.puppeteer.json")
+                    renderHelp
                 mapM_ (`assertContains` pageHelp) ["--profile=NAME", "--json", " COMMAND"]
                 mutateHelp <- T.unwords . T.words <$> shown ["mutate", "--help"]
                 mapM_ (`assertContains` mutateHelp) ["--profile=NAME", "--json", "FILE"]

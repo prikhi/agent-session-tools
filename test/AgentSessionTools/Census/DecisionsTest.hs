@@ -269,7 +269,7 @@ genericRowFacts =
     , fact "tool-results-read" GenericShell Nothing "tool-results/"
     , fact "python-inline" GenericShell Nothing "python3"
     , fact "notify-send" GenericShell Nothing "notify-send"
-    , fact "mermaid-render" GenericShell Nothing "mmdc"
+    , fact "mermaid-render" GenericShell (Just DiagramRenderCover) "mmdc"
     , fact "curl-external" GenericShell Nothing "curl [^|]*https://"
     , fact "process-inspect" GenericShell (Just PsCover) "pgrep|ps -o|ps -p|/proc/[0-9]|ss -ltn|kill -0"
     , fact "heredoc-write" GenericShell Nothing "cat > [^ ]+ <<|cat <<|tee [^ ]+ <<"

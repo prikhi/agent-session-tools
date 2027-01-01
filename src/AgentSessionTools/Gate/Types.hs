@@ -274,7 +274,9 @@ instance ToJSON Waited
 
 
 -- | How many lines a report's tail holds: 20, enough for a compiler's
--- error and the lines that led to it.
+-- error and the lines that led to it. It agrees with the renderer's
+-- stderr tail ('AgentSessionTools.Diagram.Types.tailLength') on 20, two
+-- decisions that happen to meet.
 tailLength :: Int
 tailLength = 20
 

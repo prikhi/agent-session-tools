@@ -1011,7 +1011,7 @@ zeroRows =
     , ("hspec-eval-comment", GenericShell, Nothing)
     , ("jq-json", GenericShell, Nothing)
     , ("memory-file-maintenance", GenericShell, Nothing)
-    , ("mermaid-render", GenericShell, Nothing)
+    , ("mermaid-render", GenericShell, Just DiagramRenderCover)
     , ("nix-develop-wrapper", GenericShell, Nothing)
     , ("nix-shell-tool", GenericShell, Nothing)
     , ("notify-send", GenericShell, Nothing)
