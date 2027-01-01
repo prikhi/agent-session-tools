@@ -68,6 +68,11 @@ library:
         - bytestring < 1
         - cmdargs >= 0.10 && < 1
         - containers < 1
+        # A diagram source's working files are keyed by the MD5 digest of
+        # its canonical path (Crypto.Hash's hashWith, the digest's Show its
+        # 32 hex characters); crypton is in the build already, through
+        # req's TLS stack.
+        - crypton >= 1.1 && < 2
         - directory < 2
         - effectful-core >= 2.6 && < 3
         - filepath < 2

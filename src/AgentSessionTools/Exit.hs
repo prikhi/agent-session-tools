@@ -63,8 +63,8 @@ data Exit
       -- so the path is no worktree of this checkout and the suite's git
       -- calls there would reach that other checkout, which nothing of
       -- the tool's can mend; or, for @diagram render@, the source the
-      -- disk would not read, a working file it would not write, or the
-      -- renderer not started.
+      -- disk would not read, OUT's path it would not resolve, a working
+      -- file it would not write, or the renderer not started.
       Unreachable
     deriving stock (Eq, Show, Bounded, Enum)
 

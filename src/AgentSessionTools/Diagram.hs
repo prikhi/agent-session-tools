@@ -1,12 +1,13 @@
 {- | @agent-session-tools diagram render@: a Mermaid source rendered with
 the profile's init line when it carries no style of its own, and the
-image read back. A call whose OUT is SRC's own path or @-@ is refused
-before any read or write; else the source is read whole and its
-canonical path read; the profile's init line is prepended when the
-source's first non-blank line is neither an init line nor the opening
-of front matter; the prepared source and the settings file (the
-profile's puppeteer settings), each named by the source's canonical
-path, are written under the state dir's scratch dir through the 'Files'
+image read back. A call whose OUT is @-@ is refused before any read;
+else the source is read whole and the canonical paths of SRC and OUT
+read, and an OUT whose canonical path is SRC's is refused; the
+profile's init line is prepended when the source's first non-blank line
+is neither an init line nor the opening of front matter that holds a
+@config:@ key; the prepared source and the settings file (the profile's
+puppeteer settings), each named by the source's file name and a digest
+of its canonical path, are written under the state dir's scratch dir through the 'Files'
 effect; the profile's renderer runs on them as an argv through the
 'Process' effect, never a shell; after its zero exit the image is read
 back, its size the receipt. The decisions (the refusals, where the init
@@ -31,41 +32,54 @@ module AgentSessionTools.Diagram
     , tailLength
     , renderExit
     , RenderRefusal (..)
+    , OutputIsSourceData (..)
     , renderRefusalExit
     , DiagramError (..)
+    , WorkingFiles (..)
+    , OutputUnreadData (..)
+    , OutputEmptyData (..)
     , diagramErrorExit
 
       -- * The scratch dir
     , scratchDirectory
+    , preparedSourcePath
+    , settingsFilePath
     ) where
 
 import Control.Monad.Trans.Except (ExceptT (..), except, runExceptT)
 import Data.Bifunctor (first)
-import Data.List.NonEmpty (NonEmpty, nonEmpty)
+import Data.List.NonEmpty (NonEmpty (..))
 import Effectful (Eff, (:>))
 
 import AgentSessionTools.Diagram.Internal.Prepare
-    ( initLineOf
+    ( ResolvedPath (..)
+    , initLineOf
     , outputPath
+    , outputRefusal
     , preparedBytes
     , preparedSourcePath
     , readBack
-    , renderRefusals
     , rendererArgv
     , scratchDirectory
     , settingsFileBytes
     , settingsFilePath
+    , sourceRefusal
     , stderrTail
+    , workingFilesFor
     )
 import AgentSessionTools.Diagram.Types
     ( DiagramError (..)
     , InitLine (..)
+    , OutputEmptyData (..)
+    , OutputIsSourceData (..)
+    , OutputUnreadData (..)
     , RenderOptions (..)
     , RenderOutcome (..)
     , RenderRefusal (..)
     , RenderReport (..)
     , RenderedData (..)
     , RendererFailedData (..)
+    , WorkingFiles (..)
     , diagramErrorExit
     , renderExit
     , renderRefusalExit
@@ -91,33 +105,40 @@ data RenderInput = RenderInput
     deriving stock (Eq, Show)
 
 
--- | Render the source: refuse an OUT that is SRC's own path or @-@
--- before any read, then read the source and its canonical path, write
--- the prepared source and the settings file under the scratch dir, run
--- the renderer, and read the image back after its zero exit; a nonzero
--- exit is the report's 'RendererFailed', with its stderr's last lines.
--- Every 'RenderRefusal' at once; a 'DiagramError' when the source could
--- not be read, a working file could not be written, the renderer could
+-- | Render the source: refuse an OUT of @-@ before any read; read the
+-- source and the canonical paths of SRC and OUT, and refuse an OUT whose
+-- canonical path is SRC's; write the prepared source and the settings
+-- file under the scratch dir, run the renderer, and read the image back
+-- after its zero exit; a nonzero exit is the report's 'RendererFailed',
+-- with its stderr's last lines. A 'RenderRefusal' before any write; a
+-- 'DiagramError' when the source could not be read, OUT's path could not
+-- be resolved, a working file could not be written, the renderer could
 -- not be started, or the image is absent, unread or empty after the zero
 -- exit.
 render
     :: (Files :> es, Process :> es)
     => RenderInput
     -> Eff es (Either DiagramError (Either (NonEmpty RenderRefusal) RenderReport))
-render input = case nonEmpty (renderRefusals source image) of
-    Just refusals -> pure $ Right $ Left refusals
-    Nothing -> fmap Right <$> rendered
+render input = case outputRefusal source image of
+    Just refusal -> pure $ Right $ Left $ refusal :| []
+    Nothing -> runExceptT $ do
+        sourceBytes <- ExceptT $ first SourceUnread <$> readBytes source
+        sourceCanonical <- ExceptT $ first SourceUnread <$> canonicalPath source
+        imageCanonical <- ExceptT $ first OutputUnresolved <$> canonicalPath image
+        case sourceRefusal (ResolvedPath source sourceCanonical) (ResolvedPath image imageCanonical) of
+            Just refusal -> pure $ Left $ refusal :| []
+            Nothing -> Right <$> written sourceBytes sourceCanonical
   where
     source = input.options.source
     image = outputPath source input.options.output
-    rendered = runExceptT $ do
-        sourceBytes <- ExceptT $ first SourceUnread <$> readBytes source
-        canonical <- ExceptT $ first SourceUnread <$> canonicalPath source
-        let initLine = initLineOf sourceBytes
-            prepared = preparedSourcePath input.stateDir canonical
-            settings = settingsFilePath input.stateDir canonical
+    written sourceBytes canonical = do
+        let initLineSource = initLineOf sourceBytes
+            workingFiles = workingFilesFor input.stateDir canonical
+            prepared = workingFiles.preparedSource
+            settings = workingFiles.settingsFile
         ExceptT $
-            first WorkingFileUnwritten <$> writeBytes prepared (preparedBytes input.table.initLine initLine sourceBytes)
+            first WorkingFileUnwritten
+                <$> writeBytes prepared (preparedBytes input.table.initLine initLineSource sourceBytes)
         ExceptT $ first WorkingFileUnwritten <$> writeBytes settings (settingsFileBytes input.table.puppeteer)
         -- TODO: the renderer runs with no bound. When a friction line or a
         -- transcript turn records a render the harness's timeout ended,
@@ -134,6 +155,7 @@ render input = case nonEmpty (renderRefusals source image) of
             -- line), hold OUT's modification time against the run's start
             -- through Files (the same Doubts).
             ExitedZero -> do
-                imageBytes <- ExceptT $ first OutputUnread <$> readBytes image
-                Rendered <$> except (readBack image imageBytes)
-        pure RenderReport {source, initLine, outcome}
+                let unread failure = OutputUnread OutputUnreadData {failure, workingFiles}
+                imageBytes <- ExceptT $ first unread <$> readBytes image
+                Rendered <$> except (readBack workingFiles image imageBytes)
+        pure RenderReport {source, initLine = initLineSource, outcome}

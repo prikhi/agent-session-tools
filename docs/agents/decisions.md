@@ -1054,6 +1054,18 @@ path is a procedure row; the entry "`notes-root` is absolute,
 only by `census scripts` without a `DIR`" holds the reason. The eval
 marker alone stays `Text` until its consumer lands.
 
+Amended 2027-01-01 (the diagram render command): the `[diagram]`
+table's `init` is `InitDirective`, parsed beside its type in
+`Profile.Types` (a text starting `%%{init:`, Mermaid's init directive,
+the one rule `diagram render` decides by). The puppeteer settings'
+`headless` stays `Text` though its consumer has landed: puppeteer's
+LaunchOptions page lists `boolean | 'shell'` and no `"new"`, the
+example profile's value, so a type read from that page would refuse
+that profile today. The entry "`diagram render` prepares the source
+with the profile's init line, runs the renderer as an argv and reads
+the output back" holds the reason. The eval marker and `headless` stay
+`Text`.
+
 ## 2026-12-16: Three budgets of the milestone audit wait for the first audit
 
 The close checklist's audit names budgets for the lines of `AGENTS.md`, the
@@ -15360,8 +15372,8 @@ row over `AGENTS.md` and `docs/agents/process.md`.
 A new command group, `diagram`: `diagram render SRC [-o OUT]` reads a
 Mermaid definition, prepends the profile's `[diagram] init` line when
 the source's first non-blank line neither starts with `%%{init:`
-(Mermaid's init directive) nor is `---` (the opening of front matter),
-writes the prepared source and the settings file (the profile's
+(Mermaid's init directive) nor opens front matter that holds a
+`config:` key, writes the prepared source and the settings file (the profile's
 puppeteer settings as the JSON file the renderer reads) under the state
 dir's `diagrams/`, runs the profile's renderer as an argv with `-i`,
 `-o` and `-p` (never a shell), reads the output back and prints its
@@ -15385,7 +15397,8 @@ Four readings go beyond the ticket's block, each for a law of
 outcome, `RendererFailed`, and not an error: the exit table's 1 is "the
 subject failed", and the subject is the render, failed by a fault in
 the diagram, in the renderer or in its browser (a valid graph with `-o`
-into a missing directory exits 1 too, a reader's spike); a twenty-line
+into a missing directory exits 1 too, review round one's law-code
+reader's spike, its report under the run notes); a twenty-line
 stderr tail is report detail (the lines printed after a `FAIL:` verdict,
 as `gate wait` prints a failed gate's tail) that no one-line stop holds;
 the `source` and the `initLine` the block kept in its `Rendered` record
@@ -15399,15 +15412,18 @@ is `RendererNotStarted ProcessFailure`, so a renderer that is not
 installed and one that could not start keep their own lines, which the
 stop line's reason prints (`describeProcessFailure`), as the entry
 "Doctor tells a program that does not answer from one that is missing"
-keeps them apart, while its what, "the renderer did not run", and its
-site, "the renderer", are one for every failure, so `Diagram.Render`
-holds no match on `ProcessFailure`'s constructors; the block's
-`OutputMissing FilePath` is `OutputUnread FileFailure` (absent, or
-unreadable) beside `OutputEmpty FilePath`; the source that cannot be
-read and a working file that cannot be written are errors of their own.
-The exits: 2 for the source not there, as `mutate`'s missing mutants
-file; 5 for the output unread or empty; 6 for the source unreadable, a
-working file unwritten or the renderer not started. Third, the
+keeps them apart, while the stop line's fact, "the renderer did not
+run", is one for every failure and its place is the renderer's program
+as the profile's argv gives it, so `Diagram.Render` holds no match on
+`ProcessFailure`'s constructors; the block's `OutputMissing FilePath`
+is `OutputUnread` (absent, or unreadable) beside `OutputEmpty`, each
+carrying the image's failure or path with the two working files, kept
+for a run by hand; the source that cannot be read and a working file
+(the prepared source or the settings file, below) that cannot be
+written are errors of their own. The exits: 2 for the source not
+there, as `mutate`'s missing mutants file; 5 for the output unread or
+empty; 6 for the source unreadable, OUT's path unresolved, a working
+file unwritten or the renderer not started. Third, the
 profile's `renderer` key becomes optional, its default the argv `mmdc`,
 as the block declares and as the example profile's own comment said
 before any command read the table; `init` and `puppeteer` stay
@@ -15419,14 +15435,22 @@ table, are profile errors naming what to add" (a default log dir) and
 transcript commands" (a default projects dir): those refused a path of
 the machine that the tool would guess, where this default is the
 renderer's own program name, looked up on the PATH, declared by the
-block and printed by the help, so nothing about it is hidden. Fourth,
+block and printed by the help, so nothing about it is hidden. The
+default is one constant, `Profile.Types`' `defaultRenderer`, which the
+parser, the two helps and the renderer-not-started stop's reason read,
+a `CliTest` case tying the help's word to it, since the same entry "No
+profile for the origin, and no `[gate]` table, are profile errors
+naming what to add" refused a value's second copy to keep in step (one
+source), as the declared `mmdc`, typed by hand in four places before
+review round two, was. Fourth,
 the command crosses both budgets, at 34 command words (`diagram`,
 `diagram render`) and 17 flags (`output`) against 32 and 16, so the
 constants rise to 34 and 17 with this entry as their case, as the entry
 "The command-word and flag budgets are decided by the change that
 crosses them, and an agent's use of the tool outranks them" asks. Every
-word and flag of the program's listing was read for one to retire or
-merge, and none is one an agent would not miss; `gate run`, the one
+word and flag of the program's listing (the program's `--help` at the
+reviewed commit, read for review round one's fixes) was read for one to
+retire or merge, and none is one an agent would not miss; `gate run`, the one
 candidate that entry named, stays for the reason it gives. The case: a
 render is a new subject, an image made from a source file, which no
 existing command's report carries as a field; the group word keeps the
@@ -15438,54 +15462,119 @@ a second source, the usage line would say less than the renderer's own,
 and a positional taken to stay under the flag budget is a flag squeezed
 into another shape to stay under the number.
 
-The working files are not state. Each is keyed by the source's
-canonical path with every `/` as `-` (`State`'s `checkoutKey` over the
-path `Files`'s `canonicalPath` reads after the source is read): the
-prepared source is `diagrams/<key>.mmd`, the settings file
-`diagrams/<key>.puppeteer.json`; each is written over by the next render
-of the same source, earlier sources' files stay, none carries a
-version, and no later run reads one. Two renders of different sources
-so share no file and no temporary of a write (a reader's spike, before
-this keying: two renders at once of sources of one file name in two
-directories, both `OK`, one image holding the other's diagram), and
-`flow.md` and `flow.mmd` of one directory, whose keys differ, share none
-either, since `.mmd` is appended to the key and replaces nothing. The
-help names both files, as `mutate`'s names its worktree, and the State
-list of `docs/agents/cli.md` gains an item saying the command keeps no
-state file, as `mutate`'s item does. The prepared copy is always a
-Mermaid definition, its name ending `.mmd` whatever SRC's extension,
-since the renderer reads a file whose name ends in `.md` as Markdown
-(its help, `mmdc -h` of mermaid-cli 12.2.0: "Files ending in .md will
-be treated as Markdown and all charts (e.g. ```mermaid (...)``` or
-:::mermaid (...):::) will be extracted and generated") and writes a
-numbered image per chart, never OUT (a reader's spike), so the read-back
-would read an earlier OUT or none; a Markdown source now fails the
-renderer's parse and prints `FAIL` with the tail. The source carries its
-own style when its first non-blank line, with a byte-order mark at the
+The working files, the prepared source and the settings file, are not
+state. Each is keyed by a digest of the source's resolved path: the
+MD5 digest of its canonical path's UTF-8 bytes (the path `Files`'
+`canonicalPath` reads after the source is read), written as 32
+lowercase hex characters through the `crypton` package (`Crypto.Hash`'s
+`hashWith MD5`, the digest's `Show` text), the source's file name and
+`-` before it, for whoever reads the dir, while the longest name a
+working file takes, `<name>-<digest>.puppeteer.json` with `Files`'
+`temporarySuffix` after it, is at most `Files`' `nameLengthMax`, else
+the digest alone: the prepared source is `diagrams/<key>.mmd`, the
+settings file `diagrams/<key>.puppeteer.json`; each is written over by
+the next render of the same source, earlier sources' files stay, none
+carries a version, and no later run reads one. Review round two
+refused the earlier key, the path with every `/` as `-` (`State`'s
+`checkoutKey`): it leaves a path's own `-` as it is, so `/x/a-b.mmd`
+and `/x/a/b.mmd` keyed alike and two renders of them at once raced
+(review round two's adversarial reader's spike: both `OK`, one image
+holding the other's diagram, the race review round one's adversarial
+reader spiked for two sources of one file name), and a canonical path
+past about 236 bytes made the settings file's temporary name pass the
+file system's limit (review round two's decisions reader's spike:
+"file name too long"). The bound follows the entry "A gate name is one
+word", whose amendment bounded a gate's name by `nameLengthMax` less
+the longest name its files take beyond it, the temporary's suffix among
+it, and the entry "`mutate` runs a mutants file against the suite in a
+worktree of the checkout, each mutant under a limit derived from the
+unmutated run", whose names keep that bound; here the digest keeps
+every name under it, so no source is refused for its path's length.
+`crypton` was already in the build's closure (through `req`'s TLS
+stack), so `package.yaml` names it and the flake adds no package;
+`cryptohash-md5` was weighed and refused (it needs a second package for
+the hex), and so was `SHA` (a package new to the build); the key needs
+one name per path, not a secret, and MD5's 32 characters keep the name
+short. Two renders of different sources share no file, barring an MD5
+collision of two paths, and `flow.md` and `flow.mmd` of one directory
+have two keys. `checkoutKey` stays the state dir's own, its flaw older
+than this change (a line on the one-line-fixes sweep ticket asks for a
+ticket, since its fix needs a decision). The group's help names both
+files and their key, and the render help points at it and names the
+dir, as `mutate`'s help names its worktree; the State list of
+`docs/agents/cli.md` gains an item saying the command keeps no state
+file, as `mutate`'s item does. The prepared copy is always a Mermaid
+definition, its name ending `.mmd` whatever SRC's extension, since the
+renderer reads a file whose name ends in `.md` as Markdown (its help,
+`mmdc -h` of mermaid-cli 12.2.0: "Files ending in .md will be treated
+as Markdown and all charts (e.g. ```mermaid (...)``` or :::mermaid
+(...):::) will be extracted and generated") and writes a numbered image
+per chart, never OUT (review round one's law-code reader's spike), so
+the read-back would read an earlier OUT or none; a Markdown source is
+now read as one definition, which should fail the renderer's parse and
+print `FAIL` with the tail (UNCHECKED: the close's live run of a
+Markdown file is the first observation). The source carries its own
+style when its first non-blank line, with a byte-order mark at the
 text's start and the line's leading whitespace dropped (since "starts
 with" reads the line's text, not its indentation, and a file saved with
-a mark still starts with its directive), starts with `%%{init:` or is
-`---`, the opening of YAML front matter, which Mermaid ranks as the
-per-diagram configuration it prefers to the directive (the Mermaid
-documentation, `packages/docs/config/configuration.md` in the mermaid
-repository, its section on precedence: "Legacy directives ...
-Deprecated inline JSON overrides (still supported for v12
-compatibility; prefer YAML frontmatter)"), so a prepended directive
-would override it; when the profile's directive is prepended, a
-byte-order mark at the source's start is dropped from the prepared
-bytes, since the directive takes the text's start and a mark after it
-is no mark. A call whose OUT is SRC's own path (`-o SRC`, or a source
-named `.png` with no `-o`) or `-`, which the renderer reads as its
-standard output (its help: "use `-` to output to stdout"), is refused
-before any write, exit 3 (`RenderRefusal`: `OutputIsSource`,
-`OutputIsStandardOutput`). This engages the Doubt of the entry
-"`--dry-run` and the printing interpreter are for what posts to
-GitHub", that a local write hard to undo argues for a dry run of its
-own: the one write here that would destroy what the call did not mean
-to replace is the renderer's write over SRC, and the refusal keeps it
-from happening, so there is still no `--dry-run`; an OUT naming any
-other existing file is written over as the renderer writes it, the call
-having named it. The renderer runs through `Process`'s `runProgram`, to
+a mark still starts with its directive), starts with `%%{init:`, or
+opens front matter, a block from a `---` line to the next `---` line,
+that holds a `config:` key (a line of the block starting `config:` once
+its leading whitespace is dropped). Mermaid's syntax reference gives
+front matter two keys (`packages/docs/intro/syntax-reference.md` in the
+mermaid repository, its front matter section: "Place a YAML block at
+the top of any diagram to set `title` and per-diagram `config:`
+options"), so only `config:` carries a style; and its configuration
+page ranks the legacy directive above front matter's `config:` (the
+Mermaid documentation, `packages/docs/config/configuration.md`, its
+precedence section, which lists front matter's `config:` fifth and the
+legacy directive, "Deprecated inline JSON overrides (still supported
+for v12 compatibility; prefer YAML frontmatter)", sixth and last, from
+lowest to highest), so a directive prepended before a `config:` block
+would override the source's own style, and none is prepended there. A
+front matter with no `config:` key, a `title:` alone, gets the
+profile's directive before it, with the `WARN` line: Mermaid's own test
+`e2e/diagrams/conf-and-directives/pr-check/directive-before-frontmatter.mmd`
+draws the front matter's title with the directive's theme winning, and
+review round two's adversarial reader's spike showed such a source
+rendered in the renderer's default style under `OK` by review round
+one's rule, which counted every front matter as a style. A block with
+no closing `---` line is no front matter. When the profile's directive
+is prepended, a byte-order mark at the source's start is dropped from
+the prepared bytes, since the directive takes the text's start and a
+mark after it is no mark. A call whose OUT (the image's path: `-o OUT`,
+else SRC with its extension replaced by `.png`, or `.png` added) is
+`-`, which the renderer reads as its standard output (its help: "use
+`-` to output to stdout"), is refused before any read, and one whose
+OUT's canonical path is SRC's (`-o SRC` in any spelling, or a source
+whose name ends in `.png` with no `-o`) is refused after both paths are
+resolved and before any write, exit 3 (`RenderRefusal`:
+`OutputIsStandardOutput`, `OutputIsSource`). Review round one compared
+the two paths as given (`equalFilePath`), and review round two's
+adversarial reader's spike wrote the image over a relative SRC through
+an absolute OUT under `OK`; the comparison over canonical paths refuses
+that spelling, a `..` and a link alike, and OUT's path that cannot be
+resolved exits 6 (`OutputUnresolved`). Each refusal's next command is
+the call without `-o`, `agent-session-tools diagram render '<SRC>'`,
+where SRC's default OUT is not SRC's own path, and none for a source
+whose name ends in `.png`, whose default OUT is itself; the Output law
+asks a refusal for its next command where one exists. The next command
+carries `--profile '<NAME>'` before the group's word when the call
+named a profile, as the entry "A next command carries the run's
+`--profile`" rules for the gate's next commands and `pr update`'s and
+`pr finish`'s follow, since the profile picks the `[diagram]` table and
+a re-run without the flag could render with another profile's init
+line; an earlier draft of this ruling left the flag out on the claim
+that no stop of the tree rebuilt it, which the fix lane's read of that
+entry and those commands' next lines showed false. This engages the
+Doubt of the entry "`--dry-run` and the printing interpreter are for
+what posts to GitHub", that a local write hard to undo argues for a dry
+run of its own: the one write here that would destroy what the call did
+not mean to replace is the renderer's write over SRC, and the refusal
+keeps it from happening, so there is still no `--dry-run`; an OUT
+naming any other existing file is written over as the renderer writes
+it, the call having named it, or its default (SRC with `.png`) being
+the call's own choice of leaving `-o` out. The renderer runs through `Process`'s `runProgram`, to
 its end with no bound: a limit would be a knob the block does not
 declare (one new option at most per change), and `doctor` runs its
 programs the same way. The command runs in a checkout, as every command
@@ -15507,15 +15596,21 @@ command decides by), with `initLinePrefix` beside it as the parser's own
 constant, which the command's init-line rule reads too; a profile whose
 `init` is no init directive is refused by key, where it was prepended
 and rendered in the wrong style under an `OK`. The puppeteer settings'
-`headless` stays the profile's text (a Doubt below).
+`headless` stays the profile's text (a Doubt below). The entry "Profile
+values stay `Text` until each consumer lands" gains an amendment saying
+so.
 
 The help's description was cut by the session's hand pass after the
 build to the contract (the flags, the exits, when to run it, the request
 count and the state files), from nineteen rendered lines to
-`descriptionLineBudget`'s fourteen, since every session that calls the
-command pays the help's length, and it keeps that budget after review
-round one's fixes, which moved the next step after `OK` or `FAIL` to the
-command's page, filed at the close. It names the stderr tail's length,
+`descriptionLineBudget`'s fourteen (the Refused item on
+`knownLongHelps` says why), and it keeps that budget after review
+rounds one and two: round one's fixes moved the next step after `OK` or
+`FAIL` to the usage page this close files a ticket for, and until that
+page lands the stop lines and the exit texts are the next step's home;
+round two's moved the working files' names and key to the group's
+help, which the render help points at, and cut "to a tracker or a
+document" from its when-to-run sentence. It names the stderr tail's length,
 derived from the constant `tailLength` (`show tailLength`, as `gate
 wait`'s help derives its own in `AgentSessionTools.Cli.Gate`), which
 engages the three entries that kept a limit's figure out of a help,
@@ -15534,20 +15629,29 @@ exit list to its codes, now reads a code as an entry's first word alone,
 with a positive-control case, since the exit texts carry digits ("20",
 "exited 0") that the old reading took for codes. The stop builders live
 beside the text renderer in `Diagram.Render`, as `page`'s live in
-`Page.Render`, the second instance, which rules: a new command's stop
-builders live in its own `<Command>.Render`, the placement the Doubts of
-the entry "The scan renderer and the stop builders move out of
-`Render`" foresaw ("a reader who expects every command's stops beside
-its report renderers looks in `<Command>.Render` first"); the older
+`Page.Render`: at this second instance, at which the Design law
+introduces an abstraction, this entry rules that a new command's stop
+builders live in its own `<Command>.Render`, the practice the command
+bullet under What a change adds in `AGENTS.md` now names. The entry
+"The scan renderer and the stop builders move out of `Render`" refused
+that placement for the checks for a cycle (`Render` composes
+`Checks.Render` while `Stop` lived in `Render`), which `Diagram.Render`
+does not make, since `Stop` lives in `Render.Stop` and `Render.Stop`
+imports no command's `Render`; that entry's Doubts named the cost of
+its own placement, a reader looking in `<Command>.Render` first, which
+this placement removes for a new command. The older
 `Render.Stop.<Command>` modules, placed by that entry and by "The gate
 stop builders live in `Render`; `Gate.Render` holds the report
 renderers", stay, their move a Debt ticket if ever. The renderer's
-stderr tail and the gate's log tail take their last lines through one
-function, `Text`'s `lastLines`, at its second instance, each caller
-splitting its text its own way (the stderr by the one line-end rule,
-`textLines`; the gate's log at each newline, as before, so the gate's
-tail moves no behaviour), and each keeps its own constant, two
-decisions that agree on 20. The census row `mermaid-render` names
+stderr tail, the gate's log tail and `checks classify`'s log tail take
+their last lines through one function, `Text`'s `lastLines`, at its
+third instance: the gate's tail and the classify module's local copy,
+the same formula, were the first two, and review round two moved the
+classify module onto it, with no behaviour moved (`Transcript`'s
+`newestOf` carries the formula apart, over turns); each caller splits
+its text its own way (the stderr by the one line-end rule, `textLines`;
+the gate's log at each newline, as before) and keeps its own constant,
+the renderer's and the gate's two decisions that agree on 20. The census row `mermaid-render` names
 `diagram render` as its cover, as `commit`'s change named its row's,
 under the entry "What review round one found in the census commands",
 which gave each covered row its command.
@@ -15557,27 +15661,24 @@ one line, or dropped); a next command on the stop lines of an output
 unread or empty, which would re-run the renderer by hand (the argv with
 three paths quoted for a shell is a line the agent can build from the
 help, and the block names no next command: those stop lines' reason
-names the scratch dir instead); a `--dry-run` (above); a bounded run
-with a limit of the tool's (above); a JSON instance on the profile's
-`Puppeteer` record (the settings file is the renderer's wire shape,
-encoded where the command prepares it, with puppeteer's own keys); a
-positional `OUT` (above); the budgets left as they were with the test
-red (a raise with no case is the raise the entry "The command-word and
-flag budgets are decided by the change that crosses them, and an
-agent's use of the tool outranks them" refuses); removing OUT before the
+names the state dir's `diagrams/` and the two working files' paths
+instead); a `--dry-run` (above); a bounded run with a limit of the
+tool's (above); a JSON instance on the profile's `Puppeteer` record
+(the settings file is the renderer's wire shape, encoded where the
+command prepares it, with puppeteer's own keys); a positional `OUT`
+(above); the budgets left as they were with the test red (master takes
+no red, and this raise carries its case, above); removing OUT before the
 run so the read-back is this run's (the suite's fake renderer writes no
 file, so the happy path could then be tested only by teaching the
 fake's program replies to land files, a change of the reply type that
 reaches every test scripting a program; the read-back as the block
 defines it, present and non-empty, stands, with the doubt below); the
 help left at nineteen lines on the list of helps allowed past the
-description-line budget, `knownLongHelps` in `CliTest` (a help born
-over its budget is a cost every session pays); a Markdown source
+description-line budget, `knownLongHelps` in `CliTest` (every session
+that calls the command pays the help's length); a Markdown source
 rendered as Markdown, its charts each prepared and read back (a command
 for Markdown files, a later ticket's); a match on `ProcessFailure`'s
-constructors in `Diagram.Render`, to name the program as the stop's
-site or to word its what (the site and the what are one for every
-failure, and the why is the failure's own line).
+constructors in `Diagram.Render` (the second reading, above).
 
 Doubts: a file already at OUT from an earlier run is what the read-back
 reads when the renderer exits 0 and writes nothing, so the read-back
@@ -15590,7 +15691,11 @@ tolerance of whitespace inside the directive (`%%{ init:`) is not read
 here, so a source spelling it so gets the profile's line prepended
 before it, and the renderer reads two directives; the session that
 meets such a source records what it renders in a friction line and
-amends this doubt. A renderer that hangs holds the tool until the
+amends this doubt (the TODO beside `initLineOf`'s prefix clause in
+`AgentSessionTools.Diagram.Internal.Prepare`). Whether the renderer's
+Mermaid reads a directive before front matter as Mermaid's own test
+says is UNCHECKED: the close's live run of a source whose front matter
+holds `title:` alone is the first observation. A renderer that hangs holds the tool until the
 harness's own timeout ends it, since no bound is set; the trigger for a
 limit is a session's friction line, or a transcript turn, recording a
 render the harness's timeout ended (the TODO beside the renderer's
@@ -15599,10 +15704,11 @@ typed outside one are the trigger to let it run without (the TODO
 beside the wiring's `located` call). Two renders of one source at once
 write the same bytes to its working files, through `writeBytes`' one
 temporary per target (`AgentSessionTools.Files`), so one rename may move
-the other's half-written temporary into place and the other's rename
-then fail, its run stopping as a working file unwritten; that is a
-user's own concurrency, kept here as a doubt. The profile parser's
-module stands at 496 of its 500-line limit with the three `[diagram]`
+the other's half-written temporary into place, the first run then
+rendering a half copy and printing `OK`, or the other's rename failing,
+its run stopping as a working file unwritten; that is a user's own
+concurrency, kept here as a doubt. The profile parser's module stands
+at 497 of its 500-line limit with the three `[diagram]`
 keys spelled as literals, where the sibling tables name each key in a
 constant, the drift held by a test; the module's split by topic is a
 Debt ticket of this close, where the keys become constants. The
@@ -15616,13 +15722,12 @@ a profile that wants the boolean is the trigger for a type (the TODO on
 `Puppeteer`'s `headless`). The profile's `init` is the directive form,
 which Mermaid marks deprecated in favour of front matter; a front-matter
 form of the key is a later ticket's, filed at this close.
-`RenderedData`'s `bytes` is an `Int` the read-back never builds at zero,
-as the block declared; a positive-count type would be the Types law's
-form, a type for one field with one builder. OUT is held against SRC as
-filepath's `equalFilePath` compares two paths (normalised, no link
-followed, a `..` kept: the filepath package's `System.FilePath` page),
-so an OUT that reaches SRC through a link or a `..` is not refused. The
-budgets' constants now carry two entries in their haddocks, this one
+`RenderedData`'s `bytes` stays the `Int` the block declared, which the
+read-back, its one builder, never builds at zero; a positive-count type
+would be the Types law's form, and a second field with the same
+invariant is the trigger to make one. A SRC whose name starts with `-`
+is read by the command line as a flag in a refusal's next line, as in
+any call; the next line is not mended for it. The budgets' constants now carry two entries in their haddocks, this one
 and the ruling's; the next crossing adds a third entry to each haddock,
 the sign for that change to read whether the budget still serves an
 agent or should go.
@@ -15632,9 +15737,12 @@ the fakes and the pure decisions; each of the build's nine decision
 clauses inverted in a suite run seen red, the logs
 `receipts/build-flip-1.log` to `-9.log` under the run notes, and review
 round one's nine the same way, `receipts/rr1-fix-flip-1.log` to
-`-9.log`); `CliTest`'s budget, listing and help cases; `ProfileTest`'s
-tie of `diagramKeys`, the optional renderer's default and the init
-directive's refusal; `Census.DecisionsTest`'s pinned rows; `TextTest`'s
+`-9.log`, and review round two's six the same way,
+`receipts/rr2-fix-flip-1.log` to `-6.log` under the second session's
+run notes, beside its eight reds seen first,
+`receipts/rr2-fix-red-first-1.log` to `-8.log`); `CliTest`'s budget,
+listing, help and renderer-word cases; `ProfileTest`'s tie of
+`diagramKeys`, `defaultRenderer` and the init directive's refusal; `Census.DecisionsTest`'s pinned rows; `TextTest`'s
 `lastLines`; `ModuleRulesTest`'s budgets; the live runs that
 `DiagramTest`'s coverage-gap note lists, made at the close, their
 receipt in the close comment's time table and the pull request body's

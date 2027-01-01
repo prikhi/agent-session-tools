@@ -49,6 +49,7 @@ module AgentSessionTools.Profile.Types
     , MutateProfile (..)
     , EvalProfile (..)
     , DiagramProfile (..)
+    , defaultRenderer
     , InitDirective
     , parseInitDirective
     , initDirectiveText
@@ -68,7 +69,7 @@ import Data.Text qualified as T
 
 import AgentSessionTools.GitHub.Types (Branch, Login, Repository, Seconds)
 import AgentSessionTools.Private (Term)
-import AgentSessionTools.Process (Argv)
+import AgentSessionTools.Process (Argv (..))
 import AgentSessionTools.Profile.Pattern
     ( GroupedPattern
     , Pattern
@@ -368,8 +369,8 @@ data EvalProfile = EvalProfile
 -- | @[diagram]@.
 data DiagramProfile = DiagramProfile
     { renderer :: Argv
-    -- ^ The renderer (@renderer@); @mmdc@ with no arguments when the key
-    -- is absent.
+    -- ^ The renderer (@renderer@); 'defaultRenderer' when the key is
+    -- absent.
     , initLine :: InitDirective
     -- ^ Mermaid's init directive (@init@), prepended when the source
     -- carries no style of its own.
@@ -377,6 +378,13 @@ data DiagramProfile = DiagramProfile
     -- ^ Written to a file and passed as @-p@ (@puppeteer@).
     }
     deriving stock (Eq, Show)
+
+
+-- | The renderer when the profile's @[diagram] renderer@ key is absent:
+-- @mmdc@, mermaid-cli's program, with no arguments, looked up on the
+-- PATH.
+defaultRenderer :: Argv
+defaultRenderer = Argv {program = "mmdc", arguments = []}
 
 
 -- | The @[diagram] init@ line: Mermaid's init directive, a text that

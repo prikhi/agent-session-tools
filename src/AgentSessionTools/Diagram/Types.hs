@@ -4,8 +4,10 @@ came from ('InitLine'); the report ('RenderReport', its outcome
 'RenderOutcome': the image rendered and read back, or the renderer's
 nonzero exit with its stderr's last 'tailLength' lines) with its exit
 function 'renderExit' beside it; why the command refused before any
-write ('RenderRefusal') with 'renderRefusalExit'; and why it stopped
-('DiagramError') with 'diagramErrorExit'.
+write ('RenderRefusal': an OUT whose canonical path is SRC's, with
+'OutputIsSourceData', or an OUT of @-@) with 'renderRefusalExit'; and
+why it stopped ('DiagramError', the image's errors carrying the render's
+two 'WorkingFiles') with 'diagramErrorExit'.
 -}
 module AgentSessionTools.Diagram.Types
     ( RenderOptions (..)
@@ -17,8 +19,12 @@ module AgentSessionTools.Diagram.Types
     , tailLength
     , renderExit
     , RenderRefusal (..)
+    , OutputIsSourceData (..)
     , renderRefusalExit
     , DiagramError (..)
+    , WorkingFiles (..)
+    , OutputUnreadData (..)
+    , OutputEmptyData (..)
     , diagramErrorExit
     ) where
 
@@ -48,12 +54,12 @@ data RenderOptions = RenderOptions
 
 -- | Where the rendered source's init line came from.
 data InitLine
-    = -- | The source's first non-blank line is an init line or opens front
-      -- matter (@---@): the source carries its own style, and nothing was
-      -- prepended.
+    = -- | The source's first non-blank line is an init line, or opens front
+      -- matter holding a @config:@ key: the source carries its own style,
+      -- and nothing was prepended.
       InSource
-    | -- | The source's first non-blank line is neither, so the profile's
-      -- @[diagram] init@ line was prepended.
+    | -- | The source carries neither, a front matter with no @config:@ key
+      -- among them, so the profile's @[diagram] init@ line was prepended.
       FromProfile
     deriving stock (Eq, Show, Bounded, Enum, Generic)
 
@@ -140,13 +146,27 @@ renderExit report = case report.outcome of
 
 -- | Why @diagram render@ refused before any write.
 data RenderRefusal
-    = -- | OUT is SRC's own path, so the renderer would write the image over
-      -- the source; the path as given.
-      OutputIsSource FilePath
+    = -- | OUT's canonical path is SRC's, so the renderer would write the
+      -- image over the source: the two paths as given and the path they
+      -- share.
+      OutputIsSource OutputIsSourceData
     | -- | OUT is @-@, which the renderer reads as its standard output (its
       -- help, @mmdc -h@ of mermaid-cli 12.2.0), so no image file would be
-      -- left to read back.
-      OutputIsStandardOutput
+      -- left to read back; SRC as given.
+      OutputIsStandardOutput FilePath
+    deriving stock (Eq, Show)
+
+
+-- | An OUT that resolves to SRC's own file: the two paths as the call
+-- gave them, and the canonical path they share.
+data OutputIsSourceData = OutputIsSourceData
+    { source :: FilePath
+    -- ^ SRC, as given.
+    , output :: FilePath
+    -- ^ OUT, as given.
+    , canonical :: FilePath
+    -- ^ The canonical path the two share.
+    }
     deriving stock (Eq, Show)
 
 
@@ -161,6 +181,9 @@ data DiagramError
     = -- | @SRC@ could not be read, or its canonical path could not be read
       -- after it.
       SourceUnread FileFailure
+    | -- | OUT's path could not be resolved to its canonical path, so it
+      -- could not be held against SRC's.
+      OutputUnresolved FileFailure
     | -- | The prepared source or the settings file could not be written
       -- under the scratch dir.
       WorkingFileUnwritten FileFailure
@@ -168,22 +191,58 @@ data DiagramError
       -- started for another reason).
       RendererNotStarted ProcessFailure
     | -- | The renderer exited 0 and the image could not be read back:
-      -- absent, or unreadable.
-      OutputUnread FileFailure
-    | -- | The renderer exited 0 and the image is empty; its path.
-      OutputEmpty FilePath
+      -- absent, or unreadable; and the working files, kept for a run by
+      -- hand.
+      OutputUnread OutputUnreadData
+    | -- | The renderer exited 0 and the image is empty: its path, and the
+      -- working files, kept for a run by hand.
+      OutputEmpty OutputEmptyData
+    deriving stock (Eq, Show)
+
+
+-- | The two working files of one render, under the scratch dir.
+data WorkingFiles = WorkingFiles
+    { preparedSource :: FilePath
+    -- ^ The prepared source: the source, with the profile's init line
+    -- before it where it carries no style of its own.
+    , settingsFile :: FilePath
+    -- ^ The settings file: the profile's puppeteer settings as the JSON
+    -- file the renderer reads through @-p@.
+    }
+    deriving stock (Eq, Show)
+
+
+-- | An image the read-back could not read, with the render's working
+-- files.
+data OutputUnreadData = OutputUnreadData
+    { failure :: FileFailure
+    -- ^ Why the image could not be read, and its path.
+    , workingFiles :: WorkingFiles
+    -- ^ The render's working files.
+    }
+    deriving stock (Eq, Show)
+
+
+-- | An empty image, with the render's working files.
+data OutputEmptyData = OutputEmptyData
+    { image :: FilePath
+    -- ^ The image's path.
+    , workingFiles :: WorkingFiles
+    -- ^ The render's working files.
+    }
     deriving stock (Eq, Show)
 
 
 -- | A source that is not there is 'UsageError', a path the call named;
--- a source otherwise unread, a working file not written and a renderer
--- not started are 'Unreachable'; an image absent, unread or empty after
--- the renderer's zero exit is 'ReadBackDiffers'.
+-- a source otherwise unread, OUT's path unresolved, a working file not
+-- written and a renderer not started are 'Unreachable'; an image absent,
+-- unread or empty after the renderer's zero exit is 'ReadBackDiffers'.
 diagramErrorExit :: DiagramError -> Exit
 diagramErrorExit = \case
     SourceUnread failure
         | failure.problem == Missing -> UsageError
         | otherwise -> Unreachable
+    OutputUnresolved _ -> Unreachable
     WorkingFileUnwritten _ -> Unreachable
     RendererNotStarted _ -> Unreachable
     OutputUnread _ -> ReadBackDiffers

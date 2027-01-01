@@ -314,6 +314,7 @@ library
     , bytestring <1
     , cmdargs >=0.10 && <1
     , containers <1
+    , crypton >=1.1 && <2
     , directory <2
     , effectful-core >=2.6 && <3
     , filepath <2

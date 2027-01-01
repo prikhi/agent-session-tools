@@ -22,6 +22,8 @@ import AgentSessionTools.Cli.Internal.Spec (Node, Parse, Spec (..), group, leaf,
 import AgentSessionTools.Cli.Types (Command (..))
 import AgentSessionTools.Diagram.Types (RenderOptions (..), tailLength)
 import AgentSessionTools.Exit (Exit (..))
+import AgentSessionTools.Process (Argv (..))
+import AgentSessionTools.Profile (defaultRenderer)
 
 
 -- | @diagram@: its one command.
@@ -30,13 +32,16 @@ diagram =
     group
         diagramWord
         "Render Mermaid with the profile's renderer and init line"
-        ( "Render a Mermaid source with the profile's renderer, its init line and its puppeteer settings, and "
-            <> "read the image back. The profile's [diagram] table holds init (the init line, Mermaid's init "
-            <> "directive) and puppeteer (the puppeteer settings, written to the settings file), both required, "
-            <> "and renderer (an argv, optional: mmdc when absent). The working files, the prepared source and "
-            <> "the settings file, are kept in the state dir, keyed by the source's path. Run it inside a "
-            <> "checkout: the profile is the one whose origin matches the checkout's, or the one --profile NAME "
-            <> "names. One command's flags: diagram COMMAND --help."
+        ( "Render a Mermaid source with the profile's renderer, init line and puppeteer settings, and read the "
+            <> "image back. The profile's [diagram] table holds init (the init line, Mermaid's init directive) and "
+            <> "puppeteer (the puppeteer settings), both required, and renderer (an argv, optional: "
+            <> defaultProgram
+            <> " when absent). The two working files are the copy of the source the renderer reads (the prepared "
+            <> "source) and the puppeteer settings as the JSON file it reads (the settings file): "
+            <> "<state dir>/diagrams/<key>.mmd and <state dir>/diagrams/<key>.puppeteer.json, <key> a digest of the "
+            <> "source's resolved path. Run it inside a checkout, with or without --profile NAME: the profile is "
+            <> "the one whose origin matches the checkout's, or the one --profile NAME names. One command's flags: "
+            <> "diagram COMMAND --help."
         )
         "give a command (render)"
         [renderNode]
@@ -57,20 +62,20 @@ renderNode =
     leaf
         Spec
             { name = renderWord
-            , summary = "Render a Mermaid source, the profile's init line if it has none"
+            , summary = "Render Mermaid, prepending the profile's init line if unstyled"
             , help =
-                "Run it before a diagram's image is uploaded to a tracker or a document. SRC is a Mermaid "
-                    <> "definition, not Markdown; unless its first non-blank line starts with %%{init: (Mermaid's "
-                    <> "init directive) or is --- (front matter), the [diagram] init line is prepended and a WARN "
-                    <> "line says so, for information. The [diagram] renderer (mmdc when absent) runs with -i the "
-                    <> "prepared source, -o OUT (the image; see -o) and -p the settings file. Exits 2 when SRC or "
-                    <> "the [diagram] table is missing; 6 when SRC is there but could not be read, a working file "
-                    <> "not written or the renderer not started."
+                "Run it before a diagram's image is uploaded. SRC is a Mermaid definition, not Markdown; unless its "
+                    <> "first non-blank line starts with %%{init: (Mermaid's init directive) or opens front matter "
+                    <> "holding config:, the [diagram] init line is prepended and a WARN line says so, for "
+                    <> "information. The [diagram] renderer ("
+                    <> defaultProgram
+                    <> " when absent) runs with -i the prepared source, -o OUT (the image; see -o) and -p the "
+                    <> "settings file (two working files: diagram --help). Also exits 2 when SRC or the [diagram] "
+                    <> "table is missing; 6 when SRC is there but unreadable, OUT unresolved, a working file "
+                    <> "unwritten or the renderer not started."
             , exits = renderExitHelp
             , requests = renderRequests
-            , stateFiles =
-                "none; the working files are <state dir>/diagrams/<key>.mmd and <key>.puppeteer.json, keyed by "
-                    <> "SRC's path"
+            , stateFiles = "none (the working files: <state dir>/diagrams)"
             , start = RenderLine {source = Nothing, output = Nothing}
             , flags =
                 [ valued
@@ -117,6 +122,12 @@ renderWord :: String
 renderWord = "render"
 
 
+-- | The renderer's program when the profile names none, as the helps
+-- print it: the program of 'defaultRenderer'.
+defaultProgram :: String
+defaultProgram = defaultRenderer.program
+
+
 -- | @diagram render@ as one text, as the stop lines print a command's
 -- name.
 renderCommand :: Text
@@ -136,8 +147,8 @@ renderRequests = 0
 -- 'AgentSessionTools.Diagram.Types.diagramErrorExit' map a report, a
 -- refusal or an error to. 'AgentSessionTools.Diagram.Types.diagramErrorExit'
 -- lands in it at 5 alone; a missing source is its 2 and its other errors
--- its 6, which the help's own text names. Exit 1's figure is
--- 'tailLength', derived.
+-- its 6, OUT's path unresolved among them, which the help's own text
+-- names. Exit 1's figure is 'tailLength', derived.
 renderExitHelp :: [(Exit, String)]
 renderExitHelp =
     [ (Done, "rendered: OUT written and read back with its size printed")
@@ -147,6 +158,6 @@ renderExitHelp =
             <> show tailLength
             <> " stderr lines are printed)"
         )
-    , (Refused, "OUT is SRC's own path or stdout: give -o OUT naming a file elsewhere")
+    , (Refused, "OUT is SRC's own path or - (stdout): give -o OUT naming a file elsewhere")
     , (ReadBackDiffers, "the renderer exited 0 and OUT is absent, empty or could not be read back")
     ]

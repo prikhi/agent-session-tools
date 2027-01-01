@@ -5,12 +5,19 @@ from, clause by clause (a leading empty line skipped, a leading line of
 blanks skipped, the line's leading blanks dropped, the prefix, a CRLF
 line end, only the first non-blank line read, a line starting
 @%%{ init:@ with a space, a source with no non-blank line, an empty
-source, a byte that is not UTF-8), a front-matter line, and a
+source, a byte that is not UTF-8), front matter (a block holding
+@config:@, indented or not, with blanks around its lines; a @title:@
+alone, a block with no closing line, a @configuration:@ key, a
+@config:@ line past the block and four dashes, each no style), and a
 byte-order mark; the prepared bytes, a byte-order mark dropped under the
-profile's line; the refusals; the image's path (an extension replaced,
-one added); the working files' paths (in @diagrams@, each named by the
-canonical path, the prepared source ending @.mmd@, two sources of one
-name in two directories apart); the settings file's text (the golden
+profile's line; the refusals (an OUT of @-@ before any read; an OUT
+whose canonical path is SRC's, in any spelling, after); the image's
+path (an extension replaced, one added) and the source a refused call
+runs again with; the working files' key (the digest the decision text's
+spike printed, two sources of one name in two directories apart, two
+paths differing only by @-@ against @/@ apart, the file name kept up to
+203 bytes and dropped past it, counted in bytes) and their paths (in
+@diagrams@, the prepared source ending @.mmd@); the settings file's text (the golden
 @diagram-puppeteer.json@: the file puppeteer reads is a wire shape);
 the renderer's argv; the read-back at zero bytes and above; and the
 stderr's tail (over 20 lines, exactly 20, fewer, an empty stderr, the
@@ -22,28 +29,42 @@ module AgentSessionTools.Diagram.DecisionsTest
 
 import Data.Aeson (Value, decodeStrict)
 import Data.ByteString (ByteString)
+import Data.List (isPrefixOf)
 import Data.Text (Text)
 import System.FilePath (takeExtension)
 import Test.Tasty (TestTree, testGroup)
-import Test.Tasty.HUnit (assertEqual, testCase, (@?=))
+import Test.Tasty.HUnit (assertBool, assertEqual, testCase, (@?=))
 
 import Data.Text qualified as T
 import Data.Text.Encoding qualified as TE
 
 import AgentSessionTools.Assert (assertRight)
-import AgentSessionTools.Diagram (DiagramError (..), InitLine (..), RenderRefusal (..), RenderedData (..), tailLength)
+import AgentSessionTools.Diagram
+    ( DiagramError (..)
+    , InitLine (..)
+    , OutputEmptyData (..)
+    , OutputIsSourceData (..)
+    , RenderRefusal (..)
+    , RenderedData (..)
+    , WorkingFiles (..)
+    , tailLength
+    )
 import AgentSessionTools.Diagram.Internal.Prepare
-    ( initLineOf
+    ( ResolvedPath (..)
+    , defaultOutputRerun
+    , initLineOf
     , outputPath
+    , outputRefusal
     , preparedBytes
     , preparedSourcePath
     , readBack
-    , renderRefusals
     , rendererArgv
     , scratchDirectory
     , settingsFileBytes
     , settingsFilePath
+    , sourceRefusal
     , stderrTail
+    , workingFileKey
     )
 import AgentSessionTools.Golden (assertGolden)
 import AgentSessionTools.Process (Argv (..))
@@ -76,12 +97,17 @@ tests =
                     , FromProfile
                     )
                 ]
-        , testCase "a front-matter line first, --- with its blanks dropped, is the source's own style" $
+        , testCase "front matter first is the source's own style only when its block holds a config: key" $
             mapM_
                 (\(claim, source, expected) -> assertEqual claim expected $ initLineOf source)
-                [ ("a front-matter line first is the source's own style", "---\nconfig: {}\n---\n", InSource)
-                , ("an indented front-matter line with trailing blanks", "\n  ---  \ngraph TD\n", InSource)
-                , ("four dashes are no front matter", "----\ngraph TD\n", FromProfile)
+                [ ("a block holding config: is the source's own style", "---\nconfig: {}\n---\n", InSource)
+                , ("an indented config: line counts", "---\ntitle: T\n  config:\n    theme: dark\n---\n", InSource)
+                , ("opening and closing lines, blanks around ---", "\n  ---  \nconfig: {}\n --- \ngraph TD\n", InSource)
+                , ("a block holding title: alone is the profile's", "---\ntitle: T\n---\ngraph TD\n", FromProfile)
+                , ("config: with no closing line is no front matter", "---\nconfig: {}\ngraph TD\n", FromProfile)
+                , ("configuration: is no config: key", "---\nconfiguration: {}\n---\n", FromProfile)
+                , ("a config: line after the closing line is outside the block", "---\n---\nconfig: {}\n", FromProfile)
+                , ("four dashes are no front matter", "----\nconfig: {}\n----\n", FromProfile)
                 ]
         , testCase "a byte-order mark is dropped before the source's first line is read" $
             mapM_
@@ -94,30 +120,65 @@ tests =
                 "the profile's line takes the text's start, so the source's mark is dropped after it"
                 "%%{init: {}}%%\ngraph TD\n"
                 (preparedBytes emptyDirective FromProfile "\xEF\xBB\xBFgraph TD\n")
-        , testCase "the refusals: OUT that is SRC's own path, as equalFilePath compares them, then OUT -; none else" $
+        , testCase "the refusal before any read: OUT -, the renderer's standard output, naming SRC; none else" $ do
+            outputRefusal "flow.mmd" "-" @?= Just (OutputIsStandardOutput "flow.mmd")
+            outputRefusal "flow.mmd" "flow.png" @?= Nothing
+        , testCase "the refusal after the reads: OUT whose canonical path is SRC's, in any spelling; none else" $
             mapM_
-                (\(claim, source, image, expected) -> assertEqual claim expected $ renderRefusals source image)
-                [ ("OUT that is SRC's own path", "flow.mmd", "flow.mmd", [OutputIsSource "flow.mmd"])
-                , ("OUT that is SRC's own path, spelled ./", "flow.mmd", "./flow.mmd", [OutputIsSource "./flow.mmd"])
-                , ("OUT -, the renderer's standard output", "flow.mmd", "-", [OutputIsStandardOutput])
-                , ("SRC and OUT both -: two refusals, in order", "-", "-", [OutputIsSource "-", OutputIsStandardOutput])
-                , ("OUT elsewhere: none", "flow.mmd", "flow.png", [])
+                (\(claim, source, image, expected) -> assertEqual claim expected $ sourceRefusal source image)
+                [
+                    ( "the same path as given"
+                    , ResolvedPath "flow.mmd" "/w/flow.mmd"
+                    , ResolvedPath "flow.mmd" "/w/flow.mmd"
+                    , Just $ sameFile "flow.mmd" "flow.mmd" "/w/flow.mmd"
+                    )
+                ,
+                    ( "an absolute OUT for a relative SRC"
+                    , ResolvedPath "flow.mmd" "/w/flow.mmd"
+                    , ResolvedPath "/w/flow.mmd" "/w/flow.mmd"
+                    , Just $ sameFile "flow.mmd" "/w/flow.mmd" "/w/flow.mmd"
+                    )
+                ,
+                    ( "OUT spelled ./"
+                    , ResolvedPath "flow.mmd" "/w/flow.mmd"
+                    , ResolvedPath "./flow.mmd" "/w/flow.mmd"
+                    , Just $ sameFile "flow.mmd" "./flow.mmd" "/w/flow.mmd"
+                    )
+                ,
+                    ( "two canonical paths apart: none"
+                    , ResolvedPath "flow.mmd" "/w/flow.mmd"
+                    , ResolvedPath "flow.png" "/w/flow.png"
+                    , Nothing
+                    )
                 ]
         , testCase "a Markdown source's prepared copy ends .mmd, so the renderer reads it as a Mermaid definition" $
-            takeExtension (preparedSourcePath (StateDir "/s") "/w/docs/flow.md") @?= ".mmd"
-        , testCase "two sources of one file name in two directories: two prepared copies, each named by its path" $ do
+            takeExtension (preparedSourcePath (StateDir "/s") $ workingFileKey "/w/docs/flow.md") @?= ".mmd"
+        , testCase "the working files' key: the file name, then the digest of the canonical path, one key per path" $ do
             assertEqual
-                "the copy of /w/a/flow.mmd is its canonical path's key, then .mmd"
-                "/s/diagrams/-w-a-flow.mmd.mmd"
-                (preparedSourcePath (StateDir "/s") "/w/a/flow.mmd")
-            assertEqual
-                "the copy of /w/b/flow.mmd is its own"
-                "/s/diagrams/-w-b-flow.mmd.mmd"
-                (preparedSourcePath (StateDir "/s") "/w/b/flow.mmd")
-            assertEqual
-                "flow.md and flow.mmd of one directory share no copy"
-                "/s/diagrams/-w-flow.md.mmd"
-                (preparedSourcePath (StateDir "/s") "/w/flow.md")
+                "the key of /w/docs/flow.mmd: its file name, -, then the MD5 digest the decision text's spike printed"
+                "flow.mmd-a7d5928cab0e445a286eafae93ceac50"
+                (workingFileKey "/w/docs/flow.mmd")
+            assertBool
+                "two sources of one file name in two directories: two keys"
+                (workingFileKey "/w/a/flow.mmd" /= workingFileKey "/w/b/flow.mmd")
+            assertBool
+                "two paths checkoutKey keyed alike, differing only by - against /: two keys"
+                (workingFileKey "/x/a-b.mmd" /= workingFileKey "/x/a/b.mmd")
+            assertBool
+                "flow.md and flow.mmd of one directory: two keys"
+                (workingFileKey "/w/flow.md" /= workingFileKey "/w/flow.mmd")
+        , testCase "the key's bound: the file name kept up to 203 bytes, the digest alone past it, in bytes" $ do
+            let kept = replicate 203 'a'
+            assertBool
+                "a 203-byte file name is kept before the digest"
+                ((kept <> "-") `isPrefixOf` workingFileKey ("/w/" <> kept))
+            assertBool "a 204-byte file name is dropped" (isDigest $ workingFileKey $ "/w/" <> replicate 204 'a')
+            assertBool
+                "102 two-byte characters are 204 bytes, so the name is dropped"
+                (isDigest $ workingFileKey $ "/w/" <> replicate 102 '\233')
+            assertBool
+                "101 two-byte characters are 202 bytes, so the name is kept"
+                (not $ isDigest $ workingFileKey $ "/w/" <> replicate 101 '\233')
         , testCase "the prepared bytes: the profile's line and a newline before the source, or the source alone" $ do
             preparedBytes emptyDirective FromProfile "graph TD\n" @?= "%%{init: {}}%%\ngraph TD\n"
             preparedBytes emptyDirective InSource "%%{init: x}%%\ngraph TD\n" @?= "%%{init: x}%%\ngraph TD\n"
@@ -134,16 +195,23 @@ tests =
                 , ("a dot in a directory's name is no extension", "a.b/flow", Nothing, "a.b/flow.png")
                 , ("OUT as given", "docs/flow.mmd", Just "out/chart.svg", "out/chart.svg")
                 ]
-        , testCase "the working files' paths: in diagrams under the state dir, each named by SRC's canonical path" $ do
+        , testCase "the source a refused call runs again with: SRC, where its default OUT is elsewhere; else none" $
+            mapM_
+                (\(claim, source, expected) -> assertEqual claim expected $ defaultOutputRerun source)
+                [ ("a .mmd source's default OUT is a .png beside it", "docs/flow.mmd", Just "docs/flow.mmd")
+                , ("a source with no extension gets .png added", "flow", Just "flow")
+                , ("a .png source's default OUT is itself", "docs/pic.png", Nothing)
+                ]
+        , testCase "the working files' paths: in diagrams under the state dir, each named by the key" $ do
             scratchDirectory (StateDir "/s") @?= "/s/diagrams"
             assertEqual
-                "the prepared source is the canonical path's key, then .mmd"
-                "/s/diagrams/-w-docs-flow.mmd.mmd"
-                (preparedSourcePath (StateDir "/s") "/w/docs/flow.mmd")
+                "the prepared source is the key, then .mmd"
+                "/s/diagrams/k.mmd"
+                (preparedSourcePath (StateDir "/s") "k")
             assertEqual
                 "the settings file is the same key, then .puppeteer.json"
-                "/s/diagrams/-w-docs-flow.mmd.puppeteer.json"
-                (settingsFilePath (StateDir "/s") "/w/docs/flow.mmd")
+                "/s/diagrams/k.puppeteer.json"
+                (settingsFilePath (StateDir "/s") "k")
         , testCase "the settings file is puppeteer's own JSON keys, headless and args, from the profile" $ do
             let settings =
                     settingsFileBytes
@@ -158,9 +226,10 @@ tests =
             rendererArgv (Argv "nix" rendererArguments) "/s/p/a b.mmd" "o.png" "/s/c.json"
                 @?= Argv "nix" (rendererArguments <> ["-i", "/s/p/a b.mmd", "-o", "o.png", "-p", "/s/c.json"])
         , testCase "the read-back: zero bytes is an empty image; one byte and more is the image with its size" $ do
-            readBack "f.png" "" @?= Left (OutputEmpty "f.png")
-            readBack "f.png" "x" @?= Right RenderedData {output = "f.png", bytes = 1}
-            readBack "f.png" "abc" @?= Right RenderedData {output = "f.png", bytes = 3}
+            let files = WorkingFiles {preparedSource = "/s/d/k.mmd", settingsFile = "/s/d/k.puppeteer.json"}
+            readBack files "f.png" "" @?= Left (OutputEmpty OutputEmptyData {image = "f.png", workingFiles = files})
+            readBack files "f.png" "x" @?= Right RenderedData {output = "f.png", bytes = 1}
+            readBack files "f.png" "abc" @?= Right RenderedData {output = "f.png", bytes = 3}
         , testCase "the stderr's tail: the last 20 lines, oldest first, split at LF, CRLF and a lone CR" $ do
             tailLength @?= 20
             assertEqual "of 25 lines, the last 20" (map numbered [6 .. 25]) (stderrTail $ joined [1 .. 25])
@@ -185,3 +254,14 @@ joined = TE.encodeUtf8 . T.unlines . map numbered
 -- | The profile's init directive @%%{init: {}}%%@, through its parser.
 emptyDirective :: InitDirective
 emptyDirective = either (error . T.unpack) id $ parseInitDirective "%%{init: {}}%%"
+
+
+-- | Whether a key is the digest alone: 32 lowercase hex characters.
+isDigest :: FilePath -> Bool
+isDigest key = length key == 32 && all (`elem` ("0123456789abcdef" :: String)) key
+
+
+-- | The refusal of an OUT whose canonical path is SRC's: SRC and OUT as
+-- given, and the path they share.
+sameFile :: FilePath -> FilePath -> FilePath -> RenderRefusal
+sameFile source output canonical = OutputIsSource OutputIsSourceData {source, output, canonical}

@@ -64,6 +64,7 @@ import AgentSessionTools.Profile
     , ScratchProfile (..)
     , TranscriptProfile (..)
     , WatchProfile (..)
+    , defaultRenderer
     , describeProfileError
     , diagramKeys
     , gateKeys
@@ -249,7 +250,8 @@ tests =
                 diagramKeys @?= ["renderer", "init", "puppeteer"]
                 let rest = diagramWithout "renderer"
                 bare <- assertRight $ parseProfile $ withTable $ "[diagram]\n" <> rest
-                assertEqual "the renderer's default: mmdc on the PATH" (Just $ Argv "mmdc" []) $
+                assertEqual "the renderer's default is the block's mmdc on the PATH" (Argv "mmdc" []) defaultRenderer
+                assertEqual "an absent renderer key reads as defaultRenderer" (Just defaultRenderer) $
                     fmap (.renderer) bare.diagram
                 given <- assertRight $ parseProfile $ withTable $ "[diagram]\nrenderer = [\"r\", \"-q\"]\n" <> rest
                 assertEqual "a renderer given is kept as given" (Just $ Argv "r" ["-q"]) $ fmap (.renderer) given.diagram

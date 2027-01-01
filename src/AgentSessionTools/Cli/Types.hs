@@ -178,7 +178,8 @@ data Command
       -- the shipped file holds it.
       Page CommandWord
     | -- | @diagram render SRC [-o OUT]@: a Mermaid source rendered with the
-      -- profile's init line when it has none, and the image read back.
+      -- profile's init line when it carries no style of its own, and the
+      -- image read back.
       DiagramRender RenderOptions
     deriving stock (Eq, Show)
 

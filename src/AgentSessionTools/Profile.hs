@@ -63,6 +63,7 @@ module AgentSessionTools.Profile
     , MutateProfile (..)
     , EvalProfile (..)
     , DiagramProfile (..)
+    , defaultRenderer
     , InitDirective
     , parseInitDirective
     , initDirectiveText
@@ -149,6 +150,7 @@ import AgentSessionTools.Profile.Types
     , ScratchProfile (..)
     , TranscriptProfile (..)
     , WatchProfile (..)
+    , defaultRenderer
     , groupedPattern
     , initDirectiveText
     , initLinePrefix

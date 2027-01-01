@@ -60,7 +60,7 @@ import AgentSessionTools.GitHub.Checks
 import AgentSessionTools.GitHub.Runs (Job (..), JobLog (..), Step (..))
 import AgentSessionTools.GitHub.Types (NonZeroExit, parseNonZeroExit)
 import AgentSessionTools.Profile (Pattern, patternMatches)
-import AgentSessionTools.Text (readDecimal)
+import AgentSessionTools.Text (lastLines, readDecimal)
 
 
 -- | What a classify run reads: the red jobs to classify, and the red
@@ -231,13 +231,12 @@ baseBucketsOf name runs =
 -- would otherwise hide it. From a log of 45 lines whose line 30 is the
 -- exit-code line, the code is 3 and the tail is lines 1 to 30.
 logEvidence :: JobLog -> (Maybe NonZeroExit, [Text])
-logEvidence jobLog = (exitCode, lastLines throughLastError)
+logEvidence jobLog = (exitCode, lastLines logTailLength throughLastError)
   where
     exitCode = listToMaybe $ mapMaybe exitCodeOf $ reverse jobLog.lines
     throughLastError = case [index | (index, line) <- zip [1 :: Int ..] jobLog.lines, errorMarker `T.isInfixOf` line] of
         [] -> jobLog.lines
         indices -> take (last indices) jobLog.lines
-    lastLines kept = drop (length kept - logTailLength) kept
     exitCodeOf line = do
         rest <- T.stripPrefix exitPrefix $ snd $ T.breakOn exitPrefix line
         readDecimal (T.takeWhile isDigit rest) >>= parseNonZeroExit

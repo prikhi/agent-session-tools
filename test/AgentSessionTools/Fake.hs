@@ -82,6 +82,7 @@ import Data.Time (NominalDiffTime, UTCTime, addUTCTime)
 import Effectful (Eff, (:>))
 import Effectful.Dispatch.Dynamic (interpret, interpret_, localSeqUnlift, reinterpret_)
 import Effectful.State.Static.Local (State, get, gets, modify, runState)
+import System.FilePath (normalise, (</>))
 
 import Data.List.NonEmpty qualified as NE
 import Data.Map.Strict qualified as Map
@@ -249,6 +250,9 @@ data World = World
     -- the suite may run as root, whom no mode refuses; the rule was read
     -- off the real disk by hand (a mode-000 file answers its kind, a
     -- path under a mode-600 directory is refused).
+    , canonicalRefused :: FilePath -> Maybe FileProblem
+    -- ^ A path the disk refuses to resolve to its canonical path, with
+    -- why.
     , removeRefused :: FilePath -> Bool
     -- ^ A path the disk refuses to remove: the file stays, and the
     -- removal reports no failure. The real 'removeFile' reports none
@@ -331,6 +335,7 @@ emptyWorld =
         , readOnce = Map.empty
         , readRefused = const Nothing
         , kindRefused = const Nothing
+        , canonicalRefused = const Nothing
         , removeRefused = const False
         , writes = []
         , programs = Map.empty
@@ -948,11 +953,15 @@ runFilesFake = interpret_ $ \case
                         , writes = target : held.writes
                         }
                 pure $ Right ()
-    -- The path with every link among its directories resolved, as the
-    -- real canonical path spells it; the fake disk has no relative paths.
+    -- The path read from the fake's working directory when relative, with
+    -- every link among its directories resolved and its @.@ parts dropped,
+    -- as the real canonical path spells it; a path 'canonicalRefused'
+    -- names fails with why.
     CanonicalPath path -> do
         world :: World <- get
-        pure $ Right $ throughLinks world path
+        pure $ case world.canonicalRefused path of
+            Just problem -> Left $ FileFailure path problem
+            Nothing -> Right $ normalise $ throughLinks world $ fakeWorkingDirectory </> path
     RemoveFile path -> do
         world :: World <- get
         unless (world.removeRefused path) $
@@ -1046,6 +1055,12 @@ throughLinks world = resolve (8 :: Int)
         | (link, target) <- Map.toList world.links
         , Just rest <- [stripPrefix (link <> "/") path]
         ]
+
+
+-- | The fake's working directory, which a relative path's canonical path
+-- is read from, as the real one is read from the process's: @/w@.
+fakeWorkingDirectory :: FilePath
+fakeWorkingDirectory = "/w"
 
 
 -- | The path with every link followed, its last name included, as a

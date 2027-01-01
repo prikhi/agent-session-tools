@@ -119,7 +119,7 @@ import AgentSessionTools.Cli.Types
     )
 import AgentSessionTools.Cli.Watch (watchExitHelp, watchRequests)
 import AgentSessionTools.Commit.Types (CommitOptions (..))
-import AgentSessionTools.Diagram (RenderOptions (..), scratchDirectory)
+import AgentSessionTools.Diagram (RenderOptions (..), preparedSourcePath, scratchDirectory, settingsFilePath)
 import AgentSessionTools.Exit (Exit (NotFinished), exitCode)
 import AgentSessionTools.Gate.Types (GateName (unGateName))
 import AgentSessionTools.GitHub.Checks (JobName (..))
@@ -139,7 +139,7 @@ import AgentSessionTools.Mutate (logsDirectory, worktreePath)
 import AgentSessionTools.Mutate.Types (MutateOptions (..))
 import AgentSessionTools.Page (CommandWord (..))
 import AgentSessionTools.Process (Argv (..))
-import AgentSessionTools.Profile (ProfileName (..))
+import AgentSessionTools.Profile (ProfileName (..), defaultRenderer)
 import AgentSessionTools.Pull.Finish.Types (copiesDirectory)
 import AgentSessionTools.Pull.Types (BodyFile (..), BodySource (..))
 import AgentSessionTools.State (StateDir (..))
@@ -387,6 +387,14 @@ lawTests =
         renderRequests @?= 0
     , testCase "commit's stop lines name the command commit" $ commitCommand @?= "commit"
     , testCase "diagram render's stop lines name the command diagram render" $ renderCommand @?= "diagram render"
+    , testCase "the diagram helps' renderer word is defaultRenderer's program, so the default has one source" $ do
+        let defaultWord = T.pack defaultRenderer.program <> " when absent"
+            flat = fmap (T.unwords . T.words) . helpOf
+        assertEqual "the group's help names the default" (Just True) (T.isInfixOf defaultWord <$> flat ["diagram"])
+        assertEqual
+            "the render help names the default"
+            (Just True)
+            (T.isInfixOf defaultWord <$> flat ["diagram", "render"])
     , testCase "mutate's stop lines name the command mutate" $ mutateCommand @?= "mutate"
     , testCase "the stop lines' command texts are pr then the leaf's word: open, ready, body, files, update, finish" $
         [openCommand, readyCommand, bodyCommand, filesCommand, updateCommand, finishCommand]
@@ -1374,10 +1382,12 @@ helpTests =
                 pageHelp <- shown ["page", "--help"]
                 renderHelp <- T.unwords . T.words <$> shown ["diagram", "render", "--help"]
                 mapM_ (`assertContains` renderHelp) ["--profile=NAME", "--json", "-o --output=OUT", " SRC"]
-                -- The help's scratch dir is the builder's, so it cannot drift from the code.
-                assertContains
-                    (T.pack (scratchDirectory $ StateDir "<state dir>") <> "/<key>.mmd and <key>.puppeteer.json")
-                    renderHelp
+                -- The helps' scratch dir and working files are the builders', so they cannot drift from the code:
+                -- the render help names the dir, the group's help the two files over the placeholder key.
+                assertContains (T.pack $ scratchDirectory $ StateDir "<state dir>") renderHelp
+                diagramHelp <- T.unwords . T.words <$> shown ["diagram", "--help"]
+                assertContains (T.pack $ preparedSourcePath (StateDir "<state dir>") "<key>") diagramHelp
+                assertContains (T.pack $ settingsFilePath (StateDir "<state dir>") "<key>") diagramHelp
                 mapM_ (`assertContains` pageHelp) ["--profile=NAME", "--json", " COMMAND"]
                 mutateHelp <- T.unwords . T.words <$> shown ["mutate", "--help"]
                 mapM_ (`assertContains` mutateHelp) ["--profile=NAME", "--json", "FILE"]

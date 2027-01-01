@@ -1,6 +1,6 @@
 {- | The shared text helpers: a value shown as 'Text', the first line of
 a text, a text's lines under the one line-end rule ('textLines'), the
-last lines of a text as a caller split it ('lastLines'), a count with
+last lines of a list of lines as a caller split them ('lastLines'), a count with
 its noun, a number from decimal digits (read as an
 unbounded 'Integer', refused when it does not fit an 'Int'), an echoed
 line with each control that would break it folded to @?@, bytes decoded
@@ -74,9 +74,10 @@ textLines :: Text -> [Text]
 textLines = T.lines . T.replace "\r" "\n" . T.replace "\r\n" "\n"
 
 
--- | The last @n@ of a text's lines, oldest first, the lines as the caller
--- split them; every line when there are fewer. From 2 and @["a", "b",
--- "c"]@ they are @["b", "c"]@; from 2 and @["a"]@, @["a"]@.
+-- | The last lines of a list of lines, as many as the count asks, oldest
+-- first, the lines as the caller split them; every line when there are
+-- fewer. From 2 and @["a", "b", "c"]@ they are @["b", "c"]@; from 2 and
+-- @["a"]@, @["a"]@.
 lastLines :: Int -> [Text] -> [Text]
 lastLines wanted lines' = drop (length lines' - wanted) lines'
 

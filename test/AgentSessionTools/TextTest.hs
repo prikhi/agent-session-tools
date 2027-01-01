@@ -1,8 +1,9 @@
 {- | The shared text helpers of "AgentSessionTools.Text" that no command's
 test covers on its own: the strict UTF-8 decode a pull request's body and
 a commit's message are read through ('decodeUtf8Text'), and the last
-lines of a text as a caller split it ('lastLines', which the gate's log
-tail and the renderer's stderr tail share).
+lines of a list of lines as a caller split them ('lastLines', which the
+gate's log tail, @checks classify@'s log tail and the renderer's stderr
+tail share).
 -}
 module AgentSessionTools.TextTest
     ( tests

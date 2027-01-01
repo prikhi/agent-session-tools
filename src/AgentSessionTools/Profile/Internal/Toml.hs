@@ -67,6 +67,7 @@ import AgentSessionTools.Profile.Types
     , ScratchProfile (..)
     , TranscriptProfile (..)
     , WatchProfile (..)
+    , defaultRenderer
     , parseGroupedPattern
     , parseInitDirective
     , parseLogDir
@@ -337,11 +338,11 @@ evalTable = do
 
 
 -- | @[diagram]@ and its inline @puppeteer@ table: @renderer@ an argv,
--- optional, @mmdc@ with no argument when absent; @init@, Mermaid's init
+-- optional, 'defaultRenderer' when absent; @init@, Mermaid's init
 -- directive, and @puppeteer@ required.
 diagramTable :: ParseTable l DiagramProfile
 diagramTable = do
-    renderer <- fromMaybe (Argv "mmdc" []) <$> optKeyOf "renderer" (argv "renderer")
+    renderer <- fromMaybe defaultRenderer <$> optKeyOf "renderer" (argv "renderer")
     initLine <- reqKeyOf "init" $ validated "init" parseInitDirective
     puppeteer <- reqKeyOf "puppeteer" $ parseTableFromValue puppeteerTable
     pure DiagramProfile {renderer, initLine, puppeteer}
